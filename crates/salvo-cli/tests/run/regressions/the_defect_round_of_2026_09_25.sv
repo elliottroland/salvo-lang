@@ -350,8 +350,8 @@ struct Library canbe Mut { albums: List<Mut Album> }
 // A mint reaching two levels into the library.
 fn track(lib: Library, i: Int, j: Int) -> (Mut Track in lib)? {
     let al = get(lib.albums, i)
-    if al is Album {
-        return get(al.tracks, j)
+    if al is Album al_album {
+        return get(al_album.tracks, j)
     }
     return None
 }
@@ -398,13 +398,15 @@ fn any_text<T>(x: T) [] -> Str => x { return "?" }
 fn render_row(xs: List<Int>) [] -> Str => xs { return to_str(xs, to_str = any_text) }
 fn apply(f: (xs: NonEmpty List<Int>) -> Str, xs: NonEmpty List<Int>) [] -> Str => f, xs { return f(xs) }
 fn shout(s: Str) [] -> Str => s { return "${s}!" }
-fn apply_ok(f: (s: Ok Str) -> Str, s: Ok Str) [] -> Str => f, s { return f(s) }
+provenance qualifier Valid<T> for T
+fn valid<T>(value: T) [] -> +Valid T => !value { return value }
+fn apply_ok(f: (s: Valid Str) -> Str, s: Valid Str) [] -> Str => f, s { return f(s) }
 fn main() [use] {
     use StdConsole()
     let xss = List(List(1, 2), List(3))
     println(to_str(xss, to_str = render_row))
     println(apply(render_row, List(1, 2)))
-    println(apply_ok(shout, ok("hi")))
+    println(apply_ok(shout, valid("hi")))
 }
 //= stdout
 //= [[?, ?], [?]]
@@ -479,10 +481,10 @@ fn drain(c: Bool, s: Str) -> Int => !s {
 // A union narrowed to a Copy scalar moves for free.
 fn count(v: Int | Bool) -> Int => !v {
     let n = 0
-    if v is Int {
+    if v is Int v_int {
         take(v)
         take(v)
-        n = v
+        n = v_int
     }
     take(v)
     return n
@@ -500,8 +502,8 @@ fn first(c: Bool) -> Int {
     let r = while c {
         break s
     }
-    if r is Str {
-        return look(r)
+    if r is Str r_str {
+        return look(r_str)
     }
     return 0
 }
@@ -516,6 +518,8 @@ fn main() [use] {
     add(t, "b")
     println("${sibling(Nest { a: Rec { name: "four", tags: t }, other: Mut List<Str>() })}")
 }
+
+type IntOrBool = Int | Bool
 //= stdout
 //= 4 0
 //= 7 0
@@ -531,20 +535,20 @@ struct Ctr<T> canbe Mut {
     tag: T
 }
 
-fn next<T>(c: Mut Ctr<T>) [] -> Emitted Int | Finished => c: Mut {
+fn next<T>(c: Mut Ctr<T>) [] -> Int? => c: Mut {
     if c.n >= 2 {
-        return finished()
+        return None
     }
     c.n = c.n + 1
-    return emitted(c.n)
+    return c.n
 }
 
-fn next(c: Mut Ctr<Str>) [] -> Emitted Int | Finished => c: Mut {
+fn next(c: Mut Ctr<Str>) [] -> Int? => c: Mut {
     if c.n >= 2 {
-        return finished()
+        return None
     }
     c.n = c.n + 1
-    return emitted(c.n * 100)
+    return (c.n * 100)
 }
 
 // R10 D9: a renamed `next` answers to its new name only, so `for` mints
@@ -554,12 +558,12 @@ struct Steps canbe Mut {
     items: List<Int>
 }
 
-fn next(s: Mut Steps) [] -> Emitted Int | Finished => s: Mut {
+fn next(s: Mut Steps) [] -> Int? => s: Mut {
     if s.n >= 2 {
-        return finished()
+        return None
     }
     s.n = s.n + 1
-    return emitted(s.n)
+    return s.n
 }
 
 rename fn advance = next(s: Mut Steps)
@@ -573,23 +577,23 @@ struct Tick canbe Mut {
     n: Int
 }
 
-fn next(t: Mut Tick) [] -> Emitted Int | Finished => t: Mut {
+fn next(t: Mut Tick) [] -> Int? => t: Mut {
     if t.n >= 2 {
-        return finished()
+        return None
     }
     t.n = t.n + 1
-    return emitted(t.n)
+    return t.n
 }
 
-fn by_tens(t: Mut Tick) [] -> Emitted Int | Finished => t: Mut {
+fn by_tens(t: Mut Tick) [] -> Int? => t: Mut {
     if t.n >= 2 {
-        return finished()
+        return None
     }
     t.n = t.n + 1
-    return emitted(t.n * 10)
+    return (t.n * 10)
 }
 
-fn walk(t: Mut Tick, ?next: (t: Mut Tick) -> Emitted Int | Finished) [] -> Str => t: Mut {
+fn walk(t: Mut Tick, ?next: (t: Mut Tick) -> Int?) [] -> Str => t: Mut {
     let out = Mut List<Int>()
     for x in t {
         add(out, x)
@@ -603,16 +607,16 @@ struct Gauge canbe Mut {
 }
 
 effect Gen {
-    fn next(g: Mut Gauge) -> Emitted Int | Finished => g: Mut
+    fn next(g: Mut Gauge) -> Int? => g: Mut
 }
 
 handler ByThrees for Gen {
-    fn next(g: Mut Gauge) -> Emitted Int | Finished => g: Mut {
+    fn next(g: Mut Gauge) -> Int? => g: Mut {
         if g.n >= 2 {
-            return finished()
+            return None
         }
         g.n = g.n + 1
-        return emitted(g.n * 3)
+        return (g.n * 3)
     }
 }
 
@@ -632,12 +636,12 @@ struct Both canbe Mut {
     items: List<Int>
 }
 
-fn next(b: Mut Both) [] -> Emitted Int | Finished => b: Mut {
+fn next(b: Mut Both) [] -> Int? => b: Mut {
     if b.n >= 2 {
-        return finished()
+        return None
     }
     b.n = b.n + 1
-    return emitted(b.n)
+    return b.n
 }
 
 fn iter(b: Both) [] -> Mut ListIter<Int>(b) => b {
@@ -658,7 +662,7 @@ fn main() [use] {
         add(ss, x)
     }
     let a = advance(s)
-    println("${ss} ${a is Emitted Int}")
+    println("${ss} ${a is Int}")
     println(walk(Mut Tick { n: 0 }, next = by_tens))
     println(walk(Mut Tick { n: 0 }))
     use ByThrees()
@@ -698,7 +702,8 @@ fn get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
     if t is None {
         return None
     }
-    return get(t.roster, n)
+    let Some t_some = t
+    return get(t_some.roster, n)
 }
 
 // Generic over the container: the handle's path is opaque here.
@@ -777,8 +782,8 @@ fn print_one(w: Word) [Console] => w {
 }
 
 fn maybe_print(w: (Word in ?root)?) [Console] => w {
-    if w is Word {
-        println(w.text)
+    if w is Word w_word {
+        println(w_word.text)
     }
 }
 
@@ -795,9 +800,11 @@ export fn main() [use] -> None {
     print_one(y ?: unreachable!())
     maybe_print(x)
     maybe_print(z)
-    let owned = keep(copy(y))
+    let Some y_some = y
+    let owned = keep(copy(y_some))
     let w = y
-    w.text = "changed"
+    let Some w_some = w
+    w_some.text = "changed"
     println("${owned.text} ${(get(a.b.c, 0) ?: unreachable!()).text}")
 }
 //= stdout
@@ -1032,6 +1039,8 @@ fn main() [use] {
     let m: Mut SortedSet<Str>(by_len@main) = Mut SortedSet("ccc", "a", "bb", cmp = by_len@main)
     println("${m}")
 }
+
+type IntOrStr = Int | Str
 // FILE: lib.sv
 export fn by_len(a: Str, b: Str) [] -> Int => a, b { return size(b) - size(a) }
 //= stdout
@@ -1240,21 +1249,21 @@ fn main() [use] {
 //--- a_lifted_claim_on_a_field_narrows_what_follows
 
 import std.throw
-struct H { result: Ok (Ok Int | Err Str) | Thrown Str }
+struct H { result: Result<(Result<Int, Str>), Str> }
 
-fn wrapped(n: Int) [Throw<Str>] -> Ok Int | Err Str {
+fn wrapped(n: Int) [Throw<Str>] -> Result<Int, Str> {
     if n < 0 { throw("neg") }
-    if n == 7 { return err("bad") }
-    return ok(n)
+    if n == 7 { return Err("bad") }
+    return Ok(n)
 }
 
 fn main() [use] {
     use StdConsole()
     let h = H { result: try { wrapped(7) } }
     if h.result is Ok {
-        h.result := -Ok
-        if h.result is Ok { println("ok ${h.result}") } else { println("not ok") }
-        if h.result is Err { println("err ${h.result}") } else { println("not err") }
+        let inner: Result<Int, Str> = h.result
+        if inner is Ok inner_ok { println("ok ${inner_ok}") } else { println("not ok") }
+        if inner is Err inner_err { println("err ${inner_err}") } else { println("not err") }
     }
 }
 //= stdout
@@ -1377,9 +1386,9 @@ export fn main() [use] -> None {
 struct Entity canbe Mut { hp: Int }
 
 fn heal(e: Mut Entity?) -> Int => e: Mut {
-    if e is Entity {
-        e.hp = e.hp + 1
-        return e.hp
+    if e is Entity e_entity {
+        e_entity.hp = e_entity.hp + 1
+        return e_entity.hp
     }
     return -1
 }
@@ -1390,8 +1399,8 @@ fn heal_twice(e: Mut Entity?) -> None => e: Mut {
 }
 
 fn shout(s: Mut Str?) -> None => s: Mut {
-    if s is Mut Str {
-        append(s, "!")
+    if s is Mut Str s_mut {
+        append(s_mut, "!")
     }
 }
 
@@ -1428,7 +1437,7 @@ fn pick(which: Int) -> Str? {
 
 fn show(r: Str?, tag: Str) [Console] -> None {
     when r {
-        is Str { println("${tag}: ${r}") }
+        is Str r_str { println("${tag}: ${r_str}") }
         is None { println("${tag}: none") }
     }
 }
@@ -1462,7 +1471,8 @@ fn get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
     if t is None {
         return None
     }
-    return get(t.roster, n)
+    let Some t_some = t
+    return get(t_some.roster, n)
 }
 
 fn trade(l: League, a: Mut Player in l, b: Mut Player in l) -> None {
@@ -1680,6 +1690,8 @@ fn main() [use] {
         }
     }
 }
+
+type AnyIntStrBool = Int | Str | Bool
 //= stdout
 //= int or str
 //= bound
@@ -1792,12 +1804,12 @@ struct Sib : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(p: Mut Sib) -> Emitted Int | Finished => p: Mut {
+fn next(p: Mut Sib) -> Int? => p: Mut {
     if p.at > 2 {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(p.at)
+    return p.at
 }
 
 fn total<C, It>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, Int>) -> Int => c {
@@ -1964,16 +1976,16 @@ fn range(start: Int, end: Int) -> Range {
     return Range { start: start, end: end }
 }
 
-iter fn iter(r: Range) -> Emitted Int | Finished {
+iter fn iter(r: Range) -> Int {
     state RangeIter {
         i: Int = r.start
     }
     if i >= r.end {
-        return finished()
+        return None
     }
     let out = i.copy()
     i += 1
-    return emitted(out)
+    return out
 }
 
 fn main() [use] -> None {
@@ -2042,13 +2054,24 @@ export fn main() [use] -> None {
 
 struct A canbe Mut { n: Int }
 struct B canbe Mut { s: Str }
+type MAB = Mut A | Mut B
 
 fn describe(x: A | B) -> Str => x {
-    if x is A {
-        return "a${x.n}"
+    if x is A x_a {
+        return "a${x_a.n}"
     }
-    if x is B {
-        return "b${x.s}"
+    if x is B x_b {
+        return "b${x_b.s}"
+    }
+    return "?"
+}
+
+fn describe_m(x: MAB) -> Str => x {
+    if x is A x_a2 {
+        return "a${x_a2.n}"
+    }
+    if x is B x_b2 {
+        return "b${x_b2.s}"
     }
     return "?"
 }
@@ -2062,24 +2085,43 @@ fn maybe(x: (A | B)?) -> Str => x {
     if x is None {
         return "none"
     }
-    if x is A {
-        return "A${x.n}"
+    if x is A x_a3 {
+        return "A${x_a3.n}"
     }
     return "other"
 }
 
-fn bump(x: Mut A | Mut B) -> None => x: None {
-    if x is A {
-        x.n = x.n + 1
+fn bump(x: MAB) -> None => x: None {
+    if x is A x_a {
+        x_a.n = x_a.n + 1
     }
-    if x is B {
-        x.s = "${x.s}+"
+    if x is B x_b {
+        x_b.s = "${x_b.s}+"
     }
 }
 
 fn pick(flag: Bool, xs: List<Mut A>, b: B) -> Str => xs, b {
+    if flag {
+        return maybe(get(xs, 0))
+    }
+    return maybe(b)
+}
+
+fn describe_lent(x: Lend(?l)) -> Str => x {
+    return when x {
+        is Lent x_lent { "a${x_lent.n}" }
+        is Own x_own { "b${x_own.s}" }
+    }
+}
+
+fn relay_lent(x: Lend(?l)) -> Str => x {
+    let y = x
+    return "${describe_lent(y)}/${describe_lent(x)}"
+}
+
+fn pick_lent(flag: Bool, xs: List<Mut A>, b: B) -> Str => xs, b {
     let v = if flag { get(xs, 0) ?: unreachable!() } else { b }
-    return relay(v)
+    return relay_lent(v)
 }
 
 fn main() [use] {
@@ -2087,32 +2129,37 @@ fn main() [use] {
     let xs: List<Mut A> = List(Mut A { n: 1 })
     let b = B { s: "x" }
     println("${pick(true, xs, b)} ${pick(false, xs, b)}")
+    println("${pick_lent(true, xs, b)} ${pick_lent(false, xs, b)}")
     let own: A | B = A { n: 7 }
-    println("${describe(own)} ${relay(own)} ${maybe(own)} ${maybe(None)} ${maybe(get(xs, 0))} ${maybe(get(xs, 3))}")
-    let m: Mut A | Mut B = Mut B { s: "q" }
+    println("${describe(own)} ${relay(own)} ${maybe(own ::)} ${maybe(None)} ${maybe(get(xs, 0))} ${maybe(get(xs, 3))}")
+    let m: MAB = Mut B { s: "q" }
     bump(m)
     bump(m)
     let h = get(xs, 0) ?: unreachable!()
-    let w: Mut A | Mut B = Mut A { n: 0 }
+    let w: MAB = Mut A { n: 0 }
     bump(w)
-    println("${describe(m)} ${describe(w)} ${(get(xs, 0) ?: unreachable!()).n}")
-    let c = copy(if true { get(xs, 0) ?: unreachable!() } else { b })
-    println(describe(c))
+    println("${describe_m(m)} ${describe_m(w)} ${(get(xs, 0) ?: unreachable!()).n}")
+    let c = copy(get(xs, 0))
+    println(maybe(c))
     let _ = h
 }
+
+type AOrB = A | B
+type Lend(l) = Lent (Mut A in l) | Own B
 //= stdout
+//= A1 other
 //= a1/a1 bx/bx
 //= a7 a7/a7 A7 none A1 none
 //= bq++ a1 1
-//= a1
+//= A1
 
 //--- a_union_interpolates_by_the_text_of_its_arm
 
 struct P { x: Int }
 fn to_str(p: P) -> Str { return "P(${p.x})" }
-type Either = Int | Str | P
+type Either = Int | Str | P : ToStr<self> by auto
 
-fn widen(x: Int | Str) -> Int | Str | Bool
+fn widen(x: AnyIntStrBool.(Int | Str)) -> Int | Str | Bool
 => !x { return x }
 fn either(n: Int) -> Either {
     if n == 0 { return 5 }
@@ -2122,7 +2169,7 @@ fn either(n: Int) -> Either {
 
 fn main() [use] {
     use StdConsole()
-    let x: Int | Str = 3
+    let x: AnyIntStrBool.(Int | Str) = 3
     let y = widen(x)
     println("${y}")
     println("${widen("hi")}")
@@ -2130,6 +2177,9 @@ fn main() [use] {
     let l: List<Int> | Str = List(1, 2)
     println("l=${l}")
 }
+
+type AnyIntStrBool = Int | Str | Bool : ToStr<self> by auto
+type ListOrStr = List<Int> | Str : ToStr<self> by auto
 //= stdout
 //= 3
 //= hi
@@ -2138,62 +2188,28 @@ fn main() [use] {
 //= e=P(2)
 //= l=[1, 2]
 
-//--- union_spanning_generic
-
-struct Box2<C> { value: C }
-
-fn detach<T, C>(value: ...T | Box2<C>) -> T | C => !value {
-    when value {
-        is Box2<C> { return value.value }
-        is T { return value }
-    }
-}
-
-fn show(v: Str | Int | Bool) [Console] -> None {
-    when v {
-        is Str { println("str ${v}") }
-        is Int { println("int ${v}") }
-        is Bool { println("bool ${v}") }
-    }
-}
-
-fn main() [use] {
-    use StdConsole()
-    let a: Str | Int | Box2<Bool> = "hi"
-    let b: Str | Int | Box2<Bool> = 7
-    let c: Str | Int | Box2<Bool> = Box2<Bool> { value: true }
-    let d: Str | Int | Box2<Bool> = "tf"
-    show(detach(a))
-    show(detach(b))
-    show(detach(c))
-    show(detach<Str | Int, Bool>(d))
-}
-//= stdout
-//= str hi
-//= int 7
-//= bool true
-//= str tf
-
 //--- two_generic_union_arms
 
-fn swap<T, S>(v: T | S) -> S | T => !v {
+type Either<T, S> = Left T | Right S
+
+fn swap<T, S>(v: Either<T, S>) -> Either<S, T> => !v {
     when v {
-        is T { return v }
-        is S { return v }
+        is Left t { return Right t }
+        is Right s { return Left s }
     }
 }
 
-fn show(v: Int | Str) [Console] -> None {
+fn show(v: Either<Int, Str>) [Console] -> None {
     when v {
-        is Int { println("int ${v}") }
-        is Str { println("str ${v}") }
+        is Left n { println("int ${n}") }
+        is Right s { println("str ${s}") }
     }
 }
 
 fn main() [use] {
     use StdConsole()
-    let a: Str | Int = "hi"
-    let b: Int | Str = 7
+    let a: Either<Str, Int> = Left("hi")
+    let b: Either<Str, Int> = Right(7)
     show(swap(a))
     show(swap(b))
 }

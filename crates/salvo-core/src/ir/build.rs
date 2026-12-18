@@ -15,13 +15,14 @@ use salvo_syntax::Span;
 use crate::ir::*;
 
 mod body;
-mod erased;
+pub(crate) mod erased;
 pub mod actors;
 pub mod refs;
 mod decls;
+mod nested;
 
 pub use body::Lower;
-pub use erased::{apply_convert, erase};
+pub use erased::{apply_convert, erase, erase_positional};
 
 /// Everything the builder reads, shared by every module.
 pub struct Ctx<'p> {
@@ -45,6 +46,12 @@ pub struct Ctx<'p> {
     /// hold a `proj` field): an arm of one of them may hold a projection
     /// though its type spells none.
     pub view_structs: std::sync::Arc<std::collections::HashSet<String>>,
+    /// [option] What generic code holds under an `Option` (`nested.rs`), computed on demand.
+    pub option_vars: nested::OptionVars,
+    /// [union-wire] What each `decode<T>` call admits, by file name and node.
+    pub wire_decodes: std::cell::RefCell<HashMap<(String, u32, u32, u32), crate::abi::Allow>>,
+    /// [union-wire] The checker's `decode_allows` keys that reached `wire_decodes`, and the calls that collided.
+    pub wire_decode_seen: std::cell::RefCell<(HashSet<crate::check::Key>, Vec<String>)>,
 }
 
 impl<'p> Ctx<'p> {
@@ -220,7 +227,34 @@ pub fn build_program<'p>(
     checked: &'p Checked,
     modules: Option<&HashSet<&crate::ModulePath>>,
 ) -> (Program, Vec<String>) {
-    let gate = super::gate::Gate::default();
+    build_program_with(program, symbols, resolution, checked, modules, false)
+}
+
+/// `build_program`, for a backend that spells a nested optional when `nested_options`
+/// is set [option]; off, a nested optional is refused.
+pub fn build_program_with<'p>(
+    program: &'p CoreProgram,
+    symbols: &'p Symbols<'p>,
+    resolution: &'p Resolution<'p>,
+    checked: &'p Checked,
+    modules: Option<&HashSet<&crate::ModulePath>>,
+    nested_options: bool,
+) -> (Program, Vec<String>) {
+    build_program_spelling(program, symbols, resolution, checked, modules, nested_options, false)
+}
+
+/// `build_program_with`, for a backend that also spells a row that grows in a generic
+/// signature when `growing_rows` is set [union-row]; off, one is refused.
+pub fn build_program_spelling<'p>(
+    program: &'p CoreProgram,
+    symbols: &'p Symbols<'p>,
+    resolution: &'p Resolution<'p>,
+    checked: &'p Checked,
+    modules: Option<&HashSet<&crate::ModulePath>>,
+    nested_options: bool,
+    growing_rows: bool,
+) -> (Program, Vec<String>) {
+    let gate = super::gate::Gate { nested_options, growing_rows, ..Default::default() };
     let (mut ir, errors, _) = build_program_gated(program, symbols, resolution, checked, modules, &gate);
     // [proj-query] [proj-assert] The flow pass's probes are not the
     // backends' (`ir::analyze` builds its own IR, and keeps them).
@@ -256,6 +290,7 @@ pub fn build_files_gated<'p>(
     gate: &'p super::gate::Gate,
 ) -> (Program, Vec<String>, HashSet<(usize, usize)>) {
     let _t = crate::timing::phase("ir build");
+    super::unions::begin();
     let mut facts_by_decl: HashMap<DeclId, Vec<&crate::check::BindFact>> = HashMap::new();
     for (k, fact) in &checked.bind_facts {
         facts_by_decl.entry(k.decl).or_default().push(fact);
@@ -266,8 +301,8 @@ pub fn build_files_gated<'p>(
     }
     let decision = Decision::default();
     let view_structs = std::sync::Arc::new(crate::check::view_struct_names(symbols));
-    let mut ctx = Ctx { program, symbols, resolution, checked, names: Ctx::compute_names(program, &resolution.decls), decision, facts_by_decl, gate, view_structs };
-    let mut out = Program { modules: Vec::new(), names: HashMap::new(), member_names: Ctx::compute_member_names(program, &resolution.decls), decision: Decision::default() };
+    let mut ctx = Ctx { program, symbols, resolution, checked, names: Ctx::compute_names(program, &resolution.decls), decision, facts_by_decl, gate, view_structs, option_vars: Default::default(), wire_decodes: Default::default(), wire_decode_seen: Default::default() };
+    let mut out = Program { modules: Vec::new(), names: HashMap::new(), member_names: Ctx::compute_member_names(program, &resolution.decls), decision: Decision::default(), unions: Default::default(), wire_decodes: Default::default() };
     let mut errors = Vec::new();
     let mut failed: HashSet<(usize, usize)> = HashSet::new();
     let mut built: Vec<(usize, decls::ModuleBuild)> = Vec::new();
@@ -310,11 +345,24 @@ pub fn build_files_gated<'p>(
             mb.rebuild_item(&ctx, *file_idx, &program.modules[*file_idx], item);
         }
     }
+    let built_files: HashSet<usize> = built.iter().map(|(i, _)| *i).collect();
     for (file_idx, mb) in built {
         let name = &program.files[file_idx].name;
         errors.extend(mb.errors().into_iter().map(|e| format!("{name}: {e}")));
         failed.extend(mb.failed().into_iter().map(|i| (file_idx, i)));
         out.modules.push(mb.module);
+    }
+    // [union-wire] A `decode<T>` whose allowance the checker recorded must have reached the IR under
+    // its own key: a call without one would decode unchecked, so a lost or shared key is an error.
+    {
+        let (seen, collisions) = &*ctx.wire_decode_seen.borrow();
+        errors.extend(collisions.iter().cloned());
+        for (k, _) in checked.decode_allows.iter() {
+            let built = built_files.contains(&k.file()) && !gate.files.contains(&k.file());
+            if built && !seen.contains(k) && !failed.iter().any(|(f, _)| *f == k.file()) {
+                errors.push(format!("{}: a `decode` call's subset check was not carried into the IR at {}", program.files[k.file()].name, k.span.start));
+            }
+        }
     }
     let generated = actors::generate(&ctx, &mut out);
     // [proj-handle] Every `ref` names its container's type.
@@ -325,6 +373,8 @@ pub fn build_files_gated<'p>(
     out.names = ctx.names;
     out.names.extend(generated);
     out.decision = ctx.decision;
+    out.unions = super::unions::finish();
+    out.wire_decodes = ctx.wire_decodes.take();
     (out, errors, failed)
 }
 

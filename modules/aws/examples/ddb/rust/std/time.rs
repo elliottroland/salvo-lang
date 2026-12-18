@@ -14,6 +14,9 @@ pub struct Duration {
 crate::lent::lent_by_clone!([] Duration);
 
 impl crate::wire::__Wire_ for Duration {
+    fn __name_() -> String {
+        "Duration".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.nanos, out);
     }
@@ -31,6 +34,9 @@ pub struct Instant {
 crate::lent::lent_by_clone!([] Instant);
 
 impl crate::wire::__Wire_ for Instant {
+    fn __name_() -> String {
+        "Instant".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.nanos, out);
     }
@@ -48,6 +54,9 @@ pub struct Tick {
 crate::lent::lent_by_clone!([] Tick);
 
 impl crate::wire::__Wire_ for Tick {
+    fn __name_() -> String {
+        "Tick".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.nanos, out);
     }
@@ -362,6 +371,9 @@ pub struct Fired {
 crate::lent::lent_by_clone!([] Fired);
 
 impl crate::wire::__Wire_ for Fired {
+    fn __name_() -> String {
+        "Fired".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.at, out);
     }
@@ -579,17 +591,17 @@ impl crate::std_time::__Stateful_TimerCtl_ for ManualTime {
             let mut deadline: i64 = {
                 let mut __pick1_: Option<i64> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&self.deadlines, at);
                 if __pick1_.is_some() {
-                    let mut __pick1__2_ = __pick1_.unwrap();
-                    __pick1__2_
+                    let mut __kept1_ = __pick1_.unwrap();
+                    __kept1_
                 } else {
                     panic!("salvo: unreachable at std.time:694:55")
                 }
             };
             crate::std_core_list::remove_at_platform_::<i64>(&mut self.deadlines, at);
             self.now = deadline;
-            let mut __subject__3_: Option<crate::scheduler::SalvoReply> = crate::std_core_list::remove_at_platform_::<crate::scheduler::SalvoReply>(&mut self.pending, at);
-            if __subject__3_.is_some() {
-                let mut token = __subject__3_.unwrap();
+            let mut __subject__2_: Option<crate::scheduler::SalvoReply> = crate::std_core_list::remove_at_platform_::<crate::scheduler::SalvoReply>(&mut self.pending, at);
+            if __subject__2_.is_some() {
+                let mut token = __subject__2_.unwrap();
                 crate::scheduler::salvo_reply_wire::<crate::std_time::Fired>(token, crate::std_time::Fired { at: crate::std_time::Tick { nanos: deadline } });
             };
         }
@@ -611,12 +623,12 @@ impl crate::scheduler::SalvoActor for __Actor_ManualTime_ {
     fn handle(&mut self, _ctx: &crate::scheduler::SalvoCtx, msg: crate::scheduler::SalvoMsg) {
         self.handler.__addr_ = Some(_ctx.addr);
         let msg = match msg.downcast::<crate::std_time::__Msg_Timer_>() {
-            Ok(__m_) => return crate::std_time::__dispatch_ManualTime_Timer_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::std_time::__dispatch_ManualTime_Timer_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let msg = match msg.downcast::<crate::std_time::__Msg_TimerCtl_>() {
-            Ok(__m_) => return crate::std_time::__dispatch_ManualTime_TimerCtl_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::std_time::__dispatch_ManualTime_TimerCtl_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let _ = msg;
         unreachable!("a message of one of this actor's protocols")
@@ -663,8 +675,8 @@ pub fn earliest_due(deadlines: &Vec<i64>, mut target: i64) -> Option<i32> {
         let mut at: i64 = {
             let mut __pick2_: Option<i64> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(deadlines, i);
             if __pick2_.is_some() {
-                let mut __pick2__1_ = __pick2_.unwrap();
-                __pick2__1_
+                let mut __kept2_ = __pick2_.unwrap();
+                __kept2_
             } else {
                 panic!("salvo: unreachable at std.time:719:44")
             }
@@ -697,6 +709,9 @@ impl std::fmt::Debug for TimerAfter {
 }
 
 impl crate::wire::__Wire_ for TimerAfter {
+    fn __name_() -> String {
+        "Timer.After".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.wait, out);
         crate::wire::__Wire_::__enc_(&self.done, out);
@@ -716,6 +731,9 @@ pub struct TimerCtlAdvance {
 crate::lent::lent_by_clone!([] TimerCtlAdvance);
 
 impl crate::wire::__Wire_ for TimerCtlAdvance {
+    fn __name_() -> String {
+        "TimerCtl.Advance".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.by, out);
     }
@@ -795,18 +813,21 @@ pub enum __Msg_Timer_ {
 crate::lent::lent_by_ref!([] __Msg_Timer_);
 
 impl crate::wire::__Wire_ for __Msg_Timer_ {
+    fn __name_() -> String {
+        "__Msg_Timer_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Timer_::After(__p0_, __p1_) => {
-                out.push(0);
+                crate::wire::__enc_name_("after", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Timer_::After(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "after" => Some(__Msg_Timer_::After(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -821,17 +842,20 @@ pub enum __Msg_TimerCtl_ {
 crate::lent::lent_by_ref!([] __Msg_TimerCtl_);
 
 impl crate::wire::__Wire_ for __Msg_TimerCtl_ {
+    fn __name_() -> String {
+        "__Msg_TimerCtl_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_TimerCtl_::Advance(__p0_) => {
-                out.push(0);
+                crate::wire::__enc_name_("advance", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_TimerCtl_::Advance(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "advance" => Some(__Msg_TimerCtl_::Advance(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }

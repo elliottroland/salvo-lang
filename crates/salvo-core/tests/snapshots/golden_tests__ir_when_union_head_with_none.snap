@@ -1,0 +1,60 @@
+---
+source: crates/salvo-core/tests/golden_tests.rs
+expression: text
+---
+module main
+
+union StrOrInt = Str | Int
+
+fn kind@main(lent x: (Str | Int)?) -> Str {
+  return switch#1 read x {
+    arm#0 (none or arm 0) {
+      narrow#2[switch#1.arm#0] x~1: (Str | Int)? = x
+      value "sn"
+    }
+    arm#1 (arm 1) {
+      narrow#3[switch#1.arm#1] x~2: Int = x
+      value "i"
+    }
+    arm#2 (else) {
+      unreachable("unhandled union arm") at main:4:12
+    }
+  }
+}
+
+union Level = Str | Int
+
+fn level@main(lent x: (Str | Int)?) -> Str {
+  return switch#1 read x {
+    arm#0 (none or lit 0 [Str("debug")]) {
+      narrow#2[switch#1.arm#0] x~1: Str? = x
+      value "quiet"
+    }
+    arm#1 (lit 0 [Str("info")]) {
+      narrow#3[switch#1.arm#1] x~2: Str = x
+      value "info"
+    }
+    arm#2 (arm 1) {
+      narrow#4[switch#1.arm#2] x~3: Int = x
+      value "n"
+    }
+    arm#3 (else) {
+      unreachable("unhandled union arm") at main:13:12
+    }
+  }
+}
+
+union Level§main
+  0 "debug" Str
+  1 "info" Str
+  2 Int Int
+
+union Option<Str | Int>
+  0 Some Str | Int
+  1 ?None ()
+
+union StrOrInt§main
+  0 Str Str
+  1 Int Int
+
+set Str | Int

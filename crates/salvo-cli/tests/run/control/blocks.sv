@@ -41,7 +41,8 @@ fn early(x: Int?) -> Int {
         if x is None {
             return -1
         }
-        x * 10
+        let Some x_some = x
+        x_some * 10
     }
     return v
 }
@@ -99,6 +100,8 @@ fn main() [use] {
     println("${first_even(List(1, 3, 4, 6))}")
     println("${wrap(9) ?: 0} ${wrap(None) ?: 0}")
 }
+
+type AOrB = A | B
 //= stdout
 //= 42
 //= 7

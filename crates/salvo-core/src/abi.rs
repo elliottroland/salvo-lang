@@ -12,6 +12,7 @@
 //! emits exactly these, plus the runtime files they need.
 
 use std::collections::BTreeSet;
+use crate::types::UnionForm;
 
 use salvo_syntax::ast::{EffectRef, FnDecl, Item, Type};
 
@@ -159,14 +160,14 @@ impl Walk<'_, '_> {
                     self.ty(a);
                 }
             }
-            Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } => self.ty(elem),
+            Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } | Type::Marked { inner: elem, .. } => self.ty(elem),
             Type::Fn { params, ret, .. } => {
                 for p in params {
                     self.ty(p);
                 }
                 self.ty(ret);
             }
-            Type::Literal { .. } => {}
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
         }
     }
 }
@@ -206,27 +207,256 @@ pub enum BoundaryCheck {
     /// A value that may be `None`: the check applies otherwise.
     Nullable(Box<BoundaryCheck>),
     /// A runtime union of `arity` value arms: the check of each arm that has
-    /// one, with the arm's runtime type.
-    Union { arity: usize, arms: Vec<(usize, crate::types::Ty, BoundaryCheck)> },
+    /// one, with the arm's runtime type. `ty` is the union's type, for a
+    /// backend that names an arm by its union.
+    Union { arity: usize, ty: crate::types::Ty, arms: Vec<(usize, crate::types::Ty, BoundaryCheck)> },
     /// A struct's fields that need checking.
     Struct { name: String, fields: Vec<(String, BoundaryCheck)> },
     /// A tuple's elements that need checking, by position.
     Tuple { arity: usize, elems: Vec<(usize, BoundaryCheck)> },
+    /// [union-wire] A value of a subset of a named union, or of a type that holds one: it must be
+    /// what `allow` admits (arms by name, as the wire names them). `ty` is the value's type, for a
+    /// backend that checks by its codec.
+    Wire { allow: Allow, ty: crate::types::Ty },
+}
+
+impl Allow {
+    /// Whether the check walks a collection.
+    pub fn walks(&self) -> bool {
+        match self {
+            Allow::List(_) => true,
+            Allow::Opt(a) => a.walks(),
+            Allow::Tuple(items) => items.iter().any(|(_, a)| a.walks()),
+            Allow::Struct { fields, .. } => fields.iter().any(|(_, a)| a.walks()),
+            Allow::Names(_) | Allow::Lits(_) | Allow::Refuse => false,
+        }
+    }
 }
 
 impl BoundaryCheck {
+    /// The check with the type of every [`BoundaryCheck::Wire`] in it mapped (the IR carries its
+    /// own, erased, types).
+    pub fn map_wire_ty(self, f: &dyn Fn(&crate::types::Ty) -> crate::types::Ty) -> BoundaryCheck {
+        use BoundaryCheck as C;
+        match self {
+            C::Wire { allow, ty } => C::Wire { allow, ty: f(&ty) },
+            C::Qualifies { quals, ty, inner } => C::Qualifies { quals, ty, inner: inner.map(|c| Box::new(c.map_wire_ty(f))) },
+            C::Elems(c) => C::Elems(Box::new(c.map_wire_ty(f))),
+            C::Entries(k, v) => C::Entries(k.map(|c| Box::new(c.map_wire_ty(f))), v.map(|c| Box::new(c.map_wire_ty(f)))),
+            C::Nullable(c) => C::Nullable(Box::new(c.map_wire_ty(f))),
+            C::Union { arity, ty, arms } => C::Union { arity, ty: f(&ty), arms: arms.into_iter().map(|(i, t, c)| (i, t, c.map_wire_ty(f))).collect() },
+            C::Struct { name, fields } => C::Struct { name, fields: fields.into_iter().map(|(n, c)| (n, c.map_wire_ty(f))).collect() },
+            C::Tuple { arity, elems } => C::Tuple { arity, elems: elems.into_iter().map(|(i, c)| (i, c.map_wire_ty(f))).collect() },
+            other => other,
+        }
+    }
+
+    /// Whether a [`BoundaryCheck::Wire`] is in the check.
+    pub fn has_wire(&self) -> bool {
+        use BoundaryCheck as C;
+        match self {
+            C::Wire { .. } => true,
+            C::OneOf(_) => false,
+            C::Qualifies { inner, .. } => inner.as_ref().is_some_and(|c| c.has_wire()),
+            C::Elems(c) | C::Nullable(c) => c.has_wire(),
+            C::Entries(k, v) => k.as_ref().is_some_and(|c| c.has_wire()) || v.as_ref().is_some_and(|c| c.has_wire()),
+            C::Union { arms, .. } => arms.iter().any(|(_, _, c)| c.has_wire()),
+            C::Struct { fields, .. } => fields.iter().any(|(_, c)| c.has_wire()),
+            C::Tuple { elems, .. } => elems.iter().any(|(_, c)| c.has_wire()),
+        }
+    }
+
     /// Whether the check walks a collection, whose cost grows with what the
     /// host returned — what the declaration's warning names (D10 C3).
     pub fn walks(&self) -> bool {
         match self {
             BoundaryCheck::Elems(_) | BoundaryCheck::Entries(..) => true,
             BoundaryCheck::OneOf(_) => false,
+            BoundaryCheck::Wire { allow, .. } => allow.walks(),
             BoundaryCheck::Qualifies { inner, .. } => inner.as_ref().is_some_and(|c| c.walks()),
             BoundaryCheck::Nullable(c) => c.walks(),
             BoundaryCheck::Union { arms, .. } => arms.iter().any(|(_, _, c)| c.walks()),
             BoundaryCheck::Struct { fields, .. } => fields.iter().any(|(_, c)| c.walks()),
             BoundaryCheck::Tuple { elems, .. } => elems.iter().any(|(_, c)| c.walks()),
         }
+    }
+}
+
+/// [union-wire] What a decoder admits at one wire position beyond its type's
+/// codec: a subset of a named union admits only its arms, and a union of
+/// literals only its literals. Arms are named as the wire names them (a tag, or a
+/// member's qualified name). Built from the **checker's** type, since the IR
+/// erases a subset to its ceiling.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Allow {
+    /// Only these arm names.
+    Names(Vec<String>),
+    /// Only these literals of the base type.
+    Lits(Vec<salvo_syntax::ast::TypeLit>),
+    /// Every element of a `List`.
+    List(Box<Allow>),
+    /// The payload of an optional, when present.
+    Opt(Box<Allow>),
+    /// A tuple's elements that are restricted, by position.
+    Tuple(Vec<(usize, Allow)>),
+    /// An instance of a generic struct whose type arguments hold a restriction: what each
+    /// argument admits (a codec built over its arguments takes these) and, at the instance's own
+    /// types, what each restricted field admits (a check of the decoded value walks these).
+    Struct { args: Vec<Option<Allow>>, fields: Vec<(String, Allow)> },
+    /// A subset no decoder can place a check on (`wire_allow` said `Err`): the decode fails, so a
+    /// position the checker did not refuse still never admits a value outside its subset.
+    Refuse,
+}
+
+/// The fields of the struct `name` at `args`, with their types at those arguments (what
+/// `wire_allow` walks through a generic struct); `None` when the struct is not one a decoder
+/// can look into.
+pub type StructFields<'a> = &'a mut dyn FnMut(&str, &[crate::types::Ty]) -> Option<Vec<(String, crate::types::Ty)>>;
+
+/// [union-wire] The restriction a decoder places on a value of `ty`, `None` when its codec
+/// already says everything. `Err` names a subset the decoder cannot place a check on (as
+/// a type argument of a struct or a union, an array element, or inside an arm's payload),
+/// which is refused rather than decoded unchecked [backend-never-wrong].
+pub fn wire_allow(ty: &crate::types::Ty, fields: StructFields<'_>) -> Result<Option<Allow>, crate::types::Ty> {
+    wire_allow_in(ty, 0, fields)
+}
+
+fn holds_subset(ty: &crate::types::Ty, depth: usize) -> Option<crate::types::Ty> {
+    use crate::types::Ty;
+    // Past the limit nothing is known, which is refused rather than decoded unchecked.
+    if depth > 8 {
+        return Some(ty.clone());
+    }
+    if let Ty::Subset { ceiling, arms, .. } = ty.strip_quals() {
+        if arms.len() < ceiling.info.arms.len() || ceiling.info.is_option() && ceiling.args.first().is_some_and(|p| holds_subset(p, depth + 1).is_some()) {
+            return Some(ty.strip_quals().clone());
+        }
+        // A closed literal union is a restriction of its base too.
+        if (0..ceiling.info.arms.len()).all(|k| crate::literal::arm_lit(&ceiling.arm_ty(k)).is_some()) {
+            return Some(ty.strip_quals().clone());
+        }
+        return ceiling.args.iter().find_map(|a| holds_subset(a, depth + 1));
+    }
+    match ty.union_form() {
+        UnionForm::Arms(xs) | UnionForm::One(Ty::Tuple(xs)) => xs.iter().find_map(|x| holds_subset(x, depth + 1)),
+        UnionForm::One(Ty::Qualified { base, .. }) => holds_subset(base, depth + 1),
+        UnionForm::One(Ty::Tagged { payload, .. }) => holds_subset(payload, depth + 1),
+        UnionForm::One(Ty::Array(x)) => holds_subset(x, depth + 1),
+        UnionForm::One(Ty::Named { args, .. }) => args.iter().find_map(|a| holds_subset(a, depth + 1)),
+        _ => None,
+    }
+}
+
+/// [type-literal] Whether `arms` mix literal arms with arms that are not (an open arm, `Other Str`,
+/// admits any string and is no restriction): a union whose literals collapse into a base that
+/// another arm shares, which no test of the value covers.
+fn mixes_literals(arms: &[&crate::types::Ty]) -> bool {
+    let lits = arms.iter().filter(|a| crate::literal::arm_lit(a).is_some()).count();
+    lits > 0 && lits < arms.len() && !arms.iter().any(|a| crate::literal::open_payload(a).is_some())
+}
+
+fn wire_allow_in(ty: &crate::types::Ty, depth: usize, fields: StructFields<'_>) -> Result<Option<Allow>, crate::types::Ty> {
+    use crate::types::Ty;
+    if depth > 8 {
+        return Err(ty.clone());
+    }
+    let base = ty.strip_quals();
+    if let Ty::Subset { ceiling, arms, .. } = base {
+        // [option] An optional restricts what it holds.
+        if let Some(payload) = base.option_payload() {
+            return Ok(wire_allow_in(payload, depth + 1, fields)?.map(|a| Allow::Opt(Box::new(a))));
+        }
+        let held: Vec<Ty> = arms.iter().map(|i| ceiling.arm_ty(i)).collect();
+        // [type-literal] A union of literals: the value is one of them.
+        let lits: Vec<salvo_syntax::ast::TypeLit> = held.iter().filter_map(|a| crate::literal::arm_lit(a).cloned()).collect();
+        if !held.is_empty() && lits.len() == held.len() {
+            // Literals of two bases are a union of two values at run time, which no one test covers.
+            if lits.iter().any(|l| l.base() != lits[0].base()) {
+                return Err(base.clone());
+            }
+            return Ok(Some(Allow::Lits(lits)));
+        }
+        if mixes_literals(&held.iter().collect::<Vec<_>>()) {
+            return Err(base.clone());
+        }
+        // A payload that is itself restricted is not placed by name.
+        if held.iter().any(|a| holds_subset(a.untag(), depth + 1).is_some()) || ceiling.args.iter().any(|a| holds_subset(a, depth + 1).is_some()) {
+            return Err(base.clone());
+        }
+        if arms.len() < ceiling.info.arms.len() {
+            // [union-unwrap] A one-arm subset that is held as its payload (`tagged_arm` says which are not) is no union at run time.
+            if arms.len() == 1 && base.tagged_arm().is_none() {
+                return Ok(None);
+            }
+            // A literal arm is a base value at run time, named by its base, not by itself.
+            if held.iter().any(|a| crate::literal::arm_lit(a).is_some()) {
+                return Err(base.clone());
+            }
+            let names = arms
+                .iter()
+                .map(|i| match &ceiling.info.arms[i] {
+                    _ if ceiling.info.is_option() => crate::wire::member_name(&ceiling.arm_ty(i)),
+                    decl => decl.tag.clone(),
+                })
+                .collect();
+            return Ok(Some(Allow::Names(names)));
+        }
+        return Ok(None);
+    }
+    match base.union_form() {
+        UnionForm::Arms(xs) => {
+            let values: Vec<&Ty> = xs.iter().filter(|a| !a.is_none_ty()).collect();
+            // [type-literal] A union of literals (closed): the value is one of them.
+            let lits: Vec<salvo_syntax::ast::TypeLit> = values.iter().filter_map(|a| crate::literal::arm_lit(a).cloned()).collect();
+            if !values.is_empty() && lits.len() == values.len() {
+                if lits.iter().any(|l| l.base() != lits[0].base()) {
+                    return Err(base.clone());
+                }
+                let admits = Allow::Lits(lits);
+                return Ok(Some(if values.len() < xs.len() { Allow::Opt(Box::new(admits)) } else { admits }));
+            }
+            if mixes_literals(&values) {
+                return Err(base.clone());
+            }
+            // A structural optional of one restricted value arm.
+            if values.len() == 1 && values.len() < xs.len() {
+                return Ok(wire_allow_in(values[0], depth + 1, fields)?.map(|a| Allow::Opt(Box::new(a))));
+            }
+            match xs.iter().find_map(|x| holds_subset(x, depth + 1)) {
+                Some(found) => Err(found),
+                None => Ok(None),
+            }
+        }
+        UnionForm::One(Ty::Tuple(xs)) => {
+            let mut out = Vec::new();
+            for (i, x) in xs.iter().enumerate() {
+                if let Some(a) = wire_allow_in(x, depth + 1, fields)? {
+                    out.push((i, a));
+                }
+            }
+            Ok(if out.is_empty() { None } else { Some(Allow::Tuple(out)) })
+        }
+        UnionForm::One(Ty::Tagged { payload, .. }) => wire_allow_in(payload, depth + 1, fields),
+        UnionForm::One(Ty::Lit(l)) => Ok(Some(Allow::Lits(vec![l.clone()]))),
+        UnionForm::One(Ty::Named { name, args, .. }) if name == "List" && args.len() == 1 => Ok(wire_allow_in(&args[0], depth + 1, fields)?.map(|a| Allow::List(Box::new(a)))),
+        UnionForm::One(Ty::Array(x)) => Ok(wire_allow_in(x, depth + 1, fields)?.map(|a| Allow::List(Box::new(a)))),
+        UnionForm::One(Ty::Named { name, args, .. }) => {
+            let Some(found) = args.iter().find_map(|a| holds_subset(a, depth + 1)) else { return Ok(None) };
+            // A struct is looked into at its arguments; anything else holding a subset is not placed.
+            let Some(own) = fields(name, args) else { return Err(found) };
+            let mut arg_allows = Vec::new();
+            for a in args {
+                arg_allows.push(wire_allow_in(a, depth + 1, fields)?);
+            }
+            let mut field_allows = Vec::new();
+            for (field, fty) in &own {
+                if let Some(a) = wire_allow_in(fty, depth + 1, fields)? {
+                    field_allows.push((field.clone(), a));
+                }
+            }
+            Ok(if arg_allows.iter().all(Option::is_none) && field_allows.is_empty() { None } else { Some(Allow::Struct { args: arg_allows, fields: field_allows }) })
+        }
+        _ => Ok(None),
     }
 }
 
@@ -261,7 +491,8 @@ pub struct Factories {
 }
 
 /// [platform-factory] The snake-case name of a factory for a runtime arm of
-/// type `ty`: a qualified arm by its qualifier (`Ok Int` → `ok`), a struct or
+/// type `ty`: a qualified arm by its qualifier (`Ok Int` → `ok`), a tagged arm by its
+/// tag, a struct or
 /// a named union by its name (`NotFound` → `not_found`), a base type by its
 /// own (`Str` → `str`, `List<T>` → `list`). `None` for an arm with no name.
 pub fn factory_name(ty: &crate::types::Ty) -> Option<String> {
@@ -277,6 +508,8 @@ pub fn factory_name(ty: &crate::types::Ty) -> Option<String> {
             let name = crate::typekey::plain(name);
             Some(snake(name.rsplit('.').next().unwrap_or(name)))
         }
+        // [union-tag-type] A tagged arm by its tag (`Err Problem` of a `Result` → `err`).
+        Ty::Tagged { tag, .. } => Some(snake(tag)),
         Ty::Tuple(_) => Some("tuple".to_string()),
         Ty::Array(_) => Some("array".to_string()),
         Ty::Lit(l) => Some(snake(l.base())),
@@ -319,7 +552,7 @@ pub fn upper_camel(name: &str) -> String {
 /// root may rely on about this compiler's emission. Bumped by hand when a
 /// change to the generated declarations, interfaces, adapters or factories
 /// would break implementation files written against the old ones (ABI D9).
-pub const ABI_REVISION: u32 = 1;
+pub const ABI_REVISION: u32 = 2;
 
 /// [platform-stamp] The stamp every generated file of a platform root carries
 /// (ABI D9 (b)): `salvo-abi <revision> <signature hash>`, the hash over the

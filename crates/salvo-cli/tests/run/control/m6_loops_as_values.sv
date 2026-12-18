@@ -18,16 +18,24 @@ fn upto(start: Int, end: Int) -> Upto {
     return Upto {start: start, end: end}
 }
 
-iter fn iter(r: Upto) -> Emitted Int | Finished {
+iter fn iter(r: Upto) -> Int {
     state UptoIter2 {
         at: Int = r.start
     }
     if at >= r.end {
-        return finished()
+        return None
     }
     let v = copy(at)
     at = at + 1
-    return emitted(v)
+    return v
+}
+
+fn failed(why: Str) -> Result<Int, Str> {
+    return Err(why)
+}
+
+fn done(n: Int) -> Result<Int, Str> {
+    return Ok(n)
 }
 
 fn main() [use] -> None {
@@ -82,21 +90,21 @@ fn main() [use] -> None {
 
     // Loop values join into unions and re-wrap to the declared type.
     let n = 0
-    let verdict: Ok Int | Err Str = while n < 3 {
+    let verdict: Result<Int, Str> = while n < 3 {
         if n == 2 {
-            break ok(n)
+            break done(n)
         }
         n++
-        err("not yet")
+        failed("not yet")
     } else {
-        err("empty")
+        failed("empty")
     }
     when verdict {
-        is Ok {
-            println("ok: ${verdict}")
+        is Ok verdict_ok {
+            println("ok: ${verdict_ok}")
         }
-        is Err {
-            println("err: ${verdict}")
+        is Err verdict_err {
+            println("err: ${verdict_err}")
         }
     }
 }

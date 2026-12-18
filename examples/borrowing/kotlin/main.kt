@@ -57,8 +57,8 @@ fun<L> rallyAt(squad: List<Fighter>, l: L, get: (List<Fighter>, L) -> Fighter?) 
         val __pick1_: Fighter? = get(squad, l)
         when {
             (__pick1_ != null) -> {
-                val __pick1__1_: Fighter = __pick1_!!
-                __pick1__1_
+                val __kept1_: Fighter = __pick1_!!
+                __kept1_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:103:27")
@@ -138,8 +138,8 @@ fun main() {
         val __pick2_: Fighter? = salvo.main.named(roster, "Ada")
         when {
             (__pick2_ != null) -> {
-                val __pick2__3_: Fighter = __pick2_!!
-                __pick2__3_
+                val __kept2_: Fighter = __pick2_!!
+                __kept2_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:192:39")
@@ -153,51 +153,51 @@ fun main() {
     var w: Window = salvo.main.window(roster)
     w.at = 1
     salvo.std.core.console.println__Str_(__handle__2_, "1. window at ${w.at}: ${kotlin.run {
-        val __proj__5_: Fighter = kotlin.run {
+        val __proj__3_: Fighter = kotlin.run {
             val __pick3_: Fighter? = salvo.main.peek(w)
             when {
                 (__pick3_ != null) -> {
-                    val __pick3__4_: Fighter = __pick3_!!
-                    __pick3__4_
+                    val __kept3_: Fighter = __pick3_!!
+                    __kept3_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at main:206:50")
                 }
             }
         }
-        __proj__5_.name
+        __proj__3_.name
     }}")
     val pass: salvo.std.core.list.ListIter<Fighter> = salvo.std.core.list.iter(roster)
     val standing: salvo.platform.std.core.list.MutList<Fighter> = salvo.std.core.seq.filter__It_Fn_(Unit, pass, fun(__leff0_: Unit, f: Fighter): Boolean {
         return (f.hp > 10)
-    }, fun(__fx0_: Unit, __a0_: salvo.std.core.list.ListIter<Fighter>): salvo.Union2<Fighter, salvo.std.core.iterator.Finished> {
+    }, fun(__fx0_: Unit, __a0_: salvo.std.core.list.ListIter<Fighter>): Fighter? {
         return salvo.std.core.list.next__ListIter_(__a0_)
     })
     salvo.std.core.console.println__Str_(__handle__2_, "1. ${salvo.std.core.list.sizePlatform_(standing)} of ${salvo.std.core.list.sizePlatform_(roster)} still standing")
     val bench: salvo.platform.std.core.list.MutList<Fighter> = salvo.std.core.list.Mut_List(Fighter(name = "Cy", hp = 12, energy = 2), mutableListOf<Fighter>())
     salvo.std.core.list.addPlatform_(bench, Fighter(name = "Dee", hp = 6, energy = 7))
     salvo.std.core.console.println__Str_(__handle__2_, "2. bench ${salvo.std.core.list.sizePlatform_(bench)}, front ${kotlin.run {
-        val __proj__7_: Fighter = kotlin.run {
+        val __proj__4_: Fighter = kotlin.run {
             val __pick4_: Fighter? = salvo.std.core.list.getPlatform_(bench, 0)
             when {
                 (__pick4_ != null) -> {
-                    val __pick4__6_: Fighter = __pick4_!!
-                    __pick4__6_
+                    val __kept4_: Fighter = __pick4_!!
+                    __kept4_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at main:223:65")
                 }
             }
         }
-        __proj__7_.name
+        __proj__4_.name
     }} (a reading, not a handle)")
     val squad: List<Fighter> = salvo.std.core.list.List__T_TArray_(Fighter(name = "Ada", hp = 30, energy = 4), mutableListOf<Fighter>(Fighter(name = "Bo", hp = 8, energy = 9)))
     var boss: Fighter = kotlin.run {
         val __pick5_: Fighter? = salvo.std.core.list.getPlatform_(squad, 0)
         when {
             (__pick5_ != null) -> {
-                val __pick5__8_: Fighter = __pick5_!!
-                __pick5__8_
+                val __kept5_: Fighter = __pick5_!!
+                __kept5_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:235:33")
@@ -208,40 +208,40 @@ fun main() {
     val n: Int = salvo.std.core.list.sizePlatform_(squad)
     boss.hp = (boss.hp + n)
     salvo.std.core.console.println__Str_(__handle__2_, "2. ${kotlin.run {
-        val __proj__10_: Fighter = kotlin.run {
+        val __proj__5_: Fighter = kotlin.run {
             val __pick6_: Fighter? = salvo.std.core.list.getPlatform_(squad, 0)
             when {
                 (__pick6_ != null) -> {
-                    val __pick6__9_: Fighter = __pick6_!!
-                    __pick6__9_
+                    val __kept6_: Fighter = __pick6_!!
+                    __kept6_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at main:239:37")
                 }
             }
         }
-        __proj__10_.name
+        __proj__5_.name
     }} at ${kotlin.run {
-        val __proj__12_: Fighter = kotlin.run {
+        val __proj__6_: Fighter = kotlin.run {
             val __pick7_: Fighter? = salvo.std.core.list.getPlatform_(squad, 0)
             when {
                 (__pick7_ != null) -> {
-                    val __pick7__11_: Fighter = __pick7_!!
-                    __pick7__11_
+                    val __kept7_: Fighter = __pick7_!!
+                    __kept7_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at main:239:82")
                 }
             }
         }
-        __proj__12_.hp
+        __proj__6_.hp
     }} after a read in the middle")
     salvo.main.heal(kotlin.run {
         val __pick8_: Fighter? = salvo.main.wounded(squad)
         when {
             (__pick8_ != null) -> {
-                val __pick8__13_: Fighter = __pick8_!!
-                __pick8__13_
+                val __kept8_: Fighter = __pick8_!!
+                __kept8_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:242:28")
@@ -250,33 +250,33 @@ fun main() {
     })
     salvo.main.rallyAt(squad, 1, { __a0_, __a1_ -> salvo.std.core.list.getPlatform_(__a0_, __a1_) })
     salvo.std.core.console.println__Str_(__handle__2_, "2. after the searches: ${kotlin.run {
-        val __proj__15_: Fighter = kotlin.run {
+        val __proj__7_: Fighter = kotlin.run {
             val __pick9_: Fighter? = salvo.std.core.list.getPlatform_(squad, 0)
             when {
                 (__pick9_ != null) -> {
-                    val __pick9__14_: Fighter = __pick9_!!
-                    __pick9__14_
+                    val __kept9_: Fighter = __pick9_!!
+                    __kept9_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at main:247:57")
                 }
             }
         }
-        __proj__15_.hp
+        __proj__7_.hp
     }} ${kotlin.run {
-        val __proj__17_: Fighter = kotlin.run {
+        val __proj__8_: Fighter = kotlin.run {
             val __pick10_: Fighter? = salvo.std.core.list.getPlatform_(squad, 1)
             when {
                 (__pick10_ != null) -> {
-                    val __pick10__16_: Fighter = __pick10_!!
-                    __pick10__16_
+                    val __kept10_: Fighter = __pick10_!!
+                    __kept10_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at main:247:97")
                 }
             }
         }
-        __proj__17_.hp
+        __proj__8_.hp
     }}")
     val i: Int = 0
     val j: Int = 1
@@ -284,8 +284,8 @@ fun main() {
         val __pick11_: Fighter? = salvo.std.core.list.getPlatform_(squad, i)
         when {
             (__pick11_ != null) -> {
-                val __pick11__18_: Fighter = __pick11_!!
-                __pick11__18_
+                val __kept11_: Fighter = __pick11_!!
+                __kept11_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:263:30")
@@ -296,8 +296,8 @@ fun main() {
         val __pick12_: Fighter? = salvo.std.core.list.getPlatform_(squad, j)
         when {
             (__pick12_ != null) -> {
-                val __pick12__19_: Fighter = __pick12_!!
-                __pick12__19_
+                val __kept12_: Fighter = __pick12_!!
+                __kept12_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:264:30")
@@ -317,11 +317,11 @@ fun main() {
                 f.energy = (f.energy + 1)
             })
             salvo.std.core.console.println__Str_(__handle__2_, "3. ${kotlin.run {
-                val __proj__20_: Fighter = salvo.std.core.list.get(squad, i)
-                __proj__20_.energy
+                val __proj__9_: Fighter = salvo.std.core.list.get(squad, i)
+                __proj__9_.energy
             }} ${kotlin.run {
-                val __proj__21_: Fighter = salvo.std.core.list.get(squad, j)
-                __proj__21_.energy
+                val __proj__10_: Fighter = salvo.std.core.list.get(squad, j)
+                __proj__10_.energy
             }} (total reads: `Idx` survived)")
         }
     }
@@ -329,8 +329,8 @@ fun main() {
         val __pick13_: Fighter? = salvo.std.core.list.getPlatform_(squad, i)
         when {
             (__pick13_ != null) -> {
-                val __pick13__22_: Fighter = __pick13_!!
-                __pick13__22_
+                val __kept13_: Fighter = __pick13_!!
+                __kept13_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:288:36")
@@ -340,8 +340,8 @@ fun main() {
         val __pick14_: Fighter? = salvo.std.core.list.getPlatform_(squad, j)
         when {
             (__pick14_ != null) -> {
-                val __pick14__23_: Fighter = __pick14_!!
-                __pick14__23_
+                val __kept14_: Fighter = __pick14_!!
+                __kept14_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:288:69")
@@ -352,8 +352,8 @@ fun main() {
         val __pick15_: Fighter? = salvo.std.core.list.getPlatform_(squad, i)
         when {
             (__pick15_ != null) -> {
-                val __pick15__24_: Fighter = __pick15_!!
-                __pick15__24_
+                val __kept15_: Fighter = __pick15_!!
+                __kept15_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:291:36")
@@ -363,8 +363,8 @@ fun main() {
         val __pick16_: Fighter? = salvo.std.core.list.getPlatform_(squad, i)
         when {
             (__pick16_ != null) -> {
-                val __pick16__25_: Fighter = __pick16_!!
-                __pick16__25_
+                val __kept16_: Fighter = __pick16_!!
+                __kept16_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:291:69")
@@ -372,41 +372,41 @@ fun main() {
         }
     })
     salvo.std.core.console.println__Str_(__handle__2_, "4. ${kotlin.run {
-        val __proj__27_: Fighter = kotlin.run {
+        val __proj__11_: Fighter = kotlin.run {
             val __pick17_: Fighter? = salvo.std.core.list.getPlatform_(squad, 0)
             when {
                 (__pick17_ != null) -> {
-                    val __pick17__26_: Fighter = __pick17_!!
-                    __pick17__26_
+                    val __kept17_: Fighter = __pick17_!!
+                    __kept17_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at main:292:37")
                 }
             }
         }
-        __proj__27_.hp
+        __proj__11_.hp
     }} hp / ${kotlin.run {
-        val __proj__29_: Fighter = kotlin.run {
+        val __proj__12_: Fighter = kotlin.run {
             val __pick18_: Fighter? = salvo.std.core.list.getPlatform_(squad, 0)
             when {
                 (__pick18_ != null) -> {
-                    val __pick18__28_: Fighter = __pick18_!!
-                    __pick18__28_
+                    val __kept18_: Fighter = __pick18_!!
+                    __kept18_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at main:292:82")
                 }
             }
         }
-        __proj__29_.energy
+        __proj__12_.energy
     }} energy after striking itself")
     val team: Squad = Squad(banner = "Red", members = salvo.std.core.list.List__T_TArray_(Fighter(name = "Cy", hp = 12, energy = 2), mutableListOf<Fighter>(Fighter(name = "Dee", hp = 6, energy = 7))))
     salvo.main.rotate(team.members, kotlin.run {
         val __pick19_: Fighter? = salvo.std.core.list.getPlatform_(team.members, i)
         when {
             (__pick19_ != null) -> {
-                val __pick19__30_: Fighter = __pick19_!!
-                __pick19__30_
+                val __kept19_: Fighter = __pick19_!!
+                __kept19_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:300:50")
@@ -416,8 +416,8 @@ fun main() {
         val __pick20_: Fighter? = salvo.std.core.list.getPlatform_(team.members, j)
         when {
             (__pick20_ != null) -> {
-                val __pick20__31_: Fighter = __pick20_!!
-                __pick20__31_
+                val __kept20_: Fighter = __pick20_!!
+                __kept20_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:300:90")
@@ -425,33 +425,33 @@ fun main() {
         }
     })
     salvo.std.core.console.println__Str_(__handle__2_, "4. ${team.banner}: ${kotlin.run {
-        val __proj__33_: Fighter = kotlin.run {
+        val __proj__13_: Fighter = kotlin.run {
             val __pick21_: Fighter? = salvo.std.core.list.getPlatform_(team.members, 0)
             when {
                 (__pick21_ != null) -> {
-                    val __pick21__32_: Fighter = __pick21_!!
-                    __pick21__32_
+                    val __kept21_: Fighter = __pick21_!!
+                    __kept21_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at main:301:60")
                 }
             }
         }
-        __proj__33_.energy
+        __proj__13_.energy
     }} ${kotlin.run {
-        val __proj__35_: Fighter = kotlin.run {
+        val __proj__14_: Fighter = kotlin.run {
             val __pick22_: Fighter? = salvo.std.core.list.getPlatform_(team.members, 1)
             when {
                 (__pick22_ != null) -> {
-                    val __pick22__34_: Fighter = __pick22_!!
-                    __pick22__34_
+                    val __kept22_: Fighter = __pick22_!!
+                    __kept22_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at main:301:111")
                 }
             }
         }
-        __proj__35_.energy
+        __proj__14_.energy
     }}")
     val camp: Camp = Camp(supplies = 10, banners = salvo.std.core.list.Mut_List("red", mutableListOf<String>()))
     val banners: salvo.platform.std.core.list.MutList<String> = camp.banners

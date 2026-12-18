@@ -56,7 +56,9 @@ fn g() [] -> Mixed {{
         })
         .expect("a wrap into the mixed union");
     assert_eq!(wrap.1, 0, "\"other\" shares the first Str arm");
-    assert_eq!(wrap.0.to_string(), "Str | Int | P");
+    // The target stays the declaration, so a value is built as its instance; its run-time arms are the collapsed ones.
+    assert_eq!(wrap.0.to_string(), "Mixed");
+    assert_eq!(salvo_core::literal::collapse_ty(&wrap.0).to_string(), "Str | Int | P");
 }
 
 // ===== [type-literal-qualified] qualified literals =====
@@ -91,4 +93,33 @@ fn a_qualified_literal_test_is_a_value_comparison() {
         "a union that collapsed to `Str` has no arm to wrap into: {:?}",
         out.converts.values().collect::<Vec<_>>()
     );
+}
+
+/// [lit-subset] A set of only literals is a subset of the ceiling made for its base type: a
+/// written set, a declared one, one with an open arm, one with `None`, and one whose literals
+/// have two bases. Each reads (and prints) as its literals in the order written.
+#[test]
+fn a_set_of_literals_is_a_subset_of_its_bases_ceiling() {
+    let src = "type Level = \"low\" | \"high\"
+type Open = \"a\" | \"b\" | Other Str
+fn written(x: \"b\" | \"a\") [] -> \"b\" | \"a\" => !x { return x }
+fn declared(x: Level) [] -> Level => !x { return x }
+fn open(x: Open) [] -> Open => !x { return x }
+fn maybe(x: (\"a\" | \"b\")?) [] -> (\"a\" | \"b\")? => !x { return x }
+fn bases(x: \"a\" | 1) [] -> \"a\" | 1 => !x { return x }
+";
+    let out = checked(src);
+    let mut seen: Vec<String> = out
+        .expr_ty
+        .values()
+        .filter_map(|t| {
+            let set = t.option_payload().filter(|_| t.is_bare_option()).unwrap_or(t);
+            set.is_lit_set().then(|| t.to_string())
+        })
+        .collect();
+    seen.sort();
+    seen.dedup();
+    assert_eq!(seen, vec!["\"a\" | \"b\" | Other Str", "\"a\" | 1", "\"b\" | \"a\"", "\"low\" | \"high\"", "(\"a\" | \"b\")?"]);
+    let no_union = out.expr_ty.values().all(|t| !t.is_anon_set() || !salvo_core::types::Ty::is_literal_list(t.union_arms().unwrap_or(&[])));
+    assert!(no_union, "a set of literals is never a structural union");
 }

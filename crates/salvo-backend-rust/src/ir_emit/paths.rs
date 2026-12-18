@@ -19,7 +19,7 @@ use salvo_core::ModulePath;
 use salvo_core::ir::build::refs::{ref_container, storage};
 
 use super::body::Kind;
-use super::{rs_ident, ModuleEmitter, Shared};
+use super::{member_ident, rs_ident, ModuleEmitter, Shared};
 use crate::messages;
 use salvo_syntax::messages::Message;
 
@@ -128,6 +128,16 @@ pub enum SStep {
     Opaque(PathTy, String),
     /// A value of a generic path type: resolved through `Proj`.
     Proj(String),
+    /// [rs-proj-held] A writable projection owned on some path, held in the
+    /// named `crate::seq::Held` local: a position of this path type in the
+    /// place rendered so far, the index of one of the named values listed
+    /// (each the place's code), or a value of its own. The steps after it
+    /// apply to each.
+    Held(PathTy, String, Vec<(String, bool)>),
+    /// [rs-binder-path] The payload of the union arm named by the pattern (the whole pattern, binding
+    /// `__v_`), in the place rendered so far, matched at each use (and what a shared and what a mutable
+    /// borrow of the binding spell). A binder is this path, never a borrow held across the subject's reads.
+    Arm(String, String, String),
 }
 
 /// A handle: the container's root place, and the path from it.
@@ -404,9 +414,10 @@ impl<'p> Shared<'p> {
 }
 
 fn mentions_var(t: &Ty) -> bool {
-    match t {
+    match &*t.flat_view() {
         Ty::Var(_) | Ty::RootedVar { .. } => true,
-        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(mentions_var),
+        Ty::Inst { view, .. } => view.parts().iter().any(|a| mentions_var(a)),
+        Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().any(mentions_var),
         Ty::Qualified { base, .. } => mentions_var(base),
         Ty::Array(e) => mentions_var(e),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
@@ -416,14 +427,15 @@ fn mentions_var(t: &Ty) -> bool {
 
 /// Every (container, element) pair of the handle types inside `t`.
 pub fn collect_handles(t: &Ty, out: &mut Vec<(Ty, Ty)>) {
-    match t {
+    match &*t.flat_view() {
         Ty::Qualified { quals, base } => {
             if let Some(c) = quals.iter().find(|q| q.name == "ref").and_then(|q| q.args.first()) {
                 out.push((c.clone(), storage(base)));
             }
             collect_handles(base, out);
         }
-        Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().for_each(|a| collect_handles(a, out)),
+        Ty::Inst { view, .. } => view.parts().iter().for_each(|a| collect_handles(a, out)),
+        Ty::Tuple(arms) => arms.iter().for_each(|a| collect_handles(a, out)),
         Ty::Named { args, .. } => args.iter().for_each(|a| collect_handles(a, out)),
         Ty::Array(e) => collect_handles(e, out),
         Ty::Fn { params, ret, effects, .. } => {
@@ -587,6 +599,33 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let arg = self.proj_root(&out, mutable);
                     out = if mutable { format!("(*{code}.resolve({arg}))") } else { format!("(*{code}.resolve_ref({arg}))") };
                 }
+                SStep::Held(pt, var, names) => {
+                    // Re-resolved at each use: the position against the
+                    // root as it is now, the named value, or the value the
+                    // local owns.
+                    let (pt, var, names) = (pt.clone(), var.clone(), names.clone());
+                    let rest = steps[i + 1..].to_vec();
+                    let (m, r) = if mutable { ("&mut ", "ref mut ") } else { ("&", "ref ") };
+                    let (p, v) = (self.fresh("p"), self.fresh("v"));
+                    let mut at = self.steps_of_value(&pt, &p);
+                    at.extend(rest.iter().cloned());
+                    let at = self.render_path(&out, &at, mutable);
+                    let mut named = String::new();
+                    for (k, (n, _)) in names.iter().enumerate() {
+                        let place = self.render_path(n, &rest, mutable);
+                        named.push_str(&format!("crate::seq::Held::Name({k}) => {m}{place}, "));
+                    }
+                    let own = self.render_path(&format!("(*{v})"), &rest, mutable);
+                    return format!("(*match {var} {{ crate::seq::Held::At({p}) => {m}{at}, {named}crate::seq::Held::Name(_) => unreachable!(), crate::seq::Held::Own({r}{v}) => {m}{own} }})");
+                }
+                SStep::Arm(pat, by_ref, by_mut) => {
+                    // [rs-binder-path] The arm re-matched at the use: the subject may have been read
+                    // (or lent whole) since the binding, which a held borrow would forbid.
+                    let rest = steps[i + 1..].to_vec();
+                    let (m, by) = if mutable { ("&mut ", by_mut) } else { ("&", by_ref) };
+                    let inner = format!("(*match {m}{out} {{ {pat} => {by}, _ => unreachable!() }})");
+                    return self.render_path(&inner, &rest, mutable);
+                }
                 SStep::Opaque(pt, code) => {
                     let pt = pt.clone();
                     let code = code.clone();
@@ -609,6 +648,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// The value of path type `pt` the steps stand for, as code.
     pub fn path_value(&mut self, steps: &[SStep], pt: &PathTy) -> Option<String> {
         let steps = &compose_ranges(steps)[..];
+        // [rs-proj-held] A value that may be owned is no position.
+        if steps.iter().any(|s| matches!(s, SStep::Held(..) | SStep::Arm(..))) {
+            self.error(messages::rs_proj_held_position());
+            return None;
+        }
         if let [SStep::Proj(code)] = steps {
             if pt.generic.is_some() {
                 return Some(code.clone());
@@ -644,7 +688,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 SStep::Field(f) => PStep::Field(f.clone()),
                 SStep::Tuple(t) => PStep::Tuple(*t),
                 SStep::Dyn(d, _) => d.clone(),
-                SStep::Opaque(..) | SStep::Proj(_) => unreachable!(),
+                SStep::Opaque(..) | SStep::Proj(_) | SStep::Held(..) | SStep::Arm(..) => unreachable!(),
             })
             .collect();
         let codes: Vec<String> = steps.iter().filter_map(|s| if let SStep::Dyn(_, c) = s { Some(c.clone()) } else { None }).collect();
@@ -676,6 +720,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 (SStep::Tuple(x), SStep::Tuple(y)) => x == y,
                 (SStep::Dyn(k, x), SStep::Dyn(l, y)) => k == l && x == y,
                 (SStep::Proj(x), SStep::Proj(y)) => x == y,
+                (SStep::Held(_, x, _), SStep::Held(_, y, _)) => x == y,
                 _ => false,
             };
             if !same {
@@ -923,6 +968,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 Some(Handle { root: h.root, steps })
             }
+            // [rs-proj-held] A `Held` a call answers, bound for this use.
+            _ if super::body::held_mixed(&a.ty) => {
+                let m = self.held_locator(a, indent)?;
+                pre.extend(m.pre.iter().cloned());
+                let q = self.fresh("q");
+                pre.push(format!("let mut {q} = {};", m.code));
+                let mut steps = m.prefix.steps.clone();
+                steps.push(SStep::Held(m.pt, q, Vec::new()));
+                Some(Handle { root: m.prefix.root, steps })
+            }
             _ => {
                 let m = self.locator(a, indent)?;
                 pre.extend(m.pre.iter().cloned());
@@ -943,7 +998,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// ?: …)`) would run twice. The binding lives for this one render.
     fn with_bound_anchor<R>(&mut self, a: &salvo_core::ir::Expr, prefix: &Handle, bound: bool, render: impl FnOnce(&mut Self) -> R) -> R {
         let mut inner = a;
-        while let salvo_core::ir::ExprKind::DropMut { value } = &inner.kind {
+        while let salvo_core::ir::ExprKind::DropMut { value } | salvo_core::ir::ExprKind::UnwrapArm { value, .. } | salvo_core::ir::ExprKind::WrapArm { value, .. } = &inner.kind {
             inner = value;
         }
         let key = inner as *const salvo_core::ir::Expr as usize;
@@ -963,6 +1018,26 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// (a path fn), a reader used as a handle (its locator), a lending
     /// member or callback, or `x!` of one.
     pub fn locator(&mut self, e: &salvo_core::ir::Expr, indent: usize) -> Option<LocatorUse> {
+        // [rs-proj-held] A call answering a `Held` answers no position: only
+        // the readers that hold one ask for it ([`Self::held_locator`]).
+        if super::body::held_mixed(&e.ty) {
+            self.error(messages::rs_proj_held_position());
+            return None;
+        }
+        self.locator_any(e, indent)
+    }
+
+    /// [rs-proj-held] A call answering a writable projection owned on some
+    /// path (`-> Mut P in (c | None)`): the `Held` it answers, and the
+    /// container its positions are in.
+    pub fn held_locator(&mut self, e: &salvo_core::ir::Expr, indent: usize) -> Option<LocatorUse> {
+        if !matches!(e.kind, salvo_core::ir::ExprKind::Call { .. }) {
+            return None;
+        }
+        self.locator_any(e, indent)
+    }
+
+    fn locator_any(&mut self, e: &salvo_core::ir::Expr, indent: usize) -> Option<LocatorUse> {
         use salvo_core::ir::{ExprKind, FnRef, PassMode, Stmt};
         // [rs-place] Taken here, so no call among the arguments reads it;
         // handed to this call's own `loc_call`, or on to the call a pick or
@@ -1122,7 +1197,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let mut ps = self.s.unalias_params(&m.params);
                 ps[k].mode = PassMode::Lent;
                 let a = self.with_bound_anchor(&args[k], &prefix, bound, |me| me.args(&ps, args, super::decls::FnPos::DynParam, indent));
-                let code = format!("{inst}.{}({})", rs_ident(&m.emitted_name), a.join(", "));
+                let code = format!("{inst}.{}({})", member_ident(&m.emitted_name), a.join(", "));
                 let opt = m.ret.strip_quals().has_none_arm();
                 Some(LocatorUse { pre, prefix, pt, code, opt })
             }

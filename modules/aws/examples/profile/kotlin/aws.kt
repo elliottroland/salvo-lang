@@ -30,11 +30,18 @@ object __Codec_DefaultChain_ : salvo.WireCodec<DefaultChain> {
 }
 
 
+sealed interface Credentials {
+    val value: Any?
+    data class ProfileCredentials(override val value: salvo.aws.ProfileCredentials) : Credentials
+    data class EnvironmentCredentials(override val value: salvo.aws.EnvironmentCredentials) : Credentials
+    data class DefaultChain(override val value: salvo.aws.DefaultChain) : Credentials
+}
+
 // Factories for the host: one per arm of the union [platform-factory].
 object Credentialss {
-    fun profileCredentials(value: ProfileCredentials): salvo.Union3<ProfileCredentials, EnvironmentCredentials, DefaultChain> = salvo.Union3.U1(value)
-    fun environmentCredentials(value: EnvironmentCredentials): salvo.Union3<ProfileCredentials, EnvironmentCredentials, DefaultChain> = salvo.Union3.U2(value)
-    fun defaultChain(value: DefaultChain): salvo.Union3<ProfileCredentials, EnvironmentCredentials, DefaultChain> = salvo.Union3.U3(value)
+    fun profileCredentials(value: ProfileCredentials): Credentials = Credentials.ProfileCredentials(value)
+    fun environmentCredentials(value: EnvironmentCredentials): Credentials = Credentials.EnvironmentCredentials(value)
+    fun defaultChain(value: DefaultChain): Credentials = Credentials.DefaultChain(value)
 }
 
 data class Region(
@@ -49,18 +56,18 @@ object __Codec_Region_ : salvo.WireCodec<Region> {
 }
 
 data class AwsConfig(
-    val credentials: salvo.Union3<ProfileCredentials, EnvironmentCredentials, DefaultChain> = salvo.Union3.U3<ProfileCredentials, EnvironmentCredentials, DefaultChain>(DefaultChain()),
+    val credentials: Credentials = Credentials.DefaultChain(DefaultChain()),
     val region: Region,
     val endpoint: String? = null,
 )
 
 object __Codec_AwsConfig_ : salvo.WireCodec<AwsConfig> {
     override fun enc(v: AwsConfig, out: salvo.WireOut) {
-        salvo.Union3Codec(__Codec_ProfileCredentials_, __Codec_EnvironmentCredentials_, __Codec_DefaultChain_).enc(v.credentials, out)
+        salvo.unions.salvo_aws_CredentialsCodec().enc(v.credentials, out)
         __Codec_Region_.enc(v.region, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.endpoint, out)
     }
-    override fun dec(inp: salvo.WireIn): AwsConfig = AwsConfig(salvo.Union3Codec(__Codec_ProfileCredentials_, __Codec_EnvironmentCredentials_, __Codec_DefaultChain_).dec(inp), __Codec_Region_.dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp))
+    override fun dec(inp: salvo.WireIn): AwsConfig = AwsConfig(salvo.unions.salvo_aws_CredentialsCodec().dec(inp), __Codec_Region_.dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp))
 }
 
 data class AwsError(

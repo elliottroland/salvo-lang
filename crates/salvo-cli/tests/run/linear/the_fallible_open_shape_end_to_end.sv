@@ -12,24 +12,24 @@ fn close(s: InputStream) [Console] -> None => !s {
     println("closed ${s.path}")
 }
 
-fn open(path: Str) -> Ok InputStream | Err Str
+fn open(path: Str) -> Result<InputStream, Str>
 => !path {
     if size(path) > 0 {
-        return ok(InputStream {path: path})
+        return Ok(InputStream {path: path})
     }
-    return err("empty path")
+    return Err("empty path")
 }
 
 fn attempt(path: Str) [Console] -> None
 => !path {
     let r = open(path)
     when r {
-        is Ok {
+        is Ok r_ok {
             println("opened")
-            close(r)
+            close(r_ok)
         }
-        is Err {
-            println("error: ${r}")
+        is Err r_err {
+            println("error: ${r_err}")
         }
     }
 }

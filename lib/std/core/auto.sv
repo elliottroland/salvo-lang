@@ -1,6 +1,6 @@
 // The structural `cmp`, `eq`, `hash` and `to_str` that `by auto` writes for
-// a struct or a named union: compare, digest or print a value by its fields,
-// in declaration order.
+// a struct or a union: compare, digest or print a value by its fields, in
+// declaration order, or by the arm it holds.
 //
 // A type asks for them on the obligations it declares, and gets ordinary
 // functions declared on the type, exactly as if it had written them:
@@ -49,9 +49,31 @@
 // declaration order, so the order of the fields is part of the meaning;
 // `eq` and `hash` walk the same fields, so the three agree, as
 // [std.core.compare] requires. For a union, values in different arms order
-// by the arms' declared positions, and values in the same arm by that arm's
-// own function. `to_str` prints a struct in the shape of its literal, the
-// same text on both backends.
+// by the arms' positions as the union is spelled where it is stamped (a named
+// union among its arms is one arm), and values in the same arm by
+// that arm's own function; `eq` and `hash` tell arms apart by their types, so
+// two spellings of one union compare and hash alike, and an arm declared with
+// a tag by its tag: in `type Shape = Circle Int | Square Int`, `Circle 1` is
+// not `Square 1`, and the payloads compare by `Int`'s functions. `to_str`
+// prints a struct in the shape of its literal, the same text on both
+// backends, and a union's arm by its payload's text, a tag with no payload
+// by its name. Every arm needs its own function: the call at an arm never
+// reaches the function being stamped, so an arm with none takes the next
+// function that fits it (an optional's, for a named union among the arms) or
+// is an error. A recursive type compares through its containers.
+//
+// **A union with a row** (`type Outcome<T, ...E> = Done T ?| Fail ...E`)
+// takes no clause: its row arm holds members only an instance knows. Stamp
+// at the instance instead, where the row arm is one arm per member, in the
+// order of the members' names, so two different members are unequal:
+//
+// ```
+// struct Late : Eq<self> by auto { ms: Int }
+// struct Lost : Eq<self> by auto { at: Int }
+// type Outcome<T, ...E> = Done T ?| Fail ...E
+//
+// fn eq(a: Outcome<Int, Late | Lost>, b: Outcome<Int, Late | Lost>) -> Bool by eq@auto
+// ```
 //
 // **Where errors land.** Each function calls the same function on every
 // field, so every field's type needs one. A field without it is reported at
@@ -137,9 +159,10 @@ export comptime fn to_str<T is Struct>(value: T) [] -> Str => value {
 
 // ===== unions =====
 
-// Orders two values of a named union: by the position of their arms in the
-// declaration, and two values in the same arm by that arm's own `cmp`. Two
-// `None`s tie.
+// Orders two values of a union: by the position of their arms as the union
+// is spelled where it is stamped, and two values in the same arm by that
+// arm's own `cmp`. Two `None`s tie. A named union among the arms is one arm,
+// ordered by its own `cmp`.
 //
 // ```
 // struct Manual : Ordered<self> by auto, Hashed<self> by auto { note: Str }
@@ -148,8 +171,10 @@ export comptime fn to_str<T is Struct>(value: T) [] -> Str => value {
 // ```
 //
 // Each arm needs a `cmp` of its own (and an `eq` and a `hash` for
-// `Hashed`), here also from `by auto`.
-// @compilerrules [type-union-arm-identity]
+// `Hashed`), here also from `by auto`. Stamped at the union written out,
+// `fn cmp(a: Imported | Manual, b: Imported | Manual) -> Int by auto`
+// orders an `Imported` first.
+// @compilerrules [type-union-arm-identity, comptime-union-flat]
 export comptime fn cmp<T is Union>(a: T, b: T) [] -> Int => a, b {
     [when a] {
         [x] {
@@ -171,9 +196,10 @@ export comptime fn cmp<T is Union>(a: T, b: T) [] -> Int => a, b {
     }
 }
 
-// Whether two values of a named union are equal: in the same arm, and equal
-// by that arm's own `eq`. Two `None`s are equal.
+// Whether two values of a union are equal: in the same arm, which is the
+// same type, and equal by that arm's own `eq`. Two `None`s are equal.
 export comptime fn eq<T is Union>(a: T, b: T) [] -> Bool => a, b {
+    // The stamp walks each arm once, so the same position is the same type.
     [when a] {
         [x] {
             [when b] {
@@ -193,30 +219,33 @@ export comptime fn eq<T is Union>(a: T, b: T) [] -> Bool => a, b {
     }
 }
 
-// The hash of a value of a named union: its arm's position, mixed with the
-// arm's own hash of the value.
+// The hash of a value of a union: a constant of its arm's type, mixed with
+// the arm's own hash of the value, so it does not depend on the order the
+// union is spelled in.
+// @compilerrules [comptime-union-identity]
 export comptime fn hash<T is Union>(value: T) [] -> Long => value {
     [when value] {
         [arm] {
             [if arm.type is None] {
-                return to_long@basic(arm.index)
+                return arm.type_hash
             } else {
-                return mix_hash@compare(to_long@basic(arm.index), hash@[site](value))
+                return mix_hash@compare(arm.type_hash, hash@[site](value))
             }
         }
     }
 }
 
-// The text of a value of a named union: the text of the arm it holds, by
+// The text of a value of a union: the text of the arm it holds, by
 // that arm's own `to_str`, or `None` for the `None` arm.
 export comptime fn to_str<T is Union>(value: T) [] -> Str => value {
     [when value] {
         [arm] {
             [if arm.type is None] {
-                return "None"
+                // `None`, or a tag with no payload, is its name.
+                return arm.tag
             } else {
                 // The arm's own `to_str`, as the site sees it, by ordinary
-                // overload ranking (the arm is more specific than the union).
+                // overload ranking; `@[site]` leaves this stamp out.
                 return to_str@[site](value)
             }
         }

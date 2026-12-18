@@ -389,8 +389,8 @@ node. Everything above the wire runs on it exactly as on TCP, in one process.
 What crosses the wire is bytes in one **canonical encoding** the compiler
 owns, produced and read identically by both backends, so a Kotlin node and a
 Rust node can be members of one group. Every type has a wire form **by
-default**: scalars, strings, `Bytes`, lists, tuples, optionals, unions (one
-tag byte holding the arm's declared index) and structs (fields in
+default**: scalars, strings, `Bytes`, lists, tuples, optionals, unions (the arm's
+name, then its payload: a named union's tag, or a free union's member name) and structs (fields in
 declaration order). The opt-out is a word on the declaration:
 
 ```salvo
@@ -557,8 +557,10 @@ host; and two `eff[E]` compare with
 A `send fn` is shorthand for a message. `reserve(sku, 1, out)` sends the
 message `Inventory.Reserve { sku: sku, qty: 1, out: out }`, and
 [`message[E]`](../../lib/std/core/actor.sv#type-message) is every message of
-`E` as a value: a union with one arm per send member, each arm a struct of
-the member's parameters. The arms live in a namespace named after the
+`E` as a value: the actor's **message union**, a named union like any other,
+with one arm per send member, each arm a struct of the member's parameters (one
+send member is its struct itself), tagged by the member's name and sent by that
+name on the wire. The union needs no declaration: its arms are named types. The arms live in a namespace named after the
 effect, one per member, named after it in CamelCase, so they are reached as
 any namespace's types are: `Inventory.Reserve`, `.Reserve` where the type is
 known, and `import shop.Inventory` brings them with the effect. Because each
@@ -573,8 +575,8 @@ actor effect Inventory {
 
 fn describe(m: message[Inventory]) [] -> Str => m {
     return when m {
-        is .Reserve { "reserve ${m.qty} of ${m.sku}" }
-        is .Restock { "restock ${m.qty}" }
+        is .Reserve r { "reserve ${r.qty} of ${r.sku}" }
+        is .Restock r { "restock ${r.qty}" }
     }
 }
 ```
@@ -625,9 +627,16 @@ handler Front(back: eff[Inventory]) for Inventory {
   }
   ```
 
-  `message[Inventory, Payments]` is the messages of both protocols, the
-  union of `message[Inventory]` and `message[Payments]`. Each face is taken
-  by one `sent`, which takes all of its messages.
+  `message[Inventory, Payments]` is the messages of both protocols: a free
+  union with one member per protocol, the same type however the protocols
+  are listed. A test naming every message of one protocol takes that
+  protocol's member, as above, and `m` is then a `message[Inventory]`. Each
+  face is taken by one `sent`, which takes all of its messages.
+- **A message set is one arm where a declaration holds it.** `message[Inventory]
+  | Int` written inline is refused unless a declaration with those arms is in
+  scope, which the set is then read as; `type InvOrInt = message[Inventory] |
+  Int` is a union whose first arm is the message set, and `m is
+  Inventory.Restock` reaches through it.
 - **[`send(to, m)`](../../lib/std/core/actor.sv#fn-send)** sends `m` to
   `to` as its member would be called there, and moves it. It is the
   overload of the reply's `send(reply, value)` for messages: both hand a

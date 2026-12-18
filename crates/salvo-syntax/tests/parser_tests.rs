@@ -124,7 +124,8 @@ fn snapshot_std_seq() {
 /// `type?(place)` and `type!(place: T)` (`type_queries.sv`), [proj-query]
 /// [proj-assert] `proj?(place)` and `proj!(place: roots)`
 /// (`proj_queries.sv`), and
-/// [type-union-body] a named union's body (`named_unions.sv`).
+/// [type-union-body] a named union's body (`named_unions.sv`), and [union-struct-arm] an arm that declares
+/// its own fields (`struct_arms.sv`).
 #[test]
 fn every_corpus_file_parses_to_its_snapshot() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/corpus");
@@ -308,7 +309,7 @@ fn canbe_opts_declarations_into_auto_qualifiers() {
 #[test]
 fn a_struct_declares_obligations_before_canbe() {
     let source = "struct Lines : Linear, Next<Str> canbe Mut {\n    name: Str\n}\n\n\
-                  fns Next<It, T> {\n    fn next(it: Mut It) -> Emitted T | Finished => it: Mut\n}\n";
+                  fns Next<It, T> {\n    fn next(it: Mut It) -> T? => it: Mut\n}\n";
     let (module, diagnostics) = salvo_syntax::parse_module(source);
     assert!(
         !diagnostics.iter().any(|d| d.is_error()),
@@ -1558,15 +1559,15 @@ struct Countdown {
     from: Int
 }
 
-iter fn iter(c: Countdown) -> Emitted Int | Finished {
+iter fn iter(c: Countdown) -> Int {
     state CountdownIter {
         at: Int = c.from
     }
     if at <= 0 {
-        return finished()
+        return None
     }
     at = at - 1
-    return emitted(at + 1)
+    return (at + 1)
 }
 ";
     let (module, diagnostics) = common::lowered(source);
@@ -1670,7 +1671,7 @@ fn the_deduction_clause_parses_every_entry_form() {
 // `proj` still takes its `[from: …]` bracket.
 #[test]
 fn obligation_keywords_parse_in_type_positions() {
-    let source = "fn f(step: Emitted (Str in _) | Finished, g: once (Int) -> Str) \
+    let source = "fn f(step: (Str in _)?, g: once (Int) -> Str) \
                   -> Str in step => step, g {\n    return \"x\"\n}\n";
     let (module, diagnostics) = salvo_syntax::parse_module(source);
     let errors: Vec<_> = diagnostics.iter().filter(|d| d.is_error()).collect();
@@ -2860,7 +2861,7 @@ fn literal_types_parse() {
     assert!(errors_of("fn f(c: Str) [] -> Bool => c { return c is \"A\" }\n").is_empty());
 }
 
-// [type-union-spread] A `...T` union arm parses to `Type::Spread` wrapping its
+// [union-generic] A `...T` union arm parses to `Type::Spread` wrapping its
 // inner bare generic; ordinary arms beside it are unchanged.
 #[test]
 fn union_arm_spread_parses() {
@@ -3434,8 +3435,8 @@ handler H() for E {
 #[test]
 fn iter_fn_state_accepts_written_and_inferred() {
     for src in [
-        "iter fn upto(n: Int) -> Emitted Int | Finished {\n    state Upto {\n        at: Int = 0\n    }\n    if at >= n { return finished() }\n    at = at + 1\n    return emitted(at)\n}\n",
-        "iter fn upto(n: Int) -> Emitted Int | Finished {\n    state Upto2 {\n        at = 0\n    }\n    if at >= n { return finished() }\n    at = at + 1\n    return emitted(at)\n}\n",
+        "iter fn upto(n: Int) -> Int {\n    state Upto {\n        at: Int = 0\n    }\n    if at >= n { return None }\n    at = at + 1\n    return at\n}\n",
+        "iter fn upto(n: Int) -> Int {\n    state Upto2 {\n        at = 0\n    }\n    if at >= n { return None }\n    at = at + 1\n    return at\n}\n",
     ] {
         let (_m, diags) = salvo_syntax::parse_module(src);
         assert!(
@@ -3682,6 +3683,23 @@ fn a_union_is_is_a_disjunction_of_tests() {
     assert!(matches!(&**operand, Expr::Binary { op: BinaryOp::Or, .. }));
 }
 
+/// [union-literal-binder] `s is "a" | "b" t` is the disjunction of the tests and the base type's test
+/// that binds, and the printer writes the binder after the last test.
+#[test]
+fn a_literal_binder_follows_the_last_of_several_tests() {
+    use salvo_syntax::ast::{BinaryOp, Expr, Item, Stmt};
+    let source = "fn f(s: Str) {\n    let a = s is \"a\" | \"b\" t\n}\n";
+    let (module, diagnostics) = common::lowered(source);
+    assert!(diagnostics.iter().all(|d| !d.is_error()), "{diagnostics:?}");
+    let Item::Fn(f) = &module.items[0] else { panic!() };
+    let Stmt::Let { value: Expr::Binary { op: BinaryOp::And, lhs, rhs, .. }, .. } = &f.body.as_ref().unwrap().stmts[0] else { panic!() };
+    assert!(matches!(&**lhs, Expr::Binary { op: BinaryOp::Or, .. }));
+    assert!(matches!(&**rhs, Expr::Is { binding: Some(b), check, .. } if b.name == "t" && check[0].name.name == "Str"));
+    let (written, diags) = salvo_syntax::parse_module(source);
+    assert!(diags.is_empty(), "{diags:?}");
+    assert_eq!(salvo_syntax::print::print_module(&written).text, source);
+}
+
 // [expr-as-qual] [syntax-lowered] `as!` and `as?` are kept as written, and
 // lowered before resolution to the constructs they stand for: an `if` around a
 // `let` and an `assert!`, or around an `is` test.
@@ -3831,4 +3849,238 @@ fn recovery_from_a_broken_declaration_ends_at_its_own_close() {
     let (module, diagnostics) = salvo_syntax::parse_module(nested);
     assert_eq!(errors(&diagnostics), 1, "{diagnostics:?}");
     assert!(fn_names(&module).contains(&"after".to_string()), "{:?}", fn_names(&module));
+}
+
+// --- Named-union syntax [union-decl] [union-row] [literal-qualified] [union-tag-apply] ---
+
+fn type_decl_of(src: &str) -> (salvo_syntax::ast::TypeDecl, Vec<salvo_syntax::Diagnostic>) {
+    let (module, diagnostics) = salvo_syntax::parse_module(src);
+    let Some(salvo_syntax::ast::Item::Type(t)) = module.items.into_iter().next() else { panic!("expected a type in `{src}`") };
+    (t, diagnostics)
+}
+
+fn error_diags(diagnostics: &[salvo_syntax::Diagnostic]) -> Vec<&salvo_syntax::Diagnostic> {
+    diagnostics.iter().filter(|d| d.is_error()).collect()
+}
+
+/// [union-decl] [union-marked-order] An arm after a `?|` is a `Marked` node,
+/// on a tag over a type variable (`?| Err E`), a unit tag, and a tag over a row.
+#[test]
+fn named_union_marked_arms() {
+    use salvo_syntax::ast::Type;
+    let (t, diagnostics) = type_decl_of("type Result<T, E> = Ok T ?| Err E\n");
+    assert!(error_diags(&diagnostics).is_empty(), "{diagnostics:?}");
+    let Some(Type::Union { arms, .. }) = &t.alias else { panic!("{:?}", t.alias) };
+    assert!(matches!(&arms[0], Type::Named { .. }));
+    let Type::Marked { inner, .. } = &arms[1] else { panic!("{:?}", arms[1]) };
+    assert_eq!(inner.to_string(), "Err E");
+
+    let (t, diagnostics) = type_decl_of("type Option<T> = Some T ?| None\n");
+    assert!(error_diags(&diagnostics).is_empty(), "{diagnostics:?}");
+    let Some(Type::Union { arms, .. }) = &t.alias else { panic!() };
+    assert!(matches!(&arms[1], Type::Marked { inner, .. } if inner.to_string() == "None"));
+
+    let (t, diagnostics) = type_decl_of("type Read<T, ...E> = Ok T ?| End ?| Err ...E\n");
+    assert!(error_diags(&diagnostics).is_empty(), "{diagnostics:?}");
+    let Some(Type::Union { arms, .. }) = &t.alias else { panic!() };
+    assert_eq!(arms.iter().filter(|a| matches!(a, Type::Marked { .. })).count(), 2);
+    let Type::Marked { inner, .. } = &arms[2] else { panic!() };
+    let Type::QualifiedGroup { qualifiers, base, .. } = &**inner else { panic!("{inner:?}") };
+    assert_eq!(qualifiers[0].name.name, "Err");
+    assert!(matches!(&**base, Type::Spread { .. }));
+}
+
+/// [union-decl-lines] A `type` declaration's arm list continues on lines that begin with `|` or
+/// `?|`; a `|` ending a line, or beginning one anywhere else, is still refused.
+#[test]
+fn a_declaration_arm_list_continues_on_bar_lines() {
+    use salvo_syntax::ast::Type;
+    let (t, diagnostics) = type_decl_of("type Result<T, ...E> = Ok T\n    | Err ...E\n");
+    assert!(error_diags(&diagnostics).is_empty(), "{diagnostics:?}");
+    let Some(Type::Union { arms, .. }) = &t.alias else { panic!("{:?}", t.alias) };
+    assert_eq!(arms.len(), 2);
+
+    let (t, diagnostics) = type_decl_of("type Read<T, ...E> = Ok T\n  ?| End\n  ?| Err ...E\n");
+    assert!(error_diags(&diagnostics).is_empty(), "{diagnostics:?}");
+    let Some(Type::Union { arms, .. }) = &t.alias else { panic!("{:?}", t.alias) };
+    assert_eq!(arms.iter().filter(|a| matches!(a, Type::Marked { .. })).count(), 2);
+
+    let (_, diagnostics) = type_decl_of("type Trailing = Int |\n    Str\n");
+    assert_eq!(error_diags(&diagnostics).len(), 1, "{diagnostics:?}");
+    let (module, diagnostics) = salvo_syntax::parse_module("fn f() -> Int\n    | Str {\n    return 1\n}\n");
+    assert_eq!(error_diags(&diagnostics).len(), 1, "{diagnostics:?} {}", module.items.len());
+}
+
+/// [union-row] A row parameter is the last parameter of a `type`, an `effect`
+/// and a `fn`, kept in `generics` too, and is refused elsewhere, after another
+/// row and before a parameter.
+#[test]
+fn named_union_row_params() {
+    let (t, diagnostics) = type_decl_of("type Result<T, ...E> = Ok T ?| Err ...E\n");
+    assert!(error_diags(&diagnostics).is_empty(), "{diagnostics:?}");
+    assert_eq!(t.row.as_ref().map(|r| r.name.as_str()), Some("E"));
+    assert_eq!(t.generics.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["T", "E"]);
+
+    let (module, diagnostics) = salvo_syntax::parse_module("effect Throw<...M> {\n    fn throw(message: ...M) -> Never => !message\n}\n\nfn f<T, ...E>(x: T) -> T {\n    return x\n}\n");
+    assert!(error_diags(&diagnostics).is_empty(), "{diagnostics:?}");
+    let salvo_syntax::ast::Item::Effect(e) = &module.items[0] else { panic!() };
+    assert_eq!(e.row.as_ref().map(|r| r.name.as_str()), Some("M"));
+    let salvo_syntax::ast::Item::Fn(f) = &module.items[1] else { panic!() };
+    assert_eq!(f.row.as_ref().map(|r| r.name.as_str()), Some("E"));
+    assert_eq!(f.generics.len(), 2);
+
+    // [union-row] R2: last, and at most one.
+    let first = error_diags(&salvo_syntax::parse_module("type R<...E, T> = Ok T\n").1).iter().map(|d| d.id.unwrap_or("").to_string()).collect::<Vec<_>>();
+    assert_eq!(first, ["union-row:param-position"]);
+    let two = error_diags(&salvo_syntax::parse_module("type R<T, ...E, ...F> = Ok T\n").1).iter().map(|d| d.id.unwrap_or("").to_string()).collect::<Vec<_>>();
+    assert_eq!(two, ["union-row:param-position"]);
+    // A declaration that takes none.
+    let (module, diagnostics) = salvo_syntax::parse_module("struct S<T, ...E> {\n    x: T\n}\n");
+    let ids = error_diags(&diagnostics).iter().map(|d| d.id.unwrap_or("").to_string()).collect::<Vec<_>>();
+    assert_eq!(ids, ["union-row:param-misplaced"], "{module:?}");
+}
+
+/// [union-row] `...E` is a type argument, an arm and the argument list may be
+/// empty (`Result<Int>`, `Throw<>`).
+#[test]
+fn named_union_row_args() {
+    use salvo_syntax::ast::Type;
+    let ty = salvo_syntax::parse_type("Result<U, ...E>").expect("parses");
+    let Type::Named { base, .. } = &ty else { panic!() };
+    assert_eq!(base.args.len(), 2);
+    assert!(matches!(&base.args[1], Type::Spread { .. }));
+    assert_eq!(ty.to_string(), "Result<U, ...E>");
+
+    let ty = salvo_syntax::parse_type("...E | Timeout").expect("parses");
+    let Type::Union { arms, .. } = &ty else { panic!() };
+    assert!(matches!(&arms[0], Type::Spread { .. }));
+
+    let ty = salvo_syntax::parse_type("Result<Int>").expect("parses");
+    let Type::Named { base, .. } = &ty else { panic!() };
+    assert_eq!(base.args.len(), 1);
+
+    let (module, diagnostics) = salvo_syntax::parse_module("fn quiet() [Throw<>] -> Result<Int> {\n    return Ok 1\n}\n");
+    assert!(error_diags(&diagnostics).is_empty(), "{diagnostics:?}");
+    let salvo_syntax::ast::Item::Fn(f) = &module.items[0] else { panic!() };
+    let effects = f.effects.as_ref().unwrap();
+    let salvo_syntax::ast::EffectRef::Effect(throw) = &effects[0] else { panic!("{:?}", effects[0]) };
+    assert_eq!(throw.name.name, "Throw");
+    assert!(throw.args.is_empty());
+}
+
+/// [literal-qualified] `Method."GET"` is one node as a type and as a value;
+/// a spaced dot is not one.
+#[test]
+fn qualified_literal_type_and_value() {
+    use salvo_syntax::ast::{Expr, Type, TypeLit};
+    let ty = salvo_syntax::parse_type("Method.\"GET\"").expect("parses");
+    let Type::QualifiedLiteral { qualifier, value, .. } = &ty else { panic!("{ty:?}") };
+    assert_eq!(qualifier.name, "Method");
+    assert_eq!(*value, TypeLit::Str("GET".to_string()));
+    let ty = salvo_syntax::parse_type("Method.\"GET\" | \"POST\"").expect("parses");
+    let Type::Union { arms, .. } = &ty else { panic!() };
+    assert!(matches!(&arms[0], Type::QualifiedLiteral { .. }) && matches!(&arms[1], Type::Literal { .. }));
+    let ty = salvo_syntax::parse_type("Code.3").expect("parses");
+    assert!(matches!(&ty, Type::QualifiedLiteral { value: TypeLit::Int(3), .. }));
+
+    // A spaced dot is no qualified literal, and a dotted name is as it was.
+    assert!(!matches!(salvo_syntax::parse_type("Method . \"GET\""), Some(Type::QualifiedLiteral { .. })));
+    assert!(matches!(parse_expr_stmt("Foo.bar"), Expr::Field { .. }), "{:?}", parse_expr_stmt("Foo.bar"));
+    assert_eq!(salvo_syntax::parse_type("Throw<>").expect("parses").to_string(), "Throw");
+    let Expr::QualifiedLiteral { qualifier, value, .. } = parse_expr_stmt("Method.\"GET\"") else { panic!() };
+    assert_eq!((qualifier.name.as_str(), value), ("Method", TypeLit::Str("GET".to_string())));
+}
+
+/// [union-tag-apply] `.Ok 3` applies a tag with the dot kept; `.S` and `.S { x: 1 }` stay
+/// what they were.
+#[test]
+fn leading_dot_tag_application() {
+    use salvo_syntax::ast::Expr;
+    let Expr::Tag { tag, payload, dot, .. } = parse_expr_stmt(".Ok 3") else { panic!() };
+    assert!(dot);
+    assert_eq!(tag.name, "Ok");
+    assert!(matches!(*payload, Expr::Int { value: 3, .. }));
+    let Expr::Tag { dot, payload, .. } = parse_expr_stmt("Ok 3") else { panic!() };
+    assert!(!dot && matches!(*payload, Expr::Int { .. }));
+    let Expr::Tag { tag, payload, dot: true, .. } = parse_expr_stmt(".Ok .Err x") else { panic!() };
+    assert_eq!(tag.name, "Ok");
+    assert!(matches!(*payload, Expr::Tag { dot: true, .. }));
+    assert!(matches!(parse_expr_stmt(".S"), Expr::StructLit { .. }));
+    assert!(matches!(parse_expr_stmt(".S { x: 1 }"), Expr::StructLit { .. }));
+}
+
+/// [union-tag-apply] `Result.Ok 3` and `Number.Int 3` are a tag qualified with its union, applied
+/// to what follows; `Good .Ok 3` (a space before the dot) is `Good` over the leading-dot tag.
+#[test]
+fn qualified_tag_application() {
+    use salvo_syntax::ast::Expr;
+    let Expr::Tag { tag, payload, dot, .. } = parse_expr_stmt("Result.Ok 3") else { panic!() };
+    assert!(!dot);
+    assert_eq!(tag.name, "Result.Ok");
+    assert!(matches!(*payload, Expr::Int { value: 3, .. }));
+    let Expr::Tag { tag, payload, .. } = parse_expr_stmt("Number.Int x") else { panic!() };
+    assert_eq!(tag.name, "Number.Int");
+    assert!(matches!(*payload, Expr::Ident(_)));
+    let Expr::Tag { tag, payload, dot: false, .. } = parse_expr_stmt("Good .Ok 3") else { panic!() };
+    assert_eq!(tag.name, "Good");
+    assert!(matches!(*payload, Expr::Tag { dot: true, .. }));
+    assert!(!matches!(parse_expr_stmt("Result.Ok - 3"), Expr::Tag { .. }));
+}
+
+/// [union-marked-order] `?|` marks an arm of a declaration's union only. Its glue rule
+/// is the declaration's own arm list: a `?` touching the `|` after it separates a marked
+/// arm, wherever the `?` stands against the arm before it.
+#[test]
+fn marked_arm_separator() {
+    use salvo_syntax::ast::Type;
+    let ids = |src: &str| -> Vec<String> { error_diags(&salvo_syntax::parse_module(src).1).iter().map(|d| d.id.unwrap_or("").to_string()).collect() };
+    let arms_of = |src: &str| -> Vec<(String, bool)> {
+        let (t, diagnostics) = type_decl_of(src);
+        assert!(error_diags(&diagnostics).is_empty(), "{src}: {diagnostics:?}");
+        let Some(Type::Union { arms, .. }) = &t.alias else { panic!("{src}: {:?}", t.alias) };
+        arms.iter().map(|a| match a { Type::Marked { inner, .. } => (inner.to_string(), true), other => (other.to_string(), false) }).collect()
+    };
+    let arm = |text: &str, marked: bool| (text.to_string(), marked);
+    // `Int? | B`: an optional payload, then an unmarked arm.
+    assert_eq!(arms_of("type U = A Int? | B\n"), [arm("A Int?", false), arm("B", false)]);
+    // `Int?| B`: the `?` touches the bar, so it is the separator.
+    assert_eq!(arms_of("type U = A Int?| B\n"), [arm("A Int", false), arm("B", true)]);
+    assert_eq!(arms_of("type U = A Int ?| B\n"), [arm("A Int", false), arm("B", true)]);
+    assert_eq!(arms_of("type U = A Int ?|B\n"), [arm("A Int", false), arm("B", true)]);
+    // An optional payload, then a marked arm.
+    assert_eq!(arms_of("type Held = Held Int? ?| Empty\n"), [arm("Held Int?", false), arm("Empty", true)]);
+    assert_eq!(arms_of("type U = A Int?? ?| B\n"), [arm("A Int??", false), arm("B", true)]);
+    // Several marked arms, and a row arm.
+    assert_eq!(arms_of("type R<T, ...E> = Ok T ?| End ?| Err ...E\n").iter().filter(|a| a.1).count(), 2);
+    // Multi-line, continued with `|` or `?|`.
+    assert_eq!(arms_of("type U = (\n    A Int\n    | B Str\n    ?| C Bool\n    ?| D\n)\n"), [arm("A Int", false), arm("B Str", false), arm("C Bool", true), arm("D", true)]);
+    // A generic argument list's comma inside a parenthesised arm list is no tuple's.
+    assert_eq!(arms_of("type R = (\n    Ok Map<Str, Int>\n    ?| Err Str\n)\n"), [arm("Ok Map<Str, Int>", false), arm("Err Str", true)]);
+    assert_eq!(arms_of("type R = (\n    Ok Map<Str, List<Int>>\n    | Pair (Int, Str)\n    ?| Err Str\n) : Eq<self> by auto\n"), [arm("Ok Map<Str, List<Int>>", false), arm("Pair ((Int, Str))", false), arm("Err Str", true)]);
+    // The glue rule holds in a declaration's arm list only: a nested type reads `?|` as `?` then `|`.
+    assert_eq!(arms_of("type U = A List<Int?|Str> ?| B\n"), [arm("A List<Int? | Str>", false), arm("B", true)]);
+    assert!(ids("type U = A (Int?|Str)\n").is_empty());
+    assert!(ids("type U = A (Int ?| Str)\n").is_empty());
+    assert!(ids("fn f(x: Int?|Str) -> Int {\n    return 1\n}\n").is_empty());
+    assert!(ids("type R = Ok List<Int?|Str>\n").is_empty());
+
+    // A parenthesised alias that is no arm list reads `?|` as `?` then `|`.
+    for src in ["type Cb = (Int?|Str, Int) -> Int\n", "type Tup = (Int?|Str, Int)\n", "type G = (Int?|Str) | Bool\n", "type G = (Int?|Str)?\n", "type T = (Map<Str, Int>?|Str, Int)\n"] {
+        let (module, diagnostics) = salvo_syntax::parse_module(src);
+        assert!(error_diags(&diagnostics).is_empty(), "{src}: {diagnostics:?}");
+        let Some(salvo_syntax::ast::Item::Type(t)) = module.items.into_iter().next() else { panic!() };
+        assert!(!format!("{:?}", t.alias).contains("Marked"), "{src} marks an arm");
+    }
+
+    // Every `?|` arm comes after all the `|` arms.
+    assert_eq!(ids("type U = A Int ?| B | C\n"), ["union-decl:marked-order"]);
+    assert_eq!(ids("type U = A ?| B | C ?| D | E\n"), ["union-decl:marked-order", "union-decl:marked-order"]);
+    // The first arm is never marked, and a prefix `?` on an arm is a plain parse error.
+    for src in ["type U = ?A\n", "type U = ?A Int | B\n", "type U = ?A Int | ?B Str\n", "type U = A | ?B\n", "type U = A | ??B\n", "type U = ?| A\n"] {
+        let errors = error_diags(&salvo_syntax::parse_module(src).1).len();
+        assert!(errors > 0, "`{src}` parses");
+    }
+    // A `?` prefix on a type outside a declaration is no marked arm either.
+    assert!(salvo_syntax::parse_type("?Err E").is_none());
+    assert!(!ids("fn f(x: ?Err Int) -> Int {\n    return 1\n}\n").is_empty());
 }

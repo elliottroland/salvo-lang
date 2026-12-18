@@ -18,10 +18,13 @@ struct Pair {
     right: Str
 }
 
-type Node = Leaf | Pair | None
+struct Empty {}
+
+type Node = Leaf | Pair | Empty
 
 fn gen() -> Gen<Leaf> by random
 fn gen() -> Gen<Pair> by random
+fn gen() -> Gen<Empty> by random
 fn gen() -> Gen<Node> by random
 
 test "the same seed draws the same values" {
@@ -153,7 +156,7 @@ test "a derived union draws each arm" {
     let rng = live_rng(2L)
     let leaves = 0
     let pairs = 0
-    let nones = 0
+    let empties = 0
     let i = 0
     while i < 100 {
         let n = g.run(rng)
@@ -162,11 +165,11 @@ test "a derived union draws each arm" {
         } elif n is Pair {
             pairs = pairs + 1
         } else {
-            nones = nones + 1
+            empties = empties + 1
         }
         i = i + 1
     }
-    expect(leaves > 0 && pairs > 0 && nones > 0, "every arm: ${leaves} ${pairs} ${nones}")
+    expect(leaves > 0 && pairs > 0 && empties > 0, "every arm: ${leaves} ${pairs} ${empties}")
 }
 
 // std's generators under the property runner itself.

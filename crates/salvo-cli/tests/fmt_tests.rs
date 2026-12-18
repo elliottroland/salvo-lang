@@ -74,6 +74,28 @@ impl Scenarios {
 const UNFORMATTED: &str = "fn main( ) -> Int {\n  let x = 1\n\n\n  return x\n}\n";
 const FORMATTED: &str = "fn main() -> Int {\n    let x = 1\n\n    return x\n}\n";
 
+/// [call-over] `over` clauses and a named part list as the formatter writes
+/// them, beside a field named `over`.
+const OVER_FORMATTED: &str = "\
+struct S {
+    over: Int
+}
+
+over Key = Int | (Str, *) | ((Int, Int))
+
+fn f(a: Int | Str, b: Int | Str, s: S) -> Int {
+    let same = eq(a, b) over Key else {
+        false
+    }
+    let n = s.over
+    return (cmp(a, b)
+        over (Int, Int)
+           | (*, *))
+}
+
+type IntOrStr = Int | Str
+";
+
 /// [cli-fmt] Every CLI scenario of `salvo fmt`, each in its own directory of
 /// one scratch tree, each failure named by its scenario:
 ///
@@ -89,6 +111,8 @@ const FORMATTED: &str = "fn main() -> Int {\n    let x = 1\n\n    return x\n}\n"
 ///   it prints nothing and the exit says whether the input was formatted;
 ///   input that does not parse fails, reported as `<stdin>`; `-` is the only
 ///   path or none;
+/// - `over`: an `over` clause round trips through `-`, and one broken
+///   outside parentheses is refused;
 /// - `parse error`: a file that does not parse is left as written, its
 ///   errors reported as diagnostics are, and the exit fails; the others are
 ///   still formatted, and `--check` fails without listing it;
@@ -148,6 +172,12 @@ fn fmt_reads_and_writes_the_files_it_should() {
     s.check("stdin", !broken.status.success() && text(&broken.stdout).is_empty() && text(&broken.stderr).contains("--> <stdin>:1:7"), "input that does not parse fails, reported at `<stdin>`", Some(&broken));
     let both = salvo_in(&dir, &["fmt", "-", "x.sv"]);
     s.check("stdin", !both.status.success(), "`-` is the only path", Some(&both));
+    // [call-over] An `over` clause round trips, on one line and broken in
+    // its parentheses; one broken outside them does not parse.
+    let over = salvo_stdin(&dir, &["fmt", "--check", "-"], OVER_FORMATTED);
+    s.check("over", over.status.success() && text(&over.stdout).is_empty(), "an `over` clause is formatted as written", Some(&over));
+    let unbracketed = salvo_stdin(&dir, &["-v", "fmt", "-"], "fn f() {\n    let a = g(u)\n        over Int | Str\n}\n");
+    s.check("over", !unbracketed.status.success() && text(&unbracketed.stderr).contains("expr-wrap:tier3-leading"), "a line-leading `over` outside parentheses is refused", Some(&unbracketed));
 
     let dir = project(&root.join("parse_error"));
     let broken = "fn f( {\n  return 1\n}\n";

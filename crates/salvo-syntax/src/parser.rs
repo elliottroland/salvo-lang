@@ -80,10 +80,6 @@ pub struct Parser<'s> {
     /// When true, do not speculate struct literals / trailing braces
     /// (condition position).
     no_struct: bool,
-    /// [qual-retype] [col-pairs] The group depth of the call argument being
-    /// parsed: there a `:` is the pair's, not a re-typing, so `g(x: v)` is
-    /// always a pair and a re-typing argument is parenthesized, `g((x: Q))`.
-    pair_depth: Option<u32>,
     /// [comptime-inline] Inside a `compfn` body: the comptime syntax (`inline`,
     /// `refuse`, `v.[field]`, `[field]:`, `T.fields`, `[field.type]` in a type
     /// position) is legal. Anywhere else each form is a parse error naming the
@@ -92,6 +88,23 @@ pub struct Parser<'s> {
     /// [comptime-pattern] Inside the type after a comptime `is`: `*` is a
     /// wildcard type there, and nowhere else.
     in_comp_pattern: bool,
+    /// [union-row] Set by a declaration that may take a row parameter
+    /// (`type`, `effect`, `fn`) just before it reads its generics; the list
+    /// reads and clears it, and any other `...E` in a list is refused.
+    row_ok: bool,
+    /// [union-row] The row parameter the last generics list declared.
+    row_param: Option<Ident>,
+    /// [union-decl] Set by a type declaration just before it reads its
+    /// alias: the union `parse_type` reads next may carry `?|` marked arms.
+    /// Read and cleared there, so a nested type never sees it.
+    marked_ok: bool,
+    /// [union-marked-order] True while a declaration's own union arm list is read:
+    /// `?|` there separates a marked arm.
+    glue_marked: bool,
+    /// [union-marked-order] Set when a declaration's alias opens with `(`: the
+    /// parenthesised arm list is the declaration's own (`type Json = (` / `Null` /
+    /// `| Bool` / `?| Nothing` / `)`).
+    paren_marked: bool,
     /// [syntax-space] Inside an `is` test's refs, where no qualified type
     /// can stand: a spaced `(` of constants there is the arguments too.
     refs_only: bool,
@@ -174,6 +187,15 @@ pub const SELF_SELECTOR: &str = "self";
 /// [comptime-hygiene] The one segment of the module path `name@[site]`
 /// parses to: no module can be named it, so it never meets a real one.
 pub const SITE_SELECTOR: &str = "[site]";
+/// [comptime-site-self] The one segment of `name@[site canbe self]`: the
+/// stamping site's `name`, the function being stamped among its candidates.
+pub const SITE_SELF_SELECTOR: &str = "[site canbe self]";
+
+/// [comptime-hygiene] Whether a module segment is a `@[site]` selector, with
+/// or without `canbe self`.
+pub fn is_site_selector(name: &str) -> bool {
+    name == SITE_SELECTOR || name == SITE_SELF_SELECTOR
+}
 /// [handler-init] The contextual name of a handler's `init { … }` block.
 pub const INIT_BLOCK: &str = "init";
 
@@ -298,9 +320,25 @@ pub const MAILBOX_SLOT: &str = "mailbox";
 /// names, types, defaults and diagnostics for free.
 pub const MAILBOX_TYPE: &str = crate::known::MAILBOX_TYPE;
 
+/// [call-over] The contextual word that starts an `over` clause after a
+/// call.
+pub const OVER_WORD: &str = "over";
+
 /// [diag-parse-scope] The contextual words a declaration may start with: where
 /// recovery from a broken declaration stops, at the start of a line.
-const DECLARATION_WORDS: &[&str] = &["export", "linear", "comptime", "iter", "send", "actor", "test", "namespace", "effects", "fns"];
+const DECLARATION_WORDS: &[&str] = &["export", "linear", "comptime", "iter", "send", "actor", "test", "namespace", "effects", "fns", OVER_WORD];
+
+/// [union-literal-binder] Whether a test is one literal (`"fast"`, `3`, `true`).
+fn is_literal_test(check: &[TypeRef]) -> bool {
+    matches!(check, [r] if TypeLit::from_ref_name(&r.name.name).is_some())
+}
+
+/// [union-literal-binder] Whether every test is a literal and they share a base type, the one a
+/// binder after them has.
+fn are_literals_of_one_base(checks: &[&[TypeRef]]) -> bool {
+    let bases: Vec<Option<&'static str>> = checks.iter().map(|c| c.first().and_then(|r| TypeLit::from_ref_name(&r.name.name)).map(|l| l.base())).collect();
+    checks.iter().all(|c| is_literal_test(c)) && bases.windows(2).all(|w| w[0] == w[1])
+}
 
 impl<'s> Parser<'s> {
     pub fn new(source: &'s str, tokens: Vec<Token>, comments: Vec<Comment>) -> Self {
@@ -334,9 +372,13 @@ impl<'s> Parser<'s> {
             group_depth: 0,
             namespace_depth: 0,
             no_struct: false,
-            pair_depth: None,
             in_compfn: false,
             in_comp_pattern: false,
+            row_ok: false,
+            row_param: None,
+            marked_ok: false,
+            glue_marked: false,
+            paren_marked: false,
             refs_only: false,
             span_base: 0,
             allow_terminal: false,
@@ -1067,6 +1109,10 @@ impl<'s> Parser<'s> {
                 d.exported = true;
                 Some(Item::EffectAlias(d))
             }
+            Item::OverParts(mut d) => {
+                d.exported = true;
+                Some(Item::OverParts(d))
+            }
             Item::Import(_) => {
                 self.error(messages::mod_export_export_import(), span);
                 Some(item)
@@ -1207,6 +1253,16 @@ impl<'s> Parser<'s> {
             {
                 self.parse_effect_alias().map(Item::EffectAlias)
             }
+            // [call-over] `over Key = Json | *` — a named part list. Contextual:
+            // only before a capitalized name and an `=`, so `over` stays an
+            // ordinary identifier.
+            TokenKind::Ident(name)
+                if name == OVER_WORD
+                    && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase()))
+                    && matches!(self.peek_at(2).kind, TokenKind::Eq) =>
+            {
+                self.parse_over_parts().map(Item::OverParts)
+            }
             // [mod-namespace] `namespace X { … }` or `namespace X ...` — a
             // grouping of declarations, flattened to dotted names before
             // resolution [name-dot]. A **contextual** keyword: recognised only
@@ -1220,8 +1276,8 @@ impl<'s> Parser<'s> {
             {
                 self.parse_namespace().map(Item::Namespace)
             }
-            // [iter-fn] `iter fn range(start: Int, end: Int) -> Emitted T |
-            // Finished` — a hand-written `next` whose iterator struct is
+            // [iter-fn] `iter fn range(start: Int, end: Int) -> T` — a
+            // hand-written `next` whose iterator struct is
             // generated; the declaration is the minter.
             //
             // A **contextual** keyword, and it has to be: `iter` is also the name
@@ -1284,25 +1340,6 @@ impl<'s> Parser<'s> {
                         None
                     }
                 }
-            }
-            // The first spelling (2026-09-28), replaced the next day once the
-            // model gained `comptime struct`: one word for the facility.
-            TokenKind::Ident(name) if name == "compfn" => {
-                let span = self.peek().span;
-                self.error(messages::comptime_bound_compfn_keyword(), span);
-                self.bump();
-                self.parse_fn(false).map(Item::Fn)
-            }
-            // [obligation-by] The word this replaced (user decision 2026-09-28): the
-            // structural implementations are `compfn`s in `std.core.auto`, asked
-            // for with `by auto`, so `auto fn` has nothing left to mean.
-            TokenKind::Ident(name)
-                if name == "auto" && matches!(self.peek_at(1).kind, TokenKind::KwFn) =>
-            {
-                let span = self.peek().span;
-                self.error(messages::fn_by_auto_fn(), span);
-                self.bump();
-                self.parse_fn(false).map(Item::Fn)
             }
             // [test-decl] `test "an empty heap pops nothing" { … }` — a test,
             // named by a string literal. Contextual for the same reason
@@ -1677,9 +1714,10 @@ impl<'s> Parser<'s> {
         // the generics, which is how a keyed container names the ordering or
         // hash its keys are kept by:
         // `intrinsic type SortedSet<T>(?cmp: (T, T) -> Int = cmp)`.
+        self.row_ok = true;
         let (generics, generic_canbe, generic_not_canbe, mut fn_slots) = self.parse_generics_slots();
+        let row = self.row_param.take();
         let (block_slots, value_slots) = self.parse_slot_block();
-        let block_slots = self.refuse_roots(block_slots);
         fn_slots.extend(block_slots);
         for v in &value_slots {
             // [qual-depend] Value slots belong to qualifiers alone: a type's
@@ -1699,10 +1737,17 @@ impl<'s> Parser<'s> {
             }
         }
         let alias = if self.eat(&TokenKind::Eq).is_some() {
+            self.marked_ok = true;
             Some(self.parse_type()?)
         } else {
             None
         };
+        // [union-root] A root belongs to a struct or to a named union: `type
+        // Text(l) = View (Str in l) | Owned Str`. Any other type declaration's
+        // bare slot name is refused and dropped.
+        if !TypeDecl::alias_is_union(alias.as_ref()) {
+            fn_slots = self.refuse_roots(fn_slots);
+        }
         // [group-obligation] [obligation-by] The clause closes a type
         // declaration (comptime round 2, R-1): `type Source = A | B : ToStr<self>
         // by auto`, `intrinsic type List<T> canbe Mut : Hashed<self>`. Last,
@@ -1776,6 +1821,7 @@ impl<'s> Parser<'s> {
             linear,
             name,
             generics,
+            row,
             generic_canbe,
             generic_not_canbe,
             fn_slots,
@@ -1893,6 +1939,8 @@ impl<'s> Parser<'s> {
         let mut not_canbe = Vec::new();
         let mut slots: Vec<SlotDecl> = Vec::new();
         let mut effect_vars: Vec<Ident> = Vec::new();
+        let row_ok = std::mem::take(&mut self.row_ok);
+        self.row_param = None;
         if self.at(&TokenKind::Lt) {
             self.type_args_touch();
             self.group_depth += 1;
@@ -1900,6 +1948,39 @@ impl<'s> Parser<'s> {
             loop {
                 if self.eat(&TokenKind::Gt).is_some() || self.at_eof() {
                     break;
+                }
+                // [union-row] `...E`: the row parameter. It is the last
+                // parameter and a declaration has at most one.
+                if self.at(&TokenKind::Ellipsis) {
+                    let dots = self.bump().span;
+                    if !row_ok {
+                        self.error(messages::union_row_param_misplaced(), dots);
+                    } else if self.row_param.is_some() {
+                        self.error(messages::union_row_param_position(true), dots);
+                    }
+                    match self.ident_type_param("row parameter") {
+                        Some(id) => {
+                            if row_ok && self.row_param.is_none() {
+                                self.row_param = Some(id.clone());
+                            }
+                            generics.push(id);
+                        }
+                        None => {
+                            self.bump();
+                            continue;
+                        }
+                    }
+                    if self.eat(&TokenKind::Comma).is_none() {
+                        if self.expect(&TokenKind::Gt).is_none() {
+                            break;
+                        }
+                        break;
+                    }
+                    continue;
+                }
+                if self.row_param.is_some() {
+                    let span = self.peek().span;
+                    self.error(messages::union_row_param_position(false), span);
                 }
                 // [effect-var] `[E]`: a parameter ranging over a set of
                 // effects. Kept in `generics` at its written position.
@@ -1973,9 +2054,8 @@ impl<'s> Parser<'s> {
                         }
                         // [linear-generics] One `canbe`, its opt-ins
                         // joined by `|`. A second `canbe` is a parse error.
-                        // [proj-type-var] `canbe proj` is no opt-in: a type
-                        // variable binds any type, and a signature sharing a
-                        // place writes it as `T in ?root`.
+                        // [proj-type-var] A type variable binds any type, and a
+                        // signature sharing a place writes it as `T in ?root`.
                         // [generic-canbe-mut] `T !canbe Mut`: the variable
                         // never binds a type carrying `Mut`. Only `Mut`
                         // follows it, and it stands instead of `canbe`.
@@ -1990,19 +2070,9 @@ impl<'s> Parser<'s> {
                             }
                         } else if self.eat(&TokenKind::KwCanbe).is_some() {
                             loop {
-                                if self.at(&TokenKind::KwProj) {
-                                    let span = self.bump().span;
-                                    self.error(messages::proj_type_var_canbe_proj(&id.name), span);
-                                    // A type written after it (`canbe proj
-                                    // Foo`) is read and dropped.
-                                    if self.at_type_name() && self.same_line() {
-                                        let _ = self.parse_type_ref();
-                                    }
-                                } else {
-                                    match self.parse_type_ref() {
-                                        Some(q) => canbe.push((id.clone(), q)),
-                                        None => break,
-                                    }
+                                match self.parse_type_ref() {
+                                    Some(q) => canbe.push((id.clone(), q)),
+                                    None => break,
                                 }
                                 if self.eat(&TokenKind::Pipe).is_none() {
                                     break;
@@ -2124,8 +2194,9 @@ impl<'s> Parser<'s> {
         (slots, values)
     }
 
-    /// [proj-root-slot] Roots belong to a struct alone: a type or
-    /// qualifier declaration's bare slot name is refused and dropped.
+    /// [proj-root-slot] [union-root] Roots belong to a struct or a named union:
+    /// another type or a qualifier declaration's bare slot name is refused and
+    /// dropped.
     fn refuse_roots(&mut self, slots: Vec<SlotDecl>) -> Vec<SlotDecl> {
         let mut kept = Vec::with_capacity(slots.len());
         for s in slots {
@@ -2254,6 +2325,7 @@ impl<'s> Parser<'s> {
             // [struct-opaque] Set by `parse_declaration`, which peels the word.
             opaque: false,
             message_arm: None,
+            union_arm: None,
             span: start.to(end),
         })
     }
@@ -2276,12 +2348,6 @@ impl<'s> Parser<'s> {
         if self.at_word(COMPTIME_WORD) && matches!(self.peek_at(1).kind, TokenKind::KwFn) {
             return Some(Some(self.parse_compfn()?));
         }
-        // `auto fn` is the old spelling of the generated form, `fn … by auto`.
-        if self.at_word("auto") && matches!(self.peek_at(1).kind, TokenKind::KwFn) {
-            let sp = self.peek().span;
-            self.error(messages::fn_by_auto_fn(), sp);
-            self.bump();
-        }
         if self.at(&TokenKind::KwFn) {
             return Some(Some(self.parse_fn(false)?));
         }
@@ -2298,18 +2364,6 @@ impl<'s> Parser<'s> {
             return Some(obligations);
         }
         loop {
-            // [obligation-by] The pre-comptime spelling, worth its own message: the
-            // word moved to the other side of the group.
-            if self.at_word("auto")
-                && matches!(
-                    &self.peek_at(1).kind,
-                    TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase())
-                )
-            {
-                let sp = self.peek().span;
-                self.error(messages::obligation_by_auto_obligation(), sp);
-                self.bump();
-            }
             let group = self.parse_type_ref()?;
             let by = self.parse_by()?;
             obligations.push(Obligation { by, group });
@@ -2911,7 +2965,9 @@ impl<'s> Parser<'s> {
         let docs = self.docs_here();
         let start = self.expect(&TokenKind::KwEffect)?.span;
         let name = self.ident_type("effect")?;
+        self.row_ok = true;
         let (generics, generic_not_canbe) = self.parse_generics_not_canbe();
+        let row = self.row_param.take();
         // [effect-prereq] `effect Fs [Streams] { … }` — the dependency-list
         // spelling a handler already uses for "needs this from the scope".
         let prereqs = if self.at(&TokenKind::LBracket) {
@@ -2932,6 +2988,7 @@ impl<'s> Parser<'s> {
             is_actor,
             name,
             generics,
+            row,
             generic_not_canbe,
             prereqs,
             fns,
@@ -3137,6 +3194,7 @@ impl<'s> Parser<'s> {
                         by: None,
                         stamped: None,
                         generics: Vec::new(),
+                        row: None,
                         generic_canbe: Vec::new(),
                         generic_not_canbe: Vec::new(),
                         effect_generics: Vec::new(),
@@ -3167,6 +3225,7 @@ impl<'s> Parser<'s> {
                             at: None,
                             binder: false,
                             established: false,
+                            union_head: false,
                             value_args: Vec::new(),
                             name: Ident {
                                 name: MAILBOX_TYPE.to_string(),
@@ -3364,10 +3423,14 @@ impl<'s> Parser<'s> {
         // [fn-type-named] A type-named fn's generics came from the type
         // (`fn Mut List<T>` → `T`, `fn Ok<T canbe linear>` → the opt-in);
         // only an ordinary fn reads `<…>` here.
+        let mut row = None;
         let (generics, generic_canbe, generic_not_canbe, effect_generics) = if type_name.is_some() {
             (type_generics, type_canbe.0, type_canbe.1, Vec::new())
         } else {
-            self.parse_generics_canbe()
+            self.row_ok = true;
+            let parsed = self.parse_generics_canbe();
+            row = self.row_param.take();
+            parsed
         };
         let (mut params, implicit_groups) = self.parse_params()?;
 
@@ -3446,6 +3509,7 @@ impl<'s> Parser<'s> {
                         at: None,
                         binder: false,
                         established: false,
+                        union_head: false,
                         alias: None,
                         span: start,
                     },
@@ -3546,6 +3610,7 @@ impl<'s> Parser<'s> {
             by,
             stamped: None,
             generics,
+            row,
             generic_canbe,
             generic_not_canbe,
             effect_generics,
@@ -4088,29 +4153,112 @@ impl<'s> Parser<'s> {
     // --- Types ---
 
     pub fn parse_type(&mut self) -> Option<Type> {
-        // [type-union-spread] A leading `...` makes the first arm a spread; it is
-        // only meaningful in a union, so a lone `...T` with no `|` is still
-        // built as a `Spread` and refused by the checker outside a union.
+        // A leading `...` makes the first arm a spread: a lone `...T` with no `|` is still
+        // built as a `Spread`, and the checker reads it where it is written.
+        let marked_ok = std::mem::take(&mut self.marked_ok);
+        // [union-marked-order] The `?|` glue rule holds in a declaration's own arm list only:
+        // a nested type (a generic argument, a bracket) restores its own setting.
+        let outer_glue = std::mem::replace(&mut self.glue_marked, marked_ok);
+        self.paren_marked = marked_ok && self.at(&TokenKind::LParen) && self.paren_is_whole_alias();
+        let ty = self.parse_union_arms();
+        self.glue_marked = outer_glue;
+        ty
+    }
+
+    fn parse_union_arms(&mut self) -> Option<Type> {
         let first = self.parse_union_arm()?;
-        if !self.at(&TokenKind::Pipe) {
+        if !self.at(&TokenKind::Pipe) && !self.at_marked_sep() {
             return Some(first);
         }
         let mut arms = vec![first];
-        while self.at(&TokenKind::Pipe) {
+        let mut marked_seen: Option<Span> = None;
+        while self.at(&TokenKind::Pipe) || self.at_marked_sep() {
             // [expr-wrap] Outside brackets a union is on one line: a `|` that
             // begins or ends one is refused, and the union read on, so the
             // slip is reported once.
-            let leading = self.group_depth == 0 && self.peek().newline_before;
+            // [union-decl-lines] A `type` declaration's own arm list continues on lines that
+            // begin with `|` (or `?|`); a trailing `|` is refused everywhere.
+            let leading = self.group_depth == 0 && self.peek().newline_before && !self.glue_marked;
+            let marked = self.at_marked_sep();
+            let start = self.peek().span;
+            if marked {
+                self.bump();
+            }
             let bar = self.bump().span;
             if leading {
                 self.error(messages::expr_wrap_union_type_line(true), bar);
             } else if self.group_depth == 0 && self.peek().newline_before && !self.at_eof() {
                 self.error(messages::expr_wrap_union_type_line(false), bar);
             }
-            arms.push(self.parse_union_arm()?);
+            let arm = self.parse_union_arm()?;
+            if marked {
+                marked_seen.get_or_insert(start);
+                let span = start.to(arm.span());
+                arms.push(Type::Marked { inner: Box::new(arm), span });
+            } else {
+                if let Some(first_marked) = marked_seen {
+                    self.error(messages::union_decl_marked_order(), first_marked.to(bar));
+                }
+                arms.push(arm);
+            }
         }
         let span = arms.first().unwrap().span().to(arms.last().unwrap().span());
-        Some(Type::Union { arms, span })
+        Some(Type::Union { arms, span, qualifier: None })
+    }
+
+    /// [union-marked-order] At a `(` that opens a declaration's alias: whether its
+    /// group is the whole alias (an arm list), not a tuple (`(A, B)`), a fn
+    /// type's parameters (`(A) -> B`) or the head of a longer type.
+    fn paren_is_whole_alias(&self) -> bool {
+        let mut depth = 0usize;
+        // Generic brackets: in a type, `<` and `>` always pair, and a comma between
+        // them is an argument list's, not a tuple's.
+        let mut angle = 0usize;
+        let mut i = 0;
+        loop {
+            let t = self.peek_at(i);
+            match t.kind {
+                TokenKind::Eof => return false,
+                TokenKind::Lt => angle += 1,
+                TokenKind::Gt => angle = angle.saturating_sub(1),
+                TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace => depth += 1,
+                TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        let next = self.peek_at(i + 1);
+                        // The group must end the alias: what may follow it is a new line, a
+                        // body, or the declaration's obligation clause.
+                        return next.newline_before || matches!(next.kind, TokenKind::Eof | TokenKind::LBrace | TokenKind::Colon | TokenKind::RBrace);
+                    }
+                }
+                TokenKind::Comma if depth == 1 && angle == 0 => return false,
+                _ => {}
+            }
+            i += 1;
+        }
+    }
+
+    /// [union-marked-order] A `?` touching the `|` after it, in a type
+    /// declaration's arm list: the separator of a marked arm, never the
+    /// optional postfix of the arm before it.
+    fn at_marked_sep(&self) -> bool {
+        self.glue_marked
+            && self.at(&TokenKind::Question)
+            && matches!(self.peek_at(1).kind, TokenKind::Pipe)
+            && self.peek().span.end == self.peek_at(1).span.start
+    }
+
+    /// [literal-qualified] An uppercase name, a dot and a literal, the dot
+    /// touching both: `Method."GET"`, `Code.3`.
+    fn at_qualified_literal(&self) -> bool {
+        if !self.at_type_name() {
+            return false;
+        }
+        let (name, dot, lit) = (self.peek_at(0), self.peek_at(1), self.peek_at(2));
+        matches!(dot.kind, TokenKind::Dot)
+            && name.span.end == dot.span.start
+            && dot.span.end == lit.span.start
+            && matches!(&lit.kind, TokenKind::Str(_) | TokenKind::Int { .. } | TokenKind::KwTrue | TokenKind::KwFalse | TokenKind::Minus)
     }
 
     /// [test-data] The whole token stream as one type (`crate::parse_type`).
@@ -4119,9 +4267,7 @@ impl<'s> Parser<'s> {
         self.at_eof().then_some(ty)
     }
 
-    /// [type-union-spread] One arm of a union: a `...T` spread, or an ordinary
-    /// postfix type. The spread's inner type is a full postfix type, but the
-    /// checker requires it to be a bare generic name.
+    /// One arm of a union: a `...T` spread (a row, [union-generic]), or an ordinary postfix type.
     fn parse_union_arm(&mut self) -> Option<Type> {
         if self.at(&TokenKind::Ellipsis) {
             let start = self.bump().span;
@@ -4130,7 +4276,65 @@ impl<'s> Parser<'s> {
             return Some(Type::Spread { inner: Box::new(inner), span });
         }
         let ty = self.parse_type_postfix()?;
+        if let Some(arm) = self.parse_struct_arm(&ty) {
+            return arm;
+        }
         self.parse_in_tail(ty)
+    }
+
+    /// [union-struct-arm] At a `{` after an arm's type, whether the braces hold the arm's own
+    /// fields (`InvalidValue { pos: Int, message: Str }`) and not the union's body (`fn`,
+    /// `refn`, `}`): a field name, then its `:`. `None` leaves the arm as it was read.
+    fn at_struct_arm_fields(&self) -> bool {
+        // Only a declaration's own arm list: elsewhere a `{` after a type is the body of what it
+        // names (`qualifier Q for Person { … }`).
+        self.glue_marked
+            && self.at(&TokenKind::LBrace)
+            && matches!(self.peek_at(1).kind, TokenKind::Ident(_) | TokenKind::KwType)
+            && matches!(self.peek_at(2).kind, TokenKind::Colon)
+    }
+
+    /// [union-struct-arm] An arm that declares its payload in place: its tag (a bare name, with
+    /// the `Mut` it may carry as a qualifier) and the braces of its fields. `Some(None)` after a
+    /// parse error in the fields.
+    fn parse_struct_arm(&mut self, ty: &Type) -> Option<Option<Type>> {
+        if !self.at_struct_arm_fields() {
+            return None;
+        }
+        let Type::Named { qualifiers, base } = ty else { return None };
+        if base.binder || !base.args.is_empty() || !base.value_args.is_empty() || base.at.is_some() || !base.from.is_empty() {
+            return None;
+        }
+        let tag = base.name.clone();
+        let qualifiers = qualifiers.clone();
+        self.bump();
+        // The braces open a body of their own: its lines end its fields, as a struct's do, inside
+        // a parenthesized arm list too.
+        let outer_depth = std::mem::replace(&mut self.group_depth, 0);
+        let mut fields = Vec::new();
+        while !self.at(&TokenKind::RBrace) && !self.at_eof() {
+            // The union's functions are its body's, after the arms, not the arm's.
+            if self.at(&TokenKind::KwRefn) || self.at(&TokenKind::KwFn) {
+                let at = self.peek().span;
+                self.error(messages::union_struct_arm_fn_in_fields(), at);
+                if self.at(&TokenKind::KwRefn) {
+                    self.parse_refn()?;
+                } else {
+                    self.parse_body_fn()?;
+                }
+                continue;
+            }
+            let Some(f) = self.parse_field_decl(false) else {
+                self.group_depth = outer_depth;
+                return Some(None);
+            };
+            fields.push(f);
+            self.eat(&TokenKind::Comma);
+        }
+        self.group_depth = outer_depth;
+        let Some(end) = self.expect(&TokenKind::RBrace) else { return Some(None) };
+        let span = ty.span().to(end.span);
+        Some(Some(Type::StructArm { qualifiers, tag, fields, span }))
     }
 
     /// [proj-type] A projection's postfix `in`: `T in root`, `Mut Player in
@@ -4167,7 +4371,7 @@ impl<'s> Parser<'s> {
             None => ty,
         };
         let mut ty = wrap_in(ty, links);
-        if self.at(&TokenKind::Question) && self.same_line() {
+        if self.at(&TokenKind::Question) && self.same_line() && !self.at_marked_sep() {
             let end = self.bump().span;
             self.error(messages::proj_type_optional_unbracketed(&crate::print::type_text(&ty)), end);
             let span = ty.span().to(end);
@@ -4221,6 +4425,7 @@ impl<'s> Parser<'s> {
                 at: None,
                 binder: false,
                 established: false,
+                union_head: false,
                 alias: None,
                 span: head.to(end),
             });
@@ -4364,7 +4569,7 @@ impl<'s> Parser<'s> {
     fn parse_type_postfix(&mut self) -> Option<Type> {
         let mut ty = self.parse_type_atom()?;
         loop {
-            if self.at(&TokenKind::Question) {
+            if self.at(&TokenKind::Question) && !self.at_marked_sep() {
                 let end = self.bump().span;
                 let span = ty.span().to(end);
                 ty = Type::Nullable {
@@ -4435,6 +4640,7 @@ impl<'s> Parser<'s> {
                         at: None,
                         binder: false,
                         established: false,
+                        union_head: false,
                         alias: None,
                         span: g.span,
                     },
@@ -4449,6 +4655,7 @@ impl<'s> Parser<'s> {
                 at: None,
                 binder: false,
                 established: false,
+                union_head: false,
                 alias: None,
                 span,
             };
@@ -4505,6 +4712,7 @@ impl<'s> Parser<'s> {
             at: None,
             binder: false,
             established: false,
+            union_head: false,
             alias: None,
             span: start.to(end),
         };
@@ -4539,6 +4747,7 @@ impl<'s> Parser<'s> {
                 at: None,
                 binder: false,
                 established: false,
+                union_head: false,
                 alias: None,
                 span: start.to(span),
             };
@@ -4555,7 +4764,7 @@ impl<'s> Parser<'s> {
                 None
             }
             1 => arms.pop(),
-            _ => Some(Type::Union { arms, span: start.to(end) }),
+            _ => Some(Type::Union { arms, span: start.to(end), qualifier: None }),
         }
     }
 
@@ -4585,6 +4794,7 @@ impl<'s> Parser<'s> {
             at: None,
             binder: false,
             established: false,
+            union_head: false,
             alias: None,
             span: start.to(end),
         };
@@ -4622,6 +4832,7 @@ impl<'s> Parser<'s> {
             at: None,
             binder: false,
             established: false,
+            union_head: false,
             alias: None,
             span,
         })
@@ -4656,6 +4867,7 @@ impl<'s> Parser<'s> {
                     at: None,
                     binder: false,
                     established: false,
+                    union_head: false,
                     alias: None,
                     span,
                 },
@@ -4698,6 +4910,14 @@ impl<'s> Parser<'s> {
         if let Some(lit) = self.parse_type_literal() {
             return Some(lit);
         }
+        // [literal-qualified] `Method."GET"`: a literal named through the
+        // union that lists it.
+        if self.at_qualified_literal() {
+            let qualifier = self.ident()?;
+            self.bump(); // .
+            let Some(Type::Literal { value, span }) = self.parse_type_literal() else { return None };
+            return Some(Type::QualifiedLiteral { span: qualifier.span.to(span), qualifier, value });
+        }
         // A sequence of type refs: qualifiers followed by a base type.
         // Only continue the sequence on the same line (or inside a group) so
         // a type at the end of a line never swallows the next line.
@@ -4714,6 +4934,28 @@ impl<'s> Parser<'s> {
         }
         let mut first_ref = self.parse_type_ref()?;
         first_ref.established = established_first;
+        // [union-subset-spelling] `Number.(Int | Long)`: a set of arms of one union, written
+        // through its name.
+        if self.at(&TokenKind::Dot)
+            && self.same_line()
+            && matches!(self.peek_at(1).kind, TokenKind::LParen)
+        {
+            return self.parse_subset_group(first_ref);
+        }
+        // [union-subset-spelling] `Result<Int, Str>.Ok`, `Text(xs).Plain`: a tag of a union that
+        // is given its arguments or roots; they stay on the reference, marked as the union's.
+        if (!first_ref.args.is_empty() || !first_ref.value_args.is_empty())
+            && first_ref.from.is_empty()
+            && self.at(&TokenKind::Dot)
+            && self.same_line()
+            && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase()))
+        {
+            self.bump();
+            let tag = self.ident()?;
+            first_ref.name = Ident { name: format!("{}.{}", first_ref.name.name, tag.name), span: first_ref.name.span };
+            first_ref.span = first_ref.span.to(tag.span);
+            first_ref.union_head = true;
+        }
         let mut refs = vec![first_ref];
         loop {
             let established = if self.at(&TokenKind::Plus)
@@ -4759,6 +5001,7 @@ impl<'s> Parser<'s> {
                     at: None,
                     binder: false,
                     established: false,
+                    union_head: false,
                     alias: None,
                     span,
                 },
@@ -4770,6 +5013,19 @@ impl<'s> Parser<'s> {
         if self.at_type_splice() && self.same_line() {
             let base = self.parse_type_splice()?;
             return Some(Type::Named { qualifiers: refs, base });
+        }
+        // [union-row] A tag over a row: `Err ...E`. Every ref read so far is
+        // a qualifier, as before a parenthesized type.
+        if self.at(&TokenKind::Ellipsis) && self.same_line() {
+            let dots = self.bump().span;
+            let inner = self.parse_type_postfix()?;
+            let span = dots.to(inner.span());
+            let start = refs.first().unwrap().span;
+            return Some(Type::QualifiedGroup {
+                qualifiers: refs,
+                base: Box::new(Type::Spread { inner: Box::new(inner), span }),
+                span: start.to(span),
+            });
         }
         // Qualifiers applied to a parenthesized type: `Ok (Ok Str | Err Int)`.
         if self.at(&TokenKind::LParen) && self.same_line() {
@@ -4797,6 +5053,16 @@ impl<'s> Parser<'s> {
                 });
             }
         }
+        // [union-subset-spelling] A subset group under qualifiers or a tag:
+        // `Ok Json.(Bool | Null)`. The last ref names the union, the ones
+        // before it are the qualifiers of the set.
+        if refs.len() > 1 && self.at(&TokenKind::Dot) && self.same_line() && matches!(self.peek_at(1).kind, TokenKind::LParen) {
+            let union = refs.pop().unwrap();
+            let group = self.parse_subset_group(union)?;
+            let start = refs.first().unwrap().span;
+            let span = start.to(group.span());
+            return Some(Type::QualifiedGroup { qualifiers: refs, base: Box::new(group), span });
+        }
         let base = refs.pop().unwrap();
         if base.name.name == crate::known::ARRAY_TYPE {
             return Some(self.array_type(refs, base));
@@ -4805,6 +5071,51 @@ impl<'s> Parser<'s> {
             qualifiers: refs,
             base,
         })
+    }
+
+    /// [union-subset-spelling] The group of `Union.( Tag | Tag Payload | "lit" )`, after the
+    /// union's name. Each arm is read as the arm of a union with the qualifier written
+    /// in front (`Union.Tag`), so everything after the parser sees the qualified arms; a
+    /// single arm is that arm alone (`Result.(Ok Int)` is `Result.Ok Int`).
+    fn parse_subset_group(&mut self, union: TypeRef) -> Option<Type> {
+        self.bump(); // .
+        self.expect(&TokenKind::LParen)?;
+        self.group_depth += 1;
+        let mut arms = Vec::new();
+        loop {
+            let Some(arm) = self.parse_union_arm() else {
+                self.group_depth -= 1;
+                return None;
+            };
+            arms.push(arm);
+            if self.eat(&TokenKind::Pipe).is_none() {
+                break;
+            }
+        }
+        self.group_depth -= 1;
+        let end = self.expect(&TokenKind::RParen)?.span;
+        let span = union.span.to(end);
+        let qualifier = union.name.clone();
+        let head = (!union.args.is_empty() || !union.value_args.is_empty()).then(|| (union.args.clone(), union.value_args.clone()));
+        let mut qualified = Vec::new();
+        for arm in arms {
+            let arm_span = arm.span();
+            if head.is_some() && matches!(arm, Type::Literal { .. }) {
+                self.error(messages::union_set_group_literal_head(&qualifier.name), arm_span);
+                return None;
+            }
+            match qualify_group_arm(arm, &qualifier, head.as_ref()) {
+                Some(q) => qualified.push(q),
+                None => {
+                    self.error(messages::union_set_group_arm(&qualifier.name), arm_span);
+                    return None;
+                }
+            }
+        }
+        if qualified.len() == 1 {
+            return qualified.pop();
+        }
+        Some(Type::Union { arms: qualified, span, qualifier: Some(qualifier) })
     }
 
     /// [type-array] `Array<T>`, the compiler-known array type: the element
@@ -4836,6 +5147,7 @@ impl<'s> Parser<'s> {
     /// `(A, B) -> R`, `(A) [E] -> R`, `(A, B, C)` tuple, or `(T)` grouping.
     fn parse_paren_type(&mut self) -> Option<Type> {
         let start = self.expect(&TokenKind::LParen)?.span;
+        let own_arms = std::mem::take(&mut self.paren_marked);
         self.group_depth += 1;
         let mut elems = Vec::new();
         let mut names: Vec<Option<Ident>> = Vec::new();
@@ -4850,6 +5162,7 @@ impl<'s> Parser<'s> {
             } else {
                 None
             };
+            self.marked_ok = own_arms && elems.is_empty() && name.is_none();
             let Some(ty) = self.parse_type() else {
                 self.group_depth -= 1;
                 return None;
@@ -5071,6 +5384,7 @@ impl<'s> Parser<'s> {
                 at: None,
                 binder: false,
                 established: false,
+                union_head: false,
                 alias: None,
                 span,
             });
@@ -5218,6 +5532,7 @@ impl<'s> Parser<'s> {
                             at: None,
                             binder: true,
                             established: false,
+                            union_head: false,
                             span,
                         },
                     });
@@ -5249,6 +5564,7 @@ impl<'s> Parser<'s> {
                             at: None,
                             binder: false,
                             established: false,
+                            union_head: false,
                             span,
                         },
                     });
@@ -5293,6 +5609,7 @@ impl<'s> Parser<'s> {
                             at: None,
                             binder: false,
                             established: false,
+                            union_head: false,
                             span,
                         },
                     });
@@ -5335,6 +5652,7 @@ impl<'s> Parser<'s> {
                                 at: None,
                                 binder: false,
                                 established: false,
+                                union_head: false,
                                 span,
                             },
                         });
@@ -5343,7 +5661,7 @@ impl<'s> Parser<'s> {
                         }
                     }
                     let span = arms[0].span().to(arms[arms.len() - 1].span());
-                    value_args.push(Type::Union { arms, span });
+                    value_args.push(Type::Union { arms, span, qualifier: None });
                     if self.eat(&TokenKind::Comma).is_none() {
                         break;
                     }
@@ -5379,6 +5697,7 @@ impl<'s> Parser<'s> {
                             at: None,
                             binder: false,
                             established: false,
+                            union_head: false,
                             span,
                         },
                     });
@@ -5433,6 +5752,7 @@ impl<'s> Parser<'s> {
             at,
             binder: false,
             established: false,
+            union_head: false,
             span,
         })
     }
@@ -5559,7 +5879,6 @@ impl<'s> Parser<'s> {
         // even when the block itself appears inside parentheses.
         let saved_depth = std::mem::replace(&mut self.group_depth, 0);
         let saved_no_struct = std::mem::replace(&mut self.no_struct, false);
-        let saved_pair = self.pair_depth.take();
         // [expr-terminal-lambda] A nested block is not the enclosing statement's
         // expression tree; `parse_block_stmt` re-arms the flag per statement.
         let saved_in_stmt = std::mem::replace(&mut self.in_stmt_expr, false);
@@ -5567,7 +5886,6 @@ impl<'s> Parser<'s> {
         self.group_depth = saved_depth;
         self.no_struct = saved_no_struct;
         self.in_stmt_expr = saved_in_stmt;
-        self.pair_depth = saved_pair;
         let end = self.expect(&TokenKind::RBrace)?.span;
         Some(Block {
             stmts,
@@ -5829,11 +6147,11 @@ impl<'s> Parser<'s> {
                     return None;
                 }
                 let expr = self.parse_expr()?;
-                // [qual-retype] `place := -Ok`: the place re-typed for the
-                // rest of its flow.
-                if self.at(&TokenKind::ColonEq) && self.same_line() {
-                    self.bump();
-                    let retype = self.parse_retype()?;
+                // [qual-retype] `place ::= -Mut`, kept as written
+                // [syntax-lowered]: it is `place = place :: -Mut`.
+                if self.at(&TokenKind::ColonColonEq) && self.same_line() {
+                    let op = self.bump().span;
+                    let retype = self.parse_retype(op)?;
                     let span = expr.span().to(retype.span);
                     return Some(Stmt::Retype { target: expr, retype, span });
                 }
@@ -5841,14 +6159,6 @@ impl<'s> Parser<'s> {
                     self.bump();
                     let value = self.sub_expr(|p| p.parse_expr())?;
                     let span = expr.span().to(value.span());
-                    // [qual-retype] `place = place: -Ok` is the same statement
-                    // as `place := -Ok`: a re-typing, not a write (user
-                    // decision 2026-10-30).
-                    if let Expr::Retype { subject, retype, .. } = &value {
-                        if same_place(&expr, subject) {
-                            return Some(Stmt::Retype { target: expr, retype: retype.clone(), span });
-                        }
-                    }
                     return Some(Stmt::Assign {
                         target: expr,
                         value,
@@ -6430,7 +6740,7 @@ impl<'s> Parser<'s> {
                 let ty = Type::Named {
                     qualifiers: Vec::new(),
                     base: TypeRef {
-                        alias: None, at: None, binder: false, established: false,
+                        alias: None, at: None, binder: false, established: false, union_head: false,
                         value_args: Vec::new(), from: Vec::new(),
                         name: Ident { name: kind.word().to_string(), span: sp },
                         args: Vec::new(), span: sp,
@@ -6581,8 +6891,20 @@ impl<'s> Parser<'s> {
     fn parse_let(&mut self) -> Option<Stmt> {
         let constant = self.at(&TokenKind::KwConst);
         let start = if constant { self.bump().span } else { self.expect(&TokenKind::KwLet)?.span };
-        let pattern = self.parse_pattern()?;
-        let ty = if self.eat(&TokenKind::Colon).is_some() {
+        // [let-arm] `let Neg child = x`: a tag, then the name its payload binds (no nesting).
+        // Neither `const` nor a written type: the binder's type is the arm's payload's.
+        let tagged = !constant
+            && matches!(self.kind(), TokenKind::Ident(t) if t.starts_with(|c: char| c.is_uppercase()))
+            && matches!(&self.peek_at(1).kind, TokenKind::Ident(_) | TokenKind::LParen | TokenKind::LBrace);
+        let pattern = if tagged {
+            let tag = self.ident()?;
+            let binder = self.ident_value("binding")?;
+            let span = tag.span.to(binder.span);
+            Pattern::Arm { tag, binder, span }
+        } else {
+            self.parse_pattern()?
+        };
+        let ty = if !matches!(pattern, Pattern::Arm { .. }) && self.eat(&TokenKind::Colon).is_some() {
             // [let-in-roots] `let who: in o = …`: only the roots are
             // written; the type is the initializer's, re-rooted.
             if self.at(&TokenKind::KwIn) {
@@ -6596,6 +6918,7 @@ impl<'s> Parser<'s> {
                     at: None,
                     binder: false,
                     established: false,
+                    union_head: false,
                     alias: None,
                     span: at,
                 };
@@ -6720,24 +7043,297 @@ impl<'s> Parser<'s> {
                 break;
             }
         }
-        // [qual-retype] `e: -Ok`, `e: NonEmpty List`: the loosest-binding
-        // postfix, so `(x: -Ok) is Int` needs its parentheses. At the top of a
-        // call argument the `:` is a key-value pair's [col-pairs].
-        if self.at(&TokenKind::Colon) && self.same_line() && self.pair_depth != Some(self.group_depth) {
-            self.bump();
-            let retype = self.parse_retype()?;
+        // [call-over] `f(a, b) over A | B else { … }`: ends the whole
+        // expression, so it is read after every infix operator and postfix
+        // continuation, and nothing but the expression's end follows it.
+        if self.at_over_clause(&e) {
+            return self.parse_over(e);
+        }
+        // [qual-retype] `e :: -Mut`, `e :: NonEmpty List`: the loosest-binding
+        // postfix, so `(x :: -Mut) is Int` needs its parentheses.
+        if self.at(&TokenKind::ColonColon) && self.same_line() {
+            let op = self.bump().span;
+            let retype = self.parse_retype(op)?;
             let span = e.span().to(retype.span);
             return Some(Expr::Retype { subject: Box::new(e), retype, span });
         }
         Some(e)
     }
 
-    /// [qual-retype] The list after a re-typing's `:` or `:=`: `-A -B` (drop
-    /// these) or `A B` (keep only these), the latter optionally ending in the
-    /// value's base type. The deduction clause's list [deduce-syntax], less
-    /// what has no meaning on a value: `+Q` (a re-establishment this file
-    /// cannot vouch for), `None` and `Never`.
-    fn parse_retype(&mut self) -> Option<Retype> {
+    /// [call-over] Whether the word at the cursor starts an `over` clause
+    /// after `e`: `over` on `e`'s line, or anywhere inside brackets, or
+    /// leading the next line after a call outside brackets, which
+    /// `parse_over` refuses and reads on, when what follows on its line can
+    /// only be a part: an uppercase name, a `(` not touching it (touching,
+    /// it calls a function named `over`), or a `*` that ends the line, an
+    /// alternative or a block (not a product, `over * 2`). Anything else is
+    /// left to the next statement.
+    fn at_over_clause(&self, e: &Expr) -> bool {
+        if !self.at_word(OVER_WORD) {
+            return false;
+        }
+        if self.same_line() {
+            return true;
+        }
+        if !matches!(e, Expr::Call { .. } | Expr::SafeNav { .. }) {
+            return false;
+        }
+        let word = self.peek();
+        let next = self.peek_at(1);
+        if next.newline_before {
+            return false;
+        }
+        match &next.kind {
+            // `over * 2`, a product, has an operand after its `*`; a part
+            // `*` ends the clause, its alternative or its line.
+            TokenKind::Star => {
+                let after = self.peek_at(2);
+                after.newline_before || matches!(after.kind, TokenKind::Pipe | TokenKind::KwElse | TokenKind::RBrace | TokenKind::Eof)
+            }
+            TokenKind::LParen => word.span.end != next.span.start,
+            TokenKind::Ident(n) => n.starts_with(|c: char| c.is_uppercase()),
+            _ => false,
+        }
+    }
+
+    /// [call-over] The clause after `call`, at its `over`: the alternatives,
+    /// separated by `|`, then an `else` block on the same line. The clause
+    /// ends the expression: an operator, a `.` or a `?.` after it is
+    /// refused (and read on, as if the `over` were in parentheses, so the
+    /// slip is reported once). An `over` after anything but a call whose
+    /// callee names its function is refused, and the clause dropped.
+    fn parse_over(&mut self, call: Expr) -> Option<Expr> {
+        let word = self.peek().span;
+        if !self.same_line() {
+            self.error(messages::expr_wrap_tier3_leading(OVER_WORD), word);
+        }
+        self.bump(); // `over`
+        self.refuse_trailing(OVER_WORD, word);
+        let alts = self.parse_over_alts()?;
+        let mut else_block = None;
+        if self.at(&TokenKind::KwElse) {
+            if !self.same_line() {
+                let span = self.peek().span;
+                self.error(messages::expr_wrap_tier3_leading("else"), span);
+            }
+            self.bump();
+            else_block = Some(self.parse_block()?);
+        }
+        let end = else_block.as_ref().map_or_else(|| alts.last().map_or(word, |a| a.span), |b| b.span);
+        let span = call.span().to(end);
+        // [over-fn-value] A function's name before the clause is the
+        // function-value form, wherever it is written: whether it is a call's
+        // argument, and a namespace path when it is a field chain, are the
+        // checker's to say.
+        let fn_name = match &call {
+            Expr::Ident(_) | Expr::Scoped { .. } | Expr::EffectScoped { .. } | Expr::SelfScoped { .. } => call.parens() == 0,
+            Expr::Field { grouped: false, .. } => call.parens() == 0 && over_fn_chain(&call),
+            _ => false,
+        };
+        let refusal = match &call {
+            _ if fn_name => None,
+            Expr::Call { callee, .. } if over_callee(callee) => None,
+            Expr::Call { .. } => Some(messages::call_over_callee()),
+            Expr::SafeNav { access: SafeAccess::Call { .. }, .. } => Some(messages::call_over_safe_nav()),
+            Expr::Binary { .. }
+            | Expr::Unary { .. }
+            | Expr::Is { .. }
+            | Expr::Elvis { .. }
+            | Expr::Pipe { .. }
+            | Expr::SafePipe { .. }
+            | Expr::Spread { .. }
+            | Expr::Sugar(_) => Some(messages::call_over_operand()),
+            _ => Some(messages::call_over_fn_value_callee()),
+        };
+        let expr = match refusal {
+            Some(m) => {
+                self.error(m, call.span());
+                call
+            }
+            None if fn_name => Expr::OverFn { callee: Box::new(call), alts, else_block, arg: false, span },
+            None => Expr::Over { call: Box::new(call), alts, else_block, span },
+        };
+        // A `?:` after a part ending in a type reads as that type's `?` and
+        // a `:`, at any depth (a pair's key ending in an optional part is
+        // parenthesized, `(k(u) over Str?): 0`); a `::` starts a re-typing.
+        // Either continues the expression: refused, its right side read and
+        // dropped. A `:` alone is left to a pair [col-pairs].
+        let elvis = matches!(self.tokens[self.pos - 1].kind, TokenKind::Question)
+            && self.at(&TokenKind::Colon);
+        if self.same_line() && (elvis || self.at(&TokenKind::ColonColon)) {
+            let prev = self.tokens[self.pos - 1].clone();
+            self.error(messages::call_over_trailing(), if elvis { prev.span } else { self.peek().span });
+            let op = self.bump().span; // `:` or `::`
+            if elvis {
+                self.parse_expr()?;
+            } else {
+                self.parse_retype(op)?;
+            }
+            return Some(expr);
+        }
+        // An operator that may lead a line ([expr-wrap]: `|>`, `?:`, `||`,
+        // …) continues the expression from the next one too.
+        let continued = self.infix_bp().is_some()
+            || (self.same_line()
+                && (self.at(&TokenKind::Dot)
+                    || self.at(&TokenKind::LBracket)
+                    || (self.at(&TokenKind::Question) && matches!(self.peek_at(1).kind, TokenKind::Dot))));
+        let leading_dot = self.group_depth == 0
+            && !self.same_line()
+            && self.at(&TokenKind::Dot)
+            && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()));
+        if continued || leading_dot {
+            let at = self.peek().span;
+            self.error(messages::call_over_trailing(), at);
+            let e = if leading_dot { self.newline_postfix(expr)? } else { self.parse_postfix_from(expr)? };
+            return self.parse_binary_from(e, 0);
+        }
+        Some(expr)
+    }
+
+    /// [call-over] The alternatives of a clause or a part list, separated
+    /// by `|`. A `|` beginning the next line, outside brackets, is refused
+    /// and read on, as an `is` head's is.
+    fn parse_over_alts(&mut self) -> Option<Vec<OverAlt>> {
+        let mut alts = vec![self.parse_over_alt()?];
+        while self.at(&TokenKind::Pipe) && (self.same_line() || self.group_depth == 0) {
+            if !self.same_line() {
+                let span = self.peek().span;
+                self.error(messages::expr_wrap_tier3_leading("|"), span);
+            }
+            let bar = self.bump().span;
+            self.refuse_trailing("|", bar);
+            alts.push(self.parse_over_alt()?);
+        }
+        Some(alts)
+    }
+
+    /// [call-over] `over Key = Json | *`, a named part list; the caller is
+    /// positioned on `over`. The alternatives are a clause's; an `else` is
+    /// never part of a list (`call-over:parts-else`, the block read and
+    /// dropped).
+    fn parse_over_parts(&mut self) -> Option<OverPartsDecl> {
+        let docs = self.docs_here();
+        let start = self.bump().span; // `over`
+        let name = self.ident_type("part list")?;
+        self.expect(&TokenKind::Eq)?;
+        let alts = self.parse_over_alts()?;
+        if self.at(&TokenKind::KwElse) && self.same_line() {
+            let at = self.bump().span;
+            self.error(messages::call_over_parts_else(), at);
+            if self.at(&TokenKind::LBrace) {
+                self.parse_block()?;
+            }
+        }
+        let end = alts.last().map_or(name.span, |a| a.span);
+        Some(OverPartsDecl { docs, exported: false, name, alts, span: start.to(end) })
+    }
+
+    /// [call-over] One alternative: `*`, a type, or a part per position in
+    /// parentheses with a top-level comma, `(Json, *)`. Parentheses without
+    /// one group a type (`(Str | None)`, `((Int, Int))`, a tuple type).
+    fn parse_over_alt(&mut self) -> Option<OverAlt> {
+        if self.at(&TokenKind::Star) {
+            let span = self.bump().span;
+            return Some(OverAlt { parts: vec![OverPart::Star(span)], tuple: false, span });
+        }
+        if self.at(&TokenKind::LParen) {
+            if let Some(alt) = self.parse_over_tuple()? {
+                return Some(alt);
+            }
+        }
+        if !self.at_over_part_start() {
+            let span = self.peek().span;
+            self.error(messages::call_over_part(&self.kind().describe()), span);
+            return None;
+        }
+        let ty = self.parse_union_arm()?;
+        let span = ty.span();
+        Some(OverAlt { parts: vec![OverPart::Type(ty)], tuple: false, span })
+    }
+
+    /// [call-over] A part per position, `(A, *, B)`, at its `(`: `Some(None)`,
+    /// with nothing read, when the parentheses hold no top-level comma (they
+    /// group a type then), and `None` when a part fails to parse. `(*)` is
+    /// refused: a `*` alone is the diagonal.
+    fn parse_over_tuple(&mut self) -> Option<Option<OverAlt>> {
+        let snap = self.snapshot();
+        let depth = self.group_depth;
+        let start = self.bump().span; // `(`
+        self.group_depth += 1;
+        let first = self.parse_over_part();
+        if first.is_none() || !self.at(&TokenKind::Comma) {
+            if let (Some(OverPart::Star(star)), true) = (&first, self.at(&TokenKind::RParen)) {
+                let star = *star;
+                self.group_depth = depth;
+                let end = self.bump().span;
+                self.error(messages::call_over_star_grouped(), star);
+                return Some(Some(OverAlt { parts: vec![OverPart::Star(star)], tuple: false, span: start.to(end) }));
+            }
+            self.rollback(snap);
+            self.group_depth = depth;
+            return Some(None);
+        }
+        let mut parts = first.into_iter().collect::<Vec<_>>();
+        while self.eat(&TokenKind::Comma).is_some() {
+            let Some(part) = self.parse_over_part() else {
+                self.group_depth = depth;
+                return None;
+            };
+            parts.push(part);
+        }
+        self.group_depth = depth;
+        let end = self.expect(&TokenKind::RParen)?.span;
+        Some(Some(OverAlt { parts, tuple: true, span: start.to(end) }))
+    }
+
+    /// [call-over] Whether a part may begin at the cursor: anything but what
+    /// ends a list or opens a block (a type's own parser says what else it
+    /// refuses).
+    fn at_over_part_start(&self) -> bool {
+        !matches!(
+            self.kind(),
+            TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace | TokenKind::LBrace | TokenKind::Comma | TokenKind::Pipe | TokenKind::KwElse | TokenKind::Eof
+        )
+    }
+
+    /// [call-over] One part of a per-position tuple: `*`, or a type, where
+    /// inside the parentheses `|` is the union type's.
+    fn parse_over_part(&mut self) -> Option<OverPart> {
+        if self.at(&TokenKind::Star) {
+            return Some(OverPart::Star(self.bump().span));
+        }
+        if !self.at_over_part_start() {
+            let span = self.peek().span;
+            self.error(messages::call_over_part(&self.kind().describe()), span);
+            return None;
+        }
+        self.parse_type().map(OverPart::Type)
+    }
+
+    /// [qual-retype] What follows a re-typing's `::` or `::=` (at `op`):
+    /// `-A -B` (drop these) or `A B` (keep only these, optionally ending in a
+    /// base type), the deduction clause's list [deduce-syntax] less what has
+    /// no meaning on a value (`+Q`, a re-establishment this file cannot vouch
+    /// for, `None` and `Never`); a written type of any other shape, read by
+    /// the type parser on the same line (`x :: Ok Int | Err Str`); or nothing,
+    /// the bare form, when the next token is on another line or cannot start
+    /// a list (`f(x ::)`, `f(x ::, y)`, `read() ::` at a line end). A `-` or
+    /// `+` always starts a list.
+    fn parse_retype(&mut self, op: Span) -> Option<Retype> {
+        // On another line, inside brackets too: `f(x ::` never reads the
+        // next line's `Foo(..)`.
+        if self.peek().newline_before || !self.at_retype_list() {
+            return Some(Retype { kind: RetypeKind::Expected, span: op });
+        }
+        let negative_literal = self.at(&TokenKind::Minus) && matches!(self.peek_at(1).kind, TokenKind::Int { .. } | TokenKind::Float { .. });
+        let names_first = matches!(self.kind(), TokenKind::Minus | TokenKind::Plus | TokenKind::KwOnce | TokenKind::KwLinear) || self.at_type_name();
+        if negative_literal || !names_first {
+            let ty = self.parse_type()?;
+            let span = ty.span();
+            return Some(Retype { kind: RetypeKind::To(ty), span });
+        }
+        let snap = self.snapshot();
         let start = self.peek().span;
         let mut end = start;
         let mut keep: Vec<TypeRef> = Vec::new();
@@ -6780,6 +7376,19 @@ impl<'s> Parser<'s> {
             self.error(messages::qual_retype_missing_qualifiers(), span);
             return None;
         }
+        // A run of names that the type parser reads on (`Ok Int | Err Str`,
+        // `None | Int`, `Int?`, `Ok (A | B)`, `T in xs`) is a written type;
+        // a `?` that starts `?:`, `?.`, `?>` or `??` is the operator's.
+        let reads_on = self.same_line()
+            && (matches!(self.kind(), TokenKind::Pipe | TokenKind::LParen | TokenKind::KwIn)
+                || self.at(&TokenKind::Dot) && matches!(self.peek_at(1).kind, TokenKind::LParen)
+                || self.at(&TokenKind::Question) && !matches!(self.peek_at(1).kind, TokenKind::Colon | TokenKind::Dot | TokenKind::Gt | TokenKind::Question));
+        if drop.is_empty() && reads_on {
+            self.rollback(snap);
+            let ty = self.parse_type()?;
+            let span = ty.span();
+            return Some(Retype { kind: RetypeKind::To(ty), span });
+        }
         for r in keep.iter().chain(&drop) {
             if r.args.is_empty() && (r.name.name == "None" || r.name.name == "Never") {
                 self.error(messages::qual_retype_none_or_never(&r.name.name), r.span);
@@ -6797,10 +7406,32 @@ impl<'s> Parser<'s> {
         Some(Retype { kind, span })
     }
 
+    /// [qual-retype] Whether the token after a re-typing's `::` starts its
+    /// list or written type: a `-` or `+`, a type name, `once`, `linear`, a
+    /// bracket, a literal type or a spread. Anything else (`)`, `,`, `]`,
+    /// `}`, an operator, the end of input) leaves the bare form.
+    fn at_retype_list(&self) -> bool {
+        self.at_type_name()
+            || matches!(
+                self.kind(),
+                TokenKind::Minus
+                    | TokenKind::Plus
+                    | TokenKind::KwOnce
+                    | TokenKind::KwLinear
+                    | TokenKind::LParen
+                    | TokenKind::Str(_)
+                    | TokenKind::Int { .. }
+                    | TokenKind::Float { .. }
+                    | TokenKind::KwTrue
+                    | TokenKind::KwFalse
+                    | TokenKind::Ellipsis
+            )
+    }
+
     /// [type-assert] The rest of `type!(place: T)`, after its `(`: the place
-    /// (read without the re-typing postfix, whose `:` this form takes), the
-    /// `:`, the type (`-Q`/`+Q` lists are refused, and skipped to the `)`),
-    /// and the `)`. A message is refused: the form is checked when compiling.
+    /// (read as an operand, up to the form's `:`), the `:`, the type
+    /// (`-Q`/`+Q` lists are refused, and skipped to the `)`), and the `)`. A
+    /// message is refused: the form is checked when compiling.
     fn parse_type_assert(&mut self, start: Span, saved_depth: u32) -> Option<Expr> {
         let place = self.parse_binary(0).and_then(|e| self.newline_postfix(e))?;
         self.expect(&TokenKind::Colon)?;
@@ -6834,10 +7465,9 @@ impl<'s> Parser<'s> {
     }
 
     /// [proj-assert] The rest of `proj!(place: r1 r2 …)`, after its `(`: the
-    /// place (read without the re-typing postfix, whose `:` this form takes),
-    /// the `:`, the roots as names written like qualifiers (`None` alone for
-    /// none), and the `)`. A message is refused: the form is checked when
-    /// compiling.
+    /// place (read as an operand, up to the form's `:`), the `:`, the roots
+    /// as names written like qualifiers (`None` alone for none), and the
+    /// `)`. A message is refused: the form is checked when compiling.
     fn parse_proj_assert(&mut self, start: Span, saved_depth: u32) -> Option<Expr> {
         let place = self.parse_binary(0).and_then(|e| self.newline_postfix(e))?;
         self.expect(&TokenKind::Colon)?;
@@ -6848,13 +7478,11 @@ impl<'s> Parser<'s> {
             let next = self.ident()?;
             names.push(self.parse_root_path(next));
         }
+        // [proj-mixed] `None` alone is no live root; beside roots it says the
+        // value may be owned (`proj!(u: xs None)`).
         let roots = match names.iter().position(|n| n.name == "None") {
             Some(_) if names.len() == 1 => Some(Vec::new()),
-            Some(i) => {
-                self.error(messages::proj_assert_none_with_roots(), names[i].span);
-                None
-            }
-            None => Some(names),
+            _ => Some(names),
         };
         if let Some(comma) = self.eat(&TokenKind::Comma) {
             // A name after the comma, ending the form or followed by another
@@ -7214,7 +7842,7 @@ impl<'s> Parser<'s> {
         })
     }
 
-    /// [is-check] An `is`/`!is` tail, folded onto `lhs` as the subject. `not`
+    /// [is-union] An `is`/`!is` tail, folded onto `lhs` as the subject. `not`
     /// is the `!is` form, sugar for `!(x is Q)` (user decision 2026-09-22),
     /// kept as written with the union form (`Sugar::Is`) [syntax-lowered]:
     /// one `Expr::Is` under a `Not` once lowered, so narrowing, `when` heads
@@ -7235,7 +7863,9 @@ impl<'s> Parser<'s> {
         // a lift has nothing single to name.
         if checks.len() > 1 {
             if let Some(b) = &binding {
-                self.error(messages::is_union_binding(), b.span);
+                if !are_literals_of_one_base(&checks.iter().map(Vec::as_slice).collect::<Vec<_>>()) {
+                    self.error(messages::is_union_binding(), b.span);
+                }
             }
             if !is_place_expr(&lhs) {
                 self.error(messages::is_union_subject_not_place(), lhs.span());
@@ -7250,7 +7880,7 @@ impl<'s> Parser<'s> {
         let span = lhs.span().to(end);
         if checks.len() == 1 && not.is_none() {
             let check = checks.pop()?;
-            return Some(Expr::Is { subject: Box::new(lhs), check, binding, head, span });
+            return Some(Expr::Is { subject: Box::new(lhs), check, binding, hole: None, head, span });
         }
         Some(Expr::Sugar(Box::new(Sugar::Is { subject: lhs, checks, binding, not, head, span })))
     }
@@ -7286,7 +7916,39 @@ impl<'s> Parser<'s> {
     /// if any, with the first test's binding and their span.
     fn parse_is_tests(&mut self, across: bool) -> Option<(Vec<Vec<TypeRef>>, Option<Ident>, Span)> {
         let at = self.peek().span;
-        let (check, binding) = self.parse_is_check_from(across)?;
+        // [union-subset-spelling] `x is Number.(Int | Long)`: one test per arm, each led by the union.
+        if matches!(&self.peek().kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase()))
+            && matches!(self.peek_at(1).kind, TokenKind::Dot)
+            && matches!(self.peek_at(2).kind, TokenKind::LParen)
+            && !self.peek_at(1).newline_before
+            && !self.peek_at(2).newline_before
+        {
+            let union = self.ident()?;
+            self.bump(); // .
+            self.bump(); // (
+            self.group_depth += 1;
+            let mut checks: Vec<Vec<TypeRef>> = Vec::new();
+            loop {
+                let Some((mut refs, binding)) = self.parse_is_check_from(true) else {
+                    self.group_depth -= 1;
+                    return None;
+                };
+                if let Some(b) = binding {
+                    self.error(messages::is_union_binding(), b.span);
+                }
+                if let Some(first) = refs.first_mut() {
+                    first.name = Ident { name: format!("{}.{}", union.name, first.name.name), span: first.name.span };
+                }
+                checks.push(refs);
+                if self.eat(&TokenKind::Pipe).is_none() {
+                    break;
+                }
+            }
+            self.group_depth -= 1;
+            let close = self.expect(&TokenKind::RParen)?.span;
+            return Some((checks, None, union.span.to(close)));
+        }
+        let (check, mut binding) = self.parse_is_check_from(across)?;
         let start = check.first().map(|r| r.span).unwrap_or(at);
         let mut end = binding.as_ref().map(|b| b.span).or(check.last().map(|r| r.span)).unwrap_or(at);
         let mut checks = vec![check];
@@ -7300,9 +7962,20 @@ impl<'s> Parser<'s> {
             }
             let bar = self.bump().span;
             self.refuse_trailing("|", bar);
+            // [union-literal-binder] The binder of `is "a" | "b" s` follows the last literal test.
+            if checks.len() == 1 {
+                if let Some(first) = binding.take() {
+                    self.error(messages::is_union_binding(), first.span);
+                }
+            }
             let (more, b) = self.parse_is_check_after_bar()?;
             if let Some(b) = b {
-                self.error(messages::is_union_binding(), b.span);
+                let all: Vec<&[TypeRef]> = checks.iter().map(Vec::as_slice).chain(std::iter::once(more.as_slice())).collect();
+                if binding.is_none() && are_literals_of_one_base(&all) {
+                    binding = Some(b.clone());
+                } else {
+                    self.error(messages::is_union_binding(), b.span);
+                }
                 end = b.span;
             }
             end = more.last().map(|r| r.span).filter(|r| r.end > end.end).unwrap_or(end);
@@ -7389,6 +8062,11 @@ impl<'s> Parser<'s> {
             if refs.is_empty() {
                 if let Some(Type::Literal { value, span }) = self.parse_type_literal() {
                     refs.push(value.as_type_ref(span));
+                    // [union-literal-binder] `is "fast" s`: the binder names the payload of the arm the literal
+                    // is at run time, as a binder of any arm does.
+                    if self.same_line() && matches!(self.kind(), TokenKind::Ident(n) if n == crate::DISCARD || n.starts_with(|c: char| c.is_lowercase())) {
+                        binding = self.ident();
+                    }
                     break;
                 }
             }
@@ -7762,12 +8440,23 @@ impl<'s> Parser<'s> {
                     let first = if self.at(&TokenKind::LBracket) {
                         let open = self.bump().span;
                         let word = self.ident()?;
+                        // [comptime-site-self] `canbe self` lets the call reach the stamp.
+                        let mut canbe_self = false;
+                        if self.at(&TokenKind::KwCanbe) {
+                            self.bump();
+                            let me = self.ident()?;
+                            if me.name != SELF_SELECTOR {
+                                self.error(messages::comptime_hygiene_site_canbe(&me.name), me.span);
+                            }
+                            canbe_self = true;
+                        }
                         let close = self.expect(&TokenKind::RBracket)?.span;
                         if word.name != "site" {
                             self.error(messages::comptime_hygiene_unknown_place(&word.name), word.span);
                         }
                         self.require_compfn(open, "a `name@[site]` selector");
-                        Ident { name: SITE_SELECTOR.to_string(), span: open.to(close) }
+                        let name = if canbe_self { SITE_SELF_SELECTOR } else { SITE_SELECTOR };
+                        Ident { name: name.to_string(), span: open.to(close) }
                     } else {
                         self.ident()?
                     };
@@ -8093,10 +8782,7 @@ impl<'s> Parser<'s> {
         // (so `Map("a": 1)` is `Map(("a", 1))`). Pairs are all-or-nothing
         // in one call (user decision 2026-10-12, Q6): no mixing with
         // positional or `=`-named arguments.
-        let saved_pair = self.pair_depth.replace(self.group_depth);
-        let out = self.parse_call_arg_list(&mut args, &mut named);
-        self.pair_depth = saved_pair;
-        out?;
+        self.parse_call_arg_list(&mut args, &mut named)?;
         self.group_depth -= 1;
         let end = self.expect(&TokenKind::RParen)?.span;
         Some((args, named, end))
@@ -8161,9 +8847,8 @@ impl<'s> Parser<'s> {
         })
     }
 
-    /// The arguments of a call up to its `)`, with `pair_depth` set by the
-    /// caller [col-pairs] [qual-retype]. On `None` the group depth is already
-    /// back where the call found it.
+    /// The arguments of a call up to its `)` [col-pairs]. On `None` the group
+    /// depth is already back where the call found it.
     fn parse_call_arg_list(&mut self, args: &mut Vec<Expr>, named: &mut Vec<NamedArg>) -> Option<()> {
         let mut saw_pair = false;
         let mut saw_plain = false;
@@ -8213,10 +8898,11 @@ impl<'s> Parser<'s> {
                     self.group_depth -= 1;
                     return None;
                 };
-                let Some(value) = self.parse_expr() else {
+                let Some(mut value) = self.parse_expr() else {
                     self.group_depth -= 1;
                     return None;
                 };
+                mark_over_fn_arg(&mut value);
                 let span = name.span.to(value.span());
                 named.push(NamedArg { name, value, span });
             } else {
@@ -8235,6 +8921,8 @@ impl<'s> Parser<'s> {
                     return None;
                 }
                 saw_plain = true;
+                let mut arg = arg;
+                mark_over_fn_arg(&mut arg);
                 args.push(arg);
             }
             if self.eat(&TokenKind::Comma).is_none() {
@@ -8477,6 +9165,15 @@ impl<'s> Parser<'s> {
             TokenKind::Dot
                 if matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase())) =>
             {
+                // [union-tag-apply] `.Ok 3`: a tag applied to what follows,
+                // resolved against the expected type.
+                if self.at_dot_tag_application() {
+                    let dot = self.bump().span;
+                    let tag = self.ident()?;
+                    let payload = self.sub_expr(|p| p.parse_postfix())?;
+                    let span = dot.to(payload.span());
+                    return Some(Expr::Tag { tag, payload: Box::new(payload), dot: true, span });
+                }
                 let snap = self.snapshot();
                 if let Some(ty) = self.parse_type_atom() {
                     // Struct literal: `.S { … }`, and `.S {}` (a fieldless
@@ -8550,7 +9247,18 @@ impl<'s> Parser<'s> {
                 let saved_depth = self.group_depth;
                 self.group_depth += 1;
                 let cond = if assert {
-                    Some(Box::new(self.parse_expr()?))
+                    let mut cond = self.parse_expr()?;
+                    // [type-assert] `assert!(x: T)` is no re-typing and no
+                    // condition: refused with a hint to `type!`, the list
+                    // read and the condition left out, so that one mistake
+                    // is one diagnostic.
+                    if self.at(&TokenKind::Colon) && self.same_line() {
+                        let colon = self.bump().span;
+                        self.error(messages::type_assert_in_assert(), colon);
+                        let retype = self.parse_retype(colon)?;
+                        cond = Expr::Error { span: cond.span().to(retype.span) };
+                    }
+                    Some(Box::new(cond))
                 } else {
                     None
                 };
@@ -8827,6 +9535,13 @@ impl<'s> Parser<'s> {
     /// An identifier — possibly the start of a struct literal
     /// (`Person { ... }`, `Mut Person { ... }`, `Pair<Int, Str> { ... }`).
     fn parse_ident_expr(&mut self) -> Option<Expr> {
+        // [literal-qualified] `Method."GET"`.
+        if self.at_qualified_literal() {
+            let qualifier = self.ident()?;
+            self.bump(); // .
+            let Some(Type::Literal { value, span }) = self.parse_type_literal() else { return None };
+            return Some(Expr::QualifiedLiteral { span: qualifier.span.to(span), qualifier, value });
+        }
         if !self.no_struct {
             // [fn-type-named] A capitalized type in call position names a
             // type-fn: `Mut List(1, 2, 3)`, `List(…)`, `Heap List(…)`,
@@ -8903,8 +9618,89 @@ impl<'s> Parser<'s> {
             }
             self.rollback(snap);
         }
+        // [union-tag-apply] `Result.Ok 3`: a tag qualified with its union, applied
+        // to what follows. No space before the dot (`Good .Ok 3` is the tag `Good`
+        // over the leading-dot tag `.Ok 3`).
+        if self.at_qualified_tag_application() {
+            let union = self.ident()?;
+            self.bump(); // .
+            let last = self.ident()?;
+            let tag = Ident { name: format!("{}.{}", union.name, last.name), span: union.span.to(last.span) };
+            let payload = self.sub_expr(|p| p.parse_postfix())?;
+            let span = tag.span.to(payload.span());
+            return Some(Expr::Tag { tag, payload: Box::new(payload), dot: false, span });
+        }
+        if self.at_tag_application() {
+            let tag = self.ident()?;
+            let payload = self.sub_expr(|p| p.parse_postfix())?;
+            let span = tag.span.to(payload.span());
+            return Some(Expr::Tag { tag, payload: Box::new(payload), dot: false, span });
+        }
         let ident = self.ident()?;
         Some(Expr::Ident(ident))
+    }
+
+    /// [union-tag-apply] Whether the capitalized name at the cursor is a tag
+    /// applied to what follows it on the same line: a name, a literal or a
+    /// further capitalized name (`Good x`, `Good 3`, `Good Bad x`). A `(`
+    /// after the name is a call (`Good(x)`, `Mut List(1)`) and a `{` a
+    /// struct literal (`Good P { .. }`), both read before this; a word that
+    /// continues an expression (`over`, `by`, `replyto`, `on`) is not a
+    /// payload, nor is an operator, so `Timeout - 1` stays a subtraction.
+    fn at_tag_application(&self) -> bool {
+        self.at_type_name() && self.payload_follows(1)
+    }
+
+    /// [union-tag-apply] `Result.Ok 3`, `Number.Int 3`: a capitalized name, a dot,
+    /// a capitalized name (no space between), and a payload on the same line.
+    fn at_qualified_tag_application(&self) -> bool {
+        let (name, dot, last) = (self.peek_at(0), self.peek_at(1), self.peek_at(2));
+        self.at_type_name()
+            && matches!(dot.kind, TokenKind::Dot)
+            && matches!(&last.kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase()))
+            && name.span.end == dot.span.start
+            && dot.span.end == last.span.start
+            && self.payload_follows(3)
+    }
+
+    /// [union-tag-apply] `.Ok 3`: a dot and a capitalized name that is a tag
+    /// applied to what follows, as [`Parser::at_tag_application`] reads one.
+    fn at_dot_tag_application(&self) -> bool {
+        matches!(self.kind(), TokenKind::Dot)
+            && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase()))
+            && self.peek_at(0).span.end == self.peek_at(1).span.start
+            && self.payload_follows(2)
+    }
+
+    /// Whether the token `at` ahead of the cursor begins the payload of a tag
+    /// applied on this line.
+    fn payload_follows(&self, at: usize) -> bool {
+        let next = self.peek_at(at);
+        if next.newline_before {
+            return false;
+        }
+        match &next.kind {
+            // A run of capitalized names before `(` or `<` is a type-named
+            // call's (`Mut Map(..)`), even where its arguments fail to parse.
+            TokenKind::Ident(w) if w.starts_with(|c: char| c.is_uppercase()) => {
+                !matches!(self.peek_at(at + 1).kind, TokenKind::LParen | TokenKind::Lt | TokenKind::At)
+            }
+            TokenKind::Ident(w) => !matches!(w.as_str(), OVER_WORD | BY_WORD | "replyto" | "on"),
+            // [union-tag-apply] A further tag written with its dot (`.Ok .Err x`).
+            // A dot with no space before it belongs to the name before it (`Result.Ok`).
+            TokenKind::Dot => {
+                matches!(&self.peek_at(at + 1).kind, TokenKind::Ident(w) if w.starts_with(|c: char| c.is_uppercase()))
+                    && next.span.end == self.peek_at(at + 1).span.start
+                    && self.peek_at(at - 1).span.end != next.span.start
+            }
+            TokenKind::Int { .. }
+            | TokenKind::Float { .. }
+            | TokenKind::Str(_)
+            | TokenKind::Char(_)
+            | TokenKind::KwTrue
+            | TokenKind::KwFalse => true,
+            _ => false,
+        }
     }
 
     /// Lookahead: does the `{` ahead open a struct literal body
@@ -9352,20 +10148,6 @@ impl<'s> Parser<'s> {
     /// `for` type, the other a `use`/`spawn` handler expression.
     fn parse_with_clause(&mut self) -> Option<Vec<Expr>> {
         let mut items = Vec::new();
-        // The clause's old spelling is a plain parse error naming the new
-        // one (no dual-accepting grammar — the standing invariant).
-        if self.at(&TokenKind::KwUse) && self.same_line() {
-            let span = self.peek().span;
-            self.error(messages::effect_with_clause_use_spelling(), span);
-            self.bump();
-            loop {
-                items.push(self.parse_expr()?);
-                if self.eat(&TokenKind::Comma).is_none() {
-                    break;
-                }
-            }
-            return Some(items);
-        }
         if self.at(&TokenKind::KwWith) && self.same_line() {
             self.bump();
             loop {
@@ -9577,7 +10359,10 @@ impl<'s> Parser<'s> {
             let check = or.remove(0);
             if !or.is_empty() {
                 if let Some(b) = &binding {
-                    self.error(messages::is_union_binding(), b.span);
+                    let all: Vec<&[TypeRef]> = std::iter::once(check.as_slice()).chain(or.iter().map(Vec::as_slice)).collect();
+                    if !are_literals_of_one_base(&all) {
+                        self.error(messages::is_union_binding(), b.span);
+                    }
                 }
             }
             let body = self.parse_block()?;
@@ -9858,24 +10643,42 @@ pub fn type_fn_key(ty: &Type) -> (String, Vec<Ident>) {
     }
 }
 
+/// [over-fn-value] The function-value form written as a call's argument,
+/// positional or named, says so: the one place it may be.
+fn mark_over_fn_arg(e: &mut Expr) {
+    if let Expr::OverFn { arg, .. } = e {
+        *arg = true;
+    }
+}
+
+/// [over-fn-value] Whether a field read before `over` is a chain of names
+/// (`Geo.area`, `x.f`), which may name a function in a namespace.
+fn over_fn_chain(e: &Expr) -> bool {
+    match e {
+        Expr::Ident(_) => e.parens() == 0,
+        Expr::Field { base, grouped: false, .. } => e.parens() == 0 && over_fn_chain(base),
+        _ => false,
+    }
+}
+
+/// [call-over] A callee an `over` call may have: a name, a `@`-scoped name
+/// (`f@module`, `m@Effect`, `k@self`), or an ungrouped field (a dot call, or
+/// a namespaced function, `Geo.area`).
+fn over_callee(callee: &Expr) -> bool {
+    match callee {
+        // [actor-self-send] `k@self(u)` too: no send goes through `over`,
+        // which the checker says, knowing it for a send.
+        Expr::Ident(_) | Expr::Scoped { .. } | Expr::EffectScoped { .. } | Expr::SelfScoped { .. } => true,
+        Expr::Field { grouped: false, .. } => callee.parens() == 0,
+        _ => false,
+    }
+}
+
 /// [is-union] A place: a variable, or a field chain over one.
 fn is_place_expr(e: &Expr) -> bool {
     match e {
         Expr::Ident(_) => true,
         Expr::Field { base, .. } => is_place_expr(base),
-        _ => false,
-    }
-}
-
-/// [qual-retype] Whether two expressions name the same place — a variable,
-/// or the same field path out of one — so `x = x: -Ok` is the re-typing
-/// statement.
-fn same_place(a: &Expr, b: &Expr) -> bool {
-    match (a, b) {
-        (Expr::Ident(x), Expr::Ident(y)) => x.name == y.name,
-        (Expr::Field { base: ba, field: fa, .. }, Expr::Field { base: bb, field: fb, .. }) => {
-            fa.name == fb.name && same_place(ba, bb)
-        }
         _ => false,
     }
 }
@@ -9984,8 +10787,8 @@ pub fn struct_root_names(ty: &Type) -> Vec<Ident> {
                     walk(a, out);
                 }
             }
-            Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } => walk(inner, out),
-            Type::Literal { .. } | Type::Fn { .. } => {}
+            Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } | Type::Marked { inner, .. } => walk(inner, out),
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::Fn { .. } | Type::StructArm { .. } => {}
         }
     }
     let mut out = Vec::new();
@@ -10031,10 +10834,10 @@ pub fn nested_proj_roots(ty: &Type) -> Option<(Vec<Ident>, Span)> {
                     walk(a, inside_arg, out, span);
                 }
             }
-            Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } => {
+            Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } | Type::Marked { inner, .. } => {
                 walk(inner, inside_arg, out, span)
             }
-            Type::Literal { .. } | Type::Fn { .. } => {}
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::Fn { .. } | Type::StructArm { .. } => {}
         }
     }
     let mut out = Vec::new();
@@ -10095,3 +10898,36 @@ fn fill_terminal_lambda(stmt: &mut Stmt, body: Block) {
     visit_mut::walk_stmt(&mut fill, stmt);
 }
 
+
+/// [union-subset-spelling] An arm written inside `Union.( … )`, as the arm of that union written
+/// out in full: the tag (or, for an arm without one, the type's name) and a literal take the
+/// union's name in front. `None` for an arm that cannot be qualified.
+fn qualify_group_arm(arm: Type, union: &Ident, head: Option<&(Vec<Type>, Vec<Type>)>) -> Option<Type> {
+    let give = |tag: &mut TypeRef| {
+        if let Some((args, roots)) = head {
+            tag.args = args.clone();
+            tag.value_args = roots.clone();
+            tag.union_head = true;
+        }
+    };
+    let prefixed = |id: &Ident| Ident { name: format!("{}.{}", union.name, id.name), span: id.span };
+    match arm {
+        Type::Named { mut qualifiers, mut base } => {
+            // The tag is the first qualifier that is no built-in claim (`Mut A` is the arm `A`).
+            let claim = |q: &TypeRef| matches!(q.name.name.as_str(), "Mut" | "once" | "linear" | "proj" | "ref");
+            match qualifiers.iter_mut().find(|q| !claim(q)) {
+                Some(tag) => {
+                    tag.name = prefixed(&tag.name);
+                    give(tag);
+                }
+                None => {
+                    base.name = prefixed(&base.name);
+                    give(&mut base);
+                }
+            }
+            Some(Type::Named { qualifiers, base })
+        }
+        Type::Literal { value, span } => Some(Type::QualifiedLiteral { qualifier: union.clone(), value, span }),
+        _ => None,
+    }
+}

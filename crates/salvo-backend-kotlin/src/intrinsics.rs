@@ -230,11 +230,11 @@ pub fn fn_call(
             )
         }
         // std.core.set -------------------------------------------------------
-        // [col-key-eligible] An owned read of a snapshot element. Identity
-        // is the copy here because element/key types are the immutable
-        // intrinsic types, which is what `copy` of a generic cannot assume
-        // [kt-copy].
-        ("snapshot_at", Some("List")) => format!("{}.getOrNull({})", a(0), a(1)),
+        // [col-key-eligible] An owned read of a snapshot element (`snapshot_at`)
+        // is the emitter's, with `get` and `first` of an array: each answers a
+        // `T?` built with `salvo.some` [kt-option-box]. Identity is the copy,
+        // because element/key types are the immutable intrinsic types, which
+        // is what `copy` of a generic cannot assume [kt-copy].
 
         // std.core.array -----------------------------------------------------
         // [fn-variadic] The variadic tail *is* the array; a `...spread`
@@ -264,8 +264,6 @@ pub fn fn_call(
         ("sort_in_place", Some("[]")) => format!("({}).sortWith {{ __x_, __y_ -> ({})(__x_, __y_) }}", a(0), a(1)),
         // `Array<T>` maps to Kotlin's `Array<T>`, which is *not* `Iterable`, hence the
         // `asIterable()` the list case does not need [type-array].
-        ("get", Some("[]")) => format!("{}.getOrNull({})", a(0), a(1)),
-        ("first", Some("[]")) => format!("{}.firstOrNull()", a(0)),
         ("size", Some("[]")) => format!("{}.size", a(0)),
 
 

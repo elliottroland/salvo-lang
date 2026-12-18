@@ -48,7 +48,7 @@ fn classify_if(n: Int) [] -> Str {
 // later branches exactly as in an `if`/`elif` chain [is-narrowing].
 fn describe(value: Str | Int) [] -> None => !value {
     when {
-        value is Str { note(value) }
+        value is Str value_str { note(value_str) }
         else { note("an int") }
     }
 }
@@ -142,6 +142,8 @@ fn cond_unknown() [] -> None {
     }
 }
 
+type StrOrInt = Str | Int
+
 //--- a subject-less when requires an else
 // Without an `else` there is nothing to make the chain exhaustive, and
 // `when` is always exhaustive.
@@ -178,7 +180,7 @@ fn classify(n: Int) [] -> Str {
 // form (`when { cond { … } }`) rather than reporting a missing `is`.
 // (Both arms are covered here: with only `is Ok`, the refused `else` also
 // leaves `Err Str` unhandled, `when-exhaustive:missing-arms`.)
-fn outcome() [] -> Ok Int | Err Str { return ok(0) }
+fn outcome() [] -> Result<Int, Str> { return Ok(0) }
 fn probe() [] -> Str {
     let o = outcome()
     return when o {

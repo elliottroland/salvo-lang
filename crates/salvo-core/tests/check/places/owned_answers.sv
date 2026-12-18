@@ -97,14 +97,17 @@ fn copied(squad: Mut List<Mut Player>) -> None {
     w.hp = 1
 }
 
-fn h4<T>(x: T in ?s, f: (y: T in ?s) -> T in ?s | T) -> T in ?s | T {
+// [union-root] A union generic over its element and a root.
+type Either<T>(l) = In (T in l) | Out T
+
+fn h4<T>(x: T in ?s, f: (y: T in ?s) -> Either<T>(?s)) -> Either<T>(?s) {
     return f(x)
 }
 
 // [proj-mixed] An owned arm of the result takes `copy`'s owned answer.
 fn mixed(squad: List<Player>) -> None {
     let a = get(squad, 0) ?: unreachable!()
-    let _w = h4(a, copy)
+    let _w = h4(a, (y) -> Out copy(y))
 }
 
 fn kept(squad: Mut List<Mut Player>) -> None {
@@ -179,12 +182,10 @@ fn captured(squad: Mut List<Mut Player>) -> None {
     w.hp = 3
 }
 
-fn joined_read_only(squad: List<Player>, c: Bool) [use] -> None {
-    use StdConsole()
+fn joined_read_only(squad: List<Player>, c: Bool) -> None {
     let a = get(squad, 0) ?: unreachable!()
     //~ error[proj-type:owned-value]
-    let w = h3(a, (p) -> if c { p } else { copy(p) })
-    println(w.hp)
+    let _w = h3(a ::, (p) -> if c { p } else { copy(p) })
 }
 
 fn captured_read_only(squad: List<Player>) [use] -> None {

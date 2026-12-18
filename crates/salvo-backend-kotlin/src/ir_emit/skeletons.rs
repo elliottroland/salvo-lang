@@ -30,20 +30,25 @@ pub fn platform_skeletons_ir(program: &Program) -> Result<Vec<EmittedFile>, Vec<
     if wanted.is_empty() {
         return Ok(Vec::new());
     }
-    let (ir, build_errors) = salvo_core::ir::build_program(program, &symbols, &resolution, &checked, None);
+    let (mut ir, build_errors) = salvo_core::ir::build::build_program_spelling(program, &symbols, &resolution, &checked, None, true, true);
     if !build_errors.is_empty() {
         return Err(build_errors);
     }
+    salvo_backend::retype::spell_as_narrowings(&mut ir);
+    let (set_keys, resolver) = super::sets::respell(&mut ir);
     let fn_names = salvo_core::naming::FnNames::compute(program);
     let mut shared = Shared {
         program,
         decl_index: &resolution.decls,
         symbols: &symbols,
+        written: &checked.written_types,
         erased: &erased,
         abi: true,
         ir: &ir,
         fn_names: &fn_names,
-        union_sizes: BTreeSet::new(),
+        sets: set_keys,
+        resolver,
+        used_sets: Default::default(),
         tuple_sizes: BTreeSet::new(),
         needs_throw: false,
         needs_compare: false,
@@ -54,6 +59,10 @@ pub fn platform_skeletons_ir(program: &Program) -> Result<Vec<EmittedFile>, Vec<
         platform_impls: HashMap::new(),
         recursive_copies: BTreeSet::new(),
         emit_args: false,
+        named_decls: HashMap::new(),
+        named_codecs: std::collections::BTreeMap::new(),
+        free_files: std::collections::BTreeMap::new(),
+        row_growth: None,
     };
     for m in &ir.modules {
         for d in &m.decls {
@@ -65,22 +74,14 @@ pub fn platform_skeletons_ir(program: &Program) -> Result<Vec<EmittedFile>, Vec<
         if !wanted.contains(&m.path) {
             continue;
         }
-        let before = shared.union_sizes.len();
         let mut em = ModuleEmitter::new(&mut shared, m);
         let (body, imports) = em.skeleton(m);
-        let mentions_root = em.s.union_sizes.len() != before;
         if body.is_empty() {
             continue;
         }
         let mut all_imports: BTreeSet<String> = BTreeSet::new();
         all_imports.insert(format!("import {}.*", kotlin_package(&m.path)));
         all_imports.extend(imports);
-        // [kt-platform-host] The signatures name the union wrappers
-        // `salvo.UnionN` [kt-runtime-qualified]; the import lets the code the
-        // host's author adds write `UnionN` bare, as host files do.
-        if mentions_root {
-            all_imports.insert("import salvo.*".to_string());
-        }
         let module = &m.path;
         let mut content = format!(
             "// Host implementation of the platform declarations of Salvo module \
@@ -230,7 +231,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 .map(|a| {
                     let fi = file_idx.unwrap_or(0);
                     // The element under the places it is in (`T in self`).
-                    let ctx_ty = salvo_core::wire::approx_ty(a, &HashMap::new(), self.s.symbols).map(|t| t.strip_top_proj()).unwrap_or(Ty::Unknown);
+                    let ctx_ty = self.s.env().lowered(a, &HashMap::new()).map(|t| t.strip_top_proj()).unwrap_or(Ty::Unknown);
                     let _ = fi;
                     if ctx_ty.is_unknown() { "Any".to_string() } else { self.ty(&ctx_ty) }
                 })

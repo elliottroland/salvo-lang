@@ -173,6 +173,7 @@ impl Bindings {
             Pattern::Ident(id) => self.0.push(id.clone()),
             Pattern::Tuple { elems, .. } => elems.iter().for_each(|e| self.pattern(e)),
             Pattern::Struct { fields, .. } => fields.iter().for_each(|f| self.pattern(&f.binding)),
+            Pattern::Arm { binder, .. } => self.0.push(binder.clone()),
         }
     }
 }

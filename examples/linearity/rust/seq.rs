@@ -131,6 +131,39 @@ impl<B: ?Sized + 'static> std::fmt::Debug for At<B> {
     }
 }
 
+/// [rs-proj-held] A writable projection into its container or a value
+/// (`Mut P in (squad | None)`, `Mut P in (squad | o)`): a position in its
+/// container, resolved against the container at each use; the index of a
+/// named value among those its holder names, resolved against that name at
+/// each use; or a value of its own. A write lands where the value lives: in
+/// the container, in the named value, or here.
+pub enum Held<P, V> {
+    At(P),
+    Name(usize),
+    Own(V),
+}
+
+impl<P: Copy, V: Copy> Clone for Held<P, V> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<P: Copy, V: Copy> Copy for Held<P, V> {}
+
+// [rs-proj-held] A join of positions and named values, with no value of its own: what a
+// generic fn over a top-level slot is handed and answers (`pick(p, d, c)`), lent as itself.
+crate::lent::lent_by_value!([P: Copy + 'static] Held<P, std::convert::Infallible>);
+
+/// [rs-proj-held] A join of positions and named values as the `Held` a local holds.
+pub fn held_widen<P, V>(h: Held<P, std::convert::Infallible>) -> Held<P, V> {
+    match h {
+        Held::At(p) => Held::At(p),
+        Held::Name(k) => Held::Name(k),
+        Held::Own(never) => match never {},
+    }
+}
+
 /// [rs-proj-partial] The position in its list root of the element a borrow
 /// of the element's own type points at: its index, from the two addresses
 /// (no element is read). Traps when it points outside the root.

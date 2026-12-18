@@ -21,6 +21,9 @@ pub(super) enum Other {
     TestName(Range),
     /// A module's last path segment, where the cursor is.
     Module { segment: Range },
+    /// [union-tag-scope] A tag a union declares, at its declaration or a use: the range under the
+    /// cursor and the index of its `Analysis::tag_sites` entry.
+    Tag { range: Range, site: usize },
 }
 
 fn valid_module_name(name: &str) -> bool {
@@ -89,6 +92,14 @@ impl Server<'_> {
         if let Some(span) = test_name_at(view.content, offset) {
             return Some(Other::TestName(super::span_to_range(view.content, span)));
         }
+        if let Some((site, span)) = analysis.tag_sites.iter().enumerate().find_map(|(i, t)| {
+            std::iter::once((t.file, t.span))
+                .chain(t.uses.iter().copied())
+                .find(|(f, s)| *f == view.file && s.start <= offset && offset <= s.end)
+                .map(|(_, s)| (i, s))
+        }) {
+            return Some(Other::Tag { range: super::span_to_range(view.content, span), site });
+        }
         let (_, module) = module_at(analysis, checked, view.file, offset)?;
         let segments = module_segments(analysis, checked, &module.0);
         let (file, span) = segments
@@ -109,6 +120,35 @@ impl Server<'_> {
         new_name: &str,
     ) -> Result<Option<WorkspaceEdit>, String> {
         match target {
+            Other::Tag { site, .. } => {
+                let Some(first) = new_name.chars().next() else { return Err("a tag's name is empty".to_string()) };
+                if !first.is_uppercase() || !new_name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                    return Err("a tag's name is a capitalized identifier".to_string());
+                }
+                let tag = &analysis.tag_sites[site];
+                if analysis.program.files.get(tag.file).is_some_and(|f| f.is_std && !f.is_shadow) {
+                    return Err("this tag is declared in the standard library and cannot be renamed".to_string());
+                }
+                if tag.taken.iter().any(|t| t == new_name) {
+                    return Err(format!("`{new_name}` is already an arm of this union"));
+                }
+                if analysis.type_completions.get(tag.file).is_some_and(|ts| ts.iter().any(|(t, _)| t == new_name)) {
+                    return Err(format!("`{new_name}` names a type in scope where the tag is declared: a bare name that is both is ambiguous"));
+                }
+                let mut seen: Vec<(usize, u32, u32)> = Vec::new();
+                let mut by_uri: HashMap<Url, Vec<TextEdit>> = HashMap::new();
+                for (file, span) in std::iter::once((tag.file, tag.span)).chain(tag.uses.iter().copied()) {
+                    if seen.contains(&(file, span.start, span.end)) {
+                        continue;
+                    }
+                    seen.push((file, span.start, span.end));
+                    let (uri, range) = self
+                        .site_location(analysis, file, span)
+                        .ok_or_else(|| "one occurrence has no editable location".to_string())?;
+                    by_uri.entry(uri).or_default().push(TextEdit { range, new_text: new_name.to_string() });
+                }
+                Ok(Some(WorkspaceEdit { changes: Some(by_uri), ..Default::default() }))
+            }
             Other::TestName(range) => {
                 if new_name.is_empty() || new_name.contains(['"', '\n', '\\']) || new_name.contains("${") {
                     return Err("a test's name is a plain string: no quotes, newlines, backslashes or interpolation".to_string());

@@ -88,8 +88,8 @@ test "appending a character" {
 
 // An index or -1, for comparing.
 fn at(i: Int?) [] -> Int {
-    if i is Int {
-        return i
+    if i is Int i_int {
+        return i_int
     }
     return -1
 }
@@ -127,7 +127,8 @@ test "split_once and split_last" {
     if p is None {
         throw(Failure { message: "no slash found" })
     }
-    let (dir, name) = p
+    let Some p_some = p
+    let (dir, name) = p_some
     expect_eq(dir, "/var/data")
     expect_eq(name, "board.db")
     expect(split_once("abc", "/") is None, "no separator")

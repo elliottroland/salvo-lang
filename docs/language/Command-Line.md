@@ -201,8 +201,8 @@ it:
 
 ```salvo
 when c = git.command {
-    is Clone { clone(c) }
-    is Remote { remote(c) }
+    is Clone cmd { clone(cmd) }
+    is Remote cmd { remote(cmd) }
 }
 ```
 
@@ -246,13 +246,13 @@ For more information, try '--help'.
 standard output and exits with status 0, and errors to standard error and
 exits with status 2. [`parse_args`](../../lib/std/args.sv#fn-parse_args) is
 the same parse without the exit: it answers
-`Ok T | Errs NonEmpty List<ArgError>` (the accumulating outcome of
-[Throwing](Throwing.md#every-error-not-the-first-errs)), help included as a
+`Result<T, NonEmpty List<ArgError>>` (the accumulating outcome of
+[Throwing](Throwing.md#every-error-not-the-first)), help included as a
 [`HelpRequested`](../../lib/std/args.sv#struct-helprequested) error, so a
 test can call it with a list:
 
 ```salvo
-let r: Ok Serve | Errs NonEmpty List<ArgError> = parse_args(List("-p", "0", "a.txt"))
+let r: Result<Serve, NonEmpty List<ArgError>> = parse_args(List("-p", "0", "a.txt"))
 ```
 
 [`message(e)`](../../lib/std/args.sv#fn-message) is an
@@ -301,7 +301,7 @@ println("${width(r)}")
 `range --min 9 --max 4` prints `error: invalid value '9' for '--min': must
 not exceed --max` and exits with status 2.
 [`parse_valid`](../../lib/std/args.sv#fn-parse_valid) is the same without
-the exit: `Ok Valid Range | Errs NonEmpty List<ArgError>`. Since `width`
+the exit: `Result<Valid Range, NonEmpty List<ArgError>>`. Since `width`
 takes a `Valid Range`, a program that parses with `args_or_exit` and forgets
 to validate does not compile.
 

@@ -63,10 +63,11 @@ fn parse_port(text: Str) [Throw<Str>] -> Int => text {
     if n is None {
         throw("not a number: ${text}")
     }
-    if n < 1 {
+    let Some n_some = n
+    if n_some < 1 {
         throw("port must be positive")
     }
-    return n
+    return n_some
 }
 
 // An intermediate frame only *inherits* the effect: nothing here mentions the
@@ -90,9 +91,9 @@ fn port_from_file(name: Str, text: Str) [Console, Throw<Str>] -> Int => !name, t
     return parse_port(text)
 }
 
-// Messages need not be strings, and two message types meeting at one
-// delimiter make the thrown arm their union.
-fn strict_port(text: Str) [Throw<Str | Int>] -> Int => text {
+// Messages need not be strings: `StrOrInt` is a named union, and a `Str` or an
+// `Int` thrown into it becomes its arm.
+fn strict_port(text: Str) [Throw<StrOrInt>] -> Int => text {
     if size(text) == 0 {
         throw("empty")
     }
@@ -100,24 +101,25 @@ fn strict_port(text: Str) [Throw<Str | Int>] -> Int => text {
     if n is None {
         throw(size(text))
     }
-    return n
+    let Some n_some2 = n
+    return n_some2
 }
 
 // ===== 3. the delimiter: `try` =====
 //
 // `try { ... }` is a compiler intrinsic rather than an effect — there is no
-// `Try` to declare and no handler to register. Its value is `Ok T | Thrown M`,
-// an ordinary union, so `when` reads it like a result.
+// `Try` to declare and no handler to register. Its value is a `Result<T, M>`,
+// so `when` reads it like any result.
 fn report(label: Str, config: Str) [Console] -> None => label, config {
     let outcome = try {
         port_of(config)
     }
     when outcome {
-        is Ok {
-            println("3. ${label}: port ${outcome}")
+        is Ok outcome_ok {
+            println("3. ${label}: port ${outcome_ok}")
         }
-        is Thrown {
-            println("3. ${label}: rejected — ${outcome}")
+        is Err outcome_err {
+            println("3. ${label}: rejected — ${outcome_err}")
         }
     }
 }
@@ -140,31 +142,31 @@ fn main() [use] {
         port_from_file("ports.txt", "-1")
     }
     when guarded {
-        is Ok {
-            println("3. guarded: ${guarded}")
+        is Ok guarded_ok {
+            println("3. guarded: ${guarded_ok}")
         }
-        is Thrown {
-            println("3. guarded: rejected — ${guarded}")
+        is Err guarded_err {
+            println("3. guarded: rejected — ${guarded_err}")
         }
     }
 
-    // A union message: the thrown arm is `Thrown (Str | Int)`, and the union
+    // A union message: the `Err` arm holds a `StrOrInt`, and the union
     // inside it is read by binding it at the inner type.
     let mixed = try {
         strict_port("")
     }
     when mixed {
-        is Ok {
-            println("3. mixed: ${mixed}")
+        is Ok mixed_ok {
+            println("3. mixed: ${mixed_ok}")
         }
-        is Thrown {
-            let why: Str | Int = mixed
+        is Err mixed_err {
+            let why: Str | Int = mixed_err
             when why {
-                is Str {
-                    println("3. mixed: message ${why}")
+                is Str why_str {
+                    println("3. mixed: message ${why_str}")
                 }
-                is Int {
-                    println("3. mixed: length ${why}")
+                is Int why_int {
+                    println("3. mixed: length ${why_int}")
                 }
             }
         }
@@ -177,22 +179,24 @@ fn main() [use] {
             parse_port("nope")
         }
         when inner {
-            is Ok {
-                let got: Int = inner
+            is Ok inner_ok {
+                let got: Int = inner_ok
                 got
             }
-            is Thrown {
-                println("3. inner caught: ${inner}")
+            is Err inner_err {
+                println("3. inner caught: ${inner_err}")
                 parse_port("also nope")
             }
         }
     }
     when outer {
-        is Ok {
-            println("3. outer: ${outer}")
+        is Ok outer_ok {
+            println("3. outer: ${outer_ok}")
         }
-        is Thrown {
-            println("3. outer caught: ${outer}")
+        is Err outer_err {
+            println("3. outer caught: ${outer_err}")
         }
     }
 }
+
+type StrOrInt = Str | Int

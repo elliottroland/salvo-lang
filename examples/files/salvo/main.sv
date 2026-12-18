@@ -46,8 +46,8 @@ fn kind_name(kind: FsError) [] -> Str => kind {
     }
     // A one-shot that opens *and* reads reports a read failure as the
     // filesystem's, wrapped.
-    if kind is Streaming {
-        return kind_name(kind.error)
+    if kind is Streaming kind_streaming {
+        return kind_name(kind_streaming.error)
     }
     return "other"
 }
@@ -68,20 +68,20 @@ fn workflow() [Fs, Console] -> None {
     //    and close, so no token reaches this code at all.
     let wrote = write_str(path("notes.txt"), "alpha\nbeta\ngamma\n")
     when wrote {
-        is Ok {
-            println("wrote ${wrote} bytes")
+        is Ok wrote_ok {
+            println("wrote ${wrote_ok} bytes")
         }
-        is Err {
-            println("write failed: ${kind_name(detach(wrote))}")
+        is Err wrote_err {
+            println("write failed: ${kind_name(detach(wrote_err))}")
         }
     }
     let text = read_to_str(path("notes.txt"))
     when text {
-        is Ok {
-            println("read back ${byte_size(text)} bytes")
+        is Ok text_ok {
+            println("read back ${byte_size(text_ok)} bytes")
         }
-        is Err {
-            println("read failed: ${kind_name(detach(text))}")
+        is Err text_err {
+            println("read failed: ${kind_name(detach(text_err))}")
         }
     }
 
@@ -90,18 +90,18 @@ fn workflow() [Fs, Console] -> None {
     //    `for` drives it like any other iterator.
     let opened = open_read(path("notes.txt"))
     when opened {
-        is Ok {
-            let p = lines(opened)
+        is Ok opened_ok {
+            let p = lines(opened_ok)
             for line in p {
                 println("line: ${line}")
             }
             let closed = close(p)
-            if closed is Err {
-                println("close failed: ${kind_name(detach(closed))}")
+            if closed is Err closed_err {
+                println("close failed: ${kind_name(detach(closed_err))}")
             }
         }
-        is Err {
-            println("open failed: ${kind_name(detach(opened))}")
+        is Err opened_err {
+            println("open failed: ${kind_name(detach(opened_err))}")
         }
     }
 
@@ -110,8 +110,8 @@ fn workflow() [Fs, Console] -> None {
     //    how many bytes it took.
     let out = open_append(path("notes.txt"))
     when out {
-        is Ok {
-            let w: OutStream = out
+        is Ok out_ok {
+            let w: OutStream = out_ok
             let at = position(w)
             let n = write_line(w, "delta")
             println("appended ${n} bytes at offset ${at}")
@@ -119,37 +119,37 @@ fn workflow() [Fs, Console] -> None {
             // errors are recorded rather than returned, so the loop above
             // never had to narrow a result per line.
             let shut = close(w)
-            if shut is Err {
-                println("close failed: ${kind_name(detach(shut))}")
+            if shut is Err shut_err {
+                println("close failed: ${kind_name(detach(shut_err))}")
             }
 
             // 4. Reading that record back. Streams are forward-only, so a
             //    ranged *open* replaces a seek.
             let resumed = open_read_at(path("notes.txt"), at)
             when resumed {
-                is Ok {
-                    let s: InStream = resumed
+                is Ok resumed_ok {
+                    let s: InStream = resumed_ok
                     let line = read_line(s)
                     when line {
-                        is Str {
-                            println("at ${at}: ${line}")
+                        is Str line_str {
+                            println("at ${at}: ${line_str}")
                         }
                         is None {
                             println("at ${at}: end of file")
                         }
                     }
                     let done = close(s)
-                    if done is Err {
-                        println("close failed: ${kind_name(detach(done))}")
+                    if done is Err done_err {
+                        println("close failed: ${kind_name(detach(done_err))}")
                     }
                 }
-                is Err {
-                    println("reopen failed: ${kind_name(detach(resumed))}")
+                is Err resumed_err {
+                    println("reopen failed: ${kind_name(detach(resumed_err))}")
                 }
             }
         }
-        is Err {
-            println("append failed: ${kind_name(detach(out))}")
+        is Err out_err {
+            println("append failed: ${kind_name(detach(out_err))}")
         }
     }
 
@@ -159,8 +159,8 @@ fn workflow() [Fs, Console] -> None {
     //    back into one with `to_int`.
     let bin = open_write(path("raw.bin"))
     when bin {
-        is Ok {
-            let w: OutStream = bin
+        is Ok bin_ok {
+            let w: OutStream = bin_ok
             let data = bytes_of(to_byte(0), to_byte(255), to_byte(200))
             let n = write_bytes(w, data)
             // Bytes and text go into one stream, and both counts are bytes:
@@ -168,45 +168,45 @@ fn workflow() [Fs, Console] -> None {
             let m = write(w, "hé")
             println("wrote ${n} raw bytes and ${m} encoded")
             let shut = close(w)
-            if shut is Err {
-                println("close failed: ${kind_name(detach(shut))}")
+            if shut is Err shut_err2 {
+                println("close failed: ${kind_name(detach(shut_err2))}")
             }
         }
-        is Err {
-            println("raw open failed: ${kind_name(detach(bin))}")
+        is Err bin_err {
+            println("raw open failed: ${kind_name(detach(bin_err))}")
         }
     }
     let raw = open_read(path("raw.bin"))
     when raw {
-        is Ok {
-            let s: InStream = raw
+        is Ok raw_ok {
+            let s: InStream = raw_ok
             let head = read_bytes(s, 3)
             when head {
-                is Ok {
-                    println("first three: ${head} = ${to_hex(head)}")
+                is Ok head_ok {
+                    println("first three: ${head_ok} = ${to_hex(head_ok)}")
                 }
-                is Err {
-                    println("byte read failed: ${kind_name(detach(head))}")
+                is Err head_err {
+                    println("byte read failed: ${kind_name(detach(head_err))}")
                 }
             }
             // One stream, one position, counted in bytes: the text read picks
             // up exactly where the byte read stopped.
             let tail = read_all(s)
             when tail {
-                is Ok {
-                    println("the rest, as text: ${tail}")
+                is Ok tail_ok {
+                    println("the rest, as text: ${tail_ok}")
                 }
-                is Err {
-                    println("decode failed: ${kind_name(detach(tail))}")
+                is Err tail_err {
+                    println("decode failed: ${kind_name(detach(tail_err))}")
                 }
             }
             let done = close(s)
-            if done is Err {
-                println("close failed: ${kind_name(detach(done))}")
+            if done is Err done_err2 {
+                println("close failed: ${kind_name(detach(done_err2))}")
             }
         }
-        is Err {
-            println("raw read failed: ${kind_name(detach(raw))}")
+        is Err raw_err {
+            println("raw read failed: ${kind_name(detach(raw_err))}")
         }
     }
 
@@ -215,15 +215,15 @@ fn workflow() [Fs, Console] -> None {
     //    The failure is recorded too, so `close` reports it a second time.
     let split = open_read_at(path("raw.bin"), 5)
     when split {
-        is Ok {
-            let s: InStream = split
+        is Ok split_ok {
+            let s: InStream = split_ok
             let broken = read_all(s)
             when broken {
-                is Ok {
-                    println("unexpected: ${broken} decoded")
+                is Ok broken_ok {
+                    println("unexpected: ${broken_ok} decoded")
                 }
-                is Err {
-                    println("mid-character: ${kind_name(detach(broken))}")
+                is Err broken_err {
+                    println("mid-character: ${kind_name(detach(broken_err))}")
                 }
             }
             let done = close(s)
@@ -231,13 +231,13 @@ fn workflow() [Fs, Console] -> None {
                 is Ok {
                     println("unexpected: the failure was not recorded")
                 }
-                is Err {
-                    println("and again at close: ${kind_name(detach(done))}")
+                is Err done_err3 {
+                    println("and again at close: ${kind_name(detach(done_err3))}")
                 }
             }
         }
-        is Err {
-            println("split open failed: ${kind_name(detach(split))}")
+        is Err split_err {
+            println("split open failed: ${kind_name(detach(split_err))}")
         }
     }
 
@@ -247,8 +247,8 @@ fn workflow() [Fs, Console] -> None {
     //    the data and there is no "first n bytes are meaningful" convention.
     let held = open_read(path("raw.bin"))
     when held {
-        is Ok {
-            let s: InStream = held
+        is Ok held_ok {
+            let s: InStream = held_ok
             let buf = mut_bytes()
             let steps = 0
             let moved = 0
@@ -257,8 +257,8 @@ fn workflow() [Fs, Console] -> None {
                 clear(buf)
                 let got = read_to(s, buf, 4)
                 when got {
-                    is Ok {
-                        let n: Int = got
+                    is Ok got_ok {
+                        let n: Int = got_ok
                         if n == 0 {
                             reading = false
                         } else {
@@ -266,28 +266,28 @@ fn workflow() [Fs, Console] -> None {
                             moved = moved + n
                         }
                     }
-                    is Err {
-                        println("fill failed: ${kind_name(detach(got))}")
+                    is Err got_err {
+                        println("fill failed: ${kind_name(detach(got_err))}")
                         reading = false
                     }
                 }
             }
             println("filled ${moved} bytes in ${steps} reads, one buffer")
             let done = close(s)
-            if done is Err {
-                println("close failed: ${kind_name(detach(done))}")
+            if done is Err done_err4 {
+                println("close failed: ${kind_name(detach(done_err4))}")
             }
         }
-        is Err {
-            println("fill open failed: ${kind_name(detach(held))}")
+        is Err held_err {
+            println("fill open failed: ${kind_name(detach(held_err))}")
         }
     }
     // The same idea for text: `read_line_to` appends the next line to a
     // builder of yours, so a line per iteration costs no new string.
     let lined = open_read(path("notes.txt"))
     when lined {
-        is Ok {
-            let s: InStream = lined
+        is Ok lined_ok {
+            let s: InStream = lined_ok
             let line = Mut Str()
             let longest = 0
             let reading = true
@@ -303,12 +303,12 @@ fn workflow() [Fs, Console] -> None {
             }
             println("longest line: ${longest} characters")
             let done = close(s)
-            if done is Err {
-                println("close failed: ${kind_name(detach(done))}")
+            if done is Err done_err5 {
+                println("close failed: ${kind_name(detach(done_err5))}")
             }
         }
-        is Err {
-            println("lines open failed: ${kind_name(detach(lined))}")
+        is Err lined_err {
+            println("lines open failed: ${kind_name(detach(lined_err))}")
         }
     }
 
@@ -317,20 +317,20 @@ fn workflow() [Fs, Console] -> None {
     //    back its own would have the next step overwrite what you are holding.
     let ch = open_chunks(path("raw.bin"), 4)
     when ch {
-        is Ok {
-            let p = ch
+        is Ok ch_ok {
+            let p = ch_ok
             let seen = 0
             for chunk in p {
                 seen = seen + size(chunk)
             }
             println("chunks saw ${seen} bytes")
             let done = close(p)
-            if done is Err {
-                println("close failed: ${kind_name(detach(done))}")
+            if done is Err done_err6 {
+                println("close failed: ${kind_name(detach(done_err6))}")
             }
         }
-        is Err {
-            println("chunks failed: ${kind_name(detach(ch))}")
+        is Err ch_err {
+            println("chunks failed: ${kind_name(detach(ch_err))}")
         }
     }
 
@@ -339,20 +339,20 @@ fn workflow() [Fs, Console] -> None {
     //    hands back the lot.
     let copied = copy_file(path("notes.txt"), path("notes-copy.txt"))
     when copied {
-        is Ok {
-            println("copied ${copied} bytes")
+        is Ok copied_ok {
+            println("copied ${copied_ok} bytes")
         }
-        is Err {
-            println("copy failed: ${kind_name(detach(copied))}")
+        is Err copied_err {
+            println("copy failed: ${kind_name(detach(copied_err))}")
         }
     }
     let whole = read_to_bytes(path("raw.bin"))
     when whole {
-        is Ok {
-            println("raw.bin is ${size(whole)} bytes: ${to_hex(whole)}")
+        is Ok whole_ok {
+            println("raw.bin is ${size(whole_ok)} bytes: ${to_hex(whole_ok)}")
         }
-        is Err {
-            println("byte read failed: ${kind_name(detach(whole))}")
+        is Err whole_err {
+            println("byte read failed: ${kind_name(detach(whole_err))}")
         }
     }
 
@@ -362,20 +362,20 @@ fn workflow() [Fs, Console] -> None {
     let failures: Mut List<FsError> = Mut List()
     let missing = read_to_str(path("nope.txt"))
     when missing {
-        is Ok {
-            println("unexpected: ${missing}")
+        is Ok missing_ok {
+            println("unexpected: ${missing_ok}")
         }
-        is Err {
-            failures.add(detach(missing))
+        is Err missing_err {
+            failures.add(detach(missing_err))
         }
     }
     let not_a_dir = list_dir(path("notes.txt"))
     when not_a_dir {
-        is Ok {
-            println("unexpected: ${not_a_dir}")
+        is Ok not_a_dir_ok {
+            println("unexpected: ${not_a_dir_ok}")
         }
-        is Err {
-            failures.add(detach(not_a_dir))
+        is Err not_a_dir_err {
+            failures.add(detach(not_a_dir_err))
         }
     }
     println("failures: ${size(failures)}")
@@ -386,8 +386,8 @@ fn workflow() [Fs, Console] -> None {
     // 11. Tidying up: the same calls whichever filesystem answered.
     for name in List("notes.txt", "notes-copy.txt", "raw.bin") {
         let gone = delete(path(name))
-        if gone is Err {
-            println("delete failed: ${kind_name(detach(gone))}")
+        if gone is Err gone_err {
+            println("delete failed: ${kind_name(detach(gone_err))}")
         }
     }
     println("cleaned up")
@@ -400,11 +400,11 @@ fn workflow() [Fs, Console] -> None {
 fn sandbox_edges() [Fs, Console] -> None {
     let inside = write_str(path("sub/../probe.txt"), "inside\n")
     when inside {
-        is Ok {
-            println("through `..`: wrote ${inside} bytes")
+        is Ok inside_ok {
+            println("through `..`: wrote ${inside_ok} bytes")
         }
-        is Err {
-            println("through `..`: ${kind_name(detach(inside))}")
+        is Err inside_err {
+            println("through `..`: ${kind_name(detach(inside_err))}")
         }
     }
     let up = read_to_str(path("../secret.txt"))
@@ -412,8 +412,8 @@ fn sandbox_edges() [Fs, Console] -> None {
         is Ok {
             println("unexpected: read outside the sandbox")
         }
-        is Err {
-            println("climbing out: ${kind_name(detach(up))}")
+        is Err up_err {
+            println("climbing out: ${kind_name(detach(up_err))}")
         }
     }
     let absolute = read_to_str(path("/etc/hosts"))
@@ -421,15 +421,15 @@ fn sandbox_edges() [Fs, Console] -> None {
         is Ok {
             println("unexpected: an absolute path resolved")
         }
-        is Err {
-            println("absolute path: ${kind_name(detach(absolute))}")
+        is Err absolute_err {
+            println("absolute path: ${kind_name(detach(absolute_err))}")
         }
     }
     let probe = path("probe.txt")
     println("probe still there: ${exists(probe)}")
     let gone = delete(probe)
-    if gone is Err {
-        println("delete failed: ${kind_name(detach(gone))}")
+    if gone is Err gone_err2 {
+        println("delete failed: ${kind_name(detach(gone_err2))}")
     }
 }
 
@@ -448,8 +448,8 @@ fn main() [use] -> None {
 
     let root = path("tmp/files-example")
     let made = create_dirs(root)
-    if made is Err {
-        println("cannot create the working directory: ${kind_name(detach(made))}")
+    if made is Err made_err {
+        println("cannot create the working directory: ${kind_name(detach(made_err))}")
         return None
     }
 
@@ -469,8 +469,8 @@ fn main() [use] -> None {
     // Outside the restriction again, so the working directory itself — which
     // is not inside the sandbox — can go.
     let gone = delete(root)
-    if gone is Err {
-        println("cleanup failed: ${kind_name(detach(gone))}")
+    if gone is Err gone_err3 {
+        println("cleanup failed: ${kind_name(detach(gone_err3))}")
     }
 
     println("-- the same code, with no disk at all --")

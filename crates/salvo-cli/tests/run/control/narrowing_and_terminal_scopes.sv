@@ -4,7 +4,7 @@
 
 // [ir-narrow] An `else` reads a name its branch's test narrowed as what
 // remains, even inside an enclosing `when` arm: the else of `if one is A`
-// in an `is Errs` arm used that arm's index (a `ClassCastException` on
+// in an `is Err` arm used that arm's index (a `ClassCastException` on
 // Kotlin, a type error on Rust). And a kept lambda's capture of a borrowed
 // parameter is an owned clone, passed on borrowed (a type error on Rust).
 //--- an_else_narrows_by_its_own_test_inside_a_when_arm
@@ -15,13 +15,13 @@ type U = A | B | C
 
 fn msg(u: U) [] -> Str => u {
     when u {
-        is A { return "a ${u.x}" }
-        is B { return "b ${u.y}" }
-        is C { return "c ${u.z}" }
+        is A u_a { return "a ${u_a.x}" }
+        is B u_b { return "b ${u_b.y}" }
+        is C u_c { return "c ${u_c.z}" }
     }
 }
 
-fn make() [] -> Ok Int | Errs NonEmpty List<U> {
+fn make() [] -> Result<Int, NonEmpty List<U>> {
     let b: U = B { y: "1" }
     let c: U = C { z: "2" }
     let a: U = A { x: "3" }
@@ -30,7 +30,7 @@ fn make() [] -> Ok Int | Errs NonEmpty List<U> {
     add(all, c)
     add(all, a)
     if all is NonEmpty {
-        return Errs(all)
+        return Err(all)
     }
     return Ok(1)
 }
@@ -60,13 +60,13 @@ fn main() [use] -> None {
     let r = make()
     when r {
         is Ok { println("ok") }
-        is Errs {
-            for e in r {
+        is Err r_err {
+            for e in r_err {
                 let one = copy(e)
-                if one is A {
-                    println(one.x)
+                if one is A one_a {
+                    println(one_a.x)
                 } else {
-                    println(msg(one))
+                    println(msg(one ::))
                 }
             }
         }
@@ -84,10 +84,10 @@ fn main() [use] -> None {
 // loops.
 //--- terminal_scopes
 fn label(x: Str?) [Console] -> None {
-    if x is Str ... else {
+    if x is Str x_str ... else {
         println("absent")
     }
-    println("present ${x}")
+    println("present ${x_str}")
 }
 fn count(xs: List<Int>) [Console] -> None {
     let total = 0
@@ -120,7 +120,8 @@ fn then_falls(x: A | Str) [] -> Int {
     } else {
         return 0
     }
-    return x.n
+    let A x_a2 = x
+    return x_a2.n
 }
 
 fn two_fall(x: A | Str | Int) [] -> Str {
@@ -132,8 +133,8 @@ fn two_fall(x: A | Str | Int) [] -> Str {
         return "str"
     }
     return when x {
-        is A { "a ${x.n}" }
-        is Int { "int ${x}" }
+        is A x_a { "a ${x_a.n}" }
+        is Int x_int { "int ${x_int}" }
     }
 }
 
@@ -143,8 +144,8 @@ fn when_falls(v: A | Str | Int) [] -> Int {
         is Str { return -1 }
     }
     return when v {
-        is A { v.n }
-        is Int { v }
+        is A v_a { v_a.n }
+        is Int v_int { v_int }
     }
 }
 
@@ -154,6 +155,8 @@ fn main() [use] -> None {
     println("${two_fall(A { n: 1 })} ${two_fall(5)} ${two_fall("q")}")
     println("${when_falls(A { n: 2 })} ${when_falls(7)} ${when_falls("q")}")
 }
+
+type AnyAStrInt = A | Str | Int
 //= stdout
 //= 4 0
 //= a 1 int 5 str
@@ -171,7 +174,11 @@ fn main() [use] -> None {
 struct Box { n: Int? }
 
 fn eq_not_none<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) [] -> Bool {
-    return (a is None && b is None) || (a !is None && b !is None && a == b)
+    return (a is None && b is None) || (a !is None && b !is None && {
+        let Some a_some = a
+        let Some b_some = b
+        a_some == b_some
+    })
 }
 
 fn positive(n: Int) [] -> Bool {
@@ -183,15 +190,15 @@ fn shown(b: Bool) [] -> Str {
 }
 
 fn checks(a: Int?, box: Box) [] -> Str {
-    let let_value = a !is None && positive(a)
-    let or_value = a is None || positive(a)
-    let field = box.n is Int && box.n > 1
-    return "${let_value} ${or_value} ${field} ${shown(a is Int && a > 2)}"
+    let let_value = if a is Some a_v { positive(a_v) } else { false }
+    let or_value = if a is Some a_o { positive(a_o) } else { true }
+    let field = if box.n is Some box_n { box_n > 1 } else { false }
+    return "${let_value} ${or_value} ${field} ${shown(if a is Some a_s { a_s > 2 } else { false })}"
 }
 
 fn big(a: Int?) [] -> Bool {
-    if a !is None && positive(a) {
-        return a > 3
+    if a is Some a_some2 && positive(a_some2) {
+        return a_some2 > 3
     }
     return false
 }

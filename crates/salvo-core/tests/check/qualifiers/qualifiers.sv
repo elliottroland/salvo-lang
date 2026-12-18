@@ -44,6 +44,8 @@ export fn make() -> +Fancy (Int | Str) {
     return 1
 }
 
+type IntOrStr = Int | Str
+
 //--- constructive_qualifier_cannot_be_is_tested
 // [qual-constructive]
 export qualifier Fancy for Int
@@ -90,6 +92,7 @@ export fn pos() [] -> Pos Int {
     if n is Pos {
         return n
     }
+    //~ warning[fn-recursion-same:same-values]
     return pos()
 }
 // FILE: main.sv

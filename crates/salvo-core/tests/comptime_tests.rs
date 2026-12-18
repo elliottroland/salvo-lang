@@ -216,7 +216,7 @@ fn over_shapes(body: &str) -> String {
          name: Str\n}}\n\n\
          comptime fn pick(s: S) [] -> Int => s {{\n    \
          [for f in S.fields] {{\n{body}\n    }}\n    \
-         return 0\n}}\n"
+         return 0\n}}\n\ntype IntOrStr = Int | Str\n"
     )
 }
 
@@ -243,7 +243,9 @@ fn an_optional_pattern_matches_an_optional_literal_union() {
                [for f in S.fields] {\n        \
                [if f.type is <E> E?] {\n            \
                [if E.kind is Union] { refuse!(\"union:${f.name}\") } else { refuse!(\"one:${f.name}\") }\n        \
-               }\n    }\n    return 0\n}\n";
+               }\n    }\n    return 0\n}\n
+type IntOrStr = Int | Str
+";
     assert_eq!(refused(src), ["one:n", "union:both", "union:level"]);
 }
 

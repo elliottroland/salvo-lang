@@ -69,14 +69,14 @@ fn main() [use] -> None {
     put(m, "one", 111)
     println("overwrite keeps position: ${to_str(m)}")
     let two = get(m, "two")
-    if two is Int {
-        println("get: ${two}")
+    if two is Int two_int {
+        println("get: ${two_int}")
     }
     let absent = get(m, "nope")
     let is_absent = absent is None
     let taken = remove(m, "two")
-    if taken is Int {
-        println("absent: ${is_absent} removed: ${taken} left: ${to_str(m)}")
+    if taken is Int taken_int {
+        println("absent: ${is_absent} removed: ${taken_int} left: ${to_str(m)}")
     }
     let has_one = contains_key(m, "one")
     println("contains_key: ${has_one} size: ${size(m)}")

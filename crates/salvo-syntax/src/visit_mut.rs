@@ -108,7 +108,7 @@ pub fn walk_field_decl<V: MutVisitor>(v: &mut V, f: &mut FieldDecl) {
     }
 }
 
-/// [qual-retype] The type refs a re-typing names.
+/// [qual-retype] The type refs or the type a re-typing names.
 pub fn walk_retype<V: MutVisitor>(v: &mut V, r: &mut Retype) {
     v.visit_span(&mut r.span);
     match &mut r.kind {
@@ -116,6 +116,19 @@ pub fn walk_retype<V: MutVisitor>(v: &mut V, r: &mut Retype) {
             for q in refs {
                 walk_type_ref(v, q);
             }
+        }
+        RetypeKind::To(ty) => walk_type(v, ty),
+        RetypeKind::Expected => {}
+    }
+}
+
+/// [call-over] One `over` alternative: its span, then each part.
+pub fn walk_over_alt<V: MutVisitor>(v: &mut V, alt: &mut OverAlt) {
+    v.visit_span(&mut alt.span);
+    for part in &mut alt.parts {
+        match part {
+            OverPart::Star(s) => v.visit_span(s),
+            OverPart::Type(t) => walk_type(v, t),
         }
     }
 }
@@ -194,13 +207,23 @@ pub fn walk_type<V: MutVisitor>(v: &mut V, t: &mut Type) {
             }
             walk_type(v, base);
         }
-        Type::Union { arms, span } => {
+        Type::Union { arms, span, .. } => {
             v.visit_span(span);
             for a in arms {
                 walk_type(v, a);
             }
         }
         Type::Literal { span, .. } => v.visit_span(span),
+        Type::StructArm { qualifiers, tag, fields, span } => {
+            v.visit_span(span);
+            for q in qualifiers {
+                walk_type_ref(v, q);
+            }
+            v.visit_ident(tag);
+            for f in fields {
+                walk_field_decl(v, f);
+            }
+        }
         Type::Tuple { elems, span } => {
             v.visit_span(span);
             for e in elems {
@@ -218,6 +241,14 @@ pub fn walk_type<V: MutVisitor>(v: &mut V, t: &mut Type) {
         Type::Spread { inner, span } => {
             v.visit_span(span);
             walk_type(v, inner);
+        }
+        Type::Marked { inner, span } => {
+            v.visit_span(span);
+            walk_type(v, inner);
+        }
+        Type::QualifiedLiteral { qualifier, value: _, span } => {
+            v.visit_span(span);
+            v.visit_ident(qualifier);
         }
         Type::Fn {
             params,
@@ -283,6 +314,11 @@ pub fn walk_pattern<V: MutVisitor>(v: &mut V, p: &mut Pattern) {
                 v.visit_ident(&mut f.field);
                 walk_pattern(v, &mut f.binding);
             }
+        }
+        Pattern::Arm { tag, binder, span } => {
+            v.visit_span(span);
+            v.visit_ident(tag);
+            v.visit_ident(binder);
         }
     }
 }
@@ -672,6 +708,7 @@ pub fn walk_expr<V: MutVisitor>(v: &mut V, e: &mut Expr) {
             subject,
             check,
             binding,
+            hole: _,
             head,
             span,
         } => {
@@ -689,6 +726,15 @@ pub fn walk_expr<V: MutVisitor>(v: &mut V, e: &mut Expr) {
             v.visit_span(span);
             walk_expr(v, subject);
             walk_retype(v, retype);
+        }
+        Expr::Tag { tag, payload, dot: _, span } => {
+            v.visit_span(span);
+            v.visit_ident(tag);
+            walk_expr(v, payload);
+        }
+        Expr::QualifiedLiteral { qualifier, value: _, span } => {
+            v.visit_span(span);
+            v.visit_ident(qualifier);
         }
         Expr::SafeNav { base, access, span } => {
             v.visit_span(span);
@@ -975,6 +1021,29 @@ pub fn walk_expr<V: MutVisitor>(v: &mut V, e: &mut Expr) {
             walk_type(v, owner);
             v.visit_ident(field);
             walk_type(v, ty);
+        }
+        // [call-over] The written call, then each alternative's part types,
+        // then the `else` block, in source order.
+        Expr::Over { call, alts, else_block, span } => {
+            v.visit_span(span);
+            walk_expr(v, call);
+            for alt in alts {
+                walk_over_alt(v, alt);
+            }
+            if let Some(b) = else_block {
+                walk_block(v, b);
+            }
+        }
+        // [over-fn-value] The written name, the parts, the `else` block.
+        Expr::OverFn { callee, alts, else_block, span, .. } => {
+            v.visit_span(span);
+            walk_expr(v, callee);
+            for alt in alts {
+                walk_over_alt(v, alt);
+            }
+            if let Some(b) = else_block {
+                walk_block(v, b);
+            }
         }
         Expr::Error { span } => v.visit_span(span),
         Expr::Sugar(sugar) => walk_sugar(v, sugar),

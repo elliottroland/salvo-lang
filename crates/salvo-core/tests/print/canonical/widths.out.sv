@@ -4,7 +4,14 @@
 // (`+`, `is A | B`), which the width does not break [expr-wrap]: their
 // lines stay long. Parsed only (`print_tests.rs`), never checked.
 type Small = Int
-type Wide = FirstLongArmName | SecondLongArmName | ThirdLongArmName | FourthLongArmName | FifthLongArmName | SixthLongArmName
+
+type Wide = FirstLongArmName
+    | SecondLongArmName
+    | ThirdLongArmName
+    | FourthLongArmName
+    | FifthLongArmName
+    | SixthLongArmName
+
 type After = Int
 
 fn long_signature(

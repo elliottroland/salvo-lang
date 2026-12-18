@@ -13,12 +13,12 @@ struct Sib : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(p: Mut Sib) -> Emitted Int | Finished => p: Mut {
+fn next(p: Mut Sib) -> Int? => p: Mut {
     if p.at > 2 {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(p.at)
+    return p.at
 }
 
 fn total<C, It>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, Int>) -> Int => c {

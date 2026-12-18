@@ -10,8 +10,8 @@
 //--- a_narrowing_one_path_made_is_tested_again
 fn show(v: Int | Str) [] -> Str {
     when v {
-        is Int { return "int ${v + 1}" }
-        is Str { return "str ${v}" }
+        is Int v_int { return "int ${v_int + 1}" }
+        is Str v_str { return "str ${v_str}" }
     }
 }
 
@@ -24,8 +24,8 @@ fn after_an_if(x: Int | Str, c: Bool) [Console] -> None {
         }
     }
     println(show(v))
-    if v is Int {
-        println("${v + 1}")
+    if v is Int v_int2 {
+        println("${v_int2 + 1}")
     }
 }
 
@@ -67,6 +67,8 @@ fn main() [use] -> None {
     after_a_for_else(3, List<Int>())
     after_a_for_else("s", List<Int>())
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= str s
 //= int 2
@@ -85,8 +87,8 @@ fn main() [use] -> None {
 //--- two_paths_two_arms
 fn show(v: Int | Bool) [] -> Str {
     when v {
-        is Int { return "int ${v}" }
-        is Bool { return "bool ${v}" }
+        is Int v_int { return "int ${v_int}" }
+        is Bool v_bool { return "bool ${v_bool}" }
     }
 }
 
@@ -115,8 +117,8 @@ fn chain(x: Int | Str | Bool) [Console] -> None {
     }
     let w: Str | Bool = v
     when w {
-        is Str { println("str ${w}") }
-        is Bool { println("bool ${w}") }
+        is Str w_str { println("str ${w_str}") }
+        is Bool w_bool { println("bool ${w_bool}") }
     }
 }
 
@@ -130,6 +132,8 @@ fn main() [use] -> None {
     chain(false)
     chain(3)
 }
+
+type AnyIntStrBool = Int | Str | Bool
 //= stdout
 //= bool true
 //= int 1
@@ -148,8 +152,8 @@ fn walk(x: Int | Str, n: Int) [Console] -> None {
     let k = 0
     while k < n {
         when v {
-            is Int { println("int ${v}") }
-            is Str { println("str ${v}") }
+            is Int v_int { println("int ${v_int}") }
+            is Str v_str { println("str ${v_str}") }
         }
         k++
         if v is Str {
@@ -163,6 +167,8 @@ fn main() [use] -> None {
     walk("a", 3)
     walk(7, 2)
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= str a
 //= int 1
@@ -181,15 +187,16 @@ fn after_a_try(x: Int | Str) [Console] -> None {
         if v !is Int {
             throw("not an int")
         }
-        v + 1
+        let Int v_int2 = v
+        v_int2 + 1
     }
     when r {
-        is Ok { println("ok ${r}") }
-        is Thrown { println("thrown ${r}") }
+        is Ok r_ok { println("ok ${r_ok}") }
+        is Err r_err { println("thrown ${r_err}") }
     }
     when v {
-        is Int { println("int ${v}") }
-        is Str { println("str ${v}") }
+        is Int v_int { println("int ${v_int}") }
+        is Str v_str { println("str ${v_str}") }
     }
 }
 
@@ -198,6 +205,8 @@ fn main() [use] -> None {
     after_a_try(1)
     after_a_try("s")
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= ok 2
 //= int 1
@@ -237,5 +246,7 @@ fn main() [use] -> None {
     call(1, 2, checked)
     call(1, 0, checked)
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= thrown, written

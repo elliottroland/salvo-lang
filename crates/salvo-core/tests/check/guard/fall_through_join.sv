@@ -13,7 +13,8 @@ fn then_falls(x: A | Str) [] -> Int {
     } else {
         return 0
     }
-    return x.n
+    let A x_a = x
+    return x_a.n
 }
 
 // Two branches fall through, each narrowing `x`: below it is their join.
@@ -39,8 +40,8 @@ fn when_falls(v: A | Str | Int) [] -> Int {
         is Str { return -1 }
     }
     return when v {
-        is A { v.n }
-        is Int { v }
+        is A v_a { v_a.n }
+        is Int v_int { v_int }
     }
 }
 
@@ -78,3 +79,5 @@ fn reassigned(x: A | Str) [] -> Int {
     //~ error[struct-field-resolve:not-a-struct]
     return y.n
 }
+
+type AnyAStrInt = A | Str | Int

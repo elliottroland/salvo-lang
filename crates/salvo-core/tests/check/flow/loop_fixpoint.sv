@@ -35,7 +35,7 @@ fn a_chain_of_three(x: Int | Str, n: Int) [] -> None => x, n {
         type?(b)
         //~ type[Int | Str]
         type?(a)
-        //~ error[call-union-arms:unresolved]
+        //~ error[call-resolve:no-overload]
         t = t + c
         c = copy(b)
         b = copy(a)
@@ -60,8 +60,8 @@ fn a_chain_of_four_in_a_do_loop(x: Int | Str, n: Int) [] -> None => x, n {
     do {
         //~ type[Int | Str]
         type?(d)
-        if d is Int {
-            t = t + d
+        if d is Int d_int {
+            t = t + d_int
         }
         d = copy(c)
         c = copy(b)
@@ -108,13 +108,13 @@ fn a_head_that_widens_twice(x: Int | Str | Bool, n: Int) [] -> None => x, n {
         //~ type[Int | Bool]
         type?(q)
         if k > 3 {
-            v = copy(p)
+            v = copy(p) ::
         } else {
-            v = copy(q)
+            v = copy(q) ::
         }
-        p = step(k)
-        q = copy(r)
-        r = flag(k)
+        p = step(k) ::
+        q = copy(r) ::
+        r = flag(k) ::
         k++
     }
 }
@@ -240,3 +240,5 @@ fn an_error_in_a_walked_condition(x: Int | Str, n: Int) [] -> None => x, n {
         k++
     }
 }
+
+type AnyIntStrBool = Int | Str | Bool

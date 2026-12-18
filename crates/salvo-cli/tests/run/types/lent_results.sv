@@ -21,8 +21,8 @@ fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
 
 fn show(v: A | B) -> Str {
     return when v {
-        is A { "A${v.n}" }
-        is B { "B${v.s}" }
+        is A v_a { "A${v_a.n}" }
+        is B v_b { "B${v_b.s}" }
     }
 }
 
@@ -54,6 +54,8 @@ fn main() [use] -> None {
     add(held, pick(k, l, false))
     println("${size(held)} ${show(k)} ${show(l)}")
 }
+
+type AOrB = A | B
 //= stdout
 //= 5 5
 //= Bqq
@@ -80,8 +82,8 @@ fn head<T>(xs: List<T>) -> T in xs => xs {
 
 fn show(v: A | B) -> Str {
     return when v {
-        is A { "A${v.n}" }
-        is B { "B${v.s}" }
+        is A v_a { "A${v_a.n}" }
+        is B v_b { "B${v_b.s}" }
     }
 }
 
@@ -109,6 +111,8 @@ fn main() [use] -> None {
     let s1 = get(ss, 1) ?: return
     println("${shows(pick(s0, s1, true))} ${shows(head(ss))}")
 }
+
+type AOrB = A | B
 //= stdout
 //= A2 Bx
 //= 8 7
@@ -139,8 +143,8 @@ fn measure<T>(a: T, b: T, ?sz: (v: T) -> Int) -> Int => a, b {
 
 fn sz(v: A | B) -> Int {
     return when v {
-        is A { v.n }
-        is B { size(v.s) }
+        is A v_a { v_a.n }
+        is B v_b { size(v_b.s) }
     }
 }
 
@@ -153,6 +157,8 @@ fn main() [use] -> None {
     let y = A { n: 20 }
     println("${measure(x, y, sz = (v) -> v.n)}")
 }
+
+type AOrB = A | B
 //= stdout
 //= 7 4
 //= 21
@@ -176,8 +182,8 @@ fn pick_best<T>(a: T, b: T, c: T, ?better: (x: T, y: T) -> Bool, ?sz: (v: T) -> 
 
 fn sz(v: A | B) -> Int {
     return when v {
-        is A { v.n }
-        is B { size(v.s) }
+        is A v_a { v_a.n }
+        is B v_b { size(v_b.s) }
     }
 }
 
@@ -192,6 +198,8 @@ fn main() [use] -> None {
     let m: A | B = A { n: 3 }
     println("${pick_best(k, l, m)} ${pick_best(m, k, m)}")
 }
+
+type AOrB = A | B
 //= stdout
 //= 5 4
 
@@ -208,8 +216,8 @@ fn cmp(a: A, b: A) -> Int { return a.n - b.n }
 
 fn key(v: A | B) -> Int {
     return when v {
-        is A { v.n }
-        is B { size(v.s) }
+        is A v_a { v_a.n }
+        is B v_b { size(v_b.s) }
     }
 }
 
@@ -243,6 +251,8 @@ fn main() [use] -> None {
     let ka: A | B = A { n: 9 }
     println("${binary_search(xs, kb) ?: -1} ${binary_search(xs, ka) ?: -1}")
 }
+
+type AOrB = A | B
 //= stdout
 //= true false
 //= true false

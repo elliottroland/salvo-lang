@@ -374,3 +374,32 @@ fn main() [use] {
 //= stdout
 //= ada cy own
 //= bo bo own
+
+//--- a_field_holds_a_value_owned_on_some_path
+// [proj-mixed] [proj-root-slot] A field written `Str in (r | None)` holds a
+// view of `r` or an owned text.
+struct Tag(r) {
+    text: Str in (r | None)
+}
+
+fn label(n: Int) -> Str {
+    return "#${n}"
+}
+
+fn tag(xs: List<Str>, i: Int) -> Tag(xs) {
+    return Tag { text: get(xs, i) ?: label(i) }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a", "b")
+    println(tag(xs, 1).text)
+    println(tag(xs, 5).text)
+    let u = get(xs, 7) ?: label(7)
+    let t = Tag { text: u }
+    println("${t.text} ${u}")
+}
+//= stdout
+//= b
+//= #5
+//= #7 #7

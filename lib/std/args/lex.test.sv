@@ -4,18 +4,18 @@ fn shapes(args: List<Str>) [] -> Str => args {
     let out: Mut Str = Mut Str("")
     for t in lex(args) {
         when t {
-            is LongToken {
-                if t.value is None {
-                    append(out, "L(${t.name})")
+            is LongToken t_longtoken {
+                if t_longtoken.value is Some v {
+                    append(out, "L(${t_longtoken.name}=${v})")
                 } else {
-                    append(out, "L(${t.name}=${t.value})")
+                    append(out, "L(${t_longtoken.name})")
                 }
             }
-            is ShortToken {
-                append(out, "S(${t.letters})")
+            is ShortToken t_shorttoken {
+                append(out, "S(${t_shorttoken.letters})")
             }
-            is WordToken {
-                append(out, "W(${t.value})")
+            is WordToken t_wordtoken {
+                append(out, "W(${t_wordtoken.value})")
             }
             is EndToken {
                 append(out, "E")

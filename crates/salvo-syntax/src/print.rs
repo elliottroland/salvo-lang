@@ -29,7 +29,7 @@
 //! of the work. Once lowered, a piece of sugar prints as what it became, with
 //! a comment (or, for an expression in a dump, a mark) giving it as written,
 //! found by the trace the lowering leaves (`sugar_origin`,
-//! `compound_origin`, `as_qual_name`).
+//! `compound_origin`, `retype_origin`, `as_qual_name`).
 //!
 //! What the tree holds with no surface spelling of its own is printed as the
 //! surface it came from where the tree says so (a type-named call
@@ -42,7 +42,7 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 use crate::ast::*;
-use crate::parser::{EFF_TYPE_NAME, SITE_SELECTOR};
+use crate::parser::{is_site_selector, EFF_TYPE_NAME, SITE_SELECTOR};
 use crate::span::Span;
 use crate::trivia::{Trivia, TriviaComment};
 
@@ -148,6 +148,13 @@ pub fn print_module_with<'a>(module: &'a Module, notes: &'a dyn Notes, reading: 
     let mut p = Printer::new(notes, reading);
     p.wrap = reading == Reading::Source;
     p.lowered = module.trivia.lowered;
+    for item in &module.items {
+        if let Item::Struct(st) = item {
+            if st.union_arm.is_some() {
+                p.struct_arms.insert(st.name.name.clone(), st.fields.clone());
+            }
+        }
+    }
     if !module.trivia.is_empty() && (!module.trivia.lowered || reading == Reading::Dump) {
         p.trivia = Some(&module.trivia);
         p.file = module.file_tag;
@@ -171,13 +178,20 @@ pub fn type_text(t: &Type) -> String {
     p.out
 }
 
+/// [ast-print] [call-over] One `over` alternative as source.
+pub fn over_alt_text(alt: &OverAlt) -> String {
+    let mut p = Printer::new(&NoNotes, Reading::Source);
+    p.over_alt(alt);
+    p.out
+}
+
 /// [when-lowered] The mark a dump prints for an arm hole: `kept`, `last`
 /// (inside `#{…}`).
 pub fn hole_mark(hole: ArmHole) -> &'static str {
     match hole {
         ArmHole::Kept => "kept",
         ArmHole::Last => "last",
-        ArmHole::Arm(_) => "arm",
+        ArmHole::Over { .. } => "over",
     }
 }
 
@@ -289,6 +303,12 @@ fn message_effects(arms: &[Type]) -> Option<Vec<&Type>> {
     effects.filter(|m| m.len() > 1)
 }
 
+/// [union-struct-arm] Whether a declaration's arms, one of them declaring its fields, would not
+/// read on one line (its obligation clause counted as a line's share): one arm per line then.
+fn struct_arms_are_long(arms: &[Type], obligations: usize) -> bool {
+    arms.iter().any(|a| matches!(a, Type::StructArm { .. })) && arms.iter().map(|a| a.to_string().len() + 3).sum::<usize>() + obligations * 24 > 70
+}
+
 fn is_message_union(arms: &[Type]) -> bool {
     message_effects(arms).is_some()
 }
@@ -327,6 +347,9 @@ fn in_inner_needs_parens(t: &Type) -> bool {
     t.parens() == 0 && (matches!(t, Type::Union { .. } | Type::Spread { .. }) || ends_in_fn(t))
 }
 
+/// [union-decl-lines] The most arms a `type` declaration's union keeps on one line.
+const MAX_ARMS_ONE_LINE: usize = 3;
+
 /// [fmt-author-breaks] Where one arm of a union ends and the next begins.
 fn union_gaps(arms: &[Type]) -> Vec<(u32, u32)> {
     arms.windows(2).map(|w| (w[0].span().end, w[1].span().start)).collect()
@@ -355,6 +378,9 @@ fn type_fn_callee(name: &str) -> Option<String> {
 
 struct Printer<'n> {
     out: String,
+    /// [union-struct-arm] The fields of every struct-like arm's declared struct, by its name: the
+    /// arm naming it is printed as the arm it was written as.
+    struct_arms: HashMap<String, Vec<FieldDecl>>,
     nodes: HashMap<NodeKey, Placed>,
     indent: usize,
     notes: &'n dyn Notes,
@@ -372,6 +398,12 @@ struct Printer<'n> {
     /// [syntax-lowered] Inside an expression a dump has marked with the sugar
     /// it came from: its parts are not marked again.
     quiet_origin: bool,
+    /// [union-subset-spelling] The union of the group `Union.( … )` being printed: its arms drop
+    /// the qualifier the parser wrote in front of them.
+    strip_union: Option<String>,
+    /// The head of the group's arm being printed is still to come: only it loses the union's name,
+    /// the payload and type arguments after it keep theirs.
+    strip_head: bool,
     /// [expr-terminal-scope] The terminal body the statement being printed
     /// holds, printed after it.
     pending_rest: Option<Block>,
@@ -487,6 +519,7 @@ impl<'n> Printer<'n> {
     fn new(notes: &'n dyn Notes, reading: Reading) -> Self {
         Printer {
             out: String::new(),
+            struct_arms: HashMap::new(),
             nodes: HashMap::new(),
             indent: 0,
             notes,
@@ -495,6 +528,8 @@ impl<'n> Printer<'n> {
             inline: false,
             reading,
             quiet_origin: false,
+            strip_union: None,
+            strip_head: false,
             pending_rest: None,
             lowered: false,
             trivia: None,
@@ -874,16 +909,24 @@ impl<'n> Printer<'n> {
     /// not `breakable` (outside brackets, where a `|` may neither begin nor
     /// end a line [expr-wrap]) they stay on one line. The width never breaks
     /// them: a line too wide with a long union in it stays long.
-    fn bar_list<T>(&mut self, items: &[T], anchor: Span, gaps: &[(u32, u32)], breakable: bool, mut print: impl FnMut(&mut Self, usize, &T)) {
+    fn bar_list<T>(&mut self, items: &[T], anchor: Span, gaps: &[(u32, u32)], breakable: bool, print: impl FnMut(&mut Self, usize, &T)) {
+        self.bar_list_marked(items, anchor, gaps, breakable, |_| false, print);
+    }
+
+    /// [union-marked-order] A `bar_list` whose `marked` items follow a `?|`
+    /// where the others follow a `|`.
+    fn bar_list_marked<T>(&mut self, items: &[T], anchor: Span, gaps: &[(u32, u32)], breakable: bool, marked: impl Fn(&T) -> bool, mut print: impl FnMut(&mut Self, usize, &T)) {
         let broken = breakable && self.written_broken(anchor, gaps);
         self.indent += usize::from(broken);
         for (i, it) in items.iter().enumerate() {
             if i > 0 {
+                let bar = if marked(it) { "?| " } else { "| " };
                 if broken {
                     self.newline();
-                    self.push("| ");
+                    self.push(bar);
                 } else {
-                    self.push(" | ");
+                    self.push(" ");
+                    self.push(bar);
                 }
             }
             print(self, i, it);
@@ -924,7 +967,8 @@ impl<'n> Printer<'n> {
                 p.push(if k == 0 { " in " } else { " & " });
                 p.in_link(l);
             }
-            if let (0, Some(b)) = (i, binding) {
+            // [union-literal-binder] The binder of several literal tests follows the last.
+            if let (true, Some(b)) = (i + 1 == checks.len().max(1), binding) {
                 p.push(" ");
                 p.ident(b);
             }
@@ -935,6 +979,99 @@ impl<'n> Printer<'n> {
         self.group -= u32::from(parens);
         for _ in 0..parens {
             self.push(")");
+        }
+    }
+
+    /// [call-over] [fmt-width] [fmt-author-breaks] `call over A | B else {
+    /// … }`: on one line, or, where the author broke it or the width does,
+    /// with `over`, each `|` and `else` beginning a line one level in, the
+    /// `|`s under the first alternative. Outside brackets, where the parser
+    /// needs a pair to read the break, it gets one of the printer's.
+    fn over(&mut self, call: &Expr, alts: &[OverAlt], else_block: Option<&Block>, span: Span) {
+        let n = self.construct();
+        let mut gaps = Vec::new();
+        if let Some(first) = alts.first() {
+            gaps.push((call.span().end, first.span.start));
+        }
+        gaps.extend(alts.windows(2).map(|w| (w[0].span.end, w[1].span.start)));
+        if let (Some(last), Some(b)) = (alts.last(), else_block) {
+            gaps.push((last.span.end, b.span.start));
+        }
+        let broken = self.written_broken(span, &gaps) || self.width_breaks(n);
+        let added = broken && self.group == 0;
+        let start = self.at();
+        if added {
+            self.push("(");
+            self.group += 1;
+        }
+        self.expr(call, POSTFIX);
+        self.indent += usize::from(broken);
+        if broken {
+            self.newline();
+            self.push("over ");
+        } else {
+            self.push(" over ");
+        }
+        for (i, alt) in alts.iter().enumerate() {
+            if i > 0 {
+                if broken {
+                    self.newline();
+                    self.push("   | ");
+                } else {
+                    self.push(" | ");
+                }
+            }
+            self.over_alt(alt);
+        }
+        if let Some(b) = else_block {
+            if broken {
+                self.newline();
+            } else {
+                self.push(" ");
+            }
+            self.push("else ");
+            self.block(b);
+        }
+        self.indent -= usize::from(broken);
+        if added {
+            self.group -= 1;
+            self.push(")");
+        }
+        if !broken {
+            self.printed_flat(n, start);
+        }
+    }
+
+    /// [call-over] One alternative of an `over` clause. A union or a tuple
+    /// type standing alone gets the parentheses the parser needs to read it
+    /// as one part, when none are written.
+    fn over_alt(&mut self, alt: &OverAlt) {
+        let part = |p: &mut Self, part: &OverPart, alone: bool| match part {
+            OverPart::Star(_) => p.push("*"),
+            OverPart::Type(t) => {
+                let bare = alone && t.parens() == 0 && matches!(t, Type::Union { .. } | Type::Spread { .. } | Type::Tuple { .. });
+                if bare {
+                    p.push("(");
+                }
+                p.ty(t);
+                if bare {
+                    p.push(")");
+                }
+            }
+        };
+        if alt.tuple {
+            self.push("(");
+            self.group += 1;
+            for (i, p) in alt.parts.iter().enumerate() {
+                if i > 0 {
+                    self.push(", ");
+                }
+                part(self, p, false);
+            }
+            self.group -= 1;
+            self.push(")");
+        } else if let Some(p) = alt.parts.first() {
+            part(self, p, true);
         }
     }
 
@@ -1368,6 +1505,17 @@ impl<'n> Printer<'n> {
     }
 
     /// An identifier printed as `text` (its surface spelling).
+    /// The name without the union of the group being printed in front of it.
+    fn stripped(&mut self, name: &str) -> Option<String> {
+        if !self.strip_head {
+            return None;
+        }
+        let union = self.strip_union.as_deref()?;
+        let bare = name.strip_prefix(union)?.strip_prefix('.')?.to_string();
+        self.strip_head = false;
+        Some(bare)
+    }
+
     fn ident_as(&mut self, id: &Ident, text: &str) {
         let s = self.at();
         self.push(text);
@@ -1533,6 +1681,21 @@ impl<'n> Printer<'n> {
                 self.push(" = ");
                 self.effect_list(&a.effects);
             }
+            Item::OverParts(o) => {
+                self.docs(&o.docs, o.span);
+                if o.exported {
+                    self.push("export ");
+                }
+                self.push("over ");
+                self.decl_name(&o.name, strip);
+                self.push(" = ");
+                for (i, alt) in o.alts.iter().enumerate() {
+                    if i > 0 {
+                        self.push(" | ");
+                    }
+                    self.over_alt(alt);
+                }
+            }
             Item::Namespace(n) => {
                 self.docs(&n.docs, n.span);
                 if n.exported {
@@ -1644,8 +1807,8 @@ impl<'n> Printer<'n> {
         self.record(i.span, s, e, s, e);
     }
 
-    /// `<A, B canbe linear, [E]>`.
-    fn generics(&mut self, generics: &[Ident], canbe: &[(Ident, TypeRef)], not_canbe: &[(Ident, TypeRef)], effect_generics: &[Ident]) {
+    /// `<A, B canbe linear, [E], ...R>`.
+    fn generics(&mut self, generics: &[Ident], row: Option<&Ident>, canbe: &[(Ident, TypeRef)], not_canbe: &[(Ident, TypeRef)], effect_generics: &[Ident]) {
         if generics.is_empty() {
             return;
         }
@@ -1656,6 +1819,10 @@ impl<'n> Printer<'n> {
                 p.ident(g);
                 p.push("]");
             } else {
+                // [union-row] The row parameter is written `...E`.
+                if row.is_some_and(|r| r.name == g.name) {
+                    p.push("...");
+                }
                 p.ident(g);
             }
             // [linear-generics] Several opt-ins are one `canbe`, joined
@@ -1781,12 +1948,15 @@ impl<'n> Printer<'n> {
         }
         self.push("type ");
         self.decl_name(&t.name, strip);
-        self.generics(&t.generics, &t.generic_canbe, &t.generic_not_canbe, &[]);
+        self.generics(&t.generics, t.row.as_ref(), &t.generic_canbe, &t.generic_not_canbe, &[]);
         self.slot_block(&t.fn_slots, &[]);
         self.canbe(&t.auto_qualifiers);
         if let Some(a) = &t.alias {
             self.push(" = ");
-            self.ty(a);
+            match a {
+                Type::Union { arms, qualifier: None, .. } if a.parens() == 0 && !is_message_union(arms) && (arms.len() > MAX_ARMS_ONE_LINE || self.arms_hold_comment(arms) || struct_arms_are_long(arms, t.obligations.len())) => self.union_arms_by_line(arms),
+                _ => self.ty(a),
+            }
         }
         self.obligations(&t.obligations);
         // [type-union-body] A named union's fns and refinements, printed as
@@ -1816,6 +1986,11 @@ impl<'n> Printer<'n> {
             self.push(&format!("// the message arm the compiler declares for `{}`: struct {}", effect.name, st.name.name));
             return;
         }
+        // [union-struct-arm] A struct-like arm's struct is written in its union, as the arm.
+        if let Some(union) = &st.union_arm {
+            self.push(&format!("// the struct the compiler declares for an arm of `{}`: struct {}", union.name, st.name.name));
+            return;
+        }
         let s = self.at();
         for a in &st.annotations {
             self.type_ref(a);
@@ -1838,7 +2013,7 @@ impl<'n> Printer<'n> {
         }
         self.push("struct ");
         self.decl_name(&st.name, strip);
-        self.generics(&st.generics, &st.generic_canbe, &st.generic_not_canbe, &st.effect_generics);
+        self.generics(&st.generics, None, &st.generic_canbe, &st.generic_not_canbe, &st.effect_generics);
         self.slot_block(&st.fn_slots, &[]);
         self.obligations(&st.obligations);
         self.canbe(&st.auto_qualifiers);
@@ -1899,7 +2074,7 @@ impl<'n> Printer<'n> {
         }
         self.push("qualifier ");
         self.decl_name(&q.name, strip);
-        self.generics(&q.generics, &q.generic_canbe, &q.generic_not_canbe, &[]);
+        self.generics(&q.generics, None, &q.generic_canbe, &q.generic_not_canbe, &[]);
         self.slot_block(&q.fn_slots, &q.value_slots);
         self.push(" for ");
         self.ty(&q.of);
@@ -1926,7 +2101,7 @@ impl<'n> Printer<'n> {
         }
         self.push("effect ");
         self.decl_name(&ef.name, strip);
-        self.generics(&ef.generics, &[], &ef.generic_not_canbe, &[]);
+        self.generics(&ef.generics, ef.row.as_ref(), &[], &ef.generic_not_canbe, &[]);
         if !ef.prereqs.is_empty() {
             self.push(" ");
             self.effect_list(&ef.prereqs);
@@ -1955,7 +2130,7 @@ impl<'n> Printer<'n> {
         }
         self.push("handler ");
         self.decl_name(&h.name, strip);
-        self.generics(&h.generics, &[], &h.generic_not_canbe, &[]);
+        self.generics(&h.generics, None, &[], &h.generic_not_canbe, &[]);
         // [ast-print] A constructor with no parameters is written without
         // brackets: `handler H for E`.
         if !h.params.is_empty() {
@@ -2005,7 +2180,7 @@ impl<'n> Printer<'n> {
         }
         self.push("fns ");
         self.decl_name(&g.name, strip);
-        self.generics(&g.generics, &[], &[], &g.effect_generics);
+        self.generics(&g.generics, None, &[], &[], &g.effect_generics);
         if !g.deductions.is_empty() {
             self.push(" => ");
             self.deductions(&g.deductions.iter().collect::<Vec<_>>());
@@ -2126,7 +2301,7 @@ impl<'n> Printer<'n> {
             self.push("@");
             self.ident(at);
         }
-        self.generics(&r.generics, &[], &[], &[]);
+        self.generics(&r.generics, None, &[], &[], &[]);
         self.push("(");
         self.list(&r.params, ", ", |p, param| p.param(param));
         if r.wildcard {
@@ -2185,7 +2360,7 @@ impl<'n> Printer<'n> {
         self.ident(&r.name);
         self.push(" = ");
         self.ident(&r.target);
-        self.generics(&r.generics, &[], &[], &[]);
+        self.generics(&r.generics, None, &[], &[], &[]);
         self.params(&r.params, &[], after_generics(r.target.span, &r.generics, &[]));
         let e = self.at();
         self.record(r.span, s, e, s, e);
@@ -2287,7 +2462,7 @@ impl<'n> Printer<'n> {
                         self.push(kind.word());
                         self.push(">");
                     }
-                    None => self.generics(&f.generics, &f.generic_canbe, &f.generic_not_canbe, &f.effect_generics),
+                    None => self.generics(&f.generics, f.row.as_ref(), &f.generic_canbe, &f.generic_not_canbe, &f.effect_generics),
                 }
             }
         }
@@ -2663,6 +2838,56 @@ impl<'n> Printer<'n> {
         }
     }
 
+    /// One arm of a union written with `|` between its arms. The separator
+    /// carries the mark [union-marked-order]. A fn type arm is grouped in
+    /// every position: before another arm the parser needs the pair (the
+    /// return type would take the arms after it); as the last arm only the
+    /// reader needs it: `A | () -> B` reads as `(A | ()) -> B`.
+    fn union_arm(&mut self, i: usize, a: &Type) {
+        let a = match a {
+            Type::Marked { inner, .. } if i > 0 => &**inner,
+            other => other,
+        };
+        let paren = a.parens() == 0 && (matches!(a, Type::Union { .. }) || ends_in_fn(a));
+        if paren {
+            self.push("(");
+        }
+        self.ty(a);
+        if paren {
+            self.push(")");
+        }
+    }
+
+    /// Whether a comment is written between the arms of a union (a comment breaks the list).
+    fn arms_hold_comment(&self, arms: &[Type]) -> bool {
+        let spans: Vec<Span> = arms.iter().map(Type::span).collect();
+        match (spans.first(), spans.last()) {
+            (Some(first), Some(last)) => self.anchored(first.to(*last)) && self.list_holds_comment(first.start, last.end, &spans),
+            _ => false,
+        }
+    }
+
+    /// [union-decl-lines] A `type` declaration's union of more than three arms, or one with a comment
+    /// between its arms: the first
+    /// arm after the `=`, every other on a line of its own, one level in, led by its `|`
+    /// (`?|` for a marked arm). The author's breaks do not matter.
+    fn union_arms_by_line(&mut self, arms: &[Type]) {
+        self.frozen += 1;
+        self.indent += 1;
+        let mut run = Run { no_blanks: true, ..Run::default() };
+        for (i, a) in arms.iter().enumerate() {
+            let span = a.span();
+            if i > 0 {
+                self.elem_start(&mut run, span, false, |_| false);
+                self.push(if matches!(a, Type::Marked { .. }) { "?| " } else { "| " });
+            }
+            self.union_arm(i, a);
+            self.elem_end(&mut run, span);
+        }
+        self.indent -= 1;
+        self.frozen -= 1;
+    }
+
     fn ty_inner(&mut self, t: &Type) {
         let s = self.at();
         // [proj-type] A projection is written after its type: `Mut Player
@@ -2695,6 +2920,22 @@ impl<'n> Printer<'n> {
             return;
         }
         match t {
+            Type::Named { qualifiers, base }
+                if self.struct_arms.contains_key(&base.name.name) && qualifiers.first().is_some_and(|tag| base.name.name.ends_with(&format!("_{}", tag.name.name))) =>
+            {
+                // [union-struct-arm] The arm over its declared struct, written as it was: the
+                // qualifiers after the tag, the tag, the braces of the fields.
+                let fields = self.struct_arms[&base.name.name].clone();
+                for q in &qualifiers[1..] {
+                    self.type_ref(q);
+                    self.push(" ");
+                }
+                self.type_ref(&qualifiers[0]);
+                self.push(" {");
+                self.push(" ");
+                self.list(&fields, ", ", |p, f| p.field(f));
+                self.push(" }");
+            }
             Type::Named { qualifiers, base } => {
                 // [actor-message] `Message<E>` is written `message[E]`.
                 for q in qualifiers {
@@ -2719,6 +2960,36 @@ impl<'n> Printer<'n> {
                     self.push(")");
                 }
             }
+            Type::Union { arms, qualifier: Some(union), .. } => {
+                // [union-subset-spelling] `Number.(Int | Long)`, `Result<Int, Str>.(Ok | Err)`.
+                self.ident(union);
+                if let Some(head) = arms.iter().find_map(group_head) {
+                    if !head.args.is_empty() {
+                        self.push("<");
+                        self.list(&head.args, ", ", |p, a| p.ty(a));
+                        self.push(">");
+                    }
+                    if !head.value_args.is_empty() {
+                        self.push("(");
+                        self.list(&head.value_args, ", ", |p, a| p.ty(a));
+                        self.push(")");
+                    }
+                }
+                self.push(".(");
+                let outer = self.strip_union.replace(union.name.clone());
+                self.group += 1;
+                let gaps = union_gaps(arms);
+                self.frozen += 1;
+                self.bar_list(arms, t.span(), &gaps, self.group > 1, |p, _, a| {
+                    p.strip_head = true;
+                    p.ty(a);
+                    p.strip_head = false;
+                });
+                self.frozen -= 1;
+                self.group -= 1;
+                self.strip_union = outer;
+                self.push(")");
+            }
             Type::Union { arms, .. } => {
                 if let Some(effects) = message_effects(arms) {
                     self.push("message[");
@@ -2730,21 +3001,7 @@ impl<'n> Printer<'n> {
                     let gaps = union_gaps(arms);
                     let breakable = self.group > 0;
                     self.frozen += 1;
-                    self.bar_list(arms, t.span(), &gaps, breakable, |p, _, a| {
-                        // A fn type arm is grouped in every position. Before
-                        // another arm the parser needs the pair (the return
-                        // type would take the arms after it); as the last
-                        // arm only the reader needs it: `A | () -> B` reads
-                        // as `(A | ()) -> B`.
-                        let paren = a.parens() == 0 && (matches!(a, Type::Union { .. }) || ends_in_fn(a));
-                        if paren {
-                            p.push("(");
-                        }
-                        p.ty(a);
-                        if paren {
-                            p.push(")");
-                        }
-                    });
+                    self.bar_list_marked(arms, t.span(), &gaps, breakable, |a| matches!(a, Type::Marked { .. }), |p, i, a| p.union_arm(i, a));
                     self.frozen -= 1;
                 }
             }
@@ -2759,7 +3016,44 @@ impl<'n> Printer<'n> {
                     self.push(")");
                 }
             }
+            Type::Marked { inner, .. } => {
+                self.push("?");
+                let paren = inner.parens() == 0 && (matches!(**inner, Type::Union { .. }) || split_in(inner).is_some());
+                if paren {
+                    self.push("(");
+                }
+                self.ty(inner);
+                if paren {
+                    self.push(")");
+                }
+            }
             Type::Literal { value, .. } => self.push(&value.to_string()),
+            Type::StructArm { qualifiers, tag, fields, .. } => {
+                for q in qualifiers {
+                    self.type_ref(q);
+                    self.push(" ");
+                }
+                self.ident(tag);
+                self.push(" {");
+                if fields.iter().any(|f| !f.docs.is_empty()) {
+                    let close = self.close_after(fields.last().map_or(tag.span.end, |f| f.span.end), '}');
+                    self.fields_body(fields, close);
+                } else {
+                    self.push(" ");
+                    self.list(fields, ", ", |p, f| p.field(f));
+                    self.push(" ");
+                }
+                self.push("}");
+            }
+            Type::QualifiedLiteral { qualifier, value, .. } => {
+                if self.strip_head && self.strip_union.as_deref() == Some(qualifier.name.as_str()) {
+                    self.strip_head = false;
+                } else {
+                    self.ident(qualifier);
+                    self.push(".");
+                }
+                self.push(&value.to_string());
+            }
             Type::Tuple { elems, span } => {
                 self.group += 1;
                 self.bracketed(elems, Type::span, "(", ")", false, Some(span.start), Some(span.end.saturating_sub(1)), *span, |p, e| p.ty(e));
@@ -2777,9 +3071,12 @@ impl<'n> Printer<'n> {
             }
             Type::Nullable { inner: elem, .. } => {
                 // [ast-print] A prefix qualifier binds tighter than `?`
-                // (`Mut Str?` is `(Mut Str)?`), so only a union, a spread and
-                // a type ending in a fn type's return need them.
-                let paren = elem.parens() == 0 && (matches!(**elem, Type::Union { .. } | Type::Spread { .. }) || ends_in_fn(elem) || split_in(elem).is_some());
+                // (`Mut Str?` is `(Mut Str)?`), so only a union, a spread, a
+                // type ending in a fn type's return and a claim the result
+                // establishes (`+Idx(xs) Int?` establishes it of the optional)
+                // need them.
+                let established = matches!(&**elem, Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } if qualifiers.iter().any(|q| q.established));
+                let paren = elem.parens() == 0 && (matches!(**elem, Type::Union { .. } | Type::Spread { .. }) || ends_in_fn(elem) || split_in(elem).is_some() || established);
                 if paren {
                     self.push("(");
                 }
@@ -2852,12 +3149,27 @@ impl<'n> Printer<'n> {
             self.ty(&r.args[0]);
             self.push("]");
         } else {
+            let mut skip_head = false;
+            let mut tail: Option<String> = None;
             match type_splice_text(&r.name.name) {
                 // [comptime-inline] `[field.type]`, a ref named `field.type`.
                 Some(splice) => self.ident_as(&r.name, &splice),
                 // [proj-type] A position is written `proj`.
                 None if r.name.name == crate::positions::POSITION => self.ident_as(&r.name, "proj"),
-                None => self.ident(&r.name),
+                None => match self.stripped(&r.name.name) {
+                    Some(bare) => {
+                        // The group's head wrote the union's arguments and roots.
+                        self.ident_as(&r.name, &bare);
+                        skip_head = r.union_head;
+                    }
+                    // [union-subset-spelling] `Result<Int, Str>.Ok`: the arguments sit after the union.
+                    None if r.union_head && r.name.name.contains('.') => {
+                        let (union, tag) = r.name.name.rsplit_once('.').unwrap_or((&r.name.name, ""));
+                        self.ident_as(&r.name, union);
+                        tail = Some(tag.to_string());
+                    }
+                    None => self.ident(&r.name),
+                },
             }
             if let Some(alias) = &r.alias {
                 self.push(": ");
@@ -2872,17 +3184,21 @@ impl<'n> Printer<'n> {
                 self.list(&r.from, " | ", |p, id| p.ident(id));
                 self.push(")");
             }
-            if !r.args.is_empty() {
+            if !r.args.is_empty() && !skip_head {
                 // [fmt-comments] A comment among the type arguments breaks
                 // them one per line.
                 let spans: Vec<Span> = r.args.iter().map(Type::span).collect();
                 let close = self.anchored(r.span).then(|| self.close_after(spans.iter().map(|s| s.end).max().unwrap_or(r.name.span.end), '>')).flatten();
                 self.bracketed(&r.args, Type::span, "<", ">", false, Some(r.name.span.end), close, r.span, |p, a| p.ty(a));
             }
-            if !r.value_args.is_empty() {
+            if !r.value_args.is_empty() && !skip_head {
                 self.push("(");
                 self.list(&r.value_args, ", ", |p, a| p.ty(a));
                 self.push(")");
+            }
+            if let Some(tag) = tail {
+                self.push(".");
+                self.push(&tag);
             }
         }
         let e = self.at();
@@ -2974,7 +3290,7 @@ impl<'n> Printer<'n> {
     fn stmt(&mut self, st: &Stmt) {
         // [syntax-lowered] A statement the sugar lowering wrote, under the
         // sugar it was written as.
-        if let (Some(written), false) = (compound_origin(st), self.inline) {
+        if let (Some(written), false) = (compound_origin(st).or_else(|| retype_origin(st)), self.inline) {
             let text = self.source_text(|p| p.stmt(&written));
             self.push("// desugared from `");
             self.push(&text);
@@ -3045,7 +3361,7 @@ impl<'n> Printer<'n> {
             }
             Stmt::Retype { target, retype, span } => {
                 self.expr(target, 1);
-                self.push(" := ");
+                self.push(" ::=");
                 self.retype(retype);
                 let e = self.at();
                 self.record(*span, s, e, s, e);
@@ -3092,6 +3408,10 @@ impl<'n> Printer<'n> {
     }
 
     fn retype(&mut self, r: &Retype) {
+        // [qual-retype] The bare form writes nothing after its `::`.
+        if !matches!(r.kind, RetypeKind::Expected) {
+            self.push(" ");
+        }
         let s = self.at();
         match &r.kind {
             RetypeKind::Drop(refs) => self.list(refs, " ", |p, q| {
@@ -3099,6 +3419,8 @@ impl<'n> Printer<'n> {
                 p.type_ref(q);
             }),
             RetypeKind::Keep(refs) => self.list(refs, " ", |p, q| p.type_ref(q)),
+            RetypeKind::To(ty) => self.ty(ty),
+            RetypeKind::Expected => {}
         }
         let e = self.at();
         self.record(r.span, s, e, s, e);
@@ -3125,6 +3447,14 @@ impl<'n> Printer<'n> {
                     let e = p.at();
                     p.record(f.span, s, e, s, e);
                 });
+                let e = self.at();
+                self.record(*span, s, e, s, e);
+            }
+            Pattern::Arm { tag, binder, span } => {
+                let s = self.at();
+                self.ident(tag);
+                self.push(" ");
+                self.ident(binder);
                 let e = self.at();
                 self.record(*span, s, e, s, e);
             }
@@ -3211,7 +3541,7 @@ impl<'n> Printer<'n> {
     /// The precedence an expression prints at.
     fn level(&self, e: &Expr) -> u8 {
         match e {
-            Expr::Lambda { .. } | Expr::Retype { .. } => 0,
+            Expr::Lambda { .. } | Expr::Retype { .. } | Expr::Over { .. } | Expr::OverFn { .. } => 0,
             Expr::Pipe { .. } | Expr::SafePipe { .. } => PIPE,
             Expr::When { origin: Some(WhenOrigin::SafePipe { .. }), .. } if self.reading == Reading::Source => PIPE,
             Expr::Binary { op, .. } => binary_level(*op),
@@ -3225,7 +3555,7 @@ impl<'n> Printer<'n> {
             },
             Expr::Elvis { .. } => ELVIS,
             Expr::When { origin: Some(WhenOrigin::Pick), .. } if self.reading == Reading::Source => ELVIS,
-            Expr::Unary { .. } | Expr::Spread { .. } => PREFIX,
+            Expr::Unary { .. } | Expr::Spread { .. } | Expr::Tag { .. } => PREFIX,
             Expr::IncDec { prefix: true, .. } => PREFIX,
             Expr::Int { value, .. } if *value < 0 => PREFIX,
             Expr::Float { value, .. } if *value < 0.0 => PREFIX,
@@ -3306,9 +3636,7 @@ impl<'n> Printer<'n> {
 
     /// A call argument, or either side of a pair.
     fn arg(&mut self, a: &Expr) {
-        // [col-pairs] At the top of an argument a `:` is a pair's, so a
-        // re-typing there is parenthesized.
-        self.expr(a, if matches!(a, Expr::Retype { .. }) { 1 } else { 0 })
+        self.expr(a, 0)
     }
 
     fn type_args(&mut self, targs: &[Type]) {
@@ -3350,6 +3678,11 @@ impl<'n> Printer<'n> {
             Expr::Float { value, single, .. } => self.push(&float_text(*value, *single)),
             Expr::Bool { value, .. } => self.push(if *value { "true" } else { "false" }),
             Expr::Char { value, .. } => self.push(&quote_char(*value)),
+            Expr::QualifiedLiteral { qualifier, value, .. } => {
+                self.ident(qualifier);
+                self.push(".");
+                self.push(&value.to_string());
+            }
             Expr::Str { parts, .. } => {
                 self.push("\"");
                 let saved = std::mem::replace(&mut self.no_struct, false);
@@ -3406,10 +3739,10 @@ impl<'n> Printer<'n> {
                 // bare name means just that. In the template, as written, it
                 // is written.
                 match module.as_slice() {
-                    [m] if m.name == SITE_SELECTOR => {
+                    [m] if is_site_selector(&m.name) => {
                         if e.span().is_written() {
                             self.push("@");
-                            self.ident_as(m, "[site]");
+                            self.ident_as(m, if m.name == SITE_SELECTOR { "[site]" } else { "[site canbe self]" });
                         }
                     }
                     _ => {
@@ -3530,19 +3863,41 @@ impl<'n> Printer<'n> {
                 }
                 self.frozen -= frozen;
             }
-            Expr::Is { subject, check, binding, head, span } => {
+            Expr::Is { subject, check, binding, hole, head, span } => {
                 self.frozen += 1;
                 self.expr(subject, COMPARE);
                 self.push(" is ");
-                // [expr-as-qual] `as?`'s binder is the compiler's name;
-                // written, it is a binder like any other.
-                self.is_tests(&[check.as_slice()], binding.as_ref(), *head, *span);
+                match hole {
+                    // [call-over] A test the checker fills, as a dump shows
+                    // a `when` head's hole.
+                    Some(hole) => {
+                        self.push("#{");
+                        self.push(hole_mark(*hole));
+                        self.push("}");
+                    }
+                    // [expr-as-qual] `as?`'s binder is the compiler's name;
+                    // written, it is a binder like any other.
+                    None => self.is_tests(&[check.as_slice()], binding.as_ref(), *head, *span),
+                }
                 self.frozen -= 1;
             }
             Expr::Retype { subject, retype, .. } => {
                 self.expr(subject, 1);
-                self.push(": ");
+                self.push(" ::");
                 self.retype(retype);
+            }
+            // [union-tag-apply] `Good x`: the payload is a postfix expression,
+            // so anything looser is parenthesized (and reads back as the call
+            // `Good(..)`, which means the same).
+            Expr::Tag { tag, payload, dot, .. } => {
+                if *dot {
+                    self.push(".");
+                }
+                self.ident(tag);
+                self.push(" ");
+                // A nested tag reads back bare: `Good Bad x`.
+                let level = if matches!(**payload, Expr::Tag { .. }) { PREFIX } else { POSTFIX };
+                self.expr(payload, level);
             }
             Expr::SafeNav { base, access, .. } => {
                 self.expr(base, POSTFIX);
@@ -3653,6 +4008,9 @@ impl<'n> Printer<'n> {
                 self.newline();
                 self.push("}");
             }
+            Expr::Over { call, alts, else_block, span } => self.over(call, alts, else_block.as_ref(), *span),
+            // [over-fn-value] As written: the name, then the clause.
+            Expr::OverFn { callee, alts, else_block, span, .. } => self.over(callee, alts, else_block.as_ref(), *span),
             Expr::While { cond, body, else_block, .. } => {
                 self.push("while ");
                 self.condition(cond);
@@ -4306,7 +4664,7 @@ impl<'n> Printer<'n> {
                     WhenOrigin::Pick => {
                         self.expr(subject, ELVIS);
                         self.push(" ?: ");
-                        let hole = binding.as_ref().map(|b| b.name.clone());
+                        let hole = rest.binding.as_ref().map(|b| b.name.clone());
                         if let Some(h) = &hole {
                             self.holes.push(h.clone());
                         }
@@ -4319,11 +4677,13 @@ impl<'n> Printer<'n> {
                     WhenOrigin::SafePipe { .. } => {
                         self.expr(subject, PIPE);
                         self.push(" ?> ");
-                        if let Some(b) = binding {
-                            self.holes.push(b.name.clone());
+                        // [pick-kept-binder] `_` reads the kept branch's generated binder.
+                        let hole = first.binding.as_ref().or(binding.as_ref()).map(|b| b.name.clone());
+                        if let Some(h) = &hole {
+                            self.holes.push(h.clone());
                         }
                         self.expr(fv, PIPE + 1);
-                        if binding.is_some() {
+                        if hole.is_some() {
                             self.holes.pop();
                         }
                         return;
@@ -4348,7 +4708,6 @@ impl<'n> Printer<'n> {
                             return;
                         }
                     }
-                    WhenOrigin::Dispatch => {}
                 }
             }
         }
@@ -4525,12 +4884,12 @@ fn field_tuple_origin(elems: &[Expr], span: Span) -> Option<Sugar> {
 /// none for a union).
 fn union_tests(e: &Expr) -> Option<(Expr, Vec<Vec<TypeRef>>, Span)> {
     let Expr::Binary { op: BinaryOp::Or, lhs, rhs, span } = e else { return None };
-    let Expr::Is { subject: last, check, binding: None, head: end, span: at } = rhs.as_ref() else { return None };
+    let Expr::Is { subject: last, check, binding: None, hole: None, head: end, span: at } = rhs.as_ref() else { return None };
     if at.start != span.start {
         return None;
     }
     let (subject, mut checks, head) = match lhs.as_ref() {
-        Expr::Is { subject, check, binding: None, head, .. } => ((**subject).clone(), vec![check.clone()], *head),
+        Expr::Is { subject, check, binding: None, hole: None, head, .. } => ((**subject).clone(), vec![check.clone()], *head),
         other => union_tests(other)?,
     };
     if subject != **last {
@@ -4547,6 +4906,14 @@ fn union_tests(e: &Expr) -> Option<(Expr, Vec<Vec<TypeRef>>, Span)> {
 fn compound_origin(st: &Stmt) -> Option<Stmt> {
     let Stmt::Assign { target, value: Expr::Binary { op, lhs, rhs, span: bspan }, span } = st else { return None };
     (bspan == span && **lhs == *target).then(|| Stmt::CompoundAssign { target: target.clone(), op: *op, op_span: *span, value: (**rhs).clone(), span: *span })
+}
+
+/// [qual-retype] [syntax-lowered] The `place ::= L` an assignment the sugar
+/// lowering wrote came from: its `Retype` spans the whole statement and its
+/// subject is the target itself, which no written `place = place :: L` has.
+fn retype_origin(st: &Stmt) -> Option<Stmt> {
+    let Stmt::Assign { target, value: Expr::Retype { subject, retype, span: rspan }, span } = st else { return None };
+    (rspan == span && **subject == *target).then(|| Stmt::Retype { target: target.clone(), retype: retype.clone(), span: *span })
 }
 
 /// [comptime-inline] `[field.type]` for a name the parser gave a type splice
@@ -4581,18 +4948,19 @@ fn ends_in_fn(t: &Type) -> bool {
         && match t {
             Type::Fn { .. } => true,
             Type::QualifiedGroup { base, .. } => ends_in_fn(base),
+            Type::Marked { inner, .. } => ends_in_fn(inner),
             _ => false,
         }
 }
 
 /// [ast-print] Whether a qualified group's base needs parentheses the tree
 /// does not record. A tuple, a fn type and a literal stand after qualifiers
-/// as they are (`Ok (A, B)`, `once () -> R`, `Short "port"`, and `Ok (1, 2)`,
+/// as they are (`Ok (A, B)`, `once () -> R`, `Short "port"`, `Err ...E`, and `Ok (1, 2)`,
 /// a tuple of literal types, which the space tells from `Ok(1, 2)`, the
 /// qualifier `Ok` with two constants [syntax-space]); anything else is
 /// grouped (`Ok (Ok Str | Err Int)`).
 fn group_base_needs_parens(base: &Type) -> bool {
-    base.parens() == 0 && !matches!(base, Type::Tuple { .. } | Type::Fn { .. } | Type::Literal { .. } | Type::Array { .. })
+    base.parens() == 0 && !matches!(base, Type::Tuple { .. } | Type::Fn { .. } | Type::Literal { .. } | Type::Array { .. } | Type::Spread { .. })
 }
 
 /// [fmt-blank-lines] An element of a module's (or a namespace's) run.
@@ -4626,7 +4994,7 @@ impl Top<'_> {
         let no_fns = |name: &str| attached.get(name).is_none_or(|v| v.is_empty());
         match item {
             Item::Import(_) => true,
-            Item::EffectAlias(_) | Item::Rename(_) | Item::Refn(_) => true,
+            Item::EffectAlias(_) | Item::OverParts(_) | Item::Rename(_) | Item::Refn(_) => true,
             Item::Type(t) => t.fns.is_empty() && t.refns.is_empty() && no_fns(&t.name.name),
             Item::Struct(st) => {
                 st.message_arm.is_none() && st.fields.is_empty() && st.fns.is_empty() && st.refns.is_empty() && no_fns(&st.name.name)
@@ -4728,8 +5096,19 @@ fn item_name(item: &Item) -> Option<&str> {
         Item::Fns(g) => &g.name.name,
         Item::Fn(f) => &f.name.name,
         Item::EffectAlias(a) => &a.name.name,
+        Item::OverParts(o) => &o.name.name,
         _ => return None,
     })
 }
 
 const MESSAGE_TYPE: &str = crate::known::MESSAGE_TYPE;
+
+/// [union-subset-spelling] The tag reference of a group's arm that carries the union's arguments
+/// and roots.
+fn group_head(arm: &Type) -> Option<&TypeRef> {
+    match arm {
+        Type::Named { qualifiers, base } => qualifiers.iter().chain(std::iter::once(base)).find(|r| r.union_head),
+        Type::Marked { inner, .. } => group_head(inner),
+        _ => None,
+    }
+}

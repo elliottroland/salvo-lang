@@ -208,9 +208,19 @@ struct Imported : Ordered<self> by auto, Hashed<self> by auto { feed: Str, n: In
 export type Source = Manual | Imported : Ordered<self> by auto, Hashed<self> by auto
 ```
 
-Arms order by their declared position, and two values in one arm by that
-arm's own `cmp`, so each arm has to have one (and an `eq` and a `hash` for
-`Hashed`).
+Arms order by their position as the union is spelled where it is stamped (here,
+as declared), and two values in one arm by that arm's own `cmp`, so each arm has
+to have one (and an `eq` and a `hash` for `Hashed`). A named union inside it is
+one arm, compared by its own `eq`, and `eq` and `hash` tell arms apart by their
+type rather than their position. Arms declared with tags are told apart by
+the tag: with `type Shape = Circle Int | Square Int : Eq<self> by auto`,
+`Circle 1 == Square 1` is `false`, and two `Circle`s compare by `Int`'s `eq`.
+A named union is declared in its file, so it can be stamped this way whatever
+files its arms come from ([Unions](Unions.md#stamping-at-a-union)). A union
+with a row (`type Outcome<T, ...E> = Done T ?| Fail ...E`) takes no clause:
+what it compares depends on the members of an instance's row, so you stamp at
+the instance, `fn eq(a: Outcome<Int, A | B>, b: Outcome<Int, A | B>) -> Bool
+by eq@auto`, where two different members are never equal.
 
 A named union also has a body, after the clause, in which its functions are
 declared on it as a struct's are: a hand-written member there meets the
@@ -327,7 +337,7 @@ count) and, for three of them, a return type:
 | `neg` | 1 | anything | unary `-` |
 | `to_str` | 1 | anything | interpolation |
 | `iter` | 1 | anything | `for` |
-| `next` | 1 | `Emitted T \| Finished` | `for` |
+| `next` | 1 | `T?` | `for` |
 
 So a type of your own gets `+` by declaring `plus` in its own file, and `**`
 by declaring `pow` there; the arithmetic operators are calls exactly as the
@@ -351,16 +361,20 @@ stripped: `eq(a: NonEmpty List<T>, b: List<T>)` is on `List`, and
 * **The built-in and structural types** have their home in std: the scalars'
   and tuples' and fn types' operators are in `std.core.basic`, `Str`'s in
   `std.core.string`, `List`'s in [`std.core.list`](../../lib/std/core/list.sv),
-  arrays' in [`std.core.array`](../../lib/std/core/array.sv), an anonymous
-  union's (and `T?`'s) in `std.core.basic`, and an `eff[E]` handle's in
-  [`std.core.actor`](../../lib/std/core/actor.sv). A program gives none of
-  them new operators; it passes a named function instead.
+  arrays' in [`std.core.array`](../../lib/std/core/array.sv), and an `eff[E]`
+  handle's in [`std.core.actor`](../../lib/std/core/actor.sv). A program
+  gives none of them new operators; it passes a named function instead.
+* **A union's home is decided per arm**: an operator on a union is declared
+  in a file that defines every arm, `None` aside, and only the optional's
+  `eq` and `hash` are std's, in [`std.core.union`](../../lib/std/core/union.sv)
+  ([Writing an operator for a union](Unions.md#writing-an-operator-for-a-union)).
 * **A type parameter has no home**, so `fn to_str<T>(x: T)`, a catch-all that
   would be every type's text form, is refused.
-* **A declared union is its own home**: `type Shape = Circle | Square` may
-  declare `to_str(s: Shape)` in its file. Any other alias names the type it
-  stands for, so `type Grid = List<Int>` gives `to_str(g: Grid)` no home of
-  its own: that is `List`'s.
+* **An alias is no home of its own**: `type Shape = Circle | Square` may
+  declare `to_str(s: Shape)` in a file because `Circle` and `Square` are
+  declared there, and an alias of other files' types (`type StrOrInt = Str |
+  Int`) gets no operators. Any other alias names the type it stands for, so
+  `type Grid = List<Int>` gives `to_str(g: Grid)` `List`'s home.
 * **A test annex is a file of its own**: `person.test.sv` may declare shapes
   for the types it declares, not for `Person`.
 
@@ -557,13 +571,45 @@ any other set. A **set or a map** is a key the same way: their `hash` and
 `eq` ignore order, so `Set(1, 2)` and `Set(2, 1)` are one member of a
 `Set<Set<Int>>`.
 
+### A union as a key
+
+A union has no `hash` or `eq` unless it is given one, so `Mut Set<Json |
+Str>()` is refused: nothing hashes a `Json | Str`. Give the set an identity of
+its own, under names of your own. Written by hand, `over` says which
+parts compare and with whose functions, and a named part list keeps the
+`hash` and the `eq` on the same parts:
+
+```salvo
+over Key = Json | *
+
+fn key_hash(k: Json | Str) -> Long { return hash(k) over Key }
+fn key_eq(a: Json | Str, b: Json | Str) -> Bool { return eq(a, b) over Key else { false } }
+
+let seen: Mut Set<Json | Str>(key_hash, key_eq) = Mut Set(hash = key_hash, eq = key_eq)
+```
+
+Here `Json`'s own `eq` decides between two `Json`s, `Str`'s between two
+strings, and a `Json` never equals a `Str`. Stamped instead, each arm
+compares with its own function (`Json`'s arms are spelled out, so
+`Json`'s `eq` is not called):
+
+```salvo
+type Key = Json | Str
+fn key_eq(a: Key, b: Key) -> Bool by eq@auto
+fn key_hash(value: Key) -> Long by hash@auto
+```
+
+The function is passed explicitly in both cases, and a lambda will not do,
+since an identity names a declaration. [Comparing
+unions](Unions.md#comparing-unions) has the rest.
+
 ### Optionals
 
 An optional compares and hashes through its type. Std's
-[`eq`](../../lib/std/core/basic.sv#fn-eq) over two `T?`s says two `None`s
+[`eq`](../../lib/std/core/union.sv#fn-eq) over two `T?`s says two `None`s
 are equal, a `None` equals nothing else, and two present values are equal
 when `T`'s own `eq` says so; its
-[`hash`](../../lib/std/core/compare.sv#fn-hash) over a `T?` is `0` for
+[`hash`](../../lib/std/core/union.sv#fn-hash) over a `T?` is `0` for
 `None` and `T`'s `hash` otherwise. So `==` takes a possibly-absent operand on
 either side, and an `Int?` or a `Str?` is a `Set` element or a `Map` key:
 

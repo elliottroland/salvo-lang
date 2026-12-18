@@ -17,8 +17,8 @@ fn bump(a: Mut A) -> None => a: Mut {
 }
 
 fn either(x: A | B) -> Int => x {
-    if x is A {
-        return x.n
+    if x is A a {
+        return a.n
     }
     return 0
 }
@@ -28,8 +28,19 @@ fn main() [use] -> None {
     let b = B { s: "b" }
     let n = one(get(xs, 0) ?: unreachable!())
     bump(get(xs, 0) ?: unreachable!())
+    let m = either(b)
     let v = if n > 0 { get(xs, 0) ?: unreachable!() } else { b }
-    let m = either(v)
+    let p = pick(v)
+}
+
+type AOrB = A | B
+type Lend(l) = Lent (Mut A in l) | Own B
+
+fn pick(x: Lend(?l)) -> Int => x {
+    return when x {
+        is Lent l { l.n }
+        is Own { 0 }
+    }
 }
 "#;
 
@@ -46,5 +57,7 @@ fn a_borrow_at_a_kept_position_is_a_borrow_as_arm_by_arm() {
     let ir = dump(SRC);
     assert!(ir.contains("borrow_as[Mut A@main in xs<List<Mut A@main>> -> A@main]("), "{ir}");
     assert!(ir.contains("borrow_as[Mut A@main in xs<List<Mut A@main>> -> Mut A@main]("), "{ir}");
-    assert!(ir.contains("borrow_as[Mut A@main in xs -> A@main, B@main -> B@main]("), "{ir}");
+    // A declared union over the root holds a borrow beside an owned value, arm by arm.
+    assert!(ir.contains("make_union[Mut A@main in xs | B@main]#0=Lend§main<Mut A in xs, B>.Lent("), "{ir}");
+    assert!(ir.contains("make_union[Mut A@main in xs | B@main]#1=Lend§main<Mut A in xs, B>.Own("), "{ir}");
 }

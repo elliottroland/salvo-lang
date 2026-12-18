@@ -357,6 +357,15 @@ fn run<M: crate::expand::ModuleSlot>(
                 // [type-identity] The target is the declaration the clause is
                 // written on, not whatever its name finds program-wide.
                 let Some(target) = World::target_of_item(item) else { continue };
+                // [union-derive] A union with a row holds a free union whose members only an
+                // instance knows: its functions are stamped at an instance, `fn eq(a: U<Int, A |
+                // B>, b: U<Int, A | B>) -> Bool by eq@auto`, never once for every instance.
+                if let Item::Type(t) = item {
+                    if let Some(row) = &t.row {
+                        diags.push(Diagnostic::error(messages::union_derive_row_clause(&name.name, &row.name, &by.text()), by.span));
+                        continue;
+                    }
+                }
                 if !ob
                     .group
                     .args
@@ -490,8 +499,11 @@ fn run<M: crate::expand::ModuleSlot>(
                     generics: Vec::new(),
                     canbe: Vec::new(),
                 });
-                // [comptime-tuple] A written tuple type is a target by itself.
-                let Some(target_name) = named_base(first).or_else(|| matches!(first, Type::Tuple { .. }).then(|| first.to_string())) else {
+                // [comptime-tuple] A written tuple type is a target by itself,
+                // and so is a written union [comptime-union-anonymous].
+                let Some(target_name) = named_base(first)
+                    .or_else(|| matches!(first, Type::Tuple { .. } | Type::Union { .. } | Type::Nullable { .. }).then(|| first.to_string()))
+                else {
                     diags.push(Diagnostic::error(
                         messages::fn_by_first_param_not_target(&f.name.name),
                         first.span(),
@@ -525,7 +537,10 @@ fn run<M: crate::expand::ModuleSlot>(
                 let carried = match first {
                     Type::Tuple { .. } => target.kind == CompKind::Tuple,
                     Type::Named { base, .. } => {
-                        target.kind == CompKind::Struct && !target.generics.is_empty() && base.args.len() == target.generics.len()
+                        (target.kind == CompKind::Struct && !target.generics.is_empty() && base.args.len() == target.generics.len())
+                            // [union-derive] A generic union at a written instance: its arms are read
+                            // at the instance's arguments, a row arm split by member.
+                            || (target.kind == CompKind::Union && !target.generics.is_empty() && !base.args.is_empty())
                     }
                     _ => false,
                 };
@@ -534,6 +549,17 @@ fn run<M: crate::expand::ModuleSlot>(
                     collect_type_names(first, &mut named);
                     target.ty = first.clone();
                     target.generics = f.generics.iter().filter(|g| named.iter().any(|n| n.name == g.name)).map(|g| g.name.clone()).collect();
+                }
+                // [comptime-union-anonymous] A union written out over the
+                // declaration's own type parameters: not yet.
+                if target.anonymous() {
+                    let mut named = Vec::new();
+                    collect_type_names(first, &mut named);
+                    if let Some(g) = f.generics.iter().find(|g| named.iter().any(|n| n.name == g.name)) {
+                        diags.push(Diagnostic::error(messages::fn_by_generic_union(&f.name.name, &target.name, &g.name), first.span()));
+                        fallback_body(f);
+                        continue;
+                    }
                 }
                 let Some((template, module, template_file)) = world.pick_with_module(&f.name.name, &by, target.kind, &mut diags) else {
                     fallback_body(f);
@@ -886,6 +912,14 @@ impl HoverRecorder<'_> {
                             ),
                             p @ ("first" | "last") => self.push_doc(*span, &format!("{}.{p}: Bool", b.name), "Whether this copy is for the first/last element.", elem, p),
                             "index" => self.push_doc(*span, &format!("{}.index: Int", b.name), "The position, from zero.", elem, "index"),
+                            "tag" if elem == known::COMPTIME_ARM => self.push_doc(*span, &format!("{}.tag: Str", b.name), "The arm's tag in its union.", elem, "tag"),
+                            "type_hash" if elem == known::COMPTIME_ARM => self.push_doc(
+                                *span,
+                                &format!("{}.type_hash: Long", b.name),
+                                "A constant of the arm's type, the same wherever that type is an arm.",
+                                elem,
+                                "type_hash",
+                            ),
                             "docs" if named => self.push_doc(*span, &format!("{}.docs", b.name), "Whether there is a doc comment: `is None` when there is not [comptime-docs].", elem, "docs"),
                             "default" if named => self.push_doc(*span, &format!("{}.default", b.name), "Whether the field declares a default: `is None` when it does not [comptime-default].", elem, "default"),
                             _ => {}
@@ -1138,6 +1172,8 @@ impl HoverRecorder<'_> {
                         let (ty, note) = match field.name.as_str() {
                             "name" if named => ("Str", "The declared name, as a literal in each copy."),
                             "index" => ("Int", "The position, from zero."),
+                            "type_hash" if owner == known::COMPTIME_ARM => ("Long", "A constant of the arm's type, the same wherever that type is an arm."),
+                            "tag" if owner == known::COMPTIME_ARM => ("Str", "The arm's tag in its union."),
                             "first" => ("Bool", "Whether this copy is for the first element."),
                             "value" if named => (known::COMPTIME_VALUE, "The literal member itself, as a literal in each copy [comptime-literals]."),
                             "last" => ("Bool", "Whether this copy is for the last element."),
@@ -1149,9 +1185,14 @@ impl HoverRecorder<'_> {
                         self.push_doc(*span, &format!("{}.{}: {ty}", root.name, field.name), note, owner, &field.name);
                         return;
                     }
-                    if let Some((param, _)) = &self.bound {
+                    if let Some((param, kind)) = &self.bound {
                         if root.name == *param && field.name == "name" {
-                            self.push(*span, &format!("{param}.name: Str"), "The stamped type's declared name, as a literal.");
+                            // [comptime-union-anonymous] A union written out has none.
+                            if *kind == CompKind::Union {
+                                self.push(*span, &format!("{param}.name: Str?"), "The stamped union's declared name, as a literal, or `None` for a union written out.");
+                            } else {
+                                self.push(*span, &format!("{param}.name: Str"), "The stamped type's declared name, as a literal.");
+                            }
                             return;
                         }
                     }
@@ -1184,7 +1225,7 @@ impl HoverRecorder<'_> {
                 self.expr(lhs);
                 self.expr(rhs);
             }
-            Expr::Is { subject, .. } | Expr::Retype { subject, .. } => self.expr(subject),
+            Expr::Is { subject, .. } | Expr::Retype { subject, .. } | Expr::Tag { payload: subject, .. } => self.expr(subject),
             Expr::If { branches, else_block, .. } => {
                 for (c, b) in branches {
                     self.expr(c);
@@ -1206,6 +1247,20 @@ impl HoverRecorder<'_> {
                     self.block(b);
                 }
                 self.block(else_block);
+            }
+            // [call-over] The written call and the `else` block.
+            Expr::Over { call, else_block, .. } => {
+                self.expr(call);
+                if let Some(b) = else_block {
+                    self.block(b);
+                }
+            }
+            // [over-fn-value] The function's name and the `else` block.
+            Expr::OverFn { callee, else_block, .. } => {
+                self.expr(callee);
+                if let Some(b) = else_block {
+                    self.block(b);
+                }
             }
             Expr::While { cond, body, else_block, .. } => {
                 self.expr(cond);
@@ -1984,6 +2039,12 @@ impl Target {
             other => other.span(),
         }
     }
+
+    /// [comptime-union-anonymous] A union written out rather than named: its
+    /// `T.name` is `None`.
+    fn anonymous(&self) -> bool {
+        self.kind == CompKind::Union && matches!(self.ty, Type::Union { .. } | Type::Nullable { .. })
+    }
 }
 
 /// [comptime-hygiene] What the names a template's file sees as fns are: every
@@ -2268,9 +2329,22 @@ impl<'a> World<'a> {
                 at: None,
                 binder: false,
                 established: false,
+                union_head: false,
                 alias: None,
                 span,
             },
+        }
+    }
+
+    /// [union-struct-arm] The name a struct reads as in `T.name`: the declared one, but for the
+    /// struct of a struct-like arm, which is the arm's tag (`Word`, not `Token_Word`).
+    fn shown_name(&self, name: &str, at: Span) -> String {
+        match self.struct_named(name, at) {
+            Some(s) => match &s.union_arm {
+                Some(union) => name.strip_prefix(&format!("{}_", union.name)).unwrap_or(name).to_string(),
+                None => name.to_string(),
+            },
+            None => name.to_string(),
         }
     }
 
@@ -2370,6 +2444,17 @@ impl<'a> World<'a> {
                 canbe: Vec::new(),
             });
         }
+        // [comptime-union-anonymous] A union written out (`Json | Str`, `Point?`)
+        // is a target by itself, with no name.
+        if let Type::Union { .. } | Type::Nullable { .. } = ty {
+            return Some(Target {
+                name: ty.to_string(),
+                kind: CompKind::Union,
+                ty: ty.clone(),
+                generics: Vec::new(),
+                canbe: Vec::new(),
+            });
+        }
         let name = named_base(ty)?;
         self.target(&name, ty.span())
     }
@@ -2427,6 +2512,243 @@ impl<'a> World<'a> {
             Type::QualifiedGroup { base, .. } => self.arms_of(base),
             other => vec![other.clone()],
         }
+    }
+
+    /// [comptime-union-flat] The arms a stamp sees: in the order they are
+    /// spelled, a named union among them expanded in place in its own
+    /// declared order (so `Json | Str` is `Num | Txt | Nul | Str`), each
+    /// arm once, where it is first spelled.
+    fn flat_arms(&self, ty: &Type) -> Vec<Type> {
+        let mut out: Vec<Type> = Vec::new();
+        self.push_flat_arms(ty, 0, false, &mut out);
+        out
+    }
+
+    /// `in_set`: `ty` is an arm of a union written with `|`, where a named
+    /// union is one arm [union-nominal]; at the top and under `?` it is
+    /// spelled out (a set with `None` stays flat).
+    fn push_flat_arms(&self, ty: &Type, depth: u32, in_set: bool, out: &mut Vec<Type>) {
+        match ty {
+            Type::Union { arms, .. } => {
+                let keep = !arms.iter().any(Self::is_none_arm);
+                for a in arms {
+                    self.push_flat_arms(a, depth, keep, out);
+                }
+            }
+            Type::Nullable { inner, span } => {
+                self.push_flat_arms(inner, depth, false, out);
+                self.push_flat_arms(&Self::simple_named("None", *span), depth, false, out);
+            }
+            Type::QualifiedGroup { base, .. } => self.push_flat_arms(base, depth, in_set, out),
+            Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() && depth < 8 => {
+                let alias = self
+                    .type_named(base.name.name.as_str(), base.name.span)
+                    .filter(|t| !t.intrinsic)
+                    .and_then(|t| t.alias.as_ref())
+                    .filter(|a| matches!(a, Type::Union { .. } | Type::Nullable { .. }));
+                match alias {
+                    Some(alias) if in_set && self.is_nominal_body(alias) => self.push_arm_once(ty, out),
+                    Some(alias) => self.push_flat_arms(alias, depth + 1, false, out),
+                    None => self.push_arm_once(ty, out),
+                }
+            }
+            other => self.push_arm_once(other, out),
+        }
+    }
+
+    fn is_none_arm(arm: &Type) -> bool {
+        matches!(arm, Type::Nullable { .. }) || matches!(arm, Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() && base.name.name == "None")
+    }
+
+    /// [union-nominal] Whether a union's body declares a union that is a type of its own,
+    /// one arm wherever it is an arm: one with no `None` arm (that one stays the flat
+    /// structural union until optionals are named), no literal arm (a literal union has no
+    /// ceiling yet) and no arm carrying a claim, `Mut` or projection (the checker keeps such a
+    /// union structural, read by its arms, until claims on arms are built).
+    fn is_nominal_body(&self, body: &Type) -> bool {
+        let literal = |a: &Type| matches!(a, Type::Literal { .. } | Type::QualifiedLiteral { .. });
+        matches!(body, Type::Union { arms, .. } if !arms.iter().any(|a| Self::is_none_arm(a) || literal(a) || self.arm_has_claim_below(a, false)))
+    }
+
+    /// [union-claim] [`Self::arm_has_claim`] at an arm's top, where `Mut` stays in the
+    /// payload (`Mut InEntry`, `Got Mut A`) and so does a declared claim under a tag
+    /// (`Full NonEmpty Str`, no value arguments): the checker's `plain_union_arm` agrees.
+    fn arm_has_claim_below(&self, arm: &Type, tagged: bool) -> bool {
+        let quals = match arm {
+            Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } => qualifiers,
+            _ => return false,
+        };
+        let language = |q: &TypeRef| matches!(q.name.name.as_str(), "Mut" | "proj" | "ref" | "once" | "Linear" | "linear");
+        let declared = |q: &TypeRef| self.qual_named(&q.name.name, q.name.span).is_some();
+        let tagged = tagged || quals.iter().any(|q| !language(q) && !declared(q));
+        let kept = |q: &TypeRef| q.from.is_empty() && q.args.is_empty() && q.value_args.is_empty() && (q.name.name == "Mut" || (tagged && declared(q)));
+        if quals.iter().any(|q| (language(q) || declared(q)) && !kept(q)) {
+            return true;
+        }
+        match arm {
+            Type::QualifiedGroup { base, .. } if !matches!(**base, Type::Union { .. }) => self.arm_has_claim_below(base, tagged),
+            Type::QualifiedGroup { base, .. } => self.arm_has_claim(base),
+            _ => false,
+        }
+    }
+
+    /// Whether an arm carries a qualifier that is no tag: a declared qualifier (a claim or a
+    /// provenance qualifier) or one of the language's (`Mut`, `proj`, `ref`, `once`).
+    fn arm_has_claim(&self, arm: &Type) -> bool {
+        let quals = match arm {
+            Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } => qualifiers,
+            _ => return false,
+        };
+        let inner = match arm {
+            Type::QualifiedGroup { base, .. } => self.arm_has_claim(base),
+            _ => false,
+        };
+        inner || quals.iter().any(|q| matches!(q.name.name.as_str(), "Mut" | "proj" | "ref" | "once" | "Linear" | "linear") || self.qual_named(&q.name.name, q.name.span).is_some())
+    }
+
+    /// Each arm once: a bare name by the declaration it names where it is
+    /// written (so `Num` from another file's alias and a local `Num` stay
+    /// two arms, and a renamed import is the type it renames), anything else
+    /// by its text with aliases expanded. (A
+    /// wrong merge or split is never silent: the stamped `when` misses an
+    /// arm, or has a branch no arm reaches, and is refused.)
+    fn push_arm_once(&self, arm: &Type, out: &mut Vec<Type>) {
+        let key = self.arm_identity(arm);
+        if !out.iter().any(|a| self.arm_identity(a) == key) {
+            out.push(arm.clone());
+        }
+    }
+
+    /// [union-nominal] An arm's tag: the tag written before it, else the name of
+    /// its outermost named type (a named union's own name), as a union's
+    /// declaration derives it.
+    fn arm_tag(&self, arm: &Type) -> String {
+        let last = |n: &str| n.rsplit('.').next().unwrap_or(n).to_string();
+        match arm {
+            Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. }
+                if qualifiers.first().is_some_and(|q| self.qual_named(&q.name.name, q.name.span).is_none() && !matches!(q.name.name.as_str(), "Mut" | "proj" | "ref" | "once")) =>
+            {
+                last(&qualifiers[0].name.name)
+            }
+            Type::QualifiedGroup { base, .. } => self.arm_tag(base),
+            Type::Named { base, .. } => last(&base.name.name),
+            Type::Nullable { .. } => "Option".to_string(),
+            Type::Array { .. } => "Array".to_string(),
+            Type::Literal { value, .. } | Type::QualifiedLiteral { value, .. } => value.to_string(),
+            other => self.normalized(other),
+        }
+    }
+
+    /// [comptime-union-flat] [comptime-union-identity] What tells two arms
+    /// apart before resolution, and what `Arm.type_hash` hashes: a bare name
+    /// as its declaring module and declared name, the same in every compile.
+    fn arm_identity(&self, arm: &Type) -> String {
+        self.arm_identity_at(arm, 0)
+    }
+
+    /// [union-derive] An arm a union declares with a tag of its own (`Circle Int`,
+    /// `Gone`): the tag, and the payload type it wraps, `None` for a tag with no payload.
+    /// A plain arm, which is its type's name as tag, is no such arm.
+    fn tag_split(&self, arm: &Type) -> Option<(String, Option<Type>)> {
+        self.tag_split_in(arm, &[])
+    }
+
+    /// [`Self::tag_split`] where `generics` are type parameters in scope: a bare one is a
+    /// plain arm, never a tag with no payload.
+    fn tag_split_in(&self, arm: &Type, generics: &[String]) -> Option<(String, Option<Type>)> {
+        let language = |q: &str| matches!(q, "Mut" | "proj" | "ref" | "once" | "Linear" | "linear");
+        match arm {
+            Type::Marked { inner, .. } => self.tag_split_in(inner, generics),
+            Type::Named { qualifiers, base } => match qualifiers.split_first() {
+                Some((first, rest)) if !language(&first.name.name) && self.qual_named(&first.name.name, first.name.span).is_none() => {
+                    let tag = first.name.name.rsplit('.').next().unwrap_or(&first.name.name).to_string();
+                    Some((tag, Some(Type::Named { qualifiers: rest.to_vec(), base: base.clone() })))
+                }
+                Some(_) => None,
+                None => {
+                    let (name, at) = (base.name.name.as_str(), base.name.span);
+                    let known = name == "None"
+                        || generics.iter().any(|g| g == name)
+                        || name.contains('.')
+                        || !base.args.is_empty()
+                        || self.struct_named(name, at).is_some()
+                        || self.type_named(name, at).is_some()
+                        || self.qual_named(name, at).is_some()
+                        || name.starts_with(|c: char| !c.is_uppercase());
+                    (!known).then(|| (name.to_string(), None))
+                }
+            },
+            Type::QualifiedGroup { qualifiers, base, span } => match qualifiers.split_first() {
+                Some((first, rest)) if !language(&first.name.name) && self.qual_named(&first.name.name, first.name.span).is_none() => {
+                    let tag = first.name.name.rsplit('.').next().unwrap_or(&first.name.name).to_string();
+                    let payload = if rest.is_empty() { (**base).clone() } else { Type::QualifiedGroup { qualifiers: rest.to_vec(), base: base.clone(), span: *span } };
+                    Some((tag, Some(payload)))
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// [union-derive] The type an arm's own function takes when the arm is told apart from its
+    /// union's own function by more than its type: the payload of a declared tag, or a named
+    /// union (`Json` in `Json | Str`), whose one-arm subset is also a subset of the union that
+    /// holds it. `None` for an arm the narrowed subject already names.
+    fn own_function_payload(&self, arm: &Type, generics: &[String]) -> Option<Type> {
+        if let Some((_, payload)) = self.tag_split_in(arm, generics) {
+            return payload;
+        }
+        let Type::Named { qualifiers, base } = arm else { return None };
+        let named_union = qualifiers.is_empty()
+            && base.args.is_empty()
+            && self
+                .type_named(base.name.name.as_str(), base.name.span)
+                .filter(|t| !t.intrinsic)
+                .and_then(|t| t.alias.as_ref())
+                .is_some_and(|a| matches!(a, Type::Union { .. } | Type::Nullable { .. }));
+        named_union.then(|| arm.clone())
+    }
+
+    fn arm_identity_at(&self, arm: &Type, depth: u32) -> String {
+        // [union-derive] Two arms of one payload type are two arms by their tags.
+        if let Some((tag, payload)) = self.tag_split(arm) {
+            let inner = payload.map(|p| self.arm_identity_at(&p, depth)).unwrap_or_default();
+            return format!("{tag}:{inner}");
+        }
+        if let Type::Named { qualifiers, base } = arm {
+            let (name, at) = (base.name.name.as_str(), base.name.span);
+            if qualifiers.is_empty() && base.args.is_empty() && name != "None" {
+                if let Some((module, s)) = self.struct_decl(name, at) {
+                    return format!("{module}.{}", s.name.name);
+                }
+                if let Some((module, t)) = self.type_decl(name, at) {
+                    // [union-nominal] A named union is its own type, apart from another of the
+                    // same arms.
+                    if let (Some(alias), false, true) = (&t.alias, t.intrinsic, depth < 8) {
+                        if !self.is_nominal_body(alias) {
+                            return self.arm_identity_at(alias, depth + 1);
+                        }
+                    }
+                    return format!("{module}.{}", t.name.name);
+                }
+                // [union-ceiling] `Source.Manual`, an arm named through its union, is the arm.
+                if let Some(arm) = self.qualified_arm(name, at).filter(|_| depth < 8) {
+                    return self.arm_identity_at(&arm, depth + 1);
+                }
+            }
+        }
+        self.normalized(arm)
+    }
+
+    /// [union-ceiling] The arm `name` (`Source.Manual`) names when it is a plain
+    /// arm of the union alias its first part names where it is written.
+    fn qualified_arm(&self, name: &str, at: Span) -> Option<Type> {
+        let (union, tag) = name.rsplit_once('.')?;
+        let (_, t) = self.type_decl(union, at)?;
+        let Some(Type::Union { arms, .. }) = &t.alias else { return None };
+        arms.iter()
+            .find(|a| matches!(a, Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() && base.name.name == tag))
+            .cloned()
     }
 
     /// [obligation-by] [fn-by] Which compfn a `by` names for `member` at a
@@ -2639,9 +2961,10 @@ impl<'a> World<'a> {
 
     fn classify(&self, ty: &Type, generics: &[String], depth: u32) -> TypeKindWord {
         match ty {
-            Type::Literal { .. } => TypeKindWord::Basic,
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => TypeKindWord::Basic,
             Type::Union { .. } | Type::Nullable { .. } => TypeKindWord::Union,
             Type::Spread { .. } => TypeKindWord::Union,
+            Type::Marked { inner, .. } => self.classify(inner, generics, depth),
             Type::Tuple { .. } => TypeKindWord::Tuple,
             Type::Fn { .. } => TypeKindWord::FnType,
             Type::Array { .. } => TypeKindWord::Basic,
@@ -2699,13 +3022,26 @@ impl<'a> World<'a> {
     /// A type's text with aliases expanded one level and qualifiers erased
     /// [qual-erasure], for the compile-time `is <Type>` test.
     fn normalized(&self, ty: &Type) -> String {
+        self.normalized_in(ty, &mut Vec::new())
+    }
+
+    /// `seen` holds the aliases being read, so a union that names itself
+    /// (`type Expr = Num Int | Add List<Expr>`) reads as its name inside
+    /// itself instead of for ever.
+    fn normalized_in(&self, ty: &Type, seen: &mut Vec<String>) -> String {
         match ty {
-            Type::Literal { value, .. } => value.to_string(),
+            Type::Literal { value, .. } | Type::QualifiedLiteral { value, .. } => value.to_string(),
+            Type::StructArm { tag, .. } => tag.name.clone(),
             Type::Named { base, .. } => {
                 if let Some(t) = self.type_named(base.name.name.as_str(), base.name.span) {
                     if let Some(alias) = &t.alias {
                         if base.args.is_empty() && !t.intrinsic {
-                            return self.normalized(alias);
+                            if !seen.contains(&base.name.name) {
+                                seen.push(base.name.name.clone());
+                                let out = self.normalized_in(alias, seen);
+                                seen.pop();
+                                return out;
+                            }
                         }
                     }
                 }
@@ -2713,25 +3049,26 @@ impl<'a> World<'a> {
                 stripped.span = Span::new(0, 0);
                 let mut out = stripped.name.name.clone();
                 if !stripped.args.is_empty() {
-                    let args: Vec<String> = stripped.args.iter().map(|a| self.normalized(a)).collect();
+                    let args: Vec<String> = stripped.args.iter().map(|a| self.normalized_in(a, seen)).collect();
                     out.push('<');
                     out.push_str(&args.join(", "));
                     out.push('>');
                 }
                 out
             }
-            Type::QualifiedGroup { base, .. } => self.normalized(base),
+            Type::QualifiedGroup { base, .. } => self.normalized_in(base, seen),
             Type::Union { arms, .. } => {
-                let arms: Vec<String> = arms.iter().map(|a| self.normalized(a)).collect();
+                let arms: Vec<String> = arms.iter().map(|a| self.normalized_in(a, seen)).collect();
                 arms.join(" | ")
             }
-            Type::Nullable { inner, .. } => format!("{} | None", self.normalized(inner)),
-            Type::Spread { inner, .. } => format!("...{}", self.normalized(inner)),
+            Type::Nullable { inner, .. } => format!("{} | None", self.normalized_in(inner, seen)),
+            Type::Spread { inner, .. } => format!("...{}", self.normalized_in(inner, seen)),
+            Type::Marked { inner, .. } => format!("?{}", self.normalized_in(inner, seen)),
             Type::Tuple { elems, .. } => {
-                let elems: Vec<String> = elems.iter().map(|e| self.normalized(e)).collect();
+                let elems: Vec<String> = elems.iter().map(|e| self.normalized_in(e, seen)).collect();
                 format!("({})", elems.join(", "))
             }
-            Type::Array { elem, .. } => format!("Array<{}>", self.normalized(elem)),
+            Type::Array { elem, .. } => format!("Array<{}>", self.normalized_in(elem, seen)),
             Type::Fn { .. } => ty.to_string(),
         }
     }
@@ -2824,6 +3161,21 @@ impl<'w> Stamper<'w> {
             .collect();
         let generics = generics.into_iter().map(|g| Ident { name: g.name, span: site }).collect();
         Some((generics, canbe, needs))
+    }
+
+    /// [comptime-union-order] Whether a declaration's `declared` type, where
+    /// the stamp takes `stamped`, is the union stamped at spelled the same
+    /// way: the same arms, flattened, in the same order. `None` where the
+    /// template's type there (`template`) is not its bound union itself,
+    /// either type is not a union, or the stamp is not at one.
+    fn union_spelling(world: &World, target: &Target, bound: Option<&str>, template: &Type, declared: &Type, stamped: &Type) -> Option<bool> {
+        let binds = matches!(template, Type::Named { base, .. } if base.args.is_empty() && Some(base.name.name.as_str()) == bound);
+        let is_union = |t: &Type| world.classify(t, &[], 0) == TypeKindWord::Union && world.message_arms(t).is_none();
+        if !binds || target.kind != CompKind::Union || !is_union(declared) || !is_union(stamped) {
+            return None;
+        }
+        let keys = |t: &Type| -> Vec<String> { world.flat_arms(t).iter().map(|a| world.arm_identity(a)).collect() };
+        Some(keys(declared) == keys(stamped))
     }
 
     /// [obligation-by] [fn-by] The declaration a clause stamps for one member
@@ -2947,6 +3299,7 @@ impl<'w> Stamper<'w> {
         let template_expn = whole.expn;
         visit_mut::walk_fn(&mut whole, &mut inst);
         let mut param = self.template.compfn.as_ref().and_then(|c| c.bound.as_ref()).map(|(_, id)| id.name.clone());
+        let bound = param.clone();
         // [comptime-generic] At a generic target (a clause's, or a written
         // declaration's own type parameters) the template's own parameter is
         // renamed out of the way of the target's (`cmp<T is Struct>` stamped
@@ -3029,12 +3382,21 @@ impl<'w> Stamper<'w> {
                 site,
             ));
         } else {
-            for (w, i) in f_params.iter().zip(&inst_params) {
+            let tmpl_params = explicit_params(&self.template.params);
+            for ((w, i), t) in f_params.iter().zip(&inst_params).zip(&tmpl_params) {
                 if self.world.normalized(&w.ty) != self.world.normalized(&i.ty) {
-                    errs.push(Diagnostic::error(
-                        messages::fn_by_param_type(&what, &w.name.name, &w.ty, &self.template.name.name, &i.ty),
-                        at(w.ty.span()),
-                    ));
+                    match Self::union_spelling(self.world, self.target, bound.as_deref(), &t.ty, &w.ty, &i.ty) {
+                        // [comptime-union-flat] One union, spelled out or named.
+                        Some(true) => {}
+                        Some(false) => errs.push(Diagnostic::error(
+                            messages::fn_by_union_order(&what, &format!("`{}`", w.name.name), &w.ty.to_string(), &i.ty.to_string()),
+                            at(w.ty.span()),
+                        )),
+                        None => errs.push(Diagnostic::error(
+                            messages::fn_by_param_type(&what, &w.name.name, &w.ty, &self.template.name.name, &i.ty),
+                            at(w.ty.span()),
+                        )),
+                    }
                 }
             }
             // [fn-by] The parameters are the template's, so they carry its
@@ -3055,7 +3417,19 @@ impl<'w> Stamper<'w> {
         }
         let written_ret = f.return_type.as_ref().map(|t| self.world.normalized(t)).unwrap_or_else(|| "None".into());
         let inst_ret = inst.return_type.as_ref().map(|t| self.world.normalized(t)).unwrap_or_else(|| "None".into());
-        if written_ret != inst_ret {
+        let ret_spelling = match (&f.return_type, &inst.return_type) {
+            (Some(w), Some(i)) if written_ret != inst_ret => match &self.template.return_type {
+                Some(t) => Self::union_spelling(self.world, self.target, bound.as_deref(), t, w, i),
+                None => None,
+            },
+            _ => None,
+        };
+        if let (Some(false), Some(w), Some(i)) = (ret_spelling, &f.return_type, &inst.return_type) {
+            errs.push(Diagnostic::error(
+                messages::fn_by_union_order(&what, "its return type", &w.to_string(), &i.to_string()),
+                at(w.span()),
+            ));
+        } else if written_ret != inst_ret && ret_spelling.is_none() {
             errs.push(Diagnostic::error(
                 messages::fn_by_return_type(
                     &what,
@@ -3193,6 +3567,9 @@ fn template_names(f: &FnDecl, names: &FileNames, bound: bool) -> (Vec<Diagnostic
                 }
                 Pattern::Tuple { elems, .. } => elems.iter().for_each(|e| self.pattern(e)),
                 Pattern::Struct { fields, .. } => fields.iter().for_each(|f| self.pattern(&f.binding)),
+                Pattern::Arm { binder, .. } => {
+                    self.0.insert(binder.name.clone());
+                }
             }
         }
         fn cexpr(&mut self, e: &CompExpr) {
@@ -3296,7 +3673,7 @@ fn template_names(f: &FnDecl, names: &FileNames, bound: bool) -> (Vec<Diagnostic
                 }
                 Expr::Ident(id) if self.bound => self.written(id),
                 Expr::Scoped { name, module, .. } if !self.bound => {
-                    if module.len() == 1 && module[0].name == salvo_syntax::parser::SITE_SELECTOR {
+                    if module.len() == 1 && salvo_syntax::parser::is_site_selector(&module[0].name) {
                         self.out.push(Diagnostic::error(messages::comptime_hygiene_site_in_place(&name.name), module[0].span));
                     }
                 }
@@ -3963,7 +4340,7 @@ impl<'w> Expander<'w> {
                     ty: f.ty.as_ref().map(|t| subst_generics(t, &map)).unwrap_or_else(|| Type::Named {
                         qualifiers: Vec::new(),
                         base: salvo_syntax::ast::TypeRef {
-                            alias: None, at: None, binder: false, established: false,
+                            alias: None, at: None, binder: false, established: false, union_head: false,
                             value_args: Vec::new(), from: Vec::new(),
                             name: Ident { name: "Int".to_string(), span: f.span },
                             args: Vec::new(), span: f.span,
@@ -3998,12 +4375,69 @@ impl<'w> Expander<'w> {
             return arms;
         }
         match ty {
-            Type::Named { base, .. } => match self.world.type_named(base.name.name.as_str(), base.name.span).and_then(|t| t.alias.as_ref()) {
-                Some(alias) => self.world.arms_of(alias),
+            Type::Named { base, .. } => match self.world.type_named(base.name.name.as_str(), base.name.span) {
+                Some(t) if t.alias.is_some() && !base.args.is_empty() && base.args.len() + usize::from(t.row.is_some()) >= t.generics.len() => {
+                    self.instance_arms(t, &base.args)
+                }
+                Some(t) => t.alias.as_ref().map(|a| self.world.flat_arms(a)).unwrap_or_default(),
                 None => vec![],
             },
-            other => self.world.arms_of(other),
+            other => self.world.flat_arms(other),
         }
+    }
+
+    /// [union-derive] [free-union] The arms of a generic union at the arguments a written instance
+    /// gives it (`Outcome<Int, ParseError | HttpError>`), with its row arm split by member: one
+    /// arm per member the row holds (`Fail ParseError`, `Fail HttpError`), none for a row of no
+    /// types. A stamp at an instance sees what the instance holds, so two members are two arms.
+    fn instance_arms(&self, decl: &TypeDecl, args: &[Type]) -> Vec<Type> {
+        let mut map: HashMap<String, Type> = HashMap::new();
+        let row = decl.row.as_ref().map(|r| r.name.as_str());
+        let mut members: Vec<Type> = Vec::new();
+        for (i, g) in decl.generics.iter().enumerate() {
+            match (Some(g.name.as_str()) == row, args.get(i)) {
+                (true, Some(Type::Union { arms, .. })) => members = arms.clone(),
+                (true, Some(one)) => members = vec![one.clone()],
+                (true, None) => {}
+                (false, Some(a)) => {
+                    map.insert(g.name.clone(), a.clone());
+                }
+                (false, None) => {}
+            }
+        }
+        // A free union is its set of members, in the order of their qualified names.
+        members.sort_by_key(|m| self.world.arm_identity(m));
+        let Some(alias) = &decl.alias else { return Vec::new() };
+        let mut out = Vec::new();
+        for arm in self.world.flat_arms(alias) {
+            let (marked, bare) = match &arm {
+                Type::Marked { inner, .. } => (true, (**inner).clone()),
+                other => (false, other.clone()),
+            };
+            let row_arm = match &bare {
+                Type::QualifiedGroup { qualifiers, base, span } if matches!(&**base, Type::Spread { inner, .. } if matches!(&**inner, Type::Named { base: b, .. } if Some(b.name.name.as_str()) == row)) => {
+                    Some((qualifiers.clone(), *span))
+                }
+                _ => None,
+            };
+            match row_arm {
+                Some((tags, span)) => {
+                    for m in &members {
+                        let one = match m {
+                            Type::Named { qualifiers, base } => {
+                                let mut q = tags.clone();
+                                q.extend(qualifiers.iter().cloned());
+                                Type::Named { qualifiers: q, base: base.clone() }
+                            }
+                            other => Type::QualifiedGroup { qualifiers: tags.clone(), base: Box::new(other.clone()), span },
+                        };
+                        out.push(if marked { Type::Marked { inner: Box::new(one), span } } else { one });
+                    }
+                }
+                None => out.push(subst_generics(&arm, &map)),
+            }
+        }
+        out
     }
 
     /// [comptime-name] Whether every literal is a name of the binder's
@@ -4057,7 +4491,7 @@ impl<'w> Expander<'w> {
                 ok
             }
             Type::Union { arms, .. } => arms.iter().fold(true, |ok, a| self.check_type_names(a, span, allowed) && ok),
-            Type::Nullable { inner, .. } | Type::Spread { inner, .. } => self.check_type_names(inner, span, allowed),
+            Type::Nullable { inner, .. } | Type::Spread { inner, .. } | Type::Marked { inner, .. } => self.check_type_names(inner, span, allowed),
             Type::QualifiedGroup { base, .. } => self.check_type_names(base, span, allowed),
             Type::Tuple { elems, .. } => elems.iter().fold(true, |ok, e| self.check_type_names(e, span, allowed) && ok),
             Type::Array { elem, .. } => self.check_type_names(elem, span, allowed),
@@ -4065,7 +4499,7 @@ impl<'w> Expander<'w> {
                 params.iter().fold(true, |ok, p| self.check_type_names(p, span, allowed) && ok)
                     && self.check_type_names(ret, span, allowed)
             }
-            Type::Literal { .. } => true,
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => true,
         }
     }
 
@@ -4229,6 +4663,7 @@ impl<'w> Expander<'w> {
             Type::Union { span, .. } | Type::Nullable { span, .. } => Type::Union {
                 arms: self.world.arms_of(ty),
                 span: *span,
+                qualifier: None,
             },
             other => other.clone(),
         }
@@ -4262,7 +4697,7 @@ impl<'w> Expander<'w> {
             if rest.len() + 1 != arms.len() || rest.is_empty() {
                 return false;
             }
-            let rest = if rest.len() == 1 { rest.into_iter().next().unwrap() } else { Type::Union { arms: rest, span: *span } };
+            let rest = if rest.len() == 1 { rest.into_iter().next().unwrap() } else { Type::Union { arms: rest, span: *span, qualifier: None } };
             return self.match_pattern(inner, &rest, binders, out);
         }
         let p = self.peel(pattern, 0);
@@ -4502,9 +4937,21 @@ impl<'w> Expander<'w> {
             CVal::Elem(b) => Some(match name {
                 "name" => CVal::Name(b),
                 "index" => CVal::Int(b.index as i64),
+                // [comptime-union-identity] An arm's type, as a hash.
+                "type_hash" if b.is_arm => CVal::Long(arm_type_hash(&self.world.arm_identity(&b.ty))),
+                // [union-nominal] The tag of the arm in its union.
+                "tag" if b.is_arm => CVal::Str(self.world.arm_tag(&b.ty)),
                 "first" => CVal::Bool(b.first),
                 "last" => CVal::Bool(b.last),
-                "type" => CVal::Type { label: format!("{}.type", b.name), ty: b.ty.clone(), root: None },
+                // [union-derive] A tagged arm's type is its payload's (`None` for a tag with no payload).
+                "type" => {
+                    let ty = match (b.is_arm, self.world.tag_split_in(&b.ty, &self.generics())) {
+                        (true, Some((_, Some(payload)))) => payload,
+                        (true, Some((_, None))) => World::simple_named("None", b.decl_span),
+                        _ => b.ty.clone(),
+                    };
+                    CVal::Type { label: format!("{}.type", b.name), ty, root: None }
+                }
                 "docs" => match &b.docs {
                     Some(t) => CVal::Str(t.clone()),
                     None => CVal::None,
@@ -4562,7 +5009,9 @@ impl<'w> Expander<'w> {
                         CVal::Bool(canbe)
                     }
                     "mutable" => CVal::Bool(self.world.canbe(&ty, "Mut")),
-                    "name" if bound_root => CVal::Str(self.bound.as_ref().map(|(_, t)| t.name.clone()).unwrap_or_default()),
+                    // [comptime-union-anonymous] A union written out has no name.
+                    "name" if bound_root && self.bound.as_ref().is_some_and(|(_, t)| t.anonymous()) => CVal::None,
+                    "name" if bound_root => CVal::Str(self.bound.as_ref().map(|(_, t)| self.world.shown_name(&t.name, t.at())).unwrap_or_default()),
                     "name" if root.is_some() => CVal::Str(label),
                     "docs" if root.is_some() => {
                         let docs = if bound_root {
@@ -5358,23 +5807,43 @@ impl<'w> Expander<'w> {
                     if let Some(k) = &narrow_key {
                         self.narrowed.push((k.clone(), arm.clone()));
                     }
-                    let body = self.copy(&body, &binder.name, &b);
+                    let mut body = self.copy(&body, &binder.name, &b);
                     if narrow_key.is_some() {
                         self.narrowed.pop();
                     }
+                    // [union-derive] [pick-kept-binder] A tagged arm's own function is its payload's,
+                    // and any arm with a value is taken both ways by the site's functions for the
+                    // union and for the arm: the copy reads the payload, through a generated binder
+                    // of the arm bound as a `let` binds (a copy or a move), one per `[when]` it
+                    // unrolls. A protocol's message arm is its send's struct, read the same way; a
+                    // protocol of one send is that struct, and its copy is the code (below).
+                    let lone_message = n == 1 && self.world.message_arms(&subject_ty).is_some();
+                    let own = !lone_message && (self.world.own_function_payload(arm, &self.generics()).is_some() || !is_none_type(arm));
+                    let bspan = span.in_expansion(self.made().expn);
+                    let mut binding = None;
+                    if let (Some(k), true) = (&narrow_key, own) {
+                        let name = salvo_syntax::generated_name(&format!("__stamped{}", self.narrowed.len()));
+                        let binder = Ident { name, span: bspan };
+                        let mut reads = ReadThroughBinder { key: k.clone(), binder: binder.clone(), read: false };
+                        visit_mut::walk_block(&mut reads, &mut body);
+                        if reads.read {
+                            binding = Some(binder);
+                        }
+                    }
                     // The check's spans come from the union's declaration; two
                     // stamps at one union would key the checker's `is` tables on
-                    // the same node, so each copy gets its own.
+                    // the same node, so each copy gets its own. It is read
+                    // where the arm is written [comptime-hygiene]: a named
+                    // union flattened in from another file names its arms in
+                    // that file's scope [comptime-union-flat].
                     for c in &mut check {
-                        let mut made = self.made();
-                        visit_mut::walk_type_ref(&mut made, c);
+                        self.splice_ref(c);
                     }
-                    let bspan = span.in_expansion(self.made().expn);
                     branches.push(WhenBranch {
                         check,
                         or: Vec::new(),
                         hole: None,
-                        binding: None,
+                        binding,
                         head: bspan.ungrouped(),
                         body,
                         span: bspan,
@@ -5462,6 +5931,23 @@ impl<'w> Expander<'w> {
         self.expansions.push(ExpansionRecord { id: tag.expn, parent: self.current, kind: ExpansionKind::Splice { file } });
         visit_mut::walk_type(&mut tag, &mut ty);
         ty
+    }
+
+    /// [comptime-hygiene] A type reference put in the copy, read where it
+    /// was written as [`Expander::splice`] reads a type; a made node where
+    /// its file is not known.
+    fn splice_ref(&mut self, r: &mut TypeRef) {
+        match self.world.tag_files.get(&r.span.file).copied() {
+            Some(file) => {
+                let mut tag = Retag::fresh(self.next_expn);
+                self.expansions.push(ExpansionRecord { id: tag.expn, parent: self.current, kind: ExpansionKind::Splice { file } });
+                visit_mut::walk_type_ref(&mut tag, r);
+            }
+            None => {
+                let mut made = self.made();
+                visit_mut::walk_type_ref(&mut made, r);
+            }
+        }
     }
 
     fn str_lit(&self, text: &str, span: Span) -> Expr {
@@ -5794,6 +6280,17 @@ impl MutVisitor for Expander<'_> {
                             }
                         }
                         "first" => *expr = Expr::Bool { value: bd.first, span },
+                        // [comptime-union-identity] A constant of the arm's
+                        // type: alike for one arm however its union is spelled.
+                        "tag" if bd.is_arm => *expr = self.str_lit(&self.world.arm_tag(&bd.ty), span),
+                        "type_hash" if bd.is_arm => {
+                            *expr = Expr::Int {
+                                value: arm_type_hash(&self.world.arm_identity(&bd.ty)),
+                                long: true,
+                                spelling: None,
+                                span,
+                            }
+                        }
                         // [comptime-literals] The member itself, as a literal.
                         "value" => match &bd.literal {
                             Some(salvo_syntax::ast::TypeLit::Str(s)) => *expr = self.str_lit(s, span),
@@ -5844,8 +6341,11 @@ impl MutVisitor for Expander<'_> {
                         // [comptime-kind] A kind is tested in a head, never read.
                         let name = param.clone();
                         self.error(span, messages::comptime_kind_kind_as_value(&name));
+                    } else if root.name == *param && field.name == "name" && target.anonymous() {
+                        // [comptime-union-anonymous] `None` for a union written out.
+                        *expr = Expr::Ident(Ident { name: "None".to_string(), span });
                     } else if root.name == *param && field.name == "name" {
-                        let name = target.name.clone();
+                        let name = self.world.shown_name(&target.name, target.at());
                         *expr = self.str_lit(&name, span);
                     } else if root.name == *param && field.name == "docs" {
                         // [comptime-docs] The stamped type's doc comment.
@@ -6161,6 +6661,29 @@ impl Expander<'_> {
 /// [comptime-call] A `[when value]` subject or a comptime call's argument as
 /// written, for matching one against the other: a name, or a binder's read
 /// `base.[binder]` of one.
+/// [union-derive] [pick-kept-binder] Rewrites each read of a `[when]` subject in an arm's copy to a
+/// read of the arm's generated binder (its payload), and says whether there was one.
+struct ReadThroughBinder {
+    key: String,
+    binder: Ident,
+    read: bool,
+}
+
+impl MutVisitor for ReadThroughBinder {
+    fn visit_expr(&mut self, expr: &mut Expr) {
+        if subject_key(expr).as_deref() != Some(self.key.as_str()) {
+            return;
+        }
+        self.read = true;
+        *expr = Expr::Ident(Ident { name: self.binder.name.clone(), span: expr.span() });
+    }
+}
+
+/// Whether an arm, as written, is `None`.
+fn is_none_type(t: &Type) -> bool {
+    matches!(t, Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() && base.name.name == "None")
+}
+
 fn subject_key(e: &Expr) -> Option<String> {
     match e {
         Expr::Ident(id) => Some(id.name.clone()),
@@ -6243,14 +6766,14 @@ fn collect_type_names(ty: &Type, out: &mut Vec<Ident>) {
         }
         Type::QualifiedGroup { base, .. } => collect_type_names(base, out),
         Type::Union { arms, .. } => arms.iter().for_each(|a| collect_type_names(a, out)),
-        Type::Spread { inner, .. } | Type::Nullable { inner, .. } => collect_type_names(inner, out),
+        Type::Spread { inner, .. } | Type::Marked { inner, .. } | Type::Nullable { inner, .. } => collect_type_names(inner, out),
         Type::Array { elem, .. } => collect_type_names(elem, out),
         Type::Tuple { elems, .. } => elems.iter().for_each(|e| collect_type_names(e, out)),
         Type::Fn { params, ret, .. } => {
             params.iter().for_each(|p| collect_type_names(p, out));
             collect_type_names(ret, out);
         }
-        Type::Literal { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
     }
 }
 
@@ -6297,8 +6820,13 @@ fn subst_generics(ty: &Type, map: &HashMap<String, Type>) -> Type {
             base: Box::new(subst_generics(base, map)),
             span: *span,
         },
-        Type::Union { arms, span } => Type::Union {
+        Type::Union { arms, span, qualifier } => Type::Union {
+            qualifier: qualifier.clone(),
             arms: arms.iter().map(|a| subst_generics(a, map)).collect(),
+            span: *span,
+        },
+        Type::Marked { inner, span } => Type::Marked {
+            inner: Box::new(subst_generics(inner, map)),
             span: *span,
         },
         Type::Spread { inner, span } => Type::Spread {
@@ -6332,7 +6860,7 @@ fn subst_generics(ty: &Type, map: &HashMap<String, Type>) -> Type {
             ret: Box::new(subst_generics(ret, map)),
             span: *span,
         },
-        Type::Literal { .. } => ty.clone(),
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => ty.clone(),
     }
 }
 
@@ -6382,6 +6910,17 @@ fn arm_name(arm: &Type) -> String {
     }
 }
 
+/// [comptime-union-identity] `Arm.type_hash`: FNV-1a over an arm's identity,
+/// kept non-negative so it is a plain `Long` literal on every backend.
+fn arm_type_hash(text: &str) -> i64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in text.bytes() {
+        h ^= u64::from(byte);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    (h & 0x7fff_ffff_ffff_ffff) as i64
+}
+
 /// [comptime-pattern] Whether a condition declares a pattern binder.
 fn expr_binds(c: &CompExpr) -> bool {
     match c {
@@ -6414,6 +6953,10 @@ fn comp_of_expr(e: &Expr) -> Option<CompExpr> {
 /// The `is` check that selects an arm: its qualifiers then its base.
 fn arm_check(arm: &Type) -> Option<Vec<TypeRef>> {
     match arm {
+        // [union-derive] A `?|`-marked arm is tested as the arm it marks.
+        Type::Marked { inner, .. } => arm_check(inner),
+        // A tag over a group (`Fail ...E`, `Bad (Str | Bool)`) names its arm by the tag.
+        Type::QualifiedGroup { qualifiers, .. } if !qualifiers.is_empty() => Some(qualifiers.clone()),
         Type::Named { qualifiers, base } => {
             let mut out = qualifiers.clone();
             out.push(base.clone());

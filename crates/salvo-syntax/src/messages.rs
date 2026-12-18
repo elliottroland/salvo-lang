@@ -35,7 +35,7 @@ macro_rules! messages {
             $(#[$meta])*
             #[allow(clippy::too_many_arguments)]
             pub fn $name($($arg: $ty),*) -> $crate::messages::Message {
-                $crate::messages::Message { id: $id, text: ($text).into() }
+                $crate::messages::Message { id: $id, text: $crate::desugar::respell_struct_arms(($text).into()) }
             }
         )*
         /// Every message this file defines, as `(function name, id)`.
@@ -43,16 +43,14 @@ macro_rules! messages {
     };
 }
 
-/// [op-safe-nav] [call-union-arms] What a refusal to resolve a `?.` link
-/// adds when the link was applied to several kept arms, as one value and
-/// on each arm, and resolved neither way; the refusal keeps its own id
-/// [diag-id].
+/// [op-safe-nav] What a refusal to resolve a `?.` link
+/// adds when the link was applied to several kept arms: it is resolved on
+/// their union as one value, and no function takes it; the refusal keeps its
+/// own id [diag-id].
 pub fn op_safe_nav_several_arms(kept: &dyn std::fmt::Display, base_ty: &dyn std::fmt::Display) -> String {
     format!(
         "`?.` applies its link to every arm it keeps, here `{kept}`, all of `{base_ty}` \
-         but its last arm: as one value when one function takes `{kept}`, otherwise to \
-         each arm on its own, and the link resolves neither way. Declare a function \
-         taking `{kept}`, or one for each arm (a field on each struct), or write a `when`"
+         but its last arm, as one value, and no function takes `{kept}`"
     )
 }
 
@@ -126,37 +124,85 @@ pub fn proj_write_own_state_hint(name: &dyn std::fmt::Display, q: &dyn std::fmt:
     format!("`{name}` lost `{q}` at {what}: a change to a value drops its state qualifiers; {again}")
 }
 
-/// [call-union-arms] The text of a field read on a union some of whose
-/// struct arms declare the field and these do not: the refusal keeps the
-/// field's own id (`struct-field-resolve:no-field`) [diag-id].
-pub fn call_union_arms_no_field(field: &dyn std::fmt::Display, arms: &dyn std::fmt::Display, several: bool, union: &dyn std::fmt::Display) -> String {
-    let has = if several { "have" } else { "has" };
+/// [comptime-site-self] The hint of a `name@[site]` call that no overload fits once the
+/// function being stamped is left out.
+pub fn comptime_site_self_hint(name: &str) -> String {
     format!(
-        "`{field}` is read on each arm of `{union}`, since `{union}` is no struct, but \
-         {arms} {has} no field `{field}`: declare it there, or write a `when`"
+        ": `{name}@[site]` never calls the function being stamped, and no other `{name}` takes \
+         these arguments; give the type its own `{name}`, or write `{name}@[site canbe self]` if \
+         the call is meant to reach the stamp"
     )
 }
 
-/// [call-union-arms] What a refused call adds when its union operand is
-/// not dispatched over because of where it stands: the dispatch evaluates
-/// it before the operands written ahead of it, which it may only do when
-/// those are names or literals. The refusal keeps its own id [diag-id].
-pub fn call_union_arms_order(position: usize) -> String {
-    format!(
-        " — operand {position} is a union, but a call is dispatched over its arms only when \
-         it is the first operand, or a variable (or a field of one) after variables, fields \
-         and number, `Bool` or `Char` literals: bind it, and the operands before it, to \
-         names first"
-    )
+/// [union-refusal] What a refused operator, field read, `?.`/`?>` link or
+/// computed call adds when an operand is a union: none of them is applied to
+/// a union's arms one by one, so the union is narrowed first. A link cannot
+/// carry `over` or `::`, so it names neither. The refusal keeps its own id
+/// [diag-id].
+pub fn narrow_only(kind: &str) -> String {
+    match kind {
+        "operator" => " — an operator is not applied to a union's arms one by one: narrow the union first (`is` / `when`)".to_string(),
+        "field" => " — a field is not read through a union's arms one by one: narrow the union first (`is` / `when`)".to_string(),
+        "link" => " — a `?.` or `?>` link is not applied to the arms it keeps one by one: narrow first (`is` / `when`), or \
+                    write a function that takes the remaining union whole"
+            .to_string(),
+        _ => " — a call is not applied to a union's arms one by one: narrow the union first (`is` / `when`)".to_string(),
+    }
 }
 
-/// [call-union-arms] What a refused call adds when several of its operands
-/// are unions: it is dispatched over one operand's arms at most, so which
-/// one has to be said. The refusal keeps its own id [diag-id].
-pub fn call_union_arms_several(count: usize) -> String {
+/// [union-refusal] What a refused implicit fill adds when the position is a
+/// function over a union that each arm has a function for: a call carves the
+/// union with `over` (`callee(…) over *`, one call per arm, each filling its
+/// own); a union nested inside the position's type (`List<Str | Int>`) cannot
+/// be carved, so the union's own function is declared [union-derive]. The
+/// refusal keeps its own id [diag-id].
+pub fn implicit_fill_carve(callee: &str, nested: bool) -> String {
+    if nested {
+        " — a union inside another type cannot be carved with `over`: declare a function for the union \
+         whole, in its body or at the top level of its module (`: ToStr<self> by auto` in the body writes \
+         its `to_str`)"
+            .to_string()
+    } else {
+        format!(" — a union's arms are filled one by one only where the call is carved with `over`: `{callee}(…) over *`")
+    }
+}
+
+/// [union-derive] What a refused implicit fill adds when the position is a function on a union
+/// instance holding a free union: the program declares it for the instance. The refusal keeps
+/// its own id [diag-id].
+pub fn union_derive_free_union_hint(name: &str, ty: &dyn std::fmt::Display, example: &str) -> String {
+    format!(" — `{ty}` holds a free union, so no `{name}` is derived or filled in for it: call `{name}` per member with `over` (`{example}`)")
+}
+
+/// [free-widen] [union-convert] What a refused call adds when an argument is a union a
+/// parameter takes only as a rebuild (another ceiling, or a wider row): `::` at the argument.
+pub fn call_widen_by_retype(name: &str, position: usize) -> String {
+    format!(" — argument {position} is rebuilt as the parameter's union only where the call says so: write `::` after it (`{name}(x ::)`)")
+}
+
+/// [call-over] What a refused call adds when it has union operands: a
+/// call runs once per arm only where `over` says so. The refusal keeps its
+/// own id [diag-id].
+pub fn call_over_only(name: &str, unions: usize) -> String {
+    let carve = if unions > 1 {
+        let stars = vec!["*"; unions].join(", ");
+        format!("`{name}(…) over ({stars})` for every combination of arms (a `*` for each union argument), or a written part list")
+    } else {
+        format!("`{name}(…) over *` for one call per arm, or `over A | B` for parts")
+    };
+    format!(" — a call over a union's arms is written with `over`: {carve}; or narrow the union first (`is` / `when`)")
+}
+
+/// [call-over] What a refused call adds when its union operand stands
+/// where `over` cannot read it first: `over` evaluates the operand before the
+/// operands written ahead of it, which it may only do when those are names or
+/// literals. The refusal keeps its own id [diag-id].
+pub fn call_over_needs_names_first(position: usize) -> String {
     format!(
-        " — {count} of its operands are unions, and a call is dispatched over the arms of \
-         one of them at most: narrow the others first (`is` / `when`)"
+        " — operand {position} is a union, but `over` reads it before the operands ahead of it, \
+         so it must be the first operand, or a variable (or a field of one) after variables, \
+         fields and number, `Bool` or `Char` literals: bind it, and the operands before it, to \
+         names first, then write `over`"
     )
 }
 
@@ -363,9 +409,6 @@ messages! {
     comptime_bound_after_comptime = "comptime-bound:after-comptime" (found: &str) => format!(
         "expected `fn`, `struct`, `type` or `qualifier` after `comptime`, found {found}"
     );
-    /// The retired `compfn` spelling.
-    comptime_bound_compfn_keyword = "comptime-bound:compfn-keyword" () =>
-        "`compfn` is spelled `comptime fn`";
     /// A `comptime fn` type parameter without a kind bound.
     comptime_bound_unbounded_param = "comptime-bound:unbounded-param" (found: &str) => format!(
         "a `comptime fn`'s type parameter is bound to a kind: write `<T is Struct>`, \
@@ -420,6 +463,11 @@ messages! {
     comptime_hygiene_unknown_place = "comptime-hygiene:unknown-place" (word: &str) => format!(
         "`@[{word}]` names no place: the one comptime place is `@[site]`, the code a template is \
          stamped into"
+    );
+    /// [comptime-hygiene] `name@[site canbe …]` naming something other than `self`.
+    comptime_hygiene_site_canbe = "comptime-hygiene:site-canbe" (word: &str) => format!(
+        "`@[site canbe {word}]` is not a selector: the one thing `canbe` can name there is `self`, \
+         the function being stamped (`name@[site canbe self]`)"
     );
     /// [comptime-hygiene] A template's bare fn name its own file can see.
     comptime_hygiene_ambiguous_name = "comptime-hygiene:ambiguous-name" (name: &str, template: &str, modules: &str) => format!(
@@ -759,12 +807,6 @@ messages! {
          its handle as `eff[{name}]`, which does not support actor effects yet"
     );
 
-    // [effect-with-clause]
-    /// The retired `use` spelling of a dependency clause.
-    effect_with_clause_use_spelling = "effect-with-clause:use-spelling" () =>
-        "the dependency clause of a `use`/`spawn` is spelled `with` now (`spawn H(args) \
-         with D(), addr on POOL`): `use` is the statement's word";
-
     // [expr-terminal-lambda]
     /// A terminal `(…) -> ...` lambda in a nested or stored position.
     expr_terminal_lambda_nested = "expr-terminal-lambda:nested" () =>
@@ -855,10 +897,6 @@ messages! {
     );
 
     // [fn-by]
-    /// The retired `auto fn` spelling.
-    fn_by_auto_fn = "fn-by:auto-fn" () =>
-        "`auto fn` no longer exists: write `fn cmp(a: T, b: T) -> Int by auto` — the \
-         structural implementation is stamped from `core.auto`'s `compfn`";
     /// A function that says `by` and has a body.
     fn_by_body = "fn-by:body" (name: &str) => format!(
         "`fn {name}` says `by`, so its body is stamped: drop the body, or drop the `by` \
@@ -932,7 +970,7 @@ messages! {
         "a handler declares one `state` block";
     /// A bare field in a handler's body, outside its `state` block.
     handler_state_name_bare_field = "handler-state-name:bare-field" () =>
-        "a handler's state goes in a `state { … }` block now, not as a bare field in the \
+        "a handler's state goes in a `state { … }` block, not as a bare field in the \
          body: wrap it (`state { count: Int = 0 }`, or `state { count = 0 }` to infer the \
          type)";
 
@@ -988,6 +1026,183 @@ messages! {
     is_union_subject_not_place = "is-union:subject-not-place" () =>
         "an `is` over several tests reads its subject once per test, so the subject is a \
          variable or a field: bind the value first (`let v = …`)";
+
+    // [call-over]
+    /// [over-fn-value] `over` after an expression that is neither a call nor a
+    /// function's name.
+    call_over_fn_value_callee = "call-over:fn-value-callee" () =>
+        "`over` follows a call, `f(u) over A | B`, or, as a call's argument, a function's name \
+         (`f`, `f@module`, `m@Effect`, `Ns.f`), which stands for a lambda calling it: for \
+         anything else write the lambda, `(x) -> g(x) over A | B`";
+    /// `over` after a call whose callee is not a function's name.
+    call_over_callee = "call-over:callee" () =>
+        "the call before `over` names its function: `f(x)`, `f@module(x)`, `m@Effect(x)`, \
+         `x.f()` or `Ns.f(x)`; call a function value through a local named for it, or write \
+         the `when` over the arguments by hand";
+    /// `over` after an operator expression, or as an operand.
+    call_over_operand = "call-over:operand" () =>
+        "an `over` clause ends the whole expression, so the call it carves cannot be an \
+         operand: put the call and its clause in parentheses, `a + (f(x) over A | B)`, or call \
+         the operator's function, `eq(a, b) over A | B`";
+    /// `over` after a `?.` call.
+    call_over_safe_nav = "call-over:safe-nav" () =>
+        "`over` cannot carve a call made through `?.`: narrow the receiver first (`if r is \
+         T { … }`), or call the function with the receiver as its first argument";
+    /// An operator, `.`, `?.` or `[` after an `over` clause.
+    call_over_trailing = "call-over:trailing" () =>
+        "an `over` clause ends the expression: to go on, put the call and its clause in \
+         parentheses, `(f(x) over A | B).g()`";
+    /// Something that is neither `*` nor a type where a part goes.
+    call_over_part = "call-over:part" (found: &str) => format!(
+        "expected a type or `*` here in the `over` clause, found {found}"
+    );
+    /// `(*)`: a `*` grouped alone.
+    call_over_star_grouped = "call-over:star-grouped" () =>
+        "a `*` alone is written without parentheses (every arm the positions share, `over *`); \
+         parentheses with a comma give a part per position, `(*, *)`";
+    /// An `over` expansion's test where only a `when` head may be: the
+    /// compiler's mistake.
+    call_over_hole_in_when = "call-over:hole-in-when" () =>
+        "internal: an `over` call's arm test reached a `when` head, where nothing selects its arms";
+    /// An `over` call reaching the IR builder with no plan: the compiler's
+    /// mistake (the checker records one for every `over` it accepts).
+    call_over_no_plan = "call-over:no-plan" () =>
+        "internal: an `over` call reached code generation without the checker's expansion";
+    /// A named argument (an implicit's override included) at an `over` call.
+    call_over_argument = "call-over:argument" () =>
+        "an `over` call takes its arguments by position: a named or implicit argument is not \
+         carved, so pass it in a call of its own (`f(x, n = 2)` inside a `when`), or leave it out";
+    /// An `over` leaf that would hand its part back to a function taking the whole union.
+    call_over_whole_union = "call-over:whole-union" (name: &str, union: &str) => format!(
+        "a leaf of this `over` would call a `{name}` that takes all of `{union}`: a leaf \
+         calls a function for the arm (or a smaller set of `{union}`'s arms) or for the arm's \
+         payload; declare one, or write the `when` out to call it with the union"
+    );
+    /// An `over` call that resolves as a message send.
+    call_over_send = "call-over:send" () =>
+        "a message send cannot be carved with `over`: write the `when` over the arguments by \
+         hand, one send per branch";
+    /// An `over` call none of whose operands is a union.
+    call_over_no_subjects = "call-over:no-subjects" () =>
+        "no argument of this call is a union, an optional, `Any` or a type variable, so `over` \
+         has nothing to carve: remove it";
+    /// An `over` operand that is the arm of a union holding a union.
+    call_over_narrowed_arm = "call-over:narrowed-arm" (ty: &str) => format!(
+        "this operand is `{ty}`, one arm of its union, which holds a union of its own: `over` would carve the arm, \
+         not the union inside it. Bind the payload first (`is Arm payload`) and write `over` on the binder"
+    );
+    /// An `over` nested too deep in copies.
+    call_over_too_deep = "call-over:too-deep" () =>
+        "this `over` call is nested too deeply inside other `over` calls or calls dispatched over \
+         a union's arms (at most three levels): bind the inner result to a name first";
+    /// More tested positions than the copy numbering holds.
+    call_over_too_many_subjects = "call-over:too-many-subjects" (count: &usize) => format!(
+        "this `over` call tests {count} arguments, and at most 32 can be tested"
+    );
+    /// More leaves than the copy numbering holds.
+    call_over_too_many_cells = "call-over:too-many-cells" (count: &usize, room: &usize) => format!(
+        "this `over` call makes {count} calls, and {room} fit here: name larger parts (`Json` \
+         rather than `*`), or split it"
+    );
+    /// A grid with more cells than are enumerated.
+    call_over_too_many_combinations = "call-over:too-many-combinations" (count: &usize) => format!(
+        "the union arguments of this `over` call have more than {count} combinations of arms: \
+         carve fewer arguments at once"
+    );
+    /// A parenthesized alternative with the wrong number of parts; `list`
+    /// names the part list it came from, when a list wrote it.
+    call_over_arity = "call-over:arity" (parts: &usize, positions: &usize, which: &str, list: Option<&str>) => format!(
+        "{} has {parts} part(s), and the call has {positions} union position(s) \
+         ({which}): write one part per position, or one part without parentheses for every position",
+        match list {
+            Some(l) => format!("an alternative of the part list `{l}`"),
+            None => "this alternative".to_string(),
+        }
+    );
+    /// An `else` written in a named part list.
+    call_over_parts_else = "call-over:parts-else" () =>
+        "an `else` is not part of a part list: write it at the call, `f(a, b) over Key else { … }`";
+    /// A part list that names itself, directly or through others.
+    call_over_cyclic_parts = "call-over:cyclic-parts" (list: &str, chain: &str) => format!(
+        "the part list `{list}` names itself ({chain}), so it never ends: remove one of the names"
+    );
+    /// A type variable in a named part list.
+    call_over_parts_generic = "call-over:parts-generic" (name: &str) => format!(
+        "`{name}` is not a type here: a part list's types are concrete, resolved where the list \
+         is declared, so it cannot have type variables; write the part at the call"
+    );
+    /// A part list named inside a part, where a type goes.
+    call_over_parts_in_part = "call-over:parts-in-part" (name: &str) => format!(
+        "`{name}` is a part list, which stands for alternatives: write it as an alternative of \
+         its own (`over {name} | (Str, Json)`), not inside a part"
+    );
+    /// A listed type that selects no arm at a position.
+    call_over_no_such_arm = "call-over:no-such-arm" (part: &dyn std::fmt::Display, position: &str, ty: &dyn std::fmt::Display) => format!(
+        "`{part}` selects no arm of {position}, whose type is `{ty}`"
+    );
+    /// A cell claimed by two explicit alternatives.
+    call_over_overlap = "call-over:overlap" (cell: &str) => format!(
+        "this alternative claims {cell}, which an earlier one already claims: each cell is \
+         claimed by one alternative written without `*`"
+    );
+    /// `*` alone with an opaque position.
+    call_over_no_diagonal = "call-over:no-diagonal" () =>
+        "a `*` alone takes every arm the positions share, and a value of a type variable or \
+         `Any` shares none: write a part per position, `(*, T)`";
+    /// An alternative with `*` none of whose leaves is left.
+    call_over_dead_alternative = "call-over:dead-alternative" () =>
+        "the alternatives before this one already claim every cell it would: remove it";
+    /// Cells no alternative claims, and no `else`.
+    call_over_unclaimed = "call-over:unclaimed" (cells: &str) => format!(
+        "no alternative claims {cells}: add an alternative, or an `else {{ … }}` for the rest"
+    );
+    /// An `else` with no cell left for it.
+    call_over_dead_else = "call-over:dead-else" () =>
+        "the alternatives claim every cell, so this `else` can never run: remove it";
+    /// An evaluation-order rule an `over` call breaks.
+    call_over_order = "call-over:order" (what: &str) => format!(
+        "an `over` call tests its union arguments before the call runs, which would evaluate \
+         {what} out of the order it is written in: bind it to a name first (`let v = …`)"
+    );
+    /// The same place at two positions.
+    call_over_same_subject = "call-over:same-subject" (place: &str) => format!(
+        "`{place}` is at two union positions of this `over` call, and the second test would see \
+         the first one's narrowing: bind a copy to a name first"
+    );
+    /// [over-fn-value] `f over P` anywhere but as a call's argument.
+    call_over_fn_value_place = "call-over:fn-value-place" () =>
+        "`f over P` stands for a lambda, and only as a call's argument, where the parameter it is \
+         passed to types it: elsewhere write the lambda, `(x) -> f(x) over A | B`";
+    /// [over-fn-value] `f over P` at a parameter whose function type is not
+    /// known when the argument is checked; `why` says what is missing.
+    call_over_fn_value_untyped = "call-over:fn-value-untyped" (why: &dyn std::fmt::Display) => format!(
+        "cannot tell how many parameters `f over P` takes, or their types: {why}; pass the \
+         argument that binds the types before it, or write the lambda with its parameter types, \
+         `(x: A | B) -> f(x) over A | B`"
+    );
+    /// [over-fn-value] `f over P` whose call consumes an argument the slot's
+    /// function type keeps.
+    call_over_fn_value_consumes = "call-over:fn-value-consumes" (index: &usize) => format!(
+        "the function this `f over P` calls consumes its argument {index}, and the parameter it \
+         is passed to keeps its arguments (the caller retains them): write the lambda, passing \
+         a `copy(…)` of it, or take a function type that consumes it (`(v: T) => !v -> R`)"
+    );
+    /// [over-fn-value] `f over P` at a position that carries a function's
+    /// identity.
+    call_over_fn_value_identity = "call-over:fn-value-identity" () =>
+        "this position carries the function's identity in a type, and `f over P` is a lambda, \
+         which has none: declare a function whose body is the `over` call (`fn key_eq(a: Json | \
+         Str, b: Json | Str) -> Bool { return eq(a, b) over Key else { false } }`) and pass it by \
+         name";
+    /// A part per position at a variadic call.
+    call_over_variadic = "call-over:variadic" () =>
+        "this call is variadic, so its union positions are as many as its arguments: write one \
+         part for them all, without parentheses (`over Json | Str`)";
+    /// A leaf's call that resolves no function.
+    call_over_no_call = "call-over:no-call" (name: &str, cell: &str) => format!(
+        "no `{name}` takes {cell}, which this `over` call carves out: declare one, or name a \
+         part that one takes"
+    );
 
     // [iter-fn]
     /// An `iter fn` whose body does not begin with its `state` block.
@@ -1072,10 +1287,6 @@ messages! {
          declaration — a function, handler or effect has no wire form to refuse";
 
     // [obligation-by]
-    /// The retired `: auto Group<self>` spelling.
-    obligation_by_auto_obligation = "obligation-by:auto-obligation" () =>
-        "`: auto Group<self>` no longer exists: write `: Group<self> by auto` — the \
-         members are stamped from `core.auto`'s `compfn`s";
     /// `by @x@y`, which says both readings of `by`.
     obligation_by_double_at = "obligation-by:double-at" () =>
         "`by @x@y` says both readings: `by @x` is the module `x`, `by x@y` the comptime \
@@ -1240,11 +1451,15 @@ messages! {
     /// A type assertion whose list adds or drops a qualifier.
     type_assert_signed = "type-assert:signed" () =>
         "`type!(x: T)` checks the whole type `x` has and changes nothing: write the \
-         type itself, without `-` or `+` (a drop is `x := -Q`, a test `x is Q`)";
+         type itself, without `-` or `+` (a drop is `x ::= -Q`, a test `x is Q`)";
     /// A type assertion on something that is not a place.
     type_assert_not_a_place = "type-assert:not-a-place" () =>
         "`type!(x: T)` checks the type of a place — a local, a field path such as \
          `parsing.pos`, or a destructured binding: bind this value to a local first";
+    /// A `:` after the condition of `assert!`.
+    type_assert_in_assert = "type-assert:in-assert" () =>
+        "`assert!` takes a condition and a message, and `x: T` is no condition: to check the \
+         type of a place at compile time, write `type!(x: T)`";
     /// A type assertion with a message.
     type_assert_message = "type-assert:message" () =>
         "`type!(x: T)` is checked when compiling and never fails at run time, so it \
@@ -1272,6 +1487,22 @@ messages! {
         "a platform fn's projection names a whole parameter: its host answers a place in \
          it, so write the parameter `{}` rather than `{path}`",
         path.split('.').next().unwrap_or(path)
+    );
+    /// [proj-mixed] An `is` test of a projection's roots on a value that is no
+    /// union (`v is Str in xs` with `v: Str in (xs | None)`).
+    proj_mixed_is_path = "proj-mixed:is-path" (ty: &dyn std::fmt::Display) => format!(
+        "this value is a `{ty}`, one value whatever path it came by, so which of its roots it \
+         is in is not known at run time and cannot be tested: to branch on it, declare a \
+         union over the root with an arm for each case (`type Text(l) = View (Str in l) | \
+         Owned Str`) and give the value that type"
+    );
+    /// [proj-mixed] An `is` test of the type a value owned on some path has
+    /// on either path (`v is Str` with `v: Str in (xs | None)`).
+    proj_mixed_always_true = "proj-mixed:always-true" (ty: &dyn std::fmt::Display, base: &dyn std::fmt::Display) => format!(
+        "this test is always true: a `{ty}` is a `{base}` whether it was borrowed or owned, so the \
+         test says nothing of which path it took. To branch on that, declare a union over the \
+         root with an arm for each case (`type Text(l) = View (Str in l) | Owned Str`) and give the \
+         value that type"
     );
     /// [proj-mixed] An `is` test naming a root that is no local in scope.
     proj_mixed_unknown_root = "proj-mixed:unknown-root" (name: &str) => format!(
@@ -1340,9 +1571,6 @@ messages! {
         "`{name}` names no local here, so it cannot be a root: `proj!(x: roots)` lists \
          the locals the value is a projection of"
     );
-    /// A root assertion listing `None` beside roots.
-    proj_assert_none_with_roots = "proj-assert:none-with-roots" () =>
-        "`None` says the value has no live roots, so it stands alone: `proj!(x: None)`";
     /// A root assertion on a value that is gone (moved, taken, moved out of).
     proj_assert_gone = "proj-assert:gone" (place: &dyn std::fmt::Display, report: &dyn std::fmt::Display) => format!(
         "`{place}` is gone here ({report}), so it has no roots to assert: `proj?({place})` shows \
@@ -1413,6 +1641,12 @@ messages! {
          walks, so the checker cannot tell what the body may assume on every turn: please \
          report this program"
     );
+    // [union-model]
+    /// A union that no declared or free union holds, built in a program with no diagnostic (a
+    /// compiler bug).
+    union_model_recovered = "union-model:recovered" () =>
+        "internal: the checker built a union that no declared or free union holds in a program \
+         it accepts: please report this program";
     // [loop-do]
     /// A `do` whose body is not followed, on its line, by `while cond`.
     loop_do_missing_while = "loop-do:missing-while" () =>
@@ -1612,7 +1846,7 @@ messages! {
     /// `waitfor` in an effect list.
     waitfor_effect_declared = "waitfor-effect:declared" () =>
         "`waitfor` is not a declarable effect: occupancy is inferred (a wait needs no \
-         capability since 2026-09-19) — delete it from this list";
+         capability): delete it from this list";
 
     // [when-condition]
     /// A `when` branch after its `else`.
@@ -1667,10 +1901,10 @@ messages! {
          `{param}` — the generated iterator struct holds the position, and each call \
          mints a fresh one"
     );
-    /// An `iter fn` whose result is not `Emitted T | Finished`.
+    /// An `iter fn` with no result type.
     iter_fn_return_type = "iter-fn:return-type" () =>
-        "an `iter fn` returns `Emitted T | Finished`: it reports either an element or the \
-         end of the sequence";
+        "an `iter fn` declares the type of the elements it yields (`-> Int`): its body \
+         answers an element, or `None` at the end of the sequence";
     /// An `iter fn` state field named like a parameter.
     iter_fn_state_shadows_param = "iter-fn:state-shadows-param" (field: &str) => format!(
         "`{field}` is a parameter's name: a `state` field may not shadow it"
@@ -2003,7 +2237,21 @@ messages! {
     /// A `fn … by` whose first parameter names no struct or union.
     fn_by_first_param_not_target = "fn-by:first-param-not-target" (name: &str) => format!(
         "`fn {name}` is stamped at the type of its first parameter, which has to be a \
-         struct, a declared union type or a tuple"
+         struct, a union or a tuple"
+    );
+    /// [comptime-union-anonymous] A `fn … by` at a union written out over one
+    /// of the declaration's type parameters.
+    fn_by_generic_union = "fn-by:generic-union" (name: &str, target: &str, param: &str) => format!(
+        "`fn {name}` is stamped at `{target}`, which mentions its type parameter `{param}`: \
+         a stamp at a union written out reads its arms where it is declared, and is not \
+         supported over a type parameter yet; write the function by hand"
+    );
+    /// [comptime-union-order] A stamped declaration that spells the union it is
+    /// stamped at twice, differently.
+    fn_by_union_order = "fn-by:union-order" (what: &str, place: &str, declared: &str, stamped: &str) => format!(
+        "{what} spells its union `{stamped}` as `{declared}` at {place}: a stamp sees a \
+         union's arms in the order they are spelled, so every place it is spelled must \
+         spell the same arms in the same order"
     );
     /// A `fn … by` stamped at a type that is opaque here.
     fn_by_opaque_target = "fn-by:opaque-target" (name: &str, target: &str) => format!(
@@ -2102,6 +2350,14 @@ messages! {
          part in choosing an overload"
     );
 
+    // [fn-overload-same-union]
+    /// A second overload on a union instance an earlier one already takes.
+    fn_overload_same_union = "fn-overload:same-union" (name: &str, params: &str, first: &str) => format!(
+        "`{name}({params})` takes the same union instance as `{name}({first})` at every \
+         position: a subset of a union's arms is the union at run time, so one overload per \
+         union instance is allowed. Keep one, or give the other another name"
+    );
+
     // [iter-fn]
     /// An `iter fn` that reached resolution unexpanded (a driver bug).
     iter_fn_unexpanded = "iter-fn:unexpanded" () =>
@@ -2118,6 +2374,12 @@ messages! {
     mod_collision_core_modules = "mod-collision:core-modules" (kind: &str, name: &str, other: &dyn std::fmt::Display, module: &dyn std::fmt::Display) => format!(
         "{kind} `{name}` is declared in multiple implicitly visible core modules: \
          `{other}` and `{module}`"
+    );
+    /// [call-over] A part list with the name of a type or an effect
+    /// visible beside it (`other` says which, and whose).
+    mod_collision_part_list = "mod-collision:part-list" (name: &str, other: &str) => format!(
+        "the part list `{name}` has the name of {other}: a part list shares the names of types \
+         and effects, so rename one of them (or import it with `as`)"
     );
     /// An imported name that conflicts with a declaration (`existing` `None`) or another import.
     mod_collision_import_conflict = "mod-collision:import-conflict" (kind: &str, name: &str, module: &dyn std::fmt::Display, existing: Option<&dyn std::fmt::Display>) => format!(
@@ -2286,6 +2548,43 @@ messages! {
          declaring file: it would be the `{shape}` of every type at once, which {ops} {}. \
          A function of a unique shape is declared in its type's own file; give this one \
          another name and pass it explicitly where it is wanted (`{shape} = by_name`)",
+        if plural { "call" } else { "calls" }
+    );
+
+    // [union-arm-home]
+    /// A unique-shape fn on a union with an arm defined in another file.
+    union_arm_home_foreign_arm = "union-arm-home:foreign-arm" (sig: &str, shape: &str, union: &str, ops: &str, plural: bool, arm: &str, home: &str) => format!(
+        "`{sig}` has the shape of `{shape}` on the union {union}, which {ops} {}, but its \
+         arm {arm} is defined in {home}: an operator on a union is declared only in a file \
+         that defines every arm, so nothing elsewhere changes what {ops} {} on those arms. \
+         Give this one another name and pass it explicitly where it is wanted (`{shape} = by_name`)",
+        if plural { "call" } else { "calls" },
+        if plural { "mean" } else { "means" }
+    );
+    /// A unique-shape fn on a union with an arm no file defines; `why` says
+    /// what the arm is (a bare type parameter, qualifiers in several files…).
+    union_arm_home_no_home = "union-arm-home:no-home" (sig: &str, shape: &str, union: &str, ops: &str, plural: bool, arm: &str, why: &str) => format!(
+        "`{sig}` has the shape of `{shape}` on the union {union}, which {ops} {}, but its \
+         arm {arm} is {why}, which no file defines: an operator on a union is declared only \
+         in a file that defines every arm. Give this one another name and pass it explicitly \
+         where it is wanted (`{shape} = by_name`)",
+        if plural { "call" } else { "calls" }
+    );
+    /// A unique shape a `by` clause on a named union would stamp where the
+    /// union's arms are not all this file's; `why` names the arm.
+    union_arm_home_by_clause = "union-arm-home:by-clause" (sig: &str, shape: &str, union: &str, ops: &str, plural: bool, why: &str) => format!(
+        "this `by` clause stamps `{sig}`, the `{shape}` of the union {union}, which {ops} {}, \
+         but {why}: an operator on a union is declared only in a file that defines every arm, \
+         and a stamp is a declaration too. Stamp it under another name with the member's \
+         signature (`fn my_{shape}(…) by {shape}@auto`) and pass it explicitly where it is \
+         wanted (`{shape} = my_{shape}`)",
+        if plural { "call" } else { "calls" }
+    );
+    /// A unique-shape fn taking nothing but `None`.
+    union_arm_home_only_none = "union-arm-home:only-none" (sig: &str, shape: &str, ops: &str, plural: bool) => format!(
+        "`{sig}` has the shape of `{shape}` on `None` alone, which {ops} {}: `None` is no \
+         file's own, and its operators are `std.core.union`'s. Give this one another name \
+         and pass it explicitly where it is wanted (`{shape} = by_name`)",
         if plural { "call" } else { "calls" }
     );
 
@@ -3677,6 +3976,34 @@ messages! {
     expr_dead_code_unreachable = "expr-dead-code:unreachable" () =>
         "this code is unreachable: an earlier statement never returns";
 
+    // [fn-recursion-same]
+    /// A call that reaches the enclosing fn with its own values (a warning):
+    /// directly, or `through` a call whose implicit it fills; `arm` adds,
+    /// in a stamp, why the copy came back to the stamp.
+    fn_recursion_same_same_values = "fn-recursion-same:same-values" (name: &str, through: Option<&str>, arm: &str) => match through {
+        None => format!(
+            "this call reaches `{name}` itself with the same values, so if it is reached it never ends{arm}"
+        ),
+        Some(via) => format!(
+            "this call to `{via}` reaches `{name}` itself with the same values, as the function its implicit \
+             is filled with, so if it is reached it never ends{arm}"
+        ),
+    };
+
+    // [fn-recursion-cycle]
+    /// A cycle of calls that hand each other their own values (a warning).
+    fn_recursion_cycle_same_values = "fn-recursion-cycle:same-values" (path: &str) => format!(
+        "these functions call each other with the same values, so if this call is reached it never \
+         ends: {path}"
+    );
+
+    // [fn-recursion-always]
+    /// A fn every path of which calls the fn itself (a warning).
+    fn_recursion_always_every_path = "fn-recursion-always:every-path" (name: &str, calls: &str) => format!(
+        "every path through `{name}` calls `{name}` again before it can return, so a call to it never \
+         ends ({calls})"
+    );
+
     // [expr-escape]
     /// `break` outside a loop.
     expr_escape_break_outside_loop = "expr-escape:break-outside-loop" () =>
@@ -4147,9 +4474,9 @@ messages! {
 
     // [implicit-fit]
     /// A call whose only fitting overload needs an implicit nothing fills.
-    implicit_fit_no_fill = "implicit-fit:no-fill" (name: &dyn std::fmt::Display, args: &dyn std::fmt::Display, module: &dyn std::fmt::Display, missing: &dyn std::fmt::Display) => format!(
+    implicit_fit_no_fill = "implicit-fit:no-fill" (name: &dyn std::fmt::Display, args: &dyn std::fmt::Display, module: &dyn std::fmt::Display, missing: &dyn std::fmt::Display, hint: &dyn std::fmt::Display) => format!(
         "no matching overload for `{name}({args})`: the one from `{module}` that fits by \
-         type needs `{missing}`, which nothing in scope fills"
+         type needs `{missing}`, which nothing in scope fills{hint}"
     );
 
     // [implicit-fn-only]
@@ -4361,12 +4688,12 @@ messages! {
     iter_protocol_no_next = "iter-protocol:no-next" (subject: &dyn std::fmt::Display, call: &dyn std::fmt::Display, it: &dyn std::fmt::Display, state: &dyn std::fmt::Display) => format!(
         "`{subject}` is not iterable: `for` over it is `{call}`, and `iter({subject})` is \
          a `{it}`, which no `next` in scope takes — declare `next(it: Mut {state}) -> \
-         Emitted T | Finished` beside it"
+         T?` beside it"
     );
-    /// A `next` that does not return `Emitted T | Finished`.
+    /// A `next` that does not return an optional.
     iter_protocol_next_return = "iter-protocol:next-return" (subject: &dyn std::fmt::Display, call: &dyn std::fmt::Display, ret: &dyn std::fmt::Display) => format!(
-        "`for` over `{subject}` is `{call}`, which must return `Emitted T | Finished`, \
-         and the `next` it resolves to returns `{ret}`"
+        "`for` over `{subject}` is `{call}`, which must return an optional `T?` (the element, \
+         or `None` at the end), and the `next` it resolves to returns `{ret}`"
     );
     /// A `next` that does not take its state as `Mut`.
     iter_protocol_next_not_mut = "iter-protocol:next-not-mut" (state: &dyn std::fmt::Display) => format!(
@@ -4394,6 +4721,13 @@ messages! {
         "a step call in a `for` header is re-invoked every turn, so each argument has to \
          be a place (a variable or a field path) or a literal: bind this expression with \
          `let` first";
+    /// [iter-option] A step call answering an optional that advances nothing.
+    iter_step_call_advances_nothing = "iter-step-call:advances-nothing" (callee_name: &dyn std::fmt::Display) => format!(
+        "`{callee_name}` takes nothing as `Mut` and performs no effect, so re-invoking it each \
+         turn would answer the same value every time: a step called from a `for` header advances \
+         a `Mut` argument (`for x in next(p)`); to read an optional once, bind it and test it \
+         (`if x is T`)"
+    );
     /// A step call in a `for` header that consumes an argument.
     iter_step_call_consumes_argument = "iter-step-call:consumes-argument" (callee_name: &dyn std::fmt::Display, param: &dyn std::fmt::Display) => format!(
         "`{callee_name}` consumes its parameter `{param}`, so it cannot be re-invoked on \
@@ -4405,7 +4739,7 @@ messages! {
     /// A `proj` obligation whose member returns an owned element.
     iter_yield_proj_owned_element = "iter-yield-proj:owned-element" (name: &dyn std::fmt::Display, obligation: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
         "`{name}` declares `: {obligation}<self, T in …>`, but its `{member}` returns an \
-         owned element: write `Emitted (T in p) | Finished`, or name an owned element \
+         owned element: write `(T in p)?`, or name an owned element \
          in the obligation (`<self, T>`)"
     );
     /// A member returning a borrow its obligation does not declare.
@@ -4456,9 +4790,9 @@ messages! {
          `{bound}`: `{name}` does not declare `<{generic} canbe linear>`, so it does not \
          honor the use obligation"
     );
-    /// A type-parameter `with` clause naming something other than `linear`.
+    /// A type parameter's `canbe` naming something other than `linear`.
     linear_generics_with_clause = "linear-generics:with-clause" (qualifier: &dyn std::fmt::Display) => format!(
-        "a type parameter's `canbe` takes `linear` or `proj` (found `{qualifier}`)"
+        "a type parameter's `canbe` takes `linear` (found `{qualifier}`)"
     );
     /// `copy` of a linear value.
     linear_generics_copy_linear = "linear-generics:copy-linear" (ty: &dyn std::fmt::Display) => format!(
@@ -4477,13 +4811,6 @@ messages! {
         "handler `{name}`'s `{var_name}` would bind `{ty}`, which reaches the caller's places, and a \
          handler's type arguments never do: its state is its own for the whole `use`, so it \
          cannot keep a view of a value the caller may change; pass `copy(…)`"
-    );
-    // [proj-type-var]
-    /// `T canbe proj`, which is no longer an opt-in.
-    proj_type_var_canbe_proj = "proj-type-var:canbe-proj" (var_name: &str) => format!(
-        "`canbe proj` is not an opt-in: a type variable binds any type, a projection \
-         included; where the signature shares `{var_name}`'s place between parameters or \
-         keeps it past the call, write `{var_name} in ?root` (a root slot, bound at each call)"
     );
     // [proj-root-slot]
     /// A projection type that names no root.
@@ -4720,13 +5047,6 @@ messages! {
          hand-written `intrinsic fn`, so declare `{obligation}` without `by` and write \
          the `intrinsic fn`(s) it names"
     );
-    /// The removed `canbe hashed` / `canbe ordered`.
-    obligation_by_canbe_hashed = "obligation-by:canbe-hashed" (qualifier: &dyn std::fmt::Display, group: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
-        "`canbe {qualifier}` no longer exists: being hashable or orderable is *having the \
-         function*, so declare it — `: {group}<self> by auto` on the type for the \
-         structural one, or a `{member}` of your own"
-    );
-
     // [op-arith]
 
     // [assign-tuple]
@@ -4799,10 +5119,10 @@ messages! {
         "`?.` applies its link to every arm of a union but the last, but this receiver \
          is `{base_ty}` — it has only one arm, so write a plain `.`"
     );
-    /// [call-union-arms] A call no one function takes a union operand for,
-    /// dispatched over the operand's arms, which some arm resolves on its
-    /// own but not these.
-    call_union_arms_unresolved = "call-union-arms:unresolved" (name: &dyn std::fmt::Display, arms: &dyn std::fmt::Display, union: &dyn std::fmt::Display) => format!(
+    /// [interp-union] A part of an interpolation, or an implicit's fill, over a
+    /// union no one function takes whole, called on each of its arms, which
+    /// some arm resolves on its own but not these.
+    interp_union_unresolved = "interp-union:unresolved" (name: &dyn std::fmt::Display, arms: &dyn std::fmt::Display, union: &dyn std::fmt::Display) => format!(
         "no one `{name}` takes `{union}`, so `{name}` is called on each of its arms, but no \
          `{name}` takes {arms}: declare one for each arm, one taking `{union}`, or write a \
          `when`"
@@ -4949,9 +5269,10 @@ messages! {
         "the root `{name}` comes after a fn slot: a struct's roots come first in its parentheses \
          (`struct Lookup<K, V>(m, ?hash: (K) -> Long)`), so a use names them first"
     );
-    /// A root declared by something other than a struct.
+    /// A root declared by something other than a struct or a named union.
     proj_root_slot_not_a_struct = "proj-root-slot:not-a-struct" (name: &dyn std::fmt::Display) => format!(
-        "`{name}` declares a root, which only a struct has (`struct Pair<T, U>(a, b)`): a type or \
+        "`{name}` declares a root, which only a struct (`struct Pair<T, U>(a, b)`) or a named union \
+         (`type Text(l) = View (Str in l) | Owned Str`) has: another type or a \
          qualifier's parentheses hold fn slots (`?name: (T) -> R`) and value slots (`name: T`)"
     );
     /// A use naming the wrong number of roots.
@@ -5051,7 +5372,7 @@ messages! {
     // [proj-type]
     /// [proj-mixed] A computed owned value given to a read-only projection
     /// slot or result: it has no owner.
-    proj_type_owned_value = "proj-type:owned-value" (slot: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, result: bool, answer: bool) => if answer {
+    proj_type_owned_value = "proj-type:owned-value" (slot: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, owned: &dyn std::fmt::Display, result: bool, answer: bool) => if answer {
         // An owned value answered where the type says a place is: a result
         // typed by a type variable's own slot, or a fn value's result the
         // call has bound to a root.
@@ -5065,9 +5386,9 @@ messages! {
             "an owned `{value_ty}` cannot be held as a `{slot}`: a projection slot holds only \
              projections, and this value is neither a literal nor a named value. {}",
             if result {
-                format!("Give the result an owned arm: `{slot} | {value_ty}`")
+                format!("Give the result a type that may be owned: `{owned}`")
             } else {
-                format!("Bind it with `let` and give the name, or write the type with an owned arm: `{slot} | {value_ty}`")
+                format!("Bind it with `let` and give the name, or write a type that may be owned: `{owned}`")
             }
         )
     };
@@ -5259,12 +5580,12 @@ messages! {
          deduction clause may claim, never a value";
     /// A re-typing naming no qualifier.
     qual_retype_missing_qualifiers = "qual-retype:missing-qualifiers" () =>
-        "a re-typing names the qualifiers to drop (`x: -Ok`) or the ones to keep (`x: \
-         NonEmpty`, `x: List`)";
+        "a re-typing names the qualifiers to drop (`x :: -Mut`) or the ones to keep (`x :: \
+         NonEmpty`, `x :: List`)";
     /// `None` or `Never` in a re-typing.
     qual_retype_none_or_never = "qual-retype:none-or-never" (name: &dyn std::fmt::Display) => format!(
-        "`{name}` has no meaning in a re-typing: name the qualifiers to drop (`-Ok -Mut`), or \
-         write the value's base type to drop them all (`x := List`)"
+        "`{name}` has no meaning in a re-typing: name the qualifiers to drop (`-Mut -NonEmpty`), or \
+         write the value's base type to drop them all (`x ::= List`)"
     );
     /// A re-typing mixing `-` names with kept ones.
     qual_retype_keep_and_drop = "qual-retype:keep-and-drop" () =>
@@ -5282,26 +5603,444 @@ messages! {
     /// A re-typing of a union with an arm that does not carry the qualifier.
     qual_retype_arm_not_carried = "qual-retype:arm-not-carried" (ty: &dyn std::fmt::Display, quals: &dyn std::fmt::Display) => format!(
         "not every arm of `{ty}` carries `{quals}`: narrow to the arms that do first (`if x is \
-         {quals} {{ x := -{quals} }}`)"
-    );
-    /// A re-typing naming a base other than the value's.
-    qual_retype_base_mismatch = "qual-retype:base-mismatch" (written: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
-        "`{written}` is not the type of this value, `{ty}`: a re-typing may end in the \
-         value's own base type, and changes nothing else about it"
-    );
-    /// A re-typing naming a base type on a union.
-    qual_retype_union_base = "qual-retype:union-base" (ty: &dyn std::fmt::Display) => format!(
-        "`{ty}` is a union, so a re-typing of it names qualifiers only: they are dropped \
-         from (or kept on) every arm"
+         {quals} {{ x ::= -{quals} }}`)"
     );
     /// A re-typing that would merge two arms of a union.
     qual_retype_arms_merge = "qual-retype:arms-merge" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
         "dropping these qualifiers from `{from}` would merge its arms into `{to}`, which is a \
          different value at run time: narrow it first, or bind the arm you want"
     );
-    /// A re-typing statement whose target is not a place.
-    qual_retype_not_a_place = "qual-retype:not-a-place" () =>
-        "`:=` re-types a variable or a field path: bind the value first (`let v = e: -Ok`)";
+    /// A bare re-typing (`x ::`) where nothing says which type is expected.
+    qual_retype_no_expected = "qual-retype:no-expected" () =>
+        "nothing here says which type `::` converts to: write the type (`x :: Int | Str`), or \
+         use the bare `x ::` where a type is expected (an argument, a typed `let`, a return)";
+    /// [union-tag-apply] A tag with a payload written with none, as a value
+    /// (`Good`) or as a type (`fn f(x: Good)`).
+    union_tag_apply_payload_missing = "union-tag-apply:payload-missing" (tag: &str) => format!(
+        "`{tag}` is a tag that carries a payload: write the value it tags (`{tag} x`) or, in a \
+         type, the type it tags (`{tag} Int`)"
+    );
+    /// [union-tag-apply] A payload given to a tag that declares none
+    /// (`Timeout 3`, `Timeout Int`).
+    union_tag_apply_no_payload = "union-tag-apply:no-payload" (tag: &str) => format!(
+        "`{tag}` is declared with no payload, so nothing follows it: write `{tag}` alone"
+    );
+    /// [union-tag-apply] The call form of an application with other than
+    /// one positional argument (`Good(a, b)`, `Good(x: 1)`).
+    union_tag_apply_one_payload = "union-tag-apply:one-payload" (tag: &str) => format!(
+        "`{tag}(..)` applies the tag to one value: write `{tag}(x)` or `{tag} x`"
+    );
+    /// [union-tag-apply] A type-named call or struct literal that begins with
+    /// a tag (`Good List(1, 2)`, `Good P { .. }`).
+    union_tag_apply_joined = "union-tag-apply:joined" (tag: &str) => format!(
+        "`{tag}` is a tag, and a tag takes the value written after it as its payload: bracket \
+         the payload (`{tag}(List(1, 2))`) so it is read as one"
+    );
+    /// [union-tag-apply] Type arguments or a value block after a tag's name
+    /// (`Good<Int> List`).
+    union_tag_apply_arguments = "union-tag-apply:arguments" (tag: &str) => format!(
+        "`{tag}` takes no type arguments: its payload is the type written after it (`{tag} Int`)"
+    );
+    /// [union-marked-order] A `|` arm after a `?|` arm: every marked arm
+    /// comes last.
+    union_decl_marked_order = "union-decl:marked-order" () =>
+        "a `|` arm cannot follow a `?|` arm: every arm a `?:`, `?.` or `?>` removes is written after the arms they keep, \
+         so move the `?|` arms to the end of the declaration";
+    /// [union-recursive] A recursive reference at other type arguments than the
+    /// declaration's own: each level would be a new type.
+    union_decl_non_regular = "union-decl:non-regular" (name: &str, written: &str, own: &str) => format!(
+        "`{written}` names the union `{name}` at other type arguments than its own: a recursive union refers to itself as `{own}`"
+    );
+    /// [union-recursive] A name narrowed, past an exit, to an arm whose payload is the union
+    /// itself: the IR has no arm to narrow it to yet.
+    union_recursive_narrow_after = "union-recursive:narrow-after" (name: &str) => format!(
+        "`{name}` is narrowed here to an arm that holds its own union, by the exit before it, and that is not \
+         built yet: narrow it with `is` or `when` around the use (`if {name} is … {{ … }}`)"
+    );
+    /// [union-recursive] A field (or tuple element) read narrowed to an arm whose payload is
+    /// the union itself: a place has no binding for the arm, so the read has nothing to say which.
+    union_recursive_narrow_place = "union-recursive:narrow-place" (name: &str) => format!(
+        "`{name}` is narrowed here to an arm that holds its own union, and reading a field narrowed so is \
+         not built yet: bind the arm by name (`if {name} is … x {{ … }}`, or `when` with a binding)"
+    );
+    /// [union-arm-reading] An internal error: a value typed as one arm of a union reaches a reader
+    /// of its payload, and the checker recorded no unwrap for it.
+    union_arm_reading_unrecorded_read = "union-arm-reading:unrecorded-read" (read: &str, ty: &str) => format!(
+        "internal error: {read} reads a value typed `{ty}`, one arm of a union, as its payload, and the checker \
+         recorded no unwrap for it"
+    );
+    /// [union-arm-reading] An internal error: a payload enters a slot typed as one arm of a
+    /// union, and the checker recorded no wrap for it.
+    union_arm_reading_unrecorded_wrap = "union-arm-reading:unrecorded-wrap" (into: &str, ty: &str) => format!(
+        "internal error: a payload enters {into} typed `{ty}`, one arm of a union, and the checker recorded no \
+         wrap for it"
+    );
+    /// [pick-kept-binder] An internal error: a branch's generated binder was bound by no
+    /// narrowing the IR builder made, so its reads would name nothing.
+    pick_kept_binder_unbound = "pick-kept-binder:unbound" (binder: &str) => format!(
+        "internal error: the generated binder `{binder}` of this branch is bound by no narrowing"
+    );
+    /// [union-arm-reading] A value of one arm of a named union read as that arm's payload: the arm
+    /// is the union's, and the payload is reached by a binder.
+    union_arm_reading_payload_read = "union-arm-reading:payload-read" (arm: &str) => format!(
+        "a value of `{arm}` is one arm of its union, not the arm's payload: bind the payload first (`if x is Tag name {{ … }}`, \
+         a `when` arm `is Tag name`, or `let Tag name = x` where `x` is exactly that arm)"
+    );
+    /// [union-recursive] A recursive union every arm of which needs a value of the union
+    /// itself: no value of it can be built.
+    union_decl_no_base = "union-decl:no-base" (name: &str) => format!(
+        "every arm of `{name}` holds a `{name}`, so no value of it can ever be built: add an arm that does not \
+         (a unit tag, or a payload with the union under `?` or in a container)"
+    );
+    /// [union-decl] A declaration with a `?|`-marked arm or a row parameter,
+    /// until the checker builds named-union declarations.
+    union_decl_not_yet = "union-decl:not-yet" (what: &str) => format!(
+        "{what} is not supported yet"
+    );
+    /// [union-decl] An arm that has no named type constructor and no written
+    /// tag (a tuple, a function type, a projection, an alias of one).
+    union_decl_untagged_arm = "union-decl:untagged-arm" (written: &str) => format!(
+        "the arm `{written}` has no name to tag it by: write a tag (`Items {written}`)"
+    );
+    /// [union-decl] An arm whose type is a type variable and has no tag.
+    union_decl_untagged_variable = "union-decl:untagged-variable" (name: &str) => format!(
+        "an arm of type `{name}` must be tagged, since a type variable names no tag: write `Tag {name}`"
+    );
+    /// [union-decl-namespace-name] A union whose name is also a namespace's in its module.
+    union_decl_namespace_name = "union-decl:namespace-name" (name: &str, member: &str) => format!(
+        "the union `{name}` is named like the namespace beside it (`{member}`): a union's arms are its tags, so write them as tags (`type {name} = Num Float | Text Str`) and drop the namespace, or rename one"
+    );
+    /// [union-struct-arm] A struct-like arm the per-file expansion did not declare (a compiler fault).
+    union_struct_arm_undeclared = "union-struct-arm:undeclared" () => format!(
+        "this arm's fields were not declared: a struct-like arm is declared by the per-file expansion of its type declaration (an internal error)"
+    );
+    /// [union-struct-arm] A function written among a struct-like arm's fields.
+    union_struct_arm_fn_in_fields = "union-struct-arm:fn-in-fields" () => format!(
+        "an arm's braces hold its fields; a function of the union goes in the union's own body, after the arms (`type U = A | B {{ x: Int }} {{ fn f(u: U) … }}`)"
+    );
+    /// [union-struct-arm] A struct-like arm that declares a field twice.
+    union_struct_arm_duplicate_field = "union-struct-arm:duplicate-field" (arm: &str, field: &str) => format!(
+        "the arm `{arm}` declares the field `{field}` twice: write each field once"
+    );
+    /// [union-struct-arm] A field of a struct-like arm and a function of its union with one name.
+    union_struct_arm_field_fn_collision = "union-struct-arm:field-fn-collision" (arm: &str, field: &str, union: &str) => format!(
+        "the field `{field}` of the arm `{arm}` is also a function of `{union}`: `x.{field}` would be a field read and a call at once; rename the field or the function"
+    );
+    /// [union-struct-arm] A field of a struct-like arm written through a name narrowed to the arm.
+    union_struct_arm_write_through_name = "union-struct-arm:write-through-name" (field: &str) => format!(
+        "the field `{field}` is written through a name narrowed to its arm: the name reads the arm's fields, and a write goes through a binder (`is Arm r {{ r.{field} = … }}`)"
+    );
+    /// [union-decl] Two arms of one union with one tag.
+    union_decl_duplicate_tag = "union-decl:duplicate-tag" (tag: &str) => format!(
+        "two arms of this union are tagged `{tag}`: write a different tag on one of them"
+    );
+    /// [union-recursive] Two or more declared unions that hold one another.
+    union_decl_mutual_recursion = "union-decl:mutual-recursion" (name: &str, other: &str) => format!(
+        "`{name}` and `{other}` hold each other, and a union may hold only itself: give the cycle one union (`{name}` with the arms of `{other}`) or break it with a struct"
+    );
+    /// [literal-other] A plain arm of the literals' base beside the open arm.
+    union_decl_overlapping_base = "union-decl:overlapping-base" (base: &str) => format!(
+        "a plain `{base}` arm overlaps the literals and the open arm `Other {base}`, which already takes every `{base}` no literal lists: drop this arm"
+    );
+    /// [union-tag-own-name] An arm of a union of several arms tagged with the union's own name.
+    union_decl_own_name_tag = "union-decl:own-name-tag" (name: &str) => format!(
+        "in a union of several arms `{name}` names the union; give the arm another tag"
+    );
+    /// [union-decl] Two auto-tagged arms of one type once claims are erased.
+    union_decl_claim_only_arms = "union-decl:claim-only-arms" (tag: &str) => format!(
+        "two arms are a `{tag}` once their claims are erased, so a value could not tell them apart: write a tag on each"
+    );
+    /// [union-decl] A declared tag whose name is close to a type, qualifier or claim in scope (a warning).
+    union_decl_tag_like_type = "union-decl:tag-like-type" (tag: &str, near: &str, what: &str) => format!(
+        "`{tag}` declares a tag; did you mean the {what} `{near}`?"
+    );
+    /// [union-decl] `Union.Tag` names the arm and also another declaration.
+    union_decl_ambiguous_qualified = "union-decl:ambiguous-qualified" (written: &str, tag: &str) => format!(
+        "`{written}` names the arm `{tag}` of this union and also another declaration: rename one of them"
+    );
+    /// [union-decl] A tag whose name another module of the program declares as a
+    /// type or a qualifier.
+    union_decl_tag_taken = "union-decl:tag-taken" (tag: &str) => format!(
+        "the tag `{tag}` has the name of a type or qualifier another module declares: a tag is told apart by its name, so choose another"
+    );
+    /// [union-nominal] An `is` check that no arm passes and that reaches into several
+    /// named-union arms.
+    union_nominal_reach_ambiguous = "union-nominal:reach-ambiguous" (subject: &dyn std::fmt::Display, arms: &str) => format!(
+        "no arm of `{subject}` is what this check tests, and several of its arms hold it ({arms}): test the arm first (`is` its union), then what it holds"
+    );
+    /// [union-nominal] An arm that enters a named-union arm of the target only through a
+    /// tag dropped or another union inside it.
+    union_nominal_nested_rewrap = "union-nominal:nested-rewrap" (arm: &dyn std::fmt::Display, held: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
+        "`{arm}` would enter `{held}`, an arm of `{to}`, where it is no arm of its own or is told apart from another only by its tag, and that conversion is not built yet: narrow it first and convert it in steps"
+    );
+    /// [union-claim] `Mut` written on a union value.
+    union_claim_mut_on_union = "union-claim:mut-on-union" (ty: &str) => format!(
+        "`Mut` does not apply to a union (`{ty}`): a union is a fixed type; declare `Mut` on the arms that are written through (`type Shapes = Mut Circle | Mut Square`)"
+    );
+    /// [union-row] A check or `when` head reaching into a row a function is generic over.
+    union_row_inspect = "union-row:inspect" (subject: &dyn std::fmt::Display) => format!(
+        "this function is generic over the row of `{subject}`, so it knows nothing of the row's members: it can pass the arm on (or test the arm's tag), and its caller, who knows the members, tests them"
+    );
+    /// [union-derive] `eq`, `hash`, `cmp` or `to_str` on a union instance with a free union in it,
+    /// which the program has not declared for that instance.
+    union_derive_free_union = "union-derive:free-union" (name: &str, ty: &dyn std::fmt::Display, over: &str, declare: &Option<String>) => format!(
+        "`{ty}` holds a free union, so it has no `{name}`: no function is derived or filled in for it; \
+         call `{name}` per member with `over` (`{over}`){}",
+        declare.as_ref().map(|d| format!(", or, since the union is this program's, declare one for this instance (`{d}`)")).unwrap_or_default()
+    );
+    /// [union-derive] A `by` clause on a union with a row parameter.
+    union_derive_row_clause = "union-derive:row-clause" (union: &str, row: &str, by: &str) => format!(
+        "`{union}` has a row `...{row}`, and what its functions compare depends on the members an instance's row holds: write each one at an instance, as `fn eq(a: {union}<…>, b: {union}<…>) -> Bool by eq@{by}`, rather than one clause for every instance"
+    );
+    /// [free-union] A tag two members of a free union both declare, tested bare.
+    free_union_tag_ambiguous = "free-union:tag-ambiguous" (tag: &str, members: &str) => format!(
+        "the tag `{tag}` is an arm of more than one member of this free union ({members}): qualify it with the member, as `Member.{tag}`"
+    );
+    /// [union-set] A written set that no declared union in scope holds.
+    union_set_none = "union-set:none" (set: &str) => format!(
+        "no union in scope has the arms `{set}`: declare one (`type Name = {set}`) and write its name"
+    );
+    /// [union-set] A written set with an arm whose type is a type variable.
+    union_set_untagged_variable = "union-set:untagged-variable" (set: &str, name: &str) => format!(
+        "an arm of type `{name}` in `{set}` has no tag, and a type variable names none: declare a union with a tag on it (`type Either<{name}> = Left {name} | Right Str`) and write its name"
+    );
+    /// [union-set] A written set with two arms of one type told apart only by a claim.
+    union_set_claim_only = "union-set:claim-only" (set: &str, first: &str, second: &str) => format!(
+        "the arms `{first}` and `{second}` of `{set}` differ only by a claim, so a value could not tell them apart: declare a union with a tag on each (`type Text = Full {first} | Plain {second}`) and write its name"
+    );
+    /// [union-set] A written set with two arms of one type told apart only by a
+    /// dependent claim (`Idx(a.str) Int | Idx(b.str) Int`).
+    union_set_dependent_claims = "union-set:dependent-claims" (set: &str, first: &str, second: &str) => format!(
+        "the arms `{first}` and `{second}` of `{set}` differ only by what their claims are about, so a value could not tell them apart: \
+         declare a union with a tag on each (`type Which = ByA Int | ByB Int`) and write the claims under the tags (`ByA {first} | ByB {second}`)"
+    );
+    /// [union-set] [union-root] A written set with an arm told apart by a projection.
+    union_set_projection_arm = "union-set:projection-arm" (set: &str, arm: &str) => format!(
+        "the arm `{arm}` of `{set}` is a projection, and an arm told apart by where it lives needs a tag: declare a union \
+         generic over the root (`type Text(l) = View (Str in l) | Owned Str`) and write its name with the root (`Text(xs)`)"
+    );
+    /// [union-set] A written set that several declared unions in scope hold.
+    union_set_ambiguous = "union-set:ambiguous" (set: &str, unions: &str, example: &str) => format!(
+        "`{set}` is held by several unions in scope ({unions}): qualify one arm with its union ({example})"
+    );
+    /// [union-set] A claim added to or left off an arm of a set named through its union.
+    union_set_arm_claims = "union-set:arm-claims" (set: &str, verb: &str, claim: &str, declared: &str, union: &str) => format!(
+        "`{set}` {verb} `{claim}` on an arm that `{union}` declares as `{declared}`: a set's arms are the declared arms, claims included (write the arm as declared)"
+    );
+    /// [union-set] A group `Union.( … )` holds an arm that is no tag or literal.
+    union_set_group_arm = "union-set:group-arm" (union: &str) => format!(
+        "an arm of `{union}.( … )` is a tag of `{union}`, written with its payload if it has one (`Ok Int`), or a literal (`\"GET\"`)"
+    );
+    /// [union-subset-spelling] A subset written with its union's arguments or roots whose head
+    /// names no union that holds arms.
+    union_subset_not_a_union = "union-subset:not-a-union" (name: &str) => format!(
+        "`{name}` is not a named union, so `{name}<…>.Tag` names no subset of it"
+    );
+    /// [union-subset-spelling] A tag the written union does not declare.
+    union_subset_no_tag = "union-subset:no-tag" (union: &str, tag: &str) => format!(
+        "`{union}` declares no arm `{tag}`"
+    );
+    /// [union-subset-spelling] A payload written after a tag that is not the one the union declares.
+    union_subset_payload = "union-subset:payload" (set: &str, declared: &str) => format!(
+        "the payload written in `{set}` is not the declared one: the arm is `{declared}`"
+    );
+    /// [union-subset-arguments] A subset of a union with an argument it leaves open, in a parameter,
+    /// a result, a field or any type that is no `let`'s annotation.
+    union_subset_open_argument = "union-subset:open-argument" (set: &str, param: &str, spelling: &str) => format!(
+        "`{set}` leaves the type argument `{param}` of its union open: write every argument of the union before the arms \
+         (`{spelling}`), or declare it as a generic of the function"
+    );
+    /// [union-subset-spelling] A group of literals written with arguments on the union.
+    union_set_group_literal_head = "union-set:group-literal-head" (union: &str) => format!(
+        "a literal arm of `{union}.( … )` takes no arguments: a union of literals is not generic, so write `{union}.(…)` without them"
+    );
+    /// [union-set] A set qualifying only some of its arms.
+    union_set_partly_qualified = "union-set:partly-qualified" (set: &str, union: &str, example: &str) => format!(
+        "`{set}` qualifies some of its arms with `{union}` and not the others: write the set through its union (`{example}`)"
+    );
+    /// [union-set] A set whose arms are qualified with different unions.
+    union_set_mixed_qualifiers = "union-set:mixed-qualifiers" (set: &str, unions: &str) => format!(
+        "the arms of `{set}` are qualified with different unions ({unions}): a set is a subset of one union"
+    );
+    /// [union-set] A set of a generic union whose arguments its payloads do not
+    /// fix.
+    union_set_cannot_infer = "union-set:cannot-infer" (set: &str, param: &str, full: &str) => format!(
+        "the type argument `{param}` of `{set}` cannot be inferred from its arms: write the full type (`{full}`)"
+    );
+    /// [arm-marked] A pick (`?:`, `?.`, `?>`) over a named union none of whose arms
+    /// the subject holds is marked `?|`: it has nothing to remove.
+    arm_marked_none = "arm-marked:none" (ty: &dyn std::fmt::Display) => format!(
+        "a `?:`, `?.` or `?>` removes the arms a union marks with `?|`, and none of the arms of `{ty}` is marked: \
+         mark the arm it removes in the declaration (`... ?| Err E`), or write a `when`"
+    );
+    /// [arm-marked] [union-row] A pick over a subset that holds none of the arms its union
+    /// marks, because a row of no types left them out (`Result<Int>` has no `Err`): the
+    /// other side can never run.
+    arm_marked_dead = "arm-marked:dead" (ty: &dyn std::fmt::Display) => format!(
+        "`{ty}` holds no arm its union marks with `?|`, so a `?:`, `?.` or `?>` on it removes nothing and its other side never runs"
+    );
+    /// [arm-marked] [union-row] The other side of a pick that is dead gives a value that is
+    /// not the type of the arm the subject holds.
+    arm_marked_dead_join = "arm-marked:dead-join" (other: &dyn std::fmt::Display, kept: &dyn std::fmt::Display) => format!(
+        "the other side of this `?:` is a `{other}`, and the value it picks from is a `{kept}`: the two meet as one type, though the other side never runs"
+    );
+    /// [arm-marked] A pick over a named union whose every arm is marked: nothing
+    /// is left for the other side.
+    arm_marked_all = "arm-marked:all" (ty: &dyn std::fmt::Display) => format!(
+        "a `?:`, `?.` or `?>` removes the arms a union marks with `?|`, and every arm of `{ty}` is marked, \
+         which leaves nothing for the other side"
+    );
+    /// [arm-marked] A pick over a named union read through a borrow (`e` of a `for e in xs`
+    /// over `List<Either<Int, Str>>`), whose kept side no join unwraps yet.
+    arm_marked_borrowed = "arm-marked:borrowed" (ty: &dyn std::fmt::Display) => format!(
+        "a `?:`, `?.` or `?>` over `{ty}`, a named union borrowed from a container, is not supported yet: \
+         write a `when`, or copy the value first"
+    );
+    /// [option] A nested optional reaching code generation, which neither backend spells
+    /// yet.
+    option_nested_not_yet = "option:nested-not-yet" (what: &str) => format!(
+        "{what} is not supported yet: this backend cannot tell its inner `None` from its outer one; \
+         keep one level of `?` (a struct or a named union with tags can hold the inner case)"
+    );
+    /// [union-wire] A named-union subset in a message or host position.
+    union_wire_subset_not_yet = "union-wire:subset-not-yet" (ty: &str, ceiling: &str) => format!(
+        "`{ty}` is a subset of `{ceiling}`, and no decoder checks it at this position (a message parameter or a struct field is checked as it is decoded): write `{ceiling}` here"
+    );
+    /// [union-tag-scope] A bare tag that two unions in scope declare.
+    union_tag_scope_ambiguous = "union-tag-scope:ambiguous" (tag: &str, unions: &str) => format!(
+        "`{tag}` is a tag of several unions in scope ({unions}): write it with its union (`Union.{tag}`)"
+    );
+    /// [union-tag-type-or-tag] A bare name at a use that is a declared tag and a type in scope,
+    /// where the expected type does not decide.
+    union_tag_scope_type_or_tag = "union-tag-scope:type-or-tag" (name: &str, tags: &str) => format!(
+        "`{name}` is a tag of a union in scope ({tags}) and also a type in scope, and nothing here picks the tag or the type: write the tag with its union, or the type as `{name}@<module>`"
+    );
+    /// [union-row] A row parameter on a `type` that declares no union.
+    union_row_not_a_union = "union-row:not-a-union" (name: &str) => format!(
+        "`{name}` declares no union, so it has no arm to take a row (`...E`): a row parameter belongs to a union declaration"
+    );
+    /// [union-row] `...E` written as the argument of a type that takes no row,
+    /// or at a position that is not the row's.
+    union_row_argument = "union-row:argument" (name: &str) => format!(
+        "`...E` is a row argument, and `{name}` takes none there: a row is the last parameter of a union declared with one (`Result<T, ...E>`)"
+    );
+    /// [union-row] `...E` written where no row goes.
+    union_row_spread_position = "union-row:spread-position" (written: &str) => format!(
+        "`{written}` passes a row on, which goes only where a row is taken: a union's row argument \
+         (`Result<T, {written}>`), a tag's payload in a union declaration (`Err {written}`), a `Throw` \
+         entry (`Throw<{written}>`) or a function parameter's type (`x: {written}`), for a row \
+         parameter declared `{written}` there"
+    );
+    /// [union-row] A read of a parameter typed `...E` other than handing it on.
+    union_row_value_use = "union-row:value-use" (name: &str, row: &str) => format!(
+        "`{name}` holds one member of the row `...{row}`, which this function knows nothing of: it can \
+         only hand it on, as a tag's payload (`Err {name}`), to `throw({name})`, or to a parameter typed `...{row}`"
+    );
+    /// [union-row] A row parameter written as a type of its own (`x: E`).
+    union_row_bare = "union-row:bare" (name: &str) => format!(
+        "`{name}` is a row, a set of types and no type of a value: write `...{name}` where the row is passed on (`Result<T, ...{name}>`, `Err ...{name}`)"
+    );
+    /// [union-row] A row that grows in a generic function (`...E | Timeout`), at code
+    /// generation, until row-generic functions are built.
+    union_row_grow_not_yet = "union-row:grow-not-yet" (what: &str) => format!(
+        "{what} is not supported yet: a function generic over a row cannot add members to it in generated code"
+    );
+    /// [union-row] `Err ...E`, a tag over a row, outside a union declaration.
+    union_row_tag_position = "union-row:tag-position" () =>
+        "a tag over a row (`Err ...E`) is an arm of a union declaration: write the union (`Result<T, ...E>`) where a type is wanted";
+    /// [free-union] A member of a free union that is not a named type.
+    free_union_member = "free-union:member" (member: &str, why: &str) => format!(
+        "`{member}` cannot be a member of a free union: {why}"
+    );
+    /// [free-union] Two members the backends cannot tell apart at run time.
+    free_union_erasure = "free-union:erasure" (first: &str, second: &str) => format!(
+        "`{first}` and `{second}` cannot both be members of a free union: they are one type at run time, so a value could not say which it is"
+    );
+    /// [free-union] A member that is an arm of another member.
+    free_union_overlap = "free-union:overlap" (member: &str, whole: &str) => format!(
+        "`{member}` is an arm of `{whole}`, so the two are not disjoint members of one free union: keep `{whole}`"
+    );
+    /// [union-row] A row parameter written other than last in a generics
+    /// list, or a second one.
+    union_row_param_position = "union-row:param-position" (second: bool) => if second {
+        "a declaration has at most one row parameter (`...E`)".to_string()
+    } else {
+        "the row parameter (`...E`) is the last parameter of a declaration".to_string()
+    };
+    /// [union-row] A row parameter on a declaration that takes none.
+    union_row_param_misplaced = "union-row:param-misplaced" () =>
+        "only a `type`, an `effect` or a `fn` takes a row parameter (`...E`)";
+    /// [literal-qualified] `Method."GET"` where `Method` is no union that lists literals.
+    literal_qualified_not_a_union = "literal-qualified:not-a-union" (name: &str) => format!(
+        "`{name}` names no union of literals, so `{name}.` cannot name one of its literals"
+    );
+    /// [literal-other] `Other "A"` where the union lists `"A"`.
+    literal_other_listed = "literal-other:listed" (lit: &dyn std::fmt::Display, want: &dyn std::fmt::Display) => format!(
+        "`{lit}` is one of the values `{want}` lists, so a value of it is that listed arm and never `Other`: write `{lit}`"
+    );
+    /// [union-tag-apply] A tag of a generic union applied where nothing fixes
+    /// the union's other arguments (`let r = Ok 3`).
+    union_tag_apply_no_expected = "union-tag-apply:no-expected" (tag: &str, union: &str) => format!(
+        "`{tag} ..` leaves the other arguments of `{union}` open and nothing here says which type is expected: \
+         write the type (`let r: {union}<..> = {tag} ..`)"
+    );
+    /// [union-convert] An arm enters the arm of its tag, whose payload its own payload does
+    /// not convert to.
+    union_convert_payload = "union-convert:payload" (arm: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
+        "the `{arm}` arm would enter `{to}`, the arm of its tag, but its payload does not convert to that arm's: \
+         a payload converts as it is, or as a union rebuilt arm by arm; convert it first"
+    );
+    /// [union-convert] A rebuild of a value the program only borrows.
+    union_convert_borrowed = "union-convert:borrowed" (from: &dyn std::fmt::Display, what: &str) => format!(
+        "`::` rebuilds `{from}` and consumes it, and {what} is borrowed: the rebuilt value would take payloads that are not copied for free; \
+         convert an owned value (`copy(x) ::` to convert a copy)"
+    );
+    /// [tag-unit] A struct literal written with a tag's name.
+    tag_unit_not_a_struct = "tag-unit:not-a-struct" (tag: &str, has_payload: bool) => if has_payload {
+        format!("`{tag}` is a tag, not a struct: write the value it tags after it (`{tag} x`)")
+    } else {
+        format!("`{tag}` is a tag with no payload, not a struct: the value is written `{tag}`, with no braces")
+    };
+    /// [type-union] One tag over two payload types in one union.
+    type_union_tag_payload_conflict = "type-union:tag-payload-conflict" (tag: &str, first: &dyn std::fmt::Display, second: &dyn std::fmt::Display) => format!(
+        "a union holds one payload type per tag, but `{tag}` is over `{first}` and `{second}` \
+         here: use one payload (`{tag} ({first} | {second})`)"
+    );
+    /// [qual-retype] A tag named in a re-typing's drop or keep list.
+    qual_retype_tag_not_claim = "qual-retype:tag-not-claim" (tag: &str) => format!(
+        "`{tag}` is a tag, not a claim: `::` cannot drop or keep it (a tag names an arm of its union, and \
+         a binder reaches the arm's payload: `is {tag} name`)"
+    );
+    /// [union-tag-apply] A name written before a value as a tag is
+    /// applied (`Mut x`) that no union in scope declares.
+    union_tag_apply_not_a_tag = "union-tag-apply:not-a-tag" (name: &str) => format!(
+        "`{name}` is not a tag, so it cannot be applied to the value after it"
+    );
+    /// A re-typing to a bare type variable.
+    qual_retype_type_variable_target = "qual-retype:type-variable-target" (to: &dyn std::fmt::Display) => format!(
+        "`::` cannot convert to `{to}`: a type variable says nothing of the arms it holds; \
+         write the type it is here"
+    );
+    /// A re-typing that leaves arms of the value with no home in the target.
+    qual_retype_missing_arms = "qual-retype:missing-arms" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display, arms: &dyn std::fmt::Display) => format!(
+        "`{from}` cannot be converted to `{to}`: {arms} would have no arm to enter; narrow the \
+         value first (`if x !is ... {{ ... }}`) or add the arms"
+    );
+    /// A re-typing of a container to other element types.
+    qual_retype_container = "qual-retype:container" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
+        "`::` does not convert a container: `{from}` to `{to}` converts each element, which \
+         `map` does (`xs.map((x) -> x :: T)`, with the element type written)"
+    );
+    /// A re-typing of a union of places.
+    qual_retype_place_union = "qual-retype:place-union" (from: &dyn std::fmt::Display) => format!(
+        "`{from}` holds `Mut` or borrowed arms, which a conversion would copy: narrow it to \
+         one arm first"
+    );
+    /// A re-typing to a type the value has no conversion to.
+    qual_retype_no_conversion = "qual-retype:no-conversion" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
+        "there is no conversion from `{from}` to `{to}`: `::` widens a union, collapses one \
+         into a type every arm fits, or puts a value into a union it fits"
+    );
 
     // [qual-no-dup]
     /// A qualifier applied twice in one type.
@@ -5776,6 +6515,23 @@ messages! {
         "`{member}` takes the throw message as its only argument"
     );
 
+    // [throw-row]
+    /// Two `Throw` entries in one effect list.
+    throw_row_two_entries = "throw-row:two-entries" (first: &dyn std::fmt::Display, second: &dyn std::fmt::Display, merged: &dyn std::fmt::Display) => format!(
+        "an effect list declares one `Throw`, and this one has `{first}` and `{second}`: write the \
+         merged row, `[Throw<{merged}>]`"
+    );
+    /// `Throw<>`: a throw with no message types.
+    throw_row_empty = "throw-row:empty" (throw_effect: &dyn std::fmt::Display) => format!(
+        "`{throw_effect}<>` throws nothing: a function that throws nothing declares no `{throw_effect}`"
+    );
+
+    /// A set of thrown types that is no free union (a member that is no struct or named union).
+    throw_row_no_free_union = "throw-row:no-free-union" (set: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
+        "`{set}` is no set of thrown members, since `{member}` is not a struct or a named union: \
+         declare a named union (`type Failure = {set}`) and write `Throw<Failure>`"
+    );
+
     // [throw-not-main]
     /// `main` declaring `Throw`.
     /// [main-effects] An entry point that declares an effect.
@@ -5799,10 +6555,14 @@ messages! {
         "nothing in this `try` block can throw, so it has no outcome to produce: drop the \
          `try`, or call something that declares `[{throw_effect}<M>]`"
     );
-    /// A `try` whose core-library qualifier is not in scope.
-    throw_try_core_qualifier_missing = "throw-try:core-qualifier-missing" (name: &dyn std::fmt::Display) => format!(
-        "`try` needs the `{name}` qualifier from the core library, which is not in scope \
-         (is `std` on the source path?)"
+    /// A `try` body that throws types forming no free union (Q21).
+    throw_try_no_free_union = "throw-try:no-free-union" (set: &dyn std::fmt::Display, why: &dyn std::fmt::Display) => format!(
+        "this `try` body throws `{set}`, which is no set of thrown members, since {why}: declare a \
+         named union (`type Failure = {set}`) and throw that"
+    );
+    /// A `try` whose `Result` type is not in scope.
+    throw_try_result_missing = "throw-try:result-missing" (name: &dyn std::fmt::Display) => format!(
+        "`try` gives a `{name}`, which is not in scope (is `std` on the source path?)"
     );
 
     // [type-literal]
@@ -5847,10 +6607,14 @@ messages! {
         "`None` is not an arm of `{expected}`"
     );
     /// A value several arms of the expected union accept.
-    type_union_ambiguous_arm = "type-union:ambiguous-arm" (logical: &dyn std::fmt::Display, expected: &dyn std::fmt::Display) => format!(
-        "a value of type `{logical}` matches multiple arms of `{expected}`; qualify the \
-         value to disambiguate"
-    );
+    type_union_ambiguous_arm = "type-union:ambiguous-arm" (logical: &dyn std::fmt::Display, expected: &dyn std::fmt::Display, tags: &dyn std::fmt::Display) => {
+        let tags = tags.to_string();
+        if tags.is_empty() {
+            format!("a value of type `{logical}` matches multiple arms of `{expected}`; qualify the value to disambiguate")
+        } else {
+            format!("a value of type `{logical}` matches multiple arms of `{expected}`: write the tag of the arm it goes into ({tags})")
+        }
+    };
     /// A value no arm of the expected union accepts.
     type_union_no_arm = "type-union:no-arm" (expected: &dyn std::fmt::Display, logical: &dyn std::fmt::Display, deduplicated: bool) => format!(
         "no arm of `{expected}` accepts a value of type `{logical}`{}",
@@ -5861,20 +6625,79 @@ messages! {
             ""
         }
     );
-
-    // [type-union-spread]
-    /// A union with two spread arms.
-    type_union_spread_two_spreads = "type-union-spread:two-spreads" () =>
-        "a union may have at most one `...` spread arm: a second spread would make the \
-         split of the arms it captures ambiguous";
-    /// A spread arm that is not a bare generic parameter.
-    type_union_spread_not_generic = "type-union-spread:not-generic" (inner: &dyn std::fmt::Display) => format!(
-        "`...{inner}` is not a valid spread arm: a `...` spread captures one or more \
-         arms, so its type must be a bare generic parameter in scope"
+    /// A union that fits a parameter or a local that is no union only arm
+    /// by arm.
+    type_union_no_whole = "type-union:no-whole" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display, over: bool) => format!(
+        "`{from}` fits `{to}` only arm by arm, and nothing here takes the union whole: \
+         narrow it to an arm first (`is` / `when`){}",
+        if over { ", or call once per arm with `over` (`f(x) over *`)" } else { "" }
     );
-    /// A spread outside a union.
-    type_union_spread_alone = "type-union-spread:alone" () =>
-        "a `...` spread is only a union arm (`...T | Bool`): it has no meaning on its own";
+
+    // [type-widen]
+    /// A union widened, given `None`, or narrowed into another union at a
+    /// call's argument or an assignment to a local, without `::`.
+    type_widen_explicit = "type-widen:explicit" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display, how: &str, link: bool) => format!(
+        "`{from}` would be {how} `{to}` here, and a union changes into another union only \
+         where the program says so: {}",
+        if link {
+            "a `?.` or `?>` link cannot convert what it keeps, so narrow first (`is` / `when`), \
+             or write a function that takes the kept arms whole"
+                .to_string()
+        } else {
+            format!("convert it with `::` (`f(x ::)`, `y = x ::`; `x :: {to}` where nothing is expected, an operand)")
+        }
+    );
+
+    // [union-lift-needless]
+    /// A bare `::` that converts nothing the program would not do by itself.
+    union_lift_needless = "union-lift:needless" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
+        "this `::` converts nothing: a `{from}` is taken as `{to}` here without it (a wrap into an \
+         arm and a widening are implicit; `::` is for re-wrapping the arms of one declared union \
+         as another's)"
+    );
+
+    // [union-join]
+    /// Values joined (`if`, `when`, `?:`, a loop) whose types no declared union holds.
+    union_join_none = "union-join:none" (arms: &str) => format!(
+        "the values joined here have the types `{arms}`, and no union in scope holds them all: \
+         write the type they join to (`let x: T = …`), or declare a union with these arms"
+    );
+    /// Values joined whose types several declared unions hold.
+    union_join_ambiguous = "union-join:ambiguous" (arms: &str, names: &str) => format!(
+        "the values joined here have the types `{arms}`, which `{names}` all hold: write the \
+         type they join to (`let x: T = …`)"
+    );
+
+    // [union-arm-entry]
+    /// A value several arms of the expected union accept, none of them the
+    /// most specific (every other accepting arm a supertype of it).
+    union_arm_entry_several = "union-arm-entry:several" (logical: &dyn std::fmt::Display, expected: &dyn std::fmt::Display, fitting: &dyn std::fmt::Display) => format!(
+        "a value of type `{logical}` fits several arms of `{expected}` ({fitting}) and none of \
+         them is the most specific; drop the qualifier that should not decide the arm first"
+    );
+    /// An arm of a union re-wrapped into another that no arm of the target
+    /// accepts.
+    union_arm_entry_no_arm = "union-arm-entry:no-arm" (arm: &dyn std::fmt::Display, from: &dyn std::fmt::Display, expected: &dyn std::fmt::Display, suggest: &str) => format!(
+        "the `{arm}` arm of `{from}` has no arm of `{expected}` to go into{}",
+        if suggest.is_empty() { String::new() } else { format!("; to keep it, convert to `{suggest}` (`:: {suggest}`)") }
+    );
+    /// Two arms of a union that share one runtime arm (literals and the
+    /// arm of their base) entering different arms of the target.
+    union_arm_entry_split = "union-arm-entry:split" (a: &dyn std::fmt::Display, b: &dyn std::fmt::Display, from: &dyn std::fmt::Display, expected: &dyn std::fmt::Display) => format!(
+        "the `{a}` and `{b}` arms of `{from}` are one arm at run time but go into different \
+         arms of `{expected}`; narrow the value first"
+    );
+
+    // [union-generic]
+    /// A union parameter arm other than a bare type variable that fits several
+    /// of the argument's arms, or two that fit one: `name` the callee, `arms`
+    /// the parameter's arms (several: `both`), `fits` the argument's.
+    union_generic_ambiguous = "union-generic:ambiguous" (name: &dyn std::fmt::Display, arms: &dyn std::fmt::Display, both: bool, fits: &dyn std::fmt::Display) => format!(
+        "this call to `{name}` is ambiguous: {}, and an arm other than a bare type variable \
+         takes exactly one of the argument's arms; write the type arguments (`{name}<…>(…)`), \
+         or carve the union with `over`",
+        if both { format!("its parameter's arms {arms} both fit {fits}") } else { format!("its parameter's arm {arms} fits {fits}") }
+    );
 
     // [var-let-destructure]
     /// A tuple pattern of the wrong arity.
@@ -5903,6 +6726,18 @@ messages! {
     /// An assignment of a value that does not fit the variable's type.
     var_no_widen_assign_mismatch = "var-no-widen:assign-mismatch" (value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display) => format!(
         "cannot assign `{value_ty}` to `{target_ty}` (a variable's type can never widen)"
+    );
+    /// [let-arm] `let Neg child = x` binds the payload of the one arm `x` holds: `x`'s type must be
+    /// that arm (or a subset of only it).
+    let_arm_not_the_arm = "let-arm:not-the-arm" (tag: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
+        "`let {tag} …` needs a value that is the `{tag}` arm, and this one is `{value_ty}`: bind it in the test \
+         (`if x is {tag} name {{ … }}`, or a `when` arm `is {tag} name`), or take a parameter written as the arm"
+    );
+    /// [binder-projection] A binder of a union's arm is a projection of the subject's payload and
+    /// has no other position to move to: it is written through, never assigned whole.
+    binder_projection_assigned_whole = "binder-projection:assigned-whole" (name: &dyn std::fmt::Display, subject: &dyn std::fmt::Display) => format!(
+        "cannot assign to `{name}` as a whole: it is the payload of an arm of `{subject}`, so it can only \
+         be written through (`{name}.field = …`); to replace what `{subject}` holds, assign `{subject}`"
     );
     /// [proj-local] An assignment refused to an unannotated local bound to
     /// a place (`let name = o.customer`): it is a view of the place.
@@ -6003,7 +6838,7 @@ messages! {
     /// A `when` subject that is a claim about a union.
     when_union_subject_qualified_union = "when-union-subject:qualified-union" (subj_ty: &dyn std::fmt::Display, qual: &dyn std::fmt::Display, base: &dyn std::fmt::Display) => format!(
         "`when` requires a union-typed subject, and `{subj_ty}` is the claim `{qual}` \
-         *about* a union: drop the claim first (`x := -{qual}`) and match the union \
+         *about* a union: drop the claim first (`x ::= -{qual}`) and match the union \
          `{base}` it leaves"
     );
 
@@ -6188,14 +7023,11 @@ messages! {
          the obligations an actor holds must survive between activations"
     );
 
-    // [call-union-arms]
-    /// The IR builder found a dispatched fill's union unlike the arms the checker filled.
-    call_union_arms_lower_arm_mismatch = "call-union-arms:lower-arm-mismatch" (ty: &dyn std::fmt::Display) => format!(
-        "the arms of `{ty}` do not match the ones the checker dispatched over"
+    // [interp-union]
+    /// The IR builder found a per-arm fill's union unlike the arms the checker filled.
+    interp_union_lower_arm_mismatch = "interp-union:lower-arm-mismatch" (ty: &dyn std::fmt::Display) => format!(
+        "the arms of `{ty}` do not match the ones the checker filled"
     );
-    /// The IR builder met a dispatched node whose `when` could not be built.
-    call_union_arms_lower_unbuilt = "call-union-arms:lower-unbuilt" () =>
-        "internal: this node was dispatched over an operand's arms, but its `when` could not be built";
 
     // [op-arith]
     /// The IR builder found no function for an arithmetic operator.

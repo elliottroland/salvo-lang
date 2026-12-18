@@ -74,13 +74,13 @@ export fn range(start: Int, end: Int, step: Int) [] -> Mut RangeIter {
 
 // Advances a range: its current value, or the end once it has reached or
 // passed [RangeIter]'s `end`.
-export fn next(p: Mut RangeIter) [] -> Emitted Int | Finished => p: Mut {
+export fn next(p: Mut RangeIter) [] -> Int? => p: Mut {
     let value = p.i.copy()
     if p.step == 0 || (p.step > 0 && p.i >= p.end) || (p.step < 0 && p.i <= p.end) {
-        return finished()
+        return None
     }
     p.i = p.i + p.step
-    return emitted(value)
+    return value
 }
 
 // The `Int`s from [start] (inclusive) to [end] (exclusive), one apart:

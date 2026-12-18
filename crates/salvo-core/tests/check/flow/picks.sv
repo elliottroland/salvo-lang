@@ -3,21 +3,15 @@
 // the last, the last being `None` wherever it is written and the written
 // last arm otherwise.
 
-namespace Json {
-    struct Num { value: Int }
-    struct Text { value: Str }
-    struct Null {}
-}
-
-type Json = Json.Num | Json.Text | Json.Null
+type Json = Num Int | Text Str | Null
 
 struct A { x: Int }
 struct B { x: Int }
 
 fn both(v: A | B) [] -> Int {
     return when v {
-        is A { v.x }
-        is B { v.x + 1 }
+        is A v_a { v_a.x }
+        is B v_b { v_b.x + 1 }
     }
 }
 
@@ -27,12 +21,12 @@ fn label(n: Int) [] -> Str {
 
 // `?:` over the two-arm shapes: a `T?` keeps `T`, an `Ok A | Err E` keeps
 // `Ok A`.
-fn pick_two(o: Int?, r: Ok Int | Err Str) [] -> None {
+fn pick_two(o: Int?, r: Result<Int, Str>) [] -> None {
     let _a = o ?: 0
     //~ type[Int]
     type?(_a)
     let _b = r ?: return
-    //~ type[Ok Int]
+    //~ type[Int]
     type?(_b)
 }
 
@@ -42,9 +36,9 @@ fn pick_three(t: Int | Str | None, u: Int | Str | Bool, n: None | Int | Str) [] 
     let _c = t ?: 0
     //~ type[Int | Str]
     type?(_c)
+    // [arm-marked] Without `None` the subject is a set of a union that marks no arm: refused.
+    //~ error[arm-marked:none]
     let _d = u ?: "no"
-    //~ type[Int | Str]
-    type?(_d)
     let _e = n ?: 1
     //~ type[Int | Str]
     type?(_e)
@@ -52,29 +46,26 @@ fn pick_three(t: Int | Str | None, u: Int | Str | Bool, n: None | Int | Str) [] 
 
 // A named union in an optional keeps every arm of the named union.
 fn pick_json(j: Json?) [] -> None {
-    let _f = j ?: Json.Null {}
+    let _f = j ?: Null
     //~ type[Json.Num | Json.Text | Json.Null]
     type?(_f)
 }
 
-// `_` in a `?:` right side is the last arm.
-fn placeholder(u: Int | Str | Bool, r: Ok Int | Err Str) [] -> None {
-    let _g = u ?: _
-    //~ type[Int | Str | Bool]
-    type?(_g)
-    let _h = r ?: _
-    //~ type[Ok Int | Err Str]
+// `_` in a `?:` right side is the last arm, tag and all; the kept side is the payload, so
+// the two join where the annotation says.
+fn placeholder(r: Result<Int, Str>) [] -> None {
+    let _h: Result<Int, Str> = r ?: _
+    //~ type[Result<Int, Str>]
     type?(_h)
 }
 
 // A leaving right side narrows the subject below to the kept arms.
 fn narrowing_after(ab: A | B | None, u: Int | Str | Bool) [] -> None {
     let _m = ab ?: return
-    //~ type[A | B]
+    //~ type[Option.Some AnyABStr.(A | B)]
     type?(ab)
+    //~ error[arm-marked:none]
     let _k = u ?: return
-    //~ type[Int | Str]
-    type?(u)
 }
 
 // `?.` applies the link to the kept arms as one value and passes the last
@@ -86,9 +77,8 @@ fn safe_nav(o: Int?, ab: A | B | None, s: A | B | Str) [] -> None {
     let _q = ab?.both()
     //~ type[Int?]
     type?(_q)
+    //~ error[arm-marked:none]
     let _w = s?.both()
-    //~ type[Int | Str]
-    type?(_w)
 }
 
 // `?>` binds `_` to the kept arms and replaces them with the result.
@@ -99,18 +89,16 @@ fn safe_pipe(o: Int?, ab: A | B | None, s: A | B | Str) [] -> None {
     let _q = ab ?> both(_)
     //~ type[Int?]
     type?(_q)
+    //~ error[arm-marked:none]
     let _w = s ?> both(_)
-    //~ type[Int | Str]
-    type?(_w)
 }
 
-// A link on several kept arms that resolves neither on their union nor on
-// each arm keeps its refusal's id; a field every kept struct declares is
-// read arm by arm ([call-union-arms], `flow/nav_arms.sv`).
+// A link on several kept arms that resolves on their union keeps its
+// refusal's id; a field every kept struct declares is no field of the union
+// ([union-refusal], `elvis/nav_arms.sv`).
 fn several_arms(ab: A | B | None) [] -> None {
+    //~ error[struct-field-resolve:not-a-struct]
     let _x = ab?.x
-    //~ type[Int?]
-    type?(_x)
     //~ error[struct-field-resolve:not-a-struct]
     let _z = ab?.y
     //~ error[call-resolve:no-overload]
@@ -132,3 +120,6 @@ fn named_union_link(j: Json?) [] -> None {
     //~ type[Str?]
     type?(_d)
 }
+
+type AnyIntStrBool = Int | Str | Bool
+type AnyABStr = A | B | Str

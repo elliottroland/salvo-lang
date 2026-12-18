@@ -186,12 +186,12 @@ fn main() [use] {
 // reaches the code after the `when` (any-fall-through-path rule), while a
 // consuming arm that always exits contributes nothing.
 // `Ok`/`Err` and their constructors come from `std.core.result`.
-fn consume(v: Ok Str) -> None => !v {
+fn consume<E>(v: Result<Str, E>.Ok) -> None => !v {
 }
 
 fn main() [use] {
     use StdConsole
-    let result: Ok Str | Err Str = ok("x")
+    let result: Result<Str, Str> = Ok("x")
     when result {
         is Ok {
             consume(result)
@@ -201,17 +201,17 @@ fn main() [use] {
     }
     // Consumed in one fall-through arm -> unusable after the `when`.
     //~ error[flow-use-after-move:consumed]
-    println("${result}")
+    println("${to_str(result) over *}")
 }
 
 //--- when_arm_that_consumes_and_exits_contributes_nothing
 // The consuming arm always exits -> usable after the `when`.
-fn consume(v: Ok Str) -> None => !v {
+fn consume<E>(v: Result<Str, E>.Ok) -> None => !v {
 }
 
 fn main() [use] {
     use StdConsole
-    let result: Ok Str | Err Str = ok("x")
+    let result: Result<Str, Str> = Ok("x")
     when result {
         is Ok {
             consume(result)
@@ -220,7 +220,8 @@ fn main() [use] {
         is Err {
         }
     }
-    println("${result}")
+    let Err result_err = result
+    println("${result_err}")
 }
 
 //--- if_branch_merge_matrix_both_consume

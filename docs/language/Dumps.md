@@ -311,14 +311,8 @@ fn g() -> Int {
 The [check](#the-dump-is-checked) writes the operator back instead, since
 Salvo can spell `f() ?: 0` but not its arms.
 
-A call, an operator or a field read that no one function takes a union
-argument whole for runs on each arm of it
-([Functions](Functions.md#a-call-over-a-unions-arms)), a `?.` link over
-several kept arms included. A `#{per arm: …}` mark after it lists each
-arm, what its copy called, and the copy's type: `f(u)#{per arm: A@main
-f@main: Int, B@main f@main: Str}` for an `f(a: A) -> Int` and an `f(b: B)
--> Str`; a field read has no callee, `#{per arm: A@main: Int, B@main:
-Str}`.
+A call carved with `over` is a `when` of its own and has no mark. An operator, a field read or a
+`?.` link is never run per arm of a union, so nothing is marked on them.
 
 ## The parse-ast phase
 
@@ -465,8 +459,8 @@ fn least<T>(a: T, b: T, ?cmp: (T, T) -> Int) -> Bool {
 fn f(x: Int?, n: Long) -> Int {
     let b = Box { v: 1 }
     let s = (2 + 3) * b.v
-    if x is Int {
-        return s + x
+    if x is Int i {
+        return s + i
     }
     for y in range(0, 2) {
         let z = "${y + 1}"
@@ -495,8 +489,8 @@ fn least<T>(a: T, b: T, ?cmp: (T, T) -> Int) -> Bool {
 fn f(x: Int?, n: Long) -> Int {
     let b: Box@main<Int> = Box<Int> { v: 1 }
     let s: Int = times@std.core.basic((plus@std.core.basic(2, 3)), b.v)
-    if x is Int {
-        return plus@std.core.basic(s, x#{narrowed from Int?})
+    if x is Int i {
+        return plus@std.core.basic(s, i)
     }
     for y in range@std.core.range(0, 2) #{next@std.core.range} {
         let z: Str = "${to_str@std.core.basic(plus@std.core.basic(y, 1))}"
@@ -539,7 +533,6 @@ they are about:
 | `#{claimed from T}` | a field read at the type a qualifier's claim refines it to |
 | `#{next@…}` | the calls a `for` makes (`#{iter@…, next@…}` for a source) |
 | `#{kept: T}`, `#{last: T}` | the arms a `?:`, `?.` or `?>` matches on each side, as one type ([above](#a--or--is-a-when)) |
-| `#{per arm: …}` | after a call, operator or field read run on each arm of a union argument: each arm, its callee and its type ([above](#a--or--is-a-when)) |
 | `#{: T}` | with `--expr-types`: the expression's type |
 
 With `--expr-types`, every expression carries its type. Two lines of `f`

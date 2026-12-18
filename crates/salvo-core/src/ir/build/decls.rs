@@ -1,12 +1,14 @@
 //! Declarations: structs, unions, interfaces (effects), impls (handlers),
 //! fns and platform types (IR record §3, §6).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::param_mode::PassMode;
 use crate::source::SourceFile;
 use crate::check::{Binder, Instance};
 use crate::types::{is_proj_name, Ty};
+use crate::types::UnionForm;
+use crate::decl_id::{DeclKind, DeclPath};
 use crate::DeclId;
 use salvo_syntax::ast::{self, Item};
 
@@ -147,14 +149,22 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
             Item::Struct(s) if s.comptime => {}
             Item::Struct(s) => out.push(Decl::Struct(struct_decl(ctx, file_idx, id, s, errors))),
             Item::Type(t) => {
+                // [tag-unit] A payload-less tag a union declares is the empty struct
+                // of its name; a tag with a payload is no declaration at run time.
+                for name in ctx.symbols.unit_tags_of.get(&(t as *const ast::TypeDecl as usize)).into_iter().flatten() {
+                    if let Some(s) = ctx.symbols.unit_tag_struct(name) {
+                        let tag_id = DeclId::intern(DeclPath { module: ctx.program.files[file_idx].module.clone(), kind: DeclKind::Tag, path: vec![name.to_string()], sig: None, ordinal: 0 });
+                        out.push(Decl::Struct(struct_decl(ctx, file_idx, tag_id, s, errors)));
+                    }
+                }
                 if let Some(alias) = &t.alias {
-                    if matches!(alias, ast::Type::Union { .. } | ast::Type::Nullable { .. }) {
+                    if matches!(alias, ast::Type::Union { .. } | ast::Type::Nullable { .. } | ast::Type::Marked { .. }) {
                         out.push(Decl::Union(UnionDecl {
                             id,
                             name: t.name.name.clone(),
                             exported: t.exported,
                             type_params: type_params(&t.generics, &t.generic_canbe),
-                            ty: ctx.written_ty(file_idx, alias),
+                            ty: crate::types::InstView::from_ty(ctx.written_ty(file_idx, alias)),
                             factories: ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, t.name.span)).and_then(|b| b.factories.clone()),
                             span: t.span,
                         }));
@@ -186,6 +196,10 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
             Item::Effect(e) if e.name.name == crate::THROW_EFFECT => {}
             Item::Effect(e) => out.push(Decl::Interface(interface_decl(ctx, file_idx, id, e))),
             Item::Handler(h) => out.push(Decl::Impl(impl_decl(ctx, file_idx, id, h, statics, errors))),
+            // [option] A std function whose signature holds a nested optional (`flat`'s `T??`)
+            // has no backend spelling yet; every call of it is refused where it is made
+            // (`Lower::refuse_nested_instance`), so it is left out rather than refused here.
+            Item::Fn(f) if ctx.program.files[file_idx].module.is_std_rooted() && !ctx.gate.nested_options && signature_nests(ctx, f) => {}
             Item::Fn(f) if f.body.is_some() || f.platform || f.intrinsic => {
                 let key = id;
                 let kind = if f.intrinsic {
@@ -212,6 +226,8 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
             Item::Namespace(_) => {}
             // [effect-alias] Expanded away before the IR is built.
             Item::EffectAlias(_) => {}
+            // [call-over] Expanded where a clause names it, by the checker.
+            Item::OverParts(_) => {}
         }
     }
     out
@@ -254,8 +270,17 @@ fn fields(
                 Some(t) => ctx.written_ty(file_idx, t),
                 None => ctx.ty_of(file_idx, f.name.span).unwrap_or(Ty::Unknown),
             };
+            // [option] A field of a nested optional has no backend spelling yet.
+            if let Some(nested) = f.ty.as_ref().filter(|_| !ctx.gate.nested_options).and_then(|t| ctx.written_ty_unerased(t)).and_then(|t| ctx.nested_in(&t)) {
+                let what = format!("a field of the nested optional `{nested}`");
+                let span = f.ty.as_ref().map_or(f.name.span, ast::Type::span);
+                errors.push(format!("{}: {}", span.start, salvo_syntax::messages::rendered(&salvo_syntax::messages::option_nested_not_yet(&what))));
+            }
+            // [union-wire] What decoding the field admits, from its written type (the IR's erases a subset).
+            let allow = f.ty.as_ref().and_then(|t| ctx.wire_allow_of(t));
             Field {
                 name: f.name.name.clone(),
+                allow,
                 canbe_mut: f.canbe_mut,
                 // [ir-analyze] A broken declaration's defaults are not built.
                 default: f.default.as_ref().filter(|_| bodies).map(|d| {
@@ -292,11 +317,64 @@ fn struct_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, s: &ast::StructDecl, 
         roots: crate::check::struct_roots(s).iter().map(|r| r.name.clone()).collect(),
         fields: fields(ctx, file_idx, &s.fields, false, &[], bodies, errors),
         // [actor-message] A message arm owes through its fields.
-        linear: s.linear || (s.message_arm.is_some() && crate::linear::message_arm_linear(ctx.symbols, ctx.symbols.key_or(s, &s.name.name))),
+        linear: s.linear || (s.message_arm.is_some() && crate::linear::message_arm_linear(&ctx.decl_env(), ctx.symbols.key_or(s, &s.name.name))),
         opaque: s.opaque,
         canbe_mut: s.auto_qualifiers.iter().any(|q| q.name.name == "Mut"),
-        has_wire_form: crate::struct_has_wire_form(ctx.symbols, s),
+        has_wire_form: crate::struct_has_wire_form(&ctx.decl_env(), s),
         span: s.span,
+    }
+}
+
+/// [ir-union-tables] Records the unions of `t`, a type a host signature
+/// names, as host-crossing (they stay positional, as the host files spell
+/// them): `t` itself, and the fields of every struct it reaches, since a
+/// host reads and builds those too.
+fn host_crossing(ctx: &Ctx<'_>, t: &Ty, seen: &mut HashSet<String>) {
+    crate::ir::unions::lent(|| super::erased::erase(t));
+    let mut named: Vec<String> = Vec::new();
+    structs_named(t, &mut named);
+    for name in named {
+        if !seen.insert(name.clone()) {
+            continue;
+        }
+        let Some(sd) = ctx.symbols.structs.get(name.as_str()) else { continue };
+        for field in &sd.fields {
+            if let Some(ft) = field.ty.as_ref().and_then(|ty| ctx.written_ty_unerased(ty)) {
+                host_crossing(ctx, &ft, seen);
+            }
+        }
+    }
+}
+
+/// The struct names `t` mentions, through unions, arguments, tuples, arrays and fn types.
+/// A recursive union is walked once [union-recursive].
+fn structs_named(t: &Ty, out: &mut Vec<String>) {
+    structs_named_in(t, out, &mut Vec::new());
+}
+
+fn structs_named_in(t: &Ty, out: &mut Vec<String>, seen: &mut Vec<Ty>) {
+    if let Ty::Subset { ceiling, .. } = t.strip_quals() {
+        if ceiling.info.is_recursive() {
+            if seen.contains(t.strip_quals()) {
+                return;
+            }
+            seen.push(t.strip_quals().clone());
+        }
+    }
+    match t.union_form() {
+        UnionForm::One(Ty::Named { name, args, .. }) => {
+            out.push(name.clone());
+            args.iter().for_each(|a| structs_named_in(a, out, seen));
+        }
+        UnionForm::Arms(xs) | UnionForm::One(Ty::Tuple(xs)) => xs.iter().for_each(|a| structs_named_in(a, out, seen)),
+        UnionForm::One(Ty::Qualified { base, .. }) => structs_named_in(base, out, seen),
+        UnionForm::One(Ty::Tagged { payload, .. }) => structs_named_in(payload, out, seen),
+        UnionForm::One(Ty::Array(e)) => structs_named_in(e, out, seen),
+        UnionForm::One(Ty::Fn { params, ret, .. }) => {
+            params.iter().for_each(|a| structs_named_in(a, out, seen));
+            structs_named_in(ret, out, seen);
+        }
+        _ => {}
     }
 }
 
@@ -309,6 +387,10 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
         .get(&ctx.checked.key_at(file_idx, e.name.span))
         .map(|l| ctx.ir_tys(l))
         .unwrap_or_default();
+    // [platform-handler] Some platform or intrinsic handler implements the
+    // effect: its members are host code.
+    let effect_key = ctx.symbols.key_or(e, &e.name.name);
+    let platform_handled = ctx.symbols.handlers.values().any(|h| (h.platform || h.intrinsic) && matches!(h.of.first(), Some(ast::Type::Named { base, .. }) if ctx.checked.written_key(base) == effect_key));
     let members: Vec<Member> = e
         .fns
         .iter()
@@ -324,7 +406,7 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
                     mode: mode_of(ctx, ctx.checked.decls.member(file_idx, item, i + 1), &m.params, p),
                     variadic: p.variadic,
                     // [platform-check] a `Reply<T>` the host answers on.
-                    check: ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, p.name.span)).and_then(|b| b.check.clone()),
+                    check: ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, p.name.span)).and_then(|b| b.check.clone()).map(|c| c.map_wire_ty(&super::erased::erase)),
                     span: p.span,
                 });
             }
@@ -339,14 +421,31 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
             // [platform-check] [platform-factory] the host boundary of a
             // platform-handled member: its result check, and the factories of
             // its result and reply payloads.
-            let result_check = ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, m.name.span)).and_then(|b| b.check.clone());
+            let result_check = ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, m.name.span)).and_then(|b| b.check.clone()).map(|c| c.map_wire_ty(&super::erased::erase));
             let mut factories: Vec<crate::abi::Factories> = Vec::new();
             factories.extend(ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, m.name.span)).and_then(|b| b.factories.clone()));
+            // [ir-union-tables] A platform-handled member's signature is a host
+            // signature: its unions stay positional, as the host files spell them.
+            if platform_handled {
+                let mut seen = HashSet::new();
+                for t in m.params.iter().filter(|p| !p.implicit).map(|p| &p.ty).chain(m.return_type.iter()) {
+                    if let Some(u) = ctx.written_ty_unerased(t) {
+                        host_crossing(ctx, &u, &mut seen);
+                    }
+                }
+            }
             for p in &m.params {
                 factories.extend(ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, p.name.span)).and_then(|b| b.factories.clone()));
             }
+            let wire_allows: Vec<Option<crate::abi::Allow>> = m
+                .params
+                .iter()
+                .filter(|p| !p.implicit)
+                .map(|p| ctx.wire_allow_of(&p.ty))
+                .collect();
             Member {
                 name: m.name.name.clone(),
+                wire_allows,
                 emitted_name: crate::effect_member_name(e, i),
                 type_params: type_params(&m.generics, &m.generic_canbe),
                 params,
@@ -362,7 +461,7 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
         .collect();
     // [actor-protocol-hash] every message payload has a wire form (the types are
     // the resolved ones, so a clashing name is told from its namesakes).
-    let has_wire = members.iter().filter(|m| m.send).all(|m| m.params.iter().all(|p| crate::wire_blocker(ctx.symbols, p.ty.strip_quals()).is_none()));
+    let has_wire = members.iter().filter(|m| m.send).all(|m| m.params.iter().all(|p| crate::wire_blocker(&ctx.decl_env(), p.ty.strip_quals()).is_none()));
     let protocol_hash = if e.is_actor && has_wire {
         ctx.checked.protocol_hashes.get(ctx.symbols.key_or(e, &e.name.name)).cloned()
     } else {
@@ -429,7 +528,7 @@ fn impl_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, h: &ast::HandlerDecl, s
     // leave each whole (`ir::flow`).
     let linear_state: Vec<String> = state
         .iter()
-        .filter(|f| crate::linear::ty_own_linear(ctx.symbols, &std::collections::HashSet::new(), &f.ty))
+        .filter(|f| crate::linear::ty_own_linear(&ctx.decl_env(), &std::collections::HashSet::new(), &f.ty))
         .map(|f| f.name.clone())
         .collect();
     // [decl-id] A member is its own declaration: `sub` its position plus
@@ -508,6 +607,11 @@ fn impl_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, h: &ast::HandlerDecl, s
     }
 }
 
+/// [option] Whether a signature, as written, holds a nested optional (`T??`).
+pub(crate) fn signature_nests(ctx: &Ctx<'_>, f: &ast::FnDecl) -> bool {
+    f.params.iter().map(|p| &p.ty).chain(f.return_type.iter()).any(|t| ctx.written_ty_unerased(t).as_ref().and_then(Ty::nested_option).is_some())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn fn_decl(
     ctx: &Ctx<'_>,
@@ -536,9 +640,15 @@ fn fn_decl(
         .filter(|t| !matches!(t, Ty::Named { name, .. } if name == crate::THROW_EFFECT))
         .map(|t| ctx.ir_ty(t))
         .collect();
+    // [union-row] [throw-row] So has a `Throw` whose row grows (`[Throw<A | ...E>]`): the generic
+    // body would throw a set the caller's row does not spell.
+    if let Some(open) = taken.iter().filter(|t| crate::types::is_throw_effect(t)).find_map(Ty::open_row_set) {
+        let what = format!("a throw of the growing row `{open}`");
+        lower.error(f.name.span, salvo_syntax::messages::union_row_grow_not_yet(&what));
+    }
     let throws: Option<Ty> = table_key.and_then(|_| {
         taken.iter().find_map(|t| match t {
-            Ty::Named { name, args, .. } if name == crate::THROW_EFFECT => Some(args.first().map(|t| ctx.ir_ty(t)).unwrap_or(Ty::Unknown)),
+            Ty::Named { name, args, .. } if name == crate::THROW_EFFECT => Some(args.first().map(|t| crate::ir::build::erased::erase_message(t)).unwrap_or(Ty::Unknown)),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         })
@@ -575,6 +685,21 @@ fn fn_decl(
         })
         .map(|p| p.name.name.clone())
         .collect();
+    // [option] A signature holding a nested optional has no backend spelling yet.
+    for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.iter()) {
+        if let Some(nested) = Some(t).filter(|_| !ctx.gate.nested_options).and_then(|t| ctx.written_ty_unerased(t)).and_then(|t| ctx.nested_in(&t)) {
+            let what = format!("a signature with the nested optional `{nested}`");
+            lower.error(t.span(), salvo_syntax::messages::option_nested_not_yet(&what));
+        }
+    }
+    // [union-row] A row that grows in a generic signature (`...E | Timeout`) has members
+    // only per call, and no generic body spells them yet.
+    for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.iter()) {
+        if let Some(open) = Some(t).filter(|_| !ctx.gate.growing_rows).and_then(|t| ctx.written_ty_unerased(t)).as_ref().and_then(Ty::open_row_set) {
+            let what = format!("a signature with the growing row `{open}`");
+            lower.error(t.span(), salvo_syntax::messages::union_row_grow_not_yet(&what));
+        }
+    }
     for p in f.params.iter().filter(|p| !p.implicit) {
         let mode = mode_of(ctx, Some(id), &f.params, p);
         let ty = ctx.written_ty(file_idx, &p.ty);
@@ -634,12 +759,29 @@ fn fn_decl(
             }
         }
     }
+    // [ir-union-tables] A union in a host signature stays positional: the
+    // hand-written host files spell it.
+    if f.platform || f.intrinsic {
+        let mut seen = HashSet::new();
+        for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.iter()) {
+            if let Some(u) = ctx.written_ty_unerased(t) {
+                host_crossing(ctx, &u, &mut seen);
+            }
+        }
+    }
     let body = if matches!(kind, FnKind::Member { .. }) {
         None // filled by the caller with the handler's scope
     } else if ctx.gate.body_broken(file_idx, ctx.item_of(id)) {
         None // [ir-analyze] a broken declaration's interface only
     } else {
-        f.body.as_ref().map(|b| lower.fn_body(b, &ret))
+        f.body.as_ref().map(|b| {
+            let body = lower.fn_body(b, &ret);
+            // [test-body-throw] A test body that throws more than `Failure` is run as a `try`.
+            match ctx.checked.test_escapes.get(&ctx.checked.key_at(file_idx, f.name.span)) {
+                Some(escape) => lower.test_escape(body, escape, b.span),
+                None => body,
+            }
+        })
     };
     let mut fate = std::mem::take(&mut lower.fate);
     fate.name_span = f.name.span;
@@ -671,7 +813,7 @@ fn fn_decl(
         // [iter-hands-out] The written parameter, past the effect pack.
         hands_out_places: crate::check::hands_out_places(f).map(|i| i + effect_params),
         throws,
-        result_check: if f.platform { ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, f.name.span)).and_then(|b| b.check.clone()) } else { None },
+        result_check: if f.platform { ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, f.name.span)).and_then(|b| b.check.clone()).map(|c| c.map_wire_ty(&super::erased::erase)) } else { None },
         factories: if f.platform { ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, f.name.span)).and_then(|b| b.factories.clone()) } else { None },
         body,
         span: f.span,
@@ -683,6 +825,12 @@ fn fn_decl(
 
 /// [proj-anchor] The checker's links of `f`'s anchored parameters, by local.
 fn param_links(ctx: &Ctx, file_idx: usize, f: &ast::FnDecl, fate: &mut FateFacts) {
+    // [union-arm-reading] A parameter of one arm held as its union owes that arm alone.
+    for p in f.params.iter().filter(|p| !p.implicit) {
+        if let Some(arm) = ctx.checked.written_types.get(&crate::check::written_type_key(&p.ty)).and_then(|t| t.strip_quals().tagged_arm()) {
+            fate.held_params.insert(param_local(&f.params, p).0, arm);
+        }
+    }
     for p in f.params.iter().filter(|p| !p.implicit) {
         if let Some((_, links)) = ctx.bind_links(file_idx, p.name.span) {
             if !links.is_empty() {
@@ -714,7 +862,7 @@ fn proj_from(t: &ast::Type, own: &[salvo_syntax::span::Span], out: &mut Vec<ast:
             proj_from(base, own, out);
         }
         ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().for_each(|a| proj_from(a, own, out)),
-        ast::Type::Array { elem, .. } | ast::Type::Nullable { inner: elem, .. } => proj_from(elem, own, out),
+        ast::Type::Array { elem, .. } | ast::Type::Nullable { inner: elem, .. } | ast::Type::Marked { inner: elem, .. } => proj_from(elem, own, out),
         _ => {}
     }
 }

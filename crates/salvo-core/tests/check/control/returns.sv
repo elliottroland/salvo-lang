@@ -23,15 +23,15 @@ fn sign(x: Int) -> Int {
 struct Nums {
     limit: Int
 }
-iter fn iter(n: Nums) -> Emitted Int | Finished {
+iter fn iter(n: Nums) -> Int {
     state NumsIter {
         at: Int = 0
     }
     if at >= n.limit {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted(copy(at))
+    return copy(at)
 }
 fn nothing(x: Int) {
     let _y = x

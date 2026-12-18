@@ -245,10 +245,11 @@ object __Codec_Fired_ : salvo.WireCodec<Fired> {
 
 interface Timer {
     fun after(wait: Duration, done: salvo.SalvoReply)
+    interface Message
     data class After(
         val wait: Duration,
         val done: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_Timer_After_ : salvo.WireCodec<Timer.After> {
@@ -314,9 +315,10 @@ class __Actor_DefaultTimer_(private val handler: DefaultTimer) : salvo.SalvoActo
 
 interface TimerCtl {
     fun advance(by: Duration)
+    interface Message
     data class Advance(
         val by: Duration,
-    )
+    ) : Message
 }
 
 object __Codec_TimerCtl_Advance_ : salvo.WireCodec<TimerCtl.Advance> {
@@ -364,8 +366,8 @@ class ManualTime : Timer, TimerCtl {
                 val __pick1_: Long? = salvo.std.core.list.getPlatform_(deadlines, at)
                 when {
                     (__pick1_ != null) -> {
-                        val __pick1__2_: Long = __pick1_!!
-                        __pick1__2_
+                        val __kept1_: Long = __pick1_!!
+                        __kept1_
                     }
                     else -> {
                         throw AssertionError("salvo: unreachable at std.time:694:55")
@@ -374,9 +376,9 @@ class ManualTime : Timer, TimerCtl {
             }
             salvo.std.core.list.removeAtPlatform_(deadlines, at)
             now = deadline
-            val __subject__3_: salvo.SalvoReply? = salvo.std.core.list.removeAtPlatform_(pending, at)
-            if ((__subject__3_ != null)) {
-                val token: salvo.SalvoReply = __subject__3_!!
+            val __subject__2_: salvo.SalvoReply? = salvo.std.core.list.removeAtPlatform_(pending, at)
+            if ((__subject__2_ != null)) {
+                val token: salvo.SalvoReply = __subject__2_!!
                 salvo.SalvoSched.replyWire(token, Fired(at = Tick(nanos = deadline)), __Codec_Fired_)
             }
         }
@@ -436,8 +438,8 @@ fun earliestDue(deadlines: List<Long>, target: Long): Int? {
             val __pick2_: Long? = salvo.std.core.list.getPlatform_(deadlines, i)
             when {
                 (__pick2_ != null) -> {
-                    val __pick2__1_: Long = __pick2_!!
-                    __pick2__1_
+                    val __kept2_: Long = __pick2_!!
+                    __kept2_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.time:719:44")
@@ -527,11 +529,11 @@ sealed class __Msg_Timer_ {
 object __Codec___Msg_Timer__ : salvo.WireCodec<__Msg_Timer_> {
     override fun enc(v: __Msg_Timer_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Timer_.After -> { out.u8(0); __Codec_Duration_.enc(v.wait, out); salvo.ReplyCodec.enc(v.done, out) }
+            is __Msg_Timer_.After -> { salvo.StrCodec.enc("after", out); __Codec_Duration_.enc(v.wait, out); salvo.ReplyCodec.enc(v.done, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Timer_ = when (inp.u8()) {
-            0 -> __Msg_Timer_.After(__Codec_Duration_.dec(inp), salvo.ReplyCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Timer_ = when (salvo.StrCodec.dec(inp)) {
+            "after" -> __Msg_Timer_.After(__Codec_Duration_.dec(inp), salvo.ReplyCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -546,11 +548,11 @@ sealed class __Msg_TimerCtl_ {
 object __Codec___Msg_TimerCtl__ : salvo.WireCodec<__Msg_TimerCtl_> {
     override fun enc(v: __Msg_TimerCtl_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_TimerCtl_.Advance -> { out.u8(0); __Codec_Duration_.enc(v.by, out) }
+            is __Msg_TimerCtl_.Advance -> { salvo.StrCodec.enc("advance", out); __Codec_Duration_.enc(v.by, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_TimerCtl_ = when (inp.u8()) {
-            0 -> __Msg_TimerCtl_.Advance(__Codec_Duration_.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_TimerCtl_ = when (salvo.StrCodec.dec(inp)) {
+            "advance" -> __Msg_TimerCtl_.Advance(__Codec_Duration_.dec(inp))
         else -> throw salvo.WireError()
     }
 }

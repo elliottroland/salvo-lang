@@ -93,7 +93,7 @@ lent, as it does through a function's `Mut` parameter.
 A type before a brace is the return type unless the brace opens a struct
 literal, so `(n: Int) -> Point { x: n }` still answers a `Point` built from
 `n`; a fieldless struct literal is written in parentheses, `() ->
-(Finished {})`.
+(Done {})`.
 
 ### Effects and deductions on a lambda
 
@@ -179,6 +179,26 @@ List<Int>, i: Idx(xs) Int)`) still names it by name, so there the names
 are part of the type. See
 [Projections](Projections.md#function-types-and-callbacks).
 
+### A carved function: `f over P`
+
+As a call argument, a function name followed by an
+[`over`](Unions.md#carving-a-union-over) clause is shorthand for a lambda
+whose body is that call:
+
+```salvo
+same(t1, t2, eq = eq over Json | Str else { false })
+// is
+same(t1, t2, eq = (x, y) -> eq(x, y) over Json | Str else { false })
+```
+
+It is typed exactly as that untyped lambda would be, by the function type of
+the parameter it is passed to, so that type must be known when the argument
+is checked; and it is allowed only as a call argument. It differs from
+passing `eq` by name: by name, one `eq` is chosen for the parameter's whole
+type, while each part of the `over` chooses its own `eq` at its narrowed
+types. [Passing a carved
+function](Unions.md#passing-a-carved-function-f-over-p) has the rules.
+
 ## Effects on function types
 
 A function *value* that performs an effect says so in its type, and the
@@ -216,8 +236,8 @@ The rules follow from "the caller supplies it":
   fn attempt(f: (n: Int) [Throw<Str>] -> Int, n: Int) [] -> Str => f {
       let r = try { f(n) }
       when r {
-          is Ok { return "ok ${r}" }
-          is Thrown { return "failed: ${r}" }
+          is Ok value { return "ok ${value}" }
+          is Err why { return "failed: ${why}" }
       }
   }
   ```

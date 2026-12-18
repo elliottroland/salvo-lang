@@ -1,8 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
-#[path = "unions/mod.rs"]
-pub mod unions;
 #[path = "lent.rs"]
 pub mod lent;
+#[path = "strings.rs"]
+pub mod strings;
 #[path = "seq.rs"]
 pub mod seq;
 #[path = "index.rs"]
@@ -31,8 +31,6 @@ pub mod std_core_console;
 pub mod std_core_deque;
 #[path = "std/core/index.rs"]
 pub mod std_core_index;
-#[path = "std/core/iterator.rs"]
-pub mod std_core_iterator;
 #[path = "std/core/list.rs"]
 pub mod std_core_list;
 #[path = "std/core/map.rs"]
@@ -497,6 +495,9 @@ impl std::fmt::Debug for SessionOpen {
 }
 
 impl crate::wire::__Wire_ for SessionOpen {
+    fn __name_() -> String {
+        "Session.Open§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.started, out);
         crate::wire::__Wire_::__enc_(&self.budget, out);
@@ -531,6 +532,9 @@ impl std::fmt::Debug for SessionExpire {
 }
 
 impl crate::wire::__Wire_ for SessionExpire {
+    fn __name_() -> String {
+        "Session.Expire§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.started, out);
         crate::wire::__Wire_::__enc_(&self.budget, out);
@@ -563,6 +567,9 @@ impl std::fmt::Debug for SleeperNap {
 }
 
 impl crate::wire::__Wire_ for SleeperNap {
+    fn __name_() -> String {
+        "Sleeper.Nap§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.wait, out);
         crate::wire::__Wire_::__enc_(&self.out, out);
@@ -593,6 +600,9 @@ impl std::fmt::Debug for SleeperWoke {
 }
 
 impl crate::wire::__Wire_ for SleeperWoke {
+    fn __name_() -> String {
+        "Sleeper.Woke§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.started, out);
         crate::wire::__Wire_::__enc_(&self.out, out);
@@ -614,16 +624,19 @@ pub enum __Msg_Session_ {
 crate::lent::lent_by_ref!([] __Msg_Session_);
 
 impl crate::wire::__Wire_ for __Msg_Session_ {
+    fn __name_() -> String {
+        "__Msg_Session_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Session_::Open(__p0_, __p1_, __p2_) => {
-                out.push(0);
+                crate::wire::__enc_name_("open", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
                 crate::wire::__Wire_::__enc_(__p2_, out);
             }
             __Msg_Session_::Expire(__p0_, __p1_, __p2_, __p3_) => {
-                out.push(1);
+                crate::wire::__enc_name_("expire", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
                 crate::wire::__Wire_::__enc_(__p2_, out);
@@ -632,16 +645,16 @@ impl crate::wire::__Wire_ for __Msg_Session_ {
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Session_::Open(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(__Msg_Session_::Expire(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "open" => Some(__Msg_Session_::Open(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+            "expire" => Some(__Msg_Session_::Expire(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
 }
 
 /// [actor-protocol-hash] The canonical hash of `Session`.
-pub const __PROTO_Session_: &str = "7ed70285b7e6568c";
+pub const __PROTO_Session_: &str = "45befca3b90d963c";
 
 pub enum __Msg_Sleeper_ {
     Nap(crate::std_time::Duration, crate::scheduler::SalvoReply),
@@ -650,15 +663,18 @@ pub enum __Msg_Sleeper_ {
 crate::lent::lent_by_ref!([] __Msg_Sleeper_);
 
 impl crate::wire::__Wire_ for __Msg_Sleeper_ {
+    fn __name_() -> String {
+        "__Msg_Sleeper_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Sleeper_::Nap(__p0_, __p1_) => {
-                out.push(0);
+                crate::wire::__enc_name_("nap", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
             }
             __Msg_Sleeper_::Woke(__p0_, __p1_, __p2_) => {
-                out.push(1);
+                crate::wire::__enc_name_("woke", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
                 crate::wire::__Wire_::__enc_(__p2_, out);
@@ -666,9 +682,9 @@ impl crate::wire::__Wire_ for __Msg_Sleeper_ {
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Sleeper_::Nap(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(__Msg_Sleeper_::Woke(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "nap" => Some(__Msg_Sleeper_::Nap(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+            "woke" => Some(__Msg_Sleeper_::Woke(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }

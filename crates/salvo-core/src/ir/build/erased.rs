@@ -38,16 +38,8 @@ impl<'p> Ctx<'p> {
         if let Some(t) = self.checked.written_types.get(&crate::check::written_type_key(ty)) {
             return erase(t);
         }
-        // [proj-root-slot] The approximation drops links and struct roots,
-        // so a type that writes them is not approximated: the signature
-        // facts read off it would be silently empty.
-        if writes_roots(ty) {
-            return Ty::Unknown;
-        }
-        match self.approx_keyed(ty, &HashMap::new(), 0) {
-            Some(t) => erase(&t),
-            None => Ty::Unknown,
-        }
+        // A node the checker recorded no row for is one it reported as an error: unknown here.
+        Ty::Unknown
     }
 
     /// [default-predicate] A written type as the checker lowered it, **before
@@ -58,70 +50,26 @@ impl<'p> Ctx<'p> {
         self.checked.written_types.get(&crate::check::written_type_key(ty)).cloned()
     }
 
-    /// A written type the checker never lowered (a struct field only ever
-    /// read through a substitution, say): approximated from the AST with
-    /// every name resolved to its key and every alias expanded
-    /// [type-identity], which is what the checker's lowering would give.
-    fn approx_keyed(&self, t: &ast::Type, subst: &HashMap<String, Ty>, depth: usize) -> Option<Ty> {
-        use crate::types::Qual;
-        if depth > 32 {
-            return None;
-        }
-        match t {
-            ast::Type::Literal { value, .. } => Some(Ty::Lit(value.clone())),
-            ast::Type::Named { qualifiers, base } => {
-                if qualifiers.is_empty() && base.args.is_empty() {
-                    if let Some(ty) = subst.get(&base.name.name) {
-                        return Some(ty.clone());
-                    }
-                }
-                let args: Vec<Ty> = base.args.iter().map(|a| self.approx_keyed(a, subst, depth + 1)).collect::<Option<_>>()?;
-                let key = self.checked.written_key(base).to_string();
-                // A name that is no declaration and no builtin is a generic
-                // parameter in scope.
-                let builtin = matches!(key.as_str(), "None" | "Str" | "List" | "Array" | "Bytes" | "Eff" | "Reply" | "Pool" | "Map" | "Set" | "Deque" | "SortedSet" | "SortedMap" | "Heap");
-                if args.is_empty() && !builtin && !self.symbols.key_modules.contains_key(key.as_str()) && !self.symbols.intrinsic_types.contains_key(key.as_str()) && !self.symbols.structs.contains_key(key.as_str()) && !self.symbols.type_aliases.contains_key(key.as_str()) && !self.symbols.effects.contains_key(key.as_str()) {
-                    let quals: Vec<Qual> = qualifiers.iter().map(|q| Qual { effect: false, name: self.symbols.qual_ref_key(q).to_string(), args: Vec::new(), links: Vec::new() }).collect();
-                    return Some(Ty::Var(key).qualify(quals));
-                }
-                let named = match self.symbols.type_aliases.get(key.as_str()).copied().and_then(|a| a.alias.as_ref().map(|t| (a, t))) {
-                    Some((alias, target)) => {
-                        let inner: HashMap<String, Ty> = alias.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
-                        self.approx_keyed(target, &inner, depth + 1)?
-                    }
-                    None => Ty::named_plain(key, args),
-                };
-                let quals: Vec<Qual> = qualifiers.iter().map(|q| Qual { effect: false, name: self.symbols.qual_ref_key(q).to_string(), args: Vec::new(), links: Vec::new() }).collect();
-                Some(named.qualify(quals))
-            }
-            ast::Type::QualifiedGroup { qualifiers, base, .. } => {
-                let inner = self.approx_keyed(base, subst, depth + 1)?;
-                let quals: Vec<Qual> = qualifiers.iter().map(|q| Qual { effect: false, name: self.symbols.qual_ref_key(q).to_string(), args: Vec::new(), links: Vec::new() }).collect();
-                Some(inner.qualify(quals))
-            }
-            ast::Type::Union { arms, .. } => Some(Ty::union_of(arms.iter().map(|a| self.approx_keyed(a, subst, depth + 1)).collect::<Option<_>>()?)),
-            ast::Type::Tuple { elems, .. } => Some(Ty::Tuple(elems.iter().map(|e| self.approx_keyed(e, subst, depth + 1)).collect::<Option<_>>()?)),
-            ast::Type::Array { elem, .. } => Some(Ty::Array(Box::new(self.approx_keyed(elem, subst, depth + 1)?))),
-            ast::Type::Nullable { inner, .. } => Some(Ty::union_of(vec![self.approx_keyed(inner, subst, depth + 1)?, Ty::none()])),
-            ast::Type::Spread { inner, .. } => Some(Ty::spread_marker(self.approx_keyed(inner, subst, depth + 1)?)),
-            ast::Type::Fn { params, effects, ret, .. } => {
-                // [fn-effects] the effects a fn value performs lead its type.
-                let effects: Vec<Ty> = effects
-                    .iter()
-                    .flatten()
-                    .filter_map(|e| match e {
-                        ast::EffectRef::Effect(r) | ast::EffectRef::Claimed { effect: r, .. } => Some(Ty::named_plain(self.checked.written_key(r).to_string(), r.args.iter().filter_map(|a| self.approx_keyed(a, subst, depth + 1)).collect())),
-                        _ => None,
-                    })
-                    .collect();
-                Some(Ty::Fn {
-                    params: params.iter().map(|p| self.approx_keyed(p, subst, depth + 1)).collect::<Option<_>>()?,
-                    ret: Box::new(self.approx_keyed(ret, subst, depth + 1)?),
-                    contract: None,
-                    effects,
-                })
-            }
-        }
+    /// [union-wire] What decoding a value of the written type `ty` admits beyond its codec
+    /// (`abi::wire_allow`); a subset no decoder can place a check on is `Allow::Refuse`, so the
+    /// decode fails closed where the checker did not refuse the position.
+    pub fn wire_allow_of(&self, ty: &ast::Type) -> Option<crate::abi::Allow> {
+        let t = self.written_ty_unerased(ty)?;
+        crate::abi::wire_allow(&t, &mut |name, args| self.struct_fields_at(name, args)).unwrap_or(Some(crate::abi::Allow::Refuse))
+    }
+
+    /// [decl-env] The symbols and the checker's lowering of every written type.
+    pub(crate) fn decl_env(&self) -> crate::wire::DeclEnv<'_, '_> {
+        crate::wire::DeclEnv::new(self.symbols, &self.checked.written_types)
+    }
+
+    /// The fields of the struct `name` at `args`, typed at them: the checker's lowering of each
+    /// field's written type with the struct's generics replaced.
+    pub fn struct_fields_at(&self, name: &str, args: &[Ty]) -> Option<Vec<(String, Ty)>> {
+        let decl = *self.symbols.structs.get(name)?;
+        let subst: HashMap<String, Ty> = decl.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
+        let env = self.decl_env();
+        decl.fields.iter().filter_map(|f| f.ty.as_ref().map(|t| (f.name.name.clone(), t))).map(|(n, t)| env.lowered(t, &subst).map(|t| (n, t))).collect()
     }
 
     pub fn ty_of(&self, file_idx: usize, span: Span) -> Option<Ty> {
@@ -129,20 +77,81 @@ impl<'p> Ctx<'p> {
     }
 }
 
+/// [ir-union-instance] `erase`, with every union instance written as its
+/// positional union: a backend that does not read instances types from it.
+pub fn erase_positional(ty: &Ty) -> Ty {
+    erase(ty).expand_instances()
+}
+
+/// [ir-union-tables] `erase` of a union's own view, the positional union of an instance's arms
+/// or a free set's members: that union is no written set of tagged arms, so it is not noted as one.
+pub fn erase_view(ty: &Ty) -> Ty {
+    let before = VIEW_UNION.with(|v| v.replace(true));
+    let out = erase(ty);
+    VIEW_UNION.with(|v| v.set(before));
+    out
+}
+
 /// [ir-types] Qualifiers are erased from every type the IR carries, except
 /// `Mut`, the one a backend may represent as a different type.
 pub fn erase(ty: &Ty) -> Ty {
-    // [type-union-spread] The `...T` marker is a signature-only fact for call-site
-    // union matching; the IR and backends never see it.
-    if ty.as_spread_marker().is_some() {
-        return erase(&ty.strip_spread());
+    // Only the type `erase_view` was given is a union's own view, not what it holds.
+    let is_view = VIEW_UNION.with(|v| v.replace(false));
+    // [union-model] A named or a free union is the positional union of its
+    // ceiling's arms (or its members) at this boundary, whatever its own arms
+    // are: lowered first, since a literal arm of the ceiling collapses there.
+    // [lit-subset] A set of literals is no union instance: it collapses into its bases below.
+    // [union-narrow-payload] A narrowed arm payload is a claim of the checker: the run-time union is the declared one.
+    if let Ty::Subset { ceiling, arms, .. } = ty {
+        if !ceiling.narrowed.is_empty() {
+            return erase(&Ty::subset(ceiling.plain(), arms.clone()));
+        }
+    }
+    if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) && !ty.is_lit_set() {
+        // [union-recursive] A union whose payload names it: inside its own erasure the
+        // reference is the instance with its name for a view (finite), which equality and
+        // hashing read as the instance whole (`Ty::is_recursive_ref`).
+        let recursive = match ty {
+            Ty::Subset { ceiling, .. } if !ceiling.info.is_option() && ceiling.info.is_recursive() => Some(ceiling.clone()),
+            _ => None,
+        };
+        if let Some(c) = &recursive {
+            if ERASING.with(|e| e.borrow().contains(c)) {
+                let args: Vec<Ty> = crate::ir::unions::quiet(|| c.args.iter().map(erase).collect());
+                return Ty::inst(c.key.clone(), args.clone(), Ty::Named { name: c.key.clone(), roots: Vec::new(), args });
+            }
+            ERASING.with(|e| e.borrow_mut().push(c.clone()));
+        }
+        crate::ir::unions::note(ty);
+        // [option-arms] [option] A declaration of one value arm and a `None` arm whose payload is
+        // an optional (`Good2 (Int?) | None`) is the nested optional of that payload: the arm
+        // holding `None` is not the declaration's own `None`.
+        if let Some(nested) = nested_none_arm(ty) {
+            if recursive.is_some() {
+                ERASING.with(|e| e.borrow_mut().pop());
+            }
+            return nested;
+        }
+        let out = crate::ir::unions::instance(ty, erase_view(&ty.runtime_form().into_ty()).into_union_form());
+        if recursive.is_some() {
+            ERASING.with(|e| e.borrow_mut().pop());
+        }
+        return out;
     }
     // [type-literal] literals collapse into their base first, so a union of
     // literals of one base is that base.
     if crate::literal::mentions_lit(ty) {
-        return erase(&crate::literal::collapse_ty(ty));
+        let collapsed = crate::literal::collapse_ty(ty);
+        return if is_view { erase_view(&collapsed) } else { erase(&collapsed) };
     }
     match ty {
+        s @ Ty::Subset { .. } if s.is_lit_set() => erase(&s.view_ty()),
+        Ty::Subset { .. } | Ty::Free { .. } => unreachable!("[union-model] lowered above"),
+        // [ir-union-instance] Erased already.
+        Ty::Inst { .. } if !ty.is_anon_set() => ty.clone(),
+        // [union-tag-type] Claims live inside a tag, so a claim written over one is
+        // erased there.
+        Ty::Qualified { quals, base } if matches!(**base, Ty::Tagged { .. }) => erase(&(**base).clone().qualify(quals.clone())),
         Ty::Qualified { quals, base } => {
             // [type-none-unit] A *tagged* `None` (`Ok None`) is a value arm —
             // the unit — not the absent arm, so its tag survives erasure as
@@ -150,7 +159,7 @@ pub fn erase(ty: &Ty) -> Ty {
             if base.is_none_ty() && !quals.is_empty() {
                 return Ty::Qualified { quals: vec![Qual::plain(&quals[0].name, Vec::new())], base: Box::new(Ty::none()) };
             }
-            let base = erase(base);
+            let base = if crate::ir::unions::lends(quals) { crate::ir::unions::lent(|| erase(base)) } else { erase(base) };
             // [ir-types] Two qualifiers survive: `Mut`, which a backend may
             // represent differently, and the projection flavour [proj-type]
             // [proj-handle] — `proj` or `ref` — which a backend with
@@ -166,6 +175,20 @@ pub fn erase(ty: &Ty) -> Ty {
             }
             base.qualify(kept)
         }
+        // [tag-erasure] A tag is its payload at run time, and a payload-less
+        // tag is the empty struct of its name (`Symbols::unit_tag_struct`).
+        Ty::Tagged { .. } if ty.is_unit_tag() => Ty::named(ty_tag(ty)),
+        Ty::Tagged { tag, payload } => {
+            let inner = erase(payload);
+            // [type-none-unit] A tagged `None` is the unit, not the absent
+            // arm: its tag stays as the mark of that.
+            if inner.strip_quals().is_none_ty() {
+                return Ty::Qualified { quals: vec![Qual::plain(tag, Vec::new())], base: Box::new(Ty::none()) };
+            }
+            inner
+        }
+        // [throw-row] A `Throw`'s message is typed as a throw types it.
+        Ty::Named { name, args, roots } if name == crate::THROW_EFFECT => Ty::Named { name: name.clone(), roots: roots.clone(), args: args.iter().map(erase_message).collect() },
         // [effect-var] A struct's effect argument is the pack it holds.
         Ty::Named { name, args, .. } if name == crate::types::EFFECT_ROW => {
             crate::types::effect_pack_ty(&crate::threaded_effects(args).iter().map(erase).collect::<Vec<_>>())
@@ -177,26 +200,10 @@ pub fn erase(ty: &Ty) -> Ty {
             other => other,
         },
         // [type-union-arm-identity] Arms are positional over the runtime union:
-        // two arms that erase alike (`Err Str | Thrown Str`) keep their tag,
+        // two arms that erase alike (`Err Str | Other Str`) keep their tag,
         // so a rewrap or a narrowing can still tell them apart.
-        Ty::Union(arms) => {
-            let erased: Vec<Ty> = arms.iter().map(erase).collect();
-            Ty::Union(
-                arms.iter()
-                    .zip(&erased)
-                    .map(|(orig, e)| {
-                        let clash = erased.iter().filter(|x| crate::types::same_repr(x, e)).count() > 1;
-                        match orig {
-                            Ty::Qualified { quals, base } if clash && !quals.is_empty() => {
-                                Ty::Qualified { quals: vec![Qual::plain(&quals[0].name, Vec::new())], base: Box::new(erase(base)) }
-                            }
-                            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => e.clone(),
-                            _ => e.clone(),
-                        }
-                    })
-                    .collect(),
-            )
-        }
+        // [union-model] An anonymous set is its arms, erased.
+        Ty::Inst { view, .. } if ty.is_anon_set() => erase_arms(view.union_arms().unwrap_or_default(), is_view),
         Ty::Tuple(es) => Ty::Tuple(es.iter().map(erase).collect()),
         Ty::Array(e) => Ty::Array(Box::new(erase(e))),
         Ty::Fn { params, ret, contract, effects } => Ty::Fn {
@@ -228,6 +235,124 @@ pub fn erase(ty: &Ty) -> Ty {
         )),
         other @ (Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
+    }
+}
+
+/// [option-arms] The `Option` of an erased single arm's payload when the declaration is that
+/// arm and `None` and the payload is an optional itself: `Int??`, whose levels the backends keep
+/// apart. `None` for any other type.
+fn nested_none_arm(ty: &Ty) -> Option<Ty> {
+    let Ty::Subset { ceiling, arms: outer, .. } = ty else { return None };
+    if !ceiling.info.is_option() || outer.len() != 2 {
+        return None;
+    }
+    let payload = ceiling.args.first()?;
+    let Ty::Subset { ceiling: inner, arms, .. } = payload.strip_quals() else { return None };
+    if !inner.info.none_arm || inner.info.arms.len() != 1 || arms.len() != 1 || !ceiling.args[0].quals().is_empty() {
+        return None;
+    }
+    let held = crate::ir::unions::quiet(|| erase(payload));
+    if !held.has_none_arm() {
+        return None;
+    }
+    // The nested optional of the arm's payload, erased as `Int??` written out is.
+    Some(erase(&Ty::optional(inner.arm_payload(0))))
+}
+
+/// [type-union-arm-identity] [tag-erasure] The arms of a union no declaration holds, erased: two arms
+/// that erase alike (`Err Str | Other Str`) keep their tag, so a rewrap or a narrowing can still tell
+/// them apart. `is_view` when the arms are a union's own view (not noted as a set).
+fn erase_arms(arms: &[Ty], is_view: bool) -> Ty {
+    let out = erase_arm_list(arms, is_view);
+    Ty::anon_union(out)
+}
+
+/// [type-union-arm-identity] [tag-erasure] [`erase_arms`] as the arm list.
+pub fn erase_arm_list(arms: &[Ty], is_view: bool) -> Vec<Ty> {
+    // [union-tag-type] A claim written over a tag is inside it, so the
+    // clash rule below sees the tag outermost.
+    let arms: Vec<Ty> = arms
+        .iter()
+        .map(|a| match a {
+            Ty::Qualified { quals, base } if matches!(**base, Ty::Tagged { .. }) => (**base).clone().qualify(quals.clone()),
+            other => other.clone(),
+        })
+        .collect();
+    let erased: Vec<Ty> = arms.iter().map(erase).collect();
+    let values = arms.iter().filter(|a| !a.is_none_ty()).count();
+    let out: Vec<Ty> =
+        arms.iter()
+            .zip(&erased)
+            .map(|(orig, e)| {
+                let clash = erased.iter().filter(|x| crate::types::same_repr(x, e)).count() > 1;
+                match orig {
+                    // [free-union] [union-wire] A whole union of one arm (`type Count = Num Int`) among
+                    // other arms keeps its declaration, clash or not: it is the member's identity on
+                    // the wire and in a throw, which its payload alone would not say.
+                    Ty::Subset { ceiling, arms: held, .. } if values >= 2 && is_whole_one_arm(ceiling, held) => {
+                        let args = crate::ir::unions::quiet(|| ceiling.args.iter().map(erase).collect());
+                        e.clone().qualify(vec![Qual::plain(&ceiling.key, args)])
+                    }
+                    // [tag-erasure] Two arms that erase alike keep the
+                    // outermost tag only, as a claim on the payload,
+                    // so a `Mut` or `proj` payload stays flat
+                    // inside it.
+                    Ty::Tagged { tag, .. } if clash => e.clone().qualify(vec![Qual::plain(tag, Vec::new())]),
+                    // [union-nominal] Two one-arm unions of one tag and payload
+                    // (`Count | Other`, both `Num Int`) keep their declaration.
+                    Ty::Subset { ceiling, arms: held, .. } if clash && ceiling.info.arms.len() == 1 => {
+                        let tag = held.iter().next().map(|i| ceiling.info.arms[i].tag.clone()).unwrap_or_default();
+                        // Marked by its tag unless an arm it clashes with has that tag too.
+                        let shared = arms.iter().zip(&erased).filter(|(o, x)| crate::types::same_repr(x, e) && match o {
+                            Ty::Subset { ceiling: c, arms: h, .. } if c.info.arms.len() == 1 => h.iter().next().is_some_and(|i| c.info.arms[i].tag == tag),
+                            Ty::Tagged { tag: t, .. } => *t == tag,
+                            _ => false,
+                        }).count() > 1;
+                        e.clone().qualify(vec![Qual::plain(if shared { &ceiling.key } else { &tag }, Vec::new())])
+                    }
+                    Ty::Qualified { quals, base } if clash && !quals.is_empty() => {
+                        Ty::Qualified { quals: vec![Qual::plain(&quals[0].name, Vec::new())], base: Box::new(erase(base)) }
+                    }
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => e.clone(),
+                    _ => e.clone(),
+                }
+            })
+            .collect();
+    // [union-set] [ir-union-tables] A union the checker built of several arms that is not
+    // the view of a declared union or a free set (a thrown row of a struct and a `Str`, a
+    // union holding a borrow, `ByA Idx(a.str) Int | ByB Idx(b.str) Int` whose tags stay as
+    // the marks of its arms) is held in the tables as a structural set of its arms: a
+    // backend's only sight of it. A declared union with those arms is still what they mean.
+    if !is_view && values >= 2 && out.len() >= 2 {
+        crate::ir::unions::note_tagged_set(&out);
+    }
+    out
+}
+
+/// [throw-row] [free-union] A thrown message of type `ty` as the IR types it: `erase`, except that a
+/// whole union of one arm (`Throw<Other>`, `type Other = Num Int`) keeps its declaration's mark even
+/// alone, as it has among a row's members, so a wider row it is passed on into takes it by member.
+pub fn erase_message(ty: &Ty) -> Ty {
+    let erased = erase(ty);
+    match ty.strip_quals() {
+        Ty::Subset { ceiling, arms: held, .. } if is_whole_one_arm(ceiling, held) && !ty.is_option() && erased.union_arms().is_none() => {
+            let args = crate::ir::unions::quiet(|| ceiling.args.iter().map(erase).collect());
+            erased.qualify(vec![Qual::plain(&ceiling.key, args)])
+        }
+        _ => erased,
+    }
+}
+
+/// [free-union] Whether a union arm is a whole named union of one arm, not transparent.
+fn is_whole_one_arm(ceiling: &crate::union_model::Ceiling, held: &crate::union_model::ArmSet) -> bool {
+    ceiling.info.arms.len() == 1 && held.len() == 1 && !ceiling.info.is_option()
+}
+
+/// [tag-erasure] The written name of a payload-less tag type.
+fn ty_tag(ty: &Ty) -> &str {
+    match ty {
+        Ty::Tagged { tag, .. } => tag,
+        _ => "",
     }
 }
 
@@ -270,12 +395,15 @@ pub fn rename_links(ty: &Ty, local: &dyn Fn(&str) -> Option<String>) -> Ty {
     };
     let rec = |t: &Ty| rename_links(t, local);
     match ty {
+        opt if opt.is_bare_option() => crate::ir::unions::map_optional(opt, rec).unwrap_or_else(|| opt.clone()),
+        Ty::Subset { .. } | Ty::Free { .. } => rec(&ty.runtime_union()),
+        Ty::Inst { key, args, view } => Ty::Inst { key: key.clone(), args: args.iter().map(rec).collect(), view: view.map(|v| rec(v)) },
         Ty::Qualified { quals, base } => Ty::Qualified {
             quals: quals.iter().map(|q| Qual { args: q.args.iter().map(rec).collect(), links: q.links.iter().map(link).collect(), ..q.clone() }).collect(),
             base: Box::new(rec(base)),
         },
         Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.iter().map(link).collect(), args: args.iter().map(rec).collect() },
-        Ty::Union(xs) => Ty::Union(xs.iter().map(rec).collect()),
+        Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(rec(payload)) },
         Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(rec).collect()),
         Ty::Array(e) => Ty::Array(Box::new(rec(e))),
         Ty::Fn { params, ret, contract, effects } => Ty::Fn { params: params.iter().map(rec).collect(), ret: Box::new(rec(ret)), contract: contract.clone(), effects: effects.clone() },
@@ -287,17 +415,42 @@ pub fn rename_links(ty: &Ty, local: &dyn Fn(&str) -> Option<String>) -> Ty {
 
 /// [ir-coerce] The conversion the checker recorded at an expression,
 /// applied as IR nodes around it, step by step.
+///
+/// [union-arm-reading] An arm reading builds its node (`UnwrapArm`, `WrapArm`); while a one-arm
+/// value is its payload at run time the node converts nothing, and every decision about a read
+/// looks through it (`Expr::through_arm`). The unwrap sits on the value it reads, under the
+/// conversions around it (a dropped `Mut` reads the payload's), so a reader of those finds them
+/// where they were.
 pub fn apply_convert(c: &Convert, value: Expr, span: Span) -> Expr {
-    c.steps.iter().fold(value, |value, step| apply_step(step, value, span))
+    let unwrap = |s: &&ConvertStep| matches!(s, ConvertStep::UnwrapArm { .. });
+    let value = c.steps.iter().filter(unwrap).fold(value, |value, step| apply_step(step, value, span));
+    c.steps.iter().filter(|s| !unwrap(s)).fold(value, |value, step| apply_step(step, value, span))
+}
+
+/// [union-arm-reading] `value`, a payload, entering the arm a value of `to` (one arm of a named
+/// union) holds: a `WrapArm` where that subset is its ceiling's union at run time, `value`
+/// itself where it is its payload.
+pub fn wrap_arm(to: &Ty, value: Expr, span: Span) -> Expr {
+    let Some(arm) = to.strip_quals().tagged_arm() else { return value };
+    // A payload borrowed from where it stands is the borrowed value's own (the union is a borrow of
+    // it) unless the arm holds the borrow itself (`Bad (StrOrBool in ?r)`): the union is a new value
+    // then, holding the borrow.
+    let holds_borrow = crate::check::arm_payload(to).is_some_and(|p| p.is_proj());
+    let quals: Vec<_> = value.ty.quals().iter().filter(|q| !(holds_borrow && crate::types::is_proj_name(&q.name))).cloned().collect();
+    let ty = erase(to).qualify(quals);
+    let union = crate::ir::unions::arm_ref(to.strip_quals(), arm);
+    Expr { ty, span, kind: ExprKind::WrapArm { value: Box::new(value), arm, union } }
 }
 
 fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
     match step {
         ConvertStep::WrapUnion { target, arm } => {
-            Expr { ty: erase(target), span, kind: ExprKind::MakeUnion { arm: *arm, value: Box::new(value) } }
+            Expr { ty: erase(target), span, kind: ExprKind::MakeUnion { arm: *arm, value: Box::new(value), union: if crate::literal::mentions_lit(target) { None } else { crate::ir::unions::arm_ref(target, *arm) } } }
         }
-        ConvertStep::Rewrap { from, to } => {
-            Expr { ty: erase(to), span, kind: ExprKind::Rewrap { from: erase(from), value: Box::new(value) } }
+        // [ir-coerce] The arm map is the checker's, in runtime arms.
+        ConvertStep::Rewrap { from, to, arms, inner } => {
+            let inner = inner.iter().map(|r| r.as_ref().map(|r| Box::new(r.map_types(&erase)))).collect();
+            Expr { ty: erase(to), span, kind: ExprKind::Rewrap { from: erase(from), value: Box::new(value), arms: arms.clone(), inner } }
         }
         ConvertStep::WrapOption { target } => {
             // The absent arm is `MakeNone`; a present value is itself, typed
@@ -305,11 +458,53 @@ fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
             Expr { ty: erase(target), span, kind: ExprKind::Present { value: Box::new(value) } }
         }
         ConvertStep::NoneUnit => Expr { ty: Ty::none(), span, kind: ExprKind::Unit },
-        ConvertStep::BorrowAs { from, to } => {
-            let arms = crate::types::read_arm_map(&erase(from), &erase(to))
-                .unwrap_or_default()
+        // [union-arm-reading] An arm read as its payload, and a payload entering an arm's slot:
+        // built where the one-arm subset is its ceiling's union at run time (`Ty::tagged_arm`),
+        // nothing where it is its payload. An unwrap of a value just wrapped into the same arm
+        // is that value (a narrowing binding holds the payload already).
+        ConvertStep::UnwrapArm { from } => {
+            let Some(arm) = from.strip_quals().tagged_arm() else { return value };
+            if let ExprKind::WrapArm { arm: a, .. } = &value.kind {
+                if *a == arm {
+                    let ExprKind::WrapArm { value: inner, .. } = value.kind else { unreachable!("matched above") };
+                    return *inner;
+                }
+            }
+            // One level: a payload that is itself one arm held as its union is that union here,
+            // read out by an unwrap of its own.
+            let payload = crate::check::arm_payload(from).map(|full| match from.strip_quals() {
+                Ty::Subset { ceiling, .. } if ceiling.arm_payload(arm).strip_quals().tagged_arm().is_some() => ceiling.arm_payload(arm),
+                _ => full,
+            });
+            let ty = match payload {
+                Some(payload) => erase(&payload).qualify(value.ty.quals().to_vec()),
+                None => value.ty.clone(),
+            };
+            // A value the IR holds as the payload already (storage of the payload's type the
+            // flow narrowed to the arm, `c = good(3)` into an `Int` local): read as it is.
+            if crate::types::same_repr(value.ty.strip_quals(), ty.strip_quals()) && !crate::types::same_repr(value.ty.strip_quals(), erase(from).strip_quals()) {
+                return value;
+            }
+            let union = crate::ir::unions::arm_ref(from.strip_quals(), arm);
+            Expr { ty, span, kind: ExprKind::UnwrapArm { value: Box::new(value), arm, union } }
+        }
+        ConvertStep::WrapArm { to } => wrap_arm(to, value, span),
+        // [proj-opt-slot] [ir-coerce] The pairing is the checker's, over its
+        // own types (where a tag the erased ones drop still tells two arms
+        // apart); the erased arms are what each side is read as.
+        ConvertStep::BorrowAs { from, to, arms } => {
+            let (fv, tv) = (crate::types::read_value_arms(&erase(from)), crate::types::read_value_arms(&erase(to)));
+            debug_assert!(
+                arms.len() == tv.len() && arms.iter().flatten().all(|i| *i < fv.len()),
+                "the checker's pairing {arms:?} does not fit `{from}` -> `{to}`"
+            );
+            let arms = tv
                 .into_iter()
-                .map(|(from, to)| crate::ir::BorrowArm { from, to })
+                .zip(arms)
+                .map(|(to, at)| {
+                    let at = at.filter(|i| *i < fv.len());
+                    crate::ir::BorrowArm { from: at.map(|i| fv[i].clone()), from_arm: at, to }
+                })
                 .collect();
             Expr { ty: erase(to), span, kind: ExprKind::BorrowAs { value: Box::new(value), arms } }
         }
@@ -319,7 +514,9 @@ fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
         ConvertStep::Held { to, composite, lent } => Expr { ty: erase(to), span, kind: ExprKind::Held { value: Box::new(value), composite: *composite, lent: *lent } },
         // An optional drops `Mut` on its present arm [proj-opt-slot].
         ConvertStep::DropMut { from } => {
-            Expr { ty: crate::types::drop_mut_ty(&erase(from)), span, kind: ExprKind::DropMut { value: Box::new(value) } }
+            // [union-arm-reading] Over an arm already read as its payload: the payload's `Mut` drops.
+            let ty = if from.strip_quals().tagged_arm().is_some() { crate::types::drop_mut_ty(&value.ty) } else { crate::types::drop_mut_ty(&erase(from)) };
+            Expr { ty, span, kind: ExprKind::DropMut { value: Box::new(value) } }
         }
         // [op-promote] A literal is retyped; anything else widened.
         ConvertStep::Promote { to } => {
@@ -335,19 +532,9 @@ fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
     }
 }
 
-/// Whether a written type names a root: a projection's, or any value
-/// argument (a struct's roots, and deliberately also an identity binder
-/// such as `Sorted<T>(?cmp)`, which the approximation would drop too).
-fn writes_roots(t: &ast::Type) -> bool {
-    struct Find(bool);
-    impl salvo_syntax::visit::Visitor for Find {
-        fn visit_type_ref(&mut self, r: &ast::TypeRef) {
-            if (is_proj_name(&r.name.name) && !r.from.is_empty()) || !r.value_args.is_empty() {
-                self.0 = true;
-            }
-        }
-    }
-    let mut find = Find(false);
-    salvo_syntax::visit::walk_type(&mut find, t);
-    find.0
+thread_local! {
+    /// The next union `erase` meets is a union's own view (`erase_view`).
+    static VIEW_UNION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// [union-recursive] The recursive unions being erased.
+    static ERASING: std::cell::RefCell<Vec<crate::types::Ceiling>> = const { std::cell::RefCell::new(Vec::new()) };
 }

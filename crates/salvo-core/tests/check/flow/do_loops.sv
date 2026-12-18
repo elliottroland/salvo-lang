@@ -68,9 +68,10 @@ fn a_union_narrowed_on_entry_and_on_the_back_edge(x: Int | Str) [] -> None {
     do {
         //~ type[Int]
         type?(v)
-        v = step(v + 1)
+        let Int v_int = v
+        v = step(v_int + 1)
     } while v is Int
-    //~ type[Str]
+    //~ type[IntOrStr.Str]
     type?(v)
 }
 
@@ -106,7 +107,8 @@ fn a_body_that_never_narrows(x: Int | Str, n: Int) [] -> None {
     } while k < n
     //~ type[Int]
     type?(v)
-    let _ = v + 1
+    let Int v_int2 = v
+    let _ = v_int2 + 1
 }
 
 // A `break` leaves with what it had: after the loop, the failed test's arm
@@ -120,7 +122,8 @@ fn a_break_joins_the_failed_test(x: Int | Str, stop: Bool) [] -> None => stop {
         if stop {
             break
         }
-        v = step(v + 1)
+        let Int v_int3 = v
+        v = step(v_int3 + 1)
     } while v is Int
     //~ type[Int | Str]
     type?(v)
@@ -143,3 +146,5 @@ fn a_continue_reaches_the_condition(s: Str, n: Int) [] -> None => s, n {
     //~ type[Int]
     type?(i)
 }
+
+type IntOrStr = Int | Str

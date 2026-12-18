@@ -148,7 +148,8 @@ fn zip<A, B>(xs: List<A>, ys: List<B>) -> Mut List<(A in xs, B in ys)> {
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (A in xs, B in ys) = (x, y)
+        let Some y_some = y
+        let pair: (A in xs, B in ys) = (x, y_some)
         add(out, pair)
         i = i + 1
     }
@@ -163,7 +164,7 @@ fn main() -> None {
         proj?(p)
         proj!(p: tags names)
         add(tags, "z")
-        //~ proj[names in .0 live, tags in .1 poisoned by `add(tags, …)` at line 23]
+        //~ proj[names in .0 live, tags in .1 poisoned by `add(tags, …)` at line 24]
         proj?(p)
         proj!(p: names)
         // At a position, the root covers the probed value.
@@ -173,8 +174,9 @@ fn main() -> None {
     }
 }
 
-//--- per_arm
-// [fate-mixed-arm] A mixed value is poisoned on its projection arms only.
+//--- a_mixed_value_is_poisoned_whole
+// [proj-mixed] A value borrowed on one path and owned on another may be the
+// borrow, so a change to its root poisons it.
 fn label(n: Int) -> Str {
     return "#${n}"
 }
@@ -185,9 +187,10 @@ fn main() -> None {
     //~ proj[xs at [?] live]
     proj?(m)
     add(xs, "c")
-    //~ proj[xs at [?] poisoned on its projection arms by `add(xs, …)` at line 11]
+    //~ proj[xs at [?] poisoned by `add(xs, …)` at line 12]
     proj?(m)
     proj!(m: None)
+    //~ warning[proj-mixed:always-true]
     if m is Str { }
 }
 
@@ -225,8 +228,6 @@ fn main() -> None {
     proj!(_k: nobody)
     //~ error[proj-assert:message]
     proj!(_k: xs, "why")
-    //~ error[proj-assert:none-with-roots]
-    proj!(_k: xs None)
     //~ error[proj-assert:comma]
     proj!(_k: xs, ys)
     //~ error[proj-assert:message]

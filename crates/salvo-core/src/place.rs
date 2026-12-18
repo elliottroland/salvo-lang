@@ -34,6 +34,12 @@ pub enum Step {
     /// An element at a statically unknown index (`arr[i]`). May alias any
     /// element of its base.
     Element,
+    /// [binder-projection] The payload of the union arm `tag`: a binder's
+    /// place (`is Circle c` on `s` is `s` then the arm `Circle`). The arm
+    /// exists only while its subject holds it, so every event that changes
+    /// the arm a subject holds has the subject's own path, which overlaps
+    /// every arm.
+    Arm(String),
 }
 
 impl Step {
@@ -42,12 +48,13 @@ impl Step {
     pub fn may_alias(&self, other: &Step) -> bool {
         match (self, other) {
             (Step::Field(a), Step::Field(b)) => a == b,
+            (Step::Arm(a), Step::Arm(b)) => a == b,
             (Step::Index(a), Step::Index(b)) => a == b,
             // An unknown index may land on any element position; a field
             // and an element never share storage.
             (Step::Element, Step::Element | Step::Index(_))
             | (Step::Index(_), Step::Element) => true,
-            (Step::Field(_), _) | (_, Step::Field(_)) => false,
+            (Step::Field(_), _) | (_, Step::Field(_)) | (Step::Arm(_), _) | (_, Step::Arm(_)) => false,
         }
     }
 }
@@ -58,6 +65,7 @@ impl fmt::Display for Step {
             Step::Field(name) => write!(f, ".{name}"),
             Step::Index(i) => write!(f, ".{i}"),
             Step::Element => write!(f, "[?]"),
+            Step::Arm(tag) => write!(f, ".{tag}"),
         }
     }
 }

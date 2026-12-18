@@ -1,0 +1,115 @@
+// [kt-union-bridge] [union-bridge] Where a named union meets another spelling of the same
+// arms, every arm lands in the arm of its own tag, even when the payloads are one type and
+// the orders differ: the arms' Kotlin types alone cannot tell them apart.
+
+//--- reordered_tags_of_one_payload_keep_their_arms
+type A = View Str | Owned Str
+type B = Owned Str | View Str
+
+fn f(x: A) -> B => !x {
+    return x ::
+}
+
+fn show(b: B) -> Str {
+    return when b {
+        is View b_view { "view ${b_view}" }
+        is Owned b_owned { "owned ${b_owned}" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let v: A = View "v"
+    let o: A = Owned "o"
+    println(show(f(v)))
+    println(show(f(o)))
+}
+//= stdout
+//= view v
+//= owned o
+
+//--- a_tagged_subset_widens_to_its_ceiling
+type Verdict = Good Int | Bad Str | Unsure Bool
+
+fn up(v: Good Int | Bad Str) -> Verdict => !v {
+    return v ::
+}
+
+fn name(v: Verdict) -> Str {
+    return when v {
+        is Good v_good { "good ${v_good}" }
+        is Bad v_bad { "bad ${v_bad}" }
+        is Unsure v_unsure { "unsure ${v_unsure}" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Good Int | Bad Str = Bad "b"
+    let g: Good Int | Bad Str = Good 1
+    println(name(up(a)))
+    println(name(up(g)))
+}
+//= stdout
+//= bad b
+//= good 1
+
+//--- a_join_enters_a_reordered_root_union_by_arm
+type Text(l) = Owned Str | View (Str in l)
+
+fn label(n: Int) -> Str {
+    return "#${n}"
+}
+
+fn pick(xs: List<Str>, i: Int) -> Text(xs) {
+    return get(xs, i) ?: label(i)
+}
+
+fn show(t: Text(?l)) -> Str {
+    return when t {
+        is View t_view { "view ${t_view}" }
+        is Owned t_owned { "owned ${t_owned}" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = List("a", "bc")
+    println(show(pick(xs, 1)))
+    println(show(pick(xs, 5)))
+    let both: Text(xs) = if size(xs) > 1 { get(xs, 0) ?: unreachable!() } else { label(0) }
+    println(show(both))
+}
+//= stdout
+//= view bc
+//= owned #5
+//= view a
+
+//--- a_borrowed_entry_copied_into_a_map
+// [kt-union-class] A map entry's union value, read through the borrowed entry and copied
+// into another map: the same union's object, no re-wrap.
+type Cell = Num Int | Word Str | Gap Str
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Cell = Num 1
+    let b: Cell = Word "w"
+    let src = Map(("a", a), ("b", b))
+    let out: Mut Map<Str, Cell> = Mut Map()
+    for { key, value } in src {
+        put(out, copy(key), copy(value))
+    }
+    let v = get(out, "b")
+    if v is None {
+        return None
+    }
+    let Some v_some = v
+    let c: Cell = copy(v_some)
+    when c {
+        is Num c_num { println("num ${c_num}") }
+        is Word c_word { println("word ${c_word}") }
+        is Gap c_gap { println("gap ${c_gap}") }
+    }
+}
+//= stdout
+//= word w

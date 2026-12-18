@@ -12,17 +12,18 @@ test "a Path reaches the filesystem without spelling its text" {
         expect(create_dirs(up) is Ok, "created the directory")
     }
     let wrote = write_str(file, "hello")
-    if wrote is Err {
-        ignore(wrote)
+    if wrote is Err wrote_err {
+        ignore(wrote_err)
         throw(Failure { message: "write failed" })
     }
     // `MemFs` directories are implicit: one exists once a file is in it.
     expect(exists(dir), "the directory exists")
     let back = read_to_str(file)
-    if back is Ok {
-        expect_eq(back, "hello")
-    } else {
-        ignore(back)
+    if back is Ok back_ok {
+        let text: Str = back_ok
+        expect_eq(text, "hello")
+    } elif back is Err back_err {
+        ignore(back_err)
         throw(Failure { message: "read failed" })
     }
 }

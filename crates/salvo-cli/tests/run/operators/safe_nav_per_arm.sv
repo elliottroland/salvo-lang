@@ -1,58 +1,51 @@
-// [call-union-arms] [op-safe-nav] [when-lowered] A `?.` link no one function
-// takes the kept arms' union for runs on each kept arm with that arm's own
-// overload (or field), the results joined and the last arm passed through:
-// a switch with one arm per kept arm, the same on both backends.
+// [union-refusal] [op-safe-nav] [when-lowered] A `?.` link whose function
+// takes the kept arms' union whole is one call on the narrowed union, the
+// result joined with `None` and the last arm passed through, the same on both
+// backends. A function that only has an overload per arm is refused (see
+// `check/dispatch/narrow_only.sv`).
 //
 // Compile-and-run data ([test-run-data]).
 
-//--- per_arm_overloads_fields_and_a_chain
-namespace Json {
-    struct Num { value: Int }
-    struct Text { value: Str }
-    struct Null {}
-}
-
-type Json = Json.Num | Json.Text | Json.Null
+//--- links_over_the_kept_arms_whole_and_a_chain
+type Json = Num Int | Text Str | Null
 
 struct A { x: Int }
 struct B { x: Str }
 
-fn f(a: A) [] -> Int {
-    return a.x * 10
+fn f(v: A | B) [] -> IntOrStr {
+    return when v {
+        is A v_a { v_a.x * 10 }
+        is B v_b { "b:${v_b.x}" }
+    }
 }
 
-fn f(b: B) [] -> Str {
-    return "b:${b.x}"
+fn x_of(v: A | B) [] -> IntOrStr {
+    return when v {
+        is A v_a2 { v_a2.x }
+        is B v_b2 { v_b2.x.copy() }
+    }
 }
 
-fn g(n: Int) [] -> Int {
-    return n + 1
+fn g(v: IntOrStr) [] -> IntOrBool {
+    return when v {
+        is Int v_int { v_int + 1 }
+        is Str v_str { v_str.size() > 3 }
+    }
 }
 
-fn g(s: Str) [] -> Bool {
-    return s.size() > 3
+fn take(v: A | B) [] -> Str {
+    return when v {
+        is A v_a3 { "took ${v_a3.x}" }
+        is B v_b3 { v_b3.x.copy() }
+    }
 }
 
-// The arms treat the receiver differently: `A`'s overload consumes it.
-fn take(a: A) [] -> Str
-=> !a {
-    return "took ${a.x}"
-}
-
-fn take(b: B) [] -> Str {
-    return b.x.copy()
-}
-
-fn show(n: Json.Num) [] -> Str {
-    return "num ${n.value}"
-}
-
-fn show(t: Json.Text) [] -> Str {
-    return "text ${t.value}"
-}
-
-fn show(z: Json.Null) [] -> Str {
-    return "null"
+fn show(j: Json) [] -> Str {
+    return when j {
+        is Num j_num { "num ${j_num}" }
+        is Text j_text { "text ${j_text}" }
+        is Null { "null" }
+    }
 }
 
 fn pick(n: Int) [] -> A | B | None {
@@ -70,28 +63,27 @@ fn json(n: Int) [] -> Json? {
         return None
     }
     if n == 1 {
-        return Json.Num { value: 5 }
+        return Json.Num 5
     }
     if n == 2 {
-        return Json.Text { value: "t" }
+        return Json.Text "t"
     }
-    return Json.Null {}
+    return Null
 }
 
-// A dispatched link inside another's arguments.
-fn h(a: A, v: Int | Str | None) [] -> Str {
-    return "h(A ${a.x}, ${shown(v)})"
-}
-
-fn h(b: B, v: Int | Str | None) [] -> Str {
-    return "h(B ${b.x}, ${shown(v)})"
-}
-
-fn shown(v: Int | Str | Bool | None) [] -> Str {
+// A link inside another's arguments.
+fn h(v: A | B, w: IntOrStr?) [] -> Str {
     return when v {
-        is Int { "int ${v}" }
-        is Str { "str ${v}" }
-        is Bool { "bool ${v}" }
+        is A v_a4 { "h(A ${v_a4.x}, ${shown(w ::)})" }
+        is B v_b4 { "h(B ${v_b4.x}, ${shown(w ::)})" }
+    }
+}
+
+fn shown(v: AnyIntStrBool?) [] -> Str {
+    return when v {
+        is Int v_int2 { "int ${v_int2}" }
+        is Str v_str2 { "str ${v_str2}" }
+        is Bool v_bool { "bool ${v_bool}" }
         is None { "none" }
     }
 }
@@ -99,7 +91,7 @@ fn shown(v: Int | Str | Bool | None) [] -> Str {
 fn main() [use] {
     use StdConsole()
     for n in range(0, 3) {
-        println("${shown(pick(n)?.f())} ${shown(pick(n)?.x)} ${shown(pick(n)?.f()?.g())}")
+        println("${shown(pick(n)?.f())} ${shown(pick(n)?.x_of())} ${shown(pick(n)?.f()?.g())}")
         println(pick(n)?.take() ?: "nothing")
         println(pick(n)?.h(pick(2 - n)?.f()) ?: "no h")
     }
@@ -107,6 +99,12 @@ fn main() [use] {
         println(json(n)?.show() ?: "absent")
     }
 }
+
+type AOrB = A | B
+type IntOrStr = Int | Str
+type IntOrBool = Int | Bool
+
+type AnyIntStrBool = Int | Str | Bool
 //= stdout
 //= none none none
 //= nothing

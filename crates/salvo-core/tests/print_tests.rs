@@ -602,7 +602,12 @@ const DOCS_ON_A_SHARED_LINE: &[&str] = &[
 ///   brackets (`handler_brackets`), an `is` head's parentheses as written
 ///   (`is_head_parens`), a `do` loop's braces and terminal forms
 ///   (`do_loops`), a tuple of places in both its forms (`tuple_assign`),
-///   the places a root may be one of (`one_of_roots`);
+///   the places a root may be one of (`one_of_roots`), an `over` clause
+///   on one line and broken, in parentheses of the printer's outside
+///   brackets (`over_clauses`), a named part list on its line
+///   (`over_parts`), a function value carved by `over` as written
+///   (`over_fn_values`), the named-union forms (`union_declarations`: `?` arms,
+///   row parameters and arguments, a qualified literal, a leading-dot tag);
 /// - the example of `docs/language/Formatting.md` (its first two `salvo`
 ///   fences) formats as the page shows.
 #[test]

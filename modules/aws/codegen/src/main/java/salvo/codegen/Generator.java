@@ -615,7 +615,7 @@ final class Generator {
                 String len = salvoField(lengthOf(input(op).get()));
                 out.append("        let unsized = input.").append(len).append(" is None\n");
                 out.append("        let closed = close(input)\n");
-                out.append("        if closed is Err {\n            ignore(closed)\n        }\n");
+                out.append("        if closed is Err closed_err {\n            ignore(closed_err)\n        }\n");
                 out.append("        if unsized {\n            reply.send(").append(missingLength(op)).append(")\n")
                         .append("            return None\n        }\n");
             }
@@ -641,12 +641,12 @@ final class Generator {
 
     private String replyPayload(OperationShape op) {
         String out = output(op).map(s -> structs.get(s.getId())).orElse("None");
-        return "Ok " + out + " | Err Checked<" + errorUnion() + ">";
+        return "Result<" + out + ", Checked<" + errorUnion() + ">>";
     }
 
     /** The answer to a streamed input without its length, in Salvo. */
     private String missingLength(OperationShape op) {
-        return "err(checked<" + errorUnion() + ">(AwsError { code: \"MissingContentLength\", message: \""
+        return "Err(checked<" + errorUnion() + ">(AwsError { code: \"MissingContentLength\", message: \""
                 + missingLengthText(op) + "\" }))";
     }
 
@@ -657,7 +657,7 @@ final class Generator {
 
     private String fakeAnswer(OperationShape op) {
         Optional<StructureShape> out = output(op);
-        if (out.isEmpty()) return "ok(None)";
+        if (out.isEmpty()) return "Ok(None)";
         // A stream is present on every value, and the empty one is an empty body.
         boolean stubbable = members(out.get()).stream()
                 .noneMatch(m -> present(m) && !isStreaming(m));
@@ -667,9 +667,9 @@ final class Generator {
                 if (isStreaming(m)) fields.add(salvoField(m) + ": from_bytes(bytes_of())");
             }
             String body = fields.isEmpty() ? " {}" : " { " + String.join(", ", fields) + " }";
-            return "ok(" + structs.get(out.get().getId()) + body + ")";
+            return "Ok(" + structs.get(out.get().getId()) + body + ")";
         }
-        return "err(checked<" + errorUnion() + ">(AwsError { code: \"NotStubbed\", message: \"Fake"
+        return "Err(checked<" + errorUnion() + ">(AwsError { code: \"NotStubbed\", message: \"Fake"
                 + settings.effect() + " cannot answer " + effectOp(op) + "\" }))";
     }
 
@@ -681,56 +681,39 @@ final class Generator {
      * with [AwsError] for a call that got no response.
      */
     /**
-     * DynamoDB's `AttributeValue` union, written out by hand: a namespace of one
-     * struct per wire type and the union of them [mod-namespace]. The ten arms are
-     * fixed by the protocol, so they are not derived from the model.
+     * DynamoDB's `AttributeValue` union, written out by hand: a tagged recursive
+     * union, one arm per wire type [union-decl] [union-recursive]. The ten arms
+     * are fixed by the protocol, so they are not derived from the model.
      */
     private static String salvoAttributeValue() {
         return """
                 // A DynamoDB attribute value: one of the ten wire types. Recursive through
                 // `M` (a map of attributes) and `L` (a list of them). A number arrives as its
                 // decimal string, as DynamoDB sends it on the wire.
-                export namespace AttributeValue {
-                    // A string value (`S`).
-                    export struct S { value: Str }
-                    // A number, as its decimal string (`N`).
-                    export struct N { value: Str }
-                    // Binary data (`B`).
-                    export struct B { value: Bytes }
-                    // A string set (`SS`).
-                    export struct Ss { value: List<Str> }
-                    // A number set, each as its decimal string (`NS`).
-                    export struct Ns { value: List<Str> }
-                    // A binary set (`BS`).
-                    export struct Bs { value: List<Bytes> }
-                    // A map of attribute values (`M`).
-                    export struct M { value: Map<Str, AttributeValue> }
-                    // A list of attribute values (`L`).
-                    export struct L { value: List<AttributeValue> }
-                    // A boolean (`BOOL`).
-                    export struct Bool { value: Bool }
-                    // The null value (`NULL`); its `value` is always `true`.
-                    export struct Null { value: Bool }
-                }
-
+                //
+                // The arms, by their wire names: `S` a string, `N` a number as its decimal
+                // string, `B` binary data, `Ss` a string set (`SS`), `Ns` a number set, each
+                // as its decimal string (`NS`), `Bs` a binary set (`BS`), `M` a map of
+                // attribute values, `L` a list of them, `Bool` a boolean (`BOOL`), and `Null`
+                // the null value (`NULL`), whose payload is always `true`.
                 export type AttributeValue = (
-                    AttributeValue.S
-                    | AttributeValue.N
-                    | AttributeValue.B
-                    | AttributeValue.Ss
-                    | AttributeValue.Ns
-                    | AttributeValue.Bs
-                    | AttributeValue.M
-                    | AttributeValue.L
-                    | AttributeValue.Bool
-                    | AttributeValue.Null
+                    S Str
+                    | N Str
+                    | B Bytes
+                    | Ss List<Str>
+                    | Ns List<Str>
+                    | Bs List<Bytes>
+                    | M Map<Str, AttributeValue>
+                    | L List<AttributeValue>
+                    | Bool Bool
+                    | Null Bool
                 )
                 """;
     }
 
     /**
      * The arms of `AttributeValue` in declaration order — which is union arm
-     * order [type-union-arm-identity] — named as the Salvo struct and, in both SDKs,
+     * order [type-union-arm-identity] — named as the Salvo tag and, in both SDKs,
      * the variant.
      */
     private static final List<String> AV_ARMS = List.of("S", "N", "B", "Ss", "Ns", "Bs", "M", "L", "Bool", "Null");
@@ -798,8 +781,9 @@ final class Generator {
         StringBuilder out = new StringBuilder();
         out.append(comment(docText(e).isEmpty() ? name + ", one literal per value the model names." : docText(e), ""));
         out.append("//\n");
-        out.append(comment("Open, as Smithy enums are: a value this model does not name arrives as the `Other` arm "
-                + "[type-literal]. At run time a plain string, the value as it is on the wire.", ""));
+        out.append(comment("Open, as Smithy enums are: a value this model does not name is in the `Other` arm "
+                + "[literal-other], told apart by its value. At run time a plain string, the value as it is on the "
+                + "wire.", ""));
         List<String> arms = new ArrayList<>();
         for (String v : e.getEnumValues().values()) arms.add("\"" + v.replace("\"", "\\\"") + "\"");
         arms.add("Other Str");
@@ -864,7 +848,7 @@ final class Generator {
             out.append(comment("Gives up [value] without reading its " + field + ": the stream is closed and "
                     + "the other members are dropped. The discharger of [" + name + "] [linear-group].", ""));
             out.append("export fn close(value: ").append(name)
-                    .append(") [Streams] -> Ok None | Err Checked<StreamError> => !value {\n");
+                    .append(") [Streams] -> Result<None, Checked<StreamError>> => !value {\n");
             out.append("    return close(value.").append(field).append(")\n}\n");
         }
         return out.toString();
@@ -902,7 +886,7 @@ final class Generator {
     }
 
     private String rsErrorUnionType() {
-        return "Union2<" + errorStruct() + ", AwsError>";
+        return errorUnion();
     }
 
     /** Salvo → SDK, from a reference expression [ref] to the Salvo value. */
@@ -1000,7 +984,7 @@ final class Generator {
         out.append(header(""));
         out.append("\n#![allow(unused_imports, dead_code, deprecated)]\n");
         out.append("\nuse crate::aws::*;\nuse ").append(rsSalvoModule()).append("::*;\nuse ")
-                .append(rsSalvoModule()).append("_host::*;\nuse crate::unions::*;\nuse crate::std_core_checked::Checked;\n");
+                .append(rsSalvoModule()).append("_host::*;\nuse crate::std_core_checked::Checked;\n");
         out.append("use ").append(crate).append("::error::ProvideErrorMetadata;\n\n");
 
         out.append("// `threadsafe platform handler Host").append(effect).append("`: the SDK client is cheap to\n")
@@ -1080,7 +1064,7 @@ final class Generator {
         MemberShape inStream = streamOf(input(op));
         MemberShape outStream = streamOf(output(op));
         String okType = output(op).map(s -> rsType(structs.get(s.getId()))).orElse("()");
-        String answerType = "Union2<" + okType + ", Checked<" + rsErrorUnionType() + ">>";
+        String answerType = "crate::std_core_result::Result<" + okType + ", Checked<" + rsErrorUnionType() + ">>";
         StringBuilder out = new StringBuilder();
         out.append("    fn ").append(name).append("(&self, ");
         if (input(op).isPresent()) {
@@ -1201,27 +1185,25 @@ final class Generator {
     }
 
     /**
-     * The `AttributeValue` conversions. A Salvo union lowers to `UnionN` over
-     * its arms in declaration order [type-union-arm-identity], so arm `i` of
-     * [AV_ARMS] is `U{i+1}`; the type alias itself is not emitted.
+     * The `AttributeValue` conversions. A declared Salvo union lowers to a Rust
+     * enum with one variant per arm, named for it.
      */
     private String rustAttributeValue() {
         String crate = rsCrate();
         String sdk = crate + "::types::AttributeValue";
         String blob = crate + "::primitives::Blob";
-        String n = "Union" + AV_ARMS.size();
-        String av = n + "<" + String.join(", ", AV_ARMS.stream().map(a -> "AttributeValue" + a).toList()) + ">";
+        String av = "AttributeValue";
         Map<String, String> to = new LinkedHashMap<>();
-        to.put("S", "x.value.clone()");
-        to.put("N", "x.value.clone()");
-        to.put("B", blob + "::new(x.value.clone())");
-        to.put("Ss", "x.value.clone()");
-        to.put("Ns", "x.value.clone()");
-        to.put("Bs", "x.value.iter().map(|b| " + blob + "::new(b.clone())).collect()");
-        to.put("M", "x.value.iter().map(|(k, e)| (k.clone(), to_sdk_attribute_value(e))).collect()");
-        to.put("L", "x.value.iter().map(|e| to_sdk_attribute_value(e)).collect()");
-        to.put("Bool", "x.value");
-        to.put("Null", "x.value");
+        to.put("S", "x.clone()");
+        to.put("N", "x.clone()");
+        to.put("B", blob + "::new(x.clone())");
+        to.put("Ss", "x.clone()");
+        to.put("Ns", "x.clone()");
+        to.put("Bs", "x.iter().map(|b| " + blob + "::new(b.clone())).collect()");
+        to.put("M", "x.iter().map(|(k, e)| (k.clone(), to_sdk_attribute_value(e))).collect()");
+        to.put("L", "x.iter().map(|e| to_sdk_attribute_value(e)).collect()");
+        to.put("Bool", "*x");
+        to.put("Null", "*x");
         Map<String, String> from = new LinkedHashMap<>();
         from.put("S", "x.to_string()");
         from.put("N", "x.to_string()");
@@ -1238,7 +1220,7 @@ final class Generator {
         out.append("\nfn to_sdk_attribute_value(v: &").append(av).append(") -> ").append(sdk).append(" {\n    match v {\n");
         for (int i = 0; i < AV_ARMS.size(); i++) {
             String a = AV_ARMS.get(i);
-            out.append("        ").append(n).append("::U").append(i + 1).append("(x) => ").append(sdk).append("::").append(a)
+            out.append("        AttributeValue::").append(a).append("(x) => ").append(sdk).append("::").append(a)
                     .append('(').append(to.get(a)).append("),\n");
         }
         out.append("    }\n}\n");
@@ -1246,8 +1228,8 @@ final class Generator {
         out.append("\nfn from_sdk_attribute_value(v: &").append(sdk).append(") -> ").append(av).append(" {\n    match v {\n");
         for (int i = 0; i < AV_ARMS.size(); i++) {
             String a = AV_ARMS.get(i);
-            out.append("        ").append(sdk).append("::").append(a).append("(x) => ").append(n).append("::U").append(i + 1)
-                    .append("(AttributeValue").append(a).append(" { value: ").append(from.get(a)).append(" }),\n");
+            out.append("        ").append(sdk).append("::").append(a).append("(x) => AttributeValue::").append(a)
+                    .append('(').append(from.get(a)).append("),\n");
         }
         out.append("        other => panic!(\"DynamoDB sent an attribute value this client does not map: {:?}\", other),\n");
         out.append("    }\n}\n");
@@ -1332,7 +1314,7 @@ final class Generator {
                     let mut loader = aws_config::defaults(aws_config::BehaviorVersion::latest())
                         .region(aws_config::Region::new(config.region.code.clone()));
                     match &config.credentials {
-                        Union3::U1(p) => {
+                        Credentials::ProfileCredentials(p) => {
                             use aws_config::profile::profile_file::{ProfileFileKind, ProfileFiles};
                             let files = ProfileFiles::builder()
                                 .with_file(ProfileFileKind::Credentials, salvo_expand_home(&p.path))
@@ -1343,12 +1325,12 @@ final class Generator {
                                 .build();
                             loader = loader.credentials_provider(provider);
                         }
-                        Union3::U2(_) => {
+                        Credentials::EnvironmentCredentials(_) => {
                             loader = loader.credentials_provider(
                                 aws_config::environment::EnvironmentVariableCredentialsProvider::new(),
                             );
                         }
-                        Union3::U3(_) => {}
+                        Credentials::DefaultChain(_) => {}
                     }
                     if let Some(endpoint) = &config.endpoint {
                         loader = loader.endpoint_url(endpoint.clone());
@@ -1525,10 +1507,6 @@ final class Generator {
 
     // ========================================================== Kotlin glue ===
 
-    private static String stars(int n) {
-        return "<" + String.join(", ", java.util.Collections.nCopies(n, "*")) + ">";
-    }
-
     /** Salvo → SDK, from a non-null expression [v]; [d] numbers nested lambda parameters. */
     private String ktToSdk(Shape t, String v, int d) {
         // [type-literal] An enum is its wire string in Salvo, on both sides.
@@ -1662,8 +1640,7 @@ final class Generator {
                     .append('\n');
         }
         String okType = output(op).map(o -> structs.get(o.getId())).orElse("Unit");
-        String errType = "Union2<" + errorStruct() + ", AwsError>";
-        String answerType = "Union2<" + okType + ", salvo.std.core.checked.Checked<" + errType + ">>";
+        String answerType = "salvo.std.core.result.Result<" + okType + ", salvo.std.core.checked.Checked<" + errorUnion() + ">>";
         String obj = opObject(op);
         out.append("        scope.launch {\n");
         String request = input(op).map(in -> "toSdk" + structs.get(in.getId()) + "(input"
@@ -1908,20 +1885,18 @@ final class Generator {
     }
 
     /**
-     * The `AttributeValue` conversions. The Salvo union is a `UnionN` over its
-     * arms in declaration order [type-union-arm-identity], each arm a nested class
-     * of the `AttributeValue` namespace object; the SDK's is a sealed class
-     * with a variant of each name.
+     * The `AttributeValue` conversions. The Salvo union is a sealed interface
+     * with a nested class per arm, named for its tag [kt-union-class]; the SDK's
+     * is a sealed class with a variant of each name.
      */
     private String kotlinAttributeValue() {
         String sdk = ktModel() + ".AttributeValue";
-        String n = "Union" + AV_ARMS.size();
-        String av = n + "<" + String.join(", ", AV_ARMS.stream().map(a -> "AttributeValue." + a).toList()) + ">";
+        String av = "AttributeValue";
         Map<String, String> to = new LinkedHashMap<>();
-        to.put("B", "x.value.toByteArray()");
-        to.put("Bs", "x.value.map { it.toByteArray() }");
-        to.put("M", "x.value.associate { (k, e) -> k to toSdkAttributeValue(e) }");
-        to.put("L", "x.value.map { toSdkAttributeValue(it) }");
+        to.put("B", "v.value.toByteArray()");
+        to.put("Bs", "v.value.map { it.toByteArray() }");
+        to.put("M", "v.value.associate { (k, e) -> k to toSdkAttributeValue(e) }");
+        to.put("L", "v.value.map { toSdkAttributeValue(it) }");
         Map<String, String> from = new LinkedHashMap<>();
         from.put("B", "salvo.SalvoBytes(v.value)");
         from.put("Bs", "v.value.map { salvo.SalvoBytes(it) }");
@@ -1930,20 +1905,16 @@ final class Generator {
         from.put("L", "v.value.map { fromSdkAttributeValue(it) }");
         StringBuilder out = new StringBuilder();
         out.append("\nprivate fun toSdkAttributeValue(v: ").append(av).append("): ").append(sdk).append(" = when (v) {\n");
-        for (int i = 0; i < AV_ARMS.size(); i++) {
-            String a = AV_ARMS.get(i);
-            out.append("    is ").append(n).append(".U").append(i + 1).append(stars(AV_ARMS.size())).append(" -> { val x = v.value as AttributeValue.")
-                    .append(a).append("; ").append(sdk).append('.').append(a).append('(').append(to.getOrDefault(a, "x.value"))
-                    .append(") }\n");
+        for (String a : AV_ARMS) {
+            out.append("    is ").append(av).append('.').append(a).append(" -> ").append(sdk).append('.').append(a).append('(')
+                    .append(to.getOrDefault(a, "v.value")).append(")\n");
         }
         out.append("}\n");
         // A variant newer than this client (the SDK's `SdkUnknown`) has no Salvo arm.
         out.append("\nprivate fun fromSdkAttributeValue(v: ").append(sdk).append("): ").append(av).append(" = when (v) {\n");
-        for (int i = 0; i < AV_ARMS.size(); i++) {
-            String a = AV_ARMS.get(i);
-            out.append("    is ").append(sdk).append('.').append(a).append(" -> ").append(n).append(".U").append(i + 1)
-                    .append("(AttributeValue.").append(a).append("(value = ").append(from.getOrDefault(a, "v.value"))
-                    .append("))\n");
+        for (String a : AV_ARMS) {
+            out.append("    is ").append(sdk).append('.').append(a).append(" -> ").append(av).append('.').append(a)
+                    .append('(').append(from.getOrDefault(a, "v.value")).append(")\n");
         }
         out.append("    else -> error(\"DynamoDB sent an attribute value this client does not map: $v\")\n");
         out.append("}\n");
@@ -1955,10 +1926,10 @@ final class Generator {
 
                 /** The SDK credentials provider an `AwsConfig`'s credentials name. */
                 private fun salvoCredentials(
-                    c: Union3<ProfileCredentials, EnvironmentCredentials, DefaultChain>,
+                    c: Credentials,
                 ): aws.smithy.kotlin.runtime.auth.awscredentials.CredentialsProvider = when (c) {
-                    is Union3.U1<*, *, *> -> {
-                        val p = c.value as ProfileCredentials
+                    is Credentials.ProfileCredentials -> {
+                        val p = c.value
                         aws.sdk.kotlin.runtime.auth.credentials.ProfileCredentialsProvider(
                             profileName = p.profile,
                             configurationSource = aws.sdk.kotlin.runtime.config.profile.AwsConfigurationSource(
@@ -1968,8 +1939,8 @@ final class Generator {
                             ),
                         )
                     }
-                    is Union3.U2<*, *, *> -> aws.sdk.kotlin.runtime.auth.credentials.EnvironmentCredentialsProvider()
-                    is Union3.U3<*, *, *> -> aws.sdk.kotlin.runtime.auth.credentials.DefaultChainCredentialsProvider()
+                    is Credentials.EnvironmentCredentials -> aws.sdk.kotlin.runtime.auth.credentials.EnvironmentCredentialsProvider()
+                    is Credentials.DefaultChain -> aws.sdk.kotlin.runtime.auth.credentials.DefaultChainCredentialsProvider()
                 }
 
                 /**

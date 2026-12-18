@@ -44,6 +44,17 @@ pub struct Program {
     pub member_names: std::collections::HashMap<(DeclId, usize), String>,
     /// [fate-move-mode] The flow pass's decision the bodies were built from.
     pub decision: Decision,
+    /// [ir-union-tables] The named-union instances and free-union member sets the program's types name.
+    pub unions: super::unions::UnionTables,
+    /// [union-wire] What each `decode<T>` call admits beyond `T`'s codec, by the call's file and node.
+    pub wire_decodes: std::collections::HashMap<(String, u32, u32, u32), crate::abi::Allow>,
+}
+
+impl Program {
+    /// [union-wire] What the `decode<T>` call `e`, written in the file `file`, admits.
+    pub fn decode_allow(&self, file: &str, e: &Expr) -> Option<&crate::abi::Allow> {
+        self.wire_decodes.get(&(file.to_string(), e.span.node, e.span.expn, e.span.copy))
+    }
 }
 
 pub struct Module {
@@ -59,6 +70,7 @@ pub struct Module {
     pub namespaces: Vec<String>,
 }
 
+#[derive(Clone)]
 pub enum Decl {
     Struct(StructDecl),
     Union(UnionDecl),
@@ -87,6 +99,7 @@ pub enum EnumKind {
     Continuation { handler: DeclId },
 }
 
+#[derive(Clone)]
 pub struct EnumDecl {
     pub id: DeclId,
     pub name: String,
@@ -97,6 +110,7 @@ pub struct EnumDecl {
     pub span: Span,
 }
 
+#[derive(Clone)]
 pub struct Variant {
     /// The variant's name (`Bump` for member `bump`; `Init` for the init).
     pub name: String,
@@ -105,8 +119,11 @@ pub struct Variant {
     pub member: Option<String>,
     /// The payload: the member's parameter names and types.
     pub fields: Vec<(String, Ty)>,
+    /// [union-wire] What decoding each field admits (empty: nothing is restricted).
+    pub allow: Vec<Option<crate::abi::Allow>>,
 }
 
+#[derive(Clone)]
 pub struct StaticDecl {
     pub id: DeclId,
     pub local: Local,
@@ -153,6 +170,7 @@ pub struct TypeParam {
     pub effect: bool,
 }
 
+#[derive(Clone)]
 pub struct StructDecl {
     pub id: DeclId,
     pub name: String,
@@ -175,6 +193,8 @@ pub struct StructDecl {
 pub struct Field {
     pub name: String,
     pub ty: Ty,
+    /// [union-wire] What decoding this field admits beyond its type's codec.
+    pub allow: Option<crate::abi::Allow>,
     /// [struct-field-canbe-mut] `Mut` when the struct value is `Mut`.
     pub canbe_mut: bool,
     pub default: Option<Expr>,
@@ -182,12 +202,14 @@ pub struct Field {
 
 /// A named union type (`type Either = A | B`). Arms in identity order
 /// [type-union-arm-identity]; a `None` arm is recorded as `has_none`.
+#[derive(Clone)]
 pub struct UnionDecl {
     pub id: DeclId,
     pub name: String,
     pub exported: bool,
     pub type_params: Vec<TypeParam>,
-    pub ty: Ty,
+    /// The declaration's body as it erases: its arms, or the one type it is.
+    pub ty: crate::types::InstView,
     /// [platform-factory] the factories a host builds this union with, when
     /// a platform signature reaches it.
     pub factories: Option<crate::abi::Factories>,
@@ -195,6 +217,7 @@ pub struct UnionDecl {
 }
 
 /// An effect: the interface its handlers implement.
+#[derive(Clone)]
 pub struct InterfaceDecl {
     pub id: DeclId,
     pub name: String,
@@ -214,6 +237,7 @@ pub struct InterfaceDecl {
 /// An effect member's signature. The effect's prerequisites
 /// [effect-prereq] are not parameters: a handler of the effect depends on
 /// them.
+#[derive(Clone)]
 pub struct Member {
     pub name: String,
     /// The emitted name when the effect overloads the name
@@ -236,6 +260,8 @@ pub struct Member {
     /// [platform-factory] the factories of the result and of the `Reply<T>`
     /// payloads a host builds, when a platform handler implements the effect.
     pub factories: Vec<crate::abi::Factories>,
+    /// [union-wire] What decoding each declared parameter of a message admits.
+    pub wire_allows: Vec<Option<crate::abi::Allow>>,
     pub span: Span,
 }
 
@@ -281,6 +307,7 @@ pub struct Dispatch {
     pub func: DeclId,
 }
 
+#[derive(Clone)]
 pub struct PlatformTypeDecl {
     pub id: DeclId,
     pub name: String,
@@ -313,6 +340,24 @@ pub enum FnKind {
     Member { faces: usize },
     /// A `qualifies` fn of a predicate qualifier [qual-predicate].
     Qualifies,
+}
+
+/// [tag-ir] Whether a `Narrow` from `from_ty` to `ty` reads a local typed as one tagged arm (the
+/// IR spells the tag as a qualifier of its payload, `Good (Int | Str)`) as that payload: the same
+/// value, whatever test named the arm, since the arm was the storage's (borrowed with it, when the
+/// storage is a borrow). `Mut` and projections are no tags.
+pub fn narrows_to_own_payload(from_ty: &crate::types::Ty, ty: &crate::types::Ty) -> bool {
+    use crate::types::{is_proj_name, Ty};
+    let is_tag = |q: &crate::types::Qual| q.name != "Mut" && !is_proj_name(&q.name) && !q.effect;
+    let Ty::Qualified { quals, base } = from_ty else { return false };
+    if !quals.first().is_some_and(is_tag) || ty.quals().iter().any(is_tag) {
+        return false;
+    }
+    let rest: Vec<crate::types::Qual> = quals.iter().filter(|q| !is_tag(q)).cloned().collect();
+    let untagged = if rest.is_empty() { (**base).clone() } else { Ty::Qualified { quals: rest, base: base.clone() } };
+    // A borrowed storage's arm is borrowed already: its payload's projection is the arm's.
+    let unborrowed = |t: &Ty| t.clone().remove_quals(&crate::types::proj_names());
+    crate::types::same_repr(&unborrowed(&untagged), &unborrowed(ty))
 }
 
 /// [effect-var] [platform-fn] The effect parameters a platform fn's callback
@@ -447,6 +492,14 @@ pub struct FateFacts {
     /// [type-identity]): a consumed parameter of one is settled when the body
     /// ends, once its linear fields are moved out (`Checked::discharges`).
     pub discharges: Vec<String>,
+    /// [union-arm-reading] The one arm a binding (by its statement's `NodeId`) or a parameter
+    /// (by its local) holds, where its type is one arm held as its union: it owes only that
+    /// arm's obligation.
+    pub held_arms: std::collections::HashMap<u32, usize>,
+    /// [linear-obligation] The runtime arms a narrowing (by its statement's `NodeId`) to a proper
+    /// subset of a declared set holds: it owes only those arms' obligations.
+    pub held_sets: std::collections::HashMap<u32, Vec<usize>>,
+    pub held_params: std::collections::HashMap<String, usize>,
     /// [fate-move-mode] The bindings (by their stamp, the binding's node
     /// [node-id]) that may take ownership — the checker's judgment where the
     /// binding is (`Checked::bind_facts`): the flow pass decides which do.
@@ -483,6 +536,10 @@ pub struct FateFacts {
     /// through. Empty when it holds none: a use of it is never one of the
     /// subject's.
     pub narrow_binds: std::collections::HashMap<u32, Vec<crate::check::FlowLink>>,
+    /// [binder-projection] [fate-move-mode] An `is` or `when` binding the decision made move mode (it
+    /// is moved on some path), by its `Narrow`: its name, the links it takes the payload through and
+    /// its span. The payload leaves the subject at the binding, as a `let` of a place's does.
+    pub narrow_bound: std::collections::HashMap<u32, (String, Vec<crate::check::FlowLink>, Span)>,
     /// [proj-anchor] An anchored parameter's links to its container (and
     /// the containers its anchor is in), by its local: what a change to
     /// the container poisons it by.
@@ -590,6 +647,16 @@ pub enum Stmt {
     Alias { id: NodeId, local: Local, ty: Ty, place: Place },
     /// [ir-narrow] a new local of the narrowed type, justified by a test.
     Narrow { id: NodeId, local: Local, ty: Ty, from: Place, from_ty: Ty, because: Justification },
+    /// [ir-retype] [qual-retype] `place ::= L` (`place = place :: L` with a
+    /// drop or keep list): the place `from`, of type `from_ty`, holds a `ty`
+    /// from here on (its storage view, `Mut` left on) and reads as `reads`;
+    /// `steps` are what a read takes from `ty` to `reads` (`DropMut`; none
+    /// for a claim that erases). Nothing is written. `local` is the binding later reads go through
+    /// where the place's type changes other than by `Mut` (a wrapper peeled
+    /// off a narrowed field), bound from `from` as an arm narrowing is;
+    /// `None` where reads go on reading the place, each converted as it
+    /// needs. Each backend spells it (`salvo_backend::retype`).
+    Retype { id: NodeId, local: Option<Local>, ty: Ty, reads: Ty, from: Place, from_ty: Ty, steps: Vec<crate::check::ConvertStep>, because: Justification },
     /// [actor-dispatch] The payload of a variant of an enum value, bound to
     /// locals (one per field, in order); valid in the arm that tested the
     /// variant.
@@ -607,6 +674,18 @@ pub enum Stmt {
     /// (`ir::check`) reads, and it is dumped so the IR dump shows the
     /// reasoning. See the IR-checker record §3 (D3).
     Obligation(Obligation),
+}
+
+impl Stmt {
+    /// [ir-narrow] [ir-retype] The narrowed binding a statement makes of a
+    /// place, as `(id, local, ty, from, from_ty, because)`: a `Narrow`, or a
+    /// `Retype` that binds a new local (one that does not binds nothing).
+    pub fn narrowing(&self) -> Option<(NodeId, &Local, &Ty, &Place, &Ty, &Justification)> {
+        match self {
+            Stmt::Narrow { id, local, ty, from, from_ty, because } | Stmt::Retype { id, local: Some(local), ty, from, from_ty, because, .. } => Some((*id, local, ty, from, from_ty, because)),
+            _ => None,
+        }
+    }
 }
 
 /// [ir-obligation] One line of the obligation ledger: the four points at
@@ -686,6 +765,11 @@ pub enum Justification {
     /// [loop-do] Inside the body of `Loop` `loop_`, a `do` loop: the loop's
     /// entry and its condition's test (the back edge) both proved it.
     DoBody { loop_: NodeId },
+    /// [union-arm-reading] The value's type holds this one arm (its runtime position) of the
+    /// union it is held as: no test is needed. `bound` where the narrowing binds a name the program
+    /// wrote (`let Neg child = x`, a decided `is Neg child`): the binder takes the value's
+    /// obligations, as a tested one does; otherwise it is a read of the payload for one use.
+    Held { arm: usize, bound: bool },
 }
 
 /// A storage location: a local and the steps into it.
@@ -707,6 +791,31 @@ pub struct Expr {
     pub ty: Ty,
     pub span: Span,
     pub kind: ExprKind,
+}
+
+impl Expr {
+    /// [union-arm-reading] The expression under its arm readings (`UnwrapArm`, `WrapArm`): what a
+    /// decision about a read (a move, a borrow, a leak, a place) looks at while a one-arm subset
+    /// is its payload at run time.
+    pub fn through_arm(&self) -> &Expr {
+        let mut e = self;
+        while let ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } = &e.kind {
+            e = value;
+        }
+        e
+    }
+
+    /// [union-arm-reading] `through_arm`, for a site that rewrites the read it finds.
+    pub fn through_arm_mut(&mut self) -> &mut Expr {
+        let mut e = self;
+        while matches!(e.kind, ExprKind::UnwrapArm { .. } | ExprKind::WrapArm { .. }) {
+            e = match &mut e.kind {
+                ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } => value,
+                _ => unreachable!("matched above"),
+            };
+        }
+        e
+    }
 }
 
 #[derive(Clone)]
@@ -747,9 +856,16 @@ pub enum ExprKind {
     /// A struct or handler instance.
     Construct { fields: Vec<(String, Expr)> },
     /// A value placed into arm `arm` of the union `ty` [type-union-arm-identity].
-    MakeUnion { arm: usize, value: Box<Expr> },
-    /// [type-rewrap] a value moved between two union representations.
-    Rewrap { from: Ty, value: Box<Expr> },
+    /// `union` names the arm in the program's union tables ([ir-union-tables])
+    /// when `ty` is a named union.
+    MakeUnion { arm: usize, value: Box<Expr>, union: Option<super::unions::ArmRef> },
+    /// [type-rewrap] [ir-coerce] a value moved between two union
+    /// representations: `arms[i]` is the arm of `ty` the value's runtime
+    /// value arm `i` enters (`None`: no one arm takes it whole — a spread or
+    /// a nested group arm, built from the shapes).
+    /// [union-convert] `inner[i]` is the rebuild of arm `i`'s payload where it changes
+    /// representation on the way (empty: no payload does).
+    Rewrap { from: Ty, value: Box<Expr>, arms: Vec<Option<usize>>, inner: Vec<Option<Box<crate::union_convert::Rebuild>>> },
     /// [str-drop-mut] a `Mut` value used where the plain type is required.
     DropMut { value: Box<Expr> },
     /// [var-drop-assign] a plain value stored into `Mut` storage (`ty`, the
@@ -762,6 +878,13 @@ pub enum ExprKind {
     /// Rust a borrow of the value. `composite`: the slot is a list's element
     /// or a struct's field.
     Held { value: Box<Expr>, composite: bool, lent: bool },
+    /// [union-arm-reading] a value typed as a one-arm subset read as its arm's payload
+    /// (`ty`). Identity while a one-arm subset is its payload at run time.
+    /// `arm` is the arm's position in the runtime union, `union` names it as `MakeUnion`'s does.
+    UnwrapArm { value: Box<Expr>, arm: usize, union: Option<super::unions::ArmRef> },
+    /// [union-arm-reading] a payload placed into a slot typed as a one-arm subset (`ty`): the
+    /// reverse of `UnwrapArm`.
+    WrapArm { value: Box<Expr>, arm: usize, union: Option<super::unions::ArmRef> },
     /// [ir-coerce] a value placed into an optional's present arm (`ty` is
     /// the optional): Rust's `Some`, nothing on Kotlin.
     Present { value: Box<Expr> },
@@ -857,6 +980,9 @@ pub struct ProjProbe {
     /// (a projection of unsaid roots, a root slot of a generic body): the
     /// fate links' roots are reported then.
     pub roots: Option<Vec<String>>,
+    /// [proj-mixed] The place's type is a projection owned on some path
+    /// (`Str in (xs | None)`): `None` is one of its roots.
+    pub owns: bool,
 }
 
 /// What a [`ExprKind::HandlerCall`] calls.
@@ -900,8 +1026,16 @@ pub enum Op {
 #[derive(Clone, Debug, PartialEq)]
 pub struct BorrowArm {
     pub from: Option<Ty>,
+    /// The position of `from` among the value's runtime value arms.
+    pub from_arm: Option<usize>,
     pub to: Ty,
 }
+
+/// [ir-switch] The message of the `Else` arm the builder adds to a `Switch`
+/// whose arms the checker proved cover every runtime arm (and to a
+/// dispatch's): it traps as unreachable and never runs, which a reader of
+/// paths (the recursion walk, [fn-recursion-always]) tells by this text.
+pub const DEAD_ELSE: &str = "unhandled union arm";
 
 #[derive(Clone)]
 pub struct SwitchArm {
@@ -920,6 +1054,10 @@ pub enum ArmTest {
     /// [type-literal] The subject is in one of these arms, each possibly
     /// under a value condition (literals collapsed into a base's arm).
     Lit(Vec<LitArm>),
+    /// [when-union-head] The subject is `None` or passes the wrapped test
+    /// (an `Arm`, `Arms` or `Lit` test): a head that lists `None` with
+    /// other arms, `is Str | None`.
+    OrNone(Box<ArmTest>),
     Else,
 }
 

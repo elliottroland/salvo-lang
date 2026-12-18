@@ -16,9 +16,9 @@ fn main() [use] -> None {
     //~ emits: ${nested.second.first}
     println("${nested.1.0} ${nested.1.1}")
     let maybe: (Str?, Int) = ("here", 5)
-    if maybe.0 is Str {
+    if maybe.0 is Str m {
         //~ emits: : String = maybe.first!!
-        println("some ${maybe.0} ${maybe.1 + 1}")
+        println("some ${m} ${maybe.1 + 1}")
     } else {
         println("none")
     }

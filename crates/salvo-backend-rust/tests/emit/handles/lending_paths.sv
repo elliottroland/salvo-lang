@@ -301,7 +301,8 @@ fn get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
     if t is None {
         return None
     }
-    return get(t.roster, n)
+    let Some t_some = t
+    return get(t_some.roster, n)
 }
 
 // Generic over the container: the handle's path is opaque here.
@@ -445,7 +446,8 @@ fn get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
     if t is None {
         return None
     }
-    return get(t.roster, n)
+    let Some t_some = t
+    return get(t_some.roster, n)
 }
 
 fn trade(l: League, a: Mut Player in l, b: Mut Player in l) -> None {
@@ -579,8 +581,8 @@ fn print_one(w: Word) [Console] => w {
 }
 
 fn maybe_print(w: (Word in ?root)?) [Console] => w {
-    if w is Word {
-        println(w.text)
+    if w is Word w_word {
+        println(w_word.text)
     }
 }
 
@@ -599,9 +601,11 @@ export fn main() [use] -> None {
     //~ emits: .map(|__x
     maybe_print(x)
     maybe_print(z)
-    let owned = keep(copy(y))
+    let Some y_some = y
+    let owned = keep(copy(y_some))
     let w = y
-    w.text = "changed"
+    let Some w_some = w
+    w_some.text = "changed"
     println("${owned.text} ${(get(a.b.c, 0) ?: unreachable!()).text}")
 }
 

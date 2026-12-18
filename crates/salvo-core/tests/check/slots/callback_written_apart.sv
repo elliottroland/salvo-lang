@@ -149,7 +149,17 @@ fn main() -> None {
     //~ error[proj-consume:moved]
     let _v3 = map(hurt, (pl: Mut Player) -> if c { pl } else { pl })
     let _v4 = lmap(hurt, (p) -> if c { copy(p) } else { copy(p) })
+    // [call-over] An `over` call's `else` block answers its tail.
+    let k: Int | Str | None = 1
+    //~ error[proj-consume:moved]
+    let _v5 = lmap(hurt, (p) -> pass(k, p) over Int | Str else { p })
+    let _v6 = lmap(hurt, (p) -> pass(k, p) over Int | Str else { copy(p) })
 }
+
+fn pass(k: Int, p: Player) -> Int { return p.hp }
+fn pass(k: Str, p: Player) -> Int { return 0 }
+
+type IntOrStr = Int | Str
 
 //--- a_written_lambda_capturing_the_root_is_refused
 // [proj-independent] [proj-type-var] A lambda whose written parameter

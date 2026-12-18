@@ -623,21 +623,22 @@ fn tasks_reached(out: &Checked, minter: DeclId) -> BTreeSet<DeclId> {
 /// Every elementary cycle worth reporting: one per strongly connected
 /// component, as the shortest cycle through its lowest-named node, so the
 /// output is deterministic and a component does not produce a diagnostic per
-/// permutation.
-fn cycles(graph: &BTreeMap<String, BTreeMap<String, Edge>>) -> Vec<Vec<String>> {
-    let mut out: Vec<Vec<String>> = Vec::new();
-    let mut done: BTreeSet<String> = BTreeSet::new();
+/// permutation. Generic over the nodes and the edges, for the recursion
+/// warning's graph of calls [fn-recursion-cycle].
+pub(crate) fn cycles<N: Ord + Clone, E>(graph: &BTreeMap<N, BTreeMap<N, E>>) -> Vec<Vec<N>> {
+    let mut out: Vec<Vec<N>> = Vec::new();
+    let mut done: BTreeSet<N> = BTreeSet::new();
     for start in graph.keys() {
         if done.contains(start) {
             continue;
         }
         // Breadth-first from `start` back to `start`: the shortest cycle it
         // sits on, or none.
-        let mut queue: std::collections::VecDeque<Vec<String>> =
+        let mut queue: std::collections::VecDeque<Vec<N>> =
             std::collections::VecDeque::new();
         queue.push_back(vec![start.clone()]);
-        let mut visited: BTreeSet<String> = BTreeSet::new();
-        let mut found: Option<Vec<String>> = None;
+        let mut visited: BTreeSet<N> = BTreeSet::new();
+        let mut found: Option<Vec<N>> = None;
         while let Some(path) = queue.pop_front() {
             let last = path.last().expect("a path has a last node");
             for next in graph.get(last).into_iter().flatten().map(|(to, _)| to) {

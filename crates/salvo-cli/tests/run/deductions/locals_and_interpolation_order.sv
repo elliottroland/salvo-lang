@@ -19,8 +19,8 @@ fn up(s: Str) [] -> Str? {
 fn walk(key: Str?) [] -> Int => key {
     let k = key
     let n = 0
-    while k !is None {
-        let here = copy(k)
+    while k is Some k_some {
+        let here = copy(k_some)
         n = n + 1
         k = up(here)
     }
@@ -30,8 +30,8 @@ fn walk(key: Str?) [] -> Int => key {
 fn walk_list(xs: List<Str>) [] -> Int => xs {
     let k = copy(get(xs, 0))
     let n = 0
-    while k !is None {
-        let here = copy(k)
+    while k is Some k_some2 {
+        let here = copy(k_some2)
         n = n + 1
         k = up(here)
     }

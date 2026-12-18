@@ -26,7 +26,8 @@ fn get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
     if t is None {
         return None
     }
-    return get(t.roster, n)
+    let Some t_some = t
+    return get(t_some.roster, n)
 }
 
 fn trade(l: League, a: Mut Player in l, b: Mut Player in l) -> None {

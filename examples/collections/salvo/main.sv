@@ -87,8 +87,8 @@ fn main() [use] -> None {
     let ranked: Mut SortedSet<Str> = Mut SortedSet("pear", "apple", "fig")
     println("2. key order ${to_str(ranked)}")
     let smallest = min(ranked)
-    if smallest is Str {
-        println("2. min is cheap here ${smallest}")
+    if smallest is Str smallest_str {
+        println("2. min is cheap here ${smallest_str}")
     }
 
     // ===== 3. keys =====
@@ -104,8 +104,8 @@ fn main() [use] -> None {
     let labels: Mut Map<Point, Str> = Mut Map<Point, Str>()
     put(labels, Point { x: 1, y: 1 }, "diagonal")
     let found = get(labels, Point { x: 1, y: 1 })
-    if found is Str {
-        println("3. looked up by value ${found}")
+    if found is Str found_str {
+        println("3. looked up by value ${found_str}")
     }
 
     // ===== 4. equality and ordering =====

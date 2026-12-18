@@ -53,13 +53,13 @@ data class BytesIter(
     var at: Int,
 )
 
-fun next(p: BytesIter): salvo.Union2<UByte, salvo.std.core.iterator.Finished> {
+fun next(p: BytesIter): UByte? {
     val b: UByte? = salvo.std.core.bytes.getPlatform_(p.data, p.at)
     if ((b == null)) {
-        return salvo.Union2.U2<UByte, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     p.at = (p.at + 1)
     val b__1_: UByte = b!!
-    return salvo.Union2.U1<UByte, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(b__1_))
+    return b__1_
 }
 

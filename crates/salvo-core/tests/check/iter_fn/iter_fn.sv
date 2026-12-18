@@ -17,15 +17,15 @@ struct Countdown {
     from: Int
 }
 
-iter fn iter(c: Countdown) -> Emitted Int | Finished {
+iter fn iter(c: Countdown) -> Int {
     state CountdownIter {
         at: Int = c.from
     }
     if at <= 0 {
-        return finished()
+        return None
     }
     at = at - 1
-    return emitted(at + 1)
+    return (at + 1)
 }
 
 // --- what the form buys -----------------------------------------------------
@@ -56,12 +56,12 @@ fn go_held() -> None {
 // A `state` field is an ordinary struct field of the pass, so the ordinary
 // type rules apply to it.
 struct S1 { n: Int }
-iter fn iter(s: S1) -> Emitted Int | Finished {
+iter fn iter(s: S1) -> Int {
     state S1Iter {
         //~ error[struct-decl:field-mismatch]
         at: Int = "not a number"
     }
-    return finished()
+    return None
 }
 
 // [handler-state-infer] [decl-interface-pass] An inferred state field's type is the
@@ -74,11 +74,11 @@ fn peek_above(c: Counts) -> Str {
     return c.at
 }
 
-iter fn counts(n: Int) -> Emitted Int | Finished {
+iter fn counts(n: Int) -> Int {
     state Counts { at = 0 }
-    if at >= n { return finished() }
+    if at >= n { return None }
     at = at + 1
-    return emitted(at)
+    return at
 }
 
 fn peek_below(c: Counts) -> Str {
@@ -90,13 +90,13 @@ fn peek_below(c: Counts) -> Str {
 // the pass typed as the subject, so writing through it is the standing
 // [struct-mut] refusal rather than a rule of its own.
 struct S2 canbe Mut { n: Int }
-iter fn iter(s: S2) -> Emitted Int | Finished {
+iter fn iter(s: S2) -> Int {
     state S2Iter {
         at: Int = 0
     }
     //~ error[proj-readonly:field-write]
     s.n = 5
-    return finished()
+    return None
 }
 
 // A `state` initializer runs when the pass is minted, and the mint is an
@@ -107,26 +107,26 @@ fn noisy() [Console] -> Int {
     println("hi")
     return 1
 }
-iter fn iter(s: S3) -> Emitted Int | Finished {
+iter fn iter(s: S3) -> Int {
     state S3Iter {
         //~ error[effect-available:callee-no-handler]
         at: Int = noisy()
     }
-    return finished()
+    return None
 }
 
 // [iter-fn] Any name: the declaration is the minter, so `countdown(3)` mints
 // an iterator and `for n in countdown(3)` drives it (user decision
 // 2026-09-26). A parameter that is a Copy scalar is held by value.
-iter fn countdown(from: Int) -> Emitted Int | Finished {
+iter fn countdown(from: Int) -> Int {
     state CountdownState {
         at: Int = from
     }
     if at <= 0 {
-        return finished()
+        return None
     }
     at = at - 1
-    return emitted(at + 1)
+    return (at + 1)
 }
 fn go_named() -> Int {
     let sum = 0
@@ -142,19 +142,20 @@ fn go_named() -> Int {
 
 // [iter-fn] Several parameters, of which the non-scalar ones are borrowed by
 // the iterator struct and the scalars owned.
-iter fn take(xs: List<Int>, count: Int) -> Emitted Int | Finished {
+iter fn take(xs: List<Int>, count: Int) -> Int {
     state Take {
         at: Int = 0
     }
     if at >= count {
-        return finished()
+        return None
     }
     let e = get(xs, at)
     if e is None {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted(copy(e))
+    let Some v = e
+    return copy(v)
 }
 fn go_take() -> Int {
     let xs = List(1, 2, 3)
@@ -167,10 +168,10 @@ fn go_take() -> Int {
 
 // An empty block is a struct holding the parameters only.
 struct S9 { n: Int }
-iter fn iter(s: S9) -> Emitted Int | Finished {
+iter fn iter(s: S9) -> Int {
     state S9Iter {
     }
-    return finished()
+    return None
 }
 
 // --- reading the subject ------------------------------------------------------
@@ -178,29 +179,29 @@ iter fn iter(s: S9) -> Emitted Int | Finished {
 // [iter-fn] Reading a subject field on every turn reads it through the
 // iterator's borrow of the subject, typed by the field's declaration.
 struct S10 { limit: Int }
-iter fn iter(s: S10) -> Emitted Int | Finished {
+iter fn iter(s: S10) -> Int {
     state S10Iter {
         at: Int = 0
     }
     if at >= s.limit {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted(copy(at))
+    return copy(at)
 }
 
 // A field the subject does not have is reported against the subject's own
 // type, not against the generated iterator struct.
 struct S11 { limit: Int }
-iter fn iter(s: S11) -> Emitted Int | Finished {
+iter fn iter(s: S11) -> Int {
     state S11Iter {
         at: Int = 0
     }
     //~ error[struct-field-resolve:no-field]
     if at >= s.limmit {
-        return finished()
+        return None
     }
-    return finished()
+    return None
 }
 
 // The body may hand the subject on as a value.
@@ -208,29 +209,29 @@ struct S12 { n: Int }
 fn describe(s: S12) -> Int => s {
     return s.n
 }
-iter fn iter(s: S12) -> Emitted Int | Finished {
+iter fn iter(s: S12) -> Int {
     state S12Iter {
         left: Int = s.n
     }
     if left <= 0 {
-        return finished()
+        return None
     }
     left = left - 1
-    return emitted(describe(s))
+    return describe(s)
 }
 
 // A `state` field named like a subject field the body also reads: the
 // subject is held whole, so the two never meet.
 struct S13 { at: Int, limit: Int }
-iter fn iter(s: S13) -> Emitted Int | Finished {
+iter fn iter(s: S13) -> Int {
     state S13Iter {
         at: Int = s.at
     }
     if at >= s.limit {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted(copy(at))
+    return copy(at)
 }
 
 // --- a generic function over *containers* ------------------------------------
@@ -263,13 +264,13 @@ struct BagNext(r) : Next<self, Int> canbe Mut { items: List<Int> in r, at: Int }
 fn iter(bag: Bag1) -> Mut BagNext(bag) => bag {
     return Mut BagNext { items: bag.items, at: 0 }
 }
-fn next(p: Mut BagNext(?r)) -> Emitted Int | Finished => p: Mut {
+fn next(p: Mut BagNext(?r)) -> Int? => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(e)
+    return e
 }
 fn go_total_written() -> Int {
     let b = Bag1 { items: List(4, 5) }
@@ -299,16 +300,17 @@ fn forward<D>(d: D) -> Int => !d {
 // `: Iter<self, It, T>` is satisfied by an `iter fn iter` over the type whose
 // state is `It`.
 struct Bag2 : Iter<self, Bag2Iter, Int> { items: List<Int> }
-iter fn iter(bag: Bag2) -> Emitted Int | Finished {
+iter fn iter(bag: Bag2) -> Int {
     state Bag2Iter {
         at: Int = 0
     }
     let e = get(bag.items, at)
     if e is None {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted(copy(e))
+    let Some v = e
+    return copy(v)
 }
 fn go_bag2() -> Int {
     let b = Bag2 { items: List(1, 2) }
@@ -325,33 +327,34 @@ struct Bag3Iter(r) : Next<self, Int> canbe Mut { items: List<Int> in r, at: Int 
 fn iter(bag: Bag3) -> Mut Bag3Iter(bag) => bag {
     return Mut Bag3Iter { items: bag.items, at: 0 }
 }
-fn next(p: Mut Bag3Iter(?r)) -> Emitted Int | Finished => p: Mut {
+fn next(p: Mut Bag3Iter(?r)) -> Int? => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(copy(e))
+    let Some v = e
+    return copy(v)
 }
 
 // An obligation with no minter behind it is an error at the struct.
 //~ error[group-obligation:no-member]
 struct Bag4 : Iter<self, Bag4Iter, Int> { items: List<Int> }
 struct Bag4Iter : Next<self, Int> canbe Mut { at: Int }
-fn next(p: Mut Bag4Iter) -> Emitted Int | Finished => p: Mut {
-    return finished()
+fn next(p: Mut Bag4Iter) -> Int? => p: Mut {
+    return None
 }
 
 // A type may be both a source and an iterator struct (user decision
 // 2026-10-30; refused until then): `for x in s` then has two answers, so the
 // loop names one [iter-for].
 struct Both : Iter<self, BothIter, Int>, Next<self, Int> canbe Mut { at: Int }
-iter fn iter(b: Both) -> Emitted Int | Finished {
+iter fn iter(b: Both) -> Int {
     state BothIter {}
-    return finished()
+    return None
 }
-fn next(b: Mut Both) -> Emitted Int | Finished => b: Mut {
-    return finished()
+fn next(b: Mut Both) -> Int? => b: Mut {
+    return None
 }
 
 // `?Iter<C, It, T>`: `for x in c` mints with the `iter` implicit and drives
@@ -391,19 +394,19 @@ fn go_count() -> Int {
 // `for i in next(p)` re-invokes the call each turn — which is what lets a step
 // under another name be driven at all.
 struct Down : Next<self, Int> canbe Mut { at: Int }
-fn next(d: Mut Down) -> Emitted Int | Finished => d: Mut {
+fn next(d: Mut Down) -> Int? => d: Mut {
     if d.at <= 0 {
-        return finished()
+        return None
     }
     d.at = d.at - 1
-    return emitted(d.at + 1)
+    return (d.at + 1)
 }
-fn skip2(d: Mut Down) -> Emitted Int | Finished => d: Mut {
+fn skip2(d: Mut Down) -> Int? => d: Mut {
     if d.at <= 1 {
-        return finished()
+        return None
     }
     d.at = d.at - 2
-    return emitted(d.at + 2)
+    return (d.at + 2)
 }
 fn go_step() -> Int {
     let d = Mut Down { at: 6 }
@@ -466,12 +469,12 @@ fn first(it: iter Int) -> Int {
 // two `iter fn`s with one state name, stays in iter_fn_tests.rs: it also
 // reports the generated `next` as a duplicate fn.
 struct Interval { a: Int }
-iter fn upto(n: Int) -> Emitted Int | Finished {
+iter fn upto(n: Int) -> Int {
     //~ error[mod-collision:duplicate]
     state Interval {
         at: Int = 0
     }
-    return finished()
+    return None
 }
 
 // --- the refusals -----------------------------------------------------------
@@ -480,9 +483,9 @@ iter fn upto(n: Int) -> Emitted Int | Finished {
 //--- a variadic parameter
 // [iter-fn] A variadic parameter has no field to be held in.
 //~ error[iter-fn:variadic-param]
-iter fn each(...xs: Array<Int>) -> Emitted Int | Finished {
+iter fn each(...xs: Array<Int>) -> Int {
     state Each {}
-    return finished()
+    return None
 }
 
 //--- a Mut subject
@@ -490,17 +493,17 @@ iter fn each(...xs: Array<Int>) -> Emitted Int | Finished {
 // is the opposite of what a mint does.
 struct S canbe Mut { n: Int }
 //~ error[iter-fn:qualified-param]
-iter fn iter(s: Mut S) -> Emitted Int | Finished {
+iter fn iter(s: Mut S) -> Int {
     state SIter {}
-    return finished()
+    return None
 }
 
 //--- the result shape
-// The result shape is the obligation's own, and the element type is read out
-// of it — so anything else has no element type to declare.
+// [iter-option] The result is the element type the iterator yields, so an
+// `iter fn` without one has no element type to declare.
 struct S { n: Int }
 //~ error[iter-fn:return-type]
-iter fn iter(s: S) -> Int {
+iter fn iter(s: S) {
     state SIter {}
     return 1
 }
@@ -509,72 +512,72 @@ iter fn iter(s: S) -> Int {
 // A binding of a field's name would silently mean something else, so it is
 // reported rather than renamed [iter-fn].
 struct S { n: Int }
-iter fn iter(s: S) -> Emitted Int | Finished {
+iter fn iter(s: S) -> Int {
     state SIter {
         at: Int = 0
     }
     //~ error[iter-fn:shadowing-binding]
     let at = 3
-    return finished()
+    return None
 }
 
 //--- a binding shadowing the subject
 struct S { n: Int }
-iter fn iter(s: S) -> Emitted Int | Finished {
+iter fn iter(s: S) -> Int {
     state SIter {
         at: Int = 0
     }
     //~ error[iter-fn:shadowing-binding]
     for s in List(1, 2) {}
-    return finished()
+    return None
 }
 
 //--- a state field named like the subject
 // A `state` field named like a parameter is the same collision, caught at the
 // declaration rather than at a use.
 struct S { n: Int }
-iter fn iter(s: S) -> Emitted Int | Finished {
+iter fn iter(s: S) -> Int {
     state SIter {
         //~ error[iter-fn:state-shadows-param]
         s: Int = 0
     }
-    return finished()
+    return None
 }
 
 //--- a structural subject
 // The generated struct is named after the subject, so the subject needs a
 // name: an array, tuple or union has to be wrapped.
 //~ error[iter-fn:unnamed-param-type]
-iter fn iter(items: Array<Int>) -> Emitted Int | Finished {
+iter fn iter(items: Array<Int>) -> Int {
     state ItemsIter {}
-    return finished()
+    return None
 }
 
 //--- a state field without an initializer
 // Every `state` field is a declaration with a type and an initializer — the
 // block is the pass's shape, not code that runs (user decision 2026-09-09).
 struct S { n: Int }
-iter fn iter(s: S) -> Emitted Int | Finished {
+iter fn iter(s: S) -> Int {
     state SIter {
         //~ error[iter-fn:state-missing-initializer]
         at: Int
     }
-    return finished()
+    return None
 }
 
 //--- no state block
 // Every `iter fn` names its struct: no `state` block is an error…
-iter fn ones(n: Int) -> Emitted Int | Finished {
+iter fn ones(n: Int) -> Int {
     //~ error[iter-fn:missing-state]
-    return finished()
+    return None
 }
 
 //--- a state block without a name
 // …and so is a `state` block without a name.
-iter fn ones(n: Int) -> Emitted Int | Finished {
+iter fn ones(n: Int) -> Int {
     //~ error[iter-fn:unnamed-state]
     state {}
-    return finished()
+    return None
 }
 
 //--- a pass struct names its roots
@@ -582,15 +585,15 @@ iter fn ones(n: Int) -> Emitted Int | Finished {
 // borrows, by their names; a Copy scalar is held owned and roots nothing. So
 // the minter answers a view of its arguments, which `type!` checks exactly,
 // and a write to one ends the pass.
-iter fn pairs(xs: List<Int>, ys: List<Int>, n: Int) -> Emitted Int | Finished {
+iter fn pairs(xs: List<Int>, ys: List<Int>, n: Int) -> Int {
     state Pairs {
         at: Int = 0
     }
     if at >= n {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted((get(xs, at) ?: 0) + (get(ys, at) ?: 0))
+    return (get(xs, at) ?: 0) + (get(ys, at) ?: 0)
 }
 
 fn main() -> None {
@@ -609,11 +612,11 @@ fn main() -> None {
 }
 
 //--- a pass struct's roots are checked exactly
-iter fn pairs(xs: List<Int>, ys: List<Int>) -> Emitted Int | Finished {
+iter fn pairs(xs: List<Int>, ys: List<Int>) -> Int {
     state Pairs {
         at: Int = 0
     }
-    return finished()
+    return None
 }
 
 fn main() -> None {

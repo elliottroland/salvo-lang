@@ -31,9 +31,13 @@ fn parse(line: Str) [Throw<Str>, Console] -> Int => !line {
     return size(line)
 }
 
-fn limit(n: Int) [Throw<Int>] -> Int {
+struct Over {
+    n: Int
+}
+
+fn limit(n: Int) [Throw<Over>] -> Int {
     if n > 4 {
-        throw(n)
+        throw(Over { n: n })
     }
     return n
 }
@@ -53,11 +57,11 @@ fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
             limit(size(line))
         }
         when inner {
-            is Ok {
-                println("within limit ${inner}")
+            is Ok inner_ok {
+                println("within limit ${inner_ok}")
             }
-            is Thrown {
-                println("over limit ${inner}")
+            is Err inner_err {
+                println("over limit ${inner_err.n}")
             }
         }
         sum = sum + parse(line)
@@ -65,13 +69,13 @@ fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
     return sum
 }
 
-fn report_text(outcome: Ok Int | Thrown Str) [Console] -> None => !outcome {
+fn report_text(outcome: Result<Int, Str>) [Console] -> None => !outcome {
     when outcome {
-        is Ok {
-            println("ok ${outcome}")
+        is Ok outcome_ok {
+            println("ok ${outcome_ok}")
         }
-        is Thrown {
-            println("thrown: ${outcome}")
+        is Err outcome_err {
+            println("thrown: ${outcome_err}")
         }
     }
 }
@@ -81,14 +85,14 @@ fn main() [use] -> None {
     report_text(try { measure("hello") })
     report_text(try { measure("") })
     let mixed = try {
-        let n = measure("longer line")
+        let n = size("longer line")
         limit(n)
     }
     when mixed {
-        is Ok {
-            println("mixed ok ${mixed}")
+        is Ok mixed_ok {
+            println("mixed ok ${mixed_ok}")
         }
-        is Thrown {
+        is Err {
             println("mixed thrown")
         }
     }
@@ -96,11 +100,11 @@ fn main() [use] -> None {
         total(array_of("ab", "cdefg"))
     }
     when counted {
-        is Ok {
-            println("counted ${counted}")
+        is Ok counted_ok {
+            println("counted ${counted_ok}")
         }
-        is Thrown {
-            println("counted thrown: ${counted}")
+        is Err counted_err {
+            println("counted thrown: ${counted_err}")
         }
     }
     println("done")
@@ -114,9 +118,6 @@ fn main() [use] -> None {
 //= close fd=1
 //= parse 
 //= thrown: empty line
-//= open 1
-//= close fd=1
-//= parse longer line
 //= mixed thrown
 //= within limit 2
 //= parse ab

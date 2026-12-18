@@ -1,5 +1,5 @@
 // [rs-lent] [rs-effects] An effect member over its own type variables takes
-// them in their lent forms, as a generic fn's parameter does: `x: T | S` is
+// them in their lent forms, as a generic fn's parameter does: `x: Either<T, S>` is
 // `Union2<Ref<'_, T>, Ref<'_, S>>` in the effect's traits, which at
 // `Measure<A, B>` is the handler's `Union2<&A, &B>`, and `x: Mut T` is
 // `Mut<'_, T>`, which bounds `T` `LentMut` in the traits and the handle.
@@ -10,16 +10,17 @@
 // `measure<A, B>` lends its argument at the handler's arguments.
 struct A { n: Int }
 struct B { s: Str }
+type Either<T, S> = Left T | Right S
 
 effect Measure<T, S> {
-    fn measure(x: T | S) -> Int => x
+    fn measure(x: Either<T, S>) -> Int => x
 }
 
 handler Sizes for Measure<A, B> {
-    fn measure(x: A | B) -> Int {
+    fn measure(x: Either<A, B>) -> Int {
         return when x {
-            is A { x.n }
-            is B { size(x.s) }
+            is Left a { a.n }
+            is Right b { size(b.s) }
         }
     }
 }
@@ -27,68 +28,72 @@ handler Sizes for Measure<A, B> {
 fn main() [use] -> None {
     use StdConsole()
     use Sizes()
-    println("${measure<A, B>(B { s: "four" })}")
-    println("${measure<A, B>(A { n: 7 })}")
+    println("${measure<A, B>(Right(B { s: "four" }))}")
+    println("${measure<A, B>(Left(A { n: 7 }))}")
 }
 //= stdout
 //= 4
 //= 7
 
 //--- an_effect_member_over_a_union_of_writable_arms
-// A `Mut T | Mut S` member, given a `Mut A | Mut B` union directly and
-// through generic fns that pass it on twice (each reborrowed).
+// A `MEither<T, S>` member (a union declared with `Mut` arms), given a
+// `MEither<A, B>` directly and through generic fns that pass it on twice (each
+// reborrowed).
 struct A canbe Mut { n: Int }
 struct B canbe Mut { s: Str }
+type Either<T, S> = Left T | Right S
+type MEither<T, S> = First Mut T | Second Mut S
 
 effect Measure<T, S> {
-    fn measure(x: T | S) -> Int => x
-    fn grow(x: Mut T | Mut S) -> None => x: Mut
+    fn measure(x: Either<T, S>) -> Int => x
+    fn grow(x: MEither<T, S>) -> None => x: Mut
 }
 
 handler Sizes for Measure<A, B> {
-    fn measure(x: A | B) -> Int {
+    fn measure(x: Either<A, B>) -> Int {
         return when x {
-            is A { x.n }
-            is B { size(x.s) }
+            is Left a { a.n }
+            is Right b { size(b.s) }
         }
     }
-    fn grow(x: Mut A | Mut B) -> None {
+    fn grow(x: MEither<A, B>) -> None {
         when x {
-            is A { x.n += 1 }
-            is B { x.s = "${x.s}!" }
+            is First x_first { x_first.n += 1 }
+            is Second x_second { x_second.s = "${x_second.s}!" }
         }
     }
 }
 
-fn through<T, S>(x: T | S) [Measure<T, S>] -> Int => x {
+fn through<T, S>(x: Either<T, S>) [Measure<T, S>] -> Int => x {
     return measure<T, S>(x) * 10
 }
 
-fn grow_twice<T, S>(x: Mut T | Mut S) [Measure<T, S>] -> None {
+fn grow_twice<T, S>(x: MEither<T, S>) [Measure<T, S>] -> None {
     grow<T, S>(x)
     grow<T, S>(x)
 }
 
-fn show(x: Mut A | Mut B) -> Str {
+fn show(x: MEither<A, B>) -> Str {
     return when x {
-        is A { "${x.n}" }
-        is B { x.s }
+        is First x_first { "${x_first.n}" }
+        is Second x_second { x_second.s }
     }
 }
 
 fn main() [use] -> None {
     use StdConsole()
     use Sizes()
-    let u: A | B = B { s: "four" }
+    let u: Either<A, B> = Right(B { s: "four" })
     println("${measure<A, B>(u)} ${through<A, B>(u)}")
-    let w: Mut A | Mut B = Mut A { n: 1 }
+    let w: MEither<A, B> = First(Mut A { n: 1 })
     grow<A, B>(w)
     grow_twice<A, B>(w)
     println(show(w))
-    let v: Mut A | Mut B = Mut B { s: "hi" }
+    let v: MEither<A, B> = Second(Mut B { s: "hi" })
     grow_twice<A, B>(v)
     println(show(v))
 }
+
 //= stdout
 //= 4 40
 //= 4
@@ -98,15 +103,16 @@ fn main() [use] -> None {
 // The same reborrow at a generic fn's call, without an effect.
 struct A canbe Mut { n: Int }
 struct B canbe Mut { s: Str }
+type Either<T, S> = First Mut T | Second Mut S
 
-fn grow<T, S>(x: Mut T | Mut S, ?f: (v: Mut T) -> None, ?g: (v: Mut S) -> None) -> None {
+fn grow<T, S>(x: Either<T, S>, ?f: (v: Mut T) -> None, ?g: (v: Mut S) -> None) -> None {
     when x {
-        is T { f(x) }
-        is S { g(x) }
+        is First x_first { f(x_first) }
+        is Second x_second { g(x_second) }
     }
 }
 
-fn grow_twice<T, S>(x: Mut T | Mut S, ?f: (v: Mut T) -> None, ?g: (v: Mut S) -> None) -> None {
+fn grow_twice<T, S>(x: Either<T, S>, ?f: (v: Mut T) -> None, ?g: (v: Mut S) -> None) -> None {
     grow(x)
     grow(x)
 }
@@ -121,11 +127,11 @@ fn gb(v: Mut B) -> None {
 
 fn main() [use] -> None {
     use StdConsole()
-    let w: Mut A | Mut B = Mut A { n: 1 }
+    let w: Either<A, B> = First(Mut A { n: 1 })
     grow_twice<A, B>(w, f = ga, g = gb)
     when w {
-        is A { println("${w.n}") }
-        is B { println(w.s) }
+        is First w_first { println("${w_first.n}") }
+        is Second w_second { println(w_second.s) }
     }
 }
 //= stdout

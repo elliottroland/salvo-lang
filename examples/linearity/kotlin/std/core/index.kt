@@ -14,13 +14,13 @@ data class IndicesIter<T>(
     var step: Int,
 )
 
-fun<T> next(p: IndicesIter<T>): salvo.Union2<Int, salvo.std.core.iterator.Finished> {
+fun<T> next(p: IndicesIter<T>): Int? {
     if (((p.at < 0) || (p.at >= salvo.std.core.list.sizePlatform_(p.list)))) {
-        return salvo.Union2.U2<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     val index: Int = p.at
     p.at = (p.at + p.step)
-    return salvo.Union2.U1<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(index))
+    return index
 }
 
 fun<T> revIndices(list: List<T>): IndicesIter<T> {

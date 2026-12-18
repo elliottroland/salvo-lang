@@ -22,7 +22,6 @@ name = "case"
 platform = "platform"
 // FILE: platform/main.rs
 use crate::*;
-use crate::unions::*;
 
 pub fn tier(n: i32) -> Option<String> {
     match n { 1 => Some("gold".to_string()), 2 => None, _ => Some("bronze".to_string()) }
@@ -36,7 +35,7 @@ pub fn names(n: i32) -> Vec<String> {
     if n > 0 { vec!["x".to_string()] } else { vec![] }
 }
 
-pub fn open(p: &str) -> crate::unions::Union2<String, crate::unions::Union2<crate::NotFound, crate::Denied>> {
+pub fn open(p: &str) -> crate::std_core_result::Result<String, crate::Problem> {
     Open::err(Problem::not_found(NotFound { path: p.to_string() }))
 }
 
@@ -50,7 +49,7 @@ impl HostLookup {
 }
 
 impl crate::LookupPlatformSync for HostLookup {
-    fn find(&self, key: &str) -> crate::unions::Union2<i32, String> {
+    fn find(&self, key: &str) -> crate::Found {
         Find::str("missing".to_string())
     }
     fn parity(&self, n: i32, done: crate::scheduler::SalvoReply) {
@@ -75,12 +74,12 @@ fun items(n: Int): List<Item> {
 fun names(n: Int): List<String> {
     return if (n > 0) listOf("x") else listOf()
 }
-fun open(p: String): Union2<String, Union2<NotFound, Denied>> {
+fun open(p: String): salvo.std.core.result.Result<String, Problem> {
     return Open.err(Problems.notFound(NotFound(p)))
 }
 
 class HostLookup : LookupPlatform {
-    override fun find(key: String): Union2<Int, String> {
+    override fun find(key: String): Found {
         return Find.str("missing")
     }
     override fun parity(n: Int, done: salvo.SalvoReply) {
@@ -115,10 +114,12 @@ struct NotFound { path: Str }
 struct Denied { path: Str }
 type Problem = NotFound | Denied
 
-platform fn open(p: Str) [] -> Ok Str | Err Problem => p
+platform fn open(p: Str) [] -> Result<Str, Problem> => p
+
+type Found = Int | "missing"
 
 effect Lookup {
-    fn find(key: Str) [] -> Int | "missing" => key
+    fn find(key: Str) [] -> Found => key
     fn parity(n: Int, done: Reply<"even" | "odd">) [] -> None => !n, !done
 }
 
@@ -140,10 +141,9 @@ fn main() [use] {
     let o = open("x")
     when o {
         is Ok { println("ok") }
-        is Err {
-            o := -Err
-            when o {
-                is NotFound { println("not found ${o.path}") }
+        is Err o_err {
+            when o_err {
+                is NotFound o_notfound { println("not found ${o_notfound.path}") }
                 is Denied { println("denied") }
             }
         }
@@ -177,7 +177,6 @@ name = "case"
 platform = "platform"
 // FILE: platform/main.rs
 use crate::*;
-use crate::unions::*;
 
 pub fn tier(n: i32) -> Option<String> {
     match n { 1 => Some("gold".to_string()), 2 => None, _ => Some("bronze".to_string()) }
@@ -191,7 +190,7 @@ pub fn names(n: i32) -> Vec<String> {
     if n > 0 { vec!["x".to_string()] } else { vec![] }
 }
 
-pub fn open(p: &str) -> crate::unions::Union2<String, crate::unions::Union2<crate::NotFound, crate::Denied>> {
+pub fn open(p: &str) -> crate::std_core_result::Result<String, crate::Problem> {
     Open::err(Problem::not_found(NotFound { path: p.to_string() }))
 }
 
@@ -205,7 +204,7 @@ impl HostLookup {
 }
 
 impl crate::LookupPlatformSync for HostLookup {
-    fn find(&self, key: &str) -> crate::unions::Union2<i32, String> {
+    fn find(&self, key: &str) -> crate::Found {
         Find::str("missing".to_string())
     }
     fn parity(&self, n: i32, done: crate::scheduler::SalvoReply) {
@@ -230,12 +229,12 @@ fun items(n: Int): List<Item> {
 fun names(n: Int): List<String> {
     return if (n > 0) listOf("x") else listOf()
 }
-fun open(p: String): Union2<String, Union2<NotFound, Denied>> {
+fun open(p: String): salvo.std.core.result.Result<String, Problem> {
     return Open.err(Problems.notFound(NotFound(p)))
 }
 
 class HostLookup : LookupPlatform {
-    override fun find(key: String): Union2<Int, String> {
+    override fun find(key: String): Found {
         return Find.str("missing")
     }
     override fun parity(n: Int, done: salvo.SalvoReply) {
@@ -270,10 +269,12 @@ struct NotFound { path: Str }
 struct Denied { path: Str }
 type Problem = NotFound | Denied
 
-platform fn open(p: Str) [] -> Ok Str | Err Problem => p
+platform fn open(p: Str) [] -> Result<Str, Problem> => p
+
+type Found = Int | "missing"
 
 effect Lookup {
-    fn find(key: Str) [] -> Int | "missing" => key
+    fn find(key: Str) [] -> Found => key
     fn parity(n: Int, done: Reply<"even" | "odd">) [] -> None => !n, !done
 }
 
@@ -295,10 +296,9 @@ fn main() [use] {
     let o = open("x")
     when o {
         is Ok { println("ok") }
-        is Err {
-            o := -Err
-            when o {
-                is NotFound { println("not found ${o.path}") }
+        is Err o_err {
+            when o_err {
+                is NotFound o_notfound { println("not found ${o_notfound.path}") }
                 is Denied { println("denied") }
             }
         }
@@ -332,7 +332,6 @@ name = "case"
 platform = "platform"
 // FILE: platform/main.rs
 use crate::*;
-use crate::unions::*;
 
 pub fn tier(n: i32) -> Option<String> {
     match n { 1 => Some("gold".to_string()), 2 => None, _ => Some("bronze".to_string()) }
@@ -346,7 +345,7 @@ pub fn names(n: i32) -> Vec<String> {
     if n > 0 { vec!["x".to_string()] } else { vec![] }
 }
 
-pub fn open(p: &str) -> crate::unions::Union2<String, crate::unions::Union2<crate::NotFound, crate::Denied>> {
+pub fn open(p: &str) -> crate::std_core_result::Result<String, crate::Problem> {
     Open::err(Problem::not_found(NotFound { path: p.to_string() }))
 }
 
@@ -360,7 +359,7 @@ impl HostLookup {
 }
 
 impl crate::LookupPlatformSync for HostLookup {
-    fn find(&self, key: &str) -> crate::unions::Union2<i32, String> {
+    fn find(&self, key: &str) -> crate::Found {
         Find::str("missing".to_string())
     }
     fn parity(&self, n: i32, done: crate::scheduler::SalvoReply) {
@@ -385,12 +384,12 @@ fun items(n: Int): List<Item> {
 fun names(n: Int): List<String> {
     return if (n > 0) listOf("x") else listOf()
 }
-fun open(p: String): Union2<String, Union2<NotFound, Denied>> {
+fun open(p: String): salvo.std.core.result.Result<String, Problem> {
     return Open.err(Problems.notFound(NotFound(p)))
 }
 
 class HostLookup : LookupPlatform {
-    override fun find(key: String): Union2<Int, String> {
+    override fun find(key: String): Found {
         return Find.str("missing")
     }
     override fun parity(n: Int, done: salvo.SalvoReply) {
@@ -425,10 +424,12 @@ struct NotFound { path: Str }
 struct Denied { path: Str }
 type Problem = NotFound | Denied
 
-platform fn open(p: Str) [] -> Ok Str | Err Problem => p
+platform fn open(p: Str) [] -> Result<Str, Problem> => p
+
+type Found = Int | "missing"
 
 effect Lookup {
-    fn find(key: Str) [] -> Int | "missing" => key
+    fn find(key: Str) [] -> Found => key
     fn parity(n: Int, done: Reply<"even" | "odd">) [] -> None => !n, !done
 }
 
@@ -450,10 +451,9 @@ fn main() [use] {
     let o = open("x")
     when o {
         is Ok { println("ok") }
-        is Err {
-            o := -Err
-            when o {
-                is NotFound { println("not found ${o.path}") }
+        is Err o_err {
+            when o_err {
+                is NotFound o_notfound { println("not found ${o_notfound.path}") }
                 is Denied { println("denied") }
             }
         }

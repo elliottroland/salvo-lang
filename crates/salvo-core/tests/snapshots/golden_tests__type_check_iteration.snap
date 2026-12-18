@@ -8,7 +8,7 @@ expression: text
 // There is no iterator type and no iteration protocol built into the
 // compiler. An **iterator struct** is an ordinary struct that declares
 // `: Next<self, T>` and has a `next`; `for` is sugar for calling that `next`
-// until it answers `Finished`. Everything below is that one rule, seen from
+// until it answers `None`. Everything below is that one rule, seen from
 // seven angles.
 
 // ===== 1. a container, driven natively =====
@@ -56,25 +56,25 @@ fn countdown(from: Int) -> Mut Countdown {
 
 // Advancing is a mutation of the position, which is why the parameter is
 // `Mut` and is handed back with `=> p: Mut`.
-fn next(p: Mut Countdown) -> Emitted Int | Finished => p: Mut {
+fn next(p: Mut Countdown) -> Int? => p: Mut {
     if cmp@std.core.basic(p.at, 0) <= 0 {
-        return finished@std.core.iterator()#{as Emitted Int | Finished}
+        return None
     }
     let now: Int = copy@std.core.basic<Int>(p.at)
     p.at = minus@std.core.basic(p.at, 1)
-    return emitted@std.core.iterator<Int>(now)#{as Emitted Int | Finished}
+    return now#{as Int?}
 }
 
 // A second step over the same struct, under another name. Only `next` is the
 // canonical one `for p in …` drives; this one is driven by naming the call:
 // `for n in skip(p)`.
-fn skip(p: Mut Countdown) -> Emitted Int | Finished => p: Mut {
+fn skip(p: Mut Countdown) -> Int? => p: Mut {
     if cmp@std.core.basic(p.at, 1) <= 0 {
-        return finished@std.core.iterator()#{as Emitted Int | Finished}
+        return None
     }
     let now: Int = copy@std.core.basic<Int>(p.at)
     p.at = minus@std.core.basic(p.at, 2)
-    return emitted@std.core.iterator<Int>(now)#{as Emitted Int | Finished}
+    return now#{as Int?}
 }
 
 // An iterator is a value, so it can be driven in stages: this loop leaves the
@@ -115,13 +115,13 @@ fn halving(start: Int) [] -> Mut Halving {
 }
 
 // The step of `iter fn halving`, generated from its body [iter-fn].
-fn next(__p_: Mut Halving) -> Emitted Int | Finished => __p_: Mut {
+fn next(__p_: Mut Halving) -> Int? => __p_: Mut {
     if cmp@std.core.basic(__p_.at, 0) <= 0 {
-        return finished@std.core.iterator()#{as Emitted Int | Finished}
+        return None
     }
     let now: Int = copy@std.core.basic<Int>(__p_.at)
     __p_.at = divide@std.core.basic(__p_.at, 2)
-    return emitted@std.core.iterator<Int>(now)#{as Emitted Int | Finished}
+    return now#{as Int?}
 }
 
 // The struct is an ordinary type, so a fn handing one out names it.
@@ -153,13 +153,14 @@ fn iter(bag: Bag) [] -> Mut BagIter(bag) => bag {
 }
 
 // The step of `iter fn iter`, generated from its body [iter-fn].
-fn next(__p_: Mut BagIter(?bag)) -> Emitted Int | Finished => __p_: Mut {
+fn next(__p_: Mut BagIter(?bag)) -> Int? => __p_: Mut {
     let e: Int? = get@std.core.list<Int>(__p_.bag.items, __p_.at)
     if e is None {
-        return finished@std.core.iterator()#{as Emitted Int | Finished}
+        return None
     }
     __p_.at = plus@std.core.basic(__p_.at, 1)
-    return emitted@std.core.iterator<Int>(copy@std.core.basic<Int>(e#{narrowed from Int?}))#{as Emitted Int | Finished}
+    let Some e_some = e#{narrowed from Int?}
+    return copy@std.core.basic<Int>(e_some)#{as Int?}
 }
 
 // The iterator struct of `iter fn fibs`, generated from it [iter-fn].
@@ -182,17 +183,17 @@ fn fibs(count: Int) [] -> Mut Fibs {
 }
 
 // The step of `iter fn fibs`, generated from its body [iter-fn].
-fn next(__p_: Mut Fibs) [Console] -> Emitted Int | Finished => __p_: Mut {
+fn next(__p_: Mut Fibs) [Console] -> Int? => __p_: Mut {
     if cmp@std.core.basic(__p_.made, __p_.count) >= 0 {
         println@std.core.console("3. finished")
-        return finished@std.core.iterator()#{as Emitted Int | Finished}
+        return None
     }
     let now: Int = copy@std.core.basic<Int>(__p_.a)
     let sum: Int = plus@std.core.basic(__p_.a, __p_.b)
     __p_.a = copy@std.core.basic<Int>(__p_.b)
     __p_.b = copy@std.core.basic<Int>(sum)
     __p_.made = plus@std.core.basic(__p_.made, 1)
-    return emitted@std.core.iterator<Int>(now)#{as Emitted Int | Finished}
+    return now#{as Int?}
 }
 
 // The iterator struct of `iter fn naturals`, generated from it [iter-fn].
@@ -211,10 +212,10 @@ fn naturals(from: Int) [] -> Mut Naturals {
 }
 
 // The step of `iter fn naturals`, generated from its body [iter-fn].
-fn next(__p_: Mut Naturals) -> Emitted Int | Finished => __p_: Mut {
+fn next(__p_: Mut Naturals) -> Int? => __p_: Mut {
     let now: Int = copy@std.core.basic<Int>(__p_.at)
     __p_.at = plus@std.core.basic(__p_.at, 1)
-    return emitted@std.core.iterator<Int>(now)#{as Emitted Int | Finished}
+    return now#{as Int?}
 }
 
 // ===== 4. combinators of your own =====

@@ -30,21 +30,21 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 struct Sifting<It canbe linear, T, [E]> : Next<self, T, [E]> canbe Mut {
     src: It
-    step: (s: Mut It) [E] -> Emitted T | Finished
+    step: (s: Mut It) [E] -> T?
     keep: (x: T) [E] -> Bool
 }
 
-fn next<It canbe linear, T, [E]>(t: Mut Sifting<It, T, [E]>) [E] -> Emitted T | Finished => t: Mut {
+fn next<It canbe linear, T, [E]>(t: Mut Sifting<It, T, [E]>) [E] -> T? => t: Mut {
     let step = t.step
     let keep = t.keep
     let x = step(t.src)
-    while x is Emitted {
-        if keep(x) {
-            return emitted(x)
+    while x is Some x_some {
+        if keep(x_some) {
+            return x
         }
         x = step(t.src)
     }
-    return finished()
+    return None
 }
 
 fn sifting<It canbe linear, T, [E]>(it: It, keep: (x: T) [E] -> Bool, ?Next<It, T, [E]>) [] -> Mut Sifting<It, T, [E]> => !it, !keep {

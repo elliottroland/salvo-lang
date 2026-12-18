@@ -64,7 +64,45 @@ export intrinsic type Any
 export intrinsic type Never
 
 // Any of the four numeric types.
-export type Number = Int | Long | Double | Float
+export type Number = Int
+    | Long
+    | Double
+    | Float {
+    // The text of the number it holds, as that type writes it: `3`, `3`,
+    // `2.5`, `2.5`.
+    fn to_str(value: Number) -> Str => value {
+        return to_str(value) over *
+    }
+
+    fn eq(a: Number, b: Number) -> Bool => a, b {
+        let eq_diag = eq(a, b) over * else {
+            None
+        }
+        if eq_diag is Some eq_diag_some {
+            return eq_diag_some
+        }
+        when {
+            a is Int a_int2 && b is Double b_double {
+                return a_int2.to_double() == b_double
+            }
+            a is Long a_long && b is Double b_double2 {
+                return a_long.to_double() == b_double2
+            }
+            a is Int a_int3 && b is Float b_float {
+                return a_int3.to_float() == b_float
+            }
+            a is Long a_long2 && b is Float b_float2 {
+                return a_long2.to_float() == b_float2
+            }
+            a is Int a_int && b is Long b_long {
+                return a_int == b_long
+            }
+            else {
+                return eq(b, a)
+            }
+        }
+    }
+}
 
 // Converts a number to an `Int`. This and [to_long], [to_double] and
 // [to_float] are the explicit conversions the operators ask for where they
@@ -293,30 +331,6 @@ export intrinsic fn eq(a: Float, b: Float) [] -> Bool => a, b
 export intrinsic fn eq(a: Byte, b: Byte) [] -> Bool => a, b
 export intrinsic fn eq(a: Char, b: Char) [] -> Bool => a, b
 export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b
-
-// Whether two possibly-absent values are equal: both `None`, or both
-// present and equal by their type's own `eq`. What `a == b` calls when an
-// operand can be `None`.
-//
-// A `None` equals only `None`, so comparing a `Str?` with a `Str` needs no
-// narrowing first. When both operands are certainly present, the type's own
-// `eq` is the more specific overload and is what `==` calls.
-//
-// ```
-// let text = "a false start"
-// let word = substr(text, 2, 7)                       // a slice of text
-// let found = "false" == word                          // true
-// let none: Int? = None
-// let both = none == None                              // true
-// let mixed = none == 3                                // false
-// ```
-//
-// @param eq  found at the call site: the equality of present values
-// @compilerrules [op-equality, op-optional-operand, op-unique-shape]
-export fn eq<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) -> Bool
-=> a, b, eq {
-    return (a is None && b is None) || (a !is None && b !is None && a == b)
-}
 
 // ===== arithmetic: the operators `+ - * / %`, unary `-`, and `**` =====
 //

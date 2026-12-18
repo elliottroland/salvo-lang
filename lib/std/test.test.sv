@@ -19,13 +19,14 @@ test "trap_of answers the message of a body that trapped" {
         always_traps(7)
     })
     expect(trap is Str, "a trap message came back")
-    // The unwrap narrows `trap` for the rest of the test, and reads it rather
-    // than moving it — which is what [rs-opt-borrow] makes possible on Rust
-    // (it used to move the value the first time and fail to compile the
-    // second).
+    // The unwrap reads `trap` rather than moving it, and narrows it to its
+    // `Some` for the rest of the test, where a binder reads it again — which
+    // is what [rs-opt-borrow] makes possible on Rust (it used to move the
+    // value the first time and fail to compile the second).
     expect(contains(trap ?: unreachable!(), "n should exceed 100, was 7"), "it is the trap's own text")
     // [assert-trap] And it names where, in Salvo's terms.
-    expect(contains(trap, "test.test:"), "the message names the Salvo location")
+    let Some text = trap
+    expect(contains(text, "test.test:"), "the message names the Salvo location")
 }
 
 test "trap_of answers None for a body that completed" {
@@ -49,7 +50,7 @@ test "expect_trap fails when the body does not" {
             always_traps(500)
         }, "a body that cannot trap")
     }
-    expect(outcome is Thrown, "a body that did not trap fails the expectation")
+    expect(outcome is Err, "a body that did not trap fails the expectation")
 }
 
 test "expect_trap_with pins which trap it meant" {
@@ -64,7 +65,7 @@ test "expect_trap_with fails on a trap with another message" {
             always_traps(3)
         }, "a different failure", "n below the bound")
     }
-    expect(outcome is Thrown, "the wrong trap is not the expected one")
+    expect(outcome is Err, "the wrong trap is not the expected one")
 }
 
 test "a trapping body may register the handlers it needs" {

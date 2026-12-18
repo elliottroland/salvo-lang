@@ -131,8 +131,8 @@ fn a_queue_of_tickets() [Console] -> None {
     // cannot be given away.
     let first = remove_first(queue)
     when first {
-        is Ticket {
-            redeem(first)
+        is Ticket first_ticket {
+            redeem(first_ticket)
         }
         is None {}
     }

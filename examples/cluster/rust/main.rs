@@ -1,8 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
-#[path = "unions/mod.rs"]
-pub mod unions;
 #[path = "lent.rs"]
 pub mod lent;
+#[path = "strings.rs"]
+pub mod strings;
 #[path = "seq.rs"]
 pub mod seq;
 #[path = "index.rs"]
@@ -33,8 +33,6 @@ pub mod std_core_console;
 pub mod std_core_deque;
 #[path = "std/core/index.rs"]
 pub mod std_core_index;
-#[path = "std/core/iterator.rs"]
-pub mod std_core_iterator;
 #[path = "std/core/list.rs"]
 pub mod std_core_list;
 #[path = "std/core/map.rs"]
@@ -648,12 +646,12 @@ impl crate::scheduler::SalvoActor for __Actor_SlowLooking_ {
     fn handle(&mut self, _ctx: &crate::scheduler::SalvoCtx, msg: crate::scheduler::SalvoMsg) {
         self.handler.__addr_ = Some(_ctx.addr);
         let msg = match msg.downcast::<crate::__Msg_Lookup_>() {
-            Ok(__m_) => return crate::__dispatch_SlowLooking_Lookup_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::__dispatch_SlowLooking_Lookup_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let msg = match msg.downcast::<__Priv_SlowLooking_>() {
-            Ok(__m_) => return crate::__dispatch_priv_SlowLooking_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::__dispatch_priv_SlowLooking_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let _ = msg;
         unreachable!("a message of one of this actor's protocols")
@@ -836,8 +834,8 @@ impl Gathering {
         if (self.left == 0i32) {
             let mut out: Option<crate::scheduler::SalvoReply> = crate::std_core_deque::remove_first_platform_::<crate::scheduler::SalvoReply>(&mut self.pending);
             if out.is_some() {
-                let mut out__1_ = out.unwrap();
-                crate::scheduler::salvo_reply_wire::<i32>(out__1_, self.total);
+                let mut out_reply = out.unwrap();
+                crate::scheduler::salvo_reply_wire::<i32>(out_reply, self.total);
             } else if out.is_none() {
             } else {
                 panic!("salvo: unhandled union arm at main:148:13");
@@ -871,12 +869,12 @@ impl crate::scheduler::SalvoActor for __Actor_Gathering_ {
     fn handle(&mut self, _ctx: &crate::scheduler::SalvoCtx, msg: crate::scheduler::SalvoMsg) {
         self.handler.__addr_ = Some(_ctx.addr);
         let msg = match msg.downcast::<crate::__Msg_Gather_>() {
-            Ok(__m_) => return crate::__dispatch_Gathering_Gather_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::__dispatch_Gathering_Gather_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let msg = match msg.downcast::<__Priv_Gathering_>() {
-            Ok(__m_) => return crate::__dispatch_priv_Gathering_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::__dispatch_priv_Gathering_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let _ = msg;
         unreachable!("a message of one of this actor's protocols")
@@ -1052,8 +1050,8 @@ impl Racing {
     fn first(&mut self, answer: String) {
         let mut out: Option<crate::scheduler::SalvoReply> = crate::std_core_deque::remove_first_platform_::<crate::scheduler::SalvoReply>(&mut self.pending);
         if out.is_some() {
-            let mut out__1_ = out.unwrap();
-            crate::scheduler::salvo_reply_wire::<String>(out__1_, answer);
+            let mut out_reply2 = out.unwrap();
+            crate::scheduler::salvo_reply_wire::<String>(out_reply2, answer);
         } else if out.is_none() {
         } else {
             panic!("salvo: unhandled union arm at main:188:9");
@@ -1084,12 +1082,12 @@ impl crate::scheduler::SalvoActor for __Actor_Racing_ {
     fn handle(&mut self, _ctx: &crate::scheduler::SalvoCtx, msg: crate::scheduler::SalvoMsg) {
         self.handler.__addr_ = Some(_ctx.addr);
         let msg = match msg.downcast::<crate::__Msg_Race_>() {
-            Ok(__m_) => return crate::__dispatch_Racing_Race_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::__dispatch_Racing_Race_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let msg = match msg.downcast::<__Priv_Racing_>() {
-            Ok(__m_) => return crate::__dispatch_priv_Racing_(&mut self.handler, *__m_),
-            Err(__m_) => __m_,
+            ::std::result::Result::Ok(__m_) => return crate::__dispatch_priv_Racing_(&mut self.handler, *__m_),
+            ::std::result::Result::Err(__m_) => __m_,
         };
         let _ = msg;
         unreachable!("a message of one of this actor's protocols")
@@ -1180,8 +1178,8 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
         crate::std_core_list::add_platform_::<String>(&mut shards, {
             let mut __pick1_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&parts, 0i32) { Some(__l1__) => Some(&parts[__l1__]), None => None } };
             if __pick1_.is_some() {
-                let mut __pick1__1_ = __pick1_.unwrap();
-                (__pick1__1_).to_string()
+                let mut __kept1_ = __pick1_.unwrap();
+                (__kept1_).to_string()
             } else {
                 panic!("salvo: unreachable at main:247:43")
             }
@@ -1189,8 +1187,8 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
         crate::std_core_console::println__Str_(console_, &format!("  {}: {} reserved on its shard so far", sku, {
             let mut __pick2_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&parts, 1i32) { Some(__l2__) => Some(&parts[__l2__]), None => None } };
             if __pick2_.is_some() {
-                let mut __pick2__2_ = __pick2_.unwrap();
-                __pick2__2_
+                let mut __kept2_ = __pick2_.unwrap();
+                __kept2_
             } else {
                 panic!("salvo: unreachable at main:248:47")
             }
@@ -1199,16 +1197,16 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
     crate::std_core_console::println__Str_(console_, &format!("  apple and apple on one shard: {}", (&{
         let mut __pick3_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&shards, 0i32) { Some(__l3__) => Some(&shards[__l3__]), None => None } };
         if __pick3_.is_some() {
-            let mut __pick3__3_ = __pick3_.unwrap();
-            __pick3__3_
+            let mut __kept3_ = __pick3_.unwrap();
+            __kept3_
         } else {
             panic!("salvo: unreachable at main:250:69")
         }
     }[..] == &{
         let mut __pick4_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&shards, 2i32) { Some(__l4__) => Some(&shards[__l4__]), None => None } };
         if __pick4_.is_some() {
-            let mut __pick4__4_ = __pick4_.unwrap();
-            __pick4__4_
+            let mut __kept4_ = __pick4_.unwrap();
+            __kept4_
         } else {
             panic!("salvo: unreachable at main:250:103")
         }
@@ -1216,16 +1214,16 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
     crate::std_core_console::println__Str_(console_, &format!("  apple and fig on one shard: {}", (&{
         let mut __pick5_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&shards, 0i32) { Some(__l5__) => Some(&shards[__l5__]), None => None } };
         if __pick5_.is_some() {
-            let mut __pick5__5_ = __pick5_.unwrap();
-            __pick5__5_
+            let mut __kept5_ = __pick5_.unwrap();
+            __kept5_
         } else {
             panic!("salvo: unreachable at main:251:67")
         }
     }[..] == &{
         let mut __pick6_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&shards, 3i32) { Some(__l6__) => Some(&shards[__l6__]), None => None } };
         if __pick6_.is_some() {
-            let mut __pick6__6_ = __pick6_.unwrap();
-            __pick6__6_
+            let mut __kept6_ = __pick6_.unwrap();
+            __kept6_
         } else {
             panic!("salvo: unreachable at main:251:101")
         }
@@ -1233,16 +1231,16 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
     crate::std_core_console::println__Str_(console_, &format!("  apple and pear on one shard: {}", (&{
         let mut __pick7_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&shards, 0i32) { Some(__l7__) => Some(&shards[__l7__]), None => None } };
         if __pick7_.is_some() {
-            let mut __pick7__7_ = __pick7_.unwrap();
-            __pick7__7_
+            let mut __kept7_ = __pick7_.unwrap();
+            __kept7_
         } else {
             panic!("salvo: unreachable at main:252:68")
         }
     }[..] == &{
         let mut __pick8_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&shards, 1i32) { Some(__l8__) => Some(&shards[__l8__]), None => None } };
         if __pick8_.is_some() {
-            let mut __pick8__8_ = __pick8_.unwrap();
-            __pick8__8_
+            let mut __kept8_ = __pick8_.unwrap();
+            __kept8_
         } else {
             panic!("salvo: unreachable at main:252:102")
         }
@@ -1381,8 +1379,8 @@ impl crate::__Stateful_Boot_ for Booting {
     fn stop(&mut self, done: crate::scheduler::SalvoReply) {
         let mut group = &self.nodes;
         if !(group.is_none()) {
-            let mut group__1_ = group.unwrap();
-            crate::scheduler::salvo_send_wire(group__1_, crate::std_net::__Msg_NodeGroup_::Leave, crate::std_net::__PROTO_NodeGroup_);
+            let mut group_some = group.unwrap();
+            crate::scheduler::salvo_send_wire(group_some, crate::std_net::__Msg_NodeGroup_::Leave, crate::std_net::__PROTO_NodeGroup_);
         };
         crate::scheduler::salvo_reply_wire::<bool>(done, true);
     }
@@ -1528,6 +1526,9 @@ impl std::fmt::Debug for SequencerNext {
 }
 
 impl crate::wire::__Wire_ for SequencerNext {
+    fn __name_() -> String {
+        "Sequencer.Next§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.out, out);
     }
@@ -1556,6 +1557,9 @@ impl std::fmt::Debug for InventoryReserve {
 }
 
 impl crate::wire::__Wire_ for InventoryReserve {
+    fn __name_() -> String {
+        "Inventory.Reserve§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.sku, out);
         crate::wire::__Wire_::__enc_(&self.qty, out);
@@ -1586,6 +1590,9 @@ impl std::fmt::Debug for SearchQuery {
 }
 
 impl crate::wire::__Wire_ for SearchQuery {
+    fn __name_() -> String {
+        "Search.Query§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.word, out);
         crate::wire::__Wire_::__enc_(&self.out, out);
@@ -1614,6 +1621,9 @@ impl std::fmt::Debug for LookupLookup {
 }
 
 impl crate::wire::__Wire_ for LookupLookup {
+    fn __name_() -> String {
+        "Lookup.Lookup§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.key, out);
         crate::wire::__Wire_::__enc_(&self.out, out);
@@ -1644,6 +1654,9 @@ impl std::fmt::Debug for GatherScatter {
 }
 
 impl crate::wire::__Wire_ for GatherScatter {
+    fn __name_() -> String {
+        "Gather.Scatter§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.word, out);
         crate::wire::__Wire_::__enc_(&self.members, out);
@@ -1676,6 +1689,9 @@ impl std::fmt::Debug for RaceRace {
 }
 
 impl crate::wire::__Wire_ for RaceRace {
+    fn __name_() -> String {
+        "Race.Race§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.key, out);
         crate::wire::__Wire_::__enc_(&self.members, out);
@@ -1704,6 +1720,9 @@ impl std::fmt::Debug for BootBoot {
 }
 
 impl crate::wire::__Wire_ for BootBoot {
+    fn __name_() -> String {
+        "Boot.Boot§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.done, out);
     }
@@ -1728,6 +1747,9 @@ impl std::fmt::Debug for BootStop {
 }
 
 impl crate::wire::__Wire_ for BootStop {
+    fn __name_() -> String {
+        "Boot.Stop§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.done, out);
     }
@@ -1778,15 +1800,15 @@ impl crate::__Stateful_Sequencer_ for Elected__Sequencer_ {
             };
             let mut to: Option<usize> = (self.chosen).clone();
             if !(to.is_none()) {
-                let mut to__1_ = to.unwrap();
-                let mut __fwd_to__m1_: usize = to__1_;
+                let mut to_some = to.unwrap();
+                let mut __fwd_to__m1_: usize = to_some;
                 let mut __fwd_msg__m2_: crate::SequencerNext = m;
                 crate::scheduler::salvo_send_wire(__fwd_to__m1_, crate::__Msg_Sequencer_::Next(__fwd_msg__m2_.out), crate::__PROTO_Sequencer_);
                 return;
             };
             wait = crate::std_net::route_wait(self.group, &view, wait, &self.config);
         }
-        panic!("salvo: unreachable at std.net:1893:9");
+        panic!("salvo: unreachable at std.net:1906:9");
     }
 }
 
@@ -1864,8 +1886,8 @@ impl crate::__Stateful_Inventory_ for Sharded__Inventory_ {
         let mut k: i64 = {
             let mut __pick1_: Option<i64> = (self.key)(&m);
             if __pick1_.is_some() {
-                let mut __pick1__1_ = __pick1_.unwrap();
-                __pick1__1_
+                let mut __kept2_ = __pick1_.unwrap();
+                __kept2_
             } else {
                 0i64
             }
@@ -1880,7 +1902,7 @@ impl crate::__Stateful_Inventory_ for Sharded__Inventory_ {
             let mut view: crate::std_net::RouteView = crate::std_net::route_view(self.group);
             let mut n: i32 = crate::std_core_list::size_platform_::<crate::std_net::RouteMember>(&view.members);
             if (n > 0i32) {
-                let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&view.members, ((i64::wrapping_rem(magnitude, ((n) as i64))) as i32)).expect("salvo: value is absent at std.net:1793:83");
+                let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&view.members, ((i64::wrapping_rem(magnitude, ((n) as i64))) as i32)).expect("salvo: value is absent at std.net:1806:83");
                 let mut __fwd_to__m1_: usize = view.members[__h1__].addr;
                 let mut __fwd_msg__m2_: crate::InventoryReserve = m;
                 crate::scheduler::salvo_send_wire(__fwd_to__m1_, crate::__Msg_Inventory_::Reserve(__fwd_msg__m2_.sku, __fwd_msg__m2_.qty, __fwd_msg__m2_.out), crate::__PROTO_Inventory_);
@@ -1888,7 +1910,7 @@ impl crate::__Stateful_Inventory_ for Sharded__Inventory_ {
             };
             wait = crate::std_net::route_wait(self.group, &view, wait, &self.config);
         }
-        panic!("salvo: unreachable at std.net:1789:9");
+        panic!("salvo: unreachable at std.net:1802:9");
     }
 }
 
@@ -1940,17 +1962,20 @@ pub enum __Msg_Sequencer_ {
 crate::lent::lent_by_ref!([] __Msg_Sequencer_);
 
 impl crate::wire::__Wire_ for __Msg_Sequencer_ {
+    fn __name_() -> String {
+        "__Msg_Sequencer_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Sequencer_::Next(__p0_) => {
-                out.push(0);
+                crate::wire::__enc_name_("next", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Sequencer_::Next(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "next" => Some(__Msg_Sequencer_::Next(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -1965,10 +1990,13 @@ pub enum __Msg_Inventory_ {
 crate::lent::lent_by_ref!([] __Msg_Inventory_);
 
 impl crate::wire::__Wire_ for __Msg_Inventory_ {
+    fn __name_() -> String {
+        "__Msg_Inventory_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Inventory_::Reserve(__p0_, __p1_, __p2_) => {
-                out.push(0);
+                crate::wire::__enc_name_("reserve", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
                 crate::wire::__Wire_::__enc_(__p2_, out);
@@ -1976,8 +2004,8 @@ impl crate::wire::__Wire_ for __Msg_Inventory_ {
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Inventory_::Reserve(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "reserve" => Some(__Msg_Inventory_::Reserve(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -1992,18 +2020,21 @@ pub enum __Msg_Search_ {
 crate::lent::lent_by_ref!([] __Msg_Search_);
 
 impl crate::wire::__Wire_ for __Msg_Search_ {
+    fn __name_() -> String {
+        "__Msg_Search_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Search_::Query(__p0_, __p1_) => {
-                out.push(0);
+                crate::wire::__enc_name_("query", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Search_::Query(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "query" => Some(__Msg_Search_::Query(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -2018,18 +2049,21 @@ pub enum __Msg_Lookup_ {
 crate::lent::lent_by_ref!([] __Msg_Lookup_);
 
 impl crate::wire::__Wire_ for __Msg_Lookup_ {
+    fn __name_() -> String {
+        "__Msg_Lookup_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Lookup_::Lookup(__p0_, __p1_) => {
-                out.push(0);
+                crate::wire::__enc_name_("lookup", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Lookup_::Lookup(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "lookup" => Some(__Msg_Lookup_::Lookup(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -2044,10 +2078,13 @@ pub enum __Msg_Gather_ {
 crate::lent::lent_by_ref!([] __Msg_Gather_);
 
 impl crate::wire::__Wire_ for __Msg_Gather_ {
+    fn __name_() -> String {
+        "__Msg_Gather_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Gather_::Scatter(__p0_, __p1_, __p2_) => {
-                out.push(0);
+                crate::wire::__enc_name_("scatter", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
                 crate::wire::__Wire_::__enc_(__p2_, out);
@@ -2055,8 +2092,8 @@ impl crate::wire::__Wire_ for __Msg_Gather_ {
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Gather_::Scatter(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "scatter" => Some(__Msg_Gather_::Scatter(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -2071,10 +2108,13 @@ pub enum __Msg_Race_ {
 crate::lent::lent_by_ref!([] __Msg_Race_);
 
 impl crate::wire::__Wire_ for __Msg_Race_ {
+    fn __name_() -> String {
+        "__Msg_Race_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Race_::Race(__p0_, __p1_, __p2_) => {
-                out.push(0);
+                crate::wire::__enc_name_("race", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
                 crate::wire::__Wire_::__enc_(__p1_, out);
                 crate::wire::__Wire_::__enc_(__p2_, out);
@@ -2082,8 +2122,8 @@ impl crate::wire::__Wire_ for __Msg_Race_ {
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Race_::Race(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "race" => Some(__Msg_Race_::Race(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -2099,22 +2139,25 @@ pub enum __Msg_Boot_ {
 crate::lent::lent_by_ref!([] __Msg_Boot_);
 
 impl crate::wire::__Wire_ for __Msg_Boot_ {
+    fn __name_() -> String {
+        "__Msg_Boot_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             __Msg_Boot_::Boot(__p0_) => {
-                out.push(0);
+                crate::wire::__enc_name_("boot", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
             __Msg_Boot_::Stop(__p0_) => {
-                out.push(1);
+                crate::wire::__enc_name_("stop", out);
                 crate::wire::__Wire_::__enc_(__p0_, out);
             }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Boot_::Boot(crate::wire::__Wire_::__dec_(r)?)),
-            1 => Some(__Msg_Boot_::Stop(crate::wire::__Wire_::__dec_(r)?)),
+        match r.name()?.as_str() {
+            "boot" => Some(__Msg_Boot_::Boot(crate::wire::__Wire_::__dec_(r)?)),
+            "stop" => Some(__Msg_Boot_::Stop(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }

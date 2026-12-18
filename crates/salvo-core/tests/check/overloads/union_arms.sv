@@ -1,10 +1,11 @@
-// [call-union-arms] A call, an operator or a field read on a union operand
-// that no callee takes whole is dispatched over the operand's arms: each arm
-// resolved on its own, the results joined in arm order. The union-wide callee
-// wins; one operand is dispatched over at most; an optional does not dispatch
+// [union-refusal] An operator or a field read on a union operand that no
+// callee or field takes whole is refused, asking for narrowing; a `?.` or
+// `?>` link is refused the same way. A call is carved with `over`
+// (`f(u) over *`); the union-wide callee wins; an optional is not dispatched
 // over its `None`; implicits are not dispatched.
 
 type AB = A | B
+type IntOrStr = Int | Str
 
 struct A { x: Int }
 struct B { x: Str }
@@ -73,18 +74,18 @@ fn make(n: Int) [] -> A | B {
 
 fn accepted(u: A | B, named: AB, l: Int | Long) [] -> None {
     // A call, a dot call, a call whose union operand comes after a name.
-    let _a = f(u)
+    let _a = f(u) over *
     //~ type[Int | Str]
     type?(_a)
-    let _b = u.f()
+    let _b = u.f() over *
     //~ type[Int | Str]
     type?(_b)
     let k = 1
-    let _c = add(k, u)
+    let _c = add(k, u) over *
     //~ type[Int | Str]
     type?(_c)
     // Equal results are one arm.
-    let _d = same(u)
+    let _d = same(u) over *
     //~ type[Int]
     type?(_d)
     // The union-wide callee, a generic and a named union's fn take it whole.
@@ -98,28 +99,35 @@ fn accepted(u: A | B, named: AB, l: Int | Long) [] -> None {
     //~ type[Int]
     type?(_g)
     // A receiver that is not a place is bound once.
-    let _h = make(1).f()
+    let _h = make(1).f() over *
     //~ type[Int | Str]
     type?(_h)
-    // A field every arm declares, whatever its type there; and a call on it.
+    // A field every arm declares is no field of the union; narrow first.
+    //~ error[struct-field-resolve:not-a-struct]
     let _i = u.x
-    //~ type[Int | Str]
-    type?(_i)
-    let _j = twice(u.x)
-    //~ type[Int | Str]
-    type?(_j)
-    // Operators are the calls they name.
+    //~ error[struct-field-resolve:not-a-struct]
+    let _j = twice(u.x) over *
+    // Operators are the calls they name, and are not run per arm.
+    //~ error[call-resolve:no-overload]
     let _k = l + 1
-    //~ type[Int | Long]
-    type?(_k)
+    //~ error[call-resolve:no-overload]
     let _l = -l
-    //~ type[Int | Long]
-    type?(_l)
     // A safe pipe's right side reads the kept arms as one value.
     let o: A | B | None = A { x: 2 }
+    //~ error[call-resolve:no-overload]
     let _m = o ?> f(_)
-    //~ type[Int | Str | None]
-    type?(_m)
+    let _n = when l {
+        is Int l_int { l_int + 1 }
+        is Long l_long { l_long + 1L }
+    }
+    //~ type[Int | Long]
+    type?(_n)
+    let _p = when u {
+        is A u_a { u_a.x }
+        is B u_b { u_b.x }
+    }
+    //~ type[Int | Str]
+    type?(_p)
 }
 
 fn two(a: A, c: C) [] -> Int {
@@ -160,21 +168,21 @@ fn display<T>(t: T, ?show: (T) -> Str) [] -> Str {
 
 fn refused(u: A | B, v: C | D, w: A | C, o: Int?) [] -> None {
     // One arm has no overload: one diagnostic, naming it.
-    //~ error[call-union-arms:unresolved]
+    //~ error[call-resolve:no-overload]
     let _a = w.f()
-    //~ error[call-union-arms:unresolved]
+    //~ error[call-resolve:no-overload]
     let _b = f(w)
-    // One arm is no struct with the field: the field's refusal, naming it.
-    //~ error[struct-field-resolve:no-field]
+    // One arm is no struct with the field: the field's refusal.
+    //~ error[struct-field-resolve:not-a-struct]
     let _c = w.x
-    // Two union operands are not tried in combination.
+    // Two union operands are one refusal, whatever the arms.
     //~ error[call-resolve:no-overload]
     let _d = two(u, v)
-    // A union operand after one that computes is not dispatched over:
-    // switching on it first would run it first.
+    // A union operand after one that computes is refused: `over` would
+    // read it first.
     //~ error[call-resolve:no-overload]
     let _e = add(side(), u)
-    // An optional does not dispatch over its `None`.
+    // An optional is refused, not applied to its `None`.
     //~ error[call-resolve:no-overload]
     let _f = only(o)
     //~ error[call-resolve:no-overload]
@@ -184,16 +192,17 @@ fn refused(u: A | B, v: C | D, w: A | C, o: Int?) [] -> None {
     let _h = u.twice()
     //~ error[call-resolve:no-overload]
     let _i = f(u, 1)
-    // An implicit no candidate takes whole is filled per arm, as the call is.
-    let _j = display(u)
+    // An implicit no candidate takes whole is filled per arm of a call carved with `over`.
+    let _j = display(u) over *
 }
 
 struct M1 canbe Mut { x: Int }
 struct M2 canbe Mut { x: Int }
+type M12 = Mut M1 | Mut M2
 
 // An assignment writes a place, so it is not dispatched: a field of a union
 // is no place.
-fn not_a_place(u: Mut M1 | Mut M2) [] -> None {
+fn not_a_place(u: M12) [] -> None {
     //~ error[struct-field-resolve:not-a-struct]
     u.x = 1
     //~ error[struct-field-resolve:not-a-struct]
@@ -204,6 +213,7 @@ fn not_a_place(u: Mut M1 | Mut M2) [] -> None {
 
 struct O1 canbe Mut { items: List<Int> }
 struct O2 canbe Mut { items: List<Int> }
+type O12 = Mut O1 | Mut O2
 
 fn grow(xs: Mut List<Int>) [] -> None {
     xs.add(1)
@@ -211,9 +221,61 @@ fn grow(xs: Mut List<Int>) [] -> None {
 
 // An owned field read off each arm is no `Mut` handle, as it is not off one
 // struct: nothing is mutated through it.
-fn owned_fields(u: Mut O1 | Mut O2, one: Mut O1) [] -> None {
-    //~ error[call-resolve:no-overload]
+fn owned_fields(u: O12, one: Mut O1) [] -> None {
+    //~ error[struct-field-resolve:not-a-struct]
     grow(u.items)
     //~ error[call-resolve:no-overload]
     grow(one.items)
 }
+
+// An arm that is itself a declared union reaches that union's function: on
+// `Json | Str`, `seen(Json)` takes every `Json` arm and `seen(Str)` the rest
+// (COMPLETED.md "Design record: unions and `over`", section 10, E1). A bare generic `seen_any<T>` beside the
+// same two takes the union whole, so the arms' functions are not reached
+// (E2); a hand-written `when` still reaches them. Today's behavior, recorded.
+struct Num { n: Int }
+struct Txt { t: Str }
+type Json = Num | Txt
+
+fn seen(j: Json) [] -> Int {
+    return 1
+}
+
+fn seen(s: Str) [] -> Str {
+    return s.copy()
+}
+
+fn seen_any(j: Json) [] -> Int {
+    return 1
+}
+
+fn seen_any(s: Str) [] -> Str {
+    return s.copy()
+}
+
+fn seen_any<T>(x: T) [] -> Bool {
+    return true
+}
+
+fn sub_union_arms(u: Json | Str) [] -> None {
+    let _r = seen(u) over *
+    //~ type[Int | Str]
+    type?(_r)
+    let _g = seen_any(u)
+    //~ type[Bool]
+    type?(_g)
+    let _h = when u {
+        is Json u_json { seen_any(u_json) }
+        is Str u_str { seen_any(u_str) }
+    }
+    //~ type[Int | Str]
+    type?(_h)
+}
+
+type COrD = C | D
+type AOrC = A | C
+
+type JsonOrStr = Json | Str
+
+type M1OrM2 = M1 | M2
+type O1OrO2 = O1 | O2

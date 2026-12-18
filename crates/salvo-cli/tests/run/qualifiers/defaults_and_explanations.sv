@@ -160,8 +160,8 @@ fn seven() [] -> Int {
 fn show(m: Str?) [Console] -> None => m {
     if m is None {
         println("ok")
-    } else {
-        println(m)
+    } elif m is Some m_some {
+        println(m_some)
     }
 }
 
@@ -179,10 +179,10 @@ fn main() [use] -> None {
     let p = P { x: 3 }
     show(whynot?(p is Origin P))
     show(whynot?("long" is Brief(3) Str))
-    let r: Ok Opts | Errs NonEmpty List<ArgError> = parse_args(List("--count", "3", "--name", "abcd"))
+    let r: Result<Opts, NonEmpty List<ArgError>> = parse_args(List("--count", "3", "--name", "abcd"))
     when r {
         is Ok { println("parsed") }
-        is Errs { for e in r { println(message(copy(e))) } }
+        is Err r_err { for e in r_err { println(message(copy(e))) } }
     }
     let x = 70000
     assert!(x is InRange(1, 65535))

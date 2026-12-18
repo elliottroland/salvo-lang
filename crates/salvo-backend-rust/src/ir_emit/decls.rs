@@ -2,13 +2,13 @@
 
 use std::collections::HashSet;
 
-use salvo_core::types::Ty;
+use salvo_core::types::{Ty, UnionForm};
 use salvo_core::ir::{Decl, ExprKind, FnDecl, FnKind, ImplDecl, InterfaceDecl, Param, PassMode, Stmt, StructDecl, TypeParam};
 
 use super::{is_copy_ty, is_mut, is_proj, ModuleEmitter};
 use crate::messages;
 use crate::emit::{
-    host_mod_name, platform_adapter_name, platform_trait_name, rs_ident, stateful_trait_name, stateless_trait_name,
+    host_mod_name, member_ident, platform_adapter_name, platform_trait_name, rs_ident, stateful_trait_name, stateless_trait_name,
 };
 
 /// Where a fn type is spelled: the shape of a callback differs by who holds it.
@@ -47,7 +47,7 @@ pub(crate) fn fn_ty_param_mode(t: &Ty, i: usize) -> PassMode {
 
 /// The names an `in …` qualifier says a type borrows from.
 pub(crate) fn proj_sources(t: &Ty, out: &mut Vec<String>) {
-    match t {
+    match &*t.flat_view() {
         Ty::Qualified { quals, base } => {
             for q in quals.iter().filter(|q| salvo_core::types::is_proj_name(&q.name)) {
                 for a in &q.args {
@@ -59,10 +59,22 @@ pub(crate) fn proj_sources(t: &Ty, out: &mut Vec<String>) {
             proj_sources(base, out);
         }
         Ty::Named { args, .. } => args.iter().for_each(|a| proj_sources(a, out)),
-        Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().for_each(|a| proj_sources(a, out)),
+        Ty::Inst { view, .. } => view.parts().iter().for_each(|a| proj_sources(a, out)),
+        Ty::Tuple(arms) => arms.iter().for_each(|a| proj_sources(a, out)),
         Ty::Array(e) => proj_sources(e, out),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
         _ => {}
+    }
+}
+
+/// Whether a set (a named or free union, as the checker writes it) is anywhere in `t`: a checker type, not an IR one.
+fn holds_set(t: &Ty) -> bool {
+    match t {
+        Ty::Subset { .. } | Ty::Free { .. } => true,
+        Ty::Named { args, .. } | Ty::Tuple(args) | Ty::Inst { args, .. } => args.iter().any(holds_set),
+        Ty::Qualified { base, .. } | Ty::Array(base) => holds_set(base),
+        Ty::Tagged { payload, .. } => holds_set(payload),
+        _ => false,
     }
 }
 
@@ -70,6 +82,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     // ------------------------------------------------------------- types --
 
     pub fn ty(&mut self, t: &Ty) -> String {
+        // [union-model] The IR erases a named or free union to its positional
+        // union before a backend sees a type; a literal arm of its ceiling is
+        // collapsed there, so the set is lowered before the literal test.
+        if matches!(t, Ty::Subset { .. } | Ty::Free { .. }) {
+            let erased = salvo_core::ir::build::erase(t);
+            // An optional of no instance erases to itself. An IR one (no set left in its payload) is spelled as
+            // its flat form with its payload's instances kept, as the IR's `Union` arm does; a checker type at a
+            // host boundary is positional.
+            let checker = t.option_payload().is_some_and(holds_set);
+            let erased = if checker || !erased.is_bare_option() { erased.expand_instances() } else { erased };
+            return if erased.is_bare_option() { self.ty(&erased.flat_view()) } else { self.ty(&erased) };
+        }
         if let Ty::Named { name, args, .. } = t {
             if args.is_empty() && self.f.render_subst.contains_key(name) {
                 return self.ty(&Ty::Var(name.clone()));
@@ -88,7 +112,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return self.ty(&salvo_core::literal::collapse_ty(t));
         }
         match t {
+            Ty::Subset { .. } | Ty::Free { .. } => unreachable!("[union-model] lowered above"),
+            // [rs-union-enum] An enum is its declaration under its arguments,
+            // in an `Option` when the instance is optional.
+            Ty::Inst { key, args, view } => match self.s.enums.of_ty(t) {
+                Some(_) => {
+                    let a: Vec<String> = args.iter().map(|x| self.ty(x)).collect();
+                    let base = self.type_path(key);
+                    let inner = if a.is_empty() { base } else { format!("{base}<{}>", a.join(", ")) };
+                    if view.has_none_arm() { format!("Option<{inner}>") } else { inner }
+                }
+                None => match view.form() {
+                    salvo_core::types::UnionForm::Arms(_) => self.union_ty(&view.view_ty()),
+                    salvo_core::types::UnionForm::One(one) => self.ty(one),
+                },
+            },
             Ty::Lit(l) => self.ty(&Ty::named(l.base())),
+            // [union-tag-type] The IR erases tags before a backend sees a type; a
+            // lone tag is its payload.
+            Ty::Tagged { payload, .. } => self.ty(payload),
             Ty::ValueRef { .. } | Ty::Const(_) => String::new(),
             Ty::Named { name, args, .. } => {
                 let args: Vec<Ty> = args.iter().filter(|a| !matches!(a, Ty::FnName(_))).map(|a| super::strip_nested_var_proj_in(a, true, &self.f.generics, &self.f.held_vars)).collect();
@@ -104,11 +146,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                     }
                 }
+                // [rs-union-recursive] A recursive union's reference to itself, left unexpanded
+                // in a view, is its enum.
+                if self.s.symbols.type_aliases.contains_key(name.as_str()) && self.s.ir.unions.unions.iter().any(|u| u.key == *name && u.recursive) {
+                    if self.s.enums.tags(name).is_some() {
+                        let a: Vec<String> = args.iter().map(|x| self.ty(x)).collect();
+                        let base = self.type_path(name);
+                        return if a.is_empty() { base } else { format!("{base}<{}>", a.join(", ")) };
+                    }
+                }
                 if let Some(alias) = self.s.symbols.type_aliases.get(name.as_str()) {
                     if let Some(target) = alias.alias.as_ref() {
                         let subst: std::collections::HashMap<String, Ty> = alias.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
-                        if let Some(expanded) = salvo_core::approx_ty(target, &subst, self.s.symbols) {
-                            return self.ty(&salvo_core::ir::build::erase(&expanded));
+                        if let Some(expanded) = self.s.env().lowered(target, &subst) {
+                            return self.ty(&salvo_core::ir::build::erase_positional(&expanded));
                         }
                     }
                 }
@@ -179,6 +230,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // [proj-type] A plain read-only `proj` renders as a borrow
                 // of its base, `Mut` riding along as part of the element
                 // type (never `&mut`): `Mut T in _` is `&T`, not a handle.
+                // [rs-proj-mixed] A projection owned on some path (`Str in (xs |
+                // None)`) is a `Cow`: borrowed where it is a view, owned where
+                // the path owned it, read as a `&T` either way.
+                if quals.iter().any(|q| q.name == "proj") && !is_copy_ty(base) && super::body::mixed_proj(t) {
+                    let lt = self.f.lt.clone().unwrap_or_else(|| "'_".to_string());
+                    let saved = self.f.lt.take();
+                    let inner = self.unsized_ty(base);
+                    self.f.lt = saved;
+                    return format!("std::borrow::Cow<{lt}, {inner}>");
+                }
                 if quals.iter().any(|q| q.name == "proj") && !is_copy_ty(base) {
                     let lt = self.f.lt.clone().map(|l| format!("{l} ")).unwrap_or_default();
                     let saved = self.f.lt.take();
@@ -205,19 +266,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     return format!("&{lt}{m}{inner}");
                 }
                 self.ty(base)
-            }
-            Ty::Union(_) => {
-                let arms: Vec<Ty> = t.value_arms().into_iter().cloned().collect();
-                let inner = match arms.len() {
-                    0 => "()".to_string(),
-                    1 => self.ty(&arms[0]),
-                    n => {
-                        self.s.union_sizes.insert(n);
-                        let a: Vec<String> = arms.iter().map(|x| self.ty(x)).collect();
-                        format!("crate::unions::Union{n}<{}>", a.join(", "))
-                    }
-                };
-                if t.has_none_arm() { format!("Option<{inner}>") } else { inner }
             }
             Ty::Tuple(es) => {
                 let a: Vec<String> = es.iter().map(|x| self.ty(x)).collect();
@@ -246,6 +294,36 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 "()".to_string()
             }
         }
+    }
+
+    /// [rs-union-enum] The Rust type of the union `t` (an anonymous set of arms): the enum its arms
+    /// are, in an `Option` when it holds `None`.
+    fn union_ty(&mut self, t: &Ty) -> String {
+        let arms: Vec<Ty> = t.value_arms().into_iter().cloned().collect();
+        let lent = self.s.enums.lent_of(t).map(str::to_string);
+        let free_arms = self.s.enums.free_arms_of(t).map(|(k, a)| (k.to_string(), a));
+        let inner = match arms.len() {
+            0 => "()".to_string(),
+            1 => self.ty(&arms[0]),
+            // [rs-free-enum] A union of borrows is its set's enum, generic over the arms.
+            _ if free_arms.is_some() => {
+                let (key, arms) = free_arms.unwrap_or_default();
+                let a: Vec<String> = arms.iter().map(|x| self.ty(x)).collect();
+                format!("{}<{}>", self.type_path(&key), a.join(", "))
+            }
+            // [rs-union-enum] A `Mut`-armed enum's lent form.
+            _ if lent.is_some() => {
+                let a: Vec<String> = arms.iter().map(|x| self.ty(x)).collect();
+                format!("{}<{}>", self.lent_enum_path(lent.as_deref().unwrap_or_default()), a.join(", "))
+            }
+            n => {
+                // [rs-union-positional] Every union with several arms is an enum.
+                let msg = messages::rs_union_positional_no_enum(&format!("the union `{t}` of {n} arms"));
+                self.error(msg);
+                "()".to_string()
+            }
+        };
+        if t.has_none_arm() { format!("Option<{inner}>") } else { inner }
     }
 
     /// [col-slice] What a borrow of `t` points at: a slice `[T]` for an
@@ -331,7 +409,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // [rs-lent] [rs-opt-borrow] A kept parameter arrives in its kept
             // form at every position, as a fn's own kept parameter does: a
             // type variable lent (`Ref<'_, T>`), a union as its union of
-            // borrows (`Union2<&A, Ref<'_, T>>`).
+            // borrows (`Free_AB<&A, Ref<'_, T>>`).
             let rooted_vars = self.f.rooted_vars.clone();
             if let Some(k) = self.fn_ty_kept(p, mode, lends || handed, &|v| rooted_vars.contains(v)) {
                 let tie = if super::is_lent(&k) { self.f.tie.iter().find(|(t, _)| *t == super::body::strip_all_pub(p)).map(|(_, l)| l.clone()) } else { None };
@@ -425,6 +503,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         match d {
             Decl::Struct(s) => self.struct_decl(s),
+            Decl::Union(u) if self.s.enums.tags(&self.s.key_of(&u.id, &u.name)).is_some() => {
+                self.enum_union_decl(u);
+                // [platform-factory] [rs-platform-factory] An enum a host
+                // builds takes its factories as an inherent impl beside its
+                // variants (the checker makes them for a non-generic
+                // declaration only; one admitting `None` gets none, as a
+                // positional one).
+                if let Some(f) = u.factories.clone() {
+                    if f.nullable {
+                        self.out.push_str(&format!("\n// No factories for `{}`: it admits `None`, and Rust has no inherent impl on an `Option` [platform-factory].\n", u.name));
+                    } else if !u.type_params.is_empty() {
+                        self.error(messages::rs_ir_unsupported_node(&format!("factories for the generic enum `{}`", u.name)));
+                    } else {
+                        let key = self.s.key_of(&u.id, &u.name);
+                        let code = self.factory_impl(&rs_ident(&u.name), "Self", false, &[f], Some(&key), &[]);
+                        self.out.push_str(&code);
+                    }
+                }
+            }
             Decl::Union(u) => {
                 // [platform-factory] a named union a host builds: the alias
                 // the factories hang off.
@@ -435,7 +532,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         let alias = rs_ident(&u.name);
                         let union = self.ty(&f.union);
                         self.out.push_str(&format!("\npub type {alias} = {union};\n"));
-                        let code = self.factory_impl(&alias, "Self", false, &[f]);
+                        let code = self.factory_impl(&alias, "Self", false, &[f], None, &[]);
                         self.out.push_str(&code);
                     }
                 }
@@ -446,7 +543,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let code = self.fn_decl(f, None, 0);
                 self.out.push_str(&code);
                 if let Some(x) = f.factories.clone() {
-                    let code = self.factory_impl(&salvo_core::abi::upper_camel(&f.name), "", true, &[x]);
+                    let sig: Vec<Ty> = f.params.iter().map(|p| p.ty.clone()).chain(std::iter::once(f.ret.clone())).collect();
+                    let code = self.factory_impl(&salvo_core::abi::upper_camel(&f.name), "", true, &[x], None, &sig);
                     self.out.push_str(&code);
                 }
             }
@@ -458,6 +556,255 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             Decl::Static(st) => self.static_decl(st),
             Decl::Enum(e) => self.enum_decl(e),
+        }
+    }
+
+    /// [rs-union-enum] A named union as its own enum: a variant per arm,
+    /// named by the arm's tag and holding its payload (a payload-less tag
+    /// holds its unit struct), generic over the declaration's parameters.
+    /// Derives and its lent forms as a struct's: lent as a borrow of the
+    /// whole, owned by `clone`.
+    fn enum_union_decl(&mut self, u: &salvo_core::ir::UnionDecl) {
+        let key = self.s.key_of(&u.id, &u.name);
+        let tps: Vec<String> = u.type_params.iter().filter(|t| !t.effect).map(|t| t.name.clone()).collect();
+        self.union_enum_named(&key, &u.name, &rs_ident(&u.name), tps);
+    }
+
+    /// [rs-union-enum] The enum of the union keyed `key` (written `shown`), named `name`, over
+    /// the declaration's own type parameters `own_tps`.
+    pub(super) fn union_enum_named(&mut self, key: &str, shown: &str, name: &str, own_tps: Vec<String>) {
+        let key = key.to_string();
+        let tags: Vec<String> = self.s.enums.tags(&key).map(<[String]>::to_vec).unwrap_or_default();
+        // The declaration's arms over its own parameters, in arm order.
+        let arms: Vec<Ty> = self.s.enums.declared(self.s.ir, &key).map(<[Ty]>::to_vec).unwrap_or_default();
+        if arms.len() != tags.len() {
+            self.error(messages::rs_ir_unsupported_node(&format!("the enum of union `{}`: its declaration has {} arms, its instances {}", shown, arms.len(), tags.len())));
+            return;
+        }
+        // [rs-proj-held] An arm holding a writable projection owned on some
+        // path: its root is the declaration's slot, whose container type is
+        // not known here, so there is no position type.
+        if arms.iter().any(|a| super::body::held_mixed(a) || super::body::holds_held_mixed(a)) {
+            self.error(messages::rs_proj_held_shape("is held in a union's arm"));
+            return;
+        }
+        let declared_ps: Vec<String> = self.s.enums.declared_params(self.s.ir, &key).map(<[String]>::to_vec).unwrap_or_default();
+        // A root-generic union is generic over its arms' types.
+        let arm_generic = declared_ps.iter().any(|p| p.starts_with('#'));
+        let tps: Vec<String> = if arm_generic { declared_ps.iter().map(|p| p.replace('#', "A_")).collect() } else { own_tps };
+        // The payloads must be over the declaration's own parameters, or the variants would name others.
+        if !arm_generic && self.s.enums.declared_params(self.s.ir, &key).is_some_and(|ps| ps != tps.as_slice()) {
+            self.error(messages::rs_ir_unsupported_node(&format!("the enum of union `{}`: its payloads are not over its declared type parameters", shown)));
+            return;
+        }
+        let generics = if tps.is_empty() { String::new() } else { format!("<{}>", tps.join(", ")) };
+        let (mut opaque, mut no_clone) = (false, false);
+        let mut variants = String::new();
+        let arm_vars: std::collections::HashMap<String, Ty> = declared_ps.iter().filter(|p| p.starts_with('#')).map(|p| (p.clone(), Ty::Var(p.replace('#', "A_")))).collect();
+        for (i, (tag, arm)) in tags.iter().zip(&arms).enumerate() {
+            let renamed = subst_ty(arm, &arm_vars);
+            let arm = &renamed;
+            let (o, c) = self.host_limits(arm, 0);
+            opaque |= o || matches!(arm.strip_quals(), Ty::Fn { .. });
+            no_clone |= c;
+            let payload = if matches!(arm.strip_quals(), Ty::Fn { .. }) { self.fn_ty(arm, FnPos::Stored) } else { self.ty(arm) };
+            // [rs-union-recursive] An arm that holds the enum holds it boxed.
+            let payload = if self.s.enums.boxed_key(&key, i) { format!("Box<{payload}>") } else { payload };
+            variants.push_str(&format!("    {}({payload}),\n", rs_ident(tag)));
+        }
+        let derives = if !opaque {
+            "#[derive(Clone, Debug, PartialEq)]\n"
+        } else if no_clone {
+            ""
+        } else {
+            "#[derive(Clone)]\n"
+        };
+        self.out.push_str(&format!("\n{derives}pub enum {name}{generics} {{\n{variants}}}\n"));
+        let by = if no_clone { "lent_by_ref" } else { "lent_by_clone" };
+        self.out.push_str(&format!("crate::lent::{by}!([{}] {name}{generics});\n", tps.join(", ")));
+        // A `Mut`-armed enum is lent as an enum of its arms' borrows.
+        if self.s.enums.mut_armed_key(&key) {
+            let variants: Vec<String> = tags.iter().map(|t| rs_ident(t)).collect();
+            self.out.push_str(&crate::emit::lent_enum_decl(&format!("{name}__Lent"), &variants));
+        }
+        // [net-wire-format] [rs-wire] The codec: one byte for the arm's
+        // index, then its payload, as a positional union's; conditional on
+        // the parameters, present when every arm's payload has one.
+        if self.s.needs_wire && arms.iter().all(|a| self.wire_capable(a, 0)) {
+            let g = if tps.is_empty() { String::new() } else { format!("<{}>", tps.iter().map(|t| format!("{t}: Clone + 'static + crate::wire::__Wire_")).collect::<Vec<_>>().join(", ")) };
+            let mut enc = String::new();
+            let mut dec = String::new();
+            for (i, tag) in tags.iter().enumerate() {
+                let v = rs_ident(tag);
+                // [rs-union-recursive] A boxed arm encodes what its box holds.
+                let (val, built) = if self.s.enums.boxed_key(&key, i) { ("&**v", "Box::new(crate::wire::__Wire_::__dec_(r)?)") } else { ("v", "crate::wire::__Wire_::__dec_(r)?") };
+                enc.push_str(&format!("            {name}::{v}(v) => {{\n                crate::wire::__enc_name_({tag:?}, out);\n                crate::wire::__Wire_::__enc_({val}, out);\n            }}\n"));
+                dec.push_str(&format!("            {tag:?} => Some({name}::{v}({built})),\n"));
+            }
+            let named = self.wire_name_expr(&key, &tps);
+            let arms: String = tags.iter().map(|t| format!("            {name}::{}(_) => {t:?},\n", rs_ident(t))).collect();
+            self.out.push_str(&format!(
+                "\nimpl{g} crate::wire::__Wire_ for {name}{generics} {{\n    fn __arm_(&self) -> Option<String> {{\n        Some(match self {{\n{arms}        }}.to_string())\n    }}\n    fn __name_() -> String {{\n        {named}\n    }}\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        match r.name()?.as_str() {{\n{dec}            _ => None,\n        }}\n    }}\n}}\n"
+            ));
+        }
+    }
+
+    /// [rs-free-enum] The enum of a free union's member set: a variant per
+    /// member, named by the member, in the shared module. Derives and lent
+    /// forms as a named union's enum; the codec as a positional union's
+    /// (the member's own name, then the member), so the bytes agree.
+    pub(super) fn free_enum_decl(&mut self, key: &str) -> String {
+        let (Some(members), Some(variants)) = (self.s.enums.free_members(key).map(<[Ty]>::to_vec), self.s.enums.tags(key).map(<[String]>::to_vec)) else { return String::new() };
+        let (mut opaque, mut no_clone) = (false, false);
+        let arm_generic = self.s.enums.free_arm_generic(key);
+        let mut body = String::new();
+        let mut tys: Vec<String> = Vec::new();
+        for (v, m) in variants.iter().zip(&members) {
+            let (o, c) = self.host_limits(m, 0);
+            opaque |= o;
+            no_clone |= c;
+            // A set generic over its arms' types (it holds borrows) names each by its parameter.
+            let ty = if arm_generic { format!("A_{}", tys.len()) } else { self.ty(m) };
+            body.push_str(&format!("    {v}({ty}),\n"));
+            tys.push(ty);
+        }
+        let derives = if !opaque {
+            if !arm_generic && members.iter().all(is_copy_ty) { "#[derive(Clone, Copy, Debug, PartialEq)]\n" } else { "#[derive(Clone, Debug, PartialEq)]\n" }
+        } else if no_clone {
+            ""
+        } else {
+            "#[derive(Clone)]\n"
+        };
+        let tps: Vec<String> = self.s.enums.free_params(key).to_vec();
+        let generics = if tps.is_empty() { String::new() } else { format!("<{}>", tps.join(", ")) };
+        let mut out = format!("\n{derives}pub enum {key}{generics} {{\n{body}}}\n");
+        let by = if no_clone { "lent_by_ref" } else { "lent_by_clone" };
+        out.push_str(&format!("crate::lent::{by}!([{}] {key}{generics});\n", tps.join(", ")));
+        if self.s.needs_wire && members.iter().all(|m| self.wire_capable(m, 0)) {
+            let mut enc = String::new();
+            let mut dec = String::new();
+            let mut arms = String::new();
+            // [union-wire] A member is named by its own name: a whole union of one arm by its
+            // declaration (`Count§main`), never by the payload it shares with another.
+            let names: Vec<String> = members.iter().zip(&tys).map(|(m, t)| self.member_wire_name(m, t)).collect();
+            for (v, n) in variants.iter().zip(&names) {
+                enc.push_str(&format!("            {key}::{v}(v) => {{\n                crate::wire::__enc_name_(&{n}, out);\n                crate::wire::__Wire_::__enc_(v, out);\n            }}\n"));
+                dec.push_str(&format!("        if __n_ == {n} {{\n            return Some({key}::{v}(crate::wire::__Wire_::__dec_(r)?));\n        }}\n"));
+                arms.push_str(&format!("            {key}::{v}(_) => {n},\n"));
+            }
+            out.push_str(&format!(
+                "\nimpl{g} crate::wire::__Wire_ for {key}{generics} {{\n    \
+                 fn __name_() -> String {{\n        format!(\"({{}})\", [{}].join(\"|\"))\n    }}\n    \
+                 fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    \
+                 fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        \
+                 let __n_ = r.name()?;\n{dec}        None\n    }}\n    \
+                 fn __arm_(&self) -> Option<String> {{\n        Some(match self {{\n{arms}        }})\n    }}\n}}\n",
+                names.join(", "),
+                g = if tps.is_empty() { String::new() } else { format!("<{}>", tps.iter().map(|t| format!("{t}: Clone + 'static + crate::wire::__Wire_")).collect::<Vec<_>>().join(", ")) },
+            ));
+        }
+        out
+    }
+
+    /// [union-wire] The Rust expression of a free union's member's wire name: a whole union of one
+    /// arm's declaration and arguments (`"Count§main"`), any other member its type's own name.
+    fn member_wire_name(&mut self, m: &Ty, t: &str) -> String {
+        match salvo_core::ir::unions::member_decl(m, &self.s.ir.unions) {
+            Some((key, [])) => format!("{key:?}.to_string()"),
+            Some((key, args)) => {
+                let args: Vec<String> = args.iter().map(|a| format!("<{} as crate::wire::__Wire_>::__name_()", self.ty(a))).collect();
+                format!("format!(\"{}<{{}}>\", [{}].join(\",\"))", key.replace('{', "{{").replace('}', "}}"), args.join(", "))
+            }
+            None => format!("<{t} as crate::wire::__Wire_>::__name_()"),
+        }
+    }
+
+    /// [union-wire] The decode of one value of Rust type `fty`, failing the decode
+    /// (`return None`) when it falls outside what `allow` admits.
+    pub(super) fn rs_checked_dec(&mut self, fty: &str, allow: Option<&salvo_core::abi::Allow>) -> String {
+        match allow {
+            None => "crate::wire::__Wire_::__dec_(r)?".to_string(),
+            Some(a) => {
+                let check = self.rs_allow_check(a, "&__v_", 0);
+                format!("{{ let __v_: {fty} = crate::wire::__Wire_::__dec_(r)?; if !({check}) {{ return None; }} __v_ }}")
+            }
+        }
+    }
+
+    /// [union-wire] A boolean expression: whether the value `v` (a reference) is what `a` admits.
+    pub(super) fn rs_allow_check(&mut self, a: &salvo_core::abi::Allow, v: &str, d: usize) -> String {
+        use salvo_core::abi::Allow as A;
+        match a {
+            A::Names(names) => {
+                let pats: Vec<String> = names.iter().map(|n| format!("{n:?}")).collect();
+                format!("crate::wire::__Wire_::__arm_({v}).is_some_and(|__n{d}_| matches!(__n{d}_.as_str(), {}))", pats.join(" | "))
+            }
+            A::Lits(lits) => {
+                let pats: Vec<String> = lits.iter().map(rs_type_lit).collect();
+                let subject = if lits.iter().any(|l| matches!(l, salvo_syntax::ast::TypeLit::Str(_))) { format!("({v}).as_str()") } else { format!("*({v})") };
+                format!("matches!({subject}, {})", pats.join(" | "))
+            }
+            A::List(inner) => {
+                let e = format!("__e{d}_");
+                format!("{v}.iter().all(|{e}| {})", self.rs_allow_check(inner, &e, d + 1))
+            }
+            A::Opt(inner) => {
+                let o = format!("__o{d}_");
+                format!("{v}.as_ref().map_or(true, |{o}| {})", self.rs_allow_check(inner, &o, d + 1))
+            }
+            A::Tuple(items) => {
+                let parts: Vec<String> = items.iter().map(|(i, inner)| self.rs_allow_check(inner, &format!("(&({v}).{i})"), d + 1)).collect();
+                format!("({})", parts.join(" && "))
+            }
+            A::Struct { fields, .. } => {
+                let parts: Vec<String> = fields.iter().map(|(f, inner)| self.rs_allow_check(inner, &format!("(&({v}).{})", rs_ident(f)), d + 1)).collect();
+                if parts.is_empty() { "true".to_string() } else { format!("({})", parts.join(" && ")) }
+            }
+            A::Refuse => "false".to_string(),
+        }
+    }
+
+    /// [union-wire] The expression of a declaration's member name: its key,
+    /// then its type parameters' names in angle brackets.
+    fn wire_name_expr(&self, key: &str, tps: &[String]) -> String {
+        if tps.is_empty() {
+            format!("{key:?}.to_string()")
+        } else {
+            let names: Vec<String> = tps.iter().map(|t| format!("<{t} as crate::wire::__Wire_>::__name_()")).collect();
+            format!("format!(\"{key}<{{}}>\", [{}].join(\",\"))", names.join(", "))
+        }
+    }
+
+    /// [rs-wire] Whether a value of the IR type `t` has a codec, a type
+    /// variable counting as one (the impl is conditional on it).
+    fn wire_capable(&self, t: &Ty, depth: usize) -> bool {
+        if depth > 8 {
+            return true;
+        }
+        if let Some((key, _, _)) = self.s.enums.of_ty(t).filter(|(k, _, _)| self.s.enums.is_free(k)) {
+            return self.s.enums.free_members(key).is_some_and(|ms| ms.iter().all(|m| self.wire_capable(m, depth + 1)));
+        }
+        if let Some((key, args, _)) = self.s.enums.of_ty(t) {
+            let declared = self.s.enums.declared(self.s.ir, key).unwrap_or_default();
+            if salvo_core::union_model::message_union_effect(key).is_some() {
+                return declared.iter().all(|a| self.wire_capable(a, depth + 1));
+            }
+            let Some(u) = self.s.union_decl(key) else { return false };
+            return u.type_params.len() == args.len() && args.iter().all(|a| self.wire_capable(a, depth + 1)) && declared.iter().all(|a| self.wire_capable(a, depth + 1));
+        }
+        match t.walk_form() {
+            UnionForm::One(Ty::Var(_)) => true,
+            UnionForm::One(Ty::Fn { .. }) => false,
+            UnionForm::One(Ty::Qualified { quals, base }) => !quals.iter().any(|q| salvo_core::types::is_proj_name(&q.name)) && self.wire_capable(base, depth + 1),
+            UnionForm::One(Ty::Tagged { payload, .. }) => self.wire_capable(payload, depth + 1),
+            UnionForm::Arms(xs) | UnionForm::One(Ty::Tuple(xs)) => xs.iter().all(|a| self.wire_capable(a, depth + 1)),
+            UnionForm::One(Ty::Array(e)) => self.wire_capable(e, depth + 1),
+            UnionForm::One(Ty::Named { name, args, .. }) => match self.s.struct_decl(name) {
+                Some(sd) => sd.has_wire_form && args.iter().all(|a| self.wire_capable(a, depth + 1)),
+                None if name == "List" => args.iter().all(|a| self.wire_capable(a, depth + 1)),
+                None => salvo_core::wire::wire_blocker(&self.s.env(), t).is_none(),
+            },
+            _ => false,
         }
     }
 
@@ -488,7 +835,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let bound_of = |t: &str| lent_bounds.get(t).map(|m| if *m { "crate::lent::LentMut" } else { "crate::lent::Lent" });
         let bounded_tps: Vec<String> = tps.iter().map(|t| match bound_of(t) { Some(b) => format!("{t}: {b}"), None => t.clone() }).collect();
         let def_generics = if tps.is_empty() { String::new() } else { format!("<{}>", bounded_tps.join(", ")) };
-        let name = rs_ident(&s.name);
+        // [tag-unit-name] A payload-less tag's struct is named by its union.
+        let name = salvo_backend::names::unit_tag_struct(self.s.symbols, &key).unwrap_or_else(|| rs_ident(&s.name));
         let mut opaque_fields: Vec<String> = Vec::new();
         let mut no_clone = false;
         let mut fields = String::new();
@@ -507,6 +855,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // refused rather than a struct whose lifetime nothing uses.
         if s.fields.iter().any(|f| holds_pos_list(&f.ty)) {
             self.error_at(s.span, messages::rs_pos_list_unsupported("held in a struct field"));
+        }
+        // [rs-proj-held] A field's root is a slot of the struct, whose
+        // container type the declaration does not know: no position type.
+        if s.fields.iter().any(|f| f.ty.may_own() && super::is_mut(&f.ty) && super::is_proj(&f.ty)) {
+            self.error_at(s.span, messages::rs_proj_held_shape("is held in a struct field"));
         }
         for f in &s.fields {
             if let Some((_, pt)) = view_fields.iter().find(|(n, _)| *n == f.name) {
@@ -581,10 +934,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             for f in &s.fields {
                 let n = rs_ident(&f.name);
                 enc.push_str(&format!("        crate::wire::__Wire_::__enc_(&self.{n}, out);\n"));
-                dec.push_str(&format!("            {n}: crate::wire::__Wire_::__dec_(r)?,\n"));
+                let fty = self.ty(&f.ty);
+                let read = self.rs_checked_dec(&fty, f.allow.as_ref());
+                dec.push_str(&format!("            {n}: {read},\n"));
             }
+            let named = self.wire_name_expr(&key, &tp_names);
             self.out.push_str(&format!(
-                "\nimpl{g} crate::wire::__Wire_ for {name}{args} {{\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n{enc}    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        Some(Self {{\n{dec}        }})\n    }}\n}}\n"
+                "\nimpl{g} crate::wire::__Wire_ for {name}{args} {{\n    fn __name_() -> String {{\n        {named}\n    }}\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n{enc}    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        Some(Self {{\n{dec}        }})\n    }}\n}}\n"
             ));
         }
     }
@@ -598,7 +954,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if depth > 6 {
             return (false, false);
         }
-        match t.strip_quals() {
+        match &*t.strip_quals().flat_view() {
             Ty::Named { name, args, .. } => {
                 let (mut o, mut u) = (false, false);
                 if name == "Reply" {
@@ -622,7 +978,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 (o, u)
             }
-            Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().fold((false, false), |(o, u), a| {
+            Ty::Inst { view, .. } => view.parts().iter().fold((false, false), |(o, u), a| {
+                let (x, y) = self.host_limits(a, depth + 1);
+                (o || x, u || y)
+            }),
+            Ty::Tuple(arms) => arms.iter().fold((false, false), |(o, u), a| {
                 let (x, y) = self.host_limits(a, depth + 1);
                 (o || x, u || y)
             }),
@@ -651,6 +1011,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             hands_out_places: None,
             result_check: None,
             factories: Vec::new(),
+            wire_allows: Vec::new(),
             span: m.span,
         };
         let sig = self.member_sig(&loc);
@@ -674,7 +1035,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.lt = None;
         let lg = if lt.is_some() { "<'a_>" } else { "" };
         let ps = if ps.is_empty() { String::new() } else { format!(", {}", ps.join(", ")) };
-        format!("fn {}{lg}(&RECV{ps}){ret}", rs_ident(&m.emitted_name))
+        format!("fn {}{lg}(&RECV{ps}){ret}", member_ident(&m.emitted_name))
     }
 
     pub fn ret_ty(&mut self, t: &Ty) -> String {
@@ -694,7 +1055,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// keep theirs, and so does its group.
     fn params_rooted_in(&self, params: &[Param], anchors: &std::collections::HashMap<usize, usize>, holds: &[(usize, usize)], borrowed: &[String]) -> Vec<Option<usize>> {
         fn proj_roots(t: &Ty, out: &mut Vec<String>) {
-            match t {
+            match &*t.flat_view() {
                 // A writable projection is a position, which borrows nothing.
                 Ty::Qualified { quals, base } => {
                     let writable = quals.iter().any(|q| q.name == "Mut");
@@ -707,7 +1068,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                     proj_roots(base, out);
                 }
-                Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| proj_roots(a, out)),
+                Ty::Inst { view, .. } => view.parts().iter().for_each(|a| proj_roots(a, out)),
+                Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().for_each(|a| proj_roots(a, out)),
                 Ty::Array(e) => proj_roots(e, out),
                 _ => {}
             }
@@ -828,7 +1190,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             .members
             .iter()
             .zip(&sigs)
-            .map(|(m, sig)| (m, sig.clone(), rs_ident(&m.emitted_name)))
+            .map(|(m, sig)| (m, sig.clone(), member_ident(&m.emitted_name)))
             .collect();
         for (m, sig, mname) in forwarded {
             let args: Vec<String> = m.params.iter().map(|p| rs_ident(&p.local.0)).collect();
@@ -863,7 +1225,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if self.s.platform_effects.contains_key(&self.s.key_of(&i.id, &i.name)) {
             for m in &i.members {
                 if !m.factories.is_empty() {
-                    let code = self.factory_impl(&salvo_core::abi::upper_camel(&m.name), "", true, &m.factories);
+                    let sig: Vec<Ty> = m.params.iter().map(|p| p.ty.clone()).chain(std::iter::once(m.ret.clone())).collect();
+                    let code = self.factory_impl(&salvo_core::abi::upper_camel(&m.name), "", true, &m.factories, None, &sig);
                     self.out.push_str(&code);
                 }
             }
@@ -936,7 +1299,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [platform-factory] [rs-platform-factory] `impl Target { pub fn arm(value) -> Ret }`,
     /// one per arm; `ret` empty means each set's own union type, `declare`
     /// declares the unit struct the factories hang off.
-    fn factory_impl(&mut self, target: &str, ret: &str, declare: bool, sets: &[salvo_core::abi::Factories]) -> String {
+    fn factory_impl(&mut self, target: &str, ret: &str, declare: bool, sets: &[salvo_core::abi::Factories], enum_key: Option<&str>, sig: &[Ty]) -> String {
         let mut out = String::from("\n/// Factories for the host: one per arm of the union [platform-factory].\n");
         if declare {
             let taken = self.module.decls.iter().any(|d| match d {
@@ -955,18 +1318,51 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         out.push_str(&format!("impl {target} {{\n"));
         let mut seen: Vec<String> = Vec::new();
         for set in sets {
-            self.s.union_sizes.insert(set.arity);
-            let ret = if ret.is_empty() { self.ty(&set.union) } else { ret.to_string() };
+            // [rs-union-enum] A signature's union that is an enum (named in
+            // the signature's IR types, of the set's arms) is built and
+            // returned as that enum.
+            let sig_enum = if enum_key.is_none() { self.factory_enum(set, sig) } else { None };
+            let ret = match (&sig_enum, ret.is_empty()) {
+                (Some(t), true) => self.ty(t),
+                (None, true) => self.ty(&set.union),
+                (_, false) => ret.to_string(),
+            };
             for name in &set.dropped {
-                out.push_str(&format!("    // no `{}`: two arms would share the name; build them as `Union{}::Uk(…)`\n", rs_ident(name), set.arity));
+                out.push_str(&format!("    // no `{}`: two arms would share the name; build them through the enum's variants\n", rs_ident(name)));
             }
             for f in &set.arms {
                 if seen.contains(&f.name) {
                     continue;
                 }
                 seen.push(f.name.clone());
-                let param = self.ty(&f.param);
-                let mut build = format!("crate::unions::Union{}::U{}(value)", set.arity, f.arm + 1);
+                // An enum's arm takes its payload as the instance's view spells it.
+                let arm_ty = sig_enum.as_ref().and_then(|t| self.s.enums.of_ty(t)).and_then(|(_, _, view)| view.value_arms().get(f.arm).map(|a| (*a).clone()));
+                // [rs-union-recursive] A recursive enum's arm takes its declared payload, whose
+                // self-references name the enum (a checker type would spell them out).
+                let recursive_decl = enum_key.and_then(|k| {
+                    self.s.ir.unions.unions.iter().find(|u| u.key == k && u.recursive && u.params.is_empty())?;
+                    self.s.enums.declared(self.s.ir, k).and_then(|d| d.get(f.arm)).cloned()
+                });
+                let param = match (&arm_ty, &recursive_decl) {
+                    (Some(a), _) => self.ty(a),
+                    (None, Some(d)) => self.ty(d),
+                    (None, None) => self.ty(&f.param),
+                };
+                // [rs-union-enum] An enum's factory builds its variant.
+                let path = match (enum_key, &sig_enum) {
+                    (Some(k), _) => match self.s.enums.tags(k).and_then(|t| t.get(f.arm)).cloned() {
+                        Some(tag) => format!("{}::{}", self.type_path(k), rs_ident(&tag)),
+                        None => {
+                            self.error(messages::rs_ir_unsupported_node(&format!("a factory of `{target}` for arm {} its enum does not have", f.arm)));
+                            continue;
+                        }
+                    },
+                    (None, Some(t)) => self.arm_path_raw(t, set.arity, f.arm),
+                    (None, None) => self.s.positional_union(set.arity, f.arm),
+                };
+                // [rs-union-recursive] A boxed arm is built boxed.
+                let boxed = enum_key.is_some_and(|k| self.s.enums.boxed_key(k, f.arm)) || sig_enum.as_ref().is_some_and(|t| self.s.enums.boxed(t, f.arm));
+                let mut build = if boxed { format!("{path}(Box::new(value))") } else { format!("{path}(value)") };
                 if set.nullable {
                     build = format!("Some({build})");
                 }
@@ -983,6 +1379,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         out.push_str("}\n");
         out
+    }
+
+    /// [rs-union-enum] The enum instance among `sig` (a signature's IR types,
+    /// `Reply<T>` payloads included) whose value arms are the factory set's,
+    /// with its `None` as the set's.
+    fn factory_enum(&self, set: &salvo_core::abi::Factories, sig: &[Ty]) -> Option<Ty> {
+        fn walk(t: &Ty, out: &mut Vec<Ty>) {
+            match &*t.strip_quals().flat_view() {
+                inst @ Ty::Inst { key, .. } if key != salvo_core::types::ANON_SET_KEY => out.push(inst.clone()),
+                Ty::Named { args, .. } => args.iter().for_each(|a| walk(a, out)),
+                Ty::Tuple(xs) => xs.iter().for_each(|a| walk(a, out)),
+                _ => {}
+            }
+        }
+        let mut found = Vec::new();
+        sig.iter().for_each(|t| walk(t, &mut found));
+        found.into_iter().find(|t| {
+            self.s.enums.of_ty(t).is_some_and(|(_, _, view)| view.has_none_arm() == set.nullable && view.value_arms().len() == set.arity && salvo_core::types::same_repr(&salvo_core::ir::build::erase_positional(&set.union), &view.view_ty()))
+        })
     }
 
     /// [platform-abi] [rs-platform-handler] The host-facing traits and the
@@ -1015,7 +1430,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     _ => args.push(pname),
                 }
             }
-            let call = format!("self.0.{}({})", rs_ident(&m.emitted_name), args.join(", "));
+            let call = format!("self.0.{}({})", member_ident(&m.emitted_name), args.join(", "));
             bodies.push(match m.result_check.clone().filter(|_| checking) {
                 Some(plan) => {
                     let what = format!("`{}.{}`'s result", i.name, m.name);
@@ -1371,6 +1786,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             hands_out_places: m.hands_out_places,
             result_check: None,
             factories: Vec::new(),
+            wire_allows: Vec::new(),
             span: m.span,
         };
         self.f.render_subst = subst.clone();
@@ -1683,7 +2099,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // form is invariant in it, and its arms may be regrouped into a
             // nested slot (`T | S` at `T = X | Y`), which takes them alike.
             // A trait member's implementation keeps the trait's signature.
-            if self.f.lt.is_none() && recv.is_none() && matches!(&p.ty, Ty::Union(arms) if arms.iter().filter(|a| super::is_lent(a)).count() >= 2) {
+            if self.f.lt.is_none() && recv.is_none() && matches!(p.ty.flat_union_form(), UnionForm::Arms(arms) if arms.iter().filter(|a| super::is_lent(a)).count() >= 2) {
                 let l = format!("'u{i}_");
                 tps.insert(0, l.clone());
                 self.f.lt = Some(l);
@@ -1792,6 +2208,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let loc_ret = match &self.f.placed {
             Some(var) => format!("{var}::Place<{loc_ret}>"),
             None => loc_ret,
+        };
+        // [rs-proj-held] A locator that may answer a value of its own.
+        let loc_ret = if super::body::held_mixed(&f.ret) {
+            let elem = self.ty(&salvo_core::ir::build::refs::storage(&f.ret));
+            format!("crate::seq::Held<{loc_ret}, {elem}>")
+        } else {
+            loc_ret
         };
         let ret = match &self.f.loc {
             Some((_, true)) => format!(" -> Option<{loc_ret}>"),
@@ -2168,15 +2591,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let body = self.boundary_check(inner, &n, what, indent + 1);
                 format!("{pad}if let Some({n}) = {v} {{\n{body}{pad}}}\n")
             }
-            C::Union { arity, arms } => {
-                self.s.union_sizes.insert(*arity);
+            C::Union { arity, ty, arms } => {
                 let mut out = String::new();
                 for (i, _, inner) in arms {
                     let a = format!("__a{d}_{i}_");
                     let body = self.boundary_check(inner, &a, what, indent + 1);
-                    out.push_str(&format!("{pad}if let crate::unions::Union{arity}::U{}({a}) = {v} {{\n{body}{pad}}}\n", i + 1));
+                    // [rs-union-enum] The arm of the union's enum.
+                    let path = self.arm_path_raw(ty, *arity, *i);
+                    out.push_str(&format!("{pad}if let {path}({a}) = {v} {{\n{body}{pad}}}\n"));
                 }
                 out
+            }
+            C::Wire { allow, .. } => {
+                let check = self.rs_allow_check(allow, v, d);
+                format!("{pad}if !({check}) {{\n{pad}    panic!(\"salvo: {what_fmt} was outside its subset [platform-check]\");\n{pad}}}\n")
             }
             C::Struct { fields, .. } => {
                 let mut out = String::new();
@@ -2293,8 +2721,9 @@ pub(crate) fn ty_carries_mut(ty: &Ty) -> bool {
     if ty.quals().iter().any(|q| q.name == "Mut") {
         return true;
     }
-    match ty.strip_quals() {
-        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(ty_carries_mut),
+    match &*ty.strip_quals().flat_view() {
+        Ty::Inst { view, .. } => view.parts().iter().any(|a| ty_carries_mut(a)),
+        Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().any(ty_carries_mut),
         Ty::Array(elem) => ty_carries_mut(elem),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
@@ -2325,7 +2754,8 @@ pub(crate) fn subst_ty(t: &Ty, s: &std::collections::HashMap<String, Ty>) -> Ty 
                 })
                 .collect(),
         ),
-        Ty::Union(a) => Ty::Union(a.iter().map(|x| subst_ty(x, s)).collect()),
+        inst @ Ty::Inst { .. } => inst.rebuild_set(|x| subst_ty(x, s)).unwrap_or_else(|| inst.clone()),
+        opt if opt.is_bare_option() => salvo_core::ir::unions::map_optional(opt, |x| subst_ty(x, s)).unwrap_or_else(|| opt.clone()),
         Ty::Tuple(a) => Ty::Tuple(a.iter().map(|x| subst_ty(x, s)).collect()),
         Ty::Array(e) => Ty::Array(Box::new(subst_ty(e, s))),
         Ty::Fn { params, ret, contract, effects } => Ty::Fn {
@@ -2354,8 +2784,9 @@ fn holds_pos_list(t: &Ty) -> bool {
     if super::body::is_pos_list(t) {
         return true;
     }
-    match t {
-        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(holds_pos_list),
+    match &*t.flat_view() {
+        Ty::Inst { view, .. } => view.parts().iter().any(|a| holds_pos_list(a)),
+        Ty::Named { args, .. } | Ty::Tuple(args) => args.iter().any(holds_pos_list),
         Ty::Qualified { base, .. } => holds_pos_list(base),
         Ty::Array(e) => holds_pos_list(e),
         Ty::Fn { params, ret, .. } => params.iter().any(holds_pos_list) || holds_pos_list(ret),

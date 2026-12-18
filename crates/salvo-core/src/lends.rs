@@ -51,7 +51,7 @@ pub fn type_has_proj(ty: &Type) -> bool {
         crate::types::is_proj_name(&r.name.name) || r.args.iter().any(type_has_proj)
     }
     match ty {
-        Type::Literal { .. } => false,
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => false,
         Type::Named { qualifiers, base } => qualifiers.iter().any(in_ref) || in_ref(base),
         Type::QualifiedGroup {
             qualifiers, base, ..
@@ -59,7 +59,7 @@ pub fn type_has_proj(ty: &Type) -> bool {
         Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
             arms.iter().any(type_has_proj)
         }
-        Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } => type_has_proj(elem),
+        Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } | Type::Marked { inner: elem, .. } => type_has_proj(elem),
         Type::Fn { .. } => false,
     }
 }
@@ -71,7 +71,7 @@ pub fn type_arg_has_proj(ty: &Type) -> bool {
         r.args.iter().any(type_has_proj)
     }
     match ty {
-        Type::Literal { .. } => false,
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => false,
         Type::Named { qualifiers, base } => qualifiers.iter().any(in_ref) || in_ref(base),
         Type::QualifiedGroup {
             qualifiers, base, ..
@@ -79,7 +79,7 @@ pub fn type_arg_has_proj(ty: &Type) -> bool {
         Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
             arms.iter().any(type_arg_has_proj)
         }
-        Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } => type_arg_has_proj(elem),
+        Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } | Type::Marked { inner: elem, .. } => type_arg_has_proj(elem),
         Type::Fn { .. } => false,
     }
 }
@@ -89,13 +89,13 @@ pub fn type_arg_has_proj(ty: &Type) -> bool {
 /// sit in).
 fn struct_names(ty: &Type, out: &mut Vec<String>) {
     match ty {
-        Type::Literal { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
         Type::Named { base, .. } => out.push(base.name.name.clone()),
         Type::QualifiedGroup { base, .. } => struct_names(base, out),
         Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
             arms.iter().for_each(|a| struct_names(a, out))
         }
-        Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } => struct_names(elem, out),
+        Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } | Type::Marked { inner: elem, .. } => struct_names(elem, out),
         Type::Fn { .. } => {}
     }
 }
@@ -362,6 +362,10 @@ impl<'p> Walk<'_, '_, 'p> {
             // argument); a local holds what it was assigned.
             Expr::Ident(id) => {
                 if let Some(i) = self.param_index(&id.name) {
+                    // [copy-scalar-free] A Copy scalar is copied out, never lent.
+                    if salvo_syntax::is_copy_scalar_type(&self.decl.params[i].ty) {
+                        return Some(HashSet::new());
+                    }
                     return Some(HashSet::from([i]));
                 }
                 if id.name == "None" {
@@ -399,6 +403,16 @@ impl<'p> Walk<'_, '_, 'p> {
                 out.extend(self.lends_of_block(else_block)?);
                 Some(out)
             }
+            // [call-over] Every leaf calls the written call's name with its
+            // arguments, and overloads are joined here anyway: the written
+            // call's lends, and the `else` block's.
+            Expr::Over { call, else_block, .. } => {
+                let mut out = self.lends_of_expr(call)?;
+                if let Some(b) = else_block {
+                    out.extend(self.lends_of_block(b)?);
+                }
+                Some(out)
+            }
             Expr::When { branches, .. } => {
                 let mut out = HashSet::new();
                 for b in branches {
@@ -414,6 +428,8 @@ impl<'p> Walk<'_, '_, 'p> {
             }
             // [qual-retype] The subject's value, re-typed.
             Expr::Retype { subject, .. } => self.lends_of_expr(subject),
+            // [union-tag-apply] The payload's value, tagged.
+            Expr::Tag { payload, .. } => self.lends_of_expr(payload),
             // [actor-spawn-expr] [actor-replyto] [actor-waitfor] None of the
             // three yields a view: an `Eff` and a `Reply` are owned tokens,
             // and a `waitfor` yields a value another actor sent — nothing
@@ -431,12 +447,14 @@ impl<'p> Walk<'_, '_, 'p> {
             | Expr::Float { .. }
             | Expr::Bool { .. }
             | Expr::Char { .. }
+            | Expr::QualifiedLiteral { .. }
             | Expr::Str { .. }
             | Expr::Is { .. }
             | Expr::Binary { .. }
             | Expr::Unary { .. }
             | Expr::IncDec { .. }
             | Expr::Lambda { .. }
+            | Expr::OverFn { .. }
             | Expr::While { .. }
             | Expr::DoWhile { .. }
             | Expr::For { .. } => Some(HashSet::new()),
@@ -609,6 +627,12 @@ fn collect_defs<'e>(block: &'e Block, out: &mut HashMap<String, Vec<&'e Expr>>) 
                 }
                 collect_defs(else_block, out);
             }
+            Expr::Over { call, else_block, .. } => {
+                expr(call, out);
+                if let Some(b) = else_block {
+                    collect_defs(b, out);
+                }
+            }
             Expr::When {
                 subject, branches, ..
             } => {
@@ -708,6 +732,14 @@ fn collect_returns<'e>(block: &'e Block, out: &mut Vec<&'e Expr>, tail: bool) {
                     collect_returns(b, out, false);
                 }
                 collect_returns(else_block, out, false);
+            }
+            // [call-over] A `return` may sit in the call's arguments or the
+            // `else` block.
+            Expr::Over { call, else_block, .. } => {
+                expr(call, out);
+                if let Some(b) = else_block {
+                    collect_returns(b, out, false);
+                }
             }
             Expr::When {
                 subject, branches, ..

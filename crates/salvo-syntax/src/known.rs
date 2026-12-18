@@ -23,7 +23,7 @@
 /// One compiler-known std declaration: the module that declares it and its
 /// name. A `fn` entry covers every overload of the name in that module; a
 /// type entry (a struct, type, effect, handler, qualifier or `fns` group)
-/// the one declaration.
+/// or a tag entry the one declaration.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Known {
     pub module: &'static str,
@@ -42,13 +42,15 @@ pub enum KnownKind {
 
 /// [throw] The throw effect; its `throw` member is the operation.
 pub const THROW_EFFECT: &str = "Throw";
-/// [throw-try] What a `try` hands back for a caught throw.
-pub const THROWN_QUALIFIER: &str = "Thrown";
 
 // ===== std.core.result =====
 
-/// The success provenance qualifier.
-pub const OK_QUALIFIER: &str = "Ok";
+/// [result-type] [throw-try] std's union of a function that can fail, `Result<T, ...E> = Ok T ?| Err ...E`.
+pub const RESULT_TYPE: &str = "Result";
+
+/// [union-derive] The functions std derives for a declared type (`by auto`), which a union
+/// instance holding a free union has only where its program declares them.
+pub const DERIVED_FNS: &[&str] = &["eq", "hash", "cmp", "to_str"];
 
 // ===== std.test =====
 
@@ -57,14 +59,22 @@ pub const FAILURE_STRUCT: &str = "Failure";
 
 // ===== std.core.iterator =====
 
-/// [iter-protocol] The arm a `next` answers with an element in.
-pub const EMITTED_QUALIFIER: &str = "Emitted";
-/// [iter-protocol] The arm a `next` answers at the end.
-pub const FINISHED_STRUCT: &str = "Finished";
 /// [iter-protocol] The group a `for` drives (`next`).
 pub const NEXT_GROUP: &str = "Next";
 /// [iter-mint] The group a `for` mints an iterator through (`iter`).
 pub const ITER_GROUP: &str = "Iter";
+
+// ===== literal unions =====
+
+/// [literal-other] The tag of the open arm of a union of literals: `Other Str` in `"A" | "B" | Other Str`.
+pub const OTHER_TAG: &str = "Other";
+
+// ===== std.core.option =====
+
+/// [option-arms] `T?`: the union `Some T ?| None` every optional type is.
+pub const OPTION_TYPE: &str = "Option";
+/// [option-arms] The arm that holds the value.
+pub const SOME_TAG: &str = "Some";
 
 // ===== std.core.compare and std.core.basic =====
 
@@ -153,6 +163,9 @@ pub const HEAP_QUALIFIER: &str = "Heap";
 pub const SORTED_QUALIFIER: &str = "Sorted";
 /// [proj-disjoint] The claim that two handles are different elements.
 pub const DISJOINT_QUALIFIER: &str = "Disjoint";
+/// [union-variance] The list and the double-ended queue, covariant in their element.
+pub const LIST_TYPE: &str = "List";
+pub const DEQUE_TYPE: &str = "Deque";
 pub const SET_TYPE: &str = "Set";
 pub const MAP_TYPE: &str = "Map";
 pub const SORTED_SET_TYPE: &str = "SortedSet";
@@ -182,11 +195,8 @@ const fn func(module: &'static str, name: &'static str) -> Known {
 /// Every compiler-known declaration.
 pub const ALL: &[Known] = &[
     ty("std.throw", THROW_EFFECT),
-    ty("std.throw", THROWN_QUALIFIER),
-    ty("std.core.result", OK_QUALIFIER),
+    ty("std.core.option", OPTION_TYPE),
     ty("std.test", FAILURE_STRUCT),
-    ty("std.core.iterator", EMITTED_QUALIFIER),
-    ty("std.core.iterator", FINISHED_STRUCT),
     ty("std.core.iterator", NEXT_GROUP),
     ty("std.core.iterator", ITER_GROUP),
     ty("std.core.compare", ORDERED_GROUP),
@@ -221,8 +231,44 @@ pub const ALL: &[Known] = &[
     ty("std.heap", HEAP_QUALIFIER),
     ty("std.core.list", SORTED_QUALIFIER),
     ty("std.core.ref", DISJOINT_QUALIFIER),
+    ty("std.core.list", LIST_TYPE),
+    ty("std.core.deque", DEQUE_TYPE),
     ty("std.core.set", SET_TYPE),
     ty("std.core.map", MAP_TYPE),
     ty("std.core.sorted", SORTED_SET_TYPE),
     ty("std.core.sorted", SORTED_MAP_TYPE),
+];
+
+/// [union-variance] A std type implemented by `intrinsic` or host code, whose use of
+/// its type parameters the compiler cannot read off a declaration: it says which
+/// of them are **covariant** (a subset of a union passes where a wider subset of
+/// the same ceiling is wanted, read-only; never under a `Mut`). Every other
+/// type parameter of such a type is invariant: the default for what is not
+/// derivable (`Reply<T>`, `Eff<E>`, `Message<E>`, `Dyn`, `Parker`, `HostIn`,
+/// `HostOut`, an actor's address). A struct or union written in Salvo derives
+/// its variances from its fields instead and is not listed.
+///
+/// A keyed container's identity arguments (`?hash`, `?eq`, `?cmp`) follow the
+/// type parameters, are not covariant, and keep the element covariant only
+/// while the type states none of its own: a subset hashes and compares as its
+/// ceiling, so the identity the type carries must be that one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Covariant {
+    /// The declaration, as in [`ALL`] (it is listed there).
+    pub name: &'static str,
+    /// How many type parameters the type has before its identity arguments.
+    pub arity: usize,
+    /// The type parameters (by position) that are covariant.
+    pub covariant: &'static [usize],
+}
+
+/// Every [`Covariant`] type: the element of a list, deque, set or sorted set,
+/// and the value (never the key) of a map or sorted map.
+pub const COVARIANT: &[Covariant] = &[
+    Covariant { name: LIST_TYPE, arity: 1, covariant: &[0] },
+    Covariant { name: DEQUE_TYPE, arity: 1, covariant: &[0] },
+    Covariant { name: SET_TYPE, arity: 1, covariant: &[0] },
+    Covariant { name: SORTED_SET_TYPE, arity: 1, covariant: &[0] },
+    Covariant { name: MAP_TYPE, arity: 2, covariant: &[1] },
+    Covariant { name: SORTED_MAP_TYPE, arity: 2, covariant: &[1] },
 ];

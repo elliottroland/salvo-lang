@@ -20,7 +20,6 @@ name = "case"
 platform = "platform"
 // FILE: platform/main.rs
 use crate::*;
-use crate::unions::*;
 
 pub fn shout(g: &Greeting) -> String {
     if g.loud { format!("{}!", g.text.to_uppercase()) } else { g.text.clone() }
@@ -30,10 +29,10 @@ pub fn make(text: &str) -> Greeting {
     Greeting { text: text.to_string(), loud: true }
 }
 
-pub fn parse(s: &str) -> Union2<i32, String> {
+pub fn parse(s: &str) -> crate::std_core_result::Result<i32, String> {
     match s.parse::<i32>() {
-        Ok(n) => Union2::U1(n),
-        Err(_) => Union2::U2(format!("not a number: {s}")),
+        Ok(n) => crate::std_core_result::Result::Ok(n),
+        Err(_) => crate::std_core_result::Result::Err(format!("not a number: {s}")),
     }
 }
 
@@ -71,9 +70,9 @@ fun shout(g: Greeting): String = if (g.loud) g.text.uppercase() + "!" else g.tex
 
 fun make(text: String): Greeting = Greeting(text = text, loud = true)
 
-fun parse(s: String): Union2<Int, String> {
-    val n = s.toIntOrNull() ?: return Union2.U2("not a number: $s")
-    return Union2.U1(n)
+fun parse(s: String): salvo.std.core.result.Result<Int, String> {
+    val n = s.toIntOrNull() ?: return Parse.err("not a number: $s")
+    return Parse.ok(n)
 }
 
 fun describeAttrs(attrs: List<Attr>): String =
@@ -92,7 +91,7 @@ struct Attr { data_type: Str, string_value: Str? = None }
 
 platform fn shout(g: Greeting) [] -> Str => g
 platform fn make(text: Str) [] -> Greeting => text
-platform fn parse(s: Str) [] -> Ok Int | Err Str => s
+platform fn parse(s: Str) [] -> Result<Int, Str> => s
 platform fn describe_attrs(attrs: List<Attr>) [] -> Str => attrs
 
 effect Counter {
@@ -101,10 +100,10 @@ effect Counter {
 
 platform handler HostCounter(start: Int) for Counter
 
-fn describe(r: Ok Int | Err Str) [] -> Str => r {
+fn describe(r: Result<Int, Str>) [] -> Str => r {
     when r {
-        is Ok { return "ok ${r}" }
-        is Err { return "err ${r}" }
+        is Ok r_ok { return "ok ${r_ok}" }
+        is Err r_err { return "err ${r_err}" }
     }
 }
 
@@ -504,15 +503,15 @@ export platform fn bag_of(a: Int, b: Int) [] -> Bag
 export platform fn bag_size(b: Bag) [] -> Int => b
 export platform fn bag_at(b: Bag, i: Int) [] -> Int => b
 
-export iter fn iter(b: Bag) -> Emitted Int | Finished {
+export iter fn iter(b: Bag) -> Int {
     state BagIter {
         at: Int = 0
     }
     if at >= bag_size(b) {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted(bag_at(b, at - 1))
+    return bag_at(b, at - 1)
 }
 // FILE: main.sv
 import host
@@ -600,26 +599,26 @@ export platform fn sack_of(a: Int) [] -> Sack
 export platform fn bag_size(b: Bag) [] -> Int => b
 export platform fn sack_size(s: Sack) [] -> Int => s
 
-export iter fn iter(b: Bag) -> Emitted Int | Finished {
+export iter fn iter(b: Bag) -> Int {
     state BagIter {
         at: Int = 0
     }
     if at >= bag_size(b) {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted(at)
+    return at
 }
 
-export iter fn iter(s: Sack) -> Emitted Int | Finished {
+export iter fn iter(s: Sack) -> Int {
     state SackIter {
         at: Int = 0
     }
     if at >= sack_size(s) {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted(at)
+    return at
 }
 // FILE: main.sv
 import host
@@ -1077,12 +1076,17 @@ fn main() [use] {
 //--- std_host_fns_with_callbacks_over_places
 struct Fighter : Ordered<self> by auto canbe Mut { hp: Int }
 
+fn hp_read(f: Fighter) -> Int {
+    return f.hp
+}
+
 fn main() [use] {
     use StdConsole()
     let squad: List<Mut Fighter> = List(Mut Fighter { hp: 3 }, Mut Fighter { hp: 9 }, Mut Fighter { hp: 1 }, Mut Fighter { hp: 4 })
     let owned = List(Fighter { hp: 5 }, Fighter { hp: 2 })
     let so = sort(owned)
-    println("${(get(so, 0) ?: Fighter { hp: 0 }).hp} ${binary_search(so, Fighter { hp: 5 }) ?: -1}")
+    let top = get(so, 0) ?: Fighter { hp: 0 }
+    println("${hp_read(top)} ${binary_search(so, Fighter { hp: 5 }) ?: -1}")
     let hurt = filter(squad, (f) -> f.hp < 5)
     let live = mut_sort(hurt)
     for f in live {
@@ -1306,3 +1310,87 @@ fn main() [use] {
 //= 101
 //= 101
 
+
+// [literal-other] [platform-check] A union of literals with the open arm `Other Str` crosses as a
+// plain string, unchecked since any string is admitted, and is classified by value on the Salvo
+// side.
+//--- an_open_literal_union_crosses_as_its_base
+// FILE: salvo.toml
+[project]
+name = "case"
+
+[build]
+platform = "platform"
+// FILE: platform/main.rs
+use crate::*;
+
+pub fn region(n: i32) -> String {
+    if n == 1 { "us".to_string() } else { "mars".to_string() }
+}
+// FILE: platform/main.kt
+package salvo.platform.main
+
+import salvo.*
+import salvo.main.*
+fun region(n: Int): String {
+    return if (n == 1) "us" else "mars"
+}
+// FILE: main.sv
+type Region = "us" | "eu" | Other Str
+
+platform fn region(n: Int) [] -> Region
+
+fn show(r: Region) -> Str {
+    return when r {
+        is "us" { "US" }
+        is "eu" { "EU" }
+        is Other { "other ${r}" }
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    println("${show(region(1))} ${show(region(2))}")
+}
+//= stdout
+//= US other mars
+
+// [literal-other] [platform-factory] Beside a tagged `Valid Str` the open arm shares the
+// literals' runtime arm (factory `str`) and `Valid` has its own (factory `valid`). Kotlin only:
+// on Rust a named union's factories in a host position are named like the type
+// (`platform-factory`'s clash, ROADMAP).
+//--- an_open_arm_beside_a_tagged_arm_crosses_by_its_factory
+// BACKENDS: kotlin
+// FILE: salvo.toml
+[project]
+name = "case"
+
+[build]
+platform = "platform"
+// FILE: platform/main.kt
+package salvo.platform.main
+
+import salvo.*
+import salvo.main.*
+fun widen(n: Int): Wider {
+    return when (n) { 1 -> Widen.str("a"); 2 -> Widen.str("zz"); else -> Widen.valid("v") }
+}
+// FILE: main.sv
+type Wider = "a" | Other Str | Valid Str
+
+platform fn widen(n: Int) [] -> Wider
+
+fn wide(w: Wider) -> Str {
+    return when w {
+        is "a" { "A" }
+        is Other w_other { "other ${w_other}" }
+        is Valid w_valid { "valid ${w_valid}" }
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    println("${wide(widen(1))} ${wide(widen(2))} ${wide(widen(3))}")
+}
+//= stdout
+//= A other zz valid v

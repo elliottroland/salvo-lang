@@ -16,8 +16,8 @@ fun fsResolve(root: String, path: String): String? {
             val __pick1_: String? = salvo.std.core.list.getPlatform_(segs, i)
             when {
                 (__pick1_ != null) -> {
-                    val __pick1__1_: String = __pick1_!!
-                    __pick1__1_
+                    val __kept1_: String = __pick1_!!
+                    __kept1_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.fs.restricted:78:35")
@@ -51,8 +51,8 @@ fun fsResolve(root: String, path: String): String? {
             val __pick2_: String? = salvo.std.core.list.getPlatform_(kept, j)
             when {
                 (__pick2_ != null) -> {
-                    val __pick2__2_: String = __pick2_!!
-                    __pick2__2_
+                    val __kept2_: String = __pick2_!!
+                    __kept2_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.fs.restricted:101:40")
@@ -68,46 +68,46 @@ fun fsResolve(root: String, path: String): String? {
     return "${root}/${rel}"
 }
 
-fun fsEscaped(path: String): salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>> {
-    return salvo.std.core.checked.checked(salvo.Union7.U5<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>(salvo.std.fs.PathEscapes(path = path)))
+fun fsEscaped(path: String): salvo.std.core.checked.Checked<salvo.std.fs.FsError> {
+    return salvo.std.core.checked.checked(salvo.std.fs.FsError.PathEscapes(salvo.std.fs.PathEscapes(path = path)))
 }
 
 class RestrictedFs(private val root: salvo.std.fs.path.Path, private val __dep0_: salvo.std.fs.Fs, private val __dep1_: salvo.std.stream.Streams) : salvo.std.fs.Fs {
-    override fun openRead(path: salvo.std.fs.path.Path): salvo.Union2<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>> {
+    override fun openRead(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
         val real: String? = salvo.std.fs.restricted.fsResolve(salvo.std.fs.path.toStr(root), pathText)
         if ((real == null)) {
-            return salvo.Union2.U2<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.core.result.err(salvo.std.fs.restricted.fsEscaped(pathText)))
+            return salvo.std.core.result.Result.Err<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(pathText))
         }
-        val real__1_: String = real!!
-        return __dep0_.openRead(salvo.std.fs.path.Path(value = real__1_))
+        val realSome: String = real!!
+        return __dep0_.openRead(salvo.std.fs.path.Path(value = realSome))
     }
-    override fun openReadAt(path: salvo.std.fs.path.Path, offset: Long): salvo.Union2<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>> {
+    override fun openReadAt(path: salvo.std.fs.path.Path, offset: Long): salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
         val real: String? = salvo.std.fs.restricted.fsResolve(salvo.std.fs.path.toStr(root), pathText)
         if ((real == null)) {
-            return salvo.Union2.U2<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.core.result.err(salvo.std.fs.restricted.fsEscaped(pathText)))
+            return salvo.std.core.result.Result.Err<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(pathText))
         }
-        val real__1_: String = real!!
-        return __dep0_.openReadAt(salvo.std.fs.path.Path(value = real__1_), offset)
+        val realSome2: String = real!!
+        return __dep0_.openReadAt(salvo.std.fs.path.Path(value = realSome2), offset)
     }
-    override fun openWrite(path: salvo.std.fs.path.Path): salvo.Union2<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>> {
+    override fun openWrite(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
         val real: String? = salvo.std.fs.restricted.fsResolve(salvo.std.fs.path.toStr(root), pathText)
         if ((real == null)) {
-            return salvo.Union2.U2<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.core.result.err(salvo.std.fs.restricted.fsEscaped(pathText)))
+            return salvo.std.core.result.Result.Err<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(pathText))
         }
-        val real__1_: String = real!!
-        return __dep0_.openWrite(salvo.std.fs.path.Path(value = real__1_))
+        val realSome3: String = real!!
+        return __dep0_.openWrite(salvo.std.fs.path.Path(value = realSome3))
     }
-    override fun openAppend(path: salvo.std.fs.path.Path): salvo.Union2<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>> {
+    override fun openAppend(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
         val real: String? = salvo.std.fs.restricted.fsResolve(salvo.std.fs.path.toStr(root), pathText)
         if ((real == null)) {
-            return salvo.Union2.U2<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.core.result.err(salvo.std.fs.restricted.fsEscaped(pathText)))
+            return salvo.std.core.result.Result.Err<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(pathText))
         }
-        val real__1_: String = real!!
-        return __dep0_.openAppend(salvo.std.fs.path.Path(value = real__1_))
+        val realSome4: String = real!!
+        return __dep0_.openAppend(salvo.std.fs.path.Path(value = realSome4))
     }
     override fun exists(path: salvo.std.fs.path.Path): Boolean {
         val pathText: String = salvo.std.fs.path.toStr(path)
@@ -115,59 +115,59 @@ class RestrictedFs(private val root: salvo.std.fs.path.Path, private val __dep0_
         if ((real == null)) {
             return false
         }
-        val real__1_: String = real!!
-        return __dep0_.exists(salvo.std.fs.path.Path(value = real__1_))
+        val realSome5: String = real!!
+        return __dep0_.exists(salvo.std.fs.path.Path(value = realSome5))
     }
-    override fun metadata(path: salvo.std.fs.path.Path): salvo.Union2<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>> {
+    override fun metadata(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
         val real: String? = salvo.std.fs.restricted.fsResolve(salvo.std.fs.path.toStr(root), pathText)
         if ((real == null)) {
-            return salvo.Union2.U2<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.core.result.err(salvo.std.fs.restricted.fsEscaped(pathText)))
+            return salvo.std.core.result.Result.Err<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(pathText))
         }
-        val real__1_: String = real!!
-        return __dep0_.metadata(salvo.std.fs.path.Path(value = real__1_))
+        val realSome6: String = real!!
+        return __dep0_.metadata(salvo.std.fs.path.Path(value = realSome6))
     }
-    override fun listDir(path: salvo.std.fs.path.Path): salvo.Union2<List<String>, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>> {
+    override fun listDir(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
         val real: String? = salvo.std.fs.restricted.fsResolve(salvo.std.fs.path.toStr(root), pathText)
         if ((real == null)) {
-            return salvo.Union2.U2<List<String>, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.core.result.err(salvo.std.fs.restricted.fsEscaped(pathText)))
+            return salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(pathText))
         }
-        val real__1_: String = real!!
-        return __dep0_.listDir(salvo.std.fs.path.Path(value = real__1_))
+        val realSome7: String = real!!
+        return __dep0_.listDir(salvo.std.fs.path.Path(value = realSome7))
     }
-    override fun createDirs(path: salvo.std.fs.path.Path): salvo.Union2<Unit, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>> {
+    override fun createDirs(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
         val real: String? = salvo.std.fs.restricted.fsResolve(salvo.std.fs.path.toStr(root), pathText)
         if ((real == null)) {
-            return salvo.Union2.U2<Unit, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.core.result.err(salvo.std.fs.restricted.fsEscaped(pathText)))
+            return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(pathText))
         }
-        val real__1_: String = real!!
-        return __dep0_.createDirs(salvo.std.fs.path.Path(value = real__1_))
+        val realSome8: String = real!!
+        return __dep0_.createDirs(salvo.std.fs.path.Path(value = realSome8))
     }
-    override fun delete(path: salvo.std.fs.path.Path): salvo.Union2<Unit, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>> {
+    override fun delete(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
         val real: String? = salvo.std.fs.restricted.fsResolve(salvo.std.fs.path.toStr(root), pathText)
         if ((real == null)) {
-            return salvo.Union2.U2<Unit, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.core.result.err(salvo.std.fs.restricted.fsEscaped(pathText)))
+            return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(pathText))
         }
-        val real__1_: String = real!!
-        return __dep0_.delete(salvo.std.fs.path.Path(value = real__1_))
+        val realSome9: String = real!!
+        return __dep0_.delete(salvo.std.fs.path.Path(value = realSome9))
     }
-    override fun renamePath(from: salvo.std.fs.path.Path, to: salvo.std.fs.path.Path): salvo.Union2<Unit, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>> {
+    override fun renamePath(from: salvo.std.fs.path.Path, to: salvo.std.fs.path.Path): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val fromText: String = salvo.std.fs.path.toStr(from)
         val toText: String = salvo.std.fs.path.toStr(to)
         val realFrom: String? = salvo.std.fs.restricted.fsResolve(salvo.std.fs.path.toStr(root), fromText)
         if ((realFrom == null)) {
-            return salvo.Union2.U2<Unit, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.core.result.err(salvo.std.fs.restricted.fsEscaped(fromText)))
+            return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(fromText))
         }
         val realTo: String? = salvo.std.fs.restricted.fsResolve(salvo.std.fs.path.toStr(root), toText)
         if ((realTo == null)) {
-            return salvo.Union2.U2<Unit, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.core.result.err(salvo.std.fs.restricted.fsEscaped(toText)))
+            return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.restricted.fsEscaped(toText))
         }
-        val realFrom__1_: String = realFrom!!
-        val realTo__2_: String = realTo!!
-        return __dep0_.renamePath(salvo.std.fs.path.Path(value = realFrom__1_), salvo.std.fs.path.Path(value = realTo__2_))
+        val realFromSome: String = realFrom!!
+        val realToSome: String = realTo!!
+        return __dep0_.renamePath(salvo.std.fs.path.Path(value = realFromSome), salvo.std.fs.path.Path(value = realToSome))
     }
 }
 

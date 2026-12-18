@@ -24,7 +24,7 @@ fn run<T>(n: Int, f: (n: Int) [Throw<Str>] -> T) [] -> Str => f {
     }
     when r {
         is Ok { return "ok" }
-        is Thrown { return "thrown: ${r}" }
+        is Err r_err { return "thrown: ${r_err}" }
     }
 }
 
@@ -45,7 +45,7 @@ fn by_implicit<V>(n: Int, ?check: (n: Int) [Throw<Str>] -> V) [] -> Str {
     }
     when r {
         is Ok { return "implicit ok" }
-        is Thrown { return "implicit thrown: ${r}" }
+        is Err r_err2 { return "implicit thrown: ${r_err2}" }
     }
 }
 
@@ -63,15 +63,15 @@ fn main() [use] -> None {
         pass_on(-2, check)
     }
     when a {
-        is Ok { println("passed ${a}") }
-        is Thrown { println("passed on: ${a}") }
+        is Ok a_ok { println("passed ${a_ok}") }
+        is Err a_err { println("passed on: ${a_err}") }
     }
     let b = try {
         inherit(4, check)
     }
     when b {
-        is Ok { println("inherited ${b}") }
-        is Thrown { println("inherited: ${b}") }
+        is Ok b_ok { println("inherited ${b_ok}") }
+        is Err b_err { println("inherited: ${b_err}") }
     }
     let i: Str = by_implicit<Int>(-7)
     println(i)
@@ -101,7 +101,7 @@ fn pick(n: Int) [] -> A | B {
     return B { y: n }
 }
 
-fn f(n: Int) [Throw<A | B | C>] -> Int {
+fn f(n: Int) [Throw<AnyABC>] -> Int {
     if n == 0 {
         throw(C { z: 0 })
     }
@@ -116,8 +116,10 @@ fn main() [use] -> None {
     }
     when r {
         is Ok { println("ok") }
-        is Thrown { println("caught") }
+        is Err { println("caught") }
     }
 }
+
+type AnyABC = A | B | C
 //= stdout
 //= caught

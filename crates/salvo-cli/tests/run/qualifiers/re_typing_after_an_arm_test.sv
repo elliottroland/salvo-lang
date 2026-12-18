@@ -1,4 +1,4 @@
-// the re-typing `x := -Q` and `x: -Q` after an arm test [qual-retype]
+// reading a `try` outcome after an arm test, and the re-typing `x ::= -Q` and `x :: -Q` [qual-retype]
 //
 // Compile-and-run data ([test-run-data]), moved from the codegen tests.
 
@@ -6,19 +6,34 @@
 
 import std.throw
 
-fn wrapped(n: Int) [Throw<Str>] -> Ok Int | Err Str {
+fn wrapped(n: Int) [Throw<Str>] -> Result<Int, Str> {
     if n < 0 {
         throw("negative")
     }
     if n == 0 {
-        return err("zero")
+        return Err("zero")
     }
-    return ok(n)
+    return Ok(n)
 }
 
-fn limit(n: Int) [Throw<Int>] -> Int {
+struct Over {
+    n: Int
+}
+
+struct Bad {
+    why: Str
+}
+
+fn limit(n: Int) [Throw<Over>] -> Int {
     if n > 4 {
-        throw(n)
+        throw(Over { n: n })
+    }
+    return n
+}
+
+fn vet(n: Int) [Throw<Bad>] -> Int {
+    if n < 0 {
+        throw(Bad { why: "negative" })
     }
     return n
 }
@@ -26,19 +41,19 @@ fn limit(n: Int) [Throw<Int>] -> Int {
 fn describe(n: Int) [Console] -> None {
     let nested = try { wrapped(n) }
     when nested {
-        is Ok {
-            nested := -Ok
-            when nested {
-                is Ok {
-                    println("value ${nested}")
+        is Ok nested_ok {
+            let inner: Result<Int, Str> = nested_ok
+            when inner {
+                is Ok inner_ok {
+                    println("value ${inner_ok}")
                 }
-                is Err {
-                    println("error ${nested}")
+                is Err inner_err {
+                    println("error ${inner_err}")
                 }
             }
         }
-        is Thrown {
-            println("thrown ${nested}")
+        is Err nested_err {
+            println("thrown ${nested_err}")
         }
     }
 }
@@ -49,23 +64,18 @@ fn main() [use] -> None {
     describe(0)
     describe(-1)
     let mixed = try {
-        let a = wrapped(1)
+        let a = vet(1)
         limit(9)
     }
     when mixed {
-        is Ok {
-            println("mixed ok ${mixed}")
+        is Ok mixed_ok {
+            println("mixed ok ${mixed_ok}")
         }
-        is Thrown {
-            mixed := -Thrown
-            when mixed {
-                is Str {
-                    println("message text ${mixed}")
-                }
-                is Int {
-                    println("message number ${mixed}")
-                }
-            }
+        is Bad {
+            println("message text ${mixed.why}")
+        }
+        is Over {
+            println("message number ${mixed.n}")
         }
     }
 }
@@ -78,7 +88,7 @@ fn main() [use] -> None {
 //--- dropping_mut_converts_the_builder
 // [qual-retype] [str-drop-mut] Dropping `Mut` is the one re-typing that
 // changes a representation: Kotlin's `Mut Str` is a `StringBuilder`. A read
-// of the re-typed subject, or a binding of `m: -Mut`, is the plain `Str` by a
+// of the re-typed subject, or a binding of `m :: -Mut`, is the plain `Str` by a
 // `Mut` drop (the pipeline record D2 `Test`, 2026-10-30, for the lift it
 // replaced). Before, the `if` form cast the
 // builder to `String` (a `ClassCastException`) and the `when` form passed
@@ -92,30 +102,32 @@ fn main() [use] -> None {
     use StdConsole()
     let m: Mut Str | Int = Mut Str("hi")
     if m is Str {
-        m := -Mut
+        m ::= -Mut
         println("if ${size_of(m)} ${m == "hi"}")
         let copied = m
         println(copied)
     }
     when m {
         is Str {
-            m := -Mut
+            m ::= -Mut
             println("when ${size_of(m)} ${m == "hi"}")
         }
         is Int { println("int") }
     }
     when m {
         is Str {
-            let s = m: -Mut
+            let s = m :: -Mut
             println("bound ${size_of(s)} ${s == "hi"}")
         }
         is Int { println("int") }
     }
     if m is Str {
-        let t = m: -Mut
+        let t = m :: -Mut
         println("if bound ${size_of(t)}")
     }
 }
+
+type StrOrInt = Mut Str | Int
 //= stdout
 //= if 2 true
 //= hi

@@ -10,7 +10,7 @@ ownership, or borrowing in the source.
 
 - **S**implicity — a small, imperative core; minimal control flow.
 - **A**ffordancy — the type system exposes what you can *do* with data,
-  via qualifiers like `Ok Int` or `Mut List<T>`.
+  via qualifiers like `NonEmpty List<T>` or `Mut List<T>`.
 - **L**ocality — no hidden state: effects make dependencies explicit and
   handlers are registered in scope with `use`.
 - **V**erifiability — strong static types, exhaustive `when` over unions,
@@ -112,27 +112,27 @@ rustc --edition 2021 out_rs/main.rs -o program && ./program
 ```
 struct Person {
     name: Str,
-    surname: Str? = None,   // Str? is shorthand for Str | None
+    surname: Str? = None,   // Str? is shorthand for Option<Str>
     age: Int
 }
 
-// `Ok`/`Err` and their constructors come from `std.core.result`; declaring
-// your own pair of tags takes the same four lines.
-fn check_age(person: Person) -> Ok Int | Err Str {
+// `Result` and its `Ok`/`Err` tags come from `std.core.result`; declaring
+// your own pair of tags takes one line (`type Outcome = Good Int | Bad Str`).
+fn check_age(person: Person) -> Result<Int, Str> {
     if person.age >= 0 {
-        return ok(person.age)
+        return Ok(person.age)
     }
-    return err("negative age")
+    return Err("negative age")
 }
 
 fn describe(person: Person) [Console] {
     let result = check_age(person)
     when result {
-        is Ok {
-            println("${person.name} is ${result}")     // result: Ok Int here
+        is Ok age {
+            println("${person.name} is ${age}")        // age: the Int the Ok holds
         }
-        is Err {
-            println("Error: ${result}")                // result: Err Str here
+        is Err message {
+            println("Error: ${message}")               // message: the Str the Err holds
         }
     }
 }
@@ -169,16 +169,21 @@ fn main() [use] {
   ordering is a different type from one built under another and the two refuse
   to mix — and a claim does the same, so a `Sorted` list is searched by the
   ordering that sorted it rather than by the host's. Arrays stay for fixed-size data and the variadic boundary.
-- **Unions & nullability**: `A | B` types, `T?` as `T | None` (no null
-  value), flow-sensitive narrowing via `is` — of variables and of field
-  chains (`p.address.city`) — and exhaustive `when`.
-- **Qualifiers**: type-level annotations (`Ok T`, `Surname Person`) enabling
-  overloading, union tagging, and precise checks; `Mut` opts structs and
+- **Unions & optionals**: `type Shape = Circle | Rect` declares a named union, a
+  type of its own whose arms may be tagged (`Good Int | Bad Str`) or declare
+  their fields in place (`Failed { pos: Int, message: Str }`); a set written
+  inline is a subset of the declared union that holds it. `T?` is std's
+  `Option<T>`, an ordinary named union (no null value). A test narrows by
+  flow — of variables and of field chains (`p.address.city`) — to a union's
+  arm, and a binder (`is Circle c`) names the arm's payload as a projection
+  of it; `when` is exhaustive, and `over` runs a call's function for
+  whichever arm a value is in.
+- **Qualifiers**: type-level annotations (`NonEmpty List<T>`, `Surname Person`) enabling
+  overloading and precise checks (a claim is never a union's tag); `Mut` opts structs and
   types (`canbe Mut`) into mutability. `is` narrows a value to a more
-  specific type, and `:` drops qualifiers from it as a deduction clause
-  spells them (`read((p: -Mut))` for one use, `o := -Ok` for the rest of its
-  flow; `when o { is Ok { o := -Ok … } }` reads the union inside an `Ok`
-  claim). A qualifier is a claim about a
+  specific type, and `::` drops qualifiers from it as a deduction clause
+  spells them (`read(p :: -Mut)` for one use, `o ::= -Valid` for the rest of its
+  flow, which reads the union inside a `Valid (A | B)` claim). A qualifier is a claim about a
   value's *contents* (`NonEmpty`) or about where the *handle* came from
   (`provenance qualifier Authenticated for Request`) — only the former can
   be invalidated by mutation. A qualifier, or a type in its own body, can
@@ -187,7 +192,7 @@ fn main() [use] {
   keeps a property it has never heard of. Structs and qualifiers can be namespaced
   under a struct (`Environment.Id`), giving wrapper types without nesting.
 - **Everything is an expression**: `if`/`when` produce values; branch types
-  union together. `when` is always exhaustive — over a union's arms with a
+  join to the declared union that holds them. `when` is always exhaustive — over a union's arms with a
   subject, or as a condition chain with a mandatory `else` when written
   without one (`when { n < 0 { … } else { … } }`), which is how a chain of
   conditions produces a value that is never absent. Conditions are `Bool`;
@@ -199,7 +204,7 @@ fn main() [use] {
   dot-notation
   (`list.size()` ≡ `size(list)`), variadics, lambdas and generics.
   Iteration is ordinary Salvo: an **iterator struct** is a struct with a
-  `next`, `for` is sugar for calling it until `Finished`, an `iter fn` — any
+  `next`, `for` is sugar for calling it until it answers `None`, an `iter fn` — any
   name, any parameters — writes the struct its `state Name { … }` block names,
   a type becomes a **source** by declaring `: Iter<self, It, T>`, and
   `map`/`filter`/`reduce` take an iterator — `fns Next<It, T>` and
@@ -294,7 +299,7 @@ fn main() [use] {
 - **Non-resumption**: a function that may leave early declares
   `[Throw<Str>]` and keeps its own return type; `throw(message)` returns
   `Never`, so intermediate frames stay silent. The delimiter is
-  `try { ... }`, whose value is `Ok T | Thrown M` — an ordinary union, so
+  `try { ... }`, whose value is a `Result<T, M>` — an ordinary union, so
   `when` reads it like any result.
 - **Deductions**: a clause after the return type — `-> T => list: Mut` —
   describing what a function does to its parameters and what its result

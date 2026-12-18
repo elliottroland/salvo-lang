@@ -12,7 +12,7 @@
 //!   result is a position, and its body must answer a place;
 //! * any other projection in a result is a borrow (a concrete read-only
 //!   `X in c`, or one wrapped in another arm such as an iterator's
-//!   `Emitted (T in p) | Finished`);
+//!   `(T in p)?`);
 //! * a parameter `a: … in c` naming another parameter is a position
 //!   anchored in `c` [proj-anchor], and `p: Mut X in _` is a position the
 //!   caller materializes (the same as a kept `p: Mut X`);
@@ -182,7 +182,8 @@ fn set_own_slots(f: &mut FnDecl, own: &[crate::span::Span], to: &str) {
 /// places in that one root.
 fn root_count(q: &TypeRef) -> usize {
     let mut heads: Vec<&str> = Vec::new();
-    for r in q.from.iter().filter(|r| !crate::roots::is_slot(r)) {
+    // [proj-mixed] `None` is no container.
+    for r in q.from.iter().filter(|r| !crate::roots::is_slot(r) && r.name != "None") {
         let h = crate::roots::root_head(&r.name);
         if !heads.contains(&h) {
             heads.push(h);
@@ -222,7 +223,11 @@ fn lower_fn_marked(f: &mut FnDecl, generics: &[String], host: bool, slotted: &st
         if !host {
             mark_generic_held(rt, false, &elem_roots);
         }
-        let fill = lower_result(rt, generics, host, diags);
+        // [iter-hands-out] A result in the roots of a view it advances (`next(p: Mut
+        // ListIter<T>(?l)) -> (T in ?l)?`) is the element a walk hands out, a place
+        // by what the walk is called with, not a locator's position.
+        let walk_step = hands_out_view_roots(rt, &f.params);
+        let fill = if walk_step { None } else { lower_result(rt, generics, host, diags) };
         if f.derived_return.is_none() {
             f.derived_return = fill.or_else(|| crate::parser::first_proj_source(rt));
         }
@@ -244,6 +249,32 @@ fn lower_fn_marked(f: &mut FnDecl, generics: &[String], host: bool, slotted: &st
         let mut v = Locals { generics, elem_roots: &elem_roots };
         visit_mut::walk_block(&mut v, body);
     }
+}
+
+/// [iter-hands-out] Whether a result's projected arm lies only in a view a parameter
+/// declared `Mut` advances: in root slots its type writes (`p: Mut ListIter<T>(?l)`
+/// answering `(T in ?l)?`), or in the view parameter itself (`(T in p)?`). Such a result
+/// is the element a walk hands out (`check::hands_out_places` reads the same shape). Only an
+/// optional result is a step; a bare `-> T in ?l` stays a locator.
+fn hands_out_view_roots(rt: &mut Type, params: &[crate::ast::Param]) -> bool {
+    if !matches!(rt, Type::Nullable { .. } | Type::Union { .. }) {
+        return false;
+    }
+    let Some(arm) = position_arm(rt) else { return false };
+    let Some((quals, _)) = top_quals(arm) else { return false };
+    let Some(q) = quals.iter().find(|q| q.name.name == "proj") else { return false };
+    !q.from.is_empty()
+        && params.iter().any(|p| {
+            let mutable = matches!(&p.ty, Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } if qualifiers.iter().any(|q| q.name.name == "Mut"));
+            let view = match &p.ty {
+                Type::Named { base, .. } => base.value_args.iter().any(|a| matches!(a, Type::Named { qualifiers, base } if qualifiers.is_empty() && base.binder)),
+                _ => false,
+            };
+            let in_view = |r: &crate::ast::Ident| {
+                if crate::roots::is_slot(r) { crate::roots::names_slot(&p.ty, &r.name) } else { crate::roots::root_head(&r.name) == p.name.name }
+            };
+            mutable && view && q.from.iter().all(in_view)
+        })
 }
 
 /// A parameter's own projection: anchored (`… in c` naming another
@@ -338,7 +369,7 @@ fn mark_held(ty: &mut Type, inside_arg: bool, mark: &mut dyn FnMut(&mut TypeRef)
             }
             mark_held(base, inside_arg, mark);
         }
-        Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } => mark_held(inner, inside_arg, mark),
+        Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } | Type::Marked { inner, .. } => mark_held(inner, inside_arg, mark),
         Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
             for a in arms {
                 mark_held(a, inside_arg, mark);
@@ -353,7 +384,7 @@ fn mark_held(ty: &mut Type, inside_arg: bool, mark: &mut dyn FnMut(&mut TypeRef)
             }
             mark_held(ret, false, mark);
         }
-        Type::Literal { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
     }
 }
 
@@ -378,13 +409,13 @@ fn mark_generic_held(ty: &mut Type, inside_arg: bool, elem_roots: &[(String, Str
                 mark_generic_held(a, true, elem_roots);
             }
         }
-        Type::QualifiedGroup { base, .. } | Type::Nullable { inner: base, .. } | Type::Array { elem: base, .. } | Type::Spread { inner: base, .. } => mark_generic_held(base, inside_arg, elem_roots),
+        Type::QualifiedGroup { base, .. } | Type::Nullable { inner: base, .. } | Type::Array { elem: base, .. } | Type::Spread { inner: base, .. } | Type::Marked { inner: base, .. } => mark_generic_held(base, inside_arg, elem_roots),
         Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
             for a in arms {
                 mark_generic_held(a, inside_arg, elem_roots);
             }
         }
-        Type::Literal { .. } | Type::Fn { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::Fn { .. } | Type::StructArm { .. } => {}
     }
 }
 
@@ -411,8 +442,8 @@ fn position_arm(rt: &mut Type) -> Option<&mut Type> {
         return Some(rt);
     }
     match rt {
-        // A qualified value's projection, bracketed (`Emitted (Mut X in
-        // c)`): the same type as `Emitted Mut X in c`, so the same arm.
+        // A qualified value's projection, bracketed (`Q (Mut X in c)`):
+        // the same type as `Q Mut X in c`, so the same arm.
         Type::QualifiedGroup { base, .. } if is_proj_top(base) => Some(base),
         Type::Nullable { inner, .. } if is_proj_top(inner) => Some(inner),
         Type::Union { arms, .. } if arms.iter().filter(|a| !is_none(a)).count() == 1 && arms.iter().any(is_none) => {

@@ -130,7 +130,7 @@ exists, and Kotlin never needs a path.
 - **A mixed union** (`Str in xs | Str`, `Union2<&str, String>`) bound to
   a slot whose variable occurs only at top-level lent parameters is passed
   as a borrow of each arm's value, `T` the borrowed element (`eq(u, w)`
-  is `eq__TOpt_TOpt_::<&str>(…)`); where the callee holds the variable in a
+  is `std_core_union::eq::<&str>(…)`); where the callee holds the variable in a
   container, writes or consumes it, or answers it, the variable is the
   union for the whole callee (`[rs-mixed-arg]`, WP-J6).
 

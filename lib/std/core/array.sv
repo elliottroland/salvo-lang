@@ -120,15 +120,15 @@ export struct ArrayIter<T>(l) : Next<self, T in l> canbe Mut {
 
 // Advances the iterator: the element at its position, or the end of the
 // array.
-export fn next<T>(p: Mut ArrayIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+export fn next<T>(p: Mut ArrayIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     // The backends keep their native loop for a `for` over an array; this
     // shape is what combinators see [iter-for-native].
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 // Consumes an array and hands each element to [each], in order. This is how
@@ -177,7 +177,11 @@ export intrinsic fn range_step<T>(array: Array<T>, from: Int, to: Int) [] -> Arr
 // tail[0] = 9                                          // xs: [1, 2, 9, 4]
 // ```
 // @compilerrules [place, col-slice, col-index-trap]
-export intrinsic fn range_step<T>(array: Mut Array<T>, from: Int, to: Int) [] -> Mut Array<T> in array => array, from, to
+export intrinsic fn range_step<T>(
+    array: Mut Array<T>,
+    from: Int,
+    to: Int
+) [] -> Mut Array<T> in array => array, from, to
 
 // A slice of an array: the elements from one index up to (not including)
 // another, viewed in place, as `array[from..to]` is.
@@ -309,7 +313,7 @@ export fn fill<T>(array: Mut Array<T>, value: T, ?copy: (v: T) -> T) [] -> None 
 // ```
 // @compilerrules [qual-depend-field, col-slice, proj-disjoint, proj-root-slot]
 export struct Split<T>(a) {
-    left: Mut Array<T> in a,
+    left: Mut Array<T> in a
     right: Disjoint(left) Mut Array<T> in a
 }
 
@@ -331,7 +335,13 @@ export struct Split<T>(a) {
 // @param at  where `right` starts, clamped to `0..size(xs)`
 // @compilerrules [qual-depend-field, col-slice, proj-disjoint]
 export fn split_at<T>(xs: Mut Array<T>, at: Int) [] -> Split<T>(xs) => xs: Mut {
-    let cut = if at < 0 { 0 } elif at > size(xs) { size(xs) } else { at }
+    let cut = if at < 0 {
+        0
+    } elif at > size(xs) {
+        size(xs)
+    } else {
+        at
+    }
     let left = xs[0..cut]
     let right = xs[cut..size(xs)]
     assert!(right is Disjoint(left))

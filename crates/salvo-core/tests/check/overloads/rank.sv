@@ -32,10 +32,12 @@ fn concrete_beats_a_variable() -> None {
     let _flipped: Str = portray(3)
 }
 
-// A **narrower union** says more, and an arm says more than the union it
-// belongs to. The argument's own type decides what is even viable, so this
-// only ranks candidates the caller could have meant.
-fn take(v: Int | Str | Bool) [] -> Bool => !v { return true }
+// A payload says more than a union it is an arm of. The argument's own type
+// decides what is even viable, so this only ranks candidates the caller could
+// have meant. (One overload per union instance: a wider `take(Int | Str |
+// Bool)` beside `take(Int | Str)` would be a second overload on
+// `AnyIntStrBool` [fn-overload-same-union].)
+fn take_any(v: Int | Str | Bool) [] -> Bool => !v { return true }
 fn take(v: Int | Str) [] -> Char => !v { return 'p' }
 fn take(v: Int) [] -> Str { return "int" }
 
@@ -51,11 +53,13 @@ fn known_as_the_union() -> None {
     let _picked: Char = take(v)
 }
 
-// ... and once narrowed, it does.
+// ... and once narrowed, it is the arm, which ranks as the written arm does: the union's `take`
+// wins, the payload's is reached with a binder [union-arm-reading].
 fn narrowed_to_the_arm() -> None {
     let v: Int | Str = 3
-    if v is Int {
-        let _picked: Str = take(v)
+    if v is Int n {
+        let _payload: Str = take(n)
+        let _whole: Char = take(v)
     }
 }
 
@@ -191,24 +195,6 @@ fn a_variable_in_a_union_ranks_below_its_arm() -> None {
     let _union: Str = encode(maybe)
 }
 
-// A generic fn over `T | ...S`, filling its own implicit for the span it
-// captured: the candidate at `S = Int | None` is `T | Int | None`, which
-// fits the position `(Int?) -> Str` asks for. [type-union-spread]
-fn label(s: Str) [] -> Str { return "s" }
-fn label(i: Int) [] -> Str { return "i" }
-fn label(n: None) [] -> Str { return "n" }
-fn label<T, S>(value: T | ...S, ?label: (T) -> Str, ?label: (S) -> Str) [] -> Str {
-    return when value {
-        is T { "t" }
-        is S { label(value) }
-    }
-}
-
-fn a_span_is_filled_by_the_same_fn_at_its_arms() -> None {
-    let v: Str | Int | None = 4
-    let _text: Str = label(v)
-}
-
 // std's `eq` over optionals, in miniature: a generic over `T?` beside a
 // concrete overload. The concrete one wins where both fit, and the generic
 // takes what only it fits (an optional, or `None`). [fn-overload-rank]
@@ -236,7 +222,11 @@ fn an_optional_generic_beside_a_concrete_overload() -> None {
 // overload of its own has none, at a call and at an implicit position alike.
 fn same(a: Int, b: Int) [] -> Bool { return a == b }
 fn same<T>(a: T?, b: T?, ?same: (T, T) -> Bool) [] -> Bool => a, b {
-    return (a is None && b is None) || (a !is None && b !is None && same(a, b))
+    return (a is None && b is None) || (a !is None && b !is None && {
+        let Some a_some = a
+        let Some b_some = b
+        same(a_some, b_some)
+    })
 }
 
 fn wants_same(a: Note, b: Note, ?same: (Note, Note) -> Bool) [] -> Bool => a, b { return same(a, b) }
@@ -250,3 +240,5 @@ fn a_generic_needing_itself_fits_nothing() -> None {
     //~ error[implicit-resolve:no-fit]
     let _slot = wants_same(n, n)
 }
+
+type AnyIntStrBool = Int | Str | Bool

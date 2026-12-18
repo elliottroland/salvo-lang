@@ -23,7 +23,11 @@ fn sign(n: Int) -> Int {
 fn describe(value: Str | Int) [Console] -> None => !value {
     when {
         value is Str s { println("str ${s}") }
-        else { println("int ${value}") }
+        else {
+            if value is Int i {
+                println("int ${i}")
+            }
+        }
     }
 }
 
@@ -39,16 +43,16 @@ fn label(n: Int) [Console] -> Str {
     return tag
 }
 
-fn nested(o: Ok Int | Err Str) [Console] -> None => !o {
+fn nested(o: Result<Int, Str>) [Console] -> None => !o {
     when o {
-        is Ok {
+        is Ok o_ok {
             when {
-                o > 0 { println("positive ok ${o}") }
-                else { println("nonpositive ok ${o}") }
+                o_ok > 0 { println("positive ok ${o_ok}") }
+                else { println("nonpositive ok ${o_ok}") }
             }
         }
-        is Err {
-            println("err ${o}")
+        is Err o_err {
+            println("err ${o_err}")
         }
     }
 }
@@ -64,9 +68,11 @@ fn main() [use] -> None {
     println(label(5))
     println(label(50))
     println(label(500))
-    nested(ok(3))
-    nested(err("bad"))
+    nested(Ok(3))
+    nested(Err("bad"))
 }
+
+type StrOrInt = Str | Int
 //= stdout
 //= negative
 //= zero

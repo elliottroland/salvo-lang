@@ -6,21 +6,23 @@
 
 import std.throw
 
-struct Reader : Next<self, Ok Str | Err Str> canbe Mut {
+struct Reader : Next<self, Result<Str, Str>> canbe Mut {
     lines: List<Str>,
     at: Int
 }
 
-fn next(r: Mut Reader) -> Emitted (Ok Str | Err Str) | Finished => r: Mut {
+fn next(r: Mut Reader) -> (Result<Str, Str>)? => r: Mut {
     let line = get(r.lines, r.at)
-    if line is Str {
+    if line is Str line_str {
         r.at = r.at + 1
-        if line == "boom" {
-            return emitted(err("bad line at ${r.at}"))
+        if line_str == "boom" {
+            let bad: Result<Str, Str> = Err("bad line at ${r.at}")
+            return bad
         }
-        return emitted(ok(copy(line)))
+        let good: Result<Str, Str> = Ok(copy(line_str))
+        return good
     }
-    return finished()
+    return None
 }
 
 fn reader(lines: List<Str>) -> Reader => !lines {
@@ -32,12 +34,12 @@ fn read_all(lines: List<Str>) [Throw<Str>, Console] -> Int
     let count = 0
     for outcome in reader(lines) {
         when outcome {
-            is Ok {
-                println("line ${outcome}")
+            is Ok outcome_ok {
+                println("line ${outcome_ok}")
                 count = count + 1
             }
-            is Err {
-                return throw("stopped: ${outcome}")
+            is Err outcome_err {
+                return throw("stopped: ${outcome_err}")
             }
         }
     }
@@ -48,13 +50,13 @@ fn main() [use] {
     use StdConsole()
     let good = try { read_all(List("alpha", "beta")) }
     when good {
-        is Ok { println("read ${good}") }
-        is Thrown { println("failed: ${good}") }
+        is Ok good_ok { println("read ${good_ok}") }
+        is Err good_err { println("failed: ${good_err}") }
     }
     let bad = try { read_all(List("alpha", "boom", "gamma")) }
     when bad {
-        is Ok { println("read ${bad}") }
-        is Thrown { println("failed: ${bad}") }
+        is Ok bad_ok { println("read ${bad_ok}") }
+        is Err bad_err { println("failed: ${bad_err}") }
     }
 }
 //= stdout
@@ -72,16 +74,16 @@ struct Zip : Next<self, (Str, Int)> canbe Mut {
     at: Int
 }
 
-fn next(z: Mut Zip) -> Emitted (Str, Int) | Finished => z: Mut {
+fn next(z: Mut Zip) -> (Str, Int)? => z: Mut {
     let l = get(z.left, z.at)
     let r = get(z.right, z.at)
-    if l is Str && r is Int {
+    if l is Str l_str && r is Int {
         z.at = z.at + 1
         // `get` hands back borrows [copy-opt-in]: building a tuple *stores*
         // the element, so the copy is written where it happens.
-        return emitted((copy(l), r))
+        return ((copy(l_str), r))
     }
-    return finished()
+    return None
 }
 
 fn zip(left: List<Str>, right: List<Int>) -> Zip => !left, !right {
@@ -92,13 +94,13 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Emitted Int | Finished => c: Mut {
+fn next(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(c.at)
     c.at = c.at - 1
-    return emitted(v)
+    return v
 }
 
 fn countdown(from: Int) -> Countdown {

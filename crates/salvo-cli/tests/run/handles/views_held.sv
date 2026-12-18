@@ -109,12 +109,12 @@ fn main() [use] -> None {
     }
     show(q)
     let second = get(ws, 1)
-    if second is Window<Mut Cell> {
-        fill(second, 6)
+    if second is Window<Mut Cell> second_window {
+        fill(second_window, 6)
     }
     let o: Window<Mut Cell>(q)? = window(q, 1, 1)
-    if o is Window<Mut Cell> {
-        fill(o, 7)
+    if o is Window<Mut Cell> o_window {
+        fill(o_window, 7)
     }
     show(q)
 }

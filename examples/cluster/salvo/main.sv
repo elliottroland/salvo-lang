@@ -146,8 +146,8 @@ handler Gathering for Ordered Gather {
         if left == 0 {
             let out = remove_first(pending)
             when out {
-                is Reply<Int> {
-                    out.send(copy(total))
+                is Reply<Int> out_reply {
+                    out_reply.send(copy(total))
                 }
                 is None {}
             }
@@ -186,8 +186,8 @@ handler Racing for Ordered Race {
     send fn first(answer: Str) => !answer {
         let out = remove_first(pending)
         when out {
-            is Reply<Str> {
-                out.send(answer)
+            is Reply<Str> out_reply2 {
+                out_reply2.send(answer)
             }
             is None {}
         }
@@ -318,7 +318,8 @@ handler Booting(at: NodeEndpoint, all: List<NodeEndpoint>, net: eff[MemNet]) [Tr
     send fn stop(done: Reply<Bool>) => !done {
         let group = nodes
         if !(group is None) {
-            group.leave()
+            let Some group_some = group
+            group_some.leave()
         }
         done.send(true)
     }

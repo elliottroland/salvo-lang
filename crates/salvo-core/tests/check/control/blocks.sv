@@ -48,7 +48,7 @@ fn values(x: Int?) -> Int {
     type!(_none: None)
     let _empty = {}
     type!(_empty: None)
-    let v = if x is Int { x } else { { return 0 } }
+    let v = if x is Int x_int { x_int } else { { return 0 } }
     type!(v: Int)
     return v
 }
@@ -75,14 +75,15 @@ fn guards(x: Int?) -> Int {
             return 0
         }
     }
-    type!(x: Int)
-    return x
+    type!(x: Option.Some Int)
+    let Some x_some = x
+    return x_some
 }
 
 fn inner_if(x: Int?) -> Int {
     let y = {
         if x is Int {
-            type!(x: Int)
+            type!(x: Option.Some Int)
         }
         //~ type[Int?]
         type?(x)
@@ -190,7 +191,7 @@ fn pairs(a: Int, b: Int) -> Int {
 }
 
 fn map() -> Int {
-    //~ error[qual-retype:missing-qualifiers]
+    //~ error[syntax-expected:expression]
     let _m = { "a": 1 }
     return 3
 }

@@ -100,9 +100,12 @@ fun flushFrames() = salvo.std.runtime.routing.flush()
 fun exitProcess(code: Int): Nothing = kotlin.system.exitProcess(code)
 
 // [runtime-sched] `linear platform type Slot<T>`: a cell of at most one value.
+// [kt-option-box] It holds its value as a `T?` does, boxed when the value is
+// itself `None`, so an empty slot stays apart from one holding `None`.
 class Slot<T>(var v: T?)
 
-fun <T> slotOf(v: T): Slot<T> = Slot(v)
+@Suppress("UNCHECKED_CAST")
+fun <T> slotOf(v: T): Slot<T> = Slot(salvo.some(v) as T?)
 
 fun <T> slotEmpty(): Slot<T> = Slot(null)
 
@@ -112,8 +115,9 @@ fun <T> slotTake(s: Slot<T>): T? {
     return out
 }
 
+@Suppress("UNCHECKED_CAST")
 fun <T> slotPut(s: Slot<T>, v: T) {
-    s.v = v
+    s.v = salvo.some(v) as T?
 }
 
 fun <T> dropSlot(s: Slot<T>) {}

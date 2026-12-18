@@ -59,7 +59,9 @@ fn main() [use] -> None {
 //--- comptime_builds_each_arm
 struct A { n: Int, s: Str }
 struct B { m: Int }
-type Pick = A | B | Ok Str | None
+provenance qualifier Valid<T> for T
+fn Valid<T>(value: T) [] -> +Valid T => !value { return value }
+type Pick = A | B | Valid Str | None
 
 fn make() [] -> Int {
     return 7
@@ -75,7 +77,7 @@ comptime fn build(i: Int) [] -> Pick => i {
             [if arm.type.kind is Struct] {
                 return [arm.type] { [...for f in arm.type.fields] { [f]: make() } }
             }
-            [if arm.type is Ok *] {
+            [if arm.type is Valid *] {
                 return [arm.type](make())
             }
             [if arm.type is None] {
@@ -88,9 +90,9 @@ comptime fn build(i: Int) [] -> Pick => i {
 
 fn show(p: Pick) [] -> Str => p {
     when p {
-        is A { return "A ${p.n} ${p.s}" }
-        is B { return "B ${p.m}" }
-        is Ok { return "Ok ${p}" }
+        is A p_a { return "A ${p_a.n} ${p_a.s}" }
+        is B p_b { return "B ${p_b.m}" }
+        is Valid p_valid { return "Valid ${p_valid}" }
         is None { return "None" }
     }
 }
@@ -104,7 +106,7 @@ fn main() [use] -> None {
 //= stdout
 //= A 7 s
 //= B 7
-//= Ok s
+//= Valid s
 //= None
 
 // [comptime-literals] A literal union's members walked in comptime: listed
@@ -157,8 +159,8 @@ fn main() [use] -> None {
     use StdConsole()
     print(choices())
     let picked = parse_output("json")
-    if picked !is None {
-        let o = Opts { output: picked }
+    if picked is Some picked_some {
+        let o = Opts { output: picked_some }
         println("${o.output} ${parse_output("xml") is None}")
     }
 }
@@ -338,10 +340,10 @@ export struct Conf {
 import lib.conf
 
 fn show<T>(x: T?, ?to_str: (x: T) -> Str) [] -> Str => x {
-    if x is None {
-        return "(none)"
+    if x is Some x_some {
+        return to_str(x_some)
     }
-    return to_str(x)
+    return "(none)"
 }
 
 comptime fn defaults() [] -> Str {
@@ -350,7 +352,7 @@ comptime fn defaults() [] -> Str {
         [if f.default is None] {
             append(out, "${f.name}: required\n")
         } else {
-            let d: [f.type]? = f.default
+            let d: [f.type] = f.default
             append(out, "${f.name}: ${show(d)}\n")
         }
     }

@@ -43,10 +43,10 @@ fun parent(p: Path): Path? {
     if ((cut == null)) {
         return null
     }
-    val cut__1_: kotlin.Pair<String, String> = cut!!
-    val __destructured__2_: kotlin.Pair<String, String> = cut__1_
-    val dir: String = __destructured__2_.first
-    val _name: String = __destructured__2_.second
+    val cutSome: kotlin.Pair<String, String> = cut!!
+    val __destructured__1_: kotlin.Pair<String, String> = cutSome
+    val dir: String = __destructured__1_.first
+    val _name: String = __destructured__1_.second
     if (salvo.std.core.string.isEmpty(dir)) {
         if ((salvo.std.core.string.startsWithPlatform_(text, "/") && (salvo.std.core.string.sizePlatform_(text) > 1))) {
             return salvo.std.fs.path.path("/")
@@ -65,10 +65,10 @@ fun fileName(p: Path): String? {
         }
         return text
     }
-    val cut__1_: kotlin.Pair<String, String> = cut!!
-    val __destructured__2_: kotlin.Pair<String, String> = cut__1_
-    val _dir: String = __destructured__2_.first
-    val name: String = __destructured__2_.second
+    val cutSome2: kotlin.Pair<String, String> = cut!!
+    val __destructured__1_: kotlin.Pair<String, String> = cutSome2
+    val _dir: String = __destructured__1_.first
+    val name: String = __destructured__1_.second
     if (salvo.std.core.string.isEmpty(name)) {
         return null
     }
@@ -83,10 +83,10 @@ fun extension(p: Path): String? {
         if ((cut == null)) {
             return null
         }
-        val cut__1_: kotlin.Pair<String, String> = cut!!
-        val __destructured__2_: kotlin.Pair<String, String> = cut__1_
-        val stem: String = __destructured__2_.first
-        val ext: String = __destructured__2_.second
+        val cutSome3: kotlin.Pair<String, String> = cut!!
+        val __destructured__1_: kotlin.Pair<String, String> = cutSome3
+        val stem: String = __destructured__1_.first
+        val ext: String = __destructured__1_.second
         if (salvo.std.core.string.isEmpty(stem)) {
             return null
         }
@@ -103,10 +103,10 @@ fun stem(p: Path): String? {
         if ((cut == null)) {
             return n
         }
-        val cut__1_: kotlin.Pair<String, String> = cut!!
-        val __destructured__2_: kotlin.Pair<String, String> = cut__1_
-        val stem: String = __destructured__2_.first
-        val _ext: String = __destructured__2_.second
+        val cutSome4: kotlin.Pair<String, String> = cut!!
+        val __destructured__1_: kotlin.Pair<String, String> = cutSome4
+        val stem: String = __destructured__1_.first
+        val _ext: String = __destructured__1_.second
         if (salvo.std.core.string.isEmpty(stem)) {
             return n
         }

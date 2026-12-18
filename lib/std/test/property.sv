@@ -126,10 +126,10 @@ export fn wants_shown(run: PropertyRun) [] -> Bool => run {
 export fn record(run: Mut PropertyRun, failure: Str?, draws: List<Long>, shown: List<Str>) [] -> None
 => run: Mut, !failure, !draws, !shown {
     if run.phase == 0 {
-        if failure is Str {
+        if failure is Str failure_str {
             run.phase = 1
             run.best = trimmed(draws)
-            run.message = failure
+            run.message = failure_str
             run.found_at = run.done + 1
             refill(run)
         } else {
@@ -138,11 +138,11 @@ export fn record(run: Mut PropertyRun, failure: Str?, draws: List<Long>, shown: 
         return
     }
     if run.phase == 1 {
-        if failure is Str {
+        if failure is Str failure_str2 {
             let t = trimmed(draws)
             if simpler(t, run.best) {
                 run.best = t
-                run.message = failure
+                run.message = failure_str2
                 run.shrinks = run.shrinks + 1
                 refill(run)
             }
@@ -291,8 +291,8 @@ fn checked<T>(
             is Ok {
                 None
             }
-            is Thrown {
-                let why: Failure = outcome
+            is Err outcome_err {
+                let why: Failure = outcome_err
                 copy(why.message)
             }
         }

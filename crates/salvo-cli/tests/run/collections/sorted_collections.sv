@@ -9,8 +9,8 @@ fn main() [use] -> None {
     let bmp = "Ａ"
     let s = SortedSet("😀", "Ａ")
     let first = min(s)
-    if first is Str {
-        let is_bmp = first == bmp
+    if first is Str first_str {
+        let is_bmp = first_str == bmp
         println("smallest is the BMP char: ${is_bmp}")
     }
 }
@@ -41,16 +41,16 @@ fn main() [use] -> None {
     put(m, "three", 3)
     println("map ${to_str(m)}")
     let v = get(m, "two")
-    if v is Int {
-        println("get ${v}")
+    if v is Int v_int {
+        println("get ${v_int}")
     }
     // Likewise: `put` established the claim on the map.
     let fk = first_key(m)
     let lk = last_key(m)
     println("first ${fk} last ${lk}")
     let taken = remove(m, "one")
-    if taken is Int {
-        println("took ${taken} left ${to_str(m)}")
+    if taken is Int taken_int {
+        println("took ${taken_int} left ${to_str(m)}")
     }
     let has3 = contains_key(m, "three")
     let ks: Mut List<Str> = Mut List()

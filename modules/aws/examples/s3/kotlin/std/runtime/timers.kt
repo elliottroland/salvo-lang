@@ -96,8 +96,8 @@ class Deadlines : DeadlineTable {
                 val __pick1_: Long? = salvo.std.core.list.getPlatform_(ats, i)
                 when {
                     (__pick1_ != null) -> {
-                        val __pick1__1_: Long = __pick1_!!
-                        __pick1__1_
+                        val __kept1_: Long = __pick1_!!
+                        __kept1_
                     }
                     else -> {
                         throw AssertionError("salvo: unreachable at std.runtime.timers:120:32")
@@ -105,9 +105,9 @@ class Deadlines : DeadlineTable {
                 }
             } <= now)) {
                 val _at: Long? = salvo.std.core.list.removeAtPlatform_(ats, i)
-                val __subject__2_: salvo.SalvoReply? = salvo.std.core.list.removeAtPlatform_(dones, i)
-                if ((__subject__2_ != null)) {
-                    val r: salvo.SalvoReply = __subject__2_!!
+                val __subject__1_: salvo.SalvoReply? = salvo.std.core.list.removeAtPlatform_(dones, i)
+                if ((__subject__1_ != null)) {
+                    val r: salvo.SalvoReply = __subject__1_!!
                     salvo.std.core.list.addPlatform_(due, r)
                 }
             } else {
@@ -119,12 +119,13 @@ class Deadlines : DeadlineTable {
     override fun nextDeadline(): Long? {
         var earliest: Long? = null
         for (at in salvo.platform.std.core.list.each(ats)) {
-            if ((if ((earliest == null)) {
-                true
+            val earlier: Boolean = (if ((earliest != null)) {
+                val e: Long = earliest!!
+                (at < e)
             } else {
-                val earliest__1_: Long = earliest!!
-                (at < earliest__1_)
-            })) {
+                true
+            })
+            if (earlier) {
                 earliest = at
             }
         }
@@ -159,7 +160,8 @@ fun answerAll(due: salvo.platform.std.core.list.MutList<salvo.SalvoReply>, now: 
 
 interface Wheel {
     fun run()
-    class Run
+    interface Message
+    class Run : Message
 }
 
 object __Codec_Wheel_Run_ : salvo.WireCodec<Wheel.Run> {
@@ -193,13 +195,13 @@ class Wheeling : Wheel {
             if ((until == null)) {
                 return
             }
-            val until__1_: Long = until!!
-            val wait: Long = (until__1_ - salvo.std.runtime.nowNanos())
+            val untilSome: Long = until!!
+            val wait: Long = (untilSome - salvo.std.runtime.nowNanos())
             if ((wait > 0L)) {
                 salvo.std.runtime.parkNanosPlatform_(salvo.std.runtime.thisParkerPlatform_(), wait)
             }
         }
-        throw AssertionError("salvo: unreachable at std.runtime.timers:171:9")
+        throw AssertionError("salvo: unreachable at std.runtime.timers:172:9")
     }
 }
 
@@ -252,8 +254,8 @@ fun afterNanos(delay: Long, done: salvo.SalvoReply) {
     }
     val p: salvo.platform.std.runtime.Parker? = __module_use0_0_.waker()
     if ((p != null)) {
-        val p__1_: salvo.platform.std.runtime.Parker = p!!
-        salvo.std.runtime.unparkPlatform_(p__1_)
+        val pParker: salvo.platform.std.runtime.Parker = p!!
+        salvo.std.runtime.unparkPlatform_(pParker)
     }
 }
 
@@ -290,11 +292,11 @@ sealed class __Msg_Wheel_ {
 object __Codec___Msg_Wheel__ : salvo.WireCodec<__Msg_Wheel_> {
     override fun enc(v: __Msg_Wheel_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Wheel_.Run -> { out.u8(0) }
+            is __Msg_Wheel_.Run -> { salvo.StrCodec.enc("run", out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Wheel_ = when (inp.u8()) {
-            0 -> __Msg_Wheel_.Run()
+    override fun dec(inp: salvo.WireIn): __Msg_Wheel_ = when (salvo.StrCodec.dec(inp)) {
+            "run" -> __Msg_Wheel_.Run()
         else -> throw salvo.WireError()
     }
 }

@@ -109,7 +109,7 @@ fn main() [use] {
     let e = if get(names, 9) is Str s { copy(s) } else { "nobody" }
     let h = get(names, 9) ?: get(names, 0) ?: unreachable!()
     let first = get(xs, 0)
-    let w = when first { is Int { first + 1 } is None { 0 } }
+    let w = when first { is Int first_int { first_int + 1 } is None { 0 } }
     let found = get(xs, 0)
     let f = found ?: 5
     let g = if found is Int v { v * 2 } else { 0 }

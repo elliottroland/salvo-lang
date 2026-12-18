@@ -7,44 +7,38 @@
 
 //--- a_union_fn_value_held_three_ways_is_passed_to_a_generic
 // The same fn value in a local, a struct's field and a list, each given to
-// `pair<A | B, C>` as its `?f`, then called directly.
+// `apply<AB>` as its `?f`, then called directly.
 struct A { n: Int }
 struct B { s: Str }
-struct C { n: Int }
+type AB = A | B
 
-struct Holder { f: (v: A | B) -> Int }
+struct Holder { f: (v: AB) -> Int }
 
-fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
-    return when x {
-        is T { f(x) }
-        is S { g(x) }
-    }
+fn apply<T>(x: T, ?f: (v: T) -> Int) -> Int => x {
+    return f(x)
 }
 
-fn fab(v: A | B) -> Int {
+fn fab(v: AB) -> Int {
     return when v {
-        is A { v.n }
-        is B { size(v.s) }
+        is A v_a { v_a.n }
+        is B v_b { size(v_b.s) }
     }
-}
-
-fn g(v: C) -> Int {
-    return v.n * 100
 }
 
 fn main() [use] -> None {
     use StdConsole()
-    let u: A | B | C = B { s: "hello" }
-    let h: (v: A | B) -> Int = fab
-    println("${pair<A | B, C>(u, f = h)}")
+    let u: AB = B { s: "hello" }
+    let h: (v: AB) -> Int = fab
+    println("${apply<AB>(u, f = h)}")
     let hold = Holder { f: fab }
-    println("${pair<A | B, C>(u, f = hold.f)}")
+    println("${apply<AB>(u, f = hold.f)}")
     let fs = List(copy(h))
     for k in fs {
-        println("${pair<A | B, C>(u, f = k)}")
+        println("${apply<AB>(u, f = k)}")
     }
     println("${h(A { n: 7 })} ${hold.f(A { n: 8 })}")
 }
+
 //= stdout
 //= 5
 //= 5
@@ -52,41 +46,35 @@ fn main() [use] -> None {
 //= 7 8
 
 //--- a_generic_forwards_a_fn_over_a_union_of_its_variables
-// `?f: (v: T | S)` handed on to a slot bound to the union `T | S`: the fn
+// `?f: (v: Either<T, S>)` handed on to a slot bound to the union `Either<T, S>`: the fn
 // takes the union of its arms' lent forms, and so does the slot.
 struct A { n: Int }
 struct B { s: Str }
-struct C { n: Int }
+type Either<T, S> = Left T | Right S
 
-fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
-    return when x {
-        is T { f(x) }
-        is S { g(x) }
-    }
+fn apply<X>(x: X, ?f: (v: X) -> Int) -> Int => x {
+    return f(x)
 }
 
-fn outer<T, S, U>(x: T | S | U, ?f: (v: T | S) -> Int, ?g: (v: U) -> Int) -> Int => x {
-    return pair<T | S, U>(x)
+fn outer<T, S>(x: Either<T, S>, ?f: (v: Either<T, S>) -> Int) -> Int => x {
+    return apply<Either<T, S>>(x)
 }
 
-fn f(v: A | B) -> Int {
+fn f(v: Either<A, B>) -> Int {
     return when v {
-        is A { v.n }
-        is B { size(v.s) }
+        is Left a { a.n }
+        is Right b { size(b.s) }
     }
-}
-
-fn g(v: C) -> Int {
-    return v.n * 100
 }
 
 fn main() [use] -> None {
     use StdConsole()
-    let u: A | B | C = B { s: "hello" }
-    println("${outer<A, B, C>(u)} ${outer<A, B, C>(A { n: 4 })} ${outer<A, B, C>(C { n: 3 })}")
+    let u: Either<A, B> = Right(B { s: "hello" })
+    let v: Either<A, B> = Left(A { n: 4 })
+    println("${outer<A, B>(u)} ${outer<A, B>(v)}")
 }
 //= stdout
-//= 5 4 300
+//= 5 4
 
 //--- a_stored_fn_over_a_lent_variable
 // A struct's fn field over its type variable, called on each element of a
@@ -160,11 +148,12 @@ fn main() [use] -> None {
 // a union of lent arms owns it arm by arm.
 struct A canbe Mut { n: Int }
 struct B canbe Mut { s: Str }
+type Either<T, S> = Left T | Right S
 
 struct Weigher<T> { weigh: (x: T) -> Int }
 struct Outer<T, U> { a: Weigher<T>, b: Weigher<U> }
 struct Toucher<T> { touch: (x: Mut T) -> None }
-struct Fixer { fix: (v: Mut A | Mut B) -> None }
+struct Fixer { fix: (v: MAB) -> None }
 
 fn size_of(s: Str) -> Int {
     return size(s)
@@ -178,10 +167,10 @@ fn bump(a: Mut A) -> None {
     a.n = a.n + 1
 }
 
-fn fix(v: Mut A | Mut B) -> None {
+fn fix(v: MAB) -> None {
     when v {
-        is A { v.n = v.n + 100 }
-        is B { v.s = "fixed" }
+        is A v_a { v_a.n = v_a.n + 100 }
+        is B v_b { v_b.s = "fixed" }
     }
 }
 
@@ -193,14 +182,21 @@ fn holds<T>(t: Toucher<T>) -> Int => t {
     return 1
 }
 
-fn stash2<T, S>(x: T | S, ?w: (v: T | S) -> Int) -> () -> Int => x {
+fn stash2<T, S>(x: Either<T, S>, ?w: (v: Either<T, S>) -> Int) -> () -> Int => x {
     return () -> w(x)
 }
 
-fn wab(v: A | B) -> Int {
+fn wab(v: MAB) -> Int {
     return when v {
-        is A { v.n }
-        is B { size(v.s) }
+        is A v_a { v_a.n }
+        is B v_b { size(v_b.s) }
+    }
+}
+
+fn weigh_either(v: Either<A, B>) -> Int {
+    return when v {
+        is Left a { a.n }
+        is Right b { size(b.s) }
     }
 }
 
@@ -211,14 +207,18 @@ fn main() [use] -> None {
     let t = Toucher<A> { touch: bump }
     println("${holds(t)}")
     let f = Fixer { fix: fix }
-    let u: Mut A | Mut B = Mut B { s: "x" }
+    let u: MAB = Mut B { s: "x" }
     f.fix(u)
-    let w: Mut A | Mut B = Mut A { n: 1 }
+    let w: MAB = Mut A { n: 1 }
     f.fix(w)
     println("${wab(u)} ${wab(w)}")
-    let k = stash2<A, B>(A { n: 9 }, w = wab)
+    let first: Either<A, B> = Left(A { n: 9 })
+    let k = stash2<A, B>(first, w = weigh_either)
     println("${k()} ${k()}")
 }
+
+type AOrB = A | B
+type MAB = Mut A | Mut B
 //= stdout
 //= 11
 //= 1
@@ -260,42 +260,43 @@ fn main() [use] -> None {
 //= 6
 
 //--- kept_closures_own_optional_and_mixed_lent_unions
-// A kept closure's capture of `T?`, `T | S | None` and `T | Int` is its own
+// A kept closure's capture of `T?`, `Either<T, S>?` and `Either<T, Int>` is its own
 // copy, each lent arm owned and a `Copy` arm as it is.
 struct A { n: Int }
 struct B { s: Str }
+type Either<T, S> = Left T | Right S
 
 fn opt<T>(x: T?, ?w: (v: T?) -> Int) -> () -> Int => x {
     return () -> w(x)
 }
 
-fn tri<T, S>(x: T | S | None, ?w: (v: T | S | None) -> Int) -> () -> Int => x {
+fn tri<T, S>(x: Either<T, S>?, ?w: (v: Either<T, S>?) -> Int) -> () -> Int => x {
     return () -> w(x)
 }
 
-fn withint<T>(x: T | Int, ?w: (v: T | Int) -> Int) -> () -> Int => x {
+fn withint<T>(x: Either<T, Int>, ?w: (v: Either<T, Int>) -> Int) -> () -> Int => x {
     return () -> w(x)
 }
 
 fn wa(v: A?) -> Int {
     return when v {
-        is A { v.n }
+        is A v_a { v_a.n }
         is None { 0 }
     }
 }
 
-fn wab(v: A | B | None) -> Int {
+fn wab(v: Either<A, B>?) -> Int {
     return when v {
-        is A { v.n }
-        is B { size(v.s) }
+        is Left a { a.n }
+        is Right b { size(b.s) }
         is None { -1 }
     }
 }
 
-fn wai(v: A | Int) -> Int {
+fn wai(v: Either<A, Int>) -> Int {
     return when v {
-        is A { v.n }
-        is Int { v * 10 }
+        is Left a { a.n }
+        is Right k { k * 10 }
     }
 }
 
@@ -303,12 +304,13 @@ fn main() [use] -> None {
     use StdConsole()
     let a = opt<A>(A { n: 3 }, w = wa)
     let b = opt<A>(None, w = wa)
-    let c = tri<A, B>(B { s: "four" }, w = wab)
+    let c = tri<A, B>(Right(B { s: "four" }), w = wab)
     let d = tri<A, B>(None, w = wab)
-    let e = withint<A>(7, w = wai)
-    let f = withint<A>(A { n: 2 }, w = wai)
+    let e = withint<A>(Right(7), w = wai)
+    let f = withint<A>(Left(A { n: 2 }), w = wai)
     println("${a()} ${a()} ${b()} ${c()} ${d()} ${e()} ${f()}")
 }
+
 //= stdout
 //= 3 3 0 4 -1 70 2
 

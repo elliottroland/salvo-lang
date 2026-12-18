@@ -54,9 +54,9 @@ struct Player canbe Mut { hp: Int }
 struct Team canbe Mut { p: Mut Player }
 
 fn opt(o: Team?) -> None {
-    if o is Team {
+    if o is Team o_team {
         //~ refused[rs-mut-field:shared-borrow]
-        o.p.hp = 2
+        o_team.p.hp = 2
     }
 }
 
@@ -104,9 +104,9 @@ fn heal(xs: List<Mut Player>, ys: List<Mut Player>) -> None {
 }
 
 fn twice(t: Team, xs: List<Mut Player>) -> None {
-    //~ refused[rs-mut-arg-hoist:lent-mut-twice]
+    //~ refused[proj-independent:shared]
     both(t, t)
-    //~ refused[rs-mut-arg-hoist:lent-mut-twice]
+    //~ refused[proj-independent:shared]
     heal(xs, xs)
 }
 
@@ -368,4 +368,46 @@ fn reset(t: Team) -> None {
     //~ refused[rs-mut-field:copied-binding]
     u = t
     u.p.hp = 5
+}
+
+//--- a_binding_of_mut_elements_handed_to_a_writer_is_the_place
+// [rs-mut-field] `Mut` elements of a list a value owns are what a `Mut` field
+// is: a binding of the parameter handed to a writer re-borrows it, never
+// copies it, and the parameter is lent mutably.
+struct P canbe Mut { n: Int }
+
+fn inc_all(xs: List<Mut P>) -> None { for p in xs { p.n += 100 } }
+
+//~ emits: pub fn via(v: &mut Vec<crate::main::P>) {
+fn via(v: List<Mut P>) -> None {
+    //~ emits: let mut w = &mut *v;
+    let w = v
+    inc_all(w)
+}
+
+//--- a_binding_of_mut_elements_it_cannot_be_the_place_of_is_refused
+// [rs-mut-field] Where the binding cannot be the place (one of two places, a
+// capture, a whole assignment), a copy would miss the writes: refused.
+struct P canbe Mut { n: Int }
+
+fn inc_all(xs: List<Mut P>) -> None { for p in xs { p.n += 100 } }
+
+fn pick(c: Bool, a: List<Mut P>, b: List<Mut P>) -> None {
+    //~ refused[rs-mut-field:copied-binding]
+    let u = if c { a } else { b }
+    inc_all(u)
+}
+
+fn reset(v: List<Mut P>) -> None {
+    let r = Mut List<Mut P>()
+    //~ refused[rs-mut-field:copied-binding]
+    r = v
+    inc_all(r)
+}
+
+fn captured(v: List<Mut P>) -> None {
+    //~ refused[rs-mut-field:copied-binding]
+    let c = v
+    let f = () -> inc_all(c)
+    f()
 }

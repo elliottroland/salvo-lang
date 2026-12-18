@@ -234,7 +234,11 @@ struct ControlFrame {
     payload: Bytes
 }
 
-type Frame = MsgFrame | AnswerFrame | GrantFrame | OpenFrame | ControlFrame
+type Frame = MsgFrame
+    | AnswerFrame
+    | GrantFrame
+    | OpenFrame
+    | ControlFrame
 
 // The identity an actor's address has on the wire: the [node] it lives on,
 // its index [actor] there, and the random [bits] that make the address hard
@@ -922,17 +926,18 @@ export fn send_remote(addr: Int, proto: Str, payload: Bytes) [] -> None => !addr
         let got = take_credit(copy(addr), this_parker())
         if got == 1 {
             let from = here_node()
+            let Some r_some = r
             let frame = encode<
                 Frame
             >(MsgFrame {
-                to: copy(r.node),
-                actor: copy(r.actor),
-                bits: copy(r.bits),
+                to: copy(r_some.node),
+                actor: copy(r_some.actor),
+                bits: copy(r_some.bits),
                 from: copy(from),
                 proto: proto,
                 payload: payload
             })
-            stage(from, copy(r.node), frame)
+            stage(from, copy(r_some.node), frame)
             flush()
             return
         }

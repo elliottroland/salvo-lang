@@ -10,7 +10,7 @@ use salvo_core::ir::{Decl, Expr, ExprKind, FnDecl, ImplDecl, InterfaceDecl, Loca
 
 use super::body::rs_local;
 use super::{is_copy_ty, ModuleEmitter};
-use crate::emit::{rs_ident, stateful_trait_name, stateless_trait_name};
+use crate::emit::{member_ident, rs_ident, stateful_trait_name, stateless_trait_name};
 use crate::messages;
 
 pub(crate) fn variant(member: &str) -> String {
@@ -103,6 +103,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             salvo_core::ir::EnumKind::Continuation { .. } if e.variants.is_empty() => return,
             _ => {}
         }
+        // [rs-union-enum] The effect's message set, an enum of its message structs.
+        if let salvo_core::ir::EnumKind::Message { interface } = &e.kind {
+            if let Some(i) = self.iface_by_id(interface) {
+                let key = format!("{}{}", self.s.key_of(&i.id, &i.name), salvo_core::union_model::MESSAGE_UNION_SUFFIX);
+                if self.s.enums.tags(&key).is_some() {
+                    let name = format!("{}__Message", rs_ident(&i.name));
+                    self.union_enum_named(&key, &i.name, &name, Vec::new());
+                }
+            }
+        }
         let mut out = format!("\npub enum {name} {{\n");
         for v in &e.variants {
             let payload: Vec<String> = v.fields.iter().map(|(_, t)| self.ty(t)).collect();
@@ -119,24 +129,34 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let msg = &name;
             let mut enc = String::new();
             let mut dec = String::new();
-            for (tag, v) in e.variants.iter().enumerate() {
+            for v in &e.variants {
                 let vn = &v.name;
+                // [union-wire] A message is its send member's name, then its parameters.
+                let wire = v.member.clone().unwrap_or_else(|| v.name.clone());
                 let ps: Vec<String> = (0..v.fields.len()).map(|k| format!("__p{k}_")).collect();
                 if ps.is_empty() {
-                    enc.push_str(&format!("            {msg}::{vn} => out.push({tag}),\n"));
-                    dec.push_str(&format!("            {tag} => Some({msg}::{vn}),\n"));
+                    enc.push_str(&format!("            {msg}::{vn} => crate::wire::__enc_name_({wire:?}, out),\n"));
+                    dec.push_str(&format!("            {wire:?} => Some({msg}::{vn}),\n"));
                 } else {
-                    enc.push_str(&format!("            {msg}::{vn}({}) => {{\n                out.push({tag});\n", ps.join(", ")));
+                    enc.push_str(&format!("            {msg}::{vn}({}) => {{\n                crate::wire::__enc_name_({wire:?}, out);\n", ps.join(", ")));
                     for p in &ps {
                         enc.push_str(&format!("                crate::wire::__Wire_::__enc_({p}, out);\n"));
                     }
                     enc.push_str("            }\n");
-                    let ds: Vec<&str> = ps.iter().map(|_| "crate::wire::__Wire_::__dec_(r)?").collect();
-                    dec.push_str(&format!("            {tag} => Some({msg}::{vn}({})),\n", ds.join(", ")));
+                    let ds: Vec<String> = v
+                        .fields
+                        .iter()
+                        .enumerate()
+                        .map(|(k, (_, t))| {
+                            let fty = self.ty(t);
+                            self.rs_checked_dec(&fty, v.allow.get(k).and_then(Option::as_ref))
+                        })
+                        .collect();
+                    dec.push_str(&format!("            {wire:?} => Some({msg}::{vn}({})),\n", ds.join(", ")));
                 }
             }
             out.push_str(&format!(
-                "\nimpl crate::wire::__Wire_ for {msg} {{\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        match r.u8()? {{\n{dec}            _ => None,\n        }}\n    }}\n}}\n"
+                "\nimpl crate::wire::__Wire_ for {msg} {{\n    fn __name_() -> String {{\n        {msg:?}.to_string()\n    }}\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        match r.name()?.as_str() {{\n{dec}            _ => None,\n        }}\n    }}\n}}\n"
             ));
             let iname = self.iface_by_id(interface).map(|i| i.name.clone()).unwrap_or_default();
             out.push_str(&format!("\n/// [actor-protocol-hash] The canonical hash of `{iname}`.\npub const __PROTO_{}_: &str = \"{hash}\";\n", rs_ident(&iname)));
@@ -226,11 +246,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let (msg, d) = &dispatch_names[0];
             handle.push_str(&format!("        let msg = *msg.downcast::<{msg}>().expect(\"message of this protocol\");\n        {d}(&mut self.handler, msg);\n"));
         } else {
+            // Rust's own `Ok`/`Err`, written in full: a module that calls std's `Err`
+            // constructor imports it, which shadows the prelude's pattern.
             for (msg, d) in &dispatch_names {
-                handle.push_str(&format!("        let msg = match msg.downcast::<{msg}>() {{\n            Ok(__m_) => return {d}(&mut self.handler, *__m_),\n            Err(__m_) => __m_,\n        }};\n"));
+                handle.push_str(&format!("        let msg = match msg.downcast::<{msg}>() {{\n            ::std::result::Result::Ok(__m_) => return {d}(&mut self.handler, *__m_),\n            ::std::result::Result::Err(__m_) => __m_,\n        }};\n"));
             }
             if let Some(pf) = &priv_fn {
-                handle.push_str(&format!("        let msg = match msg.downcast::<{priv_enum}>() {{\n            Ok(__m_) => return {pf}(&mut self.handler, *__m_),\n            Err(__m_) => __m_,\n        }};\n"));
+                handle.push_str(&format!("        let msg = match msg.downcast::<{priv_enum}>() {{\n            ::std::result::Result::Ok(__m_) => return {pf}(&mut self.handler, *__m_),\n            ::std::result::Result::Err(__m_) => __m_,\n        }};\n"));
             }
             handle.push_str("        let _ = msg;\n        unreachable!(\"a message of one of this actor's protocols\")\n");
         }
@@ -291,7 +313,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [net-addr-routable] The `ReplyDecoder` for an answer of type `t`.
     pub fn reply_decoder(&mut self, t: &Ty) -> String {
         let t = t.strip_quals().clone();
-        if salvo_core::wire_blocker(self.s.symbols, &t).is_some() || super::body::foreign_var(&t, &self.f.generics) {
+        if salvo_core::wire_blocker(&self.s.env(), &t).is_some() || super::body::foreign_var(&t, &self.f.generics) {
             return "(|_| None)".to_string();
         }
         let rs = self.ty(&t);
@@ -556,7 +578,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let tr = self.path_in(face.id.module(), &if h.stateful { stateful_trait_name(&face.name) } else { stateless_trait_name(&face.name) });
             let mut inline_args = vec!["self".to_string()];
             inline_args.extend(names.iter().cloned());
-            return format!("{{ {lets}match self.__addr_ {{ Some(__a_) => {send}, None => {tr}::{}({}) }} }}", rs_ident(&fm.emitted_name), inline_args.join(", "));
+            return format!("{{ {lets}match self.__addr_ {{ Some(__a_) => {send}, None => {tr}::{}({}) }} }}", member_ident(&fm.emitted_name), inline_args.join(", "));
         }
         let priv_enum = self.path_in(h.id.module(), &format!("__Priv_{}_", rs_ident(&h.name)));
         let built = if names.is_empty() { format!("{priv_enum}::{}", variant(member)) } else { format!("{priv_enum}::{}({})", variant(member), names.join(", ")) };
@@ -608,7 +630,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let t = type_args.first().cloned().unwrap_or_else(|| e.ty.strip_quals().without_none());
                 let rs = self.ty(&t);
                 let v = self.raw(&args[0], indent);
-                Some(format!("crate::wire::salvo_decode::<{rs}>(&{v})"))
+                // [union-wire] A subset is checked as it is decoded: a value outside it is `None`.
+                match self.s.ir.decode_allow(&self.module.file_name, e).cloned() {
+                    Some(a) => {
+                        let check = self.rs_allow_check(&a, "__v_", 0);
+                        Some(format!("crate::wire::salvo_decode::<{rs}>(&{v}).filter(|__v_| {check})"))
+                    }
+                    None => Some(format!("crate::wire::salvo_decode::<{rs}>(&{v})")),
+                }
             }
             ("key_hash", 1) => {
                 let k = self.raw(&args[0], indent);
@@ -623,7 +652,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let tok = self.value(&args[0], indent);
                 let val = self.value_into(&args[1], &payload, indent);
                 let rs = self.ty(&payload);
-                if salvo_core::wire_blocker(self.s.symbols, &payload).is_none() && !super::body::foreign_var(&payload, &self.f.generics) {
+                if salvo_core::wire_blocker(&self.s.env(), &payload).is_none() && !super::body::foreign_var(&payload, &self.f.generics) {
                     Some(format!("crate::scheduler::salvo_reply_wire::<{rs}>({tok}, {val})"))
                 } else {
                     Some(format!("({tok}).send(std::boxed::Box::<{rs}>::new({val}))"))

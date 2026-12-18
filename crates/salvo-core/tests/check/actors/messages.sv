@@ -16,8 +16,8 @@ actor effect Ping {
 // A message is a union of its arms, narrowed like any union.
 fn describe(m: message[Inventory]) [] -> Str => m {
     return when m {
-        is .Reserve { "reserve ${m.qty} of ${m.sku}" }
-        is Inventory.Restock { "restock ${m.qty}" }
+        is .Reserve m_reserve { "reserve ${m_reserve.qty} of ${m_reserve.sku}" }
+        is Inventory.Restock m_restock { "restock ${m_restock.qty}" }
     }
 }
 
@@ -38,7 +38,10 @@ handler Answers() for Inventory {
     mailbox { capacity: 8 }
     send fn sent(m: message[Inventory]) => !m {
         when m {
-            is .Reserve { send(m.out, "no ${m.sku}") }
+            is .Reserve m_reserve2 {
+                let text = "no ${m_reserve2.sku}"
+                send(m_reserve2.out, text)
+            }
             is .Restock { }
         }
     }
@@ -180,6 +183,84 @@ handler Written() for Inventory, Payments {
     send fn charge(cents: Long) {}
 }
 
+//--- several protocols' messages are one free union
+// [actor-message] [free-union] `message[A, B]` is the free union of the two protocols'
+// message unions, in canonical order: the same type however the protocols are listed.
+actor effect Inventory {
+    send fn restock(qty: Int)
+    send fn clear()
+}
+
+actor effect Payments {
+    send fn charge(cents: Long)
+}
+
+fn both(m: message[Inventory, Payments]) [] -> message[Payments, Inventory] => !m {
+    //~ type[message[Inventory] | message[Payments]]
+    type?(m)
+    return m
+}
+
+fn one(m: message[Inventory]) [] -> message[Payments, Inventory] => !m {
+    return m
+}
+
+fn widen() [] -> message[Inventory, Payments] {
+    return Payments.Charge { cents: 3 }
+}
+
+fn arm(m: message[Inventory, Payments]) [] -> Int => m {
+    return when m {
+        is Inventory.Restock m_restock { m_restock.qty }
+        is .Clear { 0 }
+        is Payments.Charge { 1 }
+    }
+}
+
+//--- a message set inside a larger union
+// [actor-message] [union-set] `message[E]` is a named union: written beside another arm it is
+// held by a declaration, as any named union is, with `message[E]` as one arm whose tags
+// are reached through it. Written with no declaration holding it, it is refused.
+actor effect Inventory {
+    send fn restock(qty: Int)
+    send fn clear()
+}
+
+type InvOrInt = message[Inventory] | Int
+
+fn f(m: InvOrInt) [] -> Int => !m {
+    //~ type[InvOrInt]
+    type?(m)
+    if m is Inventory.Restock m_restock {
+        return m_restock.qty
+    }
+    if m is Int m_int {
+        return m_int
+    }
+    return 0
+}
+
+// Written as the declaration's arms, the set is the declared union.
+fn written(m: message[Inventory] | Int) [] -> None => m {
+    //~ type[InvOrInt]
+    type?(m)
+}
+
+fn g(m: message[Inventory]?) [] -> None => m {
+    //~ type[message[Inventory]?]
+    type?(m)
+}
+
+//--- a message set beside another arm no declaration holds
+// [actor-message] [union-set] `message[E] | Int` with no declaration holding it is a free
+// union with a member that is not a named type: refused as any other.
+actor effect Inventory {
+    send fn restock(qty: Int)
+}
+
+//~ error[union-set:none]
+fn undeclared(m: message[Inventory] | Int) [] -> None => m {}
+
 //--- the old spelling
 // [actor-message] `message[E]` is the spelling; `Message<E>` is the
 // compiler's internal name, refused as written (no compatibility form).
@@ -198,3 +279,63 @@ actor effect Ping {
 
 //~ error[actor-message:claim]
 fn claimed(m: message[Ordered Ping]) [] -> None => m {}
+
+//--- a free union's message set handled by its arms
+// [linear-obligation] `m is .Add | .Clear` on a set held in a free union tests the union's arm,
+// then the set's: the `Report` arm, handled in another `when` arm, is the one value `m` owes.
+actor effect Shop {
+    send fn add(n: Int)
+    send fn clear()
+    send fn report(out: Reply<Str>) => !out
+}
+
+actor effect Pay {
+    send fn charge(n: Int)
+}
+
+fn all_arms(shop: eff[Shop], m: message[Shop, Pay]) [] -> None => !m {
+    when m {
+        is .Add | .Clear {
+            send(shop, m)
+        }
+        is .Report r {
+            send(shop, r)
+        }
+        is .Charge { }
+    }
+}
+
+fn the_report_by_itself(shop: eff[Shop], m: message[Shop, Pay]) [] -> None => !m {
+    when m {
+        is .Clear | .Report {
+            send(shop, m)
+        }
+        is .Add { }
+        is .Charge { }
+    }
+}
+
+//--- a free union's message set whose reply is dropped
+// [linear-obligation] The `Report` arm handled by a `when` arm that does not send it on leaks, as
+// it does where the set is not held in a free union.
+actor effect Shop {
+    send fn add(n: Int)
+    send fn clear()
+    send fn report(out: Reply<Str>) => !out
+}
+
+actor effect Pay {
+    send fn charge(n: Int)
+}
+
+handler Dropper() for Shop, Pay {
+    mailbox { capacity: 8 }
+    //~ error[ir-linear-check:leak-at-exit]
+    send fn sent(m: message[Shop, Pay]) => !m {
+        when m {
+            is .Clear | .Report { }
+            is .Add { }
+            is .Charge { }
+        }
+    }
+}

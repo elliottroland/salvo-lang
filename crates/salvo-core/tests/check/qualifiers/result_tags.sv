@@ -1,39 +1,12 @@
 // The result tags std supplies, and a qualifier nobody declared.
 
-//--- std_supplies_the_result_tags
-// [qual-result-tags] [qual-ctor-fn] `std.core.result` supplies the result tags: a program can
-// write `Ok Int | Err Str` and call `ok`/`err` without declaring anything,
-// and `is`/`when` narrow the arms as they do for local qualifiers.
-fn parse_age(input: Int) -> Ok Int | Err Str | None {
-    if input >= 0 {
-        return ok(input)
-    }
-    return err("negative age")
-}
-
-fn main() [use] {
-    use StdConsole
-    let result = parse_age(36)
-    when result {
-        is Ok {
-            println("age ${result}")
-        }
-        is Err {
-            println("error: ${result}")
-        }
-        is None {
-            println("none")
-        }
-    }
-}
-
 //--- union_arm_arguments_resolve_against_union_params
 // [type-union] A union-arm value passes where the union is expected, in
-// argument position too: `describe(ok("x"))` against
-// `describe(v: Ok Str | Err Str)` resolves and wraps (regression: the
+// argument position too: `describe(Ok("x"))` against
+// `describe(v: Result<Str, Str>)` resolves and wraps (regression: the
 // qualifier-stripping unify arm used to precede the union arm, so a
 // qualified argument could never match a union's qualified arm).
-fn describe(v: Ok Str | Err Str) -> Str {
+fn describe(v: Result<Str, Str>) -> Str {
     when v {
         is Ok {
             return "ok"
@@ -46,7 +19,7 @@ fn describe(v: Ok Str | Err Str) -> Str {
 
 fn main() [use] {
     use StdConsole
-    println(describe(ok("x")))
+    println(describe(Ok("x")))
 }
 
 //--- undeclared_qualifier_reports_the_name

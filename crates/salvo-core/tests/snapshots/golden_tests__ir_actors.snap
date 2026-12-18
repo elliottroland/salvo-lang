@@ -60,11 +60,11 @@ impl Desking(lent room: Int) for Desk@main stateful {
     obligation gain [next.arms{0}]
     switch#2 read next {
       arm#0 (arm 0) {
-        narrow#3[switch#2.arm#0] next~1: Reply<Str> = next
+        narrow#3[switch#2.arm#0] next_reply: Reply<Str> = next
         obligation discharge [next.arms{0}]
-        obligation gain [next~1]
-        obligation release [next~1]
-        call send(Reply<T>, T)@std.core.actor<Str>(!read next~1, concat("served ", read name))
+        obligation gain [next_reply]
+        obligation release [next_reply]
+        call send(Reply<T>, T)@std.core.actor<Str>(!read next_reply, concat("served ", read name))
       }
       arm#1 (none) {
       }
@@ -94,8 +94,8 @@ impl Breaking() for Fragile@main {
       bind#3 let __pick1_: Int? = call get(List<T>, Int)@std.core.list<Int>(read empty, 7)
       value switch#2 read __pick1_ {
         arm#0 (arm 0) {
-          narrow#4[switch#2.arm#0] __pick1~1: Int = __pick1_
-          value !read __pick1~1
+          narrow#4[switch#2.arm#0] __kept1_: Int = __pick1_
+          value !read __kept1_
         }
         arm#1 (else) {
           value unreachable() at main:151:37
@@ -233,7 +233,7 @@ enum __Msg_Ledger_ [proto 4a99401c8b66babf] {
   Reported(label: Str, out: Reply<Str>, total: Int)
 }
 
-enum __Msg_Desk_ [proto cb180ef2d1bfd753] {
+enum __Msg_Desk_ [proto 10d96e788a117a71] {
   Ticket(out: Reply<Str>)
   Serve(name: Str)
   CloseUp(reason: Str)
@@ -365,3 +365,11 @@ fn __dispatch_Breaking_Fragile_(lent_mut __handler_: Breaking@main, moved __msg_
     }
   }
 }
+
+union Option<Int>
+  0 Some Int
+  1 ?None ()
+
+union Option<Reply<Str>>
+  0 Some Reply<Str>
+  1 ?None ()

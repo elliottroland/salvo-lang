@@ -13,7 +13,7 @@
 
 // The generic body drives its subject through the `next` the call site
 // resolved, which arrives as an ordinary borrowed callback [implicit-group].
-//~ emits(std/core/seq.rs): next: &'i_ mut dyn FnMut(crate::lent::Mut<'_, It>) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>
+//~ emits(std/core/seq.rs): next: &'i_ mut dyn FnMut(crate::lent::Mut<'_, It>) -> Option<T>
 // [fn-contract] A kept `Mut` position of an implicit's fn type borrows
 // mutably: `add` cannot append to a destination handed over by value.
 //~ emits(std/core/seq.rs): add: &'i_ mut dyn FnMut(crate::lent::Mut<'_, D>, U)

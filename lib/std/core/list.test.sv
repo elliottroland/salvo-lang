@@ -152,8 +152,8 @@ test "binary_search answers a proven index" {
     // is the last check the result ever needs.
     let xs = sort(List(30, 10, 20))
     let found = binary_search(xs, 20)
-    if found is Int {
-        expect_eq(get(xs, found), 20)
+    if found is Int found_int {
+        expect_eq(get(xs, found_int), 20)
     } else {
         expect(false, "20 is in the list")
     }
@@ -201,8 +201,8 @@ test "an out-of-range swap answers false, and the answer cannot be dropped" {
 
 // An index or -1, for comparing: `?:` cannot widen an `Idx` claim yet.
 fn found(i: Int?) [] -> Int {
-    if i is Int {
-        return i
+    if i is Int i_int {
+        return i_int
     }
     return -1
 }

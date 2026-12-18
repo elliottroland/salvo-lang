@@ -3,9 +3,12 @@
 // `throw(message)` returns `Never`, so the code between it and its delimiter
 // does not run; a function that may throw says so with `[Throw<M>]` and
 // returns its *own* type. The delimiter is `try { ... }`, a compiler intrinsic
-// whose value is `Ok T | Thrown M` — an ordinary union, so
-// `is`/`when`/exhaustiveness need no new rules. `M` is the union of the
-// message types the body performs (user decision 2026-09-04).
+// whose value is `Result<T, M>` — an ordinary union, so
+// `is`/`when`/exhaustiveness need no new rules. `M` is the set of the
+// message types the body performs: one type, or a free union of named types
+// (`throw-try:no-free-union` otherwise, `named_unions/try_result.sv`). `Throw`'s `M` is a
+// row [throw-row]: its members, covering and the one-`Throw` rule are
+// `named_unions/throw_rows.sv`'s.
 
 import std.throw
 
@@ -40,15 +43,37 @@ fn limit(n: Int) [Throw<Int>] -> Int {
     return n
 }
 
+struct Bad {
+    why: Str
+}
+
+struct Over {
+    n: Int
+}
+
+fn bad_line(line: Str) [Throw<Bad>] -> Int => !line {
+    if flagged(line) {
+        throw(Bad { why: "bad line" })
+    }
+    return 1
+}
+
+fn over(n: Int) [Throw<Over>] -> Int {
+    if n > 3 {
+        throw(Over { n: n })
+    }
+    return n
+}
+
 fn flagged(line: Str) [] -> Bool => line {
     return true
 }
 
 // ===== the outcome type [throw-try] =====
 
-// [throw-try] The delimiter's value is `Ok T | Thrown M` — read off a
-// deliberate annotation mismatch (the message says it found `Ok Int | Thrown
-// Str`), which is the cheapest way to see the type the checker computed.
+// [throw-try] The delimiter's value is `Result<T, M>` — read off a
+// deliberate annotation mismatch (the message says it found `Result<Int,
+// Str>`), which is the cheapest way to see the type the checker computed.
 fn try_yields_ok_and_thrown_arms() [] -> None {
     //~ error[var-let-infer:annotation-mismatch]
     let _outcome: Bool = try {
@@ -56,13 +81,22 @@ fn try_yields_ok_and_thrown_arms() [] -> None {
     }
 }
 
-// [throw-try] `M` is the *union* of the message types performed in the body
-// (user decision 2026-09-04, for consistency with `if`/`when` branch types) —
-// a single type stays bare, several form a union: `Ok Int | Thrown (Str |
-// Int)`.
+// [throw-try] `M` is the set of the message types performed in the body: a
+// single type stays bare, several form a free union of named types: `Result<Int,
+// Bad | Over>`.
 fn several_message_types_union_together() [] -> None {
     //~ error[var-let-infer:annotation-mismatch]
     let _outcome: Bool = try {
+        let n = bad_line("x")
+        over(n)
+    }
+}
+
+// [throw-try] A set that is no free union (`Str` and `Int` are no named types) is refused,
+// asking for a named union.
+fn unnamed_message_types_are_refused() [] -> None {
+    //~ error[throw-try:no-free-union]
+    let _outcome = try {
         let n = parse("x")
         limit(n)
     }
@@ -78,7 +112,7 @@ fn an_always_throwing_body_still_has_an_ok_arm() [] -> None {
 }
 
 // [throw-try] Nothing in the body can throw, so the delimiter has no outcome
-// to produce (user decision 2026-09-04: an error, not `Thrown None`).
+// to produce (an error, not `Err None`).
 fn a_try_that_cannot_throw_is_rejected() [] -> None {
     //~ error[throw-try:nothing-throws]
     let _outcome = try {
@@ -177,7 +211,7 @@ fn releasing_before_the_call_discharges_it(line: Str) [Throw<Str>] -> Int => !li
 // [throw-try-innermost] A throw lands in the innermost delimiter, so an inner
 // `try` does not need the outer one's message type — and the outer fn's
 // `[Throw<M>]` is unaffected by what the inner one catches. The inner
-// delimiter's outcome carries `Int` (from `limit`, `Ok Int | Thrown Int`), *not*
+// delimiter's outcome carries `Int` (from `limit`, `Result<Int, Int>`), *not*
 // the `Str` the enclosing fn propagates; the annotation error is the only one.
 fn an_inner_try_takes_only_its_own_throws(line: Str) [Throw<Str>] -> Int => !line {
     //~ error[var-let-infer:annotation-mismatch]
@@ -195,78 +229,46 @@ fn an_inner_try_takes_only_its_own_throws(line: Str) [Throw<Str>] -> Int => !lin
 // why `once` (never droppable) needs no special case here.
 
 // [throw-try] A body that already returns a result yields `Ok (Ok Int | Err
-// Str) | Thrown M`, and the inner result is reachable.
+// Str) | Err M`, and the inner result is reachable.
 fn wrapped(n: Int) [Throw<Str>] -> Ok Int | Err Str {
     if flagged("x") {
         throw("bad")
     }
-    return ok(n)
+    return Ok(n)
 }
 
 fn a_nested_result_outcome_can_be_taken_apart() [] -> None {
     let outcome = try { wrapped(1) }
     when outcome {
-        is Ok {
-            let inner: Ok Int | Err Str = outcome
+        is Ok outcome_ok {
+            let inner: Ok Int | Err Str = outcome_ok
             when inner {
                 is Ok { note("value") }
                 is Err { note("error") }
             }
         }
-        is Thrown {
+        is Err {
             note("thrown")
         }
     }
 }
 
-// [throw-try] The same for a *union message*: `Thrown (Str | Int)`'s arms are
-// reachable by binding at the message type.
+// [throw-try] The same for a *union message*: the `Err` arm of `Result<Int, Bad | Over>` holds a
+// free union, reached through the value, so a `when` names its members beside `Ok`.
 fn a_union_message_can_be_taken_apart() [] -> None {
     let outcome = try {
-        let n = parse("x")
-        limit(n)
+        let n = bad_line("x")
+        over(n)
     }
     when outcome {
         is Ok {
             note("ok")
         }
-        is Thrown {
-            let message: Str | Int = outcome
-            when message {
-                is Str {
-                    note("text")
-                }
-                is Int {
-                    note("number")
-                }
-            }
+        is Bad {
+            note("text")
         }
-    }
-}
-
-// [when-union-subject] Matching the qualified union *directly* is rejected
-// with a diagnostic naming that remedy (bind the inner union to a local) — the
-// same qualifier name can appear at both levels (`Ok (Ok Int | …)`), so the
-// binding is what makes which level is meant visible.
-fn matching_a_qualified_union_directly_names_the_remedy() [] -> None {
-    let outcome = try {
-        let n = parse("x")
-        limit(n)
-    }
-    when outcome {
-        is Ok {
-            note("ok")
-        }
-        is Thrown {
-            //~ error[when-union-subject:qualified-union]
-            when outcome {
-                is Str {
-                    note("text")
-                }
-                is Int {
-                    note("number")
-                }
-            }
+        is Over {
+            note("number")
         }
     }
 }
@@ -300,6 +302,9 @@ fn without_the_assignment_the_narrowing_stands(value: Str | Int) [] -> None => !
         let _outcome = try {
             parse("x")
         }
+        //~ error[union-arm-reading:payload-read]
         note(v)
     }
 }
+
+type StrOrInt = Str | Int

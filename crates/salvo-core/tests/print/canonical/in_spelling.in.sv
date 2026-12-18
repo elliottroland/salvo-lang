@@ -5,7 +5,7 @@ platform fn roots(a: Mut  Player   in   squad, b: Str in (xs|ys), c: Player in (
 
 // Brackets only where `in` would otherwise take a part: a union's last arm,
 // a fn type's result; and around a projection under `?` or a spread.
-platform fn brackets(a: (A | B) in c, b: (() -> R) in c, c: (once () -> R) in c, d: (T in xs)?, e: Str in xs | Str, f: Emitted (T in e) | Finished) -> None
+platform fn brackets(a: (A | B) in c, b: (() -> R) in c, c: (once () -> R) in c, d: (T in xs)?, e: Str in xs | Str) -> None
 
 // Struct roots stay in their brackets and combine with `in`.
 platform fn views(a: List<Window<Mut Cell>(cells) in ws>, b: ListIter<T>(l) in c) -> None
@@ -25,3 +25,5 @@ fn bound(v: Str in xs | Str) -> Int {
     }
     return 0
 }
+
+type AOrB = A | B

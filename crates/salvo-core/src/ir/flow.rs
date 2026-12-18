@@ -124,6 +124,7 @@
 //! field the ledger does not track.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use crate::types::UnionForm;
 
 use salvo_syntax::messages::{self, Message};
 
@@ -171,6 +172,8 @@ pub struct Probe {
     pub roots: Vec<ProbeRoot>,
     pub gone: Option<(String, Span)>,
     pub expect: Option<Vec<String>>,
+    /// [proj-mixed] The value is owned on some path: `None` is one of its roots.
+    pub owns: bool,
 }
 
 /// [proj-query] One root of a probed value: its name as written, where the
@@ -271,7 +274,12 @@ impl Probe {
         let mut want: Vec<String> = expect.clone();
         want.sort();
         want.dedup();
-        let live = self.live();
+        let mut live = self.live();
+        // [proj-mixed] A value owned on some path has `None` among its roots.
+        if self.owns && !live.is_empty() {
+            live.push("None".to_string());
+            live.sort();
+        }
         if live == want {
             return None;
         }
@@ -334,8 +342,8 @@ pub enum CopiedSubject {
 #[derive(Clone, Debug, PartialEq)]
 pub enum PoisonUse {
     /// The value was bound from `root` (borrow-mode) and `root` was then
-    /// `event` (`moved`, `mutated`, `reassigned`).
-    Shared { root: String, event: &'static str },
+    /// `event` (`moved`, `mutated`, `reassigned`), through the handle `by` when it names one.
+    Shared { root: String, event: &'static str, by: Option<String> },
     /// [fate-move-mode] The value is the root `binding` was bound from, and
     /// the binding took ownership.
     BoundAway { binding: String },
@@ -411,7 +419,9 @@ fn part_message(root: &str, p: &PartUse, at: &str) -> Message {
 fn poison_message(x: &str, p: &PoisonUse, at: &str) -> Message {
     match p {
         PoisonUse::BoundAway { binding } => messages::fate_move_mode_bound_away(&x, binding, &at),
-        PoisonUse::Shared { root, event } => messages::fate_poison_shared_root(&x, root, event, &at),
+        // [binder-projection] A write through another handle of the place names that handle.
+        PoisonUse::Shared { root, event, by: Some(by) } => messages::fate_poison_shared_root(&x, root, &format!("{event} through `{}`", written_name(by)), &at),
+        PoisonUse::Shared { root, event, by: None } => messages::fate_poison_shared_root(&x, root, event, &at),
         PoisonUse::LoopSource { root, event } => messages::fate_poison_loop_source(&written_name(root), event, &at),
         PoisonUse::Handler { root, event } => messages::fate_poison_handler(&written_name(root), event, &at),
         PoisonUse::Copied { subject, place, remedy } => {
@@ -597,8 +607,9 @@ struct Gone {
 enum Why {
     /// Consumed (moved) itself.
     Moved,
-    /// [fate-poison] Bound from `root`, which was then `event`.
-    Poisoned { root: String, event: &'static str },
+    /// [fate-poison] Bound from `root`, which was then `event`; `by`, the handle the event was
+    /// written through (another binder of the same arm), when it was one.
+    Poisoned { root: String, event: &'static str, by: Option<String> },
     /// [fate-move-mode] A move-mode binding, `binding`, took it.
     BoundAway { binding: String },
 }
@@ -858,7 +869,7 @@ impl<'f> Walker<'f> {
         // [fate-held] A `use`'s instance or handle: a call through the
         // handler after a write to what it holds.
         if self.fate.is_some_and(|f| f.handler_locals.contains(self.storage(&name))) {
-            let Why::Poisoned { root, event } = gone.why else { return false };
+            let Why::Poisoned { root, event, .. } = gone.why else { return false };
             if !self.reported.insert(span) {
                 return true;
             }
@@ -877,7 +888,7 @@ impl<'f> Walker<'f> {
         // move-mode binding took: the checker's two-site messages.
         let poison = match gone.why {
             Why::Moved => None,
-            Why::Poisoned { root, event } => Some(self.shared_poison(root, event, gone.span)),
+            Why::Poisoned { root, event, by } => Some(self.shared_poison(root, event, by, gone.span)),
             Why::BoundAway { binding } => Some(PoisonUse::BoundAway { binding }),
         };
         let message = match &poison {
@@ -1014,11 +1025,19 @@ impl<'f> Walker<'f> {
     /// itself, as any write does [deduce-field].
     fn poison(&self, root: &str, path: Option<&[crate::place::Step]>, event: &'static str, span: Span, m: Option<&FlowMutation>, moved: &mut Moved) {
         // Each victim with the links the event reaches.
+        // [binder-projection] A binder narrows its subject's storage: a write through it is a write
+        // through the subject, which is the acting handle too.
+        // Every local the acting name was written for is the actor, as the filter below spares them all.
+        let exempt_storage: Vec<String> = m
+            .and_then(|m| m.exempt.as_deref())
+            .map(|e| self.alias_of.keys().chain(moved.links.keys()).filter(|k| k.as_str() == e || written_name(k) == e).map(|k| self.storage(k).to_string()).collect())
+            .unwrap_or_default();
         let victims: Vec<(String, Vec<FlowLink>)> = moved
             .links
             .iter()
             .filter(|(v, _)| v.as_str() != root)
-            .filter(|(v, _)| !m.is_some_and(|m| m.exempt.as_deref() == Some(v.as_str())))
+            .filter(|(v, _)| !m.is_some_and(|m| m.exempt.as_deref().is_some_and(|e| e == v.as_str() || e == written_name(v))))
+            .filter(|(v, _)| !exempt_storage.iter().any(|s| self.storage(v) == s))
             .map(|(v, ls)| {
                 // [fate-held] A spared value is still poisoned through a fn
                 // value it holds the root by.
@@ -1056,8 +1075,9 @@ impl<'f> Walker<'f> {
             })
             .filter(|(_, hit)| !hit.is_empty())
             .collect();
+        let by = m.and_then(|m| m.exempt.clone()).filter(|b| event == "mutated" && written_name(b) != written_name(root));
         for (v, hit) in victims {
-            let gone = Gone { span, why: Why::Poisoned { root: root.to_string(), event } };
+            let gone = Gone { span, why: Why::Poisoned { root: root.to_string(), event, by: by.clone() } };
             // [fate-position] A link that holds the root at one position of
             // the value poisons that position; one that holds it nowhere
             // poisons nothing, but the reads it spares are noted.
@@ -1132,7 +1152,7 @@ impl<'f> Walker<'f> {
     /// moved or taken.
     fn probe(&self, p: &ProjProbe, moved: &Moved) -> Probe {
         let local = p.place.root.0.as_str();
-        let mut out = Probe { shown: p.shown.clone(), roots: Vec::new(), gone: None, expect: p.expect.clone() };
+        let mut out = Probe { shown: p.shown.clone(), roots: Vec::new(), gone: None, expect: p.expect.clone(), owns: p.owns };
         if let Some((_, gone)) = self.moved_use(local, moved) {
             match &gone.why {
                 Why::Moved => out.gone = Some(("moved".to_string(), gone.span)),
@@ -1241,7 +1261,7 @@ impl<'f> Walker<'f> {
             return true;
         }
         let poison = match gone.why {
-            Why::Poisoned { root, event } => Some(self.shared_poison(root, event, gone.span)),
+            Why::Poisoned { root, event, by } => Some(self.shared_poison(root, event, by, gone.span)),
             _ => None,
         };
         let message = match &poison {
@@ -1278,7 +1298,7 @@ impl<'f> Walker<'f> {
             return true;
         }
         let poison = match gone.why {
-            Why::Poisoned { root, event } => Some(self.shared_poison(root, event, gone.span)),
+            Why::Poisoned { root, event, by } => Some(self.shared_poison(root, event, by, gone.span)),
             _ => None,
         };
         let message = match &poison {
@@ -1292,8 +1312,8 @@ impl<'f> Walker<'f> {
     /// [fate-poison] [fate-partial-move] What a poisoned read reports: the
     /// root's event, or a copy of immutable data the read's view was handed
     /// over as (`event` "copied", at `at`).
-    fn shared_poison(&self, root: String, event: &'static str, at: Span) -> PoisonUse {
-        self.copied_poison(CopiedSubject::Local, event, at).unwrap_or(PoisonUse::Shared { root, event })
+    fn shared_poison(&self, root: String, event: &'static str, by: Option<String>, at: Span) -> PoisonUse {
+        self.copied_poison(CopiedSubject::Local, event, at).unwrap_or(PoisonUse::Shared { root, event, by })
     }
 
     /// [fate-partial-move] A poisoned read whose event is a copy of
@@ -1657,12 +1677,54 @@ impl<'f> Walker<'f> {
                 }
                 Flow::FallsThrough
             }
-            Stmt::Narrow { id, local, ty, from, because, .. } => {
+            Stmt::Retype { local: None, .. } => Flow::FallsThrough,
+            Stmt::Narrow { id, local, ty, from, because, .. } | Stmt::Retype { id, local: Some(local), ty, from, because, .. } => {
                 self.walk_steps(from, moved);
+                // [binder-projection] A binder moved on some path takes the payload out of the
+                // subject at the binding, as a `let` of a place does: the arm is moved out of the
+                // subject there, and the binder is a value of its own.
+                let bound = self.fate.and_then(|f| f.narrow_bound.get(&id.0)).cloned();
+                let taken = bound.as_ref().and_then(|(_, links, _)| {
+                    links.iter().find_map(|l| match l.path.as_ref().and_then(|p| p.last()) {
+                        Some(crate::place::Step::Arm(tag)) => Some(tag.clone()),
+                        _ => None,
+                    })
+                });
+                // A binder with no arm link (a generic payload's) keeps today's move at its use.
+                let taken = taken.and_then(|tag| self.place_of(&from.root.0, &from.steps, true).map(|(root, path)| (tag, root, path)));
+                if let (Some((name, links, span)), Some((tag, root, path))) = (&bound, &taken) {
+                    self.bind_away(Some(&(name.clone(), links.clone())), *span, moved);
+                    let mut path = path.clone();
+                    path.push(crate::place::Step::Arm(tag.clone()));
+                    moved.add_part(root, path, *span);
+                }
                 self.narrow_ty.insert(local.0.clone(), ty.clone());
                 let fresh = from.steps.is_empty() && self.tested_here(because, &from.root.0);
                 self.bind_view(&local.0, ty, from, fresh, true, moved);
                 self.note_own_links(*id, &local.0, moved);
+                // [binder-projection] A binder that is a projection of its subject's arm is poisoned
+                // by what changes the arm: its links stand as a `let` of a place's do.
+                let own = self.fate.and_then(|f| f.narrow_binds.get(&id.0));
+                let arm = own.and_then(|ls| {
+                    ls.iter().find_map(|l| match l.path.as_ref().and_then(|p| p.last()) {
+                        Some(crate::place::Step::Arm(tag)) => Some(tag.clone()),
+                        _ => None,
+                    })
+                });
+                if let (Some(tag), Some(links)) = (arm, own) {
+                    // The binder is the arm's payload in the subject's place, not the subject's
+                    // storage: a move of it is a partial move of the subject, and what changes the
+                    // arm (a write of the subject, a call lending it whole) poisons it.
+                    self.alias_of.remove(&local.0);
+                    let mut path: Path = from.steps.iter().map(place_step).collect();
+                    path.push(crate::place::Step::Arm(tag));
+                    self.part_of.insert(local.0.clone(), PartOf { root: from.root.0.clone(), path, view: true });
+                    moved.set_links(&local.0, Some(links));
+                }
+                if taken.is_some() {
+                    self.alias_of.remove(&local.0);
+                    self.part_of.remove(&local.0);
+                }
                 Flow::FallsThrough
             }
             Stmt::Unpack { locals, from, .. } => {
@@ -1795,13 +1857,13 @@ impl<'f> Walker<'f> {
             Justification::Test { test } => self.tests.get(&test.0).is_some_and(|t| t == storage),
             Justification::Cond { branch, arm } => self.conds.get(&(branch.0, *arm)).is_some_and(|ts| ts.iter().any(|t| t == storage)),
             Justification::Arm { switch, .. } | Justification::SafeNav { switch } => self.switches.get(&switch.0).is_some_and(|t| t == storage),
-            Justification::After { .. } | Justification::LoopValue { .. } | Justification::Claim | Justification::DoBody { .. } => false,
+            Justification::After { .. } | Justification::LoopValue { .. } | Justification::Claim | Justification::DoBody { .. } | Justification::Held { .. } => false,
         }
     }
 
     /// The storage of the whole local `e` reads, if it is such a read.
     fn subject_of(&self, e: &Expr) -> Option<String> {
-        match &e.kind {
+        match &e.through_arm().kind {
             ExprKind::Read { place, .. } if place.steps.is_empty() => Some(self.storage(&place.root.0).to_string()),
             _ => None,
         }
@@ -1938,7 +2000,7 @@ impl<'f> Walker<'f> {
     /// loop.
     fn report_pass(&mut self, pass: &str, state: &Moved) {
         let Some(gone) = state.whole.get(pass) else { return };
-        let Why::Poisoned { root, event } = &gone.why else { return };
+        let Why::Poisoned { root, event, .. } = &gone.why else { return };
         // The place the pass walks, as written (`t.items`): through the
         // root nearest the loop, one derived from another the pass reaches
         // (the handle `t`, not the list `teams` it is in).
@@ -2454,7 +2516,7 @@ fn each_operand(e: &Expr, f: &mut impl FnMut(&Expr)) {
         ExprKind::MakeUnion { value, .. }
         | ExprKind::Rewrap { value, .. }
         | ExprKind::DropMut { value }
-        | ExprKind::IntoMut { value } | ExprKind::Held { value, .. }
+        | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
@@ -2487,13 +2549,14 @@ fn each_operand(e: &Expr, f: &mut impl FnMut(&Expr)) {
 /// position) qualifier on it or inside it, a view struct (`views`, which
 /// holds one in a field), or a type variable, which may be one.
 fn holds_proj(t: &Ty, views: &HashSet<String>) -> bool {
-    match t {
-        Ty::Qualified { quals, base } => quals.iter().any(|q| crate::types::is_proj_name(&q.name)) || holds_proj(base, views),
-        Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| holds_proj(a, views)),
-        Ty::Named { name, args, .. } => views.contains(name) || args.iter().any(|a| holds_proj(a, views)),
-        Ty::Array(e) => holds_proj(e, views),
-        Ty::Var(_) | Ty::RootedVar { .. } | Ty::Unknown => true,
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
+    // [tag-claims] A tag holds its payload's claims.
+    match t.untag().walk_form() {
+        UnionForm::One(Ty::Qualified { quals, base }) => quals.iter().any(|q| crate::types::is_proj_name(&q.name)) || holds_proj(base, views),
+        UnionForm::Arms(arms) | UnionForm::One(Ty::Tuple(arms)) => arms.iter().any(|a| holds_proj(a, views)),
+        UnionForm::One(Ty::Named { name, args, .. }) => views.contains(name) || args.iter().any(|a| holds_proj(a, views)),
+        UnionForm::One(Ty::Array(e)) => holds_proj(e, views),
+        UnionForm::One(Ty::Var(_) | Ty::RootedVar { .. } | Ty::Unknown) => true,
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_)) => false,
         _ => false,
     }
 }
@@ -2501,9 +2564,284 @@ fn holds_proj(t: &Ty, views: &HashSet<String>) -> bool {
 /// [fate-mixed-arm] A mixed type: a union with an arm that might be a
 /// projection beside a value arm that holds none (`Str in xs | Str`).
 fn is_mixed(t: &Ty, views: &HashSet<String>) -> bool {
-    match t {
-        Ty::Union(arms) => arms.iter().any(|a| holds_proj(a, views)) && arms.iter().any(|a| !a.is_none_ty() && !holds_proj(a, views)),
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
+    match t.union_form() {
+        UnionForm::Arms(arms) => arms.iter().any(|a| holds_proj(a, views)) && arms.iter().any(|a| !a.is_none_ty() && !holds_proj(a, views)),
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => false,
         _ => false,
     }
+}
+
+// ================= [fn-recursion-always] =================
+
+/// [fn-recursion-always] How the paths through a node can end, from its
+/// start, when they do not call the fn itself first: each flag is one way;
+/// none set is every path calling it.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+struct Ends {
+    /// Reaching the node's end: the next one runs.
+    falls: bool,
+    /// Leaving the fn: a `return`, a `throw` no `try` here catches, a
+    /// `Never` that is not the call, a call that may throw.
+    leaves: bool,
+    /// A `break` or `continue`: the enclosing loop goes on.
+    jumps: bool,
+    /// A throw the enclosing `try` catches.
+    caught: bool,
+}
+
+impl Ends {
+    const FALLS: Ends = Ends { falls: true, leaves: false, jumps: false, caught: false };
+    const LEAVES: Ends = Ends { falls: false, leaves: true, jumps: false, caught: false };
+
+    /// Either path.
+    fn or(self, o: Ends) -> Ends {
+        Ends { falls: self.falls || o.falls, leaves: self.leaves || o.leaves, jumps: self.jumps || o.jumps, caught: self.caught || o.caught }
+    }
+
+    /// This, then `next` on the paths that reach the end.
+    fn then(self, next: impl FnOnce() -> Ends) -> Ends {
+        if !self.falls {
+            return self;
+        }
+        Ends { falls: false, ..self }.or(next())
+    }
+}
+
+/// [fn-recursion-always] The must-walk: from the fn's entry, does every path
+/// call the fn itself before it can end? Calls by `FnRef::Decl`, whatever
+/// their arguments; a loop may not run; a lambda's body is not on the path.
+struct Always<'a> {
+    id: crate::DeclId,
+    throws: &'a HashMap<crate::DeclId, bool>,
+    /// The fn may throw: a call through a fn value or a member may.
+    own_throws: bool,
+    in_try: usize,
+    /// The calls of the fn itself the walk reached.
+    calls: Vec<Span>,
+}
+
+impl Always<'_> {
+    fn exits(&self) -> Ends {
+        if self.in_try > 0 {
+            Ends { caught: true, ..Ends::default() }
+        } else {
+            Ends::LEAVES
+        }
+    }
+
+    fn all(&mut self, es: &[Expr]) -> Ends {
+        let mut out = Ends::FALLS;
+        for e in es {
+            out = out.then(|| self.expr(e));
+        }
+        out
+    }
+
+    fn block(&mut self, b: &Block) -> Ends {
+        let mut out = Ends::FALLS;
+        for s in &b.stmts {
+            out = out.then(|| self.stmt(s));
+        }
+        match &b.value {
+            Some(v) => out.then(|| self.expr(v)),
+            None => out,
+        }
+    }
+
+    /// A loop: its body may not run, and its breaks and continues are its own.
+    fn looped(body: Ends) -> Ends {
+        Ends { falls: true, jumps: false, ..body }
+    }
+
+    fn stmt(&mut self, s: &Stmt) -> Ends {
+        match s {
+            Stmt::Loop { body, .. } => Self::looped(self.block(body)),
+            Stmt::ForEach { iterable, body, .. } => {
+                let first = self.expr(iterable);
+                first.then(|| Self::looped(self.block(body)))
+            }
+            Stmt::Let { value, .. } | Stmt::Expr(value) => self.expr(value),
+            Stmt::Assign { place, value } => self.place(place).then(|| self.expr(value)),
+            Stmt::Return(value, _) => {
+                let before = match value {
+                    Some(v) => self.expr(v),
+                    None => Ends::FALLS,
+                };
+                before.then(|| Ends::LEAVES)
+            }
+            Stmt::Break | Stmt::Continue => Ends { jumps: true, ..Ends::default() },
+            Stmt::Alias { .. } | Stmt::Narrow { .. } | Stmt::Retype { .. } | Stmt::Unpack { .. } | Stmt::Obligation(_) => Ends::FALLS,
+        }
+    }
+
+    fn place(&mut self, p: &Place) -> Ends {
+        let mut out = Ends::FALLS;
+        for step in &p.steps {
+            if let Step::Index(i) = step {
+                out = out.then(|| self.expr(i));
+            }
+        }
+        out
+    }
+
+    /// After a call's operands: a call that may throw may leave, and one
+    /// typed `Never` does.
+    fn called(&self, may_throw: bool, ty: &Ty) -> Ends {
+        if matches!(ty, Ty::Never) {
+            return Ends::LEAVES;
+        }
+        if may_throw {
+            return Ends::FALLS.or(self.exits());
+        }
+        Ends::FALLS
+    }
+
+    fn expr(&mut self, e: &Expr) -> Ends {
+        match &e.kind {
+            ExprKind::Int(_)
+            | ExprKind::Long(_)
+            | ExprKind::Float(_)
+            | ExprKind::Double(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Char(_)
+            | ExprKind::Str(_)
+            | ExprKind::Unit
+            | ExprKind::MakeNone
+            | ExprKind::SelfAddr
+            | ExprKind::FnValue(_)
+            | ExprKind::Lambda { .. }
+            | ExprKind::ProjProbe(_) => Ends::FALLS,
+            ExprKind::Read { place, .. } => self.place(place),
+            ExprKind::Call { target, args, .. } => {
+                let before = self.all(args);
+                before.then(|| match target {
+                    FnRef::Decl(d) if *d == self.id => {
+                        self.calls.push(e.span);
+                        Ends::default()
+                    }
+                    FnRef::Decl(d) => self.called(self.throws.get(d).copied().unwrap_or(true), &e.ty),
+                    FnRef::Local(_) => self.called(self.own_throws, &e.ty),
+                })
+            }
+            ExprKind::MemberCall { instance, args, .. } | ExprKind::HandlerCall { instance, args, .. } => {
+                let before = self.expr(instance).then(|| self.all(args));
+                before.then(|| self.called(self.own_throws, &e.ty))
+            }
+            ExprKind::Op { op: Op::And | Op::Or, args } => match args.split_first() {
+                Some((first, rest)) => self.expr(first).then(|| {
+                    let maybe = self.all(rest);
+                    maybe.or(Ends::FALLS)
+                }),
+                None => Ends::FALLS,
+            },
+            ExprKind::Op { args, .. }
+            | ExprKind::Tuple(args)
+            | ExprKind::List(args)
+            | ExprKind::Array(args)
+            | ExprKind::Concat(args)
+            | ExprKind::SelfSend { args, .. } => self.all(args),
+            ExprKind::Construct { fields } => {
+                let mut out = Ends::FALLS;
+                for (_, v) in fields {
+                    out = out.then(|| self.expr(v));
+                }
+                out
+            }
+            ExprKind::MakeUnion { value, .. }
+            | ExprKind::Rewrap { value, .. }
+            | ExprKind::DropMut { value }
+            | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. }
+            | ExprKind::Held { value, .. }
+            | ExprKind::Present { value }
+            | ExprKind::BorrowAs { value, .. }
+            | ExprKind::Widen { value }
+            | ExprKind::Spread { value }
+            | ExprKind::Handle { instance: value }
+            | ExprKind::AddrInstance { addr: value } => self.expr(value),
+            ExprKind::Test { subject, .. } => self.expr(subject),
+            ExprKind::Branch { arms, otherwise, .. } => {
+                // Each arm's path runs the conditions before it and its own;
+                // the last path runs them all, then `otherwise`.
+                let mut paths = Ends::default();
+                let mut conds = Ends::FALLS;
+                for (cond, body) in arms {
+                    conds = conds.then(|| self.expr(cond));
+                    if !conds.falls {
+                        return paths.or(conds);
+                    }
+                    let arm = Ends { falls: false, ..conds }.or(self.block(body));
+                    paths = paths.or(arm);
+                }
+                let last = conds.then(|| match otherwise {
+                    Some(b) => self.block(b),
+                    None => Ends::FALLS,
+                });
+                paths.or(last)
+            }
+            ExprKind::Switch { subject, arms, .. } => self.expr(subject).then(|| {
+                let mut out = Ends::default();
+                for arm in arms.iter().filter(|a| !dead_else(a)) {
+                    out = out.or(self.block(&arm.body));
+                }
+                if arms.is_empty() {
+                    out = Ends::FALLS;
+                }
+                out
+            }),
+            ExprKind::Try { body } => {
+                self.in_try += 1;
+                let inside = self.block(body);
+                self.in_try -= 1;
+                // A caught throw goes on after the `try`.
+                Ends { caught: false, falls: inside.falls || inside.caught, ..inside }
+            }
+            ExprKind::Throw { message } => self.expr(message).then(|| self.exits()),
+            // A failed assertion traps: that path ends the program.
+            ExprKind::Assert { cond, .. } => self.expr(cond).then(|| Ends::FALLS.or(Ends::LEAVES)),
+            ExprKind::Unreachable { .. } | ExprKind::Unsupported(_) => Ends::LEAVES,
+            ExprKind::Spawn { handler, deps, pool, join, .. } => {
+                let mut out = self.expr(handler).then(|| self.all(deps));
+                for x in pool.iter().chain(join.iter()) {
+                    out = out.then(|| self.expr(x));
+                }
+                out
+            }
+            ExprKind::Send { addr, args, .. } => self.expr(addr).then(|| self.all(args)),
+            ExprKind::ReplyTo { captures, pool, .. } => {
+                let out = self.all(captures);
+                match pool {
+                    Some(p) => out.then(|| self.expr(p)),
+                    None => out,
+                }
+            }
+            ExprKind::WaitFor { body, .. } => self.block(body),
+        }
+    }
+}
+
+/// [ir-switch] The `Else` arm the builder adds where the arms cover every
+/// runtime arm: never taken, so not a path.
+fn dead_else(arm: &SwitchArm) -> bool {
+    matches!(arm.test, ArmTest::Else)
+        && arm.body.value.is_none()
+        && matches!(arm.body.stmts.as_slice(), [Stmt::Expr(Expr { kind: ExprKind::Unreachable { message: Some(m), .. }, .. })]
+            if matches!(&m.kind, ExprKind::Str(t) if t == DEAD_ELSE))
+}
+
+/// [fn-recursion-always] When every path through `f` calls `f` itself before
+/// it can return or throw (Rust's `unconditional_recursion`): the calls,
+/// for the warning to name. `None` for a fn with a path that ends without
+/// it. Plain fns only (not a handler's members, not a `send fn`).
+pub fn always_recurses(f: &FnDecl, throws: &HashMap<crate::DeclId, bool>) -> Option<Vec<Span>> {
+    if f.kind != FnKind::Plain || f.send {
+        return None;
+    }
+    let body = f.body.as_ref()?;
+    let mut w = Always { id: f.id, throws, own_throws: f.throws.is_some(), in_try: 0, calls: Vec::new() };
+    if w.block(body) != Ends::default() || w.calls.is_empty() {
+        return None;
+    }
+    w.calls.sort_by_key(|s| s.order_key());
+    w.calls.dedup_by_key(|s| s.order_key());
+    Some(w.calls)
 }

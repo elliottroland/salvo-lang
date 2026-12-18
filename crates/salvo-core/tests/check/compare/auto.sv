@@ -243,16 +243,15 @@ struct Point {
     }
 }
 
-//--- canbe hashed is gone
-// [cmp-auto] `canbe hashed` and `canbe ordered` are **gone**, and the
-// diagnostic names what replaced them rather than reporting an unknown opt-in.
-//~ error[obligation-by:canbe-hashed]
+//--- canbe hashed is no opt-in
+// [cmp-auto] Hashing and ordering are `by auto` obligations, not opt-ins.
+//~ error[qual-canbe-optin:unknown]
 struct Point canbe hashed {
     x: Int
 }
 
-//--- canbe ordered is gone
-//~ error[obligation-by:canbe-hashed]
+//--- canbe ordered is no opt-in
+//~ error[qual-canbe-optin:unknown]
 struct Point canbe ordered {
     x: Int
 }

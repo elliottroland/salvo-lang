@@ -7,6 +7,10 @@
 //--- a_picked_element_read_after_the_list_is_read
 struct P canbe Mut { name: Str, hp: Int }
 
+fn hp_of(p: P) -> Int {
+    return p.hp
+}
+
 fn hp_plus_size(squad: Mut List<Mut P>) -> Int => squad: Mut {
     let p = get(squad, 0) ?: return 0
     let n = size(squad)
@@ -23,7 +27,8 @@ fn defaulted(squad: Mut List<Mut P>, i: Int) -> Int => squad: Mut {
     let d = Mut P { name: "d", hp: 50 }
     let p = get(squad, i) ?: d
     let n = size(squad)
-    return p.hp + n
+    let h = hp_of(p)
+    return h + n
 }
 
 fn chained(squad: Mut List<Mut P>, i: Int) -> Int => squad: Mut {
@@ -202,9 +207,9 @@ fn main() [use] {
     use StdConsole()
     let squad = Mut List(Mut P { name: "a", hp: 3 }, Mut P { name: "b", hp: 5 })
     let r = try { first_hp(squad) }
-    when r { is Ok { println("ok ${r}") } is Thrown { println("thrown ${r}") } }
+    when r { is Ok r_ok { println("ok ${r_ok}") } is Err r_err { println("thrown ${r_err}") } }
     let e = try { first_hp(Mut List<Mut P>()) }
-    when e { is Ok { println("ok ${e}") } is Thrown { println("thrown ${e}") } }
+    when e { is Ok e_ok { println("ok ${e_ok}") } is Err e_err { println("thrown ${e_err}") } }
     bump_each(squad)
 }
 //= stdout

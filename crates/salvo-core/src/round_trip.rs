@@ -46,6 +46,7 @@ use salvo_syntax::Span;
 use crate::check::{Callee, Checked, ConvertStep, FnValue, ImplicitArg, Key, NarrowBy};
 use crate::program::Symbols;
 use crate::types::Ty;
+use crate::types::UnionForm;
 use crate::Program;
 
 /// One file written back with its choices spelled out, and what the
@@ -172,17 +173,17 @@ fn collect_fns<'a>(items: &'a [Item], out: &mut Vec<&'a FnDecl>) {
 /// types (a `Mut` one too), unions, tuples and arrays of them, with no other
 /// qualifier, borrow, identity or unknown part.
 fn spellable(t: &Ty) -> bool {
-    match t {
+    match t.walk_form() {
         // [dump-spelling] A keyed type is written `Name@module`, as the
         // dumps spell it; an internal name (`_`) has no spelling.
-        Ty::Named { name, args, .. } => !crate::typekey::plain(name).contains('_') && args.iter().all(spellable),
-        Ty::Qualified { quals, base } => {
+        UnionForm::One(Ty::Named { name, args, .. }) => !crate::typekey::plain(name).contains('_') && args.iter().all(spellable),
+        UnionForm::One(Ty::Qualified { quals, base }) => {
             quals.iter().all(|q| q.name == "Mut" && q.args.is_empty() && !q.effect) && matches!(**base, Ty::Named { .. }) && spellable(base)
         }
-        Ty::Union(arms) => arms.iter().all(spellable),
-        Ty::Tuple(elems) => !elems.is_empty() && elems.iter().all(spellable),
-        Ty::Array(e) => spellable(e),
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
+        UnionForm::Arms(arms) => arms.iter().all(spellable),
+        UnionForm::One(Ty::Tuple(elems)) => !elems.is_empty() && elems.iter().all(spellable),
+        UnionForm::One(Ty::Array(e)) => spellable(e),
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => false,
         _ => false,
     }
 }
@@ -389,7 +390,7 @@ impl<'a, 'p> Writer<'a, 'p> {
             Expr::Field { field, grouped: false, .. } => (field.name.as_str(), field.span),
             // [comptime-hygiene] A stamped body's `name@[site]`, printed as
             // the bare name it means.
-            Expr::Scoped { name, module, .. } if matches!(module.as_slice(), [m] if m.name == salvo_syntax::parser::SITE_SELECTOR) => (name.name.as_str(), name.span),
+            Expr::Scoped { name, module, .. } if matches!(module.as_slice(), [m] if salvo_syntax::parser::is_site_selector(&m.name)) => (name.name.as_str(), name.span),
             _ => return,
         };
         if !self.ident_at(name_span, name) {
@@ -669,28 +670,33 @@ impl<'a, 'p> Writer<'a, 'p> {
         if let Some(to) = self.checked.converts.get(&key).and_then(|c| c.to_ty()) {
             text.push_str(&format!("#{{as {to}}}"));
         }
-        // [call-union-arms] A node dispatched over an operand's arms: each
-        // arm, what its copy called, and the copy's type.
-        if let Some(d) = self.checked.call_arms.get(&key).copied() {
-            let mut arms = Vec::new();
-            for n in d.first as u32..(d.first as u32 + d.arms as u32) {
-                let copy = self.key(span.in_copy(n));
-                // A node inside another dispatched node is not what runs:
-                // the enclosing node's copies are, and they hold their own.
-                let Some(arm) = self.checked.hole_arms.get(&copy).map(|t| t.to_string()) else {
-                    arms.clear();
-                    break;
-                };
-                let callee = self.checked.call(copy).and_then(|c| self.callee_text(&c.callee));
-                let result = self.checked.expr_ty.get(&copy).map(|t| t.to_string()).unwrap_or_else(|| "?".to_string());
-                arms.push(match callee {
-                    Some(c) => format!("{arm} {c}: {result}"),
-                    None => format!("{arm}: {result}"),
+        // [call-over-cells] An `over` call: each leaf, what its call called,
+        // and the leaf's type; then the `else` (or the trap). [over-fn-value]
+        // An `f over P`'s are its lambda's call's.
+        let over = match e {
+            Expr::Over { call, .. } => self.checked.over_plans.get(&key).cloned().map(|p| (p, call.span())),
+            Expr::OverFn { span, .. } => self.checked.over_fn_arity.get(&key).map(|n| *n as usize).and_then(|n| {
+                let inner = self.key(salvo_syntax::desugar::over_fn_over_span(*span, n));
+                self.checked.over_plans.get(&inner).cloned().map(|p| (p, salvo_syntax::desugar::over_fn_call_span(*span, n)))
+            }),
+            _ => None,
+        };
+        if let Some((plan, call_span)) = over {
+            let mut leaves = Vec::new();
+            for (j, cells) in plan.cells.iter().enumerate() {
+                let at = Some(self.key(call_span.in_copy(plan.first as u32 + j as u32)));
+                let callee = at.and_then(|k| self.checked.call(k)).and_then(|c| self.callee_text(&c.callee));
+                let result = at.and_then(|k| self.checked.expr_ty.get(&k)).map(|t| t.to_string()).unwrap_or_else(|| "?".to_string());
+                let cell = cells.iter().map(|arms| if arms.len() == 1 { arms[0].to_string() } else { crate::types::Arms(arms).to_string() }).collect::<Vec<_>>().join(", ");
+                leaves.push(match callee {
+                    Some(c) => format!("({cell}) {c}: {result}"),
+                    None => format!("({cell}): {result}"),
                 });
             }
-            if !arms.is_empty() {
-                text.push_str(&format!("#{{per arm: {}}}", arms.join(", ")));
+            if plan.trap {
+                leaves.push("else: unreachable".to_string());
             }
+            text.push_str(&format!("#{{over: {}}}", leaves.join(", ")));
         }
         if let Mode::Dump { expr_types: true } = self.mode {
             if let Some(t) = self.checked.expr_ty.get(&key) {

@@ -52,7 +52,7 @@ fn a_writable_view(t: Team) -> None {
     //~ type[Mut Player?]
     type?(m)
     if m is Mut Player {
-        //~ error[fate-derived-readonly:shares-fate]
+        //~ error[union-arm-reading:payload-read]
         m.hp = 3
     }
 }

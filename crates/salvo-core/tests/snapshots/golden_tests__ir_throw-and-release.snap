@@ -37,12 +37,11 @@ fn parse_port@main(lent text: Str) -> Int throws Str {
   branch#2 cond#0 check#3 (read n is none) {
     throw(concat("not a number: ", read text))
   }
-  narrow#5[after branch#2.cond#0] n~1: Int = n
-  branch#4 cond#0 (read n~1 < 1) {
+  narrow#4[held arm 0] n_some: Int = n
+  branch#5 cond#0 (read n_some < 1) {
     throw("port must be positive")
   }
-  narrow#6[after branch#4.cond#0] n~2: Int = n
-  return !read n~2
+  return !read n_some
 }
 
 fn port_of@main(lent config: Str) -> Int throws Str {
@@ -68,8 +67,8 @@ fn strict_port@main(lent text: Str) -> Int throws Str | Int {
   branch#3 cond#0 check#4 (read n is none) {
     throw(call size@std.core.string(read text))
   }
-  narrow#5[after branch#3.cond#0] n~1: Int = n
-  return !read n~1
+  narrow#5[held arm 0] n_some2: Int = n
+  return !read n_some2
 }
 
 fn report@main(lent console_: Console; lent label: Str, lent config: Str) -> None {
@@ -78,15 +77,15 @@ fn report@main(lent console_: Console; lent label: Str, lent config: Str) -> Non
   }
   switch#2 read outcome {
     arm#0 (arm 0) {
-      narrow#3[switch#2.arm#0] outcome~1: Int = outcome
-      call println(Str)@std.core.console(read console_, concat("3. ", read label, ": port ", call to_str(Int)@std.core.basic(read outcome~1)))
+      narrow#3[switch#2.arm#0] outcome_ok: Int = outcome
+      call println(Str)@std.core.console(read console_, concat("3. ", read label, ": port ", call to_str(Int)@std.core.basic(read outcome_ok)))
     }
     arm#1 (arm 1) {
-      narrow#4[switch#2.arm#1] outcome~2: Str = outcome
-      call println(Str)@std.core.console(read console_, concat("3. ", read label, ": rejected — ", read outcome~2))
+      narrow#4[switch#2.arm#1] outcome_err: Str = outcome
+      call println(Str)@std.core.console(read console_, concat("3. ", read label, ": rejected — ", read outcome_err))
     }
     arm#2 (else) {
-      unreachable("unhandled union arm") at main:115:5
+      unreachable("unhandled union arm") at main:117:5
     }
   }
 }
@@ -105,44 +104,44 @@ fn main@main() -> None {
   }
   switch#6 read guarded {
     arm#0 (arm 0) {
-      narrow#7[switch#6.arm#0] guarded~3: Int = guarded
-      call println(Str)@std.core.console(read __handle~2, concat("3. guarded: ", call to_str(Int)@std.core.basic(read guarded~3)))
+      narrow#7[switch#6.arm#0] guarded_ok: Int = guarded
+      call println(Str)@std.core.console(read __handle~2, concat("3. guarded: ", call to_str(Int)@std.core.basic(read guarded_ok)))
     }
     arm#1 (arm 1) {
-      narrow#8[switch#6.arm#1] guarded~4: Str = guarded
-      call println(Str)@std.core.console(read __handle~2, concat("3. guarded: rejected — ", read guarded~4))
+      narrow#8[switch#6.arm#1] guarded_err: Str = guarded
+      call println(Str)@std.core.console(read __handle~2, concat("3. guarded: rejected — ", read guarded_err))
     }
     arm#2 (else) {
-      unreachable("unhandled union arm") at main:142:5
+      unreachable("unhandled union arm") at main:144:5
     }
   }
-  bind#9 let mixed: Int | Str | Int = try[Int | Str | Int] {
+  bind#9 let mixed: Int | (Str | Int) = try[Int | (Str | Int)] {
     value call strict_port@main("")
   }
   switch#10 read mixed {
     arm#0 (arm 0) {
-      narrow#11[switch#10.arm#0] mixed~5: Int = mixed
-      call println(Str)@std.core.console(read __handle~2, concat("3. mixed: ", call to_str(Int)@std.core.basic(read mixed~5)))
+      narrow#11[switch#10.arm#0] mixed_ok: Int = mixed
+      call println(Str)@std.core.console(read __handle~2, concat("3. mixed: ", call to_str(Int)@std.core.basic(read mixed_ok)))
     }
     arm#1 (arm 1) {
-      narrow#12[switch#10.arm#1] mixed~6: Str | Int = mixed
-      bind#13 let why: Str | Int = read mixed~6
+      narrow#12[switch#10.arm#1] mixed_err: Str | Int = mixed
+      bind#13 let why: Str | Int = read mixed_err
       switch#14 read why {
         arm#0 (arm 0) {
-          narrow#15[switch#14.arm#0] why~7: Str = why
-          call println(Str)@std.core.console(read __handle~2, concat("3. mixed: message ", read why~7))
+          narrow#15[switch#14.arm#0] why_str: Str = why
+          call println(Str)@std.core.console(read __handle~2, concat("3. mixed: message ", read why_str))
         }
         arm#1 (arm 1) {
-          narrow#16[switch#14.arm#1] why~8: Int = why
-          call println(Str)@std.core.console(read __handle~2, concat("3. mixed: length ", call to_str(Int)@std.core.basic(read why~8)))
+          narrow#16[switch#14.arm#1] why_int: Int = why
+          call println(Str)@std.core.console(read __handle~2, concat("3. mixed: length ", call to_str(Int)@std.core.basic(read why_int)))
         }
         arm#2 (else) {
-          unreachable("unhandled union arm") at main:162:13
+          unreachable("unhandled union arm") at main:164:13
         }
       }
     }
     arm#2 (else) {
-      unreachable("unhandled union arm") at main:156:5
+      unreachable("unhandled union arm") at main:158:5
     }
   }
   bind#22 let outer: Int | Str = try[Int | Str] {
@@ -151,31 +150,51 @@ fn main@main() -> None {
     }
     value switch#18 read inner {
       arm#0 (arm 0) {
-        narrow#19[switch#18.arm#0] inner~9: Int = inner
-        bind#20 let got: Int = read inner~9
+        narrow#19[switch#18.arm#0] inner_ok: Int = inner
+        bind#20 let got: Int = read inner_ok
         value read got
       }
       arm#1 (arm 1) {
-        narrow#21[switch#18.arm#1] inner~10: Str = inner
-        call println(Str)@std.core.console(read __handle~2, concat("3. inner caught: ", read inner~10))
+        narrow#21[switch#18.arm#1] inner_err: Str = inner
+        call println(Str)@std.core.console(read __handle~2, concat("3. inner caught: ", read inner_err))
         value call parse_port@main("also nope")
       }
       arm#2 (else) {
-        unreachable("unhandled union arm") at main:179:9
+        unreachable("unhandled union arm") at main:181:9
       }
     }
   }
   switch#23 read outer {
     arm#0 (arm 0) {
-      narrow#24[switch#23.arm#0] outer~11: Int = outer
-      call println(Str)@std.core.console(read __handle~2, concat("3. outer: ", call to_str(Int)@std.core.basic(read outer~11)))
+      narrow#24[switch#23.arm#0] outer_ok: Int = outer
+      call println(Str)@std.core.console(read __handle~2, concat("3. outer: ", call to_str(Int)@std.core.basic(read outer_ok)))
     }
     arm#1 (arm 1) {
-      narrow#25[switch#23.arm#1] outer~12: Str = outer
-      call println(Str)@std.core.console(read __handle~2, concat("3. outer caught: ", read outer~12))
+      narrow#25[switch#23.arm#1] outer_err: Str = outer
+      call println(Str)@std.core.console(read __handle~2, concat("3. outer caught: ", read outer_err))
     }
     arm#2 (else) {
-      unreachable("unhandled union arm") at main:190:5
+      unreachable("unhandled union arm") at main:192:5
     }
   }
 }
+
+union StrOrInt = Str | Int
+
+union Option<Int>
+  0 Some Int
+  1 ?None ()
+
+union Result<Int, Str | Int>
+  0 Ok Int
+  1 ?Err Str | Int
+
+union Result<Int, Str>
+  0 Ok Int
+  1 ?Err Str
+
+union StrOrInt§main
+  0 Str Str
+  1 Int Int
+
+set Str | Int

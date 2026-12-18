@@ -26,6 +26,22 @@ open class __Platform_Args_(private val impl: ArgsPlatform) : Args {
 
 class __Platform_HostArgs_() : __Platform_Args_(salvo.platform.std.args.HostArgs())
 
+
+sealed interface ArgError {
+    val value: Any?
+    data class UnknownOption(override val value: salvo.std.args.UnknownOption) : ArgError
+    data class MissingValue(override val value: salvo.std.args.MissingValue) : ArgError
+    data class Missing(override val value: salvo.std.args.Missing) : ArgError
+    data class Invalid(override val value: salvo.std.args.Invalid) : ArgError
+    data class Unexpected(override val value: salvo.std.args.Unexpected) : ArgError
+    data class Repeated(override val value: salvo.std.args.Repeated) : ArgError
+    data class Requires(override val value: salvo.std.args.Requires) : ArgError
+    data class Conflict(override val value: salvo.std.args.Conflict) : ArgError
+    data class MissingOne(override val value: salvo.std.args.MissingOne) : ArgError
+    data class UnknownCommand(override val value: salvo.std.args.UnknownCommand) : ArgError
+    data class HelpRequested(override val value: salvo.std.args.HelpRequested) : ArgError
+}
+
 data class UnknownOption(
     val option: String,
 )
@@ -156,50 +172,50 @@ object __Codec_HelpRequested_ : salvo.WireCodec<HelpRequested> {
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun message(e: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>): String {
+fun message(e: ArgError): String {
     return when {
-        (e is salvo.Union11.U1<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__1_: UnknownOption = ((e as salvo.Union11.U1<*, *, *, *, *, *, *, *, *, *, *>).value as UnknownOption)
-            return "unknown option '${e__1_.option}'"
+        (e is ArgError.UnknownOption) -> {
+            val eUnknownoption: UnknownOption = ((e as ArgError.UnknownOption).value as UnknownOption)
+            return "unknown option '${eUnknownoption.option}'"
         }
-        (e is salvo.Union11.U2<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__2_: MissingValue = ((e as salvo.Union11.U2<*, *, *, *, *, *, *, *, *, *, *>).value as MissingValue)
-            return "option '${e__2_.option}' needs a value"
+        (e is ArgError.MissingValue) -> {
+            val eMissingvalue: MissingValue = ((e as ArgError.MissingValue).value as MissingValue)
+            return "option '${eMissingvalue.option}' needs a value"
         }
-        (e is salvo.Union11.U3<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__3_: Missing = ((e as salvo.Union11.U3<*, *, *, *, *, *, *, *, *, *, *>).value as Missing)
-            return "'${e__3_.what}' is required"
+        (e is ArgError.Missing) -> {
+            val eMissing: Missing = ((e as ArgError.Missing).value as Missing)
+            return "'${eMissing.what}' is required"
         }
-        (e is salvo.Union11.U4<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__4_: Invalid = ((e as salvo.Union11.U4<*, *, *, *, *, *, *, *, *, *, *>).value as Invalid)
-            return "invalid value '${e__4_.value}' for '${e__4_.what}': ${e__4_.reason}"
+        (e is ArgError.Invalid) -> {
+            val eInvalid: Invalid = ((e as ArgError.Invalid).value as Invalid)
+            return "invalid value '${eInvalid.value}' for '${eInvalid.what}': ${eInvalid.reason}"
         }
-        (e is salvo.Union11.U5<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__5_: Unexpected = ((e as salvo.Union11.U5<*, *, *, *, *, *, *, *, *, *, *>).value as Unexpected)
-            return "unexpected argument '${e__5_.value}'"
+        (e is ArgError.Unexpected) -> {
+            val eUnexpected: Unexpected = ((e as ArgError.Unexpected).value as Unexpected)
+            return "unexpected argument '${eUnexpected.value}'"
         }
-        (e is salvo.Union11.U6<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__6_: Repeated = ((e as salvo.Union11.U6<*, *, *, *, *, *, *, *, *, *, *>).value as Repeated)
-            return "option '${e__6_.option}' was given more than once"
+        (e is ArgError.Repeated) -> {
+            val eRepeated: Repeated = ((e as ArgError.Repeated).value as Repeated)
+            return "option '${eRepeated.option}' was given more than once"
         }
-        (e is salvo.Union11.U7<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__7_: Requires = ((e as salvo.Union11.U7<*, *, *, *, *, *, *, *, *, *, *>).value as Requires)
-            return "'${e__7_.option}' requires '${e__7_.needs}'"
+        (e is ArgError.Requires) -> {
+            val eRequires: Requires = ((e as ArgError.Requires).value as Requires)
+            return "'${eRequires.option}' requires '${eRequires.needs}'"
         }
-        (e is salvo.Union11.U8<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__8_: Conflict = ((e as salvo.Union11.U8<*, *, *, *, *, *, *, *, *, *, *>).value as Conflict)
-            return "'${e__8_.option}' cannot be used with '${e__8_.other}'"
+        (e is ArgError.Conflict) -> {
+            val eConflict: Conflict = ((e as ArgError.Conflict).value as Conflict)
+            return "'${eConflict.option}' cannot be used with '${eConflict.other}'"
         }
-        (e is salvo.Union11.U9<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__9_: MissingOne = ((e as salvo.Union11.U9<*, *, *, *, *, *, *, *, *, *, *>).value as MissingOne)
-            return "one of '${salvo.std.core.string.joinPlatform_(e__9_.options, "', '")}' is required"
+        (e is ArgError.MissingOne) -> {
+            val eMissingone: MissingOne = ((e as ArgError.MissingOne).value as MissingOne)
+            return "one of '${salvo.std.core.string.joinPlatform_(eMissingone.options, "', '")}' is required"
         }
-        (e is salvo.Union11.U10<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__10_: UnknownCommand = ((e as salvo.Union11.U10<*, *, *, *, *, *, *, *, *, *, *>).value as UnknownCommand)
-            return "unrecognized command '${e__10_.name}'"
+        (e is ArgError.UnknownCommand) -> {
+            val eUnknowncommand: UnknownCommand = ((e as ArgError.UnknownCommand).value as UnknownCommand)
+            return "unrecognized command '${eUnknowncommand.name}'"
         }
-        (e is salvo.Union11.U11<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__11_: HelpRequested = ((e as salvo.Union11.U11<*, *, *, *, *, *, *, *, *, *, *>).value as HelpRequested)
+        (e is ArgError.HelpRequested) -> {
+            val e__1_: HelpRequested = ((e as ArgError.HelpRequested).value as HelpRequested)
             return "help was requested"
         }
         else -> {
@@ -313,8 +329,8 @@ fun mergeGroup(opts: salvo.platform.std.core.list.MutList<OptSpec>, groups: salv
     }
     salvo.std.core.list.addPlatform_(groups, GroupSpec(key = key, kind = kind, required = false, heading = when {
         (heading != null) -> {
-            val heading__1_: String = heading!!
-            heading__1_
+            val __kept1_: String = heading!!
+            __kept1_
         }
         else -> {
             child.about
@@ -324,11 +340,11 @@ fun mergeGroup(opts: salvo.platform.std.core.list.MutList<OptSpec>, groups: salv
         salvo.std.core.list.addPlatform_(groups, GroupSpec(key = "${key}/${g.key}", kind = g.kind, required = g.required, heading = g.heading))
     }
     for (o in salvo.platform.std.core.list.each(child.opts)) {
-        val group: String = (if ((o.group == null)) {
-            key
+        val group: String = (if ((o.group != null)) {
+            val g: String = o.group!!
+            "${key}/${g}"
         } else {
-            val __narrowed__2_: String = o.group!!
-            "${key}/${__narrowed__2_}"
+            key
         })
         salvo.std.core.list.addPlatform_(opts, OptSpec(field = o.field, short = o.short, takesValue = o.takesValue, repeats = o.repeats, required = o.required, help = o.help, defaultText = o.defaultText, choices = o.choices, group = group))
     }
@@ -364,11 +380,11 @@ fun argName(field: String): String {
 fun commandName(typeName: String): String {
     var last: String = typeName
     val cut: kotlin.Pair<String, String>? = salvo.std.core.string.splitLast(typeName, ".")
-    if (!((cut == null))) {
-        val cut__1_: kotlin.Pair<String, String> = cut!!
-        val __destructured__2_: kotlin.Pair<String, String> = cut__1_
-        val __unused__3_: String = __destructured__2_.first
-        val tail: String = __destructured__2_.second
+    if ((cut != null)) {
+        val cutSome: kotlin.Pair<String, String> = cut!!
+        val __destructured__1_: kotlin.Pair<String, String> = cutSome
+        val __unused__2_: String = __destructured__1_.first
+        val tail: String = __destructured__1_.second
         last = tail
     }
     val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>(""))
@@ -399,7 +415,7 @@ object __Codec_Hit_ : salvo.WireCodec<Hit> {
 
 data class Found(
     val hits: List<Hit>,
-    val errors: List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>,
+    val errors: List<ArgError>,
     val help: Boolean,
     val command: String? = null,
     val rest: List<String> = salvo.std.core.list.List(),
@@ -409,20 +425,20 @@ data class Found(
 object __Codec_Found_ : salvo.WireCodec<Found> {
     override fun enc(v: Found, out: salvo.WireOut) {
         salvo.ListCodec(__Codec_Hit_).enc(v.hits, out)
-        salvo.ListCodec(salvo.Union11Codec(__Codec_UnknownOption_, __Codec_MissingValue_, __Codec_Missing_, __Codec_Invalid_, __Codec_Unexpected_, __Codec_Repeated_, __Codec_Requires_, __Codec_Conflict_, __Codec_MissingOne_, __Codec_UnknownCommand_, __Codec_HelpRequested_)).enc(v.errors, out)
+        salvo.ListCodec(salvo.unions.salvo_std_args_ArgErrorCodec()).enc(v.errors, out)
         salvo.BoolCodec.enc(v.help, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.command, out)
         salvo.ListCodec(salvo.StrCodec).enc(v.rest, out)
         salvo.StrCodec.enc(v.path, out)
     }
-    override fun dec(inp: salvo.WireIn): Found = Found(salvo.ListCodec(__Codec_Hit_).dec(inp), salvo.ListCodec(salvo.Union11Codec(__Codec_UnknownOption_, __Codec_MissingValue_, __Codec_Missing_, __Codec_Invalid_, __Codec_Unexpected_, __Codec_Repeated_, __Codec_Requires_, __Codec_Conflict_, __Codec_MissingOne_, __Codec_UnknownCommand_, __Codec_HelpRequested_)).dec(inp), salvo.BoolCodec.dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.ListCodec(salvo.StrCodec).dec(inp), salvo.StrCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): Found = Found(salvo.ListCodec(__Codec_Hit_).dec(inp), salvo.ListCodec(salvo.unions.salvo_std_args_ArgErrorCodec()).dec(inp), salvo.BoolCodec.dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.ListCodec(salvo.StrCodec).dec(inp), salvo.StrCodec.dec(inp))
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun scan(spec: Spec, args: List<String>): Found {
-    val tokens: List<salvo.Union4<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken>> = salvo.std.args.lex.lex(args)
+    val tokens: List<salvo.std.args.lex.Token> = salvo.std.args.lex.lex(args)
     val hits: salvo.platform.std.core.list.MutList<Hit> = mutableListOf<Hit>()
-    val errors: salvo.platform.std.core.list.MutList<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = mutableListOf<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>()
+    val errors: salvo.platform.std.core.list.MutList<ArgError> = mutableListOf<ArgError>()
     val words: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
     var help: Boolean = false
     var command: String? = null
@@ -434,12 +450,12 @@ fun scan(spec: Spec, args: List<String>): Found {
         if (!((i < n))) {
             break
         }
-        val t: salvo.Union4<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken> = kotlin.run {
-            val __pick1_: salvo.Union4<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken>? = salvo.std.core.list.getPlatform_(tokens, i)
+        val t: salvo.std.args.lex.Token = kotlin.run {
+            val __pick1_: salvo.std.args.lex.Token? = salvo.std.core.list.getPlatform_(tokens, i)
             when {
                 (__pick1_ != null) -> {
-                    val __pick1__1_: salvo.Union4<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken> = __pick1_!!
-                    __pick1__1_
+                    val __kept2_: salvo.std.args.lex.Token = __pick1_!!
+                    __kept2_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.args:721:40")
@@ -448,14 +464,14 @@ fun scan(spec: Spec, args: List<String>): Found {
         }
         i = (i + 1)
         when {
-            (t is salvo.Union4.U4<*, *, *, *>) -> {
-                val t__2_: salvo.std.args.lex.EndToken = ((t as salvo.Union4.U4<*, *, *, *>).value as salvo.std.args.lex.EndToken)
+            (t is salvo.std.args.lex.Token.EndToken) -> {
+                val t__1_: salvo.std.args.lex.EndToken = ((t as salvo.std.args.lex.Token.EndToken).value as salvo.std.args.lex.EndToken)
             }
-            (t is salvo.Union4.U3<*, *, *, *>) -> {
-                val t__3_: salvo.std.args.lex.WordToken = ((t as salvo.Union4.U3<*, *, *, *>).value as salvo.std.args.lex.WordToken)
+            (t is salvo.std.args.lex.Token.WordToken) -> {
+                val tWordtoken: salvo.std.args.lex.WordToken = ((t as salvo.std.args.lex.Token.WordToken).value as salvo.std.args.lex.WordToken)
                 if (((!(salvo.std.core.list.isEmpty(spec.commands)) && (command == null)) && !(failedCommand))) {
-                    if (salvo.std.args.hasCommand(spec, t__3_.value)) {
-                        command = t__3_.value
+                    if (salvo.std.args.hasCommand(spec, tWordtoken.value)) {
+                        command = tWordtoken.value
                         while (true) {
                             if (!((i < n))) {
                                 break
@@ -464,8 +480,8 @@ fun scan(spec: Spec, args: List<String>): Found {
                                 val __pick2_: String? = salvo.std.core.list.getPlatform_(args, i)
                                 when {
                                     (__pick2_ != null) -> {
-                                        val __pick2__4_: String = __pick2_!!
-                                        __pick2__4_
+                                        val __kept3_: String = __pick2_!!
+                                        __kept3_
                                     }
                                     else -> {
                                         throw AssertionError("salvo: unreachable at std.args:732:60")
@@ -475,57 +491,57 @@ fun scan(spec: Spec, args: List<String>): Found {
                             i = (i + 1)
                         }
                     } else {
-                        salvo.std.core.list.addPlatform_(errors, salvo.Union11.U10<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(UnknownCommand(name = t__3_.value)))
+                        salvo.std.core.list.addPlatform_(errors, ArgError.UnknownCommand(UnknownCommand(name = tWordtoken.value)))
                         failedCommand = true
                         i = n
                     }
                 } else {
-                    salvo.std.core.list.addPlatform_(words, t__3_.value)
+                    salvo.std.core.list.addPlatform_(words, tWordtoken.value)
                 }
             }
-            (t is salvo.Union4.U1<*, *, *, *>) -> {
-                val t__5_: salvo.std.args.lex.LongToken = ((t as salvo.Union4.U1<*, *, *, *>).value as salvo.std.args.lex.LongToken)
-                if (((t__5_.name) == ("help"))) {
+            (t is salvo.std.args.lex.Token.LongToken) -> {
+                val tLongtoken: salvo.std.args.lex.LongToken = ((t as salvo.std.args.lex.Token.LongToken).value as salvo.std.args.lex.LongToken)
+                if (((tLongtoken.name) == ("help"))) {
                     help = true
                 } else {
-                    val o: OptSpec? = salvo.std.args.longOpt(spec, t__5_.name)
+                    val o: OptSpec? = salvo.std.args.longOpt(spec, tLongtoken.name)
                     if ((o == null)) {
-                        salvo.std.core.list.addPlatform_(errors, salvo.Union11.U1<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(UnknownOption(option = "--${t__5_.name}")))
-                    } else {
-                        val o__6_: OptSpec = o!!
-                        val flag: String = salvo.std.args.longName(o__6_.field)
-                        val attached: String? = t__5_.value
-                        if ((!(o__6_.takesValue) && (attached == null))) {
-                            salvo.std.core.list.addPlatform_(hits, Hit(field = o__6_.field, value = ""))
-                        } else if (!(o__6_.takesValue)) {
-                            salvo.std.core.list.addPlatform_(errors, salvo.Union11.U4<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Invalid(what = flag, value = when {
+                        salvo.std.core.list.addPlatform_(errors, ArgError.UnknownOption(UnknownOption(option = "--${tLongtoken.name}")))
+                    } else if ((o != null)) {
+                        val oSome: OptSpec = o!!
+                        val flag: String = salvo.std.args.longName(oSome.field)
+                        val attached: String? = tLongtoken.value
+                        if ((!(oSome.takesValue) && (attached == null))) {
+                            salvo.std.core.list.addPlatform_(hits, Hit(field = oSome.field, value = ""))
+                        } else if (!(oSome.takesValue)) {
+                            salvo.std.core.list.addPlatform_(errors, ArgError.Invalid(Invalid(what = flag, value = when {
                                 (attached != null) -> {
-                                    val attached__7_: String = attached!!
-                                    attached__7_
+                                    val __kept4_: String = attached!!
+                                    __kept4_
                                 }
                                 else -> {
                                     ""
                                 }
                             }, reason = "the option takes no value")))
-                        } else if (!((attached == null))) {
-                            val attached__8_: String = attached!!
-                            salvo.std.core.list.addPlatform_(hits, Hit(field = o__6_.field, value = attached__8_))
+                        } else if ((attached != null)) {
+                            val attachedSome: String = attached!!
+                            salvo.std.core.list.addPlatform_(hits, Hit(field = oSome.field, value = attachedSome))
                         } else {
                             val v: String? = salvo.std.args.wordAt(tokens, i)
                             if ((v == null)) {
-                                salvo.std.core.list.addPlatform_(errors, salvo.Union11.U2<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(MissingValue(option = flag)))
-                            } else {
-                                val v__9_: String = v!!
-                                salvo.std.core.list.addPlatform_(hits, Hit(field = o__6_.field, value = v__9_))
+                                salvo.std.core.list.addPlatform_(errors, ArgError.MissingValue(MissingValue(option = flag)))
+                            } else if ((v != null)) {
+                                val vSome: String = v!!
+                                salvo.std.core.list.addPlatform_(hits, Hit(field = oSome.field, value = vSome))
                                 i = (i + 1)
                             }
                         }
                     }
                 }
             }
-            (t is salvo.Union4.U2<*, *, *, *>) -> {
-                val t__10_: salvo.std.args.lex.ShortToken = ((t as salvo.Union4.U2<*, *, *, *>).value as salvo.std.args.lex.ShortToken)
-                val letters: String = t__10_.letters
+            (t is salvo.std.args.lex.Token.ShortToken) -> {
+                val tShorttoken: salvo.std.args.lex.ShortToken = ((t as salvo.std.args.lex.Token.ShortToken).value as salvo.std.args.lex.ShortToken)
+                val letters: String = tShorttoken.letters
                 var k: Int = 0
                 val len: Int = salvo.std.core.string.sizePlatform_(letters)
                 while (true) {
@@ -536,8 +552,8 @@ fun scan(spec: Spec, args: List<String>): Found {
                         val __pick3_: Char? = salvo.std.core.string.charAtPlatform_(letters, k)
                         when {
                             (__pick3_ != null) -> {
-                                val __pick3__11_: Char = __pick3_!!
-                                __pick3__11_
+                                val __kept5_: Char = __pick3_!!
+                                __kept5_
                             }
                             else -> {
                                 throw AssertionError("salvo: unreachable at std.args:785:52")
@@ -549,41 +565,36 @@ fun scan(spec: Spec, args: List<String>): Found {
                         help = true
                     } else {
                         val o: OptSpec? = salvo.std.args.shortOpt(spec, c)
-                        if ((o == null)) {
-                            salvo.std.core.list.addPlatform_(errors, salvo.Union11.U1<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(UnknownOption(option = "-${c}")))
-                        } else {
-                            val o__12_: OptSpec = o!!
-                            if (!(o__12_.takesValue)) {
-                                val o__13_: OptSpec = o!!
-                                salvo.std.core.list.addPlatform_(hits, Hit(field = o__13_.field, value = ""))
-                            } else {
-                                if ((k < len)) {
-                                    val o__14_: OptSpec = o!!
-                                    salvo.std.core.list.addPlatform_(hits, Hit(field = o__14_.field, value = kotlin.run {
-                                        val __pick4_: String? = salvo.std.core.string.substrPlatform_(letters, k, len)
-                                        when {
-                                            (__pick4_ != null) -> {
-                                                val __pick4__15_: String = __pick4_!!
-                                                __pick4__15_
-                                            }
-                                            else -> {
-                                                throw AssertionError("salvo: unreachable at std.args:803:104")
-                                            }
+                        if ((o != null)) {
+                            val os: OptSpec = o!!
+                            if (!(os.takesValue)) {
+                                salvo.std.core.list.addPlatform_(hits, Hit(field = os.field, value = ""))
+                            } else if ((k < len)) {
+                                salvo.std.core.list.addPlatform_(hits, Hit(field = os.field, value = kotlin.run {
+                                    val __pick4_: String? = salvo.std.core.string.substrPlatform_(letters, k, len)
+                                    when {
+                                        (__pick4_ != null) -> {
+                                            val __kept6_: String = __pick4_!!
+                                            __kept6_
                                         }
-                                    }))
-                                    k = len
-                                } else {
-                                    val v: String? = salvo.std.args.wordAt(tokens, i)
-                                    if ((v == null)) {
-                                        salvo.std.core.list.addPlatform_(errors, salvo.Union11.U2<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(MissingValue(option = "-${c}")))
-                                    } else {
-                                        val o__16_: OptSpec = o!!
-                                        val v__17_: String = v!!
-                                        salvo.std.core.list.addPlatform_(hits, Hit(field = o__16_.field, value = v__17_))
-                                        i = (i + 1)
+                                        else -> {
+                                            throw AssertionError("salvo: unreachable at std.args:801:109")
+                                        }
                                     }
+                                }))
+                                k = len
+                            } else {
+                                val v: String? = salvo.std.args.wordAt(tokens, i)
+                                if ((v != null)) {
+                                    val vSome2: String = v!!
+                                    salvo.std.core.list.addPlatform_(hits, Hit(field = os.field, value = vSome2))
+                                    i = (i + 1)
+                                } else {
+                                    salvo.std.core.list.addPlatform_(errors, ArgError.MissingValue(MissingValue(option = "-${c}")))
                                 }
                             }
+                        } else {
+                            salvo.std.core.list.addPlatform_(errors, ArgError.UnknownOption(UnknownOption(option = "-${c}")))
                         }
                     }
                 }
@@ -600,20 +611,20 @@ fun scan(spec: Spec, args: List<String>): Found {
             if (((h.field) == (o.field))) {
                 count = (count + 1)
                 if ((!(salvo.std.core.list.isEmpty(o.choices)) && !(salvo.std.core.list.contains(o.choices, h.value, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })))) {
-                    salvo.std.core.list.addPlatform_(errors, salvo.Union11.U4<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Invalid(what = flag, value = h.value, reason = "expected one of ${salvo.std.core.string.joinPlatform_(o.choices, ", ")}")))
+                    salvo.std.core.list.addPlatform_(errors, ArgError.Invalid(Invalid(what = flag, value = h.value, reason = "expected one of ${salvo.std.core.string.joinPlatform_(o.choices, ", ")}")))
                 }
             }
         }
         if (((count > 1) && !(o.repeats))) {
-            salvo.std.core.list.addPlatform_(errors, salvo.Union11.U6<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Repeated(option = flag)))
+            salvo.std.core.list.addPlatform_(errors, ArgError.Repeated(Repeated(option = flag)))
         }
         if (((count == 0) && o.required)) {
             val why: String? = salvo.std.args.unmetGroup(spec, hits, o.group)
             if ((why != null)) {
-                val why__18_: String = why!!
-                salvo.std.core.list.addPlatform_(errors, salvo.Union11.U7<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Requires(option = why__18_, needs = flag)))
+                val whyStr: String = why!!
+                salvo.std.core.list.addPlatform_(errors, ArgError.Requires(Requires(option = whyStr, needs = flag)))
             } else if (salvo.std.args.live(spec, hits, o.group)) {
-                salvo.std.core.list.addPlatform_(errors, salvo.Union11.U3<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Missing(what = flag)))
+                salvo.std.core.list.addPlatform_(errors, ArgError.Missing(Missing(what = flag)))
             } else {
             }
         }
@@ -626,20 +637,19 @@ fun scan(spec: Spec, args: List<String>): Found {
                 if ((((a.kind) == ("arm")) && salvo.std.args.parentIs(a.key, g.key))) {
                     salvo.std.core.list.addPlatform_(names, salvo.std.args.firstOption(spec, a.key))
                     val here: String? = salvo.std.args.givenIn(spec, hits, a.key)
-                    if (!((here == null))) {
-                        if ((first == null)) {
-                            val here__19_: String = here!!
-                            first = here__19_
+                    if ((here != null)) {
+                        val hereSome: String = here!!
+                        if ((first != null)) {
+                            val firstSome: String = first!!
+                            salvo.std.core.list.addPlatform_(errors, ArgError.Conflict(Conflict(option = hereSome, other = firstSome)))
                         } else {
-                            val here__20_: String = here!!
-                            val first__21_: String = first!!
-                            salvo.std.core.list.addPlatform_(errors, salvo.Union11.U8<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Conflict(option = here__20_, other = first__21_)))
+                            first = hereSome
                         }
                     }
                 }
             }
             if (((first == null) && g.required)) {
-                salvo.std.core.list.addPlatform_(errors, salvo.Union11.U9<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(MissingOne(options = names)))
+                salvo.std.core.list.addPlatform_(errors, ArgError.MissingOne(MissingOne(options = names)))
             }
         }
     }
@@ -648,7 +658,7 @@ fun scan(spec: Spec, args: List<String>): Found {
     for (a in salvo.platform.std.core.list.each(spec.args)) {
         if (a.many) {
             if (((w == nw) && a.required)) {
-                salvo.std.core.list.addPlatform_(errors, salvo.Union11.U3<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Missing(what = salvo.std.args.argName(a.field))))
+                salvo.std.core.list.addPlatform_(errors, ArgError.Missing(Missing(what = salvo.std.args.argName(a.field))))
             }
             while (true) {
                 if (!((w < nw))) {
@@ -658,11 +668,11 @@ fun scan(spec: Spec, args: List<String>): Found {
                     val __pick5_: String? = salvo.std.core.list.getPlatform_(words, w)
                     when {
                         (__pick5_ != null) -> {
-                            val __pick5__22_: String = __pick5_!!
-                            __pick5__22_
+                            val __kept7_: String = __pick5_!!
+                            __kept7_
                         }
                         else -> {
-                            throw AssertionError("salvo: unreachable at std.args:891:84")
+                            throw AssertionError("salvo: unreachable at std.args:892:84")
                         }
                     }
                 }))
@@ -674,17 +684,17 @@ fun scan(spec: Spec, args: List<String>): Found {
                     val __pick6_: String? = salvo.std.core.list.getPlatform_(words, w)
                     when {
                         (__pick6_ != null) -> {
-                            val __pick6__23_: String = __pick6_!!
-                            __pick6__23_
+                            val __kept8_: String = __pick6_!!
+                            __kept8_
                         }
                         else -> {
-                            throw AssertionError("salvo: unreachable at std.args:897:88")
+                            throw AssertionError("salvo: unreachable at std.args:898:88")
                         }
                     }
                 }))
                 w = (w + 1)
             } else if (a.required) {
-                salvo.std.core.list.addPlatform_(errors, salvo.Union11.U3<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Missing(what = salvo.std.args.argName(a.field))))
+                salvo.std.core.list.addPlatform_(errors, ArgError.Missing(Missing(what = salvo.std.args.argName(a.field))))
             } else {
             }
         }
@@ -693,22 +703,22 @@ fun scan(spec: Spec, args: List<String>): Found {
         if (!((w < nw))) {
             break
         }
-        salvo.std.core.list.addPlatform_(errors, salvo.Union11.U5<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Unexpected(value = kotlin.run {
+        salvo.std.core.list.addPlatform_(errors, ArgError.Unexpected(Unexpected(value = kotlin.run {
             val __pick7_: String? = salvo.std.core.list.getPlatform_(words, w)
             when {
                 (__pick7_ != null) -> {
-                    val __pick7__24_: String = __pick7_!!
-                    __pick7__24_
+                    val __kept9_: String = __pick7_!!
+                    __kept9_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.args:908:63")
+                    throw AssertionError("salvo: unreachable at std.args:909:63")
                 }
             }
         })))
         w = (w + 1)
     }
     if ((((!(salvo.std.core.list.isEmpty(spec.commands)) && (command == null)) && !(failedCommand)) && spec.commandRequired)) {
-        salvo.std.core.list.addPlatform_(errors, salvo.Union11.U3<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Missing(what = "<command>")))
+        salvo.std.core.list.addPlatform_(errors, ArgError.Missing(Missing(what = "<command>")))
     }
     return Found(hits = hits, errors = errors, help = help, command = command, rest = rest, path = spec.name)
 }
@@ -718,10 +728,10 @@ fun parentKey(key: String): String? {
     if ((cut == null)) {
         return null
     }
-    val cut__1_: kotlin.Pair<String, String> = cut!!
-    val __destructured__2_: kotlin.Pair<String, String> = cut__1_
-    val parent: String = __destructured__2_.first
-    val __unused__3_: String = __destructured__2_.second
+    val cutSome2: kotlin.Pair<String, String> = cut!!
+    val __destructured__1_: kotlin.Pair<String, String> = cutSome2
+    val parent: String = __destructured__1_.first
+    val __unused__2_: String = __destructured__1_.second
     return parent
 }
 
@@ -730,24 +740,24 @@ fun parentIs(key: String, parent: String): Boolean {
     if ((p == null)) {
         return false
     }
-    val p__1_: String = p!!
-    return ((p__1_) == (parent))
+    val pSome: String = p!!
+    return ((pSome) == (parent))
 }
 
 fun inGroup(group: String?, key: String): Boolean {
     if ((group == null)) {
         return false
     }
-    val group__1_: String = group!!
-    return ((group__1_) == (key))
+    val groupSome: String = group!!
+    return ((groupSome) == (key))
 }
 
 fun givenIn(spec: Spec, hits: List<Hit>, key: String): String? {
     for (h in salvo.platform.std.core.list.each(hits)) {
         for (o in salvo.platform.std.core.list.each(spec.opts)) {
-            if ((((o.field) == (h.field)) && !((o.group == null)))) {
-                val __narrowed__1_: String = o.group!!
-                val g: String = __narrowed__1_
+            if ((((o.field) == (h.field)) && (o.group != null))) {
+                val og: String = o.group!!
+                val g: String = og
                 if ((((g) == (key)) || salvo.std.core.string.startsWithPlatform_(g, "${key}/"))) {
                     return salvo.std.args.longName(o.field)
                 }
@@ -774,11 +784,11 @@ fun firstOption(spec: Spec, key: String): String {
 fun live(spec: Spec, hits: List<Hit>, key: String?): Boolean {
     var k: String? = key
     while (true) {
-        if (!(!((k == null)))) {
+        if (!((k != null))) {
             break
         }
-        val k__1_: String = k!!
-        val here: String = k__1_
+        val kSome: String = k!!
+        val here: String = kSome
         for (g in salvo.platform.std.core.list.each(spec.groups)) {
             if (((((g.key) == (here)) && (((g.kind) == ("together")) || ((g.kind) == ("arm")))) && (salvo.std.args.givenIn(spec, hits, here) == null))) {
                 return false
@@ -792,17 +802,17 @@ fun live(spec: Spec, hits: List<Hit>, key: String?): Boolean {
 fun unmetGroup(spec: Spec, hits: List<Hit>, key: String?): String? {
     var k: String? = key
     while (true) {
-        if (!(!((k == null)))) {
+        if (!((k != null))) {
             break
         }
-        val k__1_: String = k!!
-        val here: String = k__1_
+        val kSome2: String = k!!
+        val here: String = kSome2
         for (g in salvo.platform.std.core.list.each(spec.groups)) {
             if ((((g.key) == (here)) && (((g.kind) == ("together")) || ((g.kind) == ("arm"))))) {
                 val why: String? = salvo.std.args.givenIn(spec, hits, here)
                 if ((!((why == null)) && salvo.std.args.live(spec, hits, salvo.std.args.parentKey(here)))) {
-                    val why__2_: String = why!!
-                    return why__2_
+                    val why__1_: String = why!!
+                    return why__1_
                 }
                 return null
             }
@@ -826,8 +836,8 @@ fun isCommand(found: Found, name: String): Boolean {
     if ((c == null)) {
         return false
     }
-    val c__1_: String = c!!
-    return ((c__1_) == (name))
+    val cSome: String = c!!
+    return ((cSome) == (name))
 }
 
 fun longOpt(spec: Spec, name: String): OptSpec? {
@@ -857,16 +867,16 @@ fun shortOpt(spec: Spec, c: Char): OptSpec? {
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun wordAt(tokens: List<salvo.Union4<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken>>, i: Int): String? {
-    val t: salvo.Union4<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken>? = salvo.std.core.list.getPlatform_(tokens, i)
+fun wordAt(tokens: List<salvo.std.args.lex.Token>, i: Int): String? {
+    val t: salvo.std.args.lex.Token? = salvo.std.core.list.getPlatform_(tokens, i)
     if ((t == null)) {
         return null
     }
-    val t__1_: salvo.Union4<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken> = t!!
-    val w: salvo.Union4<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken> = t__1_
-    if ((w is salvo.Union4.U3<*, *, *, *>)) {
-        val w__2_: salvo.std.args.lex.WordToken = ((w as salvo.Union4.U3<*, *, *, *>).value as salvo.std.args.lex.WordToken)
-        return w__2_.value
+    val tSome: salvo.std.args.lex.Token = t!!
+    val w: salvo.std.args.lex.Token = tSome
+    if ((w is salvo.std.args.lex.Token.WordToken)) {
+        val wWordtoken: salvo.std.args.lex.WordToken = ((w as salvo.std.args.lex.Token.WordToken).value as salvo.std.args.lex.WordToken)
+        return wWordtoken.value
     }
     return null
 }
@@ -939,9 +949,9 @@ fun valueName(field: String): String {
 
 fun helpText(spec: Spec): String {
     val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>(""))
-    if (!((spec.about == null))) {
-        val __narrowed__1_: String = spec.about!!
-        salvo.std.core.string.appendPlatform_(out, "${__narrowed__1_}\n\n")
+    if ((spec.about != null)) {
+        val about: String = spec.about!!
+        salvo.std.core.string.appendPlatform_(out, "${about}\n\n")
     }
     salvo.std.core.string.appendPlatform_(out, "${salvo.std.args.usage(spec)}\n")
     val lefts: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
@@ -970,11 +980,11 @@ fun helpText(spec: Spec): String {
         salvo.std.core.list.addPlatform_(sectionOf, heading)
     }
     for (o in salvo.platform.std.core.list.each(spec.opts)) {
-        val left: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>((if ((o.short == null)) {
-            "    "
+        val left: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>((if ((o.short != null)) {
+            var c: Char = o.short!!
+            "-${c}, "
         } else {
-            val __narrowed__2_: Char = o.short!!
-            "-${__narrowed__2_}, "
+            "    "
         })))
         salvo.std.core.string.appendPlatform_(left, salvo.std.args.longName(o.field))
         if (o.takesValue) {
@@ -985,9 +995,9 @@ fun helpText(spec: Spec): String {
         if (!(salvo.std.core.list.isEmpty(o.choices))) {
             salvo.std.core.string.appendPlatform_(right, " [possible values: ${salvo.std.core.string.joinPlatform_(o.choices, ", ")}]")
         }
-        if (!((o.defaultText == null))) {
-            val __narrowed__3_: String = o.defaultText!!
-            salvo.std.core.string.appendPlatform_(right, " [default: ${__narrowed__3_}]")
+        if ((o.defaultText != null)) {
+            val d: String = o.defaultText!!
+            salvo.std.core.string.appendPlatform_(right, " [default: ${d}]")
         }
         salvo.std.core.list.addPlatform_(rights, salvo.std.core.string.trimPlatform_(right.toString()))
     }
@@ -1057,8 +1067,8 @@ fun oneLine(text: String?): String {
     if ((text == null)) {
         return ""
     }
-    val text__1_: String = text!!
-    return salvo.std.core.string.replacePlatform_(text__1_, "\n", " ")
+    val textSome: String = text!!
+    return salvo.std.core.string.replacePlatform_(textSome, "\n", " ")
 }
 
 fun helpRows(out: salvo.platform.std.core.string.MutStr, lefts: List<String>, rights: List<String>, rows: List<Int>, width: Int) {
@@ -1067,11 +1077,11 @@ fun helpRows(out: salvo.platform.std.core.string.MutStr, lefts: List<String>, ri
             val __pick8_: String? = salvo.std.core.list.getPlatform_(lefts, i)
             when {
                 (__pick8_ != null) -> {
-                    val __pick8__1_: String = __pick8_!!
-                    __pick8__1_
+                    val __kept10_: String = __pick8_!!
+                    __kept10_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.args:1346:34")
+                    throw AssertionError("salvo: unreachable at std.args:1353:34")
                 }
             }
         }
@@ -1079,11 +1089,11 @@ fun helpRows(out: salvo.platform.std.core.string.MutStr, lefts: List<String>, ri
             val __pick9_: String? = salvo.std.core.list.getPlatform_(rights, i)
             when {
                 (__pick9_ != null) -> {
-                    val __pick9__2_: String = __pick9_!!
-                    __pick9__2_
+                    val __kept11_: String = __pick9_!!
+                    __kept11_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.args:1347:35")
+                    throw AssertionError("salvo: unreachable at std.args:1354:35")
                 }
             }
         }
@@ -1099,57 +1109,57 @@ fun section(spec: Spec, group: String?): String {
     if ((group == null)) {
         return ""
     }
-    val group__1_: String = group!!
-    var top: String = group__1_
+    val groupSome2: String = group!!
+    var top: String = groupSome2
     val cut: kotlin.Pair<String, String>? = salvo.std.core.string.splitOnce(top, "/")
-    if (!((cut == null))) {
-        val cut__2_: kotlin.Pair<String, String> = cut!!
-        val __destructured__3_: kotlin.Pair<String, String> = cut__2_
-        val head: String = __destructured__3_.first
-        val __unused__4_: String = __destructured__3_.second
+    if ((cut != null)) {
+        val cutSome3: kotlin.Pair<String, String> = cut!!
+        val __destructured__1_: kotlin.Pair<String, String> = cutSome3
+        val head: String = __destructured__1_.first
+        val __unused__2_: String = __destructured__1_.second
         top = head
     }
     for (g in salvo.platform.std.core.list.each(spec.groups)) {
         if ((((g.key) == (top)) && !((g.heading == null)))) {
-            val __narrowed__5_: String = g.heading!!
-            return salvo.std.core.string.trimSuffixPlatform_(salvo.std.args.oneLine(__narrowed__5_), ".")
+            val __narrowed__3_: String = g.heading!!
+            return salvo.std.core.string.trimSuffixPlatform_(salvo.std.args.oneLine(__narrowed__3_), ".")
         }
     }
     return ""
 }
 
-fun<T> parseArgs(args: List<String>, argSpec: () -> Spec, fromFound: (Found) -> salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> {
+fun<T> parseArgs(args: List<String>, argSpec: () -> Spec, fromFound: (Found) -> salvo.std.core.result.Result<T, List<ArgError>>): salvo.std.core.result.Result<T, List<ArgError>> {
     return salvo.std.args.parseNamed(args, null, argSpec, fromFound)
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> parseNamed(args: List<String>, prefix: String?, argSpec: () -> Spec, fromFound: (Found) -> salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> {
+fun<T> parseNamed(args: List<String>, prefix: String?, argSpec: () -> Spec, fromFound: (Found) -> salvo.std.core.result.Result<T, List<ArgError>>): salvo.std.core.result.Result<T, List<ArgError>> {
     val base: Spec = argSpec()
     salvo.std.args.checkSpec(base)
-    val spec: Spec = (if ((prefix == null)) {
-        base
-    } else {
-        val prefix__1_: String = prefix!!
+    val spec: Spec = (if ((prefix != null)) {
+        val p: String = prefix!!
         kotlin.run {
-            val __part__2_: String = "${prefix__1_} ${base.name}"
-            val __spread__3_: Spec = base
-            Spec(name = __part__2_, about = __spread__3_.about, opts = __spread__3_.opts, args = __spread__3_.args, groups = __spread__3_.groups, commands = __spread__3_.commands, commandRequired = __spread__3_.commandRequired, commandFields = __spread__3_.commandFields)
+            val __part__1_: String = "${p} ${base.name}"
+            val __spread__2_: Spec = base
+            Spec(name = __part__1_, about = __spread__2_.about, opts = __spread__2_.opts, args = __spread__2_.args, groups = __spread__2_.groups, commands = __spread__2_.commands, commandRequired = __spread__2_.commandRequired, commandFields = __spread__2_.commandFields)
         }
+    } else {
+        base
     })
     val found: Found = salvo.std.args.scan(spec, args)
     if (found.help) {
-        val help: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = salvo.Union11.U11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(HelpRequested(text = salvo.std.args.helpText(spec)))
-        return salvo.Union2.U2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.errs(help))
+        val help: ArgError = ArgError.HelpRequested(HelpRequested(text = salvo.std.args.helpText(spec)))
+        return salvo.std.core.result.Result.Err<T, List<ArgError>>(salvo.std.core.list.List__T_TArray_(help, mutableListOf<ArgError>()))
     }
-    val r: salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> = fromFound(found)
-    if ((r is salvo.Union2.U2<*, *>)) {
-        val r__4_: List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = ((r as salvo.Union2.U2<*, *>).value as List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>)
-        for (e in salvo.platform.std.core.list.each(r__4_)) {
-            val one: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = e
-            if ((one is salvo.Union11.U11<*, *, *, *, *, *, *, *, *, *, *>)) {
-                val one__5_: HelpRequested = ((one as salvo.Union11.U11<*, *, *, *, *, *, *, *, *, *, *>).value as HelpRequested)
-                val help: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = salvo.Union11.U11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(one__5_)
-                return salvo.Union2.U2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.errs(help))
+    val r: salvo.std.core.result.Result<T, List<ArgError>> = fromFound(found)
+    if ((r is salvo.std.core.result.Result.Err<*, *>)) {
+        val rErr: List<ArgError> = ((r as salvo.std.core.result.Result.Err<*, *>).value as List<ArgError>)
+        for (e in salvo.platform.std.core.list.each(rErr)) {
+            val one: ArgError = e
+            if ((one is ArgError.HelpRequested)) {
+                val one__3_: HelpRequested = ((one as ArgError.HelpRequested).value as HelpRequested)
+                val help: ArgError = e
+                return salvo.std.core.result.Result.Err<T, List<ArgError>>(salvo.std.core.list.List__T_TArray_(help, mutableListOf<ArgError>()))
             }
         }
     }
@@ -1157,98 +1167,98 @@ fun<T> parseNamed(args: List<String>, prefix: String?, argSpec: () -> Spec, from
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> argsOrExit(console_: salvo.std.core.console.Console, process_: salvo.std.process.Process, args: List<String>, argSpec: () -> Spec, fromFound: (Found) -> salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): T {
-    val parsed: salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> = salvo.std.args.parseArgs(args, argSpec, fromFound)
+fun<T> argsOrExit(console_: salvo.std.core.console.Console, process_: salvo.std.process.Process, args: List<String>, argSpec: () -> Spec, fromFound: (Found) -> salvo.std.core.result.Result<T, List<ArgError>>): T {
+    val parsed: salvo.std.core.result.Result<T, List<ArgError>> = salvo.std.args.parseArgs(args, argSpec, fromFound)
     return when {
-        (parsed is salvo.Union2.U1<*, *>) -> {
-            val parsed__1_: T = ((parsed as salvo.Union2.U1<*, *>).value as T)
-            return parsed__1_
+        (parsed is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val parsedOk: T = ((parsed as salvo.std.core.result.Result.Ok<*, *>).value as T)
+            return parsedOk
         }
-        (parsed is salvo.Union2.U2<*, *>) -> {
-            val parsed__2_: List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = ((parsed as salvo.Union2.U2<*, *>).value as List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>)
-            salvo.std.args.exitWith(console_, process_, parsed__2_, argSpec, fromFound)
+        (parsed is salvo.std.core.result.Result.Err<*, *>) -> {
+            val parsedErr: List<ArgError> = ((parsed as salvo.std.core.result.Result.Err<*, *>).value as List<ArgError>)
+            salvo.std.args.exitWith(console_, process_, parsedErr, argSpec, fromFound)
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:1720:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:1732:5"))
         }
     }
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T, V> parseValid(args: List<String>, validate: (T) -> V, argSpec: () -> Spec, fromFound: (Found) -> salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): salvo.Union2<V, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> {
-    val parsed: salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> = salvo.std.args.parseArgs(args, argSpec, fromFound)
+fun<T, V> parseValid(args: List<String>, validate: (T) -> V, argSpec: () -> Spec, fromFound: (Found) -> salvo.std.core.result.Result<T, List<ArgError>>): salvo.std.core.result.Result<V, List<ArgError>> {
+    val parsed: salvo.std.core.result.Result<T, List<ArgError>> = salvo.std.args.parseArgs(args, argSpec, fromFound)
     return when {
-        (parsed is salvo.Union2.U2<*, *>) -> {
-            val parsed__1_: List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = ((parsed as salvo.Union2.U2<*, *>).value as List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>)
-            return salvo.Union2.U2<V, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(parsed__1_)
+        (parsed is salvo.std.core.result.Result.Err<*, *>) -> {
+            val parsed__1_: List<ArgError> = ((parsed as salvo.std.core.result.Result.Err<*, *>).value as List<ArgError>)
+            return salvo.std.core.result.Result.Err<V, List<ArgError>>(parsed__1_)
         }
-        (parsed is salvo.Union2.U1<*, *>) -> {
-            val parsed__2_: T = ((parsed as salvo.Union2.U1<*, *>).value as T)
-            val checked: salvo.Union2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = try {
-                salvo.Union2.U1<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(validate(parsed__2_))
+        (parsed is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val parsedOk2: T = ((parsed as salvo.std.core.result.Result.Ok<*, *>).value as T)
+            val checked: salvo.std.core.result.Result<V, ArgError> = try {
+                salvo.std.core.result.Result.Ok<V, ArgError>(validate(parsedOk2))
             } catch (__signal_: salvo.ThrowSignal) {
                 when (__signal_.tag) {
-                    "UnknownOption" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U1<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as UnknownOption))
-                    "MissingValue" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U2<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as MissingValue))
-                    "Missing" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U3<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as Missing))
-                    "Invalid" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U4<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as Invalid))
-                    "Unexpected" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U5<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as Unexpected))
-                    "Repeated" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U6<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as Repeated))
-                    "Requires" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U7<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as Requires))
-                    "Conflict" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U8<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as Conflict))
-                    "MissingOne" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U9<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as MissingOne))
-                    "UnknownCommand" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U10<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as UnknownCommand))
-                    "HelpRequested" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as HelpRequested))
-                    "UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(__signal_.payload as salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>)
+                    "UnknownOption" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.UnknownOption(__signal_.payload as UnknownOption))
+                    "MissingValue" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.MissingValue(__signal_.payload as MissingValue))
+                    "Missing" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.Missing(__signal_.payload as Missing))
+                    "Invalid" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.Invalid(__signal_.payload as Invalid))
+                    "Unexpected" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.Unexpected(__signal_.payload as Unexpected))
+                    "Repeated" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.Repeated(__signal_.payload as Repeated))
+                    "Requires" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.Requires(__signal_.payload as Requires))
+                    "Conflict" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.Conflict(__signal_.payload as Conflict))
+                    "MissingOne" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.MissingOne(__signal_.payload as MissingOne))
+                    "UnknownCommand" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.UnknownCommand(__signal_.payload as UnknownCommand))
+                    "HelpRequested" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.HelpRequested(__signal_.payload as HelpRequested))
+                    "UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested" -> salvo.std.core.result.Result.Err<V, ArgError>(__signal_.payload as ArgError)
                     else -> throw __signal_
                 }
             }
             when {
-                (checked is salvo.Union2.U1<*, *>) -> {
-                    val checked__3_: V = ((checked as salvo.Union2.U1<*, *>).value as V)
-                    return salvo.Union2.U1<V, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.Ok(checked__3_))
+                (checked is salvo.std.core.result.Result.Ok<*, *>) -> {
+                    val checkedOk: V = ((checked as salvo.std.core.result.Result.Ok<*, *>).value as V)
+                    return salvo.std.core.result.Result.Ok<V, List<ArgError>>(checkedOk)
                 }
-                (checked is salvo.Union2.U2<*, *>) -> {
-                    val checked__4_: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = ((checked as salvo.Union2.U2<*, *>).value as salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>)
-                    val e: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = checked__4_
-                    return salvo.Union2.U2<V, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.errs(e))
+                (checked is salvo.std.core.result.Result.Err<*, *>) -> {
+                    val checkedErr: ArgError = ((checked as salvo.std.core.result.Result.Err<*, *>).value as ArgError)
+                    val e: ArgError = checkedErr
+                    return salvo.std.core.result.Result.Err<V, List<ArgError>>(salvo.std.core.list.List__T_TArray_(e, mutableListOf<ArgError>()))
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:1800:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:1812:13"))
                 }
             }
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:1792:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:1804:5"))
         }
     }
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T, V> validArgsOrExit(console_: salvo.std.core.console.Console, process_: salvo.std.process.Process, args: List<String>, validate: (T) -> V, argSpec: () -> Spec, fromFound: (Found) -> salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): V {
-    val parsed: salvo.Union2<V, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> = salvo.std.args.parseValid(args, validate, argSpec, fromFound)
+fun<T, V> validArgsOrExit(console_: salvo.std.core.console.Console, process_: salvo.std.process.Process, args: List<String>, validate: (T) -> V, argSpec: () -> Spec, fromFound: (Found) -> salvo.std.core.result.Result<T, List<ArgError>>): V {
+    val parsed: salvo.std.core.result.Result<V, List<ArgError>> = salvo.std.args.parseValid(args, validate, argSpec, fromFound)
     return when {
-        (parsed is salvo.Union2.U1<*, *>) -> {
-            val parsed__1_: V = ((parsed as salvo.Union2.U1<*, *>).value as V)
-            return parsed__1_
+        (parsed is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val parsedOk3: V = ((parsed as salvo.std.core.result.Result.Ok<*, *>).value as V)
+            return parsedOk3
         }
-        (parsed is salvo.Union2.U2<*, *>) -> {
-            val parsed__2_: List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = ((parsed as salvo.Union2.U2<*, *>).value as List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>)
-            salvo.std.args.exitWith(console_, process_, parsed__2_, argSpec, fromFound)
+        (parsed is salvo.std.core.result.Result.Err<*, *>) -> {
+            val parsedErr2: List<ArgError> = ((parsed as salvo.std.core.result.Result.Err<*, *>).value as List<ArgError>)
+            salvo.std.args.exitWith(console_, process_, parsedErr2, argSpec, fromFound)
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:1857:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:1869:5"))
         }
     }
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> exitWith(console_: salvo.std.core.console.Console, process_: salvo.std.process.Process, errors: List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>, argSpec: () -> Spec, fromFound: (Found) -> salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): Nothing {
+fun<T> exitWith(console_: salvo.std.core.console.Console, process_: salvo.std.process.Process, errors: List<ArgError>, argSpec: () -> Spec, fromFound: (Found) -> salvo.std.core.result.Result<T, List<ArgError>>): Nothing {
     for (e in salvo.platform.std.core.list.each(errors)) {
-        val one: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = e
-        if ((one is salvo.Union11.U11<*, *, *, *, *, *, *, *, *, *, *>)) {
-            val one__1_: HelpRequested = ((one as salvo.Union11.U11<*, *, *, *, *, *, *, *, *, *, *>).value as HelpRequested)
-            console_.print(one__1_.text)
+        val one: ArgError = e
+        if ((one is ArgError.HelpRequested)) {
+            val oneHelprequested: HelpRequested = ((one as ArgError.HelpRequested).value as HelpRequested)
+            console_.print(oneHelprequested.text)
             process_.exit(0)
         }
     }
@@ -1265,24 +1275,22 @@ fun checkSpec(spec: Spec) {
     val fields: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
     for (o in salvo.platform.std.core.list.each(spec.opts)) {
         if (salvo.std.core.list.contains(fields, o.field, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })) {
-            throw AssertionError(("salvo: " + ("two options of `${spec.name}` are spelled `${salvo.std.args.longName(o.field)}`") + " at std.args:1899:13"))
+            throw AssertionError(("salvo: " + ("two options of `${spec.name}` are spelled `${salvo.std.args.longName(o.field)}`") + " at std.args:1911:13"))
         }
         salvo.std.core.list.addPlatform_(fields, o.field)
         if (((o.field) == ("help"))) {
-            throw AssertionError(("salvo: " + ("`--help` is the parser's own: name the field of `${spec.name}` something else") + " at std.args:1903:13"))
+            throw AssertionError(("salvo: " + ("`--help` is the parser's own: name the field of `${spec.name}` something else") + " at std.args:1915:13"))
         }
         val s: Char? = o.short
-        if (!((s == null))) {
-            val s__1_: Char = s!!
-            if ((s__1_ == 'h')) {
-                throw AssertionError(("salvo: " + ("`Short('h')` on `${o.field}` takes help's short name") + " at std.args:1908:17"))
+        if ((s != null)) {
+            val sSome: Char = s!!
+            if ((sSome == 'h')) {
+                throw AssertionError(("salvo: " + ("`Short('h')` on `${o.field}` takes help's short name") + " at std.args:1920:17"))
             }
-            val s__2_: Char = s!!
-            if (salvo.std.core.list.contains(shorts, s__2_, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })) {
-                throw AssertionError(("salvo: " + ("two options of `${spec.name}` have the short name `-${s__2_}`") + " at std.args:1911:17"))
+            if (salvo.std.core.list.contains(shorts, sSome, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })) {
+                throw AssertionError(("salvo: " + ("two options of `${spec.name}` have the short name `-${sSome}`") + " at std.args:1923:17"))
             }
-            val s__3_: Char = s!!
-            salvo.std.core.list.addPlatform_(shorts, s__3_)
+            salvo.std.core.list.addPlatform_(shorts, sSome)
         }
     }
     for (g in salvo.platform.std.core.list.each(spec.groups)) {
@@ -1296,20 +1304,20 @@ fun checkSpec(spec: Spec) {
                 }
             }
             if ((((count > 0) && !(required)) && !(((count == 1) && !(salvo.std.args.optTakesValue(spec, g.key)))))) {
-                throw AssertionError(("salvo: " + ("every option of `${g.key}` is optional, so nothing chooses that arm: make one required") + " at std.args:1929:17"))
+                throw AssertionError(("salvo: " + ("every option of `${g.key}` is optional, so nothing chooses that arm: make one required") + " at std.args:1941:17"))
             }
         }
     }
     if ((!(salvo.std.core.list.isEmpty(spec.commands)) && !(salvo.std.core.list.isEmpty(spec.args)))) {
-        throw AssertionError(("salvo: " + ("`${spec.name}` takes a sub-command and positionals: whether a word is one or the other would depend on its spelling") + " at std.args:1935:9"))
+        throw AssertionError(("salvo: " + ("`${spec.name}` takes a sub-command and positionals: whether a word is one or the other would depend on its spelling") + " at std.args:1947:9"))
     }
     if ((spec.commandFields > 1)) {
-        throw AssertionError(("salvo: " + ("`${spec.name}` has more than one `Subcommand` field") + " at std.args:1938:9"))
+        throw AssertionError(("salvo: " + ("`${spec.name}` has more than one `Subcommand` field") + " at std.args:1950:9"))
     }
     val names: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
     for (c in salvo.platform.std.core.list.each(spec.commands)) {
         if (salvo.std.core.list.contains(names, c.name, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })) {
-            throw AssertionError(("salvo: " + ("two sub-commands of `${spec.name}` are named `${c.name}`") + " at std.args:1943:13"))
+            throw AssertionError(("salvo: " + ("two sub-commands of `${spec.name}` are named `${c.name}`") + " at std.args:1955:13"))
         }
         salvo.std.core.list.addPlatform_(names, c.name)
     }
@@ -1317,10 +1325,10 @@ fun checkSpec(spec: Spec) {
     var many: Boolean = false
     for (a in salvo.platform.std.core.list.each(spec.args)) {
         if (many) {
-            throw AssertionError(("salvo: " + ("positional `${a.field}` follows one that takes every remaining word") + " at std.args:1951:13"))
+            throw AssertionError(("salvo: " + ("positional `${a.field}` follows one that takes every remaining word") + " at std.args:1963:13"))
         }
         if ((a.required && optional)) {
-            throw AssertionError(("salvo: " + ("required positional `${a.field}` follows an optional one") + " at std.args:1954:13"))
+            throw AssertionError(("salvo: " + ("required positional `${a.field}` follows an optional one") + " at std.args:1966:13"))
         }
         optional = (optional || !(a.required))
         many = a.many
@@ -1343,58 +1351,60 @@ fun<Q> eval(f: () -> Q): Q {
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<B, Q> readValue(found: Found, field: String, default: Q?, refine: (B) -> Q?, fromStr: (String) -> B?): Q {
     val s: String? = salvo.std.args.valueOf(found, field)
-    if (!((s == null))) {
-        val s__1_: String = s!!
-        val v: B? = fromStr(s__1_)
-        if (!((v == null))) {
-            val v__2_: B = v!!
-            val q: Q? = refine(v__2_)
-            if (!((q == null))) {
-                val q__3_: Q = q!!
-                return q__3_
+    if ((s != null)) {
+        val sSome: String = s!!
+        val v: B? = fromStr(sSome)
+        if ((v != null)) {
+            val vSome3: B = (salvo.unsome((v as Any?)!!) as B)
+            val q: Q? = refine(vSome3)
+            if ((q != null)) {
+                val qSome: Q = (salvo.unsome((q as Any?)!!) as Q)
+                return qSome
             }
         }
-        throw AssertionError(("salvo: " + ("`${field}`'s value was checked") + " at std.args:1995:9"))
+        throw AssertionError(("salvo: " + ("`${field}`'s value was checked") + " at std.args:2007:9"))
     }
-    if (!((default == null))) {
-        val default__4_: Q = default!!
-        return default__4_
+    if ((default != null)) {
+        val defaultSome: Q = (salvo.unsome((default as Any?)!!) as Q)
+        return defaultSome
     }
-    return throw AssertionError(("salvo: " + ("`${field}` was checked as required") + " at std.args:2000:5"))
+    return throw AssertionError(("salvo: " + ("`${field}` was checked as required") + " at std.args:2012:5"))
 }
 
 fun<E> readOptional(found: Found, field: String, fromStr: (String) -> E?): E? {
     val s: String? = salvo.std.args.valueOf(found, field)
-    if ((s == null)) {
-        return null
+    if ((s != null)) {
+        val sSome: String = s!!
+        return fromStr(sSome)
     }
-    val s__1_: String = s!!
-    return fromStr(s__1_)
+    return null
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<E> readAll(found: Found, field: String, fromStr: (String) -> E?): List<E> {
     val out: salvo.platform.std.core.list.MutList<E> = mutableListOf<E>()
     for (s in salvo.platform.std.core.list.each(salvo.std.args.valuesOf(found, field))) {
         val v: E? = fromStr(s)
-        if (!((v == null))) {
-            val v__1_: E = v!!
-            salvo.std.core.list.addPlatform_(out, v__1_)
+        if ((v != null)) {
+            val vSome4: E = (salvo.unsome((v as Any?)!!) as E)
+            salvo.std.core.list.addPlatform_(out, vSome4)
         }
     }
     return out
 }
 
-fun<B> checkValue(errors: salvo.platform.std.core.list.MutList<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>, found: Found, field: String, shown: String, what: String, test: (B) -> String?, fromStr: (String) -> B?) {
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
+fun<B> checkValue(errors: salvo.platform.std.core.list.MutList<ArgError>, found: Found, field: String, shown: String, what: String, test: (B) -> String?, fromStr: (String) -> B?) {
     for (s in salvo.platform.std.core.list.each(salvo.std.args.valuesOf(found, field))) {
         val v: B? = fromStr(s)
         if ((v == null)) {
-            salvo.std.core.list.addPlatform_(errors, salvo.Union11.U4<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Invalid(what = shown, value = s, reason = "expected ${what}")))
-        } else {
-            val v__1_: B = v!!
-            val why: String? = test(v__1_)
-            if (!((why == null))) {
-                val why__2_: String = why!!
-                salvo.std.core.list.addPlatform_(errors, salvo.Union11.U4<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Invalid(what = shown, value = s, reason = why__2_)))
+            salvo.std.core.list.addPlatform_(errors, ArgError.Invalid(Invalid(what = shown, value = s, reason = "expected ${what}")))
+        } else if ((v != null)) {
+            val vSome5: B = (salvo.unsome((v as Any?)!!) as B)
+            val why: String? = test(vSome5)
+            if ((why != null)) {
+                val whySome: String = why!!
+                salvo.std.core.list.addPlatform_(errors, ArgError.Invalid(Invalid(what = shown, value = s, reason = whySome)))
             }
         }
     }
@@ -1412,11 +1422,11 @@ fun literalText(name: String): String {
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<C> groupErrors(errors: salvo.platform.std.core.list.MutList<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>, r: salvo.Union2<C, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>, skip: Int) {
-    if ((r is salvo.Union2.U2<*, *>)) {
-        val r__1_: List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = ((r as salvo.Union2.U2<*, *>).value as List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>)
+fun<C> groupErrors(errors: salvo.platform.std.core.list.MutList<ArgError>, r: salvo.std.core.result.Result<C, List<ArgError>>, skip: Int) {
+    if ((r is salvo.std.core.result.Result.Err<*, *>)) {
+        val rErr2: List<ArgError> = ((r as salvo.std.core.result.Result.Err<*, *>).value as List<ArgError>)
         var i: Int = 0
-        for (e in salvo.platform.std.core.list.each(r__1_)) {
+        for (e in salvo.platform.std.core.list.each(rErr2)) {
             if ((i >= skip)) {
                 salvo.std.core.list.addPlatform_(errors, e)
             }
@@ -1426,18 +1436,18 @@ fun<C> groupErrors(errors: salvo.platform.std.core.list.MutList<salvo.Union11<Un
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<C> built(r: salvo.Union2<C, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): C {
+fun<C> built(r: salvo.std.core.result.Result<C, List<ArgError>>): C {
     return when {
-        (r is salvo.Union2.U1<*, *>) -> {
-            val r__1_: C = ((r as salvo.Union2.U1<*, *>).value as C)
-            return r__1_
+        (r is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val rOk: C = ((r as salvo.std.core.result.Result.Ok<*, *>).value as C)
+            return rOk
         }
-        (r is salvo.Union2.U2<*, *>) -> {
-            val r__2_: List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = ((r as salvo.Union2.U2<*, *>).value as List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>)
-            throw AssertionError(("salvo: " + ("a group failed after its checks passed") + " at std.args:2094:13"))
+        (r is salvo.std.core.result.Result.Err<*, *>) -> {
+            val r__1_: List<ArgError> = ((r as salvo.std.core.result.Result.Err<*, *>).value as List<ArgError>)
+            throw AssertionError(("salvo: " + ("a group failed after its checks passed") + " at std.args:2106:13"))
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:2089:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:2101:5"))
         }
     }
 }

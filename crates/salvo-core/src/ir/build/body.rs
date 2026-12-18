@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::types::{same_repr, Ty};
+use crate::types::UnionForm;
 use crate::DeclId;
 use salvo_syntax::ast::{self, Expr as AExpr, Pattern, Stmt as AStmt};
 use salvo_syntax::messages::{self, Message};
@@ -67,12 +68,16 @@ pub struct Lower<'a, 'p> {
     /// The storage local (and its declared type) behind each narrowing
     /// alias, for assignments through a narrowed name.
     pub(crate) storage: HashMap<Local, (Local, Ty)>,
+    /// [union-arm-reading] A narrowing of one arm's payload read out of the union a narrowing
+    /// reached first (`Builder::narrowed_local`): that union's local and type, read instead of
+    /// a new union built around the payload.
+    pub(crate) held_union: HashMap<Local, (Local, Ty)>,
     /// Inside a condition, where an `is` test narrows what follows.
     pub(crate) in_condition: bool,
     /// [ir-narrow] Projection places an enclosing safe call bound.
     pub(crate) place_aliases: Vec<(Place, Local, Ty)>,
     /// [ir-narrow] Projection places a re-typing narrowed (a dropped claim,
-    /// `h.f := -Ok`): the binding, valid until the scope at that depth closes.
+    /// `h.f ::= -Ok`): the binding, valid until the scope at that depth closes.
     pub(crate) scoped_aliases: Vec<(usize, Place, Local, Ty)>,
     /// [fate-poison] The flow-only facts of the fn being lowered (its
     /// `FnDecl::fate`).
@@ -112,6 +117,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             pending_after_test: Vec::new(),
             placeholder: None,
             storage: HashMap::new(),
+            held_union: HashMap::new(),
             in_condition: false,
             place_aliases: Vec::new(),
             scoped_aliases: Vec::new(),
@@ -205,13 +211,14 @@ impl<'a, 'p> Lower<'a, 'p> {
         match &mut e.kind {
             // [proj-mixed] A named value lent to a projection slot is read.
             ExprKind::Held { lent: true, .. } => return,
-            ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::Rewrap { value, .. } => {
+            ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::Rewrap { value, .. } => {
                 return self.consume_if_owned(value);
             }
             _ => {}
         }
-        if let ExprKind::Read { place, consume, .. } = &mut e.kind {
-            if place.steps.is_empty() {
+        let free = self.arm_copied(e.through_arm().span);
+        if let ExprKind::Read { place, consume, .. } = &mut e.through_arm_mut().kind {
+            if place.steps.is_empty() && !free {
                 let owned = self.scopes.iter().rev().find_map(|s| s.values().find(|b| b.local == place.root)).map(|b| b.owned).unwrap_or(true);
                 if owned {
                     *consume = true;
@@ -224,8 +231,9 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// the checker proved every ancestor owned, so the whole of a local or
     /// a field path out of one is moved.
     pub(crate) fn consume_bound(&self, e: &mut Expr) {
-        if let ExprKind::Read { place, consume, .. } = &mut e.kind {
-            if place.steps.iter().all(|s| matches!(s, Step::Field(_))) {
+        let free = self.arm_copied(e.through_arm().span);
+        if let ExprKind::Read { place, consume, .. } = &mut e.through_arm_mut().kind {
+            if place.steps.iter().all(|s| matches!(s, Step::Field(_))) && !free {
                 let owned = self.scopes.iter().rev().find_map(|s| s.values().find(|b| b.local == place.root)).map(|b| b.owned).unwrap_or(true);
                 if owned {
                     *consume = true;
@@ -241,6 +249,9 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// [fate-move-mode] the ones a move-mode binding took ownership through
     /// (`bound`).
     pub(crate) fn note_bind(&mut self, id: NodeId, name: &salvo_syntax::ast::Ident) {
+        if let Some(arm) = self.ctx.checked.ty_of(self.file_idx, name.span).and_then(|t| t.strip_quals().tagged_arm()) {
+            self.fate.held_arms.insert(id.0, arm);
+        }
         // [fate-move-mode] The checker's facts, as the decision has the
         // binding: borrow-mode links, or what it took ownership through.
         if let Some((decided, links)) = self.ctx.bind_links(self.file_idx, name.span) {
@@ -265,6 +276,12 @@ impl<'a, 'p> Lower<'a, 'p> {
     pub(crate) fn note_narrow_bind(&mut self, id: NodeId, name: &salvo_syntax::ast::Ident) {
         let links = match self.ctx.bind_links(self.file_idx, name.span) {
             Some((false, links)) => links,
+            Some((true, links)) => {
+                if !links.is_empty() {
+                    self.fate.narrow_bound.insert(id.0, (name.name.clone(), links, name.span));
+                }
+                Vec::new()
+            }
             _ => Vec::new(),
         };
         self.fate.narrow_binds.insert(id.0, links);
@@ -314,6 +331,15 @@ impl<'a, 'p> Lower<'a, 'p> {
     }
 
     pub(crate) fn ty_of(&mut self, span: Span) -> Ty {
+        // [option] A nested optional erases to one level of `None` on both backends.
+        if let Some(nested) = self.ctx.checked.ty_of(self.file_idx, span).filter(|_| !self.ctx.gate.nested_options).and_then(|t| self.ctx.nested_in(t)) {
+            let what = format!("a value of the nested optional `{nested}`");
+            let msg = messages::option_nested_not_yet(&what);
+            let line = format!("{}: {}", span.start, messages::rendered(&msg));
+            if !self.errors.contains(&line) {
+                self.errors.push(line);
+            }
+        }
         match self.ctx.ty_of(self.file_idx, span) {
             Some(t) => self.local_links(t),
             None => Ty::Unknown,
@@ -363,7 +389,37 @@ impl<'a, 'p> Lower<'a, 'p> {
                 self.note_fact(fact);
             }
         }
-        self.block(block, value)
+        let mut body = self.block(block, value);
+        self.reread_wrapped_arms(&mut body);
+        body
+    }
+
+    /// [union-arm-reading] A narrowing binding of one arm, read back as that arm without being
+    /// moved, is the storage it narrows: the storage is read instead of a new union built
+    /// around the payload (a copy on a backend that borrows the payload). Writes through the
+    /// binding reach the storage, and an assignment to the storage ends the binding, so the
+    /// two hold the same value wherever the binding is read.
+    fn reread_wrapped_arms(&self, body: &mut Block) {
+        crate::ir::walk::block_exprs_mut(body, &mut |e| {
+            let ExprKind::WrapArm { value, .. } = &e.kind else { return };
+            // [union-arm-reading] The payload of an arm read out of its union is that union read
+            // back, moved as the payload is.
+            if let ExprKind::Read { place, consume, moved } = &value.kind {
+                if let Some((union, _)) = self.held_union.get(&place.root).filter(|(_, t)| place.steps.is_empty() && crate::types::same_repr(t, &e.ty)) {
+                    e.kind = ExprKind::Read { place: Place { root: union.clone(), steps: Vec::new() }, consume: *consume, moved: *moved };
+                    return;
+                }
+            }
+            let ExprKind::Read { place, consume: false, moved: false } = &value.kind else { return };
+            if !place.steps.is_empty() {
+                return;
+            }
+            let Some((root, stored)) = self.storage.get(&place.root) else { return };
+            if !crate::types::same_repr(stored, &e.ty) || value.ty.is_mut() {
+                return;
+            }
+            e.kind = ExprKind::Read { place: Place { root: root.clone(), steps: Vec::new() }, consume: false, moved: false };
+        });
     }
 
     /// `value`: the block's last expression statement is its value.
@@ -413,9 +469,11 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     pub(crate) fn stmt(&mut self, s: &AStmt) -> Vec<Stmt> {
         match s {
-            AStmt::Retype { target, retype, .. } => self.retype_stmt(target, retype),
             AStmt::Let { pattern, ty, value, span, .. } => self.let_stmt(pattern, ty.as_ref(), value, *span),
             AStmt::Assign { target: target @ AExpr::Tuple { .. }, value, span } => self.tuple_assign(target, value, *span),
+            // [qual-retype] An assignment the checker read as a re-typing of
+            // its place writes nothing.
+            AStmt::Assign { target, span, .. } if self.ctx.checked.retypes.contains_key(&self.key(*span)) => self.retype_stmt(target, *span),
             AStmt::Assign { target, value, span } => {
                 let mut v = self.expr(value);
                 // [fate-move-mode] an assignment that takes ownership.
@@ -471,7 +529,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             AStmt::Rename(_) | AStmt::Comp(_) | AStmt::Alias(_) => Vec::new(),
             // [syntax-lowered] Lowered before resolution; the checker
             // refused one that was not.
-            AStmt::CompoundAssign { .. } => Vec::new(),
+            AStmt::CompoundAssign { .. } | AStmt::Retype { .. } => Vec::new(),
             AStmt::Expr(e) => self.expr_stmt(e),
         }
     }
@@ -638,6 +696,13 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let x = self.block_of(body, *span, false);
                 vec![Stmt::Expr(x)]
             }
+            // [call-over-cells] As a statement, the chain it expands to.
+            AExpr::Over { span, .. } => {
+                match self.ctx.checked.over_plans.get(&self.key(*span)).and_then(|p| p.when_of(e)) {
+                    Some(when) => self.expr_stmt(&when),
+                    None => vec![Stmt::Expr(self.expr(e))],
+                }
+            }
             other => {
                 let x = self.expr(other);
                 vec![Stmt::Expr(x)]
@@ -646,10 +711,40 @@ impl<'a, 'p> Lower<'a, 'p> {
     }
 
     fn let_stmt(&mut self, pattern: &Pattern, written: Option<&ast::Type>, value: &AExpr, span: Span) -> Vec<Stmt> {
+        // [let-arm] `let Neg child = x`: the binder `is Neg child` would bind, with no test.
+        if let Pattern::Arm { binder, .. } = pattern {
+            let mut out = Vec::new();
+            let place = match self.stored_place_of(value) {
+                Some(p) => p,
+                None => {
+                    let v = self.expr(value);
+                    let tmp = self.fresh("__subject");
+                    let id = self.id();
+                    out.push(Stmt::Let { id, local: tmp.clone(), ty: v.ty.clone(), value: v });
+                    Place { root: tmp, steps: Vec::new() }
+                }
+            };
+            out.extend(self.bind_decided_arm(binder, value, place, span));
+            return out;
+        }
+        // [union-arm-reading] The value meets the type the binding writes.
+        if let Some(w) = written {
+            self.require_arm_slot(value, w, "a `let`");
+        }
         let v = self.expr(value);
         // The binding's type is the written one when there is one: `let x:
         // Int? = None` holds an `Int?`, whatever the initializer's type.
         let declared: Option<Ty> = written.map(|w| self.ctx.written_ty(self.file_idx, w)).filter(|t| !t.is_unknown());
+        // [option] A written nested optional (`let g: Good (Int?) | None`) has no backend spelling yet.
+        if let Some(nested) = written.filter(|_| !self.ctx.gate.nested_options).and_then(|w| self.ctx.written_ty_unerased(w)).and_then(|t| self.ctx.nested_in(&t)) {
+            let what = format!("a local of the nested optional `{nested}`");
+            self.error(written.map_or(span, ast::Type::span), messages::option_nested_not_yet(&what));
+        }
+        // [union-row] So has a local of a row that grows in a generic body.
+        if let Some(open) = written.filter(|_| !self.ctx.gate.growing_rows).and_then(|w| self.ctx.written_ty_unerased(w)).as_ref().and_then(Ty::open_row_set) {
+            let what = format!("a local of the growing row `{open}`");
+            self.error(written.map_or(span, ast::Type::span), messages::union_row_grow_not_yet(&what));
+        }
         let mut consumed_bind = self.ctx.mode(self.key(span));
         let mut v = v;
         if consumed_bind {
@@ -665,13 +760,14 @@ impl<'a, 'p> Lower<'a, 'p> {
                 self.note_bind(id, name);
                 // [deduce-field] a binding the checker keeps as its place.
                 if self.ctx.virtual_bind(self.key(span)) {
-                    if let ExprKind::Read { place, .. } = &v.kind {
+                    if let ExprKind::Read { place, .. } = &v.through_arm().kind {
                         return vec![Stmt::Alias { id, local, ty, place: place.clone() }];
                     }
                 }
                 vec![Stmt::Let { id, local, ty, value: v }]
             }
             other => {
+                self.require_unwrap(value, "a destructuring");
                 let ty = declared.unwrap_or_else(|| v.ty.clone());
                 self.destructure_value(other, v, ty, "__destructured", span)
             }
@@ -718,6 +814,8 @@ impl<'a, 'p> Lower<'a, 'p> {
                     self.destructure_part(&f.binding, &root, Step::Field(f.field.name.clone()), f.span, span, &mut out);
                 }
             }
+            // [let-arm] Only a `let`'s whole pattern (`let_stmt`), never destructured.
+            Pattern::Arm { span, .. } => self.error(*span, messages::let_arm_not_the_arm(&"an arm", &"a part of a pattern")),
         }
         out
     }
@@ -755,27 +853,79 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let local = self.narrowed_local(&id.name, &b, id.span);
                 Some(Place { root: local, steps: Vec::new() })
             }
-            // [call-union-arms] A field read dispatched over its base's arms
-            // is a value, not a place.
-            AExpr::Field { span, .. } if self.ctx.checked.call_arms.contains_key(&self.key(*span)) => None,
             AExpr::Field { base, field, .. } => {
                 let mut p = self.place_of(base)?;
+                p = self.held_payload_place(base, p);
                 p.steps.push(Step::Field(field.name.clone()));
                 Some(p)
             }
             AExpr::TupleIndex { base, index, .. } => {
                 let mut p = self.place_of(base)?;
+                p = self.held_payload_place(base, p);
                 p.steps.push(Step::Tuple(*index));
                 Some(p)
             }
             AExpr::Index { base, index, .. } => {
                 let mut p = self.place_of(base)?;
+                p = self.held_payload_place(base, p);
                 let i = self.expr(index);
                 p.steps.push(Step::Index(Box::new(i)));
                 Some(p)
             }
             _ => None,
         }
+    }
+
+    /// [union-arm-reading] The place of `base`'s payload, `p` being `base`'s place, where `base`
+    /// is one arm held as its union (`m.x` with `m: Shape.Pt`): a narrowing of it to the arm it
+    /// holds, which its type proves. `p` itself where it holds the payload already (a narrowing
+    /// binding of the arm).
+    fn held_payload_place(&mut self, base: &AExpr, p: Place) -> Place {
+        let Some(raw) = self.ctx.checked.expr_ty.get(&self.key(base.span())).cloned() else { return p };
+        let mut raw = raw;
+        let mut p = p;
+        // An arm whose payload is itself one arm (`Verdict<Verdict<(Int, Str)>.Bad>.Good`) is
+        // narrowed level by level, outermost first, to the payload a reader sees.
+        loop {
+            let next = level_payload(&raw).filter(|t| t.strip_quals().tagged_arm().is_some());
+            p = self.held_level_place(&raw, p);
+            match next {
+                Some(inner) => raw = inner,
+                None => return p,
+            }
+        }
+    }
+
+    /// One level of [`Self::held_payload_place`]: `p`, typed `raw`, narrowed to the arm it holds.
+    fn held_level_place(&mut self, raw: &Ty, p: Place) -> Place {
+        let raw = raw.clone();
+        let Some(arm) = raw.strip_quals().tagged_arm() else { return p };
+        let Some(payload) = level_payload(&raw).map(|t| super::erased::erase(&t)) else { return p };
+        if p.steps.is_empty() && self.is_narrowing(&p.root) && self.bound_ty(&p.root).is_some_and(|t| crate::types::same_repr(&t, &payload)) {
+            return p;
+        }
+        // One narrowing per place in a statement: a read and a write of `s.n` share it, so a
+        // backend that borrows the payload borrows it once.
+        let same = |a: &Place, b: &Place| {
+            a.root == b.root
+                && a.steps.len() == b.steps.len()
+                && a.steps.iter().zip(&b.steps).all(|(x, y)| match (x, y) {
+                    (Step::Field(x), Step::Field(y)) => x == y,
+                    (Step::Tuple(x), Step::Tuple(y)) => x == y,
+                    _ => false,
+                })
+        };
+        if let Some(local) = self.pending.iter().find_map(|s| match s {
+            Stmt::Narrow { local, from, because: Justification::Held { arm: a, bound: false }, .. } if *a == arm && same(from, &p) => Some(local.clone()),
+            _ => None,
+        }) {
+            return Place { root: local, steps: Vec::new() };
+        }
+        let local = self.fresh("__held");
+        let id = self.id();
+        let from_ty = super::erased::erase(&raw);
+        self.pending.push(Stmt::Narrow { id, local: local.clone(), ty: payload, from: p, from_ty, because: Justification::Held { arm, bound: false } });
+        Place { root: local, steps: Vec::new() }
     }
 
     /// The place an expression names, read *as stored*: the binding in scope,
@@ -787,7 +937,6 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let b = self.lookup(&id.name)?.clone();
                 Some(Place { root: b.local, steps: Vec::new() })
             }
-            AExpr::Field { span, .. } if self.ctx.checked.call_arms.contains_key(&self.key(*span)) => None,
             AExpr::Field { base, field, .. } => {
                 let mut p = self.stored_place_of(base)?;
                 p.steps.push(Step::Field(field.name.clone()));
@@ -871,10 +1020,14 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// it on the next turn, and the narrowing's copy would still hold the
     /// value from before the loop.
     pub(crate) fn unnarrow_written(&mut self, cond: Option<&AExpr>, body: &ast::Block) {
-        struct Written(Vec<String>);
-        impl salvo_syntax::visit::Visitor for Written {
+        struct Written<'a>(Vec<String>, &'a dyn Fn(Span) -> bool);
+        impl salvo_syntax::visit::Visitor for Written<'_> {
             fn visit_stmt(&mut self, s: &AStmt) {
-                if let AStmt::Assign { target, .. } = s {
+                // [qual-retype] A re-typing of its place writes nothing.
+                if let AStmt::Assign { target, span, .. } = s {
+                    if (self.1)(*span) {
+                        return;
+                    }
                     // [assign-tuple] Each variable a tuple of places writes.
                     for (_, leaf) in salvo_syntax::ast::assign_leaves(target) {
                         if let AExpr::Ident(id) = leaf {
@@ -891,12 +1044,16 @@ impl<'a, 'p> Lower<'a, 'p> {
                 }
             }
         }
-        let mut written = Written(Vec::new());
-        if let Some(c) = cond {
-            salvo_syntax::visit::walk_expr(&mut written, c);
-        }
-        salvo_syntax::visit::walk_block(&mut written, body);
-        for name in written.0 {
+        let names = {
+            let retyped = |s: Span| self.ctx.checked.retypes.contains_key(&self.key(s));
+            let mut written = Written(Vec::new(), &retyped);
+            if let Some(c) = cond {
+                salvo_syntax::visit::walk_expr(&mut written, c);
+            }
+            salvo_syntax::visit::walk_block(&mut written, body);
+            written.0
+        };
+        for name in names {
             let Some(b) = self.lookup(&name).cloned() else { continue };
             if let Some((root, ty)) = self.storage.get(&b.local).cloned() {
                 if root != b.local {
@@ -914,8 +1071,25 @@ impl<'a, 'p> Lower<'a, 'p> {
         let Some(declared) = self.ctx.checked.flow_stored(self.key(span)) else {
             return bound.local.clone();
         };
-        let logical = self.ty_of(span);
-        if logical.is_unknown() || same_repr(&self.ctx.ir_ty(declared), &logical) || same_repr(&bound.ty, &logical) {
+        // [union-arm-reading] A name narrowed to one arm held as its union reads the narrowing's
+        // payload: the narrowing binds the payload, and the read wraps it back into the arm
+        // where the arm is wanted (`Builder::payload_read`).
+        let logical = self.arm_payload_ty(span).unwrap_or_else(|| self.ty_of(span));
+        // [union-recursive] Under a narrowing the declared type can be the payload again (`Wrap
+        // Expr?` narrowed past `None` is an `Expr`): it is the declared type only at the root.
+        let at_root = self.storage.get(&bound.local).is_none_or(|(r, _)| *r == bound.local);
+        if at_root && self.current_test.is_none() && !logical.is_unknown() && same_repr(&self.ctx.ir_ty(declared), &logical) {
+            // An arm whose payload is the union itself, reached past an exit (`if e !is Neg {
+            // return 0 }`): nothing at the read says which arm, and read in place it is the
+            // whole value. The flow's arm fact says so.
+            let arm = self.ctx.checked.narrowed_reads.get(&self.key(span)).and_then(|n| n.arm.as_ref());
+            let raw = self.ctx.checked.ty_of(self.file_idx, span).map(|t| t.strip_quals().clone());
+            if (arm.is_some() || raw.is_some_and(|t| t.is_one_arm_subset() || matches!(t, Ty::Tagged { .. }))) && declared.is_union_like() {
+                self.error(span, messages::union_recursive_narrow_after(name));
+                return bound.local.clone();
+            }
+        }
+        if logical.is_unknown() || (at_root && same_repr(&self.ctx.ir_ty(declared), &logical)) || same_repr(&bound.ty, &logical) {
             return bound.local.clone();
         }
         // [qual-retype] [str-drop-mut] A builder read as the plain type (a
@@ -932,17 +1106,111 @@ impl<'a, 'p> Lower<'a, 'p> {
             (None, Some(b)) => Justification::After { branch: b, arm: 0 },
             (None, None) => Justification::After { branch: NodeId(0), arm: 0 },
         };
+        // [union-nominal] A narrowing into an arm of a union that is itself an arm (`c !is
+        // Timeout` then an exit, on `(Timeout | Late) | Other`) goes through that arm first: a
+        // backend reads one level of a union at a time.
+        let mut from = Place { root: bound.local.clone(), steps: Vec::new() };
+        let mut from_ty = bound.ty.clone();
+        // [union-arm-reading] One arm held as its union, read out of a value holding that union
+        // as one of its own arms (the optional a `?:` narrows past `None`): the narrowing reaches
+        // the union first, then reads the arm's payload out of it.
+        let raw = self.ctx.checked.ty_of(self.file_idx, span).cloned();
+        if let Some((raw, arm)) = raw.as_ref().and_then(|r| r.strip_quals().tagged_arm().map(|a| (r, a))) {
+            let union = super::erased::erase(raw);
+            let held: Vec<Ty> = bound.ty.strip_quals().value_arms().into_iter().cloned().collect();
+            if !same_repr(&bound.ty, &union) && held.len() == 1 && same_repr(&held[0], &union) {
+                let step = self.fresh("__arm");
+                let id = self.id();
+                self.pending.push(Stmt::Narrow { id, local: step.clone(), ty: held[0].clone(), from, from_ty, because });
+                let id = self.id();
+                self.pending.push(Stmt::Narrow { id, local: local.clone(), ty: logical.clone(), from: Place { root: step.clone(), steps: Vec::new() }, from_ty: held[0].clone(), because: Justification::Held { arm, bound: false } });
+                self.held_union.insert(local.clone(), (step, held[0].clone()));
+                self.rebind(name, local.clone(), logical);
+                return local;
+            }
+        }
+        // [union-narrow-arm] A narrowing to one tagged arm (`w` after `w = u`, `u` of `Count Int` in
+        // `Int | Count Int`) goes through the arm itself: its payload's type alone can name another
+        // arm.
+        let tagged = self.ctx.checked.narrowed_reads.get(&self.key(span)).and_then(|n| n.arm.as_ref()).and_then(|arm| match arm.strip_quals() {
+            Ty::Subset { ceiling, arms, .. } if arms.len() == 1 => arms.iter().next().map(|i| ceiling.arm_ty(i)).filter(|a| matches!(a, Ty::Tagged { .. })),
+            t @ Ty::Tagged { .. } => Some(t.clone()),
+            _ => None,
+        });
+        // The arm as the storage's type holds it, found by its tag; only where the payload's type
+        // is not enough to name it (another arm reads as the same type).
+        let held: Vec<Ty> = bound.ty.strip_quals().value_arms().into_iter().cloned().collect();
+        let tagged = tagged.and_then(|a| match a {
+            // The IR spells a tag as a qualifier of its payload [tag-ir].
+            Ty::Tagged { tag, .. } => held.iter().find(|h| matches!(h.strip_quals(), Ty::Tagged { tag: t, .. } if *t == tag) || h.quals().first().is_some_and(|q| q.name == tag)).cloned(),
+            _ => None,
+        });
+        let needed = |arm: &Ty| held.iter().any(|a| a != arm && same_repr(a, &logical));
+        if let Some(arm) = tagged.filter(|a| *a != logical && needed(a)) {
+            let held = self.fresh("__arm");
+            let id = self.id();
+            self.pending.push(Stmt::Narrow { id, local: held.clone(), ty: arm.clone(), from, from_ty, because });
+            from = Place { root: held, steps: Vec::new() };
+            from_ty = arm;
+        }
+        // [option-arms] A name narrowed to `Option`'s `Some` of an optional (`b` of `IntOrStr??`
+        // past `None`, then past `Int`) is stored at the outer optional: the narrowing reaches the
+        // `Some`'s payload first, one level of optional at a time.
+        if raw.as_ref().is_some_and(|r| r.strip_quals().is_option_some()) {
+            if from_ty.strip_quals().has_none_arm() {
+                let inner = from_ty.strip_quals().without_none();
+                if inner.has_none_arm() && logical.has_none_arm() && !same_repr(&inner, &logical) && !same_repr(&from_ty, &logical) {
+                    let held = self.fresh("__reach");
+                    let id = self.id();
+                    self.pending.push(Stmt::Narrow { id, local: held.clone(), ty: inner.clone(), from, from_ty, because });
+                    from = Place { root: held, steps: Vec::new() };
+                    from_ty = inner;
+                }
+            }
+        }
+        for step in nested_arm_path(&bound.ty, &logical) {
+            let held = self.fresh("__reach");
+            let id = self.id();
+            self.pending.push(Stmt::Narrow { id, local: held.clone(), ty: step.clone(), from, from_ty, because });
+            from = Place { root: held, steps: Vec::new() };
+            from_ty = step;
+        }
         let id = self.id();
         self.pending.push(Stmt::Narrow {
             id,
             local: local.clone(),
             ty: logical.clone(),
-            from: Place { root: bound.local.clone(), steps: Vec::new() },
-            from_ty: bound.ty.clone(),
+            from,
+            from_ty,
             because,
         });
         self.rebind(name, local.clone(), logical);
         local
+    }
+
+    /// [union-arm-reading] The payload's IR type a read at `span` names when the checker types it
+    /// as one arm held as its union (`Ty::tagged_arm`).
+    pub(crate) fn arm_payload_ty(&self, span: Span) -> Option<Ty> {
+        let raw = self.ctx.checked.ty_of(self.file_idx, span)?;
+        raw.strip_quals().tagged_arm()?;
+        crate::check::arm_payload(&raw).map(|p| super::erased::erase(&p))
+    }
+
+    /// [union-arm-reading] Whether the value read at `span` is one arm held as its union whose
+    /// payload moves for free (`Verdict.Good` of `Good Int`): it is copied where it is read, so
+    /// the read leaves its storage as it was.
+    pub(crate) fn arm_copied(&self, span: Span) -> bool {
+        self.ctx.checked.ty_of(self.file_idx, span).is_some_and(|t| t.strip_quals().tagged_arm().is_some() && crate::types::moves_for_free(t))
+    }
+
+    /// The type `local` is bound at, while a name in scope is bound to it.
+    pub(crate) fn bound_ty(&self, local: &Local) -> Option<Ty> {
+        self.scopes.iter().rev().find_map(|s| s.values().find(|b| b.local == *local).map(|b| b.ty.clone()))
+    }
+
+    /// [union-arm-reading] Whether `local` is a narrowing binding (not the name's storage).
+    pub(crate) fn is_narrowing(&self, local: &Local) -> bool {
+        self.storage.get(local).is_some_and(|(root, _)| root != local)
     }
 
     /// [qual-retype] [str-drop-mut] The statements binding `local` (at `ty`)
@@ -968,28 +1236,54 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
     }
 
-    /// [qual-retype] `place := …` writes nothing. Where the place's binding
-    /// does not already hold the storage view the checker recorded (a
-    /// re-typing that peels a wrapper, of a value the flow narrowed per read),
-    /// the place is rebound to it for the rest of the scope, as a test's arm
-    /// rebinds its subject.
-    fn retype_stmt(&mut self, target: &AExpr, retype: &salvo_syntax::ast::Retype) -> Vec<Stmt> {
-        let Some(view) = self.ctx.checked.expr_ty.get(&self.key(retype.span)).map(|t| self.ctx.ir_ty(t)) else {
+    /// [ir-retype] [qual-retype] `place ::= L`: the re-typing node of the
+    /// place, from what the checker recorded at the statement. The place's
+    /// binding moves to a new local only where its type changes other than
+    /// by `Mut` (a wrapper the re-typing peels off a narrowed field): `Mut`
+    /// is a qualifier a backend may represent [ir-types], so whether its drop
+    /// needs code is the backend's, read off `steps`, and every later read
+    /// converts as it needs [str-drop-mut].
+    fn retype_stmt(&mut self, target: &AExpr, span: Span) -> Vec<Stmt> {
+        let Some(fact) = self.ctx.checked.retypes.get(&self.key(span)) else { return Vec::new() };
+        // A refused re-typing (one of a place typed `Never` is refused without
+        // a word) re-types nothing.
+        if fact.view.is_unknown() {
             return Vec::new();
-        };
+        }
+        let view = self.ctx.ir_ty(&fact.view);
+        let reads = self.ctx.ir_ty(&fact.ty);
+        let steps: Vec<crate::check::ConvertStep> = fact
+            .steps
+            .iter()
+            .map(|s| match s {
+                crate::check::ConvertStep::DropMut { from } => crate::check::ConvertStep::DropMut { from: self.ctx.ir_ty(from) },
+                other => other.clone(),
+            })
+            .collect();
         let because = match (self.current_test, self.last_branch) {
             (Some(j), _) => j,
             (None, Some(b)) => Justification::After { branch: b, arm: 0 },
             (None, None) => Justification::After { branch: NodeId(0), arm: 0 },
         };
+        let mut_free = |t: &Ty| -> Ty {
+            let m: std::collections::HashSet<String> = ["Mut".to_string()].into_iter().collect();
+            match t.union_form() {
+                UnionForm::Arms(_) => t.map_union_arms(|a| a.clone().remove_quals(&m)),
+                UnionForm::One(other) => other.clone().remove_quals(&m),
+            }
+        };
+        let rebinds = |from: &Ty| !from.is_unknown() && !same_repr(&mut_free(from), &mut_free(&view));
         match target {
             AExpr::Ident(id) => {
                 let Some(bound) = self.lookup(&id.name).cloned() else { return Vec::new() };
-                if same_repr(&bound.ty, &view) || crate::types::drops_only_mut(&bound.ty, &view) {
-                    return Vec::new();
-                }
                 let from = Place { root: bound.local.clone(), steps: Vec::new() };
-                vec![self.narrow_in_arm(&id.name, from, bound.ty.clone(), view, because)]
+                let id_ = self.id();
+                let local = rebinds(&bound.ty).then(|| {
+                    let local = self.fresh(&id.name);
+                    self.rebind(&id.name, local.clone(), view.clone());
+                    local
+                });
+                vec![Stmt::Retype { id: id_, local, ty: view, reads, from, from_ty: bound.ty, steps, because }]
             }
             AExpr::Field { .. } | AExpr::TupleIndex { .. } => {
                 let Some(place) = self.stored_place_of(target) else { return Vec::new() };
@@ -1000,13 +1294,13 @@ impl<'a, 'p> Lower<'a, 'p> {
                         (place.clone(), self.ctx.ir_ty(&stored))
                     }
                 };
-                if same_repr(&from_ty, &view) || from_ty.is_unknown() || crate::types::drops_only_mut(&from_ty, &view) {
-                    return Vec::new();
-                }
-                let local = self.fresh("__retyped");
+                let local = rebinds(&from_ty).then(|| {
+                    let local = self.fresh("__retyped");
+                    self.scoped_aliases.push((self.scopes.len(), place, local.clone(), view.clone()));
+                    local
+                });
                 let id = self.id();
-                self.scoped_aliases.push((self.scopes.len(), place, local.clone(), view.clone()));
-                vec![Stmt::Narrow { id, local, ty: view, from, from_ty, because }]
+                vec![Stmt::Retype { id, local, ty: view, reads, from, from_ty, steps, because }]
             }
             _ => Vec::new(),
         }
@@ -1064,4 +1358,43 @@ fn retype_tuple(v: &mut Expr) {
         retype_tuple(e);
     }
     v.ty = Ty::Tuple(es.iter().map(|e| e.ty.clone()).collect());
+}
+
+/// [union-nominal] The unions between `from` and `to` when `to` is no arm of `from` but an
+/// arm of one of its arms (at any depth), outermost first; empty when `to` is an arm of
+/// `from` itself, or reached no other way.
+fn nested_arm_path(from: &Ty, to: &Ty) -> Vec<Ty> {
+    fn walk(from: &Ty, to: &Ty, depth: usize) -> Option<Vec<Ty>> {
+        let arms = from.strip_quals().value_arms();
+        if arms.iter().any(|a| same_repr(a, to)) {
+            return Some(Vec::new());
+        }
+        if depth > 4 {
+            return None;
+        }
+        let mut hits = arms.iter().filter(|a| a.is_union_like()).filter_map(|a| walk(a, to, depth + 1).map(|mut rest| {
+            rest.insert(0, (*a).clone());
+            rest
+        }));
+        let first = hits.next()?;
+        // Two arms that reach it: no one path is right, so none is taken.
+        hits.next().is_none().then_some(first)
+    }
+    if !from.strip_quals().is_union_like() || to.is_union_like() {
+        return Vec::new();
+    }
+    walk(from, to, 0).unwrap_or_default()
+}
+
+/// [union-arm-reading] The payload one arm `raw` holds, one level down: a payload that is itself one
+/// arm held as its union is that arm, read out by a narrowing of its own.
+fn level_payload(raw: &Ty) -> Option<Ty> {
+    let full = crate::check::arm_payload(raw)?;
+    Some(match raw.strip_quals() {
+        Ty::Subset { ceiling, arms, .. } => match arms.iter().next() {
+            Some(i) if ceiling.arm_payload(i).strip_quals().tagged_arm().is_some() => ceiling.arm_payload(i),
+            _ => full,
+        },
+        _ => full,
+    })
 }

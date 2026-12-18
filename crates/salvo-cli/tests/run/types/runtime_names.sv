@@ -38,8 +38,8 @@ fn shape(n: Int) -> Circle | Square {
 
 fn describe(x: Int | Str) -> Str {
     when x {
-        is Int { return "int ${x}" }
-        is Str { return "str ${x}" }
+        is Int x_int { return "int ${x_int}" }
+        is Str x_str { return "str ${x_str}" }
     }
 }
 
@@ -85,8 +85,8 @@ fn main() [use] -> None {
     println(describe(pick(0)))
     let k = shape(-2)
     when k {
-        is Circle { println("circle ${k.r}") }
-        is Square { println("square ${k.side}") }
+        is Circle k_circle { println("circle ${k_circle.r}") }
+        is Square k_square { println("square ${k_square.side}") }
     }
     let q: (Int, Str, Bool, Int) = (1, "two", true, 4)
     println("${q.0} ${q.1} ${q.2} ${q.3}")
@@ -97,7 +97,8 @@ fn main() [use] -> None {
         println("decode failed")
         return
     }
-    println(describe(back))
+    let Some back_some = back
+    println(describe(back_some))
     let arr: Array<Int> = array_of(10, 20, 30)
     println("${arr[2]} ${salvo_ix(2, 3, "here")}")
     use Counting()
@@ -105,17 +106,20 @@ fn main() [use] -> None {
     println("tally ${describe(add(4))}")
     let r = try { halve(3) }
     when r {
-        is Ok { println("halved ${r}") }
-        is Thrown { println("thrown ${r}") }
+        is Ok r_ok { println("halved ${r_ok}") }
+        is Err r_err { println("thrown ${r_err}") }
     }
 }
+
+type IntOrStr = Int | Str
+type CircleOrSquare = Circle | Square
 //= stdout
 //= 3 mine codec 7 4 own
 //= int 3
 //= str none
 //= square 2
 //= 1 two true 4
-//= 0000000005
+//= 00000003496e7400000005
 //= int 5
 //= 30 -1
 //= tally int 2

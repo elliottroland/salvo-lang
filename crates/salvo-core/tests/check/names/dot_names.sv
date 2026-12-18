@@ -15,28 +15,18 @@ namespace Environment {
     qualifier Tag for Str
 }
 
-//--- a type and its arms share a name
-// [name-dot] [mod-namespace] A `type` and a namespace of the same name: an
-// enum's arms live under the enum (`StorageClass.Standard`), and the
-// members are reached through an import of the name [name-dot-import].
+//--- a union and a namespace may not share a name
+// [union-decl-namespace-name] A union named like the namespace beside it is refused: an
+// enum's cases are the union's tags (`type StorageClass = Standard | Unknown Str`).
 
 // FILE: sc.sv
-export type StorageClass = StorageClass.Standard | StorageClass.Unknown
-
 export namespace StorageClass {
     struct Standard {}
     struct Unknown { value: Str }
 }
 
-// FILE: main.sv
-import sc.StorageClass
-
-fn pick(u: Bool) [] -> StorageClass {
-    if u {
-        return StorageClass.Unknown { value: "x" }
-    }
-    return StorageClass.Standard {}
-}
+//~ error[union-decl:namespace-name]
+export type StorageClass = StorageClass.Standard | StorageClass.Unknown
 
 //--- a generic struct may share its name with a namespace
 // [name-dot] [mod-namespace] The namespace is a separate facet, so the struct

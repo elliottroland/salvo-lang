@@ -144,10 +144,10 @@ fn main() [use] -> None {
     let keep = get(xs, 0) ?: return
     let out: Mut List<Str in xs> = Mut List()
     when g = get(names(), 0) {
-        is Str {
-            println(g)
+        is Str g_str {
+            println(g_str)
             //~ error[var-no-widen:roots]
-            keep = g
+            keep = g_str
             //~ error[proj-type:root-mismatch]
             add(out, g)
         }
@@ -173,7 +173,7 @@ fn main() [use] -> None {
     // What a re-typed read of a local finds is in the local.
     let ws = List("w")
     let in_ws: Mut List<Str in ws> = Mut List()
-    add(in_ws, get((ws: -NonEmpty), 0) ?: unreachable!())
+    add(in_ws, get(ws :: -NonEmpty, 0) ?: unreachable!())
     println(keep)
     println(saved)
     println(k0)
@@ -194,7 +194,7 @@ fn main(league: Mut List<Mut Team>, squad: List<Player>) -> None {
     type?(_p)
     let it = iter(squad)
     let _a = next(it)
-    //~ type[Emitted (Player in squad) | Finished]
+    //~ type[(Player in squad)?]
     type?(_a)
     // A struct's roots are checked exactly.
     //~ error[type-assert:mismatch]
@@ -246,12 +246,12 @@ fn main(xs: List<Str>, pick: (c: List<Str>) -> (Str in c)?) -> None {
 // the name usable.
 fn main(xs: Mut List<Str>, name: Str?) -> None {
     when v = get(xs, 0) {
-        is Str {
-            //~ type[Str in xs]
+        is Str v_str {
+            //~ type[Option.Some (Str in xs)]
             type?(v)
             add(xs, "c")
             //~ error[fate-poison:shared-root]
-            let _n = size(v)
+            let _n = size(v_str)
         }
         is None {}
     }
@@ -353,6 +353,8 @@ fn keyed(m: Map<Str, Int>, n: Map<Str, Int>, k: Str) -> None {
     //~ error[proj-root-slot:one-of-not-a-root]
     let _j: KeyOf(m | n) Str = k
 }
+
+type StrOrInt = Str | Int
 
 //--- a_root_that_may_be_one_of_several_places_names_places
 // [proj-root-slot] Each of the places is a local or a parameter: no slot,
@@ -463,11 +465,11 @@ fn walk(b: Box, x: Bool) -> Int {
     //~ type[Mut ListIter<Int>(b.items | b.all)]
     type?(it)
     let other = iter(if x { b.all } else { b.items ?: b.all })
-    let third = iter(when xs = b.items { is None { b.all } is List<Int> { xs } })
+    let third = iter(when xs = b.items { is None { b.all } is List<Int> xs_list { xs_list } })
     let n = 0
-    while next(it) is Emitted m { n = n + m }
-    while next(other) is Emitted m { n = n + m }
-    while next(third) is Emitted m { n = n + m }
+    while next(it) is Some m { n = n + m }
+    while next(other) is Some m { n = n + m }
+    while next(third) is Some m { n = n + m }
     return n
 }
 

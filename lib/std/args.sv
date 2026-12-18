@@ -127,7 +127,7 @@
 //
 // [parse_args] is the same parse without the exit, for a test or for a
 // program that reports errors itself: it answers `Ok` with the struct, or
-// `Errs` with every [ArgError], a request for help as a [HelpRequested].
+// `Err` with every [ArgError], a request for help as a [HelpRequested].
 // [message] is an error as one line, as above.
 //
 // **Groups, sub-commands and validation.** A struct-typed field is a group
@@ -238,11 +238,11 @@ export threadsafe platform handler HostArgs for Args
 //
 // ```
 // let e: ArgError = Invalid { what: "--port", value: "x", reason: "expected an integer" }
-// if e is HelpRequested {
-//     print(e.text)
+// if e is HelpRequested e_helprequested {
+//     print(e_helprequested.text)
 // } else {
 //     // error: invalid value 'x' for '--port': expected an integer
-//     println("error: ${message(e)}")
+//     println("error: ${message(e ::)}")
 // }
 // ```
 //
@@ -369,12 +369,12 @@ export struct UnknownCommand {
 //
 // fn show_help() [Console] -> None {
 //     // `<to>` is missing, but help was asked for, so help is the answer.
-//     let r: Ok Copy | Errs NonEmpty List<ArgError> = parse_args(List("a", "--help"))
-//     if r is Errs {
-//         for e in r {
+//     let r: Result<Copy, NonEmpty List<ArgError>> = parse_args(List("a", "--help"))
+//     if r is Err r_err {
+//         for e in r_err {
 //             let one = copy(e)
-//             if one is HelpRequested {
-//                 print(one.text)                      // Copy a file. ...
+//             if one is HelpRequested one_helprequested {
+//                 print(one_helprequested.text)                      // Copy a file. ...
 //             }
 //         }
 //     }
@@ -389,43 +389,43 @@ export struct HelpRequested {
 // prefix [args_or_exit] puts in front of it.
 //
 // ```
-// println(message(Missing { what: "--host" }))         // '--host' is required
-// println(message(UnknownOption { option: "-x" }))     // unknown option '-x'
+// println(message(Missing { what: "--host" } ::))         // '--host' is required
+// println(message(UnknownOption { option: "-x" } ::))     // unknown option '-x'
 // ```
 //
 // A [HelpRequested] reads `help was requested`; print its text instead.
 // @compilerrules [args-errors]
 export fn message(e: ArgError) [] -> Str => e {
     when e {
-        is UnknownOption {
-            return "unknown option '${e.option}'"
+        is UnknownOption e_unknownoption {
+            return "unknown option '${e_unknownoption.option}'"
         }
-        is MissingValue {
-            return "option '${e.option}' needs a value"
+        is MissingValue e_missingvalue {
+            return "option '${e_missingvalue.option}' needs a value"
         }
-        is Missing {
-            return "'${e.what}' is required"
+        is Missing e_missing {
+            return "'${e_missing.what}' is required"
         }
-        is Invalid {
-            return "invalid value '${e.value}' for '${e.what}': ${e.reason}"
+        is Invalid e_invalid {
+            return "invalid value '${e_invalid.value}' for '${e_invalid.what}': ${e_invalid.reason}"
         }
-        is Unexpected {
-            return "unexpected argument '${e.value}'"
+        is Unexpected e_unexpected {
+            return "unexpected argument '${e_unexpected.value}'"
         }
-        is Repeated {
-            return "option '${e.option}' was given more than once"
+        is Repeated e_repeated {
+            return "option '${e_repeated.option}' was given more than once"
         }
-        is Requires {
-            return "'${e.option}' requires '${e.needs}'"
+        is Requires e_requires {
+            return "'${e_requires.option}' requires '${e_requires.needs}'"
         }
-        is Conflict {
-            return "'${e.option}' cannot be used with '${e.other}'"
+        is Conflict e_conflict {
+            return "'${e_conflict.option}' cannot be used with '${e_conflict.other}'"
         }
-        is MissingOne {
-            return "one of '${join(e.options, "', '")}' is required"
+        is MissingOne e_missingone {
+            return "one of '${join(e_missingone.options, "', '")}' is required"
         }
-        is UnknownCommand {
-            return "unrecognized command '${e.name}'"
+        is UnknownCommand e_unknowncommand {
+            return "unrecognized command '${e_unknowncommand.name}'"
         }
         is HelpRequested {
             return "help was requested"
@@ -576,10 +576,10 @@ fn merge_group<C>(
         )
     }
     for o in child.opts {
-        let group = if o.group is None {
-            copy(key)
+        let group = if o.group is Some g {
+            "${key}/${g}"
         } else {
-            "${key}/${o.group}"
+            copy(key)
         }
         add(opts, OptSpec {
             field: copy(o.field),
@@ -648,8 +648,8 @@ fn arg_name(field: Str) [] -> Str => field {
 fn command_name(type_name: Str) [] -> Str => type_name {
     let last = type_name
     let cut = split_last(type_name, ".")
-    if cut !is None {
-        let (_, tail) = cut
+    if cut is Some cut_some {
+        let (_, tail) = cut_some
         last = tail
     }
     let out: Mut Str = Mut Str("")
@@ -722,54 +722,54 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
         i = i + 1
         when t {
             is EndToken {}
-            is WordToken {
+            is WordToken t_wordtoken {
                 // [args-commands] The first word names the sub-command, and
                 // everything after it is the sub-command's.
                 if !is_empty(spec.commands) && command is None && !failed_command {
-                    if has_command(spec, t.value) {
-                        command = copy(t.value)
+                    if has_command(spec, t_wordtoken.value) {
+                        command = copy(t_wordtoken.value)
                         while i < n {
                             add(rest, copy(get(args, i) ?: unreachable!()))
                             i = i + 1
                         }
                     } else {
-                        add(errors, UnknownCommand { name: copy(t.value) })
+                        add(errors, UnknownCommand { name: copy(t_wordtoken.value) })
                         failed_command = true
                         i = n
                     }
                 } else {
-                    add(words, t.value)
+                    add(words, t_wordtoken.value)
                 }
             }
-            is LongToken {
-                if t.name == "help" {
+            is LongToken t_longtoken {
+                if t_longtoken.name == "help" {
                     help = true
                 } else {
-                    let o = long_opt(spec, t.name)
+                    let o = long_opt(spec, t_longtoken.name)
                     if o is None {
-                        add(errors, UnknownOption { option: "--${t.name}" })
-                    } else {
-                        let flag = long_name(o.field)
-                        let attached = t.value
+                        add(errors, UnknownOption { option: "--${t_longtoken.name}" })
+                    } elif o is Some o_some {
+                        let flag = long_name(o_some.field)
+                        let attached = t_longtoken.value
                         when {
-                            !o.takes_value && attached is None {
-                                add(hits, Hit { field: copy(o.field), value: "" })
+                            !o_some.takes_value && attached is None {
+                                add(hits, Hit { field: copy(o_some.field), value: "" })
                             }
-                            !o.takes_value {
+                            !o_some.takes_value {
                                 add(
                                     errors,
                                     Invalid { what: flag, value: attached ?: "", reason: "the option takes no value" }
                                 )
                             }
-                            attached !is None {
-                                add(hits, Hit { field: copy(o.field), value: attached })
+                            attached is Some attached_some {
+                                add(hits, Hit { field: copy(o_some.field), value: attached_some })
                             }
                             else {
                                 let v = word_at(tokens, i)
                                 if v is None {
                                     add(errors, MissingValue { option: flag })
-                                } else {
-                                    add(hits, Hit { field: copy(o.field), value: v })
+                                } elif v is Some v_some {
+                                    add(hits, Hit { field: copy(o_some.field), value: v_some })
                                     i = i + 1
                                 }
                             }
@@ -777,8 +777,8 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
                     }
                 }
             }
-            is ShortToken {
-                let letters = t.letters
+            is ShortToken t_shorttoken {
+                let letters = t_shorttoken.letters
                 let k = 0
                 let len = size(letters)
                 while k < len {
@@ -788,31 +788,32 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
                         help = true
                     } else {
                         let o = short_opt(spec, c)
-                        when {
-                            o is None {
-                                add(errors, UnknownOption { option: "-${c}" })
-                            }
-                            !o.takes_value {
-                                add(hits, Hit { field: copy(o.field), value: "" })
-                            }
-                            // The rest of the bundle is the value (`-p8080`),
-                            // or the next word is (`-p 8080`).
-                            k < len {
-                                add(
-                                    hits,
-                                    Hit { field: copy(o.field), value: copy(substr(letters, k, len) ?: unreachable!()) }
-                                )
-                                k = len
-                            }
-                            else {
-                                let v = word_at(tokens, i)
-                                if v is None {
-                                    add(errors, MissingValue { option: "-${c}" })
-                                } else {
-                                    add(hits, Hit { field: copy(o.field), value: v })
-                                    i = i + 1
+                        if o is Some os {
+                            when {
+                                !os.takes_value {
+                                    add(hits, Hit { field: copy(os.field), value: "" })
+                                }
+                                // The rest of the bundle is the value (`-p8080`),
+                                // or the next word is (`-p 8080`).
+                                k < len {
+                                    add(
+                                        hits,
+                                        Hit { field: copy(os.field), value: copy(substr(letters, k, len) ?: unreachable!()) }
+                                    )
+                                    k = len
+                                }
+                                else {
+                                    let v = word_at(tokens, i)
+                                    if v is Some v_some2 {
+                                        add(hits, Hit { field: copy(os.field), value: v_some2 })
+                                        i = i + 1
+                                    } else {
+                                        add(errors, MissingValue { option: "-${c}" })
+                                    }
                                 }
                             }
+                        } else {
+                            add(errors, UnknownOption { option: "-${c}" })
                         }
                     }
                 }
@@ -846,8 +847,8 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
             // of an exclusive group), required only once the group is used.
             let why = unmet_group(spec, hits, o.group)
             when {
-                why is Str {
-                    add(errors, Requires { option: why, needs: copy(flag) })
+                why is Str why_str {
+                    add(errors, Requires { option: why_str, needs: copy(flag) })
                 }
                 live(spec, hits, o.group) {
                     add(errors, Missing { what: copy(flag) })
@@ -865,11 +866,11 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
                 if a.kind == "arm" && parent_is(a.key, g.key) {
                     add(names, first_option(spec, a.key))
                     let here = given_in(spec, hits, a.key)
-                    if here !is None {
-                        if first is None {
-                            first = here
+                    if here is Some here_some {
+                        if first is Some first_some {
+                            add(errors, Conflict { option: here_some, other: copy(first_some) })
                         } else {
-                            add(errors, Conflict { option: here, other: copy(first) })
+                            first = copy(here_some)
                         }
                     }
                 }
@@ -921,7 +922,8 @@ fn parent_key(key: Str) [] -> Str? => key {
     if cut is None {
         return None
     }
-    let (parent, _) = cut
+    let Some cut_some2 = cut
+    let (parent, _) = cut_some2
     return parent
 }
 
@@ -932,7 +934,8 @@ fn parent_is(key: Str, parent: Str) [] -> Bool => key, parent {
     if p is None {
         return false
     }
-    return p == parent
+    let Some p_some = p
+    return p_some == parent
 }
 
 // Whether an option's group is exactly `key`.
@@ -940,7 +943,8 @@ fn in_group(group: Str?, key: Str) [] -> Bool => group, key {
     if group is None {
         return false
     }
-    return group == key
+    let Some group_some = group
+    return group_some == key
 }
 
 // The first option given in the group `key` (or nested in
@@ -949,8 +953,8 @@ fn in_group(group: Str?, key: Str) [] -> Bool => group, key {
 fn given_in<T>(spec: Spec<T>, hits: List<Hit>, key: Str) [] -> Str? => spec, hits, key {
     for h in hits {
         for o in spec.opts {
-            if o.field == h.field && o.group !is None {
-                let g = copy(o.group)
+            if o.field == h.field && o.group is Some og {
+                let g = copy(og)
                 if g == key || starts_with(g, "${key}/") {
                     return long_name(o.field)
                 }
@@ -982,8 +986,8 @@ fn first_option<T>(spec: Spec<T>, key: Str) [] -> Str => spec, key {
 // @compilerrules [args-groups]
 fn live<T>(spec: Spec<T>, hits: List<Hit>, key: Str?) [] -> Bool => spec, hits, key {
     let k = key
-    while k !is None {
-        let here = copy(k)
+    while k is Some k_some {
+        let here = copy(k_some)
         for g in spec.groups {
             if g.key == here && (g.kind == "together" || g.kind == "arm") && given_in(spec, hits, here) is None {
                 return false
@@ -1000,8 +1004,8 @@ fn live<T>(spec: Spec<T>, hits: List<Hit>, key: Str?) [] -> Bool => spec, hits, 
 // @compilerrules [args-groups]
 fn unmet_group<T>(spec: Spec<T>, hits: List<Hit>, key: Str?) [] -> Str? => spec, hits, key {
     let k = key
-    while k !is None {
-        let here = copy(k)
+    while k is Some k_some2 {
+        let here = copy(k_some2)
         for g in spec.groups {
             if g.key == here && (g.kind == "together" || g.kind == "arm") {
                 let why = given_in(spec, hits, here)
@@ -1034,7 +1038,8 @@ fn is_command(found: Found, name: Str) [] -> Bool => found, name {
     if c is None {
         return false
     }
-    return c == name
+    let Some c_some = c
+    return c_some == name
 }
 
 // The option spelled `--name`.
@@ -1064,9 +1069,10 @@ fn word_at(tokens: List<Token>, i: Int) [] -> Str? => tokens {
     if t is None {
         return None
     }
-    let w = copy(t)
-    if w is WordToken {
-        return w.value
+    let Some t_some = t
+    let w = copy(t_some)
+    if w is WordToken w_wordtoken {
+        return w_wordtoken.value
     }
     return None
 }
@@ -1217,8 +1223,8 @@ fn value_name(field: Str) [] -> Str => field {
 // @compilerrules [args-help]
 export fn help_text<T>(spec: Spec<T>) [] -> Str => spec {
     let out: Mut Str = Mut Str("")
-    if spec.about !is None {
-        append(out, "${spec.about}\n\n")
+    if spec.about is Some about {
+        append(out, "${about}\n\n")
     }
     append(out, "${usage(spec)}\n")
     let lefts: Mut List<Str> = Mut List<Str>()
@@ -1250,10 +1256,10 @@ export fn help_text<T>(spec: Spec<T>) [] -> Str => spec {
         add(section_of, heading)
     }
     for o in spec.opts {
-        let left: Mut Str = Mut Str(if o.short is None {
-            "    "
+        let left: Mut Str = Mut Str(if o.short is Some c {
+            "-${c}, "
         } else {
-            "-${o.short}, "
+            "    "
         })
         append(left, long_name(o.field))
         if o.takes_value {
@@ -1264,8 +1270,8 @@ export fn help_text<T>(spec: Spec<T>) [] -> Str => spec {
         if !is_empty(o.choices) {
             append(right, " [possible values: ${join(o.choices, ", ")}]")
         }
-        if o.default_text !is None {
-            append(right, " [default: ${o.default_text}]")
+        if o.default_text is Some d {
+            append(right, " [default: ${d}]")
         }
         add(rights, trim(right))
     }
@@ -1331,7 +1337,8 @@ fn one_line(text: Str?) [] -> Str => text {
     if text is None {
         return ""
     }
-    return replace(text, "\n", " ")
+    let Some text_some = text
+    return replace(text_some, "\n", " ")
 }
 
 // The rows `rows` of help's two columns, the left padded to `width`.
@@ -1361,10 +1368,11 @@ fn section<T>(spec: Spec<T>, group: Str?) [] -> Str => spec, group {
     if group is None {
         return ""
     }
-    let top = copy(group)
+    let Some group_some2 = group
+    let top = copy(group_some2)
     let cut = split_once(top, "/")
-    if cut !is None {
-        let (head, _) = cut
+    if cut is Some cut_some3 {
+        let (head, _) = cut_some3
         top = head
     }
     for g in spec.groups {
@@ -1450,11 +1458,13 @@ export comptime qualifier Positional for Field
 // (`Usage: git clone …`). Sub-commands nest.
 //
 // ```
+// type Command = Clone | Init
+//
 // // Manage a repository.
 // struct Git : FromArgs<self> by args {
 //     // Print more.
 //     Short('v') verbose: Bool
-//     Subcommand command: Clone | Init
+//     Subcommand command: Command
 // }
 //
 // // Copy a repository.
@@ -1474,8 +1484,8 @@ export comptime qualifier Positional for Field
 // fn run(git: Git) [Console] -> None => git {
 //     let c = git.command
 //     when c {
-//         is Clone { println("clone ${c.url}, depth ${c.depth ?: 0}") }
-//         is Init { println("init ${c.dir ?: "."}") }
+//         is Clone c_clone { println("clone ${c_clone.url}, depth ${c_clone.depth ?: 0}") }
+//         is Init c_init { println("init ${c_init.dir ?: "."}") }
 //     }
 // }
 // ```
@@ -1543,13 +1553,15 @@ export comptime qualifier Named(name: Str) for Struct
 // // Read standard input.
 // struct FromStdin : FromArgs<self> by args {}
 //
+// type Source = FromUrl | FromFile | FromStdin
+//
 // // Fetch a document.
 // struct Fetch : FromArgs<self> by args {
 //     net: Net
 //     // TLS (give both or neither).
 //     tls: Tls?
 //     // Where to read.
-//     source: FromUrl | FromFile | FromStdin
+//     source: Source
 // }
 // ```
 //
@@ -1557,7 +1569,7 @@ export comptime qualifier Named(name: Str) for Struct
 //   options. A name both structs use stops the parser as it starts.
 // - `tls: Tls?` is **all or none**: `None` when neither `--cert` nor `--key`
 //   is given, and `--cert` alone is the error `'--cert' requires '--key'`.
-// - `source: FromUrl | FromFile | FromStdin` is **exactly one** arm, chosen
+// - `source: Source` is **exactly one** arm, chosen
 //   by whose options appear: `--url u --file f` is the error `'--file'
 //   cannot be used with '--url'`. An arm with no fields is a switch named
 //   after it, `--from-stdin`. With no `None` in the union an arm is
@@ -1571,7 +1583,7 @@ export fns FromArgs<T> {
     // What `T`'s command line accepts.
     fn arg_spec() -> Spec<T>
     // `T` from what a scan of its command line found, or every error in it.
-    fn from_found(found: Found) -> Ok T | Errs NonEmpty List<ArgError>
+    fn from_found(found: Found) -> Result<T, NonEmpty List<ArgError>>
 }
 
 // Parses a command line into a `T`, a struct that derives `FromArgs`, and
@@ -1580,7 +1592,7 @@ export fns FromArgs<T> {
 //
 // `T` is the type the call is expected to answer, so the result is bound
 // with its type written out. When `--help` or `-h` was given the answer is
-// an `Errs` holding one [HelpRequested], whatever else is wrong. Otherwise
+// an `Err` holding one [HelpRequested], whatever else is wrong. Otherwise
 // the errors the scan sees come first (unknown, repeated and missing
 // options and positionals), then values that do not parse as their field's
 // type or fail its qualifiers.
@@ -1595,11 +1607,11 @@ export fns FromArgs<T> {
 // }
 //
 // fn try_it() [Console] -> None {
-//     let r: Ok Copy | Errs NonEmpty List<ArgError> = parse_args(List("-f", "a.txt", "b.txt"))
+//     let r: Result<Copy, NonEmpty List<ArgError>> = parse_args(List("-f", "a.txt", "b.txt"))
 //     when r {
-//         is Ok { println("${r.from} -> ${r.to}, force ${r.force}") }   // a.txt -> b.txt, force true
-//         is Errs {
-//             for e in r {
+//         is Ok r_ok { println("${r_ok.from} -> ${r_ok.to}, force ${r_ok.force}") }   // a.txt -> b.txt, force true
+//         is Err r_err {
+//             for e in r_err {
 //                 println("error: ${message(copy(e))}")
 //             }
 //         }
@@ -1610,7 +1622,7 @@ export fns FromArgs<T> {
 // @param args  the arguments, without the program name: `args()`, or a
 //              list a test writes
 // @compilerrules [args-derive]
-export fn parse_args<T>(args: List<Str>, ?FromArgs<T>) [] -> Ok T | Errs NonEmpty List<ArgError> => args {
+export fn parse_args<T>(args: List<Str>, ?FromArgs<T>) [] -> Result<T, NonEmpty List<ArgError>> => args {
     return parse_named(args, None)
 }
 
@@ -1627,12 +1639,12 @@ export fn parse_args<T>(args: List<Str>, ?FromArgs<T>) [] -> Ok T | Errs NonEmpt
 // }
 //
 // fn clone_help() [Console] -> None {
-//     let r: Ok Clone | Errs NonEmpty List<ArgError> = parse_named(List("--help"), "git")
-//     if r is Errs {
-//         for e in r {
+//     let r: Result<Clone, NonEmpty List<ArgError>> = parse_named(List("--help"), "git")
+//     if r is Err r_err {
+//         for e in r_err {
 //             let one = copy(e)
-//             if one is HelpRequested {
-//                 print(one.text)                      // ... Usage: git clone <url> ...
+//             if one is HelpRequested one_helprequested {
+//                 print(one_helprequested.text)                      // ... Usage: git clone <url> ...
 //             }
 //         }
 //     }
@@ -1645,27 +1657,27 @@ export fn parse_named<T>(
     args: List<Str>,
     prefix: Str?,
     ?FromArgs<T>
-) [] -> Ok T | Errs NonEmpty List<ArgError> => args, !prefix {
+) [] -> Result<T, NonEmpty List<ArgError>> => args, !prefix {
     let base: Spec<T> = arg_spec()
     check_spec(base)
-    let spec = if prefix is None {
-        base
+    let spec = if prefix is Some p {
+        Spec<T> { ...base, name: "${p} ${base.name}" }
     } else {
-        Spec<T> { ...base, name: "${prefix} ${base.name}" }
+        base
     }
     let found = scan(spec, args)
     if found.help {
         let help: ArgError = HelpRequested { text: help_text(spec) }
-        return errs(help)
+        return Err(List(help))
     }
-    let r: Ok T | Errs NonEmpty List<ArgError> = from_found(found)
+    let r: Result<T, NonEmpty List<ArgError>> = from_found(found)
     // A sub-command's help is the answer, whatever else is wrong.
-    if r is Errs {
-        for e in r {
+    if r is Err r_err {
+        for e in r_err {
             let one: ArgError = copy(e)
             if one is HelpRequested {
-                let help: ArgError = one
-                return errs(help)
+                let help: ArgError = copy(e)
+                return Err(List(help))
             }
         }
     }
@@ -1716,13 +1728,13 @@ export fn parse_named<T>(
 // @param args  the arguments, without the program name: usually `args()`
 // @compilerrules [args-derive]
 export fn args_or_exit<T>(args: List<Str>, ?FromArgs<T>) [Console, Process] -> T => args {
-    let parsed: Ok T | Errs NonEmpty List<ArgError> = parse_args(args)
+    let parsed: Result<T, NonEmpty List<ArgError>> = parse_args(args)
     when parsed {
-        is Ok {
-            return parsed
+        is Ok parsed_ok {
+            return parsed_ok
         }
-        is Errs {
-            exit_with<T>(parsed)
+        is Err parsed_err {
+            exit_with<T>(parsed_err)
         }
     }
 }
@@ -1764,11 +1776,11 @@ export fn args_or_exit<T>(args: List<Str>, ?FromArgs<T>) [Console, Process] -> T
 // }
 //
 // fn show(line: List<Str>) [Console] -> None => line {
-//     let r: Ok Valid Range | Errs NonEmpty List<ArgError> = parse_valid(line)
+//     let r: Result<Valid Range, NonEmpty List<ArgError>> = parse_valid(line)
 //     when r {
-//         is Ok { println("width ${width(r)}") }        // width 7, for --min 3
-//         is Errs {
-//             for e in r {
+//         is Ok r_ok { println("width ${width(r_ok)}") }        // width 7, for --min 3
+//         is Err r_err {
+//             for e in r_err {
 //                 // invalid value '30' for '--min': must not exceed --max, for --min 30
 //                 println("error: ${message(copy(e))}")
 //             }
@@ -1786,24 +1798,24 @@ export fn parse_valid<T, V>(
     args: List<Str>,
     ?validate: (o: T) [Throw<ArgError>] -> V,
     ?FromArgs<T>
-) [] -> Ok V | Errs NonEmpty List<ArgError>
+) [] -> Result<V, NonEmpty List<ArgError>>
 => args =>[validate] !o {
-    let parsed: Ok T | Errs NonEmpty List<ArgError> = parse_args(args)
+    let parsed: Result<T, NonEmpty List<ArgError>> = parse_args(args)
     when parsed {
-        is Errs {
+        is Err {
             return parsed
         }
-        is Ok {
+        is Ok parsed_ok2 {
             let checked = try {
-                validate(parsed)
+                validate(parsed_ok2)
             }
             when checked {
-                is Ok {
-                    return Ok(checked)
+                is Ok checked_ok {
+                    return Ok(checked_ok)
                 }
-                is Thrown {
-                    let e: ArgError = checked
-                    return errs(e)
+                is Err checked_err {
+                    let e: ArgError = checked_err
+                    return Err(List(e))
                 }
             }
         }
@@ -1853,13 +1865,13 @@ export fn valid_args_or_exit<T, V>(
     ?FromArgs<T>
 ) [Console, Process] -> V
 => args =>[validate] !o {
-    let parsed: Ok V | Errs NonEmpty List<ArgError> = parse_valid<T, V>(args)
+    let parsed: Result<V, NonEmpty List<ArgError>> = parse_valid<T, V>(args)
     when parsed {
-        is Ok {
-            return parsed
+        is Ok parsed_ok3 {
+            return parsed_ok3
         }
-        is Errs {
-            exit_with<T>(parsed)
+        is Err parsed_err2 {
+            exit_with<T>(parsed_err2)
         }
     }
 }
@@ -1871,8 +1883,8 @@ export fn valid_args_or_exit<T, V>(
 fn exit_with<T>(errors: NonEmpty List<ArgError>, ?FromArgs<T>) [Console, Process] -> Never => errors {
     for e in errors {
         let one = copy(e)
-        if one is HelpRequested {
-            print(one.text)
+        if one is HelpRequested one_helprequested {
+            print(one_helprequested.text)
             exit(0)
         }
     }
@@ -1903,14 +1915,14 @@ fn check_spec<T>(spec: Spec<T>) [] -> None => spec {
             unreachable!("`--help` is the parser's own: name the field of `${spec.name}` something else")
         }
         let s = o.short
-        if s !is None {
-            if s == 'h' {
+        if s is Some s_some {
+            if s_some == 'h' {
                 unreachable!("`Short('h')` on `${o.field}` takes help's short name")
             }
-            if contains(shorts, s) {
-                unreachable!("two options of `${spec.name}` have the short name `-${s}`")
+            if contains(shorts, s_some) {
+                unreachable!("two options of `${spec.name}` have the short name `-${s_some}`")
             }
-            add(shorts, s)
+            add(shorts, s_some)
         }
     }
     // [args-groups] An exclusive arm is chosen by its options, so one whose
@@ -1984,18 +1996,18 @@ fn eval<Q>(f: once () -> Q) [] -> Q => !f {
 fn read_value<B, Q>(found: Found, field: Str, default: Q?, refine: (v: B) -> Q?, ?from_str: (s: Str) -> B?) [] -> Q
 => found, field, !default, refine =>[refine] !v {
     let s = value_of(found, field)
-    if s !is None {
-        let v = from_str(s)
-        if v !is None {
-            let q = refine(v)
-            if q !is None {
-                return q
+    if s is Some s_some {
+        let v = from_str(s_some)
+        if v is Some v_some3 {
+            let q = refine(v_some3)
+            if q is Some q_some {
+                return q_some
             }
         }
         unreachable!("`${field}`'s value was checked")
     }
-    if default !is None {
-        return default
+    if default is Some default_some {
+        return default_some
     }
     unreachable!("`${field}` was checked as required")
 }
@@ -2004,10 +2016,10 @@ fn read_value<B, Q>(found: Found, field: Str, default: Q?, refine: (v: B) -> Q?,
 // @compilerrules [args-derive]
 fn read_optional<E>(found: Found, field: Str, ?from_str: (s: Str) -> E?) [] -> E? => found, field {
     let s = value_of(found, field)
-    if s is None {
-        return None
+    if s is Some s_some {
+        return from_str(s_some)
     }
-    return from_str(s)
+    return None
 }
 
 // Every value found for `field`, parsed.
@@ -2016,8 +2028,8 @@ fn read_all<E>(found: Found, field: Str, ?from_str: (s: Str) -> E?) [] -> List<E
     let out: Mut List<E> = Mut List<E>()
     for s in values_of(found, field) {
         let v = from_str(copy(s))
-        if v !is None {
-            add(out, v)
+        if v is Some v_some4 {
+            add(out, v_some4)
         }
     }
     return out
@@ -2042,10 +2054,10 @@ fn check_value<B>(
         let v = from_str(copy(s))
         if v is None {
             add(errors, Invalid { what: copy(shown), value: copy(s), reason: "expected ${what}" })
-        } else {
-            let why = test(v)
-            if why !is None {
-                add(errors, Invalid { what: copy(shown), value: copy(s), reason: why })
+        } elif v is Some v_some5 {
+            let why = test(v_some5)
+            if why is Some why_some {
+                add(errors, Invalid { what: copy(shown), value: copy(s), reason: why_some })
             }
         }
     }
@@ -2070,11 +2082,11 @@ fn literal_text(name: Str) [] -> Str => name {
 // errors it found beyond the scan's (the first `skip`, which the caller
 // already has).
 // @compilerrules [args-groups]
-fn group_errors<C>(errors: Mut List<ArgError>, r: Ok C | Errs NonEmpty List<ArgError>, skip: Int) [] -> None
+fn group_errors<C>(errors: Mut List<ArgError>, r: Result<C, NonEmpty List<ArgError>>, skip: Int) [] -> None
 => errors: Mut, !r {
-    if r is Errs {
+    if r is Err r_err2 {
         let i = 0
-        for e in r {
+        for e in r_err2 {
             if i >= skip {
                 add(errors, copy(e))
             }
@@ -2085,12 +2097,12 @@ fn group_errors<C>(errors: Mut List<ArgError>, r: Ok C | Errs NonEmpty List<ArgE
 
 // A group's value, once every check has passed.
 // @compilerrules [args-groups]
-fn built<C>(r: Ok C | Errs NonEmpty List<ArgError>) [] -> C => !r {
+fn built<C>(r: Result<C, NonEmpty List<ArgError>>) [] -> C => !r {
     when r {
-        is Ok {
-            return r
+        is Ok r_ok {
+            return r_ok
         }
-        is Errs {
+        is Err {
             unreachable!("a group failed after its checks passed")
         }
     }
@@ -2290,7 +2302,7 @@ export comptime fn arg_spec<T is Struct>() [] -> Spec<T> {
 // the values and the defaults. A group's value comes from its own struct's
 // `from_found`, and a sub-command's from parsing the rest of the line.
 // @compilerrules [args-derive, args-groups]
-export comptime fn from_found<T is Struct>(found: Found) [] -> Ok T | Errs NonEmpty List<ArgError> => found {
+export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpty List<ArgError>> => found {
     let errors: Mut List<ArgError> = Mut List<ArgError>()
     for e in found.errors {
         add@list(errors, copy@basic(e))
@@ -2302,7 +2314,7 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Ok T | Errs NonEm
                     [if arm.type.kind is Struct] {
                         let s: Spec<[arm.type]> = arg_spec()
                         if is_command@args(found, s.name) {
-                            let r: Ok [arm.type] | Errs NonEmpty List<ArgError> = parse_named@args(
+                            let r: Result<[arm.type], NonEmpty List<ArgError>> = parse_named@args(
                                 found.rest,
                                 copy@basic(found.path)
                             )
@@ -2315,12 +2327,12 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Ok T | Errs NonEm
             [if field.type is <S> S? && S.kind is Struct] {
                 let s: Spec<S> = arg_spec()
                 if any_given@args(found, s) {
-                    let r: Ok S | Errs NonEmpty List<ArgError> = from_found(found)
+                    let r: Result<S, NonEmpty List<ArgError>> = from_found(found)
                     group_errors@args(errors, r, size@list(found.errors))
                 }
             } else {
                 [if field.type.kind is Struct] {
-                    let r: Ok [field.type] | Errs NonEmpty List<ArgError> = from_found(found)
+                    let r: Result<[field.type], NonEmpty List<ArgError>> = from_found(found)
                     group_errors@args(errors, r, size@list(found.errors))
                 } else {
                     [if field.type is <E> E? && E.kind is Union] {
@@ -2329,7 +2341,7 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Ok T | Errs NonEm
                             [if arm.type.kind is Struct] {
                                 let s: Spec<[arm.type]> = arg_spec()
                                 if any_given@args(found, s) {
-                                    let r: Ok [arm.type] | Errs NonEmpty List<ArgError> = from_found(found)
+                                    let r: Result<[arm.type], NonEmpty List<ArgError>> = from_found(found)
                                     group_errors@args(errors, r, size@list(found.errors))
                                 }
                             }
@@ -2341,7 +2353,7 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Ok T | Errs NonEm
                                 [if arm.type.kind is Struct] {
                                     let s: Spec<[arm.type]> = arg_spec()
                                     if any_given@args(found, s) {
-                                        let r: Ok [arm.type] | Errs NonEmpty List<ArgError> = from_found(found)
+                                        let r: Result<[arm.type], NonEmpty List<ArgError>> = from_found(found)
                                         group_errors@args(errors, r, size@list(found.errors))
                                     }
                                 }
@@ -2443,7 +2455,7 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Ok T | Errs NonEm
         }
     }
     if errors is NonEmpty {
-        return Errs(errors)
+        return Err errors
     }
     return Ok(T {
         [...for field in T.fields] { [field]: eval@args<[field.type]>(() -> {

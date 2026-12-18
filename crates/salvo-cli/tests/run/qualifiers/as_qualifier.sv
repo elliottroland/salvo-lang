@@ -26,7 +26,7 @@ fn main() [use] {
     let dropped = counted(-5, hits) as? NonNegative
     println(when kept {
         is None { "none" }
-        is NonNegative Int { "kept ${kept}" }
+        is NonNegative Int kept_nonnegative { "kept ${kept_nonnegative}" }
     })
     println(when dropped {
         is None { "dropped" }

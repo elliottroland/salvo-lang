@@ -80,6 +80,17 @@ Conventions:
   qualified names go through — is emitted as `__l_<name>`, since it would
   otherwise capture every qualified name in its scope (kotlinc refused
   `salvo.main.f(salvo)`).
+* [kt-fn-value-adapt] **A fn value whose parameter type differs in Kotlin
+  from what its slot hands is a lambda that converts** (2026-12-02): `show(j:
+  Json)` filling a `(v: Num) -> Str` (an implicit `?show` at `T := Num`,
+  including one under an arm dispatch of a `(Json | Int)?`) or a `to_str(s:
+  Int | Str)` filling a slot over the same arms in another order (`"a" |
+  Int`, runtime `Str | Int`) is `{ __a0_: Num -> salvo.main.show(salvo.free.Free_Num_Txt.Num(__a0_)) }`,
+  an arm wrapped into its union (`null` kept through `?.let`) or a union
+  rewrapped [kt-union-convert]. A callable reference `::show` has the fn's
+  own Kotlin type, which kotlinc refused for the slot. Non-generic,
+  effect-free fns only; others keep the reference. Rust's fn values are
+  closures that call through already ([rs-fn-param-convention]).
 * [kt-stdlib-qualified] **The Kotlin stdlib the emitter calls is written
   qualified too** (2026-10-20, ROADMAP §2d item 14): `kotlin.run { … }` for a
   block in value position, `kotlin.error`, `kotlin.check`, `kotlin.TODO`,
@@ -140,7 +151,7 @@ Conventions:
   branch and `rhs` in the `else` [op-elvis-last]. On a `T?` the
   representation is a Kotlin nullable, so the test is a plain null check;
   on an `A | B | None` it is an `is` test of each kept wrapper arm
-  (`x is Union2.U1<*, *> || x is Union2.U2<*, *>`), which a `null` fails. A `return` on the right is
+  (`x is Set.A || x is Set.B`), which a `null` fails. A `return` on the right is
   legal there for the same reason it is in Salvo [expr-escape].
 * [op-safe-nav] [kt-safe-nav] A field-only `?.` chain renders as a **native Kotlin
   optional chain**: the lowered `when`'s `Switch` ([op-safe-nav], [when-lowered]) is
@@ -149,9 +160,9 @@ Conventions:
   so the `None` arm needs nothing. A `?.` **call** link does not fold into a
   native chain (a Salvo dot call is a free function, which `receiver?.m()`
   cannot spell), so it falls back to the generic `Switch` rendering — correct,
-  if less idiomatic. So does a link dispatched arm by arm [call-union-arms]
-  (a field link included): its kept arm carries no `SafeNav` justification,
-  and holds the dispatch's own `when`, one `is` test per kept wrapper arm.
+  if less idiomatic. So does a receiver stored as a wrapper of several value arms (a narrowed
+  `Box | Num | None` read as stored, [op-safe-nav]): it is a `when` over the
+  wrapper's tags.
 * [expr-safe-pipe] The null-safe pipe `?>` lowers to the same reconstruction
   `Switch` shape as `?.`, but its present arm wraps an arbitrary pipe
   expression (`Present{…}`), not a `SafeNav`-justified field read, so the
@@ -238,11 +249,12 @@ Conventions:
     `List<Mut Str>` handed kotlinc a `StringBuilder?`).
   * `copy` of an optional copies its present arm, `(v)?.let { __c_ -> … }`,
     or is the value itself when the arm copies as itself; of a wrapper
-    union, arm by arm (`v.let { when (it) { is Union2.U1<*, *> -> … } }`)
-    [proj-opt-slot]. A mixed value (`Str in xs | Str`, [proj-mixed]) whose copy is
-    one owned type lands each arm's copy in the result's arm it is alike to
-    (`(m).let { when (it) { is salvo.Union2.U1<*, *> -> (it.value as
-    String); … } }` for a `Str`), WP-C2's second part (2026-11-21).
+    union, arm by arm (`v.let { when (it) { is Set.A -> … } }`)
+    [proj-opt-slot]. A union whose arms are one type but for a projection, whose copy is
+    one owned type, lands each arm's copy in the result's arm it is alike to
+    (`(m).let { when (it) { is Set.A -> (it.value as
+    String); … } }` for a `Str`), WP-C2's second part (2026-11-21). A value owned on
+    some path (`Str in (xs | None)`, [proj-mixed]) is the value itself, and so is its copy.
   * A `BorrowAs` [proj-opt-slot] is the value itself — objects alias —
     except an arm whose `Mut` drop is a conversion (`Mut Str`), which
     converts, and an arm at another position in the target, which moves
@@ -271,7 +283,55 @@ Conventions:
   `copy` of it is the value itself. Rust borrows the run instead
   ([rs-str-borrow]); both print the same.
 * [kt-none-unit] `None` as a return type is `Unit`; `None` as a union arm
-  is nullability ([kt-union-nullable]).
+  is nullability ([kt-union-nullable]). The two are separate cases: a `-> None`
+  fn's result kept (`let v: None = f()`) is `Unit`, and so is a type variable
+  bound to `None`; an `Option`'s `None` is `null` at every level, and the `None`
+  value as an `Option`'s payload (`Some None` of a `None?`) is the inner `null`
+  ([kt-option-box]).
+* [option-arms] std's `Option<T>(s)` (a named union since N17f slice 3) keeps this form: the IR
+  marks a union as the optional by its declaration (`IrUnion::option`), never by a flag on
+  its arms, and an `Option<Str>(xs)` is the nullable of the element it views.
+* [kt-option-box] **A nested optional** (the named-unions design record 9.1): `None` is `null`;
+  `Some v` is `v` itself unless `v` is `null` or already a box, when it is
+  `salvo.SomeBox(v)` (runtime `option.kt`, emitted with every program: `some`,
+  `unsome`, `boxAs`, `someAt`, `someFirst`). `Unit` (a `None` bound to a type
+  variable) boxes as the inner `null`, so a `None?` and an `Int??` hold `Some
+  None` alike. Decided on the IR's resolved types:
+  * An optional whose payload is known not to be optional (not a type
+    variable, not an optional, not `None`) is Kotlin's `X?`, built and read as
+    before: non-nested code is unchanged.
+  * An optional whose payload may itself be `None` (`Int??`, `None?`,
+    `List<Int??>`'s element) is `Any?`; one over a type variable stays `T?`
+    (an unchecked cast lets a box pass as a `T` by erasure). Both are built with
+    `salvo.some(v)` (cast to `T?`) where the IR places a value in `Some`
+    (`Present`), and read one level down with `(salvo.unsome((x as Any?)!!) as
+    P)`. `is None` is `== null` and `is Some` `!= null` at every level.
+  * Kotlin infers a generic call's `T` from its arguments and casts the result
+    to it: a generic call answering a boxing optional is read as `(call as
+    Any?)`, and one whose argument holds a box and whose type argument may be
+    `None` is cast back to the IR's result type. A boxing value placed into a
+    generic struct's field or a sealed arm (typed `T?` at `T = Int?`, so `Int?`
+    to Kotlin) goes through `salvo.boxAs`, which nothing casts on the way in.
+    A lambda answering such an optional (spelled `-> Any?`) is cast with
+    `salvo.boxAs<(P…) -> X?>(…)` to the slot's spelling, since the fn-typed
+    slot it fills (`(It) -> T?` at `T = Int?`) is `(It) -> Int?` to Kotlin:
+    the adapter filling a `?Next` over a `List<Int?>`'s walk is one
+    [iter-option].
+  * A native `?.` chain is not used where a receiver or the result boxes.
+  * std's hand-written hosts that answer a generic `T?` build it with
+    `salvo.some` (list, deque, map, sorted, and runtime's `Slot`, which stores
+    its value as a `T?`), and the array and set-snapshot reads (`get`, `first`,
+    `snapshot_at`) are `salvo.someAt` / `someFirst`. Hosts with concrete
+    optionals (`bytes.kt`'s `UByte?`, `streams.kt`) need nothing. No std
+    collection refuses a `null` element.
+  * **Refused** (`kt-option-box:unsupported`), since a program's host code is
+    hand-written and does not know the box [kt-host-abi]: its own platform fn or
+    platform-handler member whose signature holds a nested optional, and a call
+    of its own generic platform fn whose signature holds an optional of a type
+    variable at a type argument that may be `None` or is a type variable of the
+    caller's (the host's raw `T?` is right at every other `T`), and a member of
+    its own generic platform effect that takes or answers such a `T?`. A `copy` of a boxing optional whose payload copies
+    member by member is refused too.
 * [type-str] Interpolation emits native Kotlin templates, using the short
   `$name` form when the interpolated expression is a bare identifier.
 * [type-nullable] `T?` maps to Kotlin nullability: `is None` → `== null`,
@@ -369,20 +429,16 @@ Conventions:
   (`__Codec_Point_`, `__Msg_E_`, `__Mon_E_`, `__Platform_StdConsole_`,
   `__Stub_E_` and its `addr_`, `__lock_x_`, `__l_salvo_` for a local named
   like a package root, a codec of a message enum `__Codec___Msg_E__`, a
-  qualifier's fn `Small_holds_` and its `Small_qualifies_`). The union
-  wrappers are the exception: `Union2` … with `Union2Codec`, in
-  `unions/Union2.kt`, without the `_` (user decision 2026-11-14), since host
-  code writes them and they are deterministic. Hand-written host code names
-  them so, with its own `import salvo.*` (`Union2<A, B>`, `Union2.U1(x)`);
-  emitted code writes `salvo.Union2` [kt-runtime-qualified].
+  qualifier's fn `Small_holds_` and its `Small_qualifies_`). A set's
+  interface (`salvo.free.Free_Str_Int`, [kt-union-set]) is the exception,
+  without the `_`, since host code may name it and it is deterministic.
 * [kt-runtime-qualified] **Emitted code names the runtime by its package**:
-  every type, object and fn of the `salvo` package — the union wrappers and
-  their codecs, the tuple classes `salvo.Tuple4`, `salvo.WireCodec` and the
+  every type, object and fn of the `salvo` package — the codecs, the tuple classes `salvo.Tuple4`, `salvo.WireCodec` and the
   other codecs, `salvo.SalvoBytes`, `salvo.ThrowSignal`, `salvo.salvoIx`,
   the scheduler's `salvo.SalvoSched` — is written `salvo.X`, and no emitted
   file has `import salvo.*`. A declaration in the file's package beats a
-  star import in Kotlin, so with the import a program's own `Union2` or
-  `WireCodec` captured the runtime's and kotlinc refused the file; written
+  star import in Kotlin, so with the import a program's own `WireCodec`
+  captured the runtime's and kotlinc refused the file; written
   `salvo.X`, the runtime's is a different name from any the program
   declares (its packages are `salvo.<module>`, never `salvo`). A local or a
   handler's state field named `salvo` is spelled `__l_salvo_` (before
@@ -397,9 +453,10 @@ Conventions:
   primary-constructor parameter. Nothing is lost — with no fields there is
   no state for `equals`/`copy` to compare or clone, so nothing the modifier
   would have added is observable, and such a struct is a tag anyway (`is
-  Finished` is a type test either way). Fixed 2026-09-07, when std's
-  iterator protocol [iter-protocol] introduced the first one; before that,
-  an empty struct emitted Kotlin that kotlinc rejected.
+  Marker` is a type test either way). Fixed 2026-09-07, when std's
+  iterator protocol [iter-protocol] introduced the first one (`Finished`,
+  since removed);
+  before that, an empty struct emitted Kotlin that kotlinc rejected.
 * [kt-float-eq] (Deleted 2026-10-06, §0j step 8.) A struct with a
   floating-point field used to **override** the data class's `equals` so that
   `NaN` and signed zeros agreed with Rust's IEEE derive. Equality on a struct
@@ -446,10 +503,10 @@ Conventions:
   struct fields emit `var`.
   * A `Narrow` is a `val` too, and a `var` by the same scan: an `is T name`
     binding the fn steps or assigns (`var k: Int = o!!`), and a narrowing a
-    step writes along with the variable [ir-narrow] (`var o_3: Int = o!!`,
-    then `o_3 = __new__4_` and `o = __new__4_`). An assignment writes only the
-    variable's own `var`. Until 2026-11-11 `if o is Int { o++ }` assigned a
-    `val o_3`, which kotlinc refused.
+    step writes along with the variable [ir-narrow] (`++i is Idx(s)`: `var i_3`,
+    then `i_3 = __new__4_` and `i = __new__4_`). An assignment writes only the
+    variable's own `var`. A narrowed optional is no such narrowing: its step is
+    a payload read, refused, and a binder's step writes the binder alone.
 * [var-let-destructure] Tuple `let` uses native Kotlin destructuring; struct
   `let` lowers through a per-fn-unique `__destructuredN_` temp.
   * **A loop pattern** lowers through an `__elemN_` temporary instead — the
@@ -466,38 +523,176 @@ Conventions:
 
 ## Unions
 
-* [kt-union-wrappers] Wrapper unions emit as generated sealed hierarchies,
-  **one file per arity** (`unions/UnionN.kt`, its codec in
-  `unions/UnionNCodec.kt`; user decision 2026-10-05, so an arity has one place
-  whoever compiles it [kt-std-library]): `sealed interface UnionN<out T1..TN> { val value: Any? }`
-  with the arms **nested** in it, `data class Ui<out T1..TN>(override val
-  value: Ti) : UnionN<T1..TN>`, generated for every size the program uses.
-  An arm is named `UnionN.Ui` — `Union2.U1(x)` — as Rust's is `Union2::U1`
-  (user decision 2026-10-01, ABI D5; until then arms were top-level
-  `UN_i`). Each arm keeps the union's full parameter list, so a site that
-  spelled the arguments out still does.
-* [type-union-arm-identity] Arm indices from the checker map 1:1 onto the
-  `UnionN.Ui` wrapper variants (positional over the runtime union's non-`None`
-  arms, qualifiers erased; literals collapse [type-literal]).
-  * Wrap at boundaries: `Union2.U1<Int, String>(expr)`; re-wrap between union
-    reprs via a `let { when (it) { is Union3.U2<*,*,*> -> Union2.U1<...>(...) } }`
-    chain (unmatched source arms are unreachable at runtime).
-  * Narrowed place reads unwrap in place — `(x.value as Int)` for a
-    variable, `(h.result.value as Int)` for a field [flow-place]. The cast
-    is *required* even when kotlinc smart-casts: narrowing may come from
-    `elif` exclusion (no Kotlin smart cast), and `value` is typed `Any?`
-    on the sealed interface. `is` tests, `is` bindings and `when`
-    subjects read the storage, so they never see this unwrap.
-  * `is` lowering: single arm → `x is Union3.U2<*, *, *>` (star projections
-    required — kotlinc rejects bare generic classes in `is`), multi-arm →
-    `||` chain, all arms / `is None` → null tests. Interpolating a
-    still-union value appends `.value`.
-* [kt-union-convert] The union re-wrap (`ModuleEmitter::rewrap`) maps each
-  source arm to the target arm of the same **arm identity**
-  [type-union-arm-identity] — exact type, then `erase_eq` — as a `let { when (it)
-  { is UnionN.Ui<*…> -> … } }` chain. Besides the plain one-to-one map it
+* [union-struct-arm] **A struct-like arm is the arm class over its struct**: `data class Node(val value: Tree_Node)`
+  with `Tree_Node` an ordinary top-level class (a flat name, since a dotted one would be the union's namespace
+  `object`, which Kotlin cannot also make the sealed interface). A nested class is a later representation change.
+* [kt-union-class] **A named union is its own `sealed interface`**, declared
+  in its module beside the declaration, with a nested class per arm named by
+  the arm's tag (`Number.Int`), never a payload's class made to implement it:
+  `sealed interface Shape { val value: Any?; data class Circle(override val
+  value: Circle) : Shape … }`. A generic union is generic (`Result<out T, out
+  E>`, each arm `Result.Ok<out T, out E>`); a unit arm (no payload) is a
+  `data object` over `Nothing` arguments whose `invoke(Unit)` answers itself,
+  so every arm builds alike (`Shape.Done(Unit)`). Inside the declaration every
+  type is written by its full path, since an arm class shadows the names its
+  payloads use (`data class Int(override val value: kotlin.Int)`). A payload-less
+  tag's own value is a class named by the union that declares it (`class
+  Stops_Cancelled_`, held as `Stops.Cancelled(Stops_Cancelled_())`, its codec
+  `__Codec_Stops_Cancelled_`), so a `struct Cancelled` beside it keeps its name
+  [tag-unit-name].
+  * Which unions: every named union the IR's tables hold ([ir-union-tables],
+    read through the `Ty::Inst` of each IR type [ir-union-instance]) except
+    `Option` (a nullable, [kt-none-unit]) and a declaration with literal arms (a
+    literal union is its base value). `positional_only` and `borrowed` are
+    the Rust backend's: a Kotlin value is a reference, and generic code is
+    erased, so each declaration is one class for all its instances.
+  * A union declared in a namespace (`namespace Shapes { type Shape = Shapes.Sq | Shapes.Ci }`)
+    is the same interface nested in the namespace's `object`, to any depth (`Outer.Inner.Level`):
+    `object Shapes { data class Sq(…); sealed interface Shape { data class Sq(override val
+    value: salvo.main.Shapes.Sq) : Shape … } }`. Its arm classes are distinct from the namespace's
+    structs of the same names (the payload is written by its full path inside the interface); every
+    reference spells the nested path (`Shapes.Shape.Sq(…)`, `x is Shapes.Shape.Sq`), its codec class is
+    named by the path joined with `_` (`salvo_main_Shapes_ShapeCodec`), and the factory object a host
+    builds it with is named by the same joined path (`Shapes_Shapes`). A namespaced union is emitted by
+    `emit_struct_namespace` with the namespace's structs, so a namespace holding only a union is an
+    `object` too. (A union named like a namespace is the checker's [union-decl-namespace-name].)
+  * A subset is its ceiling's interface; a `when` over it ends in an `else`
+    that throws. `Shape?` is `Shape?`. An arm's position in the type is
+    turned into the declared arm by its tag, or by payload type in order. A
+    recursive union held whole is its interface whatever its view spells a
+    self-reference as (the view may expand it a level down, where the class
+    names the union), and a re-lend of a sealed value into the same arms held
+    through a projection (`S (Str in item) | …`, a borrowed map entry copied)
+    is that object, no re-wrap (2026-12-31, N14e).
+  * [kt-union-bridge] **Bridging**: where the IR passes a value of a sealed
+    union to a slot of another interface with the arms (a set, or another
+    declaration; the IR calls them one type) — a `let`, a `return`, a call
+    argument — it is converted arm by arm (`x.let { when (it) { is
+    Shape.Circle -> salvo.free.Free_Circle_Square.Circle(it.value as Circle);
+    … } }`); a set's classes are its labels, so on a set's side only a tag the
+    arm itself carries pairs by tag; a free union's member is read as the
+    object, not its `value`. Each pairing must be proved: by tag where both sides
+    know the arm's tag (a sealed side knows every declared tag; a positional
+    side the tags it kept), the tag is unique on each side and both arms are
+    one Kotlin type (one tag over two payloads is an error); else by a type
+    (or a projection under other roots) that exactly one arm on each side has;
+    else by position, only when every arm's Kotlin type is distinct on each
+    side and alike in order. An arm with no such partner, two arms sent to one,
+    or a side that is no union class (a bare payload, `Int?`) is a codegen
+    error, never a guess: `View Str | Owned Str` renders both arms as `String`,
+    so neither position nor the first arm of that payload decides. `None` into
+    an optional union and a `Never` pass as they are, and a value that already
+    is the sealed target is taken as it is (`is Shape -> it`).
+  * **Wire** [kt-wire]: one codec class per sealed declaration,
+    `salvo.unions.<pkg>_<Name>Codec` in `unions/<pkg>_<Name>Codec.kt`, the
+    arm's tag as a `Str` then its payload (an unlisted tag fails the decode); generic declarations take their
+    arguments' codecs.
+  * **Hosts** [kt-host-abi]: host code builds and tests the generated classes
+    (`Result.Ok(Unit)`, `FsError.NotFound(NotFound(path))`); `fs/host.kt` and
+    `net.kt` do.
+* [union-arm-reading] Kotlin: **a value of one arm is its union's object.** An `UnwrapArm` is a
+  cast to the arm's class and a read of its value, `((x as Number.Int).value as Int)`, and a
+  `WrapArm` the arm's construction, `Number.Int(v)`; a place narrowed to the arm it is held at
+  (`Justification::Held`) is the same cast, bound. A cast that fails is the `ClassCastException`
+  no program reaches: the value's type proves its arm.
+* [kt-free-union] **A free union is its member's own object** (the named-unions design record 6.3, 9):
+  no wrapper, typed `Any` (`Any?` with a `None` arm), an arm built as its member
+  (`Outcome.Fail<Int, Any>(ParseError(at = n))`) and tested `is Member` (a generic member's
+  arguments starred, a named union member its sealed interface). The arm index is the view's.
+  Members are named types and disjoint, so the test proves the member.
+  * Widening a row (`Outcome<Int, A | B>` into `Outcome<Int, A | B | C>`) rebuilds nothing:
+    both sides are `Outcome<Int, Any>`, and a rebuild between two free unions is the value as
+    it is when every source member lands in a target member of the same class. When one lands
+    in a named union member instead (`A | B` into `N | B`, `type N = A | C`), the value is
+    rebuilt arm by arm: `A` becomes `N.A(a)`, so `is N` holds of it.
+  * **Members are disjoint classes**: a struct is a final data class with no supertype, and a
+    named union is a sealed interface of its own nested arm classes (`Small`'s `Small.Circle`
+    is no `Shape.Circle`), so no member's class is a subtype of another's. Two members of one
+    class (`Box<Int> | Box<Str>`, which the checker refuses, `free-union:erasure`) or a member
+    with no class are refused, `kt-free-union:member`: a free union never falls back to the
+    positional wrapper.
+  * **A member that is a union of one arm is the box of its declaration** (`type Count = Num
+    Int`): such a union is its payload at run time (`Int`), so as a member of a free union it is
+    wrapped in `__Member_Count_(value)`, a data class in its declaration's package
+    (`unions/<package>.__Member_<Name>_.kt`, shipped when used), built where the member enters the
+    union, tested `is __Member_Count_`, and read back with `.value`. Two such members over one
+    payload type (`Count | Other`, both `Num Int`) are two classes. The IR keeps the member's
+    declaration in the free instance's arguments (`Ty::Inst { key: "", args }`, each one-arm
+    member an `Inst` of its key over its payload), which the view, its erased payload, does not.
+    The wire is unchanged: `salvo.BoxCodec` (`unions/BoxCodec.kt`) writes the payload's bytes.
+  * **A growing row** (below) holds its members as objects, so a call that binds a row a generic
+    function grows to a member that is not one (a one-arm union bound alone, `Outcome<Int,
+    Count>`, whose arm holds the bare payload) is refused, `kt-free-union:row`; bound with another
+    member (`Count | Timeout`) it is a free union and its box. A function grows a row when its signature does, or when its
+    body hands the row to a call that grows it (`fn f<...E>(r: Outcome<Int, ...E>) { g(r) }`,
+    to a fixed point); an effect member grows what its signature or any handler's member of that
+    name grows (the handler's type variables matched to the effect's by position). The check runs
+    at plain calls, dot calls (`a.g()`) and effect member calls. A generic function is no value
+    (the checker refuses `let k: (…) -> … = g`), so no fn value reaches one, and an actor's
+    direct handler call is only its dispatch of a `send fn`, which cannot be generic.
+  * **Row-generic functions.** A row's type variable `E` is a member's object: a function that
+    adds to its row (`...E | Timeout`, [union-row]) is generated, its arm built through
+    `salvo.member` (`unions/Member.kt`, shipped when used), since Kotlin knows `E` as a type
+    that may be null. A throw row that grows stays refused, `union-row:grow-not-yet`.
+  * **Wire** [kt-wire]: every union codec takes `allow: Set<String>? = null`, the arm names a subset admits, and an
+    arm outside it throws `WireError`; `salvo.OneOfCodec` checks a union of literals; `salvo.RefusedCodec` encodes and never
+    decodes (a subset no decoder can place a check on). A struct's codec over arguments takes each argument's allowance
+    (`__Codec_Box_(salvo.unions.salvo_main_EventCodec(allow = setOf(..)))`), and `decode<T>` of a subset passes the allowance
+    to the codec it builds. A host result or `Reply` answer of a subset type is checked at the boundary by writing the value with
+    the type's codec and reading it back with the allowing one (`BoundaryCheck::Wire`), so the check is the wire's [union-wire].
+  * **Wire** [kt-wire]: a member that mentions a type variable has no static wire name here and is refused,
+    `kt-wire:generic-member-name` (Rust names it at the instantiation).
+  * **Wire** [kt-wire]: `salvo.FreeCodec` (`unions/FreeCodec.kt`, shipped when used): the member's
+    qualified name (`FreeArm(name, test, codec)`), then the member; an unlisted name fails the decode. A
+    member that is a whole union of one arm is named by its declaration (`Count§main`; `wire_name` over
+    `ir::unions::member_decl`), as Rust names it, never by the payload its box holds.
+  * **Hosts** [kt-host-abi]: a free union in a program's own platform signature is refused,
+    `kt-free-union:host` (the host would receive an `Any` and the member set would be
+    unchecked).
+* [kt-union-set] **A union no declaration names is the `sealed interface` of its set**, as
+  Rust's is its free enum [rs-free-enum]: a structural `A | B` (a join, a lent or tagged set, a
+  root-generic union's view) is one interface per member set, `salvo.free.Free_<labels>` in
+  `free/<name>.kt` (written when the text names it), with one `data class` per arm named by its
+  tag or its type's label (`Free_Str_Int.Str`, `Free_In_Out_….In`), numbered on a clash, a hash
+  appended where the label is not exactly the members or passes 80 characters (one naming for
+  both backends, `salvo_backend::set_names`). Before any module is emitted the IR's bare unions
+  are respelled (`ir_emit/sets.rs`): a named instance with the same arms (borrows and tags
+  compared as one spelling) is what the arms mean, unless its tags are not its payloads' labels
+  and a free set the checker wrote has those arms; otherwise the set's instance, whose table is
+  added beside the named unions', so `sealed`, `bridge`, the boundary checks, the factories and
+  the codec read a set as they read a declaration. A bare union met outside the walked IR (a
+  boundary plan's, a factory's type) is respelled the same way when it is read.
+  * A union with a literal arm is held by its run-time arms (a base's literals one class named
+    by the base, a joining open arm by its tag; `literal::runtime_groups`, as Rust's
+    `runtime_arms`): its table lists those, so `Mixed = "x" | Fst Int` is a sealed interface
+    `Mixed { Str, Fst }` and a union of literals collapses to its base before it is respelled.
+  * A free union (`Ty::Inst` with no key) stays its members' objects [kt-free-union]: it is
+    never respelled as a set. A member that is a type variable has no class, so such a union has
+    no set.
+  * The wire is the set's or declaration's codec [kt-wire]: the arm's class name as a `Str`,
+    then the payload (the same bytes as Rust's, checked by `named_unions/wire_names.sv`).
+* [kt-union-positional] **A union that reaches the emitter without an interface is an internal
+  error**, `kt-union-positional:no-set`, reported once with a path that does not compile: no positional
+  `UnionN` is generated, and no runtime file holds one.
+* [type-union-arm-identity] An arm's index from the core is the interface's arm by position over
+  the runtime union's non-`None` arms (literals collapse [type-literal]). An `is` test of one arm
+  is `x is Set.Arm` (arguments starred), several arms an `||` chain; a narrowed read casts to the
+  arm's class and reads `value`, `((x as Free_Str_Int.Int).value as Int)`, since `value` is
+  typed `Any?` on the interface.
+* [kt-union-convert] The union re-wrap (`ModuleEmitter::rewrap_by`) maps each
+  source arm to a target arm as a `let { when (it) { is Set.Arm -> … }
+  }` chain. For an IR `Rewrap` the map is the core's [ir-coerce]
+  [union-arm-entry] (2026-12): source arm `i` enters `arms[i]`, and the
+  reshape is a no-op only when the map is the identity (`Ok Int | Err Int`
+  into `Err Int | Ok Int` holds one payload type in both arms and still swaps).
+  A `BorrowAs` reads each arm from the position the core paired it with
+  (`BorrowArm.from_arm`). Two declared unions of the same arms (`Verdict` and `Plain`, other
+  payload claims) are two classes: a conversion between them is rebuilt arm by arm, never passed on
+  (`other_class` in `rewrap_inner`). A re-wrap this backend builds itself (a fn value's
+  adapter, a nested span) has no map and pairs by the same **arm identity**
+  [type-union-arm-identity] — exact type, then `erase_eq`. Besides the plain one-to-one map it
   handles the flat↔nested spread of a union-spanning generic
-  [generic-union-span] (the `...T` surface is [type-union-spread]): a source arm that is itself a bare union the target
+  [generic-union-span] (the `...T` surface is retired, [union-generic]; this code is unreachable until N13b removes it): a source arm that is itself a bare union the target
   *spreads* (recurse into the inner value), and a target arm that is a bare
   union the source *collapses into* (re-wrap into the inner union, then the
   outer arm). An identity reshape — both sides render to the same Kotlin type
@@ -505,37 +700,48 @@ Conventions:
   wrapper renders identically to its inner union). The mirror of Rust's
   [rs-union-convert]; both backends emit the same shape so a span generic
   runs identically.
+  * [when-union-head] A wrapper union into **one** arm, with or without
+    `None` (`Str | None | Int` narrowed to `Str?` by `is Str | None`), is
+    that arm's payload, `null` kept: `x.let { when (it) { null -> null; is
+    Set.Arm -> (it.value as T); else -> throw … } }`. It was a cast of
+    the wrapper (`(x as String?)`), a `ClassCastException` at run time.
+  * **A rebuild across ceilings** [union-convert] is the same re-wrap over the core's
+    map, by tag; where an arm's payload is rebuilt too (`Rewrap.inner`), the payload is
+    re-wrapped in turn inside the target arm's constructor (`rewrap_inner`).
 * [kt-union-nullable] A `None` arm becomes outer nullability
-  (`Union2<..>?`); exactly one non-`None` arm stays plain `T?` (no
+  (`Set?`); exactly one non-`None` arm stays plain `T?` (no
   wrapper).
   * A `T?`-subject `when` lowers to a subject-less Kotlin `when` whose
     last branch becomes `else` (kotlinc demands one on expression `when`;
     sound because the checker proved exhaustiveness).
-* [kt-mixed-arg] [proj-mixed] [proj-mixed-eq] **A mixed value given where the
+* [kt-mixed-arg] (**Unreachable since a value borrowed on one path and
+  owned on another became `Str in (xs | None)`**, [proj-mixed]: a
+  projection, so the value itself on the JVM; no union has arms alike but
+  for a projection any more. The code is ROADMAP's leftover to delete.) [proj-mixed] [proj-mixed-eq] **A mixed value given where the
   call binds its type variable to the element is passed as its arm's
   value** (WP-KT of the roots-in-types build; `ModuleEmitter::mixed_elem_args`,
   `mixed_elem`, `mixed_value` in `ir_emit/mod.rs`, from `call`). A mixed
   union (`Str in xs | Str`, arms alike but for a projection, which
-  Kotlin renders alike: `Union2<String, String>`) keeps its two wrappers,
+  Kotlin renders alike: `String`) keeps its two wrappers,
   so a test can tell the view from the owned value; but the wrappers are
   data classes, and comparing them would make a view of `"#3"` unequal to
   an owned `"#3"`. So an argument that is a mixed union at a top-level
   occurrence of a type variable (`(T in ?r)?`, `T`) is unwrapped,
-  `(((u) as salvo.Union2<*, *>).value as String)` (`?.value as String?`
+  `(((u) as Set).value as String)` (`?.value as String?`
   where it has a `None` arm), when the call binds that variable to one
-  type (`eq__TOpt_TOpt_` for `eq<Str>(u, w)`, and `u == w`), or, for the
+  type (`salvo.std.core.union.eq` for `eq<Str>(u, w)`, and `u == w`), or, for the
   call a fill for an implicit makes (no type arguments: `same`'s `?eq`
   filled with std's `eq`, `contains`'s inside), when the callee's result
   does not mention it. Either way not where a fn value over the variable
-  is given one typed over the union (`twin(u, w)`, whose `?to_str` is
-  filled arm by arm): there, and where the call binds the variable to the
+  is given one typed over the union (`twin(u, w, to_str = …)`, the lambda
+  `(x) -> "${x}"` over the union): there, and where the call binds the variable to the
   union (`contains<Str | Str>`, `pick<Str | Str>`, `hp_or`), the wrapper is
   passed. The counterpart of Rust's [rs-mixed-arg], which lends each arm's
   value as a borrow under the same split; a struct's own `eq` (`::eq`
   over `P`) then gets the `P` it is typed over.
 * [kt-narrow-field-assert] A narrowing ([ir-narrow]) is a typed `val`
   binding where the test held: `val n: Int = x!!` for a `T?`, the arm's
-  payload for a wrapper union (`((x as Union2.U1<*, *>).value as Int)`). One
+  payload for a wrapper union (`((x as Set.A).value as Int)`). One
   shape for locals, `val` and `var` properties and projections alike, so no
   read relies on a Kotlin smart cast (which a property refuses — "could be
   mutated concurrently"). The `!!` can never fire: the checker proved
@@ -559,6 +765,9 @@ Conventions:
   as `else -> { throw AssertionError(...) }`; the emitter's own fallback
   `else` is now a safety net for any future else-less value-`when`, not the
   normal path.
+  * An `over` call ([call-over-cells]) arrives as a condition chain of
+    `Test`s, printed as any subject-less `when`; its trap `else` is an
+    `Unreachable`, as above. Nothing in the emitter knows of `over`.
   * A nullable (`T?`) subject has no wrappers to match on, so it lowers to
     a *subject-less* Kotlin `when` on null tests with the last branch as
     `else` — the same construct [when-condition] uses, reached from the
@@ -580,7 +789,7 @@ Conventions:
   `toString`, which prints `Person(name=ann)` and so would disagree with
   Rust.
 * [kt-suppress-cast] A union payload read through a **star-projected** arm
-  (`is Union2.U1<*, *>` leaves `value` at `Any?`) casts back to the arm's type;
+  (`is Set.A` leaves `value` at `Any?`) casts back to the arm's type;
   when that target is a *generic parameter* (erased at run time) or a
   *parameterized type* (whose arguments are), kotlinc reports an unchecked
   cast — in code the author cannot edit. And where the target *is* concrete,
@@ -659,10 +868,18 @@ Conventions:
     range out of a std intrinsic, say — where the Rust splice does not run on
     a panic. Salvo has no `catch`, so side effects during a crash are not part
     of a program's meaning.
-* [qual-retype] [kt-widen-shadow] A re-typing emits nothing of its own. Where
-  it peels a wrapper arm (`when nested { is Ok { nested := -Ok … } }`), the
+* [qual-retype] [ir-retype] [kt-widen-shadow] A re-typing emits nothing of
+  its own: the IR's `Retype` statement is spelled by
+  `salvo_backend::retype::spell_as_narrowings`, as the `Narrow` of the local
+  it binds where it binds one, and as nothing otherwise; a `Mut` drop is
+  then converted at each read that needs the plain type (a
+  `StringBuilder`'s `.toString()`), not once at the statement (a fresh
+  `val s2 = s.toString()` is an option, not built: ROADMAP). A `::=` with a
+  written type or the bare form is an assignment of the converted value,
+  emitted as any assignment is. Where
+  it peels a wrapper arm (`when nested { is Good { nested ::= -Good … } }`), the
   arm test has already bound the subject to a **shadowing `val`** at the top
-  of the branch (`val nested = nested.value as Union2<Int, String>`), so reads
+  of the branch (`val nested = nested.value as Set`), so reads
   of the subject and any nested `when` see the inner value; where it did not
   (a value the flow narrowed per read), the IR rebinds the place at the
   re-typing and the shadow is emitted there. Kotlin warns about the
@@ -711,8 +928,11 @@ Conventions:
     module that only throws emitted an unresolved `ThrowSignal`.
   * `try { ... }` is Kotlin's own `try`/`catch`, which is an **expression**,
     so the outcome falls out of it: the body's tail wrapped in the `Ok` arm,
-    or the caught payload wrapped in the `Thrown` arm. Catching the
+    or the caught payload wrapped in the `Err` arm. Catching the
     innermost signal *is* [throw-try-innermost].
+  * [test-body-throw] A test body that throws more than `Failure` reaches the emitter as a `try`
+    whose `Err` arm is switched over the row, each member thrown as a `Failure`: the nodes above,
+    with no rule of the backend's own.
   * **The arm is chosen at the `catch`, not at the throw** — the divergence
     from [rs-throw-controlflow], and a forced one: Rust wraps a message into
     the delimiter's arm at the *propagation* site, which the JVM does not
@@ -722,7 +942,7 @@ Conventions:
     (`when (__signal_.tag) { "Str" -> …; "Int" -> …; else -> throw __signal_ }`).
   * [kt-throw-tag] A **union-typed** message (`let e: ArgError = …;
     throw(e)`) is thrown as its arm: `throw (when (val __t = e) { is
-    Union11.U4<*, …> -> ThrowSignal(__t.value, "Invalid"); … })`, so the tag
+    Set.Invalid -> ThrowSignal(__t.value, "Invalid"); … })`, so the tag
     is always an arm's type and a `try` whose message is the same union or a
     wider one finds its case (2026-10-20: the signal carried the union's own
     name, matched no case and escaped the `try` — wrong code, found building
@@ -731,6 +951,41 @@ Conventions:
     Comparing Salvo type *names* is erasure-proof, unlike `is` tests on the
     payload; the `else` rethrow means a signal from outside this delimiter's
     set is passed on rather than mis-wrapped [backend-never-wrong].
+    The temporary the arms are told apart through is typed with the message's
+    union, so a message built in place (`throw(_)` of a removed arm rebuilt into
+    the row, `Set.Ping(c)`) is not known to kotlinc as one arm (whose other
+    tests it refuses as always false). A union two of whose arms have one
+    payload type (`Good Int | Bad Int`, both tagged `Int`) is thrown and caught
+    whole, by the union's own tag, since an arm's type cannot tell them apart
+    (`arm_tags_distinct`; N10b: `Bad 1` was caught as `Good 1`). A member that is a whole union
+    of one arm (`type Count = Num Int`, held in its box) is tagged with its declaration's key
+    (`"Count§main"`, `signal_tag` over `ir::unions::member_decl`), never with its payload's
+    type: `Count` and `Other`, both `Num Int`, are two tags, so a narrower row's `Other`
+    rethrown through a wider row finds the `Other` case and is boxed back as `Other`. The IR marks
+    such a message even alone (a lone `Throw<Other>`, a call's type argument bound to a thrown
+    parameter), so its tag is the same wherever it is thrown or re-tagged; `call` takes the mark off a
+    type argument before it spells the call, the value being the payload. A `try` whose
+    row has a member that is itself a union lists that member's arms too, each
+    rebuilt into the member (`Throw<Code | Timeout>` catches `Code`'s arms).
+  * [kt-throw-generic] A callee whose thrown message is a **type parameter**
+    (`fn generic<...E>(r: Result<Int, ...E>) [Throw<...E>]`) is emitted once for
+    every binding, so its signal is tagged with the parameter's name in angle
+    brackets (`"<E>"`, `signal_tag`: no type's name is spelled so, so a user
+    type named `E` is never taken for it), which no `catch` lists. **The call
+    re-tags it**: a call binding the parameter to another type is wrapped in
+    `try { … } catch (__s_: salvo.ThrowSignal) { if (__s_.tag == "<E>") throw
+    <signal> else throw __s_ }`,
+    the signal built as a throw of the bound type here would be (`signal_of`:
+    the bound type's name, or arm by arm for a union), so the `try` that catches
+    it finds its case whatever its message. A call binding the parameter to
+    itself (recursion) is left alone. A message that holds the parameter
+    without being it (`Throw<List<E>>`) has no tag to replace and is refused at
+    the call (`kt-throw-generic:holds`). A call whose type arguments the IR does
+    not hold is refused (`kt-throw-generic:unbound`), and so is such a function
+    taken as a fn value (`kt-throw-generic:value`), which has no call to
+    re-tag at (the checker does not instantiate a generic fn value today). Rust
+    substitutes the callee's row at the call's type arguments and rebuilds at
+    `propagate` instead.
   * A single message type needs no tag dispatch: the payload is cast
     directly (user decision 2026-09-04 — wrap only when a union is present).
   * A release a loop owes inside a `try` body runs while the signal unwinds,
@@ -784,11 +1039,6 @@ Conventions:
     reads the authoritative namespace set from `ir::Module.namespaces` — a
     flattened dotted name alone cannot say whether a prefix is a namespace
     alone or also a struct (they may share a name [mod-namespace]).
-  * A **`type` beside a namespace of its name** [name-dot] has no class of
-    its own — Kotlin expands a Salvo `type` structurally — so the members nest
-    in an `object` of the type's name (`object StorageClass { class Standard … }`), and references
-    keep the dotted spelling unchanged. Codecs for the members follow the
-    object at top level, as for a struct namespace.
   * A **namespaced free fn** does *not* nest: unlike a type, a function has no
     dotted-path requirement, so its name is **flattened** to underscores
     (`Outer.Inner.make` → `fun Outer_Inner_make`, and every call the same) —
@@ -940,7 +1190,7 @@ nothing but the monitor.
     are separate parameters by the time the emitter sees them.
   * A member's **union** result renders as the wrapper encoding like any other
     union [union-repr]: `fns Next`'s `next` is
-    `(It) -> Union2<T, Finished>`. The `Ty`-to-Kotlin renderer used for
+    `(It) -> T?`. The `Ty`-to-Kotlin renderer used for
     implicit positions had no union case and fell back to printing the *Salvo*
     type text into the source (invalid Kotlin, fixed 2026-09-09) — no member
     returned a union before `Next`'s [backend-never-wrong].
@@ -955,7 +1205,7 @@ nothing but the monitor.
 * [kt-iter-pass] Iteration is **passes all the way down** [iter-protocol]:
   no `Sequence`, no `iterator { … }` builder, no runtime support class. A pass is
   a data class, `next` is a function, and a `for` over one is
-  `while (true) { val step = next(p); if (step !is Union2.U1<…>) break; … }` — the
+  `while (true) { val step = next(p); if (step == null) break; … }` — the
   guard-and-cast shape Kotlin needs because it has no pattern-matching loop
   condition.
   * [iter-fn] An `iter fn` is desugared before emission into that same shape, so
@@ -1085,7 +1335,7 @@ nothing but the monitor.
   unbounded `T`, since a generic struct's codec holds a `WireCodec<T>` Kotlin
   cannot prove non-null (bounded `T : Any` until 2026-10-20, which refused
   every generic struct with a `T?` field), `PairCodec`/
-  `TripleCodec`, `UnionNCodec(c1, …)` generated in the unions file. Every
+  `TripleCodec`, a union's codec class `salvo.unions.<stem>Codec` [kt-union-class] [kt-union-set]. Every
   struct with a wire form gets a top-level `object __Codec_S_` (a `class`
   taking one codec per type parameter when generic; a nested namespaced
   struct's is `__Codec_Outer_Inner_`, since a named `object` cannot be local),
@@ -1158,8 +1408,10 @@ nothing but the monitor.
   | `List<T>`, `Map<K, V>`, `Set<T>` | `List<T>`, `Map<K, V>`, `Set<T>` — insertion-ordered (`LinkedHashMap`/`LinkedHashSet`); a returned one that is not is copied at the top of a result and refused inside one [platform-check] |
   | `SortedSet<T>`, `SortedMap<K, V>` (canonical ordering) | `java.util.SortedSet` / `SortedMap` whose `comparator()` is `salvo.SalvoCanonicalOrder`; build one with `salvo.salvoSortedSetOf(…)` / `salvoSortedMapOf(…)` [platform-check] |
   | a union, to build | its factories: `FsErrors.notFound(…)`, `ReadToStr.ok(…)` [platform-factory] |
-  | `T?` | `T?` [kt-union-nullable] |
-  | a union of *n* ≥ 2 runtime arms | `salvo.UnionN<A, …>`, arms `UnionN.Uk(value)` in runtime-arm order, tested `is UnionN.Uk<*, …>` [kt-union-wrappers] [type-union-arm-identity]; nullable when it has a `None` arm |
+  | `T?` | `T?` [kt-union-nullable]; a nested optional is refused in a program's own host signature, and a generic host's `T?` at a `T` that may be `None` [kt-option-box] |
+  | a named union [kt-union-class] | its `sealed interface` in its module's package, arms `Name.Tag(value)`, a unit arm `Name.Tag` |
+  | a free union whose members are classes | `Any` (`Any?` with a `None` arm): the member's own object, tested `is Member` [kt-free-union] |
+  | any other union of *n* ≥ 2 runtime arms | its set's interface `salvo.free.Free_<labels>`, arms `Free_….Arm(value)` [kt-union-set]; nullable when it has a `None` arm; a host file never names one for a named union (its sealed interface above) |
   | `struct S { f: T }` | `data class S(val f: T)` with the field names in camel case [kt-camel]; a namespaced name `A.B` is `A.B`, nested in an `object` [kt-nested-dot-name]; a keyword is back-quoted |
   | `Checked<T>` | `salvo.std.core.checked.Checked(value)` |
   | `Reply<T>` parameter | `salvo.SalvoReply`; `.hosted()` answers the host reply whose `send(v)` may run on any thread, exactly once [platform-reply] |
@@ -1212,7 +1464,7 @@ nothing but the monitor.
   factories are [kt-platform-factory]'s refusal, camel case is
   [name-camel]'s, and packages are module paths.
 * [kt-platform-factory] [platform-factory] `object FsErrors { fun notFound(value:
-  NotFound): Union7<…> = salvo.Union7.U1(value) … }` beside the named union's
+  NotFound): Set = Set.NotFound(value) … }` beside the named union's
   module code (Kotlin emits no alias, so the object is the union's only
   name), and `object ReadToStr { … }` beside a platform fn or a
   platform-handled effect. A checked literal factory has a block body that
@@ -1220,7 +1472,7 @@ nothing but the monitor.
 * [kt-platform-check] [platform-check] A check renders as statements over
   locals (`val __r_ = impl.m(…)`, then each field, element and arm bound to its
   own `val`, so smart casts hold), throwing `IllegalStateException("salvo: …
-  [platform-check]")`. A union arm is tested `is salvo.UnionN.Uk<*, …>` and its
+  [platform-check]")`. A union arm is tested `is Union.Arm` (its set's or declaration's class) and its
   value cast to the arm's type under `@Suppress("UNCHECKED_CAST")`; a state
   qualifier calls `salvo.<module>.Q_qualifies(v)`. A reply is passed as
   `reply.checked { __any_ -> … }`; `SalvoReply.check` runs in `send` and in
@@ -1245,13 +1497,9 @@ nothing but the monitor.
     is shipped in `lib/platform/std/` rather than generated [platform-tree].
   * The skeleton imports the **packages its own signatures need**: the
     declaring module's and the effect's when that lives elsewhere. Its
-    signatures are spelled as emitted code is, so a union wrapper is
-    `salvo.Union2<…>` [kt-runtime-qualified]; when one appears the skeleton
-    also imports the root `salvo` package, so the code its author adds can
-    write `Union2` bare as hand-written host files do. (Missed until
-    `HostRawFs` (2026-09-14), whose members return `Union2<Long, Union8<…>>`
-    — a skeleton that does not compile is a skeleton that fails at its one
-    job — when the wrappers were still spelled bare.)
+    signatures are spelled as emitted code is, so a union is its
+    interface by its full path [kt-runtime-qualified] [kt-union-set], and
+    the skeleton imports no root `salvo` package.
   * **Sharing follows the declared contract** [platform-threadsafe]
     [kt-handle]: an undeclared platform handler's `use` wraps the host in
     the effect's monitor — `__Mon_E_(salvo.platform.M.H(args))` — so a host
@@ -1791,6 +2039,16 @@ Reported as codegen errors, never silent wrong code:
   on a position (`proj<C>` in a dump) is ignored. A scalar has no `Mut`, so
   no writable projection of a scalar exists and Kotlin never needs a path
   (docs/compiler/Projection-Rendering.md).
+
+* [kt-message-union] **A `message[E]` is its struct, tested by a marker** [actor-message]:
+  the interface of an actor effect also nests `interface Message` (`Message_` when an arm
+  is called `Message`), and every message arm class implements it. A `message[E]` value
+  is the arm's own object, typed `Any` (no box, no sealed interface: the union has no
+  declaration, `is_sealed_decl` refuses a `@message` key), a test of an arm is `is
+  Inventory.Restock`, and the member test of `message[A, B]` — a free union with one
+  member per protocol [kt-free-union] — is `is Inventory.Message`, which the other
+  protocol's structs do not satisfy. The marker is never an arm's type and the union's
+  name never spells the effect's interface (`free::message_marker`).
 
 * [kt-message-arms] **An actor effect's message arms nest in its
   interface** [actor-message]: `interface Inventory { fun reserve(…); class

@@ -32,18 +32,19 @@ cargo run -- run --backend kotlin --src examples/throw-and-release/salvo
 2. **`throw` keeps the frames in between silent.** `parse_port` declares
    `[Throw<Str>]` and returns `Int`, not an outcome union: `throw` returns
    `Never`, so `port_of` forwards nothing and writes no `?`. `strict_port`
-   throws two *different* message types, and the thrown arm is their union.
+   throws two *different* message types, so it declares a named union of them,
+   `StrOrInt`, and throws that.
 3. **A resource and a throwing call in one function.** `port_from_file` is the
    interaction worth seeing. The code after `parse_port` does not run on the
    throw path, so holding the handle across it is *rejected* — the checker
    forces the release to come first. `copy(handle.name)` is what lets the name
    outlive the handle: a plain binding shares the handle's fate and dies with
    it.
-4. **`try` is an intrinsic, and its value is an ordinary union.** There is no
+4. **`try` is an intrinsic, and its value is a `Result`.** There is no
    `Try` effect to declare and no handler to register; `try { … }` evaluates to
-   `Ok T | Thrown M`, so `when` reads it exactly like a result. A union message
+   `Result<T, M>`, so `when` reads it exactly like any result. A union message
    is taken apart by binding it at the inner type (`let why: Str | Int = mixed`
-   — dropping the `Thrown` claim), and a nested `try` catches only what its own
+   after `is Err`), and a nested `try` catches only what its own
    body throws: the inner one catches `nope`, then throws again, and the outer
    one catches that.
 
@@ -55,7 +56,7 @@ whole design in one file:
 - **Rust propagates by value.** `parse_port` is
   `pub fn parse_port(text: &String) -> ControlFlow<String, i32>`, `throw` is
   `return ControlFlow::Break(…)`, and `try` is a **labelled block** —
-  `break 'try_1 Union2::U2(__m)` — rather than a closure, so nothing is
+  `break 'try1_ Result::Err(__m_)` — rather than a closure, so nothing is
   captured.
 - **Kotlin propagates by unwinding.** `throw ThrowSignal("not a number: …",
   "Str")` — a stack-trace-less signal carrying the Salvo *type name* of the

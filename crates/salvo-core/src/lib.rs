@@ -8,6 +8,7 @@ pub mod partition;
 pub mod mut_lends;
 pub mod abi;
 pub mod case;
+pub mod ceiling;
 pub mod check;
 pub mod check_cache;
 pub mod comptime;
@@ -36,20 +37,25 @@ pub mod printed;
 pub mod platform;
 pub mod program;
 pub mod reach;
+pub mod recursion;
 pub mod refine;
 pub mod resolve;
 pub mod round_trip;
 pub mod scope_ids;
 pub mod source;
 pub mod timing;
+pub mod tag_payload;
 pub mod typekey;
 pub mod types;
+pub mod union_model;
+pub mod union_convert;
 pub mod unique_shape;
+pub mod variance;
 pub mod wire;
 
 pub use check::{
-    check_program, check_program_cached, Call, Callee, Binder, Checked, Convert, EffectsPassed, ConvertStep, Instance, ImplicitArg, NarrowBy, NarrowedRead, ImplicitParam, PassDriver,
-    Test, UnionTest, OK_QUALIFIER, THROWN_QUALIFIER, THROW_EFFECT,
+    check_program, check_program_cached, check_interfaces, Call, Callee, Binder, Checked, Convert, EffectsPassed, ConvertStep, Instance, ImplicitArg, NarrowBy, NarrowedRead, ImplicitParam, PassDriver,
+    Test, UnionTest, THROW_EFFECT,
 };
 pub use check_cache::CheckCache;
 pub use front::{check_over, Built};
@@ -75,7 +81,7 @@ pub use program::{Program, Symbols};
 pub use erase::{erase_effect_generics, erased_generics, Erased};
 pub use reach::{reachable_modules, routing_module, runtime_closure, runtime_module, streams_closure};
 pub use wire::{
-    approx_ty, effect_has_wire_form, protocol_canonical, protocol_hash, struct_has_wire_form,
+    effect_has_wire_form, protocol_canonical, DeclEnv, protocol_hash, struct_has_wire_form,
     wire_blocker, WireBlock,
 };
 pub use resolve::{resolve, DefSite, ModuleScope, Resolution, STD_INTERNAL};

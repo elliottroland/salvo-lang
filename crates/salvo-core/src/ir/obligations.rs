@@ -16,23 +16,22 @@
 use std::collections::HashSet;
 
 use crate::linear::{linear_arms, linear_type_name, ty_own_linear};
-use crate::program::Symbols;
 use crate::types::Ty;
 
 use super::nodes::*;
 
 /// Annotate every fn body in `program` with obligation directives.
-pub fn annotate(program: &mut Program, symbols: &Symbols) {
+pub fn annotate(program: &mut Program, env: &crate::wire::DeclEnv<'_, '_>) {
     for module in &mut program.modules {
         for decl in &mut module.decls {
             match decl {
-                Decl::Fn(f) => annotate_fn(f, symbols),
+                Decl::Fn(f) => annotate_fn(f, env),
                 Decl::Impl(h) => {
                     if let Some(init) = &mut h.init {
-                        annotate_fn(init, symbols);
+                        annotate_fn(init, env);
                     }
                     for m in &mut h.members {
-                        annotate_fn(m, symbols);
+                        annotate_fn(m, env);
                     }
                 }
                 Decl::Static(_) | Decl::Struct(_) | Decl::Union(_) | Decl::Interface(_) | Decl::PlatformType(_) | Decl::Enum(_) => {}
@@ -41,7 +40,7 @@ pub fn annotate(program: &mut Program, symbols: &Symbols) {
     }
 }
 
-fn annotate_fn(f: &mut FnDecl, symbols: &Symbols) {
+fn annotate_fn(f: &mut FnDecl, env: &crate::wire::DeclEnv<'_, '_>) {
     let own: HashSet<String> = f.type_params.iter().filter(|p| p.canbe_linear).map(|p| p.name.clone()).collect();
     let discharges = f.fate.discharges.clone();
     let Some(body) = &mut f.body else { return };
@@ -56,7 +55,7 @@ fn annotate_fn(f: &mut FnDecl, symbols: &Symbols) {
         .map(|p| p.local.0.clone())
         .collect();
     let tys = std::cell::RefCell::new(f.params.iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect());
-    let a = Annotator { symbols, own: &own, borrowed: &borrowed, assigns: &f.fate.assign_spans, state: &f.fate.linear_state, binds: &f.fate.binds, tys, spans: Default::default() };
+    let a = Annotator { env, own: &own, borrowed: &borrowed, assigns: &f.fate.assign_spans, state: &f.fate.linear_state, binds: &f.fate.binds, tys, spans: Default::default(), held_arms: &f.fate.held_arms, held_sets: &f.fate.held_sets, ended: Default::default() };
 
     // [ir-obligation] GainParams: declared params (not effects/implicits)
     // that are linear and moved into the fn. A lent/kept parameter's
@@ -69,8 +68,14 @@ fn annotate_fn(f: &mut FnDecl, symbols: &Symbols) {
         // [linear-group] A discharger ends the value it consumes: the
         // parameter owes only its linear fields, which must still be moved
         // out (user decision 2026-10-30, replacing `discard`).
-        .filter(|p| !discharges_whole(&discharges, &p.ty, &a))
-        .map(|p| a.ref_of(Place { root: p.local.clone(), steps: Vec::new() }, &p.ty))
+        .filter(|p| {
+            let whole = discharges_whole(&discharges, &held_arm_ty(&p.ty, f.fate.held_params.get(&p.local.0).copied()), &a);
+            if whole {
+                a.ended.borrow_mut().insert(p.local.0.clone());
+            }
+            !whole
+        })
+        .filter_map(|p| held_only(a.ref_of(Place { root: p.local.clone(), steps: Vec::new() }, &p.ty), f.fate.held_params.get(&p.local.0).copied()))
         .collect();
     if !gained.is_empty() {
         body.stmts.insert(0, Stmt::Obligation(Obligation { kind: ObligationKind::GainParams, refs: gained, span: body.span }));
@@ -80,7 +85,7 @@ fn annotate_fn(f: &mut FnDecl, symbols: &Symbols) {
 }
 
 struct Annotator<'a, 'p> {
-    symbols: &'a Symbols<'p>,
+    env: &'a crate::wire::DeclEnv<'a, 'p>,
     own: &'a HashSet<String>,
     borrowed: &'a HashSet<String>,
     /// The written assignments of a whole local, by the value's span.
@@ -95,6 +100,13 @@ struct Annotator<'a, 'p> {
     /// the place, so a leak through the narrowed binding points at the
     /// value it came from (a `Narrow` has no span of its own).
     spans: std::cell::RefCell<std::collections::HashMap<String, Span>>,
+    /// [union-arm-reading] The one arm a binding holds, by statement id.
+    held_arms: &'a std::collections::HashMap<u32, usize>,
+    /// [linear-obligation] The arms a narrowing to a subset of a set holds, by statement id.
+    held_sets: &'a std::collections::HashMap<u32, Vec<usize>>,
+    /// [linear-group] The parameters a discharger's body ends, and the bindings of their arms:
+    /// they owe nothing.
+    ended: std::cell::RefCell<HashSet<String>>,
 }
 
 impl Annotator<'_, '_> {
@@ -105,22 +117,22 @@ impl Annotator<'_, '_> {
         if ty.is_proj() {
             return false;
         }
-        if matches!(ty.strip_quals(), Ty::Union(_)) {
-            return linear_arms(self.symbols, self.own, ty).is_some();
+        if ty.strip_quals().is_union_like() {
+            return linear_arms(self.env, self.own, ty).is_some();
         }
-        ty_own_linear(self.symbols, self.own, ty)
+        ty_own_linear(self.env, self.own, ty)
     }
 
     fn ref_of(&self, place: Place, ty: &Ty) -> ObligationRef {
-        let arms = linear_arms(self.symbols, self.own, ty);
+        let arms = linear_arms(self.env, self.own, ty);
         // Only a whole-value (non-projection, non-union) linear struct is
         // settled by decomposition; a projection or union carries its own key.
         let container_fields = if arms.is_none() && place.steps.is_empty() {
-            crate::linear::linear_fields(self.symbols, self.own, ty)
+            crate::linear::linear_fields(self.env, self.own, ty)
         } else {
             Vec::new()
         };
-        ObligationRef { place, arms, container_fields, ty_name: linear_type_name(self.symbols, self.own, ty), arm_names: crate::linear::linear_arm_names(self.symbols, self.own, ty) }
+        ObligationRef { place, arms, container_fields, ty_name: linear_type_name(self.env, self.own, ty), arm_names: crate::linear::linear_arm_names(self.env, self.own, ty) }
     }
 
     /// Rewrite a block's statements, inserting `Gain`/`Release`/`Discharge`
@@ -137,17 +149,17 @@ impl Annotator<'_, '_> {
             let releases = self.releases_in(&s);
 
             match &s {
-                Stmt::Let { local, ty, .. } | Stmt::ForEach { local, ty, .. } | Stmt::Narrow { local, ty, .. } | Stmt::Alias { local, ty, .. } => {
+                Stmt::Let { local, ty, .. } | Stmt::ForEach { local, ty, .. } | Stmt::Narrow { local, ty, .. } | Stmt::Retype { local: Some(local), ty, .. } | Stmt::Alias { local, ty, .. } => {
                     self.tys.borrow_mut().insert(local.0.clone(), ty.clone());
                 }
                 _ => {}
             }
             let gain = self.gain_of(&s);
             let span = match &s {
-                Stmt::Narrow { from, .. } => self.spans.borrow().get(&from.root.0).copied().unwrap_or_default(),
+                Stmt::Narrow { from, .. } | Stmt::Retype { local: Some(_), from, .. } => self.spans.borrow().get(&from.root.0).copied().unwrap_or_default(),
                 _ => stmt_span(&s),
             };
-            if let Stmt::Let { local, .. } | Stmt::Narrow { local, .. } = &s {
+            if let Stmt::Let { local, .. } | Stmt::Narrow { local, .. } | Stmt::Retype { local: Some(local), .. } = &s {
                 self.spans.borrow_mut().insert(local.0.clone(), span);
             }
 
@@ -156,17 +168,31 @@ impl Annotator<'_, '_> {
             // set (its un-narrowed arms are proven absent here), and the
             // narrowed local gains whatever is still linear. A narrow to a
             // wholly non-linear type is a pure discharge of the source.
-            if let Stmt::Narrow { local, ty, from, from_ty, .. } = &s {
+            if let Stmt::Narrow { id: narrow_id, local, ty, from, from_ty, .. } | Stmt::Retype { id: narrow_id, local: Some(local), ty, from, from_ty, .. } = &s {
                 // A narrow of a borrowed value (a lent/kept parameter, or a
                 // view) transfers no obligation: it is a borrow of a borrow.
-                let from_linear = self.is_linear(from_ty) && !self.borrowed.contains(&from.root.0);
+                // [union-arm-reading] Nor does a read of one arm's payload its type proves (a view
+                // for this read): the value still owes what it owed.
+                let view = matches!(&s, Stmt::Narrow { because: Justification::Held { bound: false, .. }, .. });
+                let ended = self.ended.borrow().contains(&from.root.0);
+                if ended {
+                    self.ended.borrow_mut().insert(local.0.clone());
+                }
+                let from_linear = self.is_linear(from_ty) && !self.borrowed.contains(&from.root.0) && !view && !ended;
                 out.push(s.clone());
                 if from_linear {
                     let dref = self.ref_of(from.clone(), from_ty);
                     out.push(Stmt::Obligation(Obligation { kind: ObligationKind::Discharge, refs: vec![dref], span }));
                     if self.is_linear(ty) {
-                        let gref = self.ref_of(Place { root: local.clone(), steps: Vec::new() }, ty);
-                        out.push(Stmt::Obligation(Obligation { kind: ObligationKind::Gain, refs: vec![gref], span }));
+                        let mut gref = self.ref_of(Place { root: local.clone(), steps: Vec::new() }, ty);
+                        // [linear-obligation] A narrowing to some arms of a set owes only those.
+                        let held = self.held_sets.get(&narrow_id.0);
+                        if let (Some(held), Some(arms)) = (held, gref.arms.as_mut()) {
+                            arms.retain(|a| held.contains(a));
+                        }
+                        if gref.arms.as_ref().is_none_or(|a| !a.is_empty()) {
+                            out.push(Stmt::Obligation(Obligation { kind: ObligationKind::Gain, refs: vec![gref], span }));
+                        }
                     }
                 }
                 continue;
@@ -223,7 +249,7 @@ impl Annotator<'_, '_> {
     }
 
     fn recurse_expr(&self, e: &mut Expr) {
-        match &mut e.kind {
+        match &mut e.through_arm_mut().kind {
             ExprKind::Branch { arms, otherwise, .. } => {
                 for (cond, body) in arms.iter_mut() {
                     self.recurse_expr(cond);
@@ -263,7 +289,7 @@ impl Annotator<'_, '_> {
     /// owes nothing. A consuming read (`!read`, a move out) owns; a call or
     /// construction produces an owned value.
     fn value_is_borrow(&self, value: &Expr) -> bool {
-        match &value.kind {
+        match &value.through_arm().kind {
             ExprKind::Read { place, consume: false, .. } => value.ty.is_proj() || self.borrowed.contains(&place.root.0),
             _ => false,
         }
@@ -284,7 +310,8 @@ impl Annotator<'_, '_> {
             // field of a lent/kept root, or a `proj` read): a borrow owns
             // nothing, the same rule a `Narrow` of a borrowed source obeys.
             Stmt::Let { id, local, ty, value } if self.is_linear(ty) && !self.value_is_borrow(value) && !self.derived(*id) => {
-                Some(vec![self.ref_of(Place { root: local.clone(), steps: Vec::new() }, ty)])
+                let r = self.ref_of(Place { root: local.clone(), steps: Vec::new() }, ty);
+                held_only(r, self.held_arms.get(&id.0).copied()).map(|r| vec![r])
             }
             // [linear-obligation] A written assignment of an owned linear
             // value to a whole local gains it, as its binding did (the
@@ -379,7 +406,7 @@ fn walk_expr(e: &Expr, f: &mut impl FnMut(&Expr)) {
         ExprKind::MakeUnion { value, .. }
         | ExprKind::Rewrap { value, .. }
         | ExprKind::DropMut { value }
-        | ExprKind::IntoMut { value } | ExprKind::Held { value, .. }
+        | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
@@ -438,11 +465,39 @@ fn walk_expr(e: &Expr, f: &mut impl FnMut(&Expr)) {
     }
 }
 
+/// [union-arm-reading] `r` for a value known to hold arm `held` of its union: the obligation of
+/// that arm alone, or none where the arm owes nothing.
+fn held_only(mut r: ObligationRef, held: Option<usize>) -> Option<ObligationRef> {
+    let Some(held) = held else { return Some(r) };
+    match &mut r.arms {
+        Some(arms) => {
+            arms.retain(|a| *a == held);
+            (!arms.is_empty()).then_some(r)
+        }
+        None => Some(r),
+    }
+}
+
+/// [union-arm-reading] The type a parameter of type `ty` holds: its arm `held` when it is one arm
+/// held as its union, else `ty` itself.
+fn held_arm_ty(ty: &Ty, held: Option<usize>) -> Ty {
+    match held.and_then(|k| ty.strip_quals().union_arms().and_then(|arms| arms.get(k).cloned())) {
+        Some(arm) => arm,
+        None => ty.clone(),
+    }
+}
+
 /// [linear-group] Whether a discharger's consumed parameter of type `ty` is
 /// ended by the body itself: its type is one the fn discharges and it has no
 /// linear field left to move out (a linear field still owes, and is settled
 /// by decomposition as anywhere else).
 fn discharges_whole(discharges: &[String], ty: &Ty, a: &Annotator<'_, '_>) -> bool {
+    // [union-arm-reading] One arm of a union (`Result<Lines, E>.Ok Lines`) holds its payload: a
+    // discharger of the payload's type ends it, as it ends the payload.
+    let ty = match ty.strip_quals() {
+        t @ Ty::Subset { .. } if t.is_one_arm_subset() && !t.is_option() => t.one_arm_step().map(Ty::untag).unwrap_or(t),
+        t => t,
+    };
     let Ty::Named { name, .. } = ty.strip_quals() else { return false };
-    discharges.iter().any(|d| d == name) && crate::linear::linear_fields(a.symbols, a.own, ty).is_empty()
+    discharges.iter().any(|d| d == name) && crate::linear::linear_fields(a.env, a.own, ty).is_empty()
 }

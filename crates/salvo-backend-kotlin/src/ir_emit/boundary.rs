@@ -64,21 +64,30 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let body = self.boundary_check(inner, v, what, indent + 1);
                 format!("{pad}if ({v} != null) {{\n{body}{pad}}}\n")
             }
-            C::Union { arity, arms } => {
-                self.s.union_sizes.insert(*arity);
-                let stars = vec!["*"; *arity].join(", ");
+            C::Union { arity, ty, arms } => {
+                let _ = arity;
                 let mut out = format!("{pad}when ({v}) {{\n");
-                for (i, ty, inner) in arms {
+                for (i, aty, inner) in arms {
                     let a = format!("__a{d}_{i}_");
-                    let kt = self.ty(ty);
+                    let kt = self.ty(aty);
+                    let star = self.arm_star(ty, *i);
+                    let read = self.arm_value(ty, *i);
                     let body = self.boundary_check(inner, &a, what, indent + 2);
-                    out.push_str(&format!(
-                        "{pad}    is salvo.Union{arity}.U{}<{stars}> -> {{\n{pad}        @Suppress(\"UNCHECKED_CAST\") val {a} = {v}.value as {kt}\n{body}{pad}    }}\n",
-                        i + 1
-                    ));
+                    out.push_str(&format!("{pad}    is {star} -> {{\n{pad}        @Suppress(\"UNCHECKED_CAST\") val {a} = {v}{read} as {kt}\n{body}{pad}    }}\n"));
                 }
                 out.push_str(&format!("{pad}    else -> {{}}\n{pad}}}\n"));
                 out
+            }
+            C::Wire { allow, ty } => {
+                // The value is written with its type's codec and read back with the codec that admits
+                // only the subset: what the wire would do to it, so the two backends agree.
+                let plain = self.codec(ty);
+                let allowed = self.codec_allowed(ty, Some(allow));
+                let kt = self.ty(ty);
+                let msg = fail("was outside its subset".to_string());
+                format!(
+                    "{pad}run {{\n{pad}    @Suppress(\"UNCHECKED_CAST\") val __w{d}_ = salvo.salvoEncode<{kt}>({v}, {plain} as salvo.WireCodec<{kt}>)\n{pad}    @Suppress(\"UNCHECKED_CAST\") if (!salvo.salvoDecodeChecked(__w{d}_, {allowed} as salvo.WireCodec<{kt}>).first) {msg}\n{pad}}}\n"
+                )
             }
             C::Struct { fields, .. } => {
                 let mut out = String::new();
@@ -111,10 +120,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut out = format!("\n// Factories for the host: one per arm of the union [platform-factory].\nobject {object} {{\n");
         let mut seen: Vec<String> = Vec::new();
         for set in sets {
-            self.s.union_sizes.insert(set.arity);
             let ret = self.ty(&set.union);
             for name in &set.dropped {
-                out.push_str(&format!("    // no `{}`: two arms would share the name; build them as `salvo.Union{}.Uk(…)`\n", kt_ident(name), set.arity));
+                out.push_str(&format!("    // no `{}`: two arms would share the name; build them with their classes\n", kt_ident(name)));
             }
             for f in &set.arms {
                 if seen.contains(&f.name) {
@@ -122,7 +130,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 seen.push(f.name.clone());
                 let param = self.ty(&f.param);
-                let build = format!("salvo.Union{}.U{}(value)", set.arity, f.arm + 1);
+                let build = match self.sealed(&set.union) {
+                    Some(n) => format!("{}(value)", n.ctor(f.arm)),
+                    None => format!("{}(value)", self.s.positional(set.arity)),
+                };
                 match &f.check {
                     Some(check) => {
                         let what = format!("`{object}.{}`'s argument", kt_ident(&f.name));

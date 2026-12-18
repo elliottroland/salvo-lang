@@ -10,16 +10,18 @@ struct B {
     s: Str
 }
 
+type Value = A | B | Int
+
 fn inner(v: B | Int) [] -> Int {
     return when v {
         is B { 1 }
-        is Int { v }
+        is Int v_int { v_int }
     }
 }
 
 fn covered(v: A | B | Int) [] -> Int {
     return when v {
-        is A { v.n }
+        is A v_a { v_a.n }
         is B | Int { inner(v) }
     }
 }
@@ -56,5 +58,42 @@ fn missing(v: A | B | Int) [] -> Int {
     //~ error[when-exhaustive:missing-arms]
     return when v {
         is A | B { 0 }
+    }
+}
+
+// A head may list `None` with other arms, first or not: the arm takes
+// `None` too, and the subject is narrowed to the listed arms and `None`.
+type AStrOrInt = A | Str | Int
+
+fn with_none(v: Str | None | Int) [] -> Int {
+    return when v {
+        is Str | None {
+            //~ type[Str | None]
+            type?(v)
+            0
+        }
+        is Int v_int { v_int }
+    }
+}
+
+fn none_first(v: Str | None | Int) [] -> Int {
+    return when v {
+        is None | Str {
+            //~ type[Str | None]
+            type?(v)
+            0
+        }
+        is Int v_int { v_int }
+    }
+}
+
+fn two_and_none(v: A | Str | None | Int) [] -> Int {
+    return when v {
+        is Str | None | Int {
+            //~ type[Str | Int | None]
+            type?(v)
+            0
+        }
+        is A v_a { v_a.n }
     }
 }

@@ -12,13 +12,13 @@ fn open_lines(from: Int) -> Mut Ticks {
     return Mut Ticks { at: from }
 }
 
-fn next(l: Mut Ticks) -> Emitted Int | Finished => l: Mut {
+fn next(l: Mut Ticks) -> Int? => l: Mut {
     if l.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(l.at)
     l.at = l.at - 1
-    return emitted(v)
+    return v
 }
 
 fn close(l: Ticks) [Console] -> None => !l {
@@ -34,9 +34,9 @@ fn take(source: Mut Ticks, n: Int) -> Mut Take => !source {
     return Mut Take { source: source, left: n }
 }
 
-fn next(t: Mut Take) -> Emitted Int | Finished => t: Mut {
+fn next(t: Mut Take) -> Int? => t: Mut {
     if t.left <= 0 {
-        return finished()
+        return None
     }
     t.left = t.left - 1
     return next(t.source)

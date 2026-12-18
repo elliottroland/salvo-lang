@@ -26,19 +26,15 @@ fn make() [] -> Outer.Inner.Thing {
     return Outer.Inner.Thing { value: "x" }
 }
 
-// [mod-namespace] A namespace may share its name with a type at the same
-// level (the `AttributeValue` case): the union alias and the namespace
-// coexist.
+// [union-decl-namespace-name] A namespace may not share its name with a union at the same
+// level: the union's arms are its tags.
 namespace Attr {
     struct S { value: Str }
     struct N { value: Str }
 }
 
+//~ error[union-decl:namespace-name]
 type Attr = Attr.S | Attr.N
-
-fn pick() [] -> Attr {
-    return Attr.S { value: "x" }
-}
 
 // [mod-namespace] The leading-dot shorthand also resolves inside a `type`
 // alias's own union-arm list, against the alias's own enclosing namespace

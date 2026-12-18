@@ -31,17 +31,20 @@ fn greeting(p: Person) -> Str {
     return "hello ${nick}, aged ${p.age}"
 }
 
-fn describe(value: Int | Str) -> Str {
-    if value is Int {
-        return "the number ${value + 1}"      // `value` is an `Int` here
+type IntOrStr = Int | Str
+
+fn describe(value: IntOrStr) -> Str {
+    return when value {
+        is Int n { "the number ${n + 1}" }    // `n` is the `Int` payload
+        is Str s { "the text \"${s}\"" }
     }
-    return "the text \"${value}\""            // and a `Str` here
 }
 ```
 
-`is` tests which arm of a union a value holds, and inside the test the value
-reads as that arm; that is called *narrowing*, and it is how every union is
-taken apart. The rest of this page goes through each kind of data in turn:
+`is` tests which arm of a union a value holds, and inside the test the value is
+known to be in that arm; that is called *narrowing*, and it is how every union is
+taken apart. A binder (`is Int n`) names the arm's payload; the narrowed value
+itself stays the union's, in that arm ([Unions](Unions.md#narrowing-a-named-union-to-a-subset)). The rest of this page goes through each kind of data in turn:
 the scalars and their arithmetic, strings, tuples, unions, structs, and the
 optional values built from unions.
 
@@ -351,16 +354,31 @@ directly: `println(point)` prints what `to_str(point)` answers, found the same
 way, so it says what `println("${point}")` does. A type with no text form is
 an error at the call.
 
-A union is interpolated by the same call, `to_str(u)`. A `to_str` that takes
-the union whole is used (a named union may declare one); otherwise the call
-runs on whichever arm the value holds
-([a call over a union's arms](Functions.md#a-call-over-a-unions-arms)), so
-the union has a text form when every arm has one (a scalar, `Str`, or a type
-with a `to_str`), and an arm without one is an error naming it. `println(u)`
-fills its `?to_str` the same way, so `println(u)` and `println("${u}")` both
-print an `Int | Str`. A value that may be `None` is refused in an
-interpolation, and `println` of one finds nothing for its `None` arm: narrow
-it first, or default it with `?:`.
+A union is interpolated by the same call, `to_str(u)`, so it needs a `to_str`
+that takes it whole. Nothing makes one up from the arms: a named union declares
+its text in its body, where `: ToStr<self> by auto` writes the one that prints
+the arm the value holds, by that arm's own `to_str`:
+
+```salvo
+type IntOrStr = Int | Str : ToStr<self> by auto
+
+fn show(u: IntOrStr) [Console] {
+    println("${u}")      // `3`, or the text itself
+    println(u)           // the same
+}
+```
+
+std's `Result<T, E>` has a generic `to_str`, so `"${r}"` prints the arm a result holds. A union with no
+`to_str` of its own (a union instance holding a free union, or a union of yours that declares none) is
+printed per arm by carving the call
+([a call over a union's arms](Unions.md#calling-a-function-with-a-union)):
+`"${to_str(r) over *}"`, `println(r) over *`. A union nested in a type
+(`"${xs}"` with `xs: List<Int | Str>`) needs the union's own `to_str`, since a
+nested union cannot be carved with `over`. A **mixed** value, `Str in (xs |
+None)` (a view on one path and owned on the other, as `get(xs, i) ?:
+label(i)` makes), is no union: it prints as the `Str` it is. A value that may be `None` is refused in an interpolation, and
+`println` of one finds nothing for its `None` arm: narrow it first, or default
+it with `?:`.
 
 **An interpolation may hold a string literal**, and that literal may
 interpolate in turn: `"${name ?: "unknown"}"` is an ordinary thing to write,
@@ -470,198 +488,30 @@ instead.
 
 ## Unions
 
-A union `A | B | C` holds a value of exactly one of its *arms*. Unions are
-tested with `is`, in `if` conditions and `while` loops, with syntax similar to
-type tests in C#:
+A union `A | B | C` holds a value of exactly one of its *arms*: `Int?` is
+`Int | None`, and `type Shape = Circle | Rect` names a union of two structs.
+Unions are tested with `is`, which narrows, and taken apart with `when`,
+which checks that every arm is handled:
 
 ```salvo
-let string_or_number: Str | Int = func()
-if string_or_number is Str s {
-    // The type of `string_or_number` is `Str` in this block
-}
+type StrOrInt = Str | Int
 
-while string_or_number is Int i {
-    // The type of `string_or_number` is `Int`
-    string_or_number = func()
-}
-```
+fn func() -> StrOrInt { return 1 }
 
-`is Str s` both tests and binds: `s` names the value as a `Str`. The `when`
-expression ([Control flow](Control-Flow.md#when-expressions)) takes a union
-apart arm by arm and checks that every arm is handled.
-
-It makes no sense to have duplicate types in a union, unless they are
-qualified (see [Qualifiers](Qualifiers.md)): `Str | Str` is equivalent to
-`Str`, and simplified to it.
-
-The type of a variable can never get more general (although its qualifiers can
-change; see [Qualifiers](Qualifiers.md)), and Salvo does not support variable
-shadowing. In the example above, `string_or_number` can move between `Str` and
-`Int` only because its type *started* as a union.
-
-### Testing a call
-
-The subject of `is` can be a call rather than a variable, and then it is
-evaluated **exactly once**: once per iteration, for a `while`. That is what
-makes the take-until-empty loop the natural way to drain a collection:
-
-```salvo
-while remove_first(queue) is Ticket next {
-    redeem(next)                    // one `remove_first` per turn
-}
-```
-
-Because the binding and the test are two reads of one subject, a call subject
-is allowed only where that single evaluation has somewhere to live: as the
-whole condition of a `while`, or of an `if`'s first branch. Inside a `&&`
-chain or an `elif` condition it is an error naming the remedy, which is to
-bind it with `let` first, since hoisting it there would run it when
-short-circuiting says it should not. A variable or a field chain is
-unrestricted, because reading one twice costs nothing.
-
-### Testing several arms at once
-
-`is` with several types tests several arms of a union in one go: on an
-`Int | Str | Bool`, `x is Int | Str` narrows `x` to `Int | Str`. It means the
-tests joined with `||`, which narrows the same way, so it is written over a
-variable or a field (bind a call's result first), and it binds nothing.
-
-### A named union's functions
-
-A union with a name, `type Shape = Circle | Square`, is a declaration of its
-own, and it can declare functions in a body after the alias, exactly as a
-struct does in its body:
-
-```salvo
-struct Circle { radius: Int }
-struct Square { side: Int }
-
-type Shape = Circle | Square : ToStr<self> {
-    fn to_str(shape: Shape) -> Str {
-        return when shape {
-            is Circle { "a circle of ${shape.radius}" }
-            is Square { "a square of ${shape.side}" }
-        }
-    }
-
-    fn area(shape: Shape in _) -> Int {
-        return when shape {
-            is Circle { 3 * shape.radius * shape.radius }
-            is Square { shape.side * shape.side }
-        }
+fn demo() {
+    let string_or_number: StrOrInt = func()
+    if string_or_number is Str s {
+        // `string_or_number` is a `StrOrInt` in its `Str` arm in this block, and `s` is the `Str`
     }
 }
 ```
 
-Each one is an ordinary function, called bare or with dot notation
-(`area(s)`, `s.area()`), that is **declared on the union**: it travels with
-the type wherever it is imported, takes the type's visibility (an exported
-union's functions are exported, and writing `export` on one is an error), and
-`area@Shape` names it at a call or as a value. The obligation clause, when
-there is one, stands between the alias and the body, and the body is one way
-of meeting it, as for a struct ([Comparison and
-hashing](Comparison-and-Hashing.md#declaring-them-on-your-own-type)). A
-function on an arm's own type is a separate overload: above, a `Circle`
-passed to `to_str` would still reach `Circle`'s own `to_str` if it had one,
-and a `Shape` reaches the union's.
-
-The body holds functions and [refinements](Qualifiers.md#where-refinements-live)
-only, since a union's data is in its arms. Only a union has one: an alias
-that names one type (`type Id = Int`) is another name for that type, with no
-functions of its own, and a body on it is an error.
-
-The name is still an alias ([Type aliases](Generics-and-Aliases.md#type-aliases)):
-two named unions of the same arms are one type, so a function declared on one
-is a function of the other too.
-
-### Unions of literals
-
-A literal is a type too: the type whose one value is that literal. A union of
-them names a set of values, like a TypeScript string-literal union or an enum
-without the ceremony:
-
-```salvo
-type Direction = "north" | "south" | "east" | "west"
-type Retries = 0 | 1 | 3
-```
-
-Strings, integers (negative ones too), `Long`s (`3L`) and `Bool`s can be
-literal types. A float cannot: equality on floats does not name a value.
-
-A literal takes its literal type from where it is used and nowhere else.
-`let d: Direction = "north"` is a `Direction`, a `"north"` passed to a
-`Direction` parameter is one, and `let s = "north"` is a plain `Str`. A
-literal the union does not list is an error that names the listed values, so a
-typo is caught where it is written. A plain `Str` is not a `Direction` either,
-since it could hold anything: narrow it first. `is` with several literals does
-that in one test, comparing the value:
-
-```salvo
-fn direction(s: Str) [] -> Direction? => !s {
-    if s is "north" | "south" | "east" | "west" {
-        return s                         // a `Direction` here
-    }
-    return None
-}
-```
-
-`is` tests a literal, and `when` over a union of literals is exhaustive, as
-over any union:
-
-```salvo
-fn arrow(d: Direction) [] -> Str => d {
-    when d {
-        is "north" { return "↑" }
-        is "south" { return "↓" }
-        is "east" { return "→" }
-        is "west" { return "←" }
-    }
-}
-```
-
-A union of literals widens to their base type wherever the base is expected: a
-`Direction` passes where a `Str` is wanted, interpolates, and compares with
-`==` against a literal. Unions compose, so a named sub-union is a group you can
-test in one go:
-
-```salvo
-type Kms = "KmsDisabled" | "KmsThrottled"
-type Code = Kms | "QueueDoesNotExist" | Other Str
-
-if code is Kms { … }
-```
-
-### Open sets: `Other`
-
-Many sets of values are open: a service may add a code this program has never
-heard of. [`Other`](../../lib/std/core/other.sv#qualifier-other), a qualifier in
-`std.core`, is the open arm: `"A" | "B" | Other Str` is the listed values and
-any other string. A value reaches the `Other` arm only by being built with
-[`other("…")`](../../lib/std/core/other.sv#fn-other), so everything else still
-has to be one of the listed literals; `is Other` narrows to the rest.
-
-### Literals at run time
-
-**At run time a literal is its base.** A union of one base type's literals is
-that base type on both backends (`Direction` is a `String`), and the `Other`
-arm, being a `Str` too, collapses with them. In a union that mixes bases, each
-base's literals share one arm: `"name" | 3 | "other" | Person` is a
-`Str | Int | Person` at run time, its arms in the order they first appear.
-
-Two consequences follow. Since two literals of one base are the same host type,
-two overloads that differ only in literal types (`fn pick(x: "A")` and
-`fn pick(x: "B")`) are refused; take the union in one function and `when` over
-it. And `"a" | Str` is a warning, since every `Str` is already an arm; the
-warning points at `Other Str`.
-
-### Qualified literals
-
-A literal can carry a qualifier like any other type:
-`Short "port" | Short "verbose" | "host"`. The qualifier erases, so at run time
-this is still one `Str`, and `is Short` is the test "the value is `"port"` or
-`"verbose"`". Because the value alone decides, a union may not list one
-literal twice under different qualifiers (`Short "port" | "port"`); that is an
-error naming both arms.
+[Unions](Unions.md) is their page: testing arms (a call as the subject,
+several arms at once), named unions and the functions declared on them,
+calling a function with a union and carving it with `over`, comparing
+and hashing unions, and unions of literals (`"north" | "south"`) with the
+open arm `Other`. An arm can declare its own fields in place
+(`type E = Eof | Bad { pos: Int, message: Str }`).
 
 ## Structs
 
@@ -815,35 +665,72 @@ holding `List<Dir>`).
 
 ## Optional values: `T?`
 
-Salvo has no null value. It emulates one with a union that has `None` as an
-arm, and since a union of a single type `T` with `None` is so common, `T?` is
-shorthand for `T | None`:
+Salvo has no null value. A value that may be missing is an
+[Option](../../lib/std/core/option.sv#type-option), the union
+`Option<T>(s) = Some (T in s) ?| None` std declares, and `T?` is how it is
+written: `Str?` is `Option<Str>`, a `Str` or `None`. A value of the payload lifts into `Some` by
+itself, so `Some` is written only where lifting cannot decide:
 
 ```salvo
 let person: Person = Person {name: "Roland", age: 36}
 
-// Type of `surname` is `Str | None`
+// Type of `surname` is `Option<Str>`, written `Str?`
 let surname: Str? = person.surname
+let shown: Str? = "Roland"      // `Some "Roland"`
 ```
+
+Any union with `None` among its arms is an `Option` of the rest: `A | B | None`
+is `(A | B)?`, and the set `A | B` names its union as any written set does.
+A join with `None` is an `Option` too (`if c { 1 } else { None }` is an `Int?`),
+and a join with an optional reuses it: `if c { a } else { None }` with `a: Int?`
+is `Int?`, not `Int??`.
+
+The root `s` is the payload's: an element of a list `names` that may be
+missing, `(Str in names)?`, may also be written `Option<Str>(names)`, and
+without a root the payload is a value of its own:
+
+```salvo
+fn first_name(names: List<Str>) -> Option<Str>(names) {
+    return get(names, 0)        // the same type as `(Str in names)?`
+}
+```
+
+`Some` is the name of the arm that holds the value, used to build one where
+lifting cannot decide (`Some None`) and to test for it (`x is Some`). `None` is
+`Option`'s other arm where an optional is expected, and the value of a function
+that returns nothing elsewhere: `Ok None` into a `Result<None, Str>` holds that
+value, `Some None` into an `Int??` holds the inner `None`. A plain value
+passed where one overload takes an optional and another a union (`f(1)` with
+`f(Int?)` and `f(Number)`) reaches each by a conversion, and the call is
+ambiguous; an overload on the payload itself (`f(Int)`) still wins over
+`f(Int?)`.
+
+Optionals nest: `Int??` is an `Option<Option<Int>>`, whose values are `None`,
+`Some None` and `Some (Some 3)`. Looking up an `Int?` stored in a list answers
+one, so "no element" and "an element that is `None`" stay apart; `flat` turns
+an `Int??` into an `Int?` when the difference does not matter
+([Lifting, widening and joining](Unions.md#lifting-widening-and-joining-inside-one-union) has the details).
 
 Such a value is called _nullable_, because the syntax resembles nullability in
 Kotlin, and it is checked the same way as in Kotlin:
 
 ```salvo
-// Because `Str?` is just `Str | None` we can use normal union type checking.
-// The check narrows the field itself: inside the block, `person.surname`
-// reads as `Str`.
-if (person.surname is Str) {
-    println("Surname is ${person.surname}") // String interpolation like in Kotlin
+// `Str?` is a union, so the normal union checks apply, and a check of the
+// value reaches through `Some`: the binder `s` is the `Str`.
+if (person.surname is Str s) {
+    println("Surname is ${s}") // String interpolation like in Kotlin
 }
 ```
 
 Everything on this page about unions applies to optionals. On top of that,
 Salvo has Kotlin's operators for them: `?:` for a default or an early exit,
 `?.` to reach through, and `?>` to pipe through. Each of them works on any
-union, not only on optionals, by treating **every arm but the last** as "the
-value" and the last arm as what is left: `None` when the union has one, and
-otherwise the arm written last.
+union, not only on optionals, by treating **every arm but the `?|`-marked ones** as "the
+value" and the marked arms as what is left: `None` for an optional, whose
+declaration marks it (`Some T ?| None`), and the arms a union you declare marks
+with `?|` (`type Either<T, E> = Good T ?| Bad E`, [The `?|` arms](Unions.md#the--arms)). A union
+that marks no arm (a `Number`, a written `Good Int | Bad Str`) has nothing to pick: `x ?: 0` on one is `arm-marked:none`,
+and the way out is a `when` or a `?|` in the declaration.
 
 ```salvo
 fn greet(p: Person) -> Str {
@@ -861,11 +748,13 @@ the variable, or a call that takes it as `Mut`. Array elements do not narrow,
 since `numbers[i]` cannot be told apart from `numbers[j]`, so for those, bind
 the checked value with `is Str name` as shown for unions above.
 
-Narrowing changes how a place reads, not where it is: writing a narrowed
-variable writes the variable. After `if count is Int { count++ }`, `count`
-holds the stepped value, below the branch as well as in it. A binding made
-with `is Int n` is a variable of its own, so writing `n` leaves `count` as it
-was.
+Narrowing changes what a place is known to hold, not where it is: writing a
+narrowed variable writes the variable. After `if count is Int n { count = n + 1 }`,
+`count` holds the stepped value, below the branch as well as in it. A binder of a
+scalar arm (`is Int n`) is a copy, so writing `n` leaves `count` as it was, and
+the variable is assigned instead; a binder of a struct arm is a projection of the
+payload, and writing it writes the payload in place
+([Unions](Unions.md#narrowing-a-named-union-to-a-subset)).
 
 ```salvo
 fn start() [] -> Int? {
@@ -875,8 +764,8 @@ fn start() [] -> Int? {
 fn main() [use] -> None {
     use StdConsole()
     let count = start()
-    if count is Int {
-        count++
+    if count is Int c {
+        count = c + 1
     }
     println("${count ?: 0}")        // 13
     if count is Int n {
@@ -894,13 +783,14 @@ block (by `return`, `break`, `continue`, or a call that never comes back),
 what follows is on the else-path, so it reads with the remaining arms.
 
 ```salvo
-fn next(p: Mut ListIter<T>(?l)) -> Emitted T | Finished => p: Mut {
-    let element = get(p.items, p.at)
-    if element is None {
-        return finished()       // the only way out for the empty case
+type StrOrInt = Str | Int
+
+fn size_of(s: StrOrInt) -> Int {
+    if s is Int {
+        return 0                // the only way out for an `Int`
     }
-    p.at = p.at + 1
-    return emitted(element)     // `element` is `T` here, not `T?`
+    let Str text = s            // `s` is a `StrOrInt.Str` here
+    return size(text)
 }
 ```
 
@@ -916,7 +806,8 @@ if x is Point {
 } else {
     return
 }
-draw(x)                         // `x` is a `Point` here
+let Point p = x                 // `x` is known to hold its `Point` arm here
+draw(p)
 ```
 
 After a `when`, the subject is one of the arms whose branches fall through. A
@@ -930,21 +821,23 @@ does not survive, and where two paths narrowed a union to different arms, the
 variable is the union of the two, in the declared union's order:
 
 ```salvo
-fn f(x: Int | Str | Bool, c: Bool) -> None {
+type Wide = Int | Str | Bool
+
+fn f(x: Wide, c: Bool) -> None {
     let v = x
     if c {
         if v !is Int {
             return
         }
-        // `v` is an `Int` here
+        // `v` is a `Wide.Int` here
     }
-    // `v` is an `Int | Str | Bool` here: when `c` is false, nothing tested it
+    // `v` is a `Wide` here: when `c` is false, nothing tested it
     if c {
         if v !is Bool { return }
     } else {
         if v !is Int { return }
     }
-    // `v` is an `Int | Bool` here
+    // `v` is a `Wide.(Int | Bool)` here
 }
 ```
 
@@ -962,7 +855,8 @@ fn describe(s: Str?) -> Str => !s {
     if s !is Str {
         return "nothing"
     }
-    return s                    // `s` is `Str` here
+    let Some text = s           // `s` is the arm `Some` here; `text` is its `Str`
+    return text
 }
 ```
 
@@ -973,8 +867,10 @@ guards, so there is nothing to name.
 
 ### Defaults and early exits: `?:`
 
-`?:` **keeps every arm but the last**. Its value is the subject when the
-subject holds any arm of its union but the last; otherwise the right side runs.
+`?:` **keeps every arm but the marked ones**. When the subject holds an arm its union does
+not mark `?|`, the value is that arm's payload (where it keeps one arm; the subset of the kept arms, where
+it keeps several); otherwise the right side runs. Where the arm is wanted instead, the payload lifts
+back into it as any value does.
 On an optional, `?:` keeps every value arm, as in `greet` above. It is the safe counterpart of
 Rust's `unwrap`: a path instead of a panic.
 
@@ -991,37 +887,39 @@ fn shout(p: Person) -> Str? {
 A right side that leaves contributes nothing to the type, so `nick` above is a
 plain `Str`.
 
-The pick elides the **last arm**, by position, not by name. A `None` arm is
-always the last, wherever it is written, since `None` has no position among a
-union's runtime arms; without one it is the arm written last. So a union a pick
-reads is written with its failure last, as `Ok Int | Err Str` is:
+The pick elides the arms its union **marks with `?|`**: `Option` marks `None`, and a
+`Result<Int, Str>` marks its `Err` arm. A union that marks none has nothing to elide, and a
+pick on one is an error (`arm-marked:none`):
 
 ```salvo
-fn twice(text: Str) -> Ok Int | Err Str {
-    let n: Ok Int = parse(text) ?: return _   // keep Ok Int, elide Err Str
-    return ok(n * 2)
+fn twice(text: Str) -> Result<Int, Str> {
+    let n = parse(text) ?: return _   // keep Ok's Int, elide Err Str
+    return Ok(n * 2)
 }
 ```
 
-`_` is **the arm the pick elided**, tag and all. In `?: return _` on
-`Ok Int | Err Str`, `_` is the `Err Str`, so the right side can hand it to
-something that expects an error. That is the one place the placeholder is
+`_` is **what the elided arm holds**: its payload, or the subset of the elided arms when there are several. In
+`?: return _` on a `Result<Int, Str>`, `_` is the `Str` the `Err` held, so the right side can hand it to
+something that expects an error (a function returning a `Result<_, Str>` lifts it back into `Err`). That is the one place the placeholder is
 needed, and it reads only inside a pick's right-hand side.
 
-A union inside a union flattens, so a named union in an optional keeps all of
-its arms: with `type Json = Json.Num | Json.Text | Json.Null`, a `Json?` is
-`Json.Num | Json.Text | Json.Null | None`, and `j ?: Json.Null {}` is a `Json`.
+An optional of a named union is an `Option` of that union: with `type Json =
+Num Float | Text Str | Null`, a `Json?` is `Option<Json>`, its `None` is
+not `Json.Null`, and `j ?: Json.Null` is a `Json`. A check of an arm reaches
+through `Some`: `x is Int` on a `Number?` leaves `x` narrowed to `Number`'s `Int` arm, and
+`x !is None` leaves it the `Some` arm of a `Number`, which `is Some n` reads as a `Number`.
 
-A pick is a `when` underneath: `s ?: rhs` means "when `s` is any arm but its
-last, `s`; otherwise `rhs`, with `_` as `s`". Everything a `when` does follows:
+A pick is a `when` underneath: `s ?: rhs` means "when `s` is any arm its union does not
+mark with `?|`, a copy (or a move) of what that arm holds, as a `let` takes it; otherwise `rhs`, with `_` as the
+marked arms". Everything a `when` does follows:
 narrowing, the checks on what each path moves, and the code a backend writes.
 
 A pick whose right side leaves also **narrows its subject** below, because the
 subject must have been one of the kept arms for the code to be running:
 
 ```salvo
-let v: Str = t ?: return        // `t` reads as `Str` from here on
-let r2: Ok Int = r ?: return    // `r` reads as `Ok Int`, the kept arm
+let v: Str = t ?: return        // `t` is a `Str` from here on (`t` is an optional)
+let n: Int = r ?: return        // `n` is the `Ok` payload; `r` is a `Result.Ok Int` from here on, the kept arm
 ```
 
 A right side that yields a value narrows nothing, since that is the path where
@@ -1037,7 +935,7 @@ The rest of the rules:
   arms joins into the result, so `n ?: "none"` on an `Int?` is an `Int | Str`.
 * The operator works on any union: on `Str | Int | None` it keeps
   `Str | Int`, and `_` is the `None`; on `Str | Int | Bool` it keeps
-  `Str | Int`, and `_` is the `Bool`.
+  `Str | Int`, and `_` is the `Bool` that arm held.
 * It binds looser than every operator but the pipe, `||` and `&&`
   included, unlike Kotlin's `?:` (which is tighter than comparison): its
   right side is a whole expression, so `count ?: 0 > 3` reads as
@@ -1071,60 +969,57 @@ println("Surname is ${person.surname ?: unreachable!()}")
 ### Reaching through: `?.`
 
 The safe-navigation operator `?.` reaches through **every arm of a union but
-the last**: `a?.b` performs `.b` on those arms and replaces them with the
-result, passing the last arm through. For a `T?` that is the familiar reading:
+the marked ones**: `a?.b` performs `.b` on those arms and replaces them with the
+result, passing the marked arms through. For a `T?` that is the familiar reading:
 `a?.b` is `None` when `a` is, and otherwise `a.b` lifted back into an
 optional. `a?.m(args)` is the dot call `a.m(args)` on the kept arms: a member
 if they have one, otherwise a function taking them first (see
 [dot calls](Functions.md#dot-calls)).
 
 When it keeps several arms, the link applies to them **as one value**, their
-union, when it can, exactly as a `.field` or a dot call on that union would: a
-call to a function whose parameter takes the union, such as `fn size(v: A |
-B) -> Int` (or a generic `T`, or a named union's own function when the kept
-arms are that union), makes `(A | B | None)?.size()` an `Int?`. Such a
-function wins whenever there is one.
+union, exactly as a `.field` or a dot call on that union would: a call to a
+function whose parameter takes the union, such as `fn size(v: A | B) -> Int`
+(or a generic `T`, or a named union's own function when the kept arms are that
+union), makes `(A | B | None)?.size()` an `Int?`.
 
-Otherwise the link is applied to **each kept arm on its own**, as any call or
-field read on a union is ([a call over a union's
-arms](Functions.md#a-call-over-a-unions-arms)): the call resolves for each
-arm's type as the receiver, by the ordinary overload rules (implicits and
-effects included), and the field is read on each struct. So
-with `f(a: A) -> Int` and `f(b: B) -> Str`, `ab?.f()` over an `A | B | None`
-is an `Int | Str | None`, and `ab?.x` is a value of whatever type each
-struct's `x` has. The results join in the order of the kept arms, an equal
-result counted once, and the last arm passes through. It is the `when` you
-would write by hand:
+The link is **never applied to each kept arm on its own**. With only `f(a: A)
+-> Int` and `f(b: B) -> Str`, `ab?.f()` over an `A | B | None` is refused, as
+`f(ab)` on an `A | B` is, and so is `ab?.x`, since a union has no fields; the
+refusal asks for narrowing, and a link cannot carry `over`. Write the `when`,
+or a function over the union:
 
 ```salvo
 struct A { x: Int }
 struct B { x: Str }
 
-fn f(a: A) -> Int {
-    return a.x
-}
-
-fn f(b: B) -> Str {
-    return b.x.copy()
+fn f(v: A | B) -> Int | Str {
+    return when v {
+        is A a { a.x }
+        is B b { b.x.copy() }
+    }
 }
 
 fn both(ab: A | B | None) -> Int | Str | None {
-    let short = ab?.f()
+    let short = ab?.f()          // `f` takes the kept arms whole
     let long = when ab {
-        is A { f(ab) }
-        is B { f(ab) }
+        is A a { a.x }
+        is B b { b.x.copy() }
         is None { None }
     }
     return short ?: long
 }
+
+type AOrB = A | B
+type IntOrStr = Int | Str
 ```
 
-If some kept arm has no such function (or its struct no such field), the
-link is refused once, naming those arms; if no arm has one, the refusal is
-the one the union got. A chain composes: `ab?.f()?.g()` keeps the first
-link's result but its last arm (`Int | Str` above), and dispatches again.
-Only `?.` does this: a plain `.` on a union value, and `?>`, still apply to
-the union as one value.
+The results join with `None`, and the marked arm passes through. A chain
+composes: `ab?.f()?.g()` keeps the first link's result but its marked arm
+(`Int | Str` above), and `g` takes it whole too. A function over a larger union
+than the kept arms (`fn wider(v: A | B | C)` for `ab?.wider()`) is not the kept
+union whole: the link is refused as a widening, and a link cannot write `::`,
+so narrow first. A plain `.` on a union value, and `?>`, apply to the union as
+one value the same way.
 
 `?.` guards **one** link, so a chain spells every hop:
 `notice.metadata.last_updated?.nanos` is a plain read of a non-optional
@@ -1139,7 +1034,7 @@ expression may stand before the `?.`, a call link included
 To feed the kept arms through an arbitrary expression the same way, the
 null-safe pipe `?>` is the pipe analogue of `?.`: `number ?> to_str(_)` runs
 `to_str` with `_` bound to the kept value and replaces those arms with the
-result, passing the last arm through. See
+result, passing the marked arms through. See
 [Operators and the pipe](Control-Flow.md#operators-and-the-pipe).
 
 ### Comparing with `==`

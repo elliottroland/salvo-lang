@@ -139,7 +139,8 @@ fn one_path(o: List<Healthy Mut P>?, c: Bool) -> None {
         if o is None {
             return
         }
-        let p = get(o, 0) ?: return
+        let Some o_some = o
+        let p = get(o_some, 0) ?: return
         p.hp = -1
     }
     //~ type[List<Mut P>?]

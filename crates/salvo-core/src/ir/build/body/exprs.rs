@@ -4,6 +4,7 @@
 use crate::check::{Binder, Callee as CalleeKind, Constructed, EffectSlot, EffectsPassed, FnValue, ImplicitArg, Instance, Move, NarrowBy, UnionTest};
 use crate::param_mode::PassMode;
 use crate::types::Ty;
+use crate::types::UnionForm;
 use salvo_syntax::ast::{self, BinaryOp, Expr as AExpr, LambdaBody, Pattern, StrExprPart, UnaryOp};
 use salvo_syntax::messages;
 use salvo_syntax::Span;
@@ -25,7 +26,7 @@ fn step_one(ty: &Ty, span: Span) -> Expr {
 /// root inside the lowered expression `moved`, so the flow pass sees the
 /// root consumed there. A place read already carries the flag (`read`).
 fn mark_root_move(e: &AExpr, built: &mut Expr) {
-    if matches!(built.kind, ExprKind::Read { moved: true, .. }) {
+    if matches!(built.through_arm().kind, ExprKind::Read { moved: true, .. }) {
         return;
     }
     let mut at = e;
@@ -116,13 +117,29 @@ impl<'a, 'p> Lower<'a, 'p> {
             mark_root_move(e, &mut raw);
         }
         let raw = match self.ctx.checked.converts.get(&self.key(e.span())) {
-            Some(c) => apply_convert(c, raw, e.span()),
+            Some(c) => {
+                // [union-convert] A value rebuilt as another named union is consumed.
+                let mut raw = raw;
+                if c.steps.iter().any(|s| matches!(s, crate::check::ConvertStep::Rewrap { from, to, .. } if crate::union_convert::rebuilds(from, to) && !crate::union_convert::payloads_free(from))) {
+                    self.consume_if_owned(&mut raw);
+                }
+                // [union-arm-reading] A spread's operand reads its payload itself (the spread
+                // and its slot record the same reading): it is applied once, under the spread.
+                let under = matches!(e, AExpr::Spread { operand, .. } if self.ctx.checked.converts.get(&self.key(operand.span())).is_some_and(|c| c.steps.iter().any(|s| matches!(s, crate::check::ConvertStep::UnwrapArm { .. }))));
+                if under {
+                    let mut c = c.clone();
+                    c.steps.retain(|s| !matches!(s, crate::check::ConvertStep::UnwrapArm { .. }));
+                    apply_convert(&c, raw, e.span())
+                } else {
+                    apply_convert(c, raw, e.span())
+                }
+            }
             None => raw,
         };
         // [effect-var] A fn value the callee calls with an effect variable's
         // pack, which it does not take as it is: adapted. A lambda takes the
         // slots itself.
-        if !matches!(e, AExpr::Lambda { .. }) {
+        if !matches!(e, AExpr::Lambda { .. } | AExpr::OverFn { .. }) {
             let key = self.key(e.span());
             if let (Some(slots), Some(at)) = (self.ctx.checked.effect_slots.get(&key).cloned(), self.ctx.checked.effect_adapted.get(&key).cloned()) {
                 return self.pack_adapter(raw, &slots, &at, e.span());
@@ -175,7 +192,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let mut captures: Vec<Capture> = Vec::new();
         let mut outer: Vec<Stmt> = Vec::new();
         let value_ty = value.ty.clone();
-        let target = match &value.kind {
+        let target = match &value.through_arm().kind {
             ExprKind::FnValue(r @ FnRef::Decl(_)) => r.clone(),
             ExprKind::FnValue(FnRef::Local(l)) => {
                 captures.push(Capture { local: l.clone(), consumed: false, mutable: false });
@@ -319,16 +336,22 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     fn expr_raw(&mut self, e: &AExpr) -> Expr {
         let span = e.span();
-        // [call-union-arms] A node the checker dispatched over an operand's
-        // arms is the `when` it stands for.
-        if let Some(d) = self.ctx.checked.call_arms.get(&self.key(span)).copied() {
-            return match d.when_of(e) {
-                Some(AExpr::When { binding, subject, branches, origin, span }) => self.when_expr(binding.as_ref(), &subject, &branches, origin, span, true),
-                _ => {
-                    self.error(span, messages::call_union_arms_lower_unbuilt());
-                    unsupported(self.ty_of(span), span, "dispatched node")
-                }
+        // [call-over-cells] An `over` call is the condition chain its plan
+        // expands to: a `when` of hole tests, one leaf call each.
+        if let AExpr::Over { .. } = e {
+            let Some(when) = self.ctx.checked.over_plans.get(&self.key(span)).and_then(|p| p.when_of(e)) else {
+                self.error(span, messages::call_over_no_plan());
+                return unsupported(self.ty_of(span), span, "over call");
             };
+            return self.expr_raw(&when);
+        }
+        // [over-fn-value] `f over P` is the lambda it was checked as.
+        if let AExpr::OverFn { .. } = e {
+            let Some(lambda) = self.ctx.checked.over_fn_arity.get(&self.key(span)).and_then(|n| salvo_syntax::desugar::over_fn_lambda(e, *n as usize)) else {
+                self.error(span, messages::call_over_no_plan());
+                return unsupported(self.ty_of(span), span, "over fn value");
+            };
+            return self.expr_raw(&lambda);
         }
         match e {
             AExpr::Int { value, long, .. } => {
@@ -360,6 +383,14 @@ impl<'a, 'p> Lower<'a, 'p> {
             AExpr::Char { value, .. } => self.lit(span, ExprKind::Char(*value)),
             AExpr::Str { parts, .. } => self.string(parts, span),
             AExpr::Ident(id) => self.ident(id),
+            // [tag-ir] `Json.Null`: a payload-less tag written with its union.
+            AExpr::Field { base, field, .. }
+                if matches!(&**base, AExpr::Ident(u) if self.lookup(&u.name).is_none())
+                    && self.ctx.symbols.unit_tag_structs.contains_key(field.name.as_str())
+                    && self.ctx.checked.ty_of(self.file_idx, span).is_some_and(|t| t.is_unit_tag()) =>
+            {
+                Expr { ty: self.ty_of(span), span, kind: ExprKind::Construct { fields: Vec::new() } }
+            }
             AExpr::Field { .. } | AExpr::TupleIndex { .. } | AExpr::Index { .. } => self.read(e),
             AExpr::Scoped { name, .. } | AExpr::EffectScoped { name, .. } => {
                 // [effect-member-overload] An effect's member as a value (R10 D3).
@@ -415,6 +446,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 // [ir-narrow] A test under `!` proves its opposite where it
                 // holds: nothing it narrows outlives the operand.
                 let negated = matches!(op, UnaryOp::Not);
+                self.require_unwrap(operand, "an operator operand");
                 let mark = self.pending_after_test.len();
                 if negated {
                     self.push_scope();
@@ -434,17 +466,63 @@ impl<'a, 'p> Lower<'a, 'p> {
             AExpr::Is { subject, binding, .. } => self.is_test(subject, binding.as_ref(), span),
             // [qual-retype] The subject's value, at the re-typed type: nothing
             // happens at run time but the `Mut` drop the checker recorded here,
-            // which `expr` applies around this node [ir-coerce].
+            // which `expr` applies around this node [ir-coerce]. A written
+            // type's conversion is the subject's, applied by `expr` before
+            // this node reads as the written type; the bare form is typed as
+            // its subject, and its conversion is recorded here, at its own
+            // span, against the type the position expects.
             AExpr::Retype { subject, .. } => {
                 let mut v = self.expr(subject);
+                // [union-convert] A rebuild across two ceilings consumes its source.
+                let rebuilds = |at: Span| self.ctx.checked.converts.get(&self.key(at)).is_some_and(|c| c.steps.iter().any(|s| matches!(s, crate::check::ConvertStep::Rewrap { from, to, .. } if crate::union_convert::rebuilds(from, to) && !crate::union_convert::payloads_free(from))));
+                if rebuilds(span) || rebuilds(subject.span()) {
+                    self.consume_if_owned(&mut v);
+                }
+                // [union-arm-reading] A re-typing that leaves no arm of the union (`m :: -Mut` of a
+                // `Mut Str` arm is a `Str`) reads the payload.
+                let subject_arm = self.ctx.checked.expr_ty.get(&self.key(subject.span())).filter(|t| t.strip_quals().tagged_arm().is_some()).cloned();
+                // A slot of the arm's own union keeps the arm.
+                let leaves_arm = self.ctx.checked.ty_of(self.file_idx, span).is_some_and(|t| {
+                    t.strip_quals().tagged_arm().is_none() && !subject_arm.as_ref().is_some_and(|from| crate::check::slot_takes_arm(from, t))
+                });
+                if let (Some(from), true) = (subject_arm, leaves_arm) {
+                    if !matches!(v.kind, ExprKind::UnwrapArm { .. }) && self.arm_payload_ty(subject.span()).is_some_and(|p| !crate::types::same_repr(v.ty.strip_quals(), p.strip_quals())) {
+                        v = apply_convert(&crate::check::Convert { steps: vec![crate::check::ConvertStep::UnwrapArm { from: from.strip_quals().clone() }] }, v, span);
+                    } else if let ExprKind::WrapArm { .. } = v.kind {
+                        let ExprKind::WrapArm { value, .. } = v.kind else { unreachable!("matched above") };
+                        v = *value;
+                    }
+                }
                 let drops_mut = self.ctx.checked.converts.get(&self.key(span)).is_some_and(|c| matches!(c.steps.first(), Some(crate::check::ConvertStep::DropMut { .. })));
                 if !drops_mut {
-                    v.ty = self.ty_of(span);
+                    let target = self.ty_of(span);
+                    // [union-arm-reading] A payload re-typed as the arm it was read out of is put
+                    // back into it.
+                    let payload = self.arm_payload_ty(subject.span()).is_some_and(|p| crate::types::same_repr(v.ty.strip_quals(), p.strip_quals()));
+                    match self.ctx.checked.ty_of(self.file_idx, span).filter(|t| t.strip_quals().tagged_arm().is_some()).cloned() {
+                        Some(arm) if payload && !crate::types::same_repr(v.ty.strip_quals(), target.strip_quals()) => v = crate::ir::build::erased::wrap_arm(&arm, v, span),
+                        _ => v.ty = target,
+                    }
                 }
                 v
             }
             // [when-lowered] Lowered to a `when` before checking.
             AExpr::SafeNav { .. } => unsupported(self.ty_of(span), span, "unlowered `?.`"),
+            // [literal-qualified] The literal itself; the checker's conversion into the union
+            // that lists it is applied around this node.
+            AExpr::QualifiedLiteral { value, .. } => {
+                let (ty, kind) = match value {
+                    ast::TypeLit::Str(s) => (Ty::named("Str"), ExprKind::Str(s.clone())),
+                    ast::TypeLit::Int(n) => (Ty::named("Int"), ExprKind::Int(*n)),
+                    ast::TypeLit::Long(n) => (Ty::named("Long"), ExprKind::Long(*n)),
+                    ast::TypeLit::Bool(b) => (Ty::named("Bool"), ExprKind::Bool(*b)),
+                };
+                Expr { ty, span, kind }
+            }
+            // [tag-ir] A tagged value is its payload at run time; the
+            // conversion into a union that holds the tag's arm is the
+            // checker's, applied around this node.
+            AExpr::Tag { tag, payload, .. } => self.tagged(&tag.name, payload, span),
             AExpr::Assert { cond, message, .. } => {
                 let c = self.expr(cond);
                 let mut m = message.as_ref().map(|m| Box::new(self.expr(m)));
@@ -481,7 +559,20 @@ impl<'a, 'p> Lower<'a, 'p> {
             AExpr::IncDec { operand, down, prefix, .. } => {
                 // `x++`: `x = x + 1`; as a value, the new (prefix) or old
                 // (postfix) value.
+                self.require_unwrap(operand, "a step");
+                if self.ctx.checked.expr_ty.get(&self.key(operand.span())).is_some_and(crate::check::arm_value) {
+                    let back = self.key(span).synthetic(crate::check::Key::STEP_BACK);
+                    if !self.ctx.checked.converts.get(&back).is_some_and(|c| c.steps.iter().any(|s| matches!(s, crate::check::ConvertStep::WrapArm { .. }))) {
+                        let ty = self.ctx.checked.expr_ty[&self.key(operand.span())].strip_quals().to_string();
+                        self.error(span, messages::union_arm_reading_unrecorded_wrap("a step's write-back", &ty));
+                    }
+                }
                 let ty = self.ty_of(operand.span());
+                // [union-arm-reading] What the step computes and holds is the payload; the place holds the arm.
+                let pty = match self.ctx.checked.expr_ty.get(&self.key(operand.span())).and_then(crate::check::arm_payload) {
+                    Some(payload) => self.ctx.ir_ty(&payload),
+                    None => ty.clone(),
+                };
                 // [op-inc-dec] [ir-narrow] A place that reads narrowed is
                 // stepped through its storage, as an assignment is, and the
                 // narrowing the name reads is stepped with it: a read later
@@ -504,26 +595,30 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let write = self.ctx.checked.step_writes.get(&self.key(span)).cloned();
                 if narrowed || write.is_some() {
                     let read = self.read(operand);
+                    let read = self.arm_reading(operand.span(), read);
                     let current = match &**operand {
                         AExpr::Ident(id) => self.lookup(&id.name).map(|b| (id.name.clone(), b.local.clone())),
                         _ => None,
                     };
                     let mut stmts = Vec::new();
-                    let one = step_one(&ty, span);
+                    let one = step_one(&pty, span);
                     let op = if *down { Op::Sub } else { Op::Add };
                     let tmp = self.fresh(if *prefix { "__new_" } else { "__old_" });
-                    let tmp_read = |consume| Expr { ty: ty.clone(), span, kind: ExprKind::Read { place: Place { root: tmp.clone(), steps: Vec::new() }, consume, moved: false } };
+                    let tmp_read = |consume| Expr { ty: pty.clone(), span, kind: ExprKind::Read { place: Place { root: tmp.clone(), steps: Vec::new() }, consume, moved: false } };
                     let (bound, written) = if *prefix {
-                        (Expr { ty: ty.clone(), span, kind: ExprKind::Op { op, args: vec![read, one] } }, tmp_read(false))
+                        (Expr { ty: pty.clone(), span, kind: ExprKind::Op { op, args: vec![read, one] } }, tmp_read(false))
                     } else {
-                        (read, Expr { ty: ty.clone(), span, kind: ExprKind::Op { op, args: vec![tmp_read(false), one] } })
+                        (read, Expr { ty: pty.clone(), span, kind: ExprKind::Op { op, args: vec![tmp_read(false), one] } })
                     };
                     let id = self.id();
-                    stmts.push(Stmt::Let { id, local: tmp.clone(), ty: ty.clone(), value: bound });
+                    stmts.push(Stmt::Let { id, local: tmp.clone(), ty: pty.clone(), value: bound });
                     let target = match &current {
                         Some((name, local)) => match self.storage.get(local).cloned() {
                             Some((root, root_ty)) if &root != local => {
-                                stmts.push(Stmt::Assign { place: Place { root: local.clone(), steps: Vec::new() }, value: written.clone() });
+                                // [union-arm-reading] A narrowing binding of one arm holds its payload.
+                                let holds_payload = self.bound_ty(local).is_some_and(|t| crate::types::same_repr(&t, &pty)) && self.arm_payload_ty(operand.span()).is_some();
+                                let back = if holds_payload { written.clone() } else { self.step_back(span, written.clone()) };
+                                stmts.push(Stmt::Assign { place: Place { root: local.clone(), steps: Vec::new() }, value: back });
                                 self.unnarrow_outer(name, &root, &root_ty, local);
                                 Some(Place { root, steps: Vec::new() })
                             }
@@ -536,17 +631,22 @@ impl<'a, 'p> Lower<'a, 'p> {
                     };
                     let value = match &write {
                         Some(w) => apply_convert(w, written, span),
-                        None => written,
+                        None => self.step_back(span, written),
                     };
                     stmts.push(Stmt::Assign { place: target, value });
-                    return self.block_expr(stmts, tmp_read(true), span);
+                    // The temporary holds the payload; the step's own value is the arm, as the plain
+                    // path's is.
+                    let result = self.step_back(span, tmp_read(true));
+                    return self.block_expr(stmts, result, span);
                 }
                 let Some(place) = self.place_of(operand) else {
                     return unsupported(ty, span, "inc/dec of a non-place");
                 };
                 let read = Expr { ty: ty.clone(), span, kind: ExprKind::Read { place: place.clone(), consume: false, moved: false } };
-                let one = step_one(&ty, span);
-                let value = Expr { ty: ty.clone(), span, kind: ExprKind::Op { op: if *down { Op::Sub } else { Op::Add }, args: vec![read.clone(), one] } };
+                let one = step_one(&pty, span);
+                let unwrapped = self.arm_reading(operand.span(), read.clone());
+                let value = Expr { ty: pty.clone(), span, kind: ExprKind::Op { op: if *down { Op::Sub } else { Op::Add }, args: vec![unwrapped, one] } };
+                let value = self.step_back(span, value);
                 let assign = Stmt::Assign { place: place.clone(), value };
                 if *prefix {
                     self.block_expr(vec![assign], read, span)
@@ -561,6 +661,8 @@ impl<'a, 'p> Lower<'a, 'p> {
             AExpr::If { branches, else_block, .. } => self.if_expr(branches, else_block.as_ref(), span, true),
             AExpr::When { binding, subject, branches, origin, .. } => self.when_expr(binding.as_ref(), subject, branches, *origin, span, true),
             AExpr::WhenCond { branches, else_block, .. } => self.when_cond_expr(branches, Some(else_block), span, true),
+            AExpr::Over { .. } => unreachable!("an over call is lowered through its plan"),
+            AExpr::OverFn { .. } => unreachable!("an `f over P` is lowered as its lambda"),
             AExpr::While { cond, body, else_block, .. } => {
                 let ty = self.ty_of(span);
                 // [loop-never] A `while true` with no `break` is typed
@@ -702,6 +804,14 @@ impl<'a, 'p> Lower<'a, 'p> {
     fn fn_value(&mut self, k: crate::DeclId, name_span: Span, span: Span) -> Expr {
         let ty = self.ty_of(span);
         let id = k;
+        // [option] A generic fn as a value instantiates it as a call does: refused where a type
+        // variable its code holds under `?` binds a type that may be `None`.
+        if let Some(decl) = self.ctx.fn_by_key(k).filter(|d| !d.generics.is_empty() && !self.ctx.gate.nested_options) {
+            let checked = self.ctx.checked.ty_of(self.file_idx, span).cloned().unwrap_or_else(|| ty.clone());
+            if let Some(what) = self.ctx.nested_fn_value(k, decl, &checked) {
+                self.error(span, messages::option_nested_not_yet(&what));
+            }
+        }
         // [throw] Neither side threads a throw [`crate::is_throw_effect`].
         // [unify-checker] One lookup for the value's facts.
         let key = self.key(name_span);
@@ -767,6 +877,33 @@ impl<'a, 'p> Lower<'a, 'p> {
         Expr { ty, span, kind: ExprKind::Lambda { params: ps, ret, body: Block { stmts: Vec::new(), value: Some(Box::new(call)), span }, captures: Vec::new() } }
     }
 
+    /// [tag-ir] The value of `payload` read as the tagged value written at
+    /// `span`: the payload's own value, typed as the tagged type erases.
+    fn tagged(&mut self, tag: &str, payload: &AExpr, span: Span) -> Expr {
+        let mut v = self.expr(payload);
+        // [tag-claims] A tag application moves what it holds: when the
+        // checker moved the application (a linear payload handed to a
+        // consuming parameter), the payload's read is the move.
+        if self.ctx.checked.move_at(self.key(span)).consume {
+            self.consume_if_owned(&mut v);
+        }
+        // [option] `Some` of a payload that may be `None`, typed as the whole nested optional
+        // (`Some None` is a `None?`): the payload enters the `Some` level, which a flat reading
+        // of the payload's own value would lose.
+        let nested = self.ctx.checked.ty_of(self.file_idx, span).is_some_and(|t| tag == salvo_syntax::known::SOME_TAG && t.is_bare_option() && t.option_payload().is_some_and(Ty::may_be_none));
+        if nested {
+            return Expr { ty: self.ty_of(span), span, kind: ExprKind::Present { value: Box::new(v) } };
+        }
+        // [union-arm-reading] A value of one arm held as its union is built by wrapping the payload.
+        if let Some(payload) = self.arm_payload_ty(span) {
+            v.ty = payload;
+            let raw = self.ctx.checked.ty_of(self.file_idx, span).cloned().unwrap_or(Ty::Unknown);
+            return crate::ir::build::erased::wrap_arm(&raw, v, span);
+        }
+        v.ty = self.ty_of(span);
+        v
+    }
+
     fn ident(&mut self, id: &ast::Ident) -> Expr {
         let span = id.span;
         if id.name == "None" {
@@ -775,6 +912,11 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         if self.lookup(&id.name).is_some() {
             return self.read(&AExpr::Ident(id.clone()));
+        }
+        // [tag-ir] A payload-less tag is the value of the empty struct of its
+        // name.
+        if self.ctx.symbols.unit_tag_structs.contains_key(id.name.as_str()) && self.ctx.checked.ty_of(self.file_idx, span).is_some_and(|t| t.is_unit_tag()) {
+            return Expr { ty: self.ty_of(span), span, kind: ExprKind::Construct { fields: Vec::new() } };
         }
         if let Some(k) = self.ctx.checked.fn_refs.get(&self.key(span)).copied() {
             return self.fn_value(k, span, span);
@@ -790,7 +932,64 @@ impl<'a, 'p> Lower<'a, 'p> {
         unsupported(self.ty_of(span), span, format!("ident {}", id.name))
     }
 
+    /// [union-arm-reading] A reader of `subject`'s payload (`what`: a field read, an index, a
+    /// `for`, an interpolation): a subject typed as one arm of a union must have the checker's
+    /// unwrap recorded, or the read would miscompile once a one-arm subset is a tagged value.
+    pub(crate) fn require_unwrap(&mut self, subject: &AExpr, what: &str) {
+        let key = self.key(subject.span());
+        let Some(ty) = self.ctx.checked.expr_ty.get(&key) else { return };
+        if !crate::check::arm_value(ty) {
+            return;
+        }
+        let ty = ty.strip_quals().to_string();
+        self.require_arm_step(subject.span(), what, &ty, false);
+    }
+
+    /// [union-arm-reading] The checker's step at `span`: an unwrap (or, `wrap`, a wrap) must
+    /// be recorded there, or the builder reports the reader the checker missed.
+    fn require_arm_step(&mut self, span: Span, what: &str, ty: &str, wrap: bool) {
+        let recorded = self.ctx.checked.converts.get(&self.key(span)).is_some_and(|c| {
+            c.steps.iter().any(|s| if wrap { matches!(s, crate::check::ConvertStep::WrapArm { .. }) } else { matches!(s, crate::check::ConvertStep::UnwrapArm { .. }) })
+        });
+        if !recorded {
+            let msg = if wrap { messages::union_arm_reading_unrecorded_wrap(what, ty) } else { messages::union_arm_reading_unrecorded_read(what, ty) };
+            self.error(span, msg);
+        }
+    }
+
+    /// [union-arm-reading] An argument `a` for a parameter written `written`: a value of one arm
+    /// into a parameter that takes the payload is read as the payload, and a payload into a
+    /// parameter of one arm is wrapped; the parameter's type is the checker's, as written.
+    pub(crate) fn require_arm_slot(&mut self, a: &AExpr, written: &ast::Type, what: &str) {
+        self.require_arm_slot_in(a, written, false, what);
+    }
+
+    /// `require_arm_slot`, where the slot is the element of the array `written` names when
+    /// `element` (a variadic tail's).
+    fn require_arm_slot_in(&mut self, a: &AExpr, written: &ast::Type, element: bool, what: &str) {
+        let Some(param) = self.ctx.checked.written_types.get(&crate::check::written_type_key(written)) else { return };
+        let param = match (element, param.strip_quals()) {
+            (false, _) => param,
+            (true, Ty::Array(elem)) => elem.as_ref(),
+            (true, _) => return,
+        };
+        let Some(arg) = self.ctx.checked.expr_ty.get(&self.key(a.span())) else { return };
+        if crate::check::arm_value(arg) && !crate::check::slot_takes_arm(arg, param) {
+            let ty = arg.strip_quals().to_string();
+            self.require_arm_step(a.span(), what, &ty, false);
+        } else if crate::check::arm_value(param) && !crate::check::arm_slot_holds(arg, param) {
+            let ty = param.strip_quals().to_string();
+            self.require_arm_step(a.span(), what, &ty, true);
+        }
+    }
+
     pub(crate) fn read(&mut self, e: &AExpr) -> Expr {
+        match e {
+            AExpr::Field { base, .. } => self.require_unwrap(base, "a field read"),
+            AExpr::TupleIndex { base, .. } => self.require_unwrap(base, "a tuple element read"),
+            AExpr::Index { base, .. } => self.require_unwrap(base, "an index"),
+            _ => {}
+        }
         let span = e.span();
         let ty = self.ty_of(span);
         // [ir-narrow] A local narrowed to `None` reads as the `None` it
@@ -855,6 +1054,10 @@ impl<'a, 'p> Lower<'a, 'p> {
         // read does not make for emission (a fn value consumed by a call's
         // contract, a projection taking its root): flow-only.
         let Move { consume, takes_root: moved, .. } = self.ctx.checked.move_at(key);
+        // [union-arm-reading] A value of one arm whose payload moves for free (`Verdict.Good` of
+        // `Good Int`) is copied where it is read, though it is held as its union: the read
+        // leaves its storage as it was.
+        let consume = consume && !self.arm_copied(span);
         // [fate-move-mode] A projection moved out of its place: the flow
         // pass makes a loop iterate by value when the place's root is (or
         // derives from) its binding. Keyed by this read's span, since the
@@ -880,6 +1083,23 @@ impl<'a, 'p> Lower<'a, 'p> {
         if projected {
             // A place read through a lifted view is narrowed from the view.
             if let Some(declared) = aliased.clone().or_else(|| repr.clone()) {
+                // [union-recursive] [union-narrow-arm] A place narrowed to an arm whose payload is
+                // its own union (`b.e` at `Neg Expr` in `Expr`) has no binding to say which arm:
+                // read in place it would be the whole value, so the read is refused (a binding,
+                // `is Neg x`, names the arm's payload).
+                // [union-arm-reading] A place narrowed to one arm held as its union is read whole: the
+                // reader's recorded unwrap reads the payload.
+                if self.arm_payload_ty(span).is_some() && crate::types::same_repr(&declared, &ty) {
+                    return Expr { ty, span, kind: ExprKind::Read { place, consume, moved } };
+                }
+                let self_payload = !ty.is_unknown()
+                    && crate::types::same_repr(&declared, &ty)
+                    && declared.is_union_like()
+                    && self.ctx.checked.narrowed_reads.get(&key).is_some_and(|n| n.arm.is_some());
+                if self_payload {
+                    self.error(span, messages::union_recursive_narrow_place(&ast_place_text(e)));
+                    return Expr { ty, span, kind: ExprKind::Read { place, consume, moved } };
+                }
                 if !ty.is_unknown() && !crate::types::same_repr(&declared, &ty) {
                     let local = self.fresh("__narrowed");
                     let because = match (self.current_test, self.last_branch) {
@@ -891,6 +1111,18 @@ impl<'a, 'p> Lower<'a, 'p> {
                     self.pending.push(Stmt::Narrow { id, local: local.clone(), ty: ty.clone(), from: place, from_ty: declared, because });
                     return Expr { ty, span, kind: ExprKind::Read { place: Place { root: local, steps: Vec::new() }, consume, moved } };
                 }
+            }
+        }
+        // [union-arm-reading] A narrowing binding of one arm holds its payload: read as the arm,
+        // it is wrapped back into it (an unwrap the reader records undoes the wrap).
+        if let (AExpr::Ident(_), true, Some(payload)) = (e, place.steps.is_empty(), self.arm_payload_ty(span)) {
+            // Storage of the payload's own type the flow narrowed to the arm (`c = good(3)` into an
+            // `Int`) holds the payload too.
+            let payload_storage = self.ctx.checked.flow_stored(key).is_some_and(|d| d.strip_quals().tagged_arm().is_none());
+            if (self.is_narrowing(&place.root) || payload_storage) && self.bound_ty(&place.root).is_some_and(|t| crate::types::same_repr(&t, &payload)) {
+                let raw = self.ctx.checked.ty_of(self.file_idx, span).cloned().unwrap_or(Ty::Unknown);
+                let read = Expr { ty: payload.qualify(ty.quals().to_vec()), span, kind: ExprKind::Read { place, consume, moved } };
+                return crate::ir::build::erased::wrap_arm(&raw, read, span);
             }
         }
         Expr { ty, span, kind: ExprKind::Read { place, consume, moved } }
@@ -932,7 +1164,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// afterwards, justified by the loop's totality.
     fn loop_value(&mut self, stmts: Vec<Stmt>, result: Local, ty: Ty, span: Span) -> Expr {
         let loop_id = stmts.iter().find_map(|s| match s { Stmt::Loop { id, .. } => Some(*id), _ => None }).unwrap_or(NodeId(0));
-        let opt = Ty::union_of(vec![ty.clone(), Ty::none()]);
+        let opt = crate::ir::unions::optional_of(&ty);
         let mut stmts: Vec<Stmt> = stmts
             .into_iter()
             .map(|s| match s {
@@ -973,6 +1205,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// the value itself when it is already a `Str`.
     fn interp(&mut self, e: &AExpr) -> Expr {
         let span = e.span();
+        self.require_interp_unwrap(e);
         let value = self.expr(e);
         let ty = value.ty.clone();
         match self.text_of(value, span) {
@@ -984,13 +1217,38 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
     }
 
+    /// [union-arm-reading] A part of one arm whose text is its payload's (the `to_str` it
+    /// calls takes the payload, or the target renders it natively) is read as the payload.
+    fn require_interp_unwrap(&mut self, e: &AExpr) {
+        let span = e.span();
+        let Some(ty) = self.ctx.checked.expr_ty.get(&self.key(span)) else { return };
+        if !crate::check::arm_value(ty) {
+            return;
+        }
+        let key = self.key(span).synthetic(crate::check::Key::INTERP_TEXT);
+        if self.ctx.checked.call(key).is_none() && self.ctx.checked.implicit_args.contains_key(&key) {
+            return;
+        }
+        // The fn's own implicit `to_str`: its parameter type is not the builder's to read (its
+        // local is erased); the checker records the reading.
+        if matches!(self.ctx.checked.call(key).map(|c| &c.callee), Some(CalleeKind::Local { .. })) {
+            return;
+        }
+        let param = self.ctx.checked.call_decl(key).and_then(|k| self.ctx.fn_by_key(k)).and_then(|d| d.params.iter().find(|p| !p.implicit)).and_then(|p| self.ctx.checked.written_types.get(&crate::check::written_type_key(&p.ty)));
+        if param.is_some_and(|p| crate::check::slot_takes_arm(ty, p)) {
+            return;
+        }
+        let ty = ty.strip_quals().to_string();
+        self.require_arm_step(span, "an interpolation", &ty, false);
+    }
+
     /// [interp-to-str] The text of `value`: the call `to_str(value)` the
     /// checker resolved at the part's `Key::INTERP_TEXT` (the pipeline record B3.2),
     /// or a union's per-arm dispatch; else natively. `None` when it has none.
     fn text_of(&mut self, value: Expr, span: Span) -> Option<Expr> {
         let str_ty = Ty::named("Str");
         let key = self.key(span).synthetic(crate::check::Key::INTERP_TEXT);
-        // [call-union-arms] A union no `to_str` takes whole: the call,
+        // [interp-union] A union no `to_str` takes whole: the call,
         // dispatched over its arms (no call is recorded: the fill is the
         // part's text).
         let dispatched = self.ctx.checked.call(key).is_none().then(|| self.ctx.checked.implicit_args.get(&key)).flatten();
@@ -1024,24 +1282,43 @@ impl<'a, 'p> Lower<'a, 'p> {
         Some(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args: vec![value], moved: false } })
     }
 
-    /// [call-union-arms] `value`, a union, handed to the fill of the arm it
+    /// [interp-union] `value`, a union, handed to the fill of the arm it
     /// holds: the switch `when value { is A { f_A(value) } … }` a dispatched
     /// fill stands for, each arm's fill called on the value narrowed to it.
     /// `arms` are the checker's, the collapsed union's in runtime order
     /// [type-literal] (`None` among them when it is optional).
     pub(crate) fn arm_switch(&mut self, value: Expr, arms: &[(Ty, ImplicitArg)], ret: Ty, span: Span) -> Expr {
+        let tys: Vec<Ty> = arms.iter().map(|(t, _)| t.clone()).collect();
+        let answer = ret.clone();
+        self.arms_dispatch(value, &tys, ret, span, &mut |me, j, arg, stmts| me.call_fill(&arms[j].1, arg, &answer, stmts, span))
+    }
+
+    /// [interp-union] [test-body-throw] `arm_switch` over the arms' types alone: `answer` makes
+    /// the value of the arm `arms[j]` from the value narrowed to it, statements it needs going
+    /// to `stmts`.
+    pub(crate) fn arms_dispatch(&mut self, value: Expr, arms: &[Ty], ret: Ty, span: Span, answer: &mut dyn FnMut(&mut Self, usize, Expr, &mut Vec<Stmt>) -> Expr) -> Expr {
         let uty = value.ty.clone();
         let runtime: Vec<Ty> = uty.strip_quals().value_arms().into_iter().cloned().collect();
-        let fills: Vec<&ImplicitArg> = arms.iter().filter(|(a, _)| !a.is_none_ty()).map(|(_, f)| f).collect();
-        let checked: Vec<Ty> = arms.iter().filter(|(a, _)| !a.is_none_ty()).map(|(a, _)| self.ctx.ir_ty(&crate::literal::collapse_ty(a))).collect();
+        let fills: Vec<usize> = arms.iter().enumerate().filter(|(_, a)| !a.is_none_ty()).map(|(j, _)| j).collect();
+        let checked: Vec<Ty> = arms.iter().filter(|a| !a.is_none_ty()).map(|a| self.ctx.ir_ty(&crate::literal::collapse_ty(a))).collect();
         let same = |a: &Ty, b: &Ty| crate::types::same_type(a.strip_quals(), b.strip_quals());
-        if runtime.len() != fills.len() || !checked.iter().zip(&runtime).all(|(a, b)| same(a, b)) {
-            self.error(span, messages::call_union_arms_lower_arm_mismatch(&uty));
+        // [union-set] A subset's runtime union is its ceiling's: each fill goes to the runtime arm of
+        // its type, and an arm the subset does not hold falls to the trap.
+        let exact = runtime.len() == fills.len() && checked.iter().zip(&runtime).all(|(a, b)| same(a, b));
+        let fill_of: Vec<Option<usize>> = if exact {
+            (0..runtime.len()).map(Some).collect()
+        } else {
+            runtime.iter().map(|r| checked.iter().position(|c| same(c, r))).collect()
+        };
+        let every_fill_once = (0..fills.len()).all(|j| fill_of.iter().filter(|f| **f == Some(j)).count() == 1)
+            && checked.iter().enumerate().all(|(j, c)| !checked[..j].iter().any(|d| same(c, d)));
+        if !exact && !every_fill_once {
+            self.error(span, messages::interp_union_lower_arm_mismatch(&uty));
             return unsupported(ret, span, "dispatched fill");
         }
         // A place is switched on where it is; anything else once, bound.
         let mut prelude = Vec::new();
-        let place = match &value.kind {
+        let place = match &value.through_arm().kind {
             ExprKind::Read { place, .. } if place.steps.is_empty() => place.clone(),
             _ => {
                 let local = self.fresh("__arms");
@@ -1054,21 +1331,22 @@ impl<'a, 'p> Lower<'a, 'p> {
         let sid = self.id();
         let mut out = Vec::new();
         for (i, arm_ty) in runtime.iter().enumerate() {
+            let Some(fill) = fill_of[i] else { continue };
             let local = self.fresh("__arm");
             let nid = self.id();
             let k = out.len();
             let mut stmts = vec![Stmt::Narrow { id: nid, local: local.clone(), ty: arm_ty.clone(), from: place.clone(), from_ty: uty.clone(), because: Justification::Arm { switch: sid, arm: k } }];
             let arg = read(&Place { root: local, steps: Vec::new() }, arm_ty);
-            let v = self.call_fill(fills[i], arg, &ret, &mut stmts, span);
+            let v = answer(self, fills[fill], arg, &mut stmts);
             out.push(SwitchArm { test: ArmTest::Arm(i), body: Block { stmts, value: Some(Box::new(v)), span } });
         }
-        if let Some((_, fill)) = arms.iter().find(|(a, _)| a.is_none_ty()) {
+        if let Some(j) = arms.iter().position(|a| a.is_none_ty()) {
             let mut stmts = Vec::new();
             let arg = Expr { ty: Ty::none(), span, kind: ExprKind::Unit };
-            let v = self.call_fill(fill, arg, &ret, &mut stmts, span);
+            let v = answer(self, j, arg, &mut stmts);
             out.push(SwitchArm { test: ArmTest::None, body: Block { stmts, value: Some(Box::new(v)), span } });
         }
-        let trap = Expr { ty: Ty::Never, span, kind: ExprKind::Unreachable { message: Some(Box::new(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Str("unhandled union arm".into()) })), at: self.location(span) } };
+        let trap = Expr { ty: Ty::Never, span, kind: ExprKind::Unreachable { message: Some(Box::new(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Str(crate::ir::nodes::DEAD_ELSE.into()) })), at: self.location(span) } };
         out.push(SwitchArm { test: ArmTest::Else, body: Block { stmts: vec![Stmt::Expr(trap)], value: None, span } });
         let switch = Expr { ty: ret, span, kind: ExprKind::Switch { id: sid, subject: Box::new(read(&place, &uty)), arms: out } };
         if prelude.is_empty() {
@@ -1078,7 +1356,62 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
     }
 
-    /// [call-union-arms] The call of one arm's fill on `arg`: a declared fn
+    /// [test-body-throw] A test body fn's body, run as a `try` whose `Err` row is what the body
+    /// throws besides `Failure`, and each member of the row made the `Failure` the test fails
+    /// with: `Failure` as it is, anything else with its `to_str` (or its declared name) as the
+    /// message.
+    pub(crate) fn test_escape(&mut self, body: Block, escape: &crate::check::TestEscape, span: Span) -> Block {
+        use crate::check::EscapeText;
+        let outcome = self.ctx.ir_ty(&escape.outcome);
+        let row = self.ctx.ir_ty(&escape.row);
+        let failure = self.ctx.ir_ty(&escape.failure);
+        let str_ty = Ty::named("Str");
+        let mut inner = body;
+        if let Some(tail) = inner.value.take() {
+            inner.stmts.push(Stmt::Expr(*tail));
+        }
+        let result = self.fresh("__outcome");
+        let let_id = self.id();
+        let attempt = Expr { ty: outcome.clone(), span, kind: ExprKind::Try { body: inner } };
+        let read = |local: &Local, ty: &Ty| Expr { ty: ty.clone(), span, kind: ExprKind::Read { place: Place { root: local.clone(), steps: Vec::new() }, consume: false, moved: false } };
+        let sid = self.id();
+        let runtime: Vec<Ty> = outcome.strip_quals().value_arms().into_iter().cloned().collect();
+        let err_ty = runtime.get(1).cloned().unwrap_or_else(|| row.clone());
+        let err = self.fresh("__escaped");
+        let nid = self.id();
+        let mut err_stmts = vec![Stmt::Narrow { id: nid, local: err.clone(), ty: err_ty.clone(), from: Place { root: result.clone(), steps: Vec::new() }, from_ty: outcome.clone(), because: Justification::Arm { switch: sid, arm: 1 } }];
+        let arms: Vec<(Ty, EscapeText)> = escape.arms.clone();
+        let tys: Vec<Ty> = arms.iter().map(|(t, _)| t.clone()).collect();
+        let mut answer = |me: &mut Self, j: usize, arg: Expr, stmts: &mut Vec<Stmt>| -> Expr {
+            let message = match &arms[j].1 {
+                EscapeText::Rethrow => arg,
+                EscapeText::Fill(fill) => {
+                    let text = me.call_fill(fill, arg, &str_ty, stmts, span);
+                    Expr { ty: failure.clone(), span, kind: ExprKind::Construct { fields: vec![("message".to_string(), text)] } }
+                }
+                EscapeText::Name(name) => {
+                    let text = Expr { ty: str_ty.clone(), span, kind: ExprKind::Str(name.clone()) };
+                    Expr { ty: failure.clone(), span, kind: ExprKind::Construct { fields: vec![("message".to_string(), text)] } }
+                }
+            };
+            Expr { ty: Ty::Never, span, kind: ExprKind::Throw { message: Box::new(message) } }
+        };
+        let thrown = if tys.len() > 1 {
+            let value = read(&err, &err_ty);
+            self.arms_dispatch(value, &tys, Ty::Never, span, &mut answer)
+        } else {
+            let value = read(&err, &err_ty);
+            answer(self, 0, value, &mut err_stmts)
+        };
+        let ok = SwitchArm { test: ArmTest::Arm(0), body: Block { stmts: Vec::new(), value: Some(Box::new(Expr { ty: Ty::none(), span, kind: ExprKind::Unit })), span } };
+        let fail = SwitchArm { test: ArmTest::Arm(1), body: Block { stmts: err_stmts, value: Some(Box::new(thrown)), span } };
+        let trap = Expr { ty: Ty::Never, span, kind: ExprKind::Unreachable { message: Some(Box::new(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Str(crate::ir::nodes::DEAD_ELSE.into()) })), at: self.location(span) } };
+        let other = SwitchArm { test: ArmTest::Else, body: Block { stmts: vec![Stmt::Expr(trap)], value: None, span } };
+        let switch = Expr { ty: Ty::none(), span, kind: ExprKind::Switch { id: sid, subject: Box::new(read(&result, &outcome)), arms: vec![ok, fail, other] } };
+        Block { stmts: vec![Stmt::Let { id: let_id, local: result, ty: outcome, value: attempt }, Stmt::Expr(switch)], value: None, span }
+    }
+
+    /// [interp-union] The call of one arm's fill on `arg`: a declared fn
     /// called directly (std's identity `to_str(Str)` is the value itself), a
     /// fn value bound first; statements it needs go to `stmts`. A projection
     /// arm is called on, not answered as itself: the switch answers an owned
@@ -1187,6 +1520,8 @@ impl<'a, 'p> Lower<'a, 'p> {
                 // [ir-narrow] What a test proves holds where the test did:
                 // after `a && b`, not after `a || b`. A narrowing (or a
                 // binding) made inside an `||` does not outlive it.
+                self.require_unwrap(lhs, "an operator operand");
+                self.require_unwrap(rhs, "an operator operand");
                 let (mark, scoped) = (self.pending_after_test.len(), op == BinaryOp::Or);
                 if scoped {
                     self.push_scope();
@@ -1270,6 +1605,8 @@ impl<'a, 'p> Lower<'a, 'p> {
                     _ => op != BinaryOp::Pow,
                 };
                 if primitive {
+                    self.require_unwrap(lhs, "an operator operand");
+                    self.require_unwrap(rhs, "an operator operand");
                     let l = self.expr(lhs);
                     let r = self.expr(rhs);
                     let o = match op {
@@ -1341,6 +1678,8 @@ impl<'a, 'p> Lower<'a, 'p> {
                     _ => Op::GtEq,
                 };
                 if primitive {
+                    self.require_unwrap(lhs, "an operator operand");
+                    self.require_unwrap(rhs, "an operator operand");
                     let l = self.expr(lhs);
                     let r = self.expr(rhs);
                     return Expr { ty, span, kind: ExprKind::Op { op: o, args: vec![l, r] } };
@@ -1456,8 +1795,63 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     pub(crate) fn type_args_of(&mut self, span: Span) -> Vec<Ty> {
         match self.ctx.checked.call(self.key(span)).map(|c| &c.callee) {
-            Some(CalleeKind::Fn { type_args, .. }) | Some(CalleeKind::Member { type_args, .. }) => self.call_type_args(type_args),
+            Some(CalleeKind::Fn { decl, type_args }) => {
+                // [throw-row] A parameter the callee throws is bound as a throw types its message, so a
+                // whole union of one arm it is bound to keeps its declaration where it is passed on.
+                let thrown = self.thrown_params(*decl);
+                let mut out = self.call_type_args(type_args);
+                for (i, t) in type_args.iter().enumerate() {
+                    if thrown.get(i).copied().unwrap_or(false) {
+                        out[i] = self.local_links(crate::ir::build::erased::erase_message(t));
+                    }
+                }
+                out
+            }
+            Some(CalleeKind::Member { type_args, .. }) => self.call_type_args(type_args),
             _ => Vec::new(),
+        }
+    }
+
+    /// [throw-row] Which of a top-level fn's type parameters, in order, its `Throw` names.
+    fn thrown_params(&self, decl: DeclId) -> Vec<bool> {
+        let Some(l) = self.ctx.resolution.decls.loc(decl) else { return Vec::new() };
+        let Some(ast::Item::Fn(f)) = self.ctx.program.modules[l.file].items.get(l.item) else { return Vec::new() };
+        let Some(message) = self.ctx.checked.effects_taken_by(l.file, f).and_then(|es| es.iter().find(|e| crate::types::is_throw_effect(e))).and_then(|e| match e.strip_quals() {
+            Ty::Named { args, .. } => args.first(),
+            _ => None,
+        }) else {
+            return Vec::new();
+        };
+        let named: Vec<String> = match message {
+            Ty::Var(v) => vec![v.clone()],
+            Ty::Free { members, .. } => members.iter().filter_map(|m| if let Ty::Var(v) = m { Some(v.clone()) } else { None }).collect(),
+            _ => Vec::new(),
+        };
+        f.generics.iter().map(|g| named.contains(&g.name)).collect()
+    }
+
+    /// [option] A call that instantiates a `T?` of its callee's signature at an optional
+    /// `T`: the callee's `T?` is a nested optional there, which a backend's one level of
+    /// `None` would flatten.
+    fn refuse_nested_instance(&mut self, decl: &ast::FnDecl, key: crate::check::Key, span: Span) {
+        if self.ctx.gate.nested_options {
+            return;
+        }
+        let Some(CalleeKind::Fn { type_args, decl: callee }) = self.ctx.checked.call(key).map(|c| &c.callee) else { return };
+        // A std callee whose own signature nests (`flat<T>(t: T??)`) makes one at every `T`, and
+        // is left out of the output (a program's own is refused at its signature).
+        if callee.module().is_std_rooted() && crate::ir::build::decls::signature_nests(self.ctx, decl) {
+            let what = format!("calling `{}`, whose signature holds a nested optional,", decl.name.name);
+            self.error(span, messages::option_nested_not_yet(&what));
+            return;
+        }
+        // Every type variable the callee's code holds under `?`: its signature's, its body's and
+        // its generic callees' (`let y: T? = x` inside it makes one at an optional `T`).
+        let optional_over = self.ctx.option_vars(*callee);
+        let hit = decl.generics.iter().zip(type_args).find(|(g, t)| optional_over.contains(&g.name) && t.may_be_none());
+        if let Some((g, t)) = hit {
+            let what = format!("calling `{}` with `{}` = `{t}`, which makes the `{}?` its code holds a nested optional,", decl.name.name, g.name, g.name);
+            self.error(span, messages::option_nested_not_yet(&what));
         }
     }
 
@@ -1518,7 +1912,47 @@ impl<'a, 'p> Lower<'a, 'p> {
                 }
                 ImplicitArg::Resolved { key, nested, want, .. } => {
                     let id = *key;
+                    // [union-arm-reading] A fill whose parameter takes the payload, at a position
+                    // that hands it one arm held as its union: called through a lambda that reads
+                    // the payload out.
+                    let unwraps: Vec<Option<Ty>> = match (want.strip_quals(), self.ctx.fn_by_key(id)) {
+                        (Ty::Fn { params, .. }, Some(d)) => {
+                            let declared: Vec<&ast::Param> = d.params.iter().filter(|p| !p.implicit).collect();
+                            params
+                                .iter()
+                                .enumerate()
+                                .map(|(i, p)| {
+                                    p.strip_quals().tagged_arm()?;
+                                    let t = declared.get(i).and_then(|dp| self.ctx.checked.written_types.get(&crate::check::written_type_key(&dp.ty)))?;
+                                    (!crate::check::slot_takes_arm(p, t)).then(|| p.clone())
+                                })
+                                .collect()
+                        }
+                        _ => Vec::new(),
+                    };
                     let want = self.ctx.ir_ty(want);
+                    if unwraps.iter().any(Option::is_some) {
+                        let (params, ret) = match want.strip_quals() {
+                            Ty::Fn { params, ret, .. } => (params.clone(), (**ret).clone()),
+                            _ => (Vec::new(), Ty::Unknown),
+                        };
+                        let ps: Vec<Param> = params.iter().enumerate().map(|(i, t)| Param { local: Local(format!("__i{i}_")), ty: t.clone(), mode: PassMode::Lent, variadic: false, check: None, span: at }).collect();
+                        let mut args: Vec<Expr> = ps
+                            .iter()
+                            .zip(&unwraps)
+                            .map(|(p, u)| {
+                                let read = Expr { ty: p.ty.clone(), span: at, kind: ExprKind::Read { place: Place { root: p.local.clone(), steps: Vec::new() }, consume: false, moved: false } };
+                                match u {
+                                    Some(from) => apply_convert(&crate::check::Convert { steps: vec![crate::check::ConvertStep::UnwrapArm { from: from.clone() }] }, read, at),
+                                    None => read,
+                                }
+                            })
+                            .collect();
+                        args.extend(self.implicit_list(nested, &[], at));
+                        let call = Expr { ty: ret.clone(), span: at, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
+                        out.push(Expr { ty: want, span: at, kind: ExprKind::Lambda { params: ps, ret, body: Block { stmts: Vec::new(), value: Some(Box::new(call)), span: at }, captures: Vec::new() } });
+                        continue;
+                    }
                     // [effect-var] A fn whose effect variables nothing binds
                     // here (the position performs nothing) is handed an
                     // empty pack for each; one the position calls with the
@@ -1550,7 +1984,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 ImplicitArg::Member { interface, index, instance, nested, want, .. } => {
                     out.push(self.member_value(*interface, *index, instance, nested, want, at));
                 }
-                // [call-union-arms] The lambda over the union whose body is
+                // [interp-union] The lambda over the union whose body is
                 // the call dispatched over its arms.
                 ImplicitArg::Arms { arms, want, .. } => {
                     let want = self.ctx.ir_ty(want);
@@ -1633,7 +2067,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             _ => (Vec::new(), Ty::Unknown, None),
         };
         let instance = self.effect_instance(instance, at);
-        let captures: Vec<Capture> = match &instance.kind {
+        let captures: Vec<Capture> = match &instance.through_arm().kind {
             ExprKind::Read { place, .. } => vec![Capture { local: place.root.clone(), consumed: false, mutable: false }],
             _ => Vec::new(),
         };
@@ -1715,6 +2149,12 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// (`actors::lower_forwards`).
     fn message_send(&mut self, decl: DeclId, type_args: Vec<Ty>, to: &AExpr, m: &AExpr, ty: Ty, span: Span) -> Expr {
         let to = self.expr(to);
+        // [actor-message] The message's own type, before erasure: narrowed to part of its protocol it
+        // holds some of the arms.
+        let held = match self.ctx.checked.ty_of(self.file_idx, m.span()) {
+            Some(Ty::Subset { arms, ceiling, .. }) if arms.len() < ceiling.info.arms.len() => Some(arms.iter().collect::<Vec<usize>>()),
+            _ => None,
+        };
         let m = self.expr(m);
         if crate::ir::build::actors::addr_effect_key(&to.ty).is_none() {
             return Expr { ty, span, kind: ExprKind::Call { target: FnRef::Decl(decl), type_args, root_bindings: Vec::new(), args: vec![to, m], moved: false } };
@@ -1729,7 +2169,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         };
         let mut ids: Vec<NodeId> = (0..64).map(|_| self.id()).collect();
         let mut id = || ids.pop().unwrap_or(NodeId(u32::MAX - 2));
-        match crate::ir::build::actors::forward_stmts(self.ctx, self.file_idx, to, m, span, &mut fresh, &mut id) {
+        match crate::ir::build::actors::forward_stmts(self.ctx, self.file_idx, to, m, span, held, &mut fresh, &mut id) {
             Ok(stmts) => {
                 // Statements ahead of the one the call is in, as every
                 // lowering that needs them makes them.
@@ -1766,9 +2206,28 @@ impl<'a, 'p> Lower<'a, 'p> {
                 None => unsupported(ty, span, format!("`{q}.{member}`")),
             };
         }
+        // [tag-ir] `Good(x)` is `Good x`.
+        if let (Some(CalleeKind::Tag), [payload]) = (&callee_kind, args) {
+            let tag = match callee {
+                AExpr::Ident(id) => id.name.clone(),
+                _ => String::new(),
+            };
+            return self.tagged(&tag, payload, span);
+        }
         // [throw] `throw(m)`.
         if let Some(CalleeKind::Throw) = callee_kind {
-            let m = args.first().map(|a| self.expr(a));
+            let m = args.first().map(|a| {
+                let mut m = self.expr(a);
+                // [throw-row] A whole union of one arm is thrown as that member, marked as a row's member is
+                // (`erase_message`), though its value is its payload.
+                if let Some(t) = self.ctx.checked.ty_of(self.file_idx, a.span()) {
+                    let marked = crate::ir::build::erased::erase_message(t);
+                    if marked != m.ty && crate::types::same_repr(marked.strip_quals(), m.ty.strip_quals()) {
+                        m.ty = marked.qualify(m.ty.quals().to_vec());
+                    }
+                }
+                m
+            });
             return match m {
                 Some(m) => Expr { ty: Ty::Never, span, kind: ExprKind::Throw { message: Box::new(m) } },
                 None => unsupported(ty, span, "throw without a message"),
@@ -1813,14 +2272,27 @@ impl<'a, 'p> Lower<'a, 'p> {
             all_args.push(base);
         }
         all_args.extend(args.iter());
-        if !matches!(callee_kind, Some(CalleeKind::Field { .. })) {
+        // [union-arm-reading] A fn value held as one arm of its union is called through its
+        // unwrap: a computed callee.
+        let mut held_fn = false;
+        if let (AExpr::Ident(_), Some(CalleeKind::Local { .. })) = (callee, &callee_kind) {
+            self.require_unwrap(callee, "a call of a fn value");
+            held_fn = self.ctx.checked.expr_ty.get(&self.key(callee.span())).is_some_and(|t| t.strip_quals().tagged_arm().is_some());
+        }
+        if !matches!(callee_kind, Some(CalleeKind::Field { .. })) && !held_fn {
             if let Some(call) = self.call_named(all_args.clone(), named, span, ty.clone()) {
                 return call;
             }
         }
         // A computed callee: a lambda or fn value expression, or a fn-typed
         // field [fn-member-call].
-        let target = self.expr(callee);
+        self.require_unwrap(callee, "a call of a fn value");
+        let mut target = self.expr(callee);
+        // [fn-once] [union-arm-reading] A `once` fn held as an arm is called through its
+        // unwrap, and the call is the move of the local it is read from.
+        if held_fn && self.ctx.checked.move_at(key).takes_root {
+            self.consume_if_owned(&mut target);
+        }
         let tmp = self.fresh("__callee");
         let id = self.id();
         // [effect-var] A struct's fn field over its effect variable takes the
@@ -1896,6 +2368,9 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         if let Some(CalleeKind::Fn { decl: k, .. }) = callee {
             let decl = self.ctx.fn_by_key(k);
+            if let Some(d) = decl {
+                self.refuse_nested_instance(d, key, span);
+            }
             // Effects as values: the instances a callee declaring effects takes.
             let mut lowered: Vec<Expr> = match leading {
                 Some(effs) => self.leading_instances(&effs, span),
@@ -1912,6 +2387,18 @@ impl<'a, 'p> Lower<'a, 'p> {
             lowered.extend(self.implicit_list(&implicits, named, span));
             let type_args = self.type_args_of(span);
             let root_bindings = self.root_bindings_at(key);
+            // [union-wire] What the call decodes admits beyond its type's codec.
+            if let Some(allow) = self.ctx.checked.decode_allows.get(&key) {
+                let file = self.ctx.program.files[self.file_idx].name.clone();
+                let at = (file.clone(), span.node, span.expn, span.copy);
+                let mut seen = self.ctx.wire_decode_seen.borrow_mut();
+                seen.0.insert(key);
+                let mut table = self.ctx.wire_decodes.borrow_mut();
+                if table.get(&at).is_some_and(|have| have != allow) {
+                    seen.1.push(format!("{file}: two `decode` calls at {} admit different subsets", span.start));
+                }
+                table.insert(at, allow.clone());
+            }
             let call = Expr { ty: ty.clone(), span, kind: ExprKind::Call { target: FnRef::Decl(k), type_args, root_bindings, args: lowered, moved: false } };
             return Some(if prelude.is_empty() { call } else { self.block_expr(prelude, call, span) });
         }
@@ -1966,6 +2453,11 @@ impl<'a, 'p> Lower<'a, 'p> {
             // recorded (only an operator's operands are ever promoted).
             let mut x = self.expr(a);
             let param = if is_tail { fixed.get(variadic_at.unwrap()) } else { fixed.get(i) };
+            // [union-arm-reading] A variadic tail's element meets the element type of the array the
+            // parameter writes.
+            if let Some(p) = param.filter(|_| !matches!(a, AExpr::Spread { .. })) {
+                self.require_arm_slot_in(a, &p.ty, is_tail, "an argument");
+            }
             if let Some(p) = param {
                 let mode = mode_of(p);
                 // A variadic tail moves its elements only when the callee's
@@ -1981,6 +2473,9 @@ impl<'a, 'p> Lower<'a, 'p> {
                 }
             }
             if is_tail {
+                if let AExpr::Spread { operand, .. } = a {
+                    self.require_unwrap(operand, "a spread");
+                }
                 if matches!(a, AExpr::Spread { .. }) {
                     // `...xs` alone passes the array itself; among other
                     // elements it spreads into the tail.
@@ -2185,6 +2680,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     written_ast.push(value);
                 }
                 ast::StructLitFieldKind::Spread(e) => {
+                    self.require_unwrap(e, "a spread");
                     spreads.push(self.expr(e));
                     spread_ast.push(e);
                 }
@@ -2400,11 +2896,8 @@ impl<'a, 'p> Lower<'a, 'p> {
             // the checker gave the binding (ROADMAP 0p).
             match (binding, self.stored_place_of(subject)) {
                 (Some(b), Some(place)) if self.in_condition => {
-                    let ty = self.ty_of(b.span);
-                    let local = self.bind(&b.name, ty.clone());
-                    let id = self.id();
-                    self.note_bind(id, b);
-                    self.pending_after_test.push(Stmt::Let { id, local, ty: ty.clone(), value: Expr { ty, span, kind: ExprKind::Read { place, consume: false, moved: false } } });
+                    let bind = self.bind_decided_arm(b, subject, place, span);
+                    self.pending_after_test.extend(bind);
                 }
                 // The branch the test guards always runs, so the subject is
                 // evaluated where the branch starts, in the condition's order.
@@ -2425,11 +2918,25 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
             return Expr { ty: bool_ty, span, kind: ExprKind::Bool(true) };
         };
-        let mut s = self.expr_subject(subject);
+        if let Some(inner) = test.reach.clone() {
+            return self.reach_test(subject, binding, span, UnionTest { reach: None, ..test }, *inner);
+        }
+        // [union-unwrap] A test inside one arm's payload union reads the subject through
+        // its narrowing: the payload is the value it tests.
+        if test.inner {
+            self.require_unwrap(subject, "a test of the payload");
+        }
+        let mut s = if test.inner { self.expr(subject) } else { self.expr_subject(subject) };
         let id = self.id();
-        let arm_ty = self.narrowed_ty_of_test(&s.ty, &test);
-        let mut place = self.stored_place_of(subject);
-        if place.is_none() && binding.is_some() {
+        // [option-arms] One tagged arm and `None` stays its union's optional (`held_optional_arm`).
+        let arm_ty = if test.inner { None } else { self.held_optional_arm(subject, &test) }.or_else(|| self.narrowed_ty_of_test(&s.ty, &test));
+        let mut place = match (&s.kind, test.inner) {
+            (ExprKind::Read { place, .. }, true) if place.steps.is_empty() => Some(place.clone()),
+            // [union-arm-reading] The payload of one arm held as its union: read out once.
+            (ExprKind::UnwrapArm { .. }, true) => None,
+            _ => self.stored_place_of(subject),
+        };
+        if place.is_none() && (binding.is_some() || matches!(s.kind, ExprKind::UnwrapArm { .. })) {
             // [is-bind-once] a non-place subject is evaluated once, into a
             // temporary both the test and the binding read.
             let tmp = self.fresh("__subject");
@@ -2461,13 +2968,234 @@ impl<'a, 'p> Lower<'a, 'p> {
         Expr { ty: bool_ty, span, kind: ExprKind::Test { id, subject: Box::new(s), test: arm_test(&test) } }
     }
 
+    /// [is-narrowing] [binder-projection] The binder of a test the checker decided (`is Good g` on a
+    /// `v: Verdict.Good`), and of `let Good g = v`: the subject itself at the binder's type, or, where
+    /// the subject is one arm held as its union, its narrowing to that arm (no test: the value's type
+    /// holds it), so a backend reads the payload out of the union and a write through it lands there.
+    pub(crate) fn bind_decided_arm(&mut self, b: &ast::Ident, subject: &AExpr, place: Place, span: Span) -> Vec<Stmt> {
+        let ty = self.ty_of(b.span);
+        let subject_ty = self.ctx.checked.ty_of(self.file_idx, subject.span()).cloned();
+        let held = subject_ty.as_ref().and_then(|t| t.strip_quals().tagged_arm());
+        if let Some(arm) = held {
+            // [let-arm] A name a flow narrowed to the arm is bound to its payload already: the
+            // binder narrows the storage behind it, as it would a value written as the arm.
+            let mut place = match self.storage.get(&place.root) {
+                Some((root, _)) if place.steps.is_empty() && self.is_narrowing(&place.root) => Place { root: root.clone(), steps: Vec::new() },
+                _ => place,
+            };
+            let stored = self.ctx.checked.flow_stored(self.key(subject.span())).cloned().or_else(|| subject_ty.clone()).unwrap_or(Ty::Unknown);
+            let mut out = Vec::new();
+            let mut from_ty = self.ctx.ir_ty(&stored);
+            // [union-nominal] A name narrowed through an arm into the union that arm holds (`c is
+            // Timeout`, `Timeout` in `Inner`, `Inner` in `Code`) is stored at the outer union: its
+            // arm is the inner union's, so the storage is narrowed level by level to the union the
+            // binder's arm belongs to.
+            if let Some(path) = subject_ty.as_ref().and_then(|t| arm_path_to(&stored, t)) {
+                for (k, level) in path {
+                    let local = self.fresh("__reach");
+                    let id = self.id();
+                    let level_ty = self.ctx.ir_ty(&level);
+                    out.push(Stmt::Narrow { id, local: local.clone(), ty: level_ty.clone(), from: place, from_ty, because: Justification::Held { arm: k, bound: true } });
+                    place = Place { root: local, steps: Vec::new() };
+                    from_ty = level_ty;
+                }
+            }
+            let local = self.binding_local(&b.name, ty.clone());
+            let id = self.id();
+            self.note_narrow_bind(id, b);
+            out.push(Stmt::Narrow { id, local, ty, from: place, from_ty, because: Justification::Held { arm, bound: true } });
+            return out;
+        }
+        // [option-arms] A name the flow narrowed to `Option`'s `Some` is stored as the optional: the
+        // binder narrows that storage to the payload, taking its obligations as a test's binder does.
+        if subject_ty.as_ref().is_some_and(|t| t.strip_quals().is_option_some()) {
+            let stored = self.ctx.checked.flow_stored(self.key(subject.span())).cloned().or_else(|| subject_ty.clone()).unwrap_or(Ty::Unknown);
+            if stored.strip_quals().has_none_arm() {
+                let place = match self.storage.get(&place.root) {
+                    Some((root, _)) if place.steps.is_empty() && self.is_narrowing(&place.root) => Place { root: root.clone(), steps: Vec::new() },
+                    _ => place,
+                };
+                let from_ty = self.ctx.ir_ty(&stored);
+                // A payload that is itself a union is several runtime arms beside `None`: no one
+                // arm index names it, so the narrowing is justified as a read of the narrowed name.
+                let because = if from_ty.strip_quals().value_arms().len() >= 2 {
+                    match (self.current_test, self.last_branch) {
+                        (Some(j), _) => j,
+                        (None, Some(b)) => Justification::After { branch: b, arm: 0 },
+                        (None, None) => Justification::After { branch: NodeId(0), arm: 0 },
+                    }
+                } else {
+                    Justification::Held { arm: 0, bound: true }
+                };
+                let local = self.binding_local(&b.name, ty.clone());
+                let id = self.id();
+                self.note_narrow_bind(id, b);
+                return vec![Stmt::Narrow { id, local, ty, from: place, from_ty, because }];
+            }
+        }
+        let local = self.bind(&b.name, ty.clone());
+        let id = self.id();
+        self.note_bind(id, b);
+        vec![Stmt::Let { id, local, ty: ty.clone(), value: Expr { ty, span, kind: ExprKind::Read { place, consume: false, moved: false } } }]
+    }
+
+    /// [union-nominal] `c is UnexpectedEnd` reaching through the arm `outer` picks (a
+    /// named union) to its payload, tested by `inner`: the arm's test, then, inside a
+    /// branch on it, the payload's test over the arm read out. Where it narrows, the
+    /// subject is narrowed to the arm and the arm to what `inner` picks, in turn.
+    fn reach_test(&mut self, subject: &AExpr, binding: Option<&ast::Ident>, span: Span, outer: UnionTest, inner: UnionTest) -> Expr {
+        let mut s = self.expr_subject(subject);
+        let mut place = self.stored_place_of(subject);
+        if place.is_none() {
+            // [is-bind-once] A subject that is no place is evaluated once.
+            let tmp = self.fresh("__subject");
+            let lid = self.id();
+            let sty = s.ty.clone();
+            self.pending.push(Stmt::Let { id: lid, local: tmp.clone(), ty: sty.clone(), value: s });
+            s = Expr { ty: sty, span: subject.span(), kind: ExprKind::Read { place: Place { root: tmp.clone(), steps: Vec::new() }, consume: false, moved: false } };
+            place = Some(Place { root: tmp, steps: Vec::new() });
+        }
+        let place = place.unwrap_or(Place { root: Local("<subject>".into()), steps: Vec::new() });
+        let name = match (binding, subject) {
+            (Some(b), _) => Some(b.name.clone()),
+            (None, AExpr::Ident(n)) => Some(n.name.clone()),
+            _ => None,
+        };
+        let name = name.filter(|_| self.in_condition);
+        let (value, narrows) = self.reach_chain(s, place, UnionTest { reach: Some(Box::new(inner)), ..outer }, name.as_deref(), binding, span);
+        self.pending_after_test.extend(narrows);
+        value
+    }
+
+    /// [union-nominal] [free-union] The test `test` that reaches through arms (its `reach`
+    /// chain: the arm, then its payload, and for a tag of a free union's member, that member's
+    /// arm), over the subject `s` stored at `place`: each level tested inside a branch on the
+    /// one before, over what it read out. With `name`, also the narrowings of that name level
+    /// by level, the last bound to `binding` when there is one.
+    pub(crate) fn reach_chain(&mut self, s: Expr, place: Place, test: UnionTest, name: Option<&str>, binding: Option<&ast::Ident>, span: Span) -> (Expr, Vec<Stmt>) {
+        let bool_ty = Ty::named("Bool");
+        let mut tests = Vec::new();
+        let mut next = Some(test);
+        while let Some(mut t) = next {
+            next = t.reach.take().map(|b| *b);
+            tests.push(t);
+        }
+        let mut tys = vec![s.ty.clone()];
+        for t in &tests[..tests.len() - 1] {
+            let Some(ty) = self.narrowed_ty_of_test(tys.last().unwrap(), t) else {
+                return (unsupported(bool_ty, span, "a test that reaches through a named union".to_string()), Vec::new());
+            };
+            tys.push(ty);
+        }
+        let ids: Vec<NodeId> = tests.iter().map(|_| self.id()).collect();
+        let held: Vec<Local> = (0..tests.len() - 1).map(|_| self.fresh("__reach")).collect();
+        // Innermost first: the last test over the value the one before it read out.
+        let read = |l: &Local, ty: &Ty| Expr { ty: ty.clone(), span, kind: ExprKind::Read { place: Place { root: l.clone(), steps: Vec::new() }, consume: false, moved: false } };
+        let last = tests.len() - 1;
+        let mut value = match last {
+            0 => Expr { ty: bool_ty.clone(), span, kind: ExprKind::Test { id: ids[0], subject: Box::new(s.clone()), test: arm_test(&tests[0]) } },
+            _ => Expr { ty: bool_ty.clone(), span, kind: ExprKind::Test { id: ids[last], subject: Box::new(read(&held[last - 1], &tys[last])), test: arm_test(&tests[last]) } },
+        };
+        for k in (0..last).rev() {
+            let (from, from_ty) = if k == 0 { (place.clone(), tys[0].clone()) } else { (Place { root: held[k - 1].clone(), steps: Vec::new() }, tys[k].clone()) };
+            let subject_k = if k == 0 { s.clone() } else { read(&held[k - 1], &tys[k]) };
+            let nid = self.id();
+            let read_arm = Stmt::Narrow { id: nid, local: held[k].clone(), ty: tys[k + 1].clone(), from, from_ty, because: Justification::Test { test: ids[k] } };
+            let test_k = Expr { ty: bool_ty.clone(), span, kind: ExprKind::Test { id: ids[k], subject: Box::new(subject_k), test: arm_test(&tests[k]) } };
+            let bid = self.id();
+            value = Expr {
+                ty: bool_ty.clone(),
+                span,
+                kind: ExprKind::Branch {
+                    id: bid,
+                    arms: vec![(test_k, Block { stmts: vec![read_arm], value: Some(Box::new(value)), span })],
+                    otherwise: Some(Block { stmts: Vec::new(), value: Some(Box::new(Expr { ty: bool_ty.clone(), span, kind: ExprKind::Bool(false) })), span }),
+                },
+            };
+        }
+        let mut narrows = Vec::new();
+        if let Some(name) = name {
+            let (mut from, mut from_ty) = (place, tys[0].clone());
+            let mut last_narrow = None;
+            // [pick-chain-arm] With no binder, a chain of tags (`r is Good Bad`) leaves the name its
+            // outer arm, as the checker types it: only the first level narrows it.
+            let levels = if binding.is_none() && tests.get(1).is_some_and(|t| t.inner) { 1 } else { tests.len() };
+            for k in 0..levels {
+                let to = if k + 1 < tys.len() { Some(tys[k + 1].clone()) } else { self.narrowed_ty_of_test(&from_ty, &tests[k]).filter(|t| !t.is_none_ty()) };
+                let Some(mut to) = to else { break };
+                if k == last {
+                    if let Some(b) = binding {
+                        to = self.ty_of(b.span).or_unknown(Some(to.clone())).unwrap_or(to);
+                    }
+                }
+                let narrow = self.narrow_in_arm(name, from, from_ty, to.clone(), Justification::Test { test: ids[k] });
+                // [linear-obligation] A name narrowed to the set the last test reads and tested
+                // for some of its arms (`m is Shop.Add | Shop.Clear`, `m` a free union's member
+                // set) holds only those arms: the IR type is the whole set, so the arms are
+                // recorded for the obligation pass.
+                if (k + 1 == last || k == last) && last > 0 && crate::types::same_repr(&to, &tys[last]) {
+                    if let Stmt::Narrow { id, .. } = &narrow {
+                        match arm_test(&tests[last]) {
+                            ArmTest::Arms(held) => {
+                                self.fate.held_sets.insert(id.0, held);
+                            }
+                            ArmTest::Arm(held) => {
+                                self.fate.held_sets.insert(id.0, vec![held]);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                let local = match &narrow {
+                    Stmt::Narrow { local, id, .. } => {
+                        // Only the last level's narrowing is the payload a binding names.
+                        last_narrow = (k == last).then_some(*id);
+                        local.clone()
+                    }
+                    _ => unreachable!("narrow_in_arm makes a narrowing"),
+                };
+                narrows.push(narrow);
+                from = Place { root: local, steps: Vec::new() };
+                from_ty = to;
+            }
+            // A binding names the payload the check picks, never the arm.
+            if let (Some(b), Some(id)) = (binding, last_narrow) {
+                self.note_narrow_bind(id, b);
+            }
+        }
+        (value, narrows)
+    }
+
     /// The subject of a test, read as stored (not through its narrowing).
     fn expr_subject(&mut self, subject: &AExpr) -> Expr {
         let span = subject.span();
         if let AExpr::Ident(id) = subject {
             if let Some(b) = self.lookup(&id.name).cloned() {
-                let ty = self.ctx.checked.flow_stored(self.key(span)).map(|t| self.ctx.ir_ty(t)).unwrap_or(b.ty.clone());
-                return Expr { ty, span, kind: ExprKind::Read { place: Place { root: b.local, steps: Vec::new() }, consume: false, moved: false } };
+                // [union-nominal] [free-union] A name narrowed through an arm into its payload's union
+                // is bound to that payload: it is stored as the union it is now, as the checker reads it.
+                let stored = self.ctx.checked.flow_stored(self.key(span));
+                let reached = match (stored, self.ctx.checked.expr_ty.get(&self.key(span))) {
+                    // [union-unwrap] A name narrowed to one arm of a wider subset of its own ceiling,
+                    // that arm holding a union (`Ok` of `Result<Result<Int, Str>, Str>`), is bound
+                    // to the payload: a `when` over it matches the payload's arms.
+                    (Some(s), Some(l)) => crate::types::narrowed_into_payload(s, l) || (!s.strip_quals().is_one_arm_subset() && l.strip_quals().payload_union().is_some()),
+                    _ => false,
+                };
+                let ty = match stored {
+                    Some(_) if reached => b.ty.clone(),
+                    Some(t) => self.ctx.ir_ty(t),
+                    None => b.ty.clone(),
+                };
+                // [union-arm-reading] A narrowing binding of one arm holds its payload: wrapped
+                // back into the arm, which the recorded unwrap undoes.
+                if let Some(payload) = self.arm_payload_ty(span).filter(|p| self.is_narrowing(&b.local) && crate::types::same_repr(&b.ty, p)) {
+                    let raw = self.ctx.checked.ty_of(self.file_idx, span).cloned().unwrap_or(Ty::Unknown);
+                    let read = Expr { ty: payload, span, kind: ExprKind::Read { place: Place { root: b.local, steps: Vec::new() }, consume: false, moved: false } };
+                    let wrapped = crate::ir::build::erased::wrap_arm(&raw, read, span);
+                    return self.arm_reading(span, wrapped);
+                }
+                let read = Expr { ty, span, kind: ExprKind::Read { place: Place { root: b.local, steps: Vec::new() }, consume: false, moved: false } };
+                return self.arm_reading(span, read);
             }
         }
         // A projection, read as stored too (its declared type), unless an
@@ -2478,11 +3206,33 @@ impl<'a, 'p> Lower<'a, 'p> {
                     return alias;
                 }
                 if let Some(declared) = self.ctx.checked.flow_stored(self.key(span)).map(|t| self.ctx.ir_ty(t)) {
-                    return Expr { ty: declared, span, kind: ExprKind::Read { place, consume: false, moved: false } };
+                    let read = Expr { ty: declared, span, kind: ExprKind::Read { place, consume: false, moved: false } };
+                    return self.arm_reading(span, read);
                 }
             }
         }
         self.expr(subject)
+    }
+
+    /// [union-arm-reading] The stepped payload `value` of the step at `span`, entering the arm
+    /// its place holds: the wrap the checker recorded for the write-back.
+    fn step_back(&self, span: Span, value: Expr) -> Expr {
+        match self.ctx.checked.converts.get(&self.key(span).synthetic(crate::check::Key::STEP_BACK)) {
+            Some(c) => apply_convert(c, value, span),
+            None => value,
+        }
+    }
+
+    /// [union-arm-reading] `value`, read at `span` as stored, with the arm reading the checker
+    /// recorded there (its other conversions are the stored read's to skip).
+    fn arm_reading(&self, span: Span, value: Expr) -> Expr {
+        match self.ctx.checked.converts.get(&self.key(span)) {
+            Some(c) if c.steps.iter().any(|s| matches!(s, crate::check::ConvertStep::UnwrapArm { .. })) => {
+                let only = crate::check::Convert { steps: c.steps.iter().filter(|s| matches!(s, crate::check::ConvertStep::UnwrapArm { .. })).cloned().collect() };
+                apply_convert(&only, value, span)
+            }
+            _ => value,
+        }
     }
 
     /// `place` with its longest prefix an enclosing safe call bound replaced
@@ -2512,9 +3262,70 @@ impl<'a, 'p> Lower<'a, 'p> {
     }
 
     /// The type a successful test narrows the subject to.
+    /// [option-arms] [union-arm-reading] The type a `when` arm testing one arm and `None` of an
+    /// optional named union narrows to, when the checker holds it as the union's optional
+    /// (`JsonOrStr.Str?` is a `JsonOrStr?` at run time): that erased optional; else `None`.
+    fn held_optional_arm(&mut self, subject: &AExpr, test: &UnionTest) -> Option<Ty> {
+        if !test.match_none || test.arms.len() != 1 || !test.values.is_empty() {
+            return None;
+        }
+        let sty = self.ctx.checked.ty_of(self.file_idx, subject.span())?.strip_quals().clone();
+        let Ty::Subset { ceiling, .. } = sty.option_payload()?.strip_quals().clone() else { return None };
+        // The test's arm is a position in the runtime union, which is the ceiling's arms in order
+        // only when no literal collapses them (`tagged_arm` refuses those anyway).
+        let n = ceiling.info.arms.len();
+        if self.ty_of(subject.span()).strip_quals().value_arms().len() != n {
+            return None;
+        }
+        let one = Ty::subset(ceiling, crate::union_model::ArmSet::of(vec![test.arms[0]]));
+        one.tagged_arm()?;
+        Some(crate::ir::build::erased::erase(&Ty::optional(one)))
+    }
+
+    /// [union-arm-reading] The arm (its ceiling position) of the one arm held as its union that the
+    /// optional `subject` holds as its one runtime arm, `arm_ty` (`Verdict<StrOrBool>.Bad in vs`
+    /// of a `get` over a `List<Bad (Str | Bool)>`): a binding of it reads that union out first.
+    fn held_optional_payload(&self, subject: &AExpr, arm_ty: &Ty) -> Option<usize> {
+        let sty = self.ctx.checked.ty_of(self.file_idx, subject.span())?;
+        let payload = sty.strip_quals().option_payload()?;
+        let arm = payload.strip_quals().tagged_arm()?;
+        crate::types::same_repr(&crate::ir::build::erased::erase(payload), arm_ty).then_some(arm)
+    }
+
     pub(crate) fn narrowed_ty_of_test(&self, subject: &Ty, test: &UnionTest) -> Option<Ty> {
-        if test.match_none {
+        self.narrowed_ty_of_arms(subject, test, true)
+    }
+
+    /// `narrowed_ty_of_test`; `whole` where the test is the whole head, not the arms a head with
+    /// `None` is read from.
+    fn narrowed_ty_of_arms(&self, subject: &Ty, test: &UnionTest, whole: bool) -> Option<Ty> {
+        if test.match_none && test.arms.is_empty() && test.values.is_empty() {
             return Some(Ty::none());
+        }
+        // [when-union-head] `None` with other arms: their union with `None`,
+        // in the subject's order.
+        if test.match_none {
+            let rest = UnionTest { match_none: false, ..test.clone() };
+            let arms = self.narrowed_ty_of_arms(subject, &rest, false)?;
+            let picked = match arms.union_form() {
+                UnionForm::Arms(v) => v.clone(),
+                UnionForm::One(one) => vec![one.clone()],
+            };
+            let ordered: Vec<Ty> = match subject.strip_quals().union_form() {
+                UnionForm::Arms(all) => all.iter().filter(|a| a.is_none_ty() || picked.contains(a)).cloned().collect(),
+                _ => Vec::new(),
+            };
+            // [option-arms] Several arms of an optional named instance beside `None` are a subset of
+            // its union: the instance in its ceiling's runtime form, which keeps its key.
+            if picked.len() >= 2 && matches!(subject.strip_quals(), Ty::Inst { key, .. } if !key.is_empty() && key != crate::types::ANON_SET_KEY) && subject.has_none_arm() {
+                return Some(subject.strip_quals().clone());
+            }
+            let parts = if ordered.iter().filter(|a| !a.is_none_ty()).count() == picked.len() && ordered.iter().any(|a| a.is_none_ty()) {
+                ordered
+            } else {
+                picked.into_iter().chain(std::iter::once(Ty::none())).collect()
+            };
+            return Some(Ty::anon_union(parts));
         }
         let arms: Vec<&Ty> = subject.strip_quals().value_arms();
         if test.size <= 1 && !subject.strip_quals().is_wrapper_union() {
@@ -2524,7 +3335,14 @@ impl<'a, 'p> Lower<'a, 'p> {
         match picked.len() {
             0 => None,
             1 => Some(picked[0].clone()),
-            _ => Some(Ty::Union(picked)),
+            // [union-narrow] A subset of a ceiling is the ceiling's runtime union: the subject
+            // narrows to several of its arms without a new value.
+            _ if test.set => None,
+            // [option-arms] Several arms of an optional named instance (`Json.(Bool | Null)?` kept
+            // past `None`) are a subset of its union: the instance in its ceiling's runtime form,
+            // which keeps its key.
+            _ if whole && matches!(subject.strip_quals(), Ty::Inst { key, .. } if !key.is_empty() && key != crate::types::ANON_SET_KEY) && subject.has_none_arm() => Some(subject.strip_quals().without_none()),
+            _ => Some(Ty::anon_union(picked)),
         }
     }
 
@@ -2614,7 +3432,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// [default-predicate] A parameter's default, applied at a call.
     fn param_default(&mut self, p: &ast::Param, d: &AExpr, span: Span, file: Option<usize>) -> Expr {
         let what = format!("parameter `{}`", p.name.name);
-        self.applied_default(d, self.ctx.written_ty_unerased(&p.ty).map(|t| t.strip_spread()).as_ref(), &what, span, file)
+        self.applied_default(d, self.ctx.written_ty_unerased(&p.ty).as_ref(), &what, span, file)
     }
 
     /// [comptime-default] `field.default` as the expansion placed it: the
@@ -2783,6 +3601,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let Some(p) = self.stored_place_of(place) else { return unit };
         // [proj-query] The roots come from the place's type, where it names
         // them and every one of them.
+        let owns = self.ctx.ty_of(self.file_idx, place.span()).is_some_and(|t| t.may_own());
         let roots = self.ctx.ty_of(self.file_idx, place.span()).filter(|t| !crate::types::has_rootless_proj(t)).and_then(|t| {
             let t = self.local_links(t);
             let mut names: Vec<String> = Vec::new();
@@ -2801,7 +3620,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             // projection is typed by its field.
             (!names.is_empty()).then_some(names)
         });
-        Expr { ty: Ty::none(), span, kind: ExprKind::ProjProbe(Box::new(ProjProbe { place: p, shown: text, expect, roots })) }
+        Expr { ty: Ty::none(), span, kind: ExprKind::ProjProbe(Box::new(ProjProbe { place: p, shown: text, expect, roots, owns })) }
     }
 
     /// [qual-whynot] `whynot?(x is Q(…))`: `None` when the value qualifies,
@@ -3040,6 +3859,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// A condition: an expression whose `is` tests narrow what follows
     /// [ir-narrow].
     pub(crate) fn condition(&mut self, cond: &AExpr) -> Expr {
+        self.require_unwrap(cond, "a condition");
         let saved = std::mem::replace(&mut self.in_condition, true);
         let c = self.expr(cond);
         self.in_condition = saved;
@@ -3075,7 +3895,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// [ir-narrow] An `else` is where `branch`'s tests failed, so a name they
     /// narrowed reads as what remains — justified by the branch, not by an
     /// enclosing arm's test. Lowered under the enclosing justification, the
-    /// `else` of `if one is A` inside a `when`'s `is Errs` arm read `one`
+    /// `else` of `if one is A` inside a `when`'s `is Failed` arm read `one`
     /// as that arm's index: a `ClassCastException` on Kotlin, a type error
     /// on Rust.
     fn else_block(&mut self, branch: NodeId, b: &ast::Block, value: bool) -> Block {
@@ -3091,17 +3911,100 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     pub(crate) fn when_expr(&mut self, binding: Option<&ast::Ident>, subject: &AExpr, branches: &[ast::WhenBranch], origin: Option<ast::WhenOrigin>, span: Span, value: bool) -> Expr {
         let ty = if value { self.ty_of(span) } else { Ty::none() };
+        if self.ctx.checked.expr_ty.get(&self.key(subject.span())).is_some_and(|t| t.payload_union().is_some()) {
+            self.require_unwrap(subject, "a `when` over the payload");
+        }
         let s = self.expr_subject(subject);
-        let subj_ty = s.ty.clone();
+        // [when-own-arm] A `when` over a name that holds one arm tests the arm's payload and leaves
+        // the name the arm (the checker keys the arm by the `when`).
+        let own_arm = self.ctx.checked.own_whens.contains_key(&self.key(span));
+        // [union-unwrap] A one-arm subset whose payload is a union is that union by value.
+        let mut subj_ty = s.ty.payload_union().unwrap_or_else(|| s.ty.clone());
         let id = self.id();
         // [when-bind] `when name = subject { … }`: bind the subject once into
         // the named local and switch on it; the arms narrow from that place.
         // The plain form switches on the subject's own stored place.
         let (prelude, subject_read, place) = match binding {
+            // [when-own-arm] [when-bind] The binding is the subject, the arm it holds; the `when`
+            // switches on the arm's payload, read out of the binding once.
+            Some(name) if own_arm => {
+                let value = match s.kind {
+                    ExprKind::UnwrapArm { value, .. } => *value,
+                    _ => s,
+                };
+                let some = self.checked_ty(subject).is_some_and(|t| t.strip_quals().is_option_some());
+                let vty = value.ty.clone();
+                let mut prelude = Vec::new();
+                // A named union's arm is its union at run time, so the binding holds it; the `Some`
+                // of an optional is its payload, so the binding is bound to the payload read out of
+                // the subject's storage, as `let y = o` is.
+                let at = match (&value.kind, some) {
+                    (ExprKind::Read { place, .. }, true) => place.clone(),
+                    _ => {
+                        let local = if some { self.fresh("__subject") } else { self.bind(&name.name, vty.clone()) };
+                        let lid = self.id();
+                        if !some {
+                            self.note_bind(lid, name);
+                        }
+                        prelude.push(Stmt::Let { id: lid, local: local.clone(), ty: vty.clone(), value });
+                        Place { root: local, steps: Vec::new() }
+                    }
+                };
+                match self.own_payload_of(subject, at, vty) {
+                    Some((bind, payload_ty, payload)) => {
+                        prelude.push(bind);
+                        subj_ty = payload_ty.clone();
+                        let read = Expr { ty: payload_ty.clone(), span, kind: ExprKind::Read { place: Place { root: payload.clone(), steps: Vec::new() }, consume: false, moved: false } };
+                        if some {
+                            let local = self.bind(&name.name, payload_ty.clone());
+                            let lid = self.id();
+                            self.note_bind(lid, name);
+                            prelude.push(Stmt::Let { id: lid, local, ty: payload_ty, value: read.clone() });
+                        }
+                        (prelude, read, Some(Place { root: payload, steps: Vec::new() }))
+                    }
+                    None => {
+                        self.error(span, messages::union_arm_reading_unrecorded_read("a `when` over the arm a binding holds", &subj_ty.to_string()));
+                        let read = Expr { ty: subj_ty.clone(), span, kind: ExprKind::MakeNone };
+                        (prelude, read, None)
+                    }
+                }
+            }
             Some(name) => {
                 let local = self.bind(&name.name, subj_ty.clone());
                 let lid = self.id();
                 self.note_bind(lid, name);
+                let bind = Stmt::Let { id: lid, local: local.clone(), ty: subj_ty.clone(), value: s };
+                let read = Expr { ty: subj_ty.clone(), span, kind: ExprKind::Read { place: Place { root: local.clone(), steps: Vec::new() }, consume: false, moved: false } };
+                (vec![bind], read, Some(Place { root: local, steps: Vec::new() }))
+            }
+            // [when-own-arm] The `Some` a name was narrowed to, holding an optional, is stored as the
+            // nested optional: its payload is that storage narrowed one level, read out once.
+            None if own_arm && self.checked_ty(subject).is_some_and(|t| t.strip_quals().is_option_some()) => {
+                let stored = self.stored_place_of(subject).map(|place| match self.storage.get(&place.root) {
+                    Some((root, _)) if place.steps.is_empty() && self.is_narrowing(&place.root) => Place { root: root.clone(), steps: Vec::new() },
+                    _ => place,
+                });
+                let from_ty = self.ctx.checked.flow_stored(self.key(subject.span())).map(|t| self.ctx.ir_ty(t)).unwrap_or_else(|| s.ty.clone());
+                match stored.and_then(|at| self.own_payload_of(subject, at, from_ty)) {
+                    Some((bind, payload_ty, local)) => {
+                        subj_ty = payload_ty.clone();
+                        let read = Expr { ty: payload_ty, span, kind: ExprKind::Read { place: Place { root: local.clone(), steps: Vec::new() }, consume: false, moved: false } };
+                        (vec![bind], read, Some(Place { root: local, steps: Vec::new() }))
+                    }
+                    // [backend-never-wrong] No storage to read the payload out of: refused, never
+                    // tested at the wrong level.
+                    None => {
+                        self.error(span, messages::union_arm_reading_unrecorded_read("a `when` over the `Some` a name holds", &subj_ty.to_string()));
+                        (Vec::new(), s, None)
+                    }
+                }
+            }
+            // [union-arm-reading] The payload of one arm held as its union is read out once, and
+            // the arms narrow from it.
+            None if matches!(s.kind, ExprKind::UnwrapArm { .. }) => {
+                let local = self.fresh("__payload");
+                let lid = self.id();
                 let bind = Stmt::Let { id: lid, local: local.clone(), ty: subj_ty.clone(), value: s };
                 let read = Expr { ty: subj_ty.clone(), span, kind: ExprKind::Read { place: Place { root: local.clone(), steps: Vec::new() }, consume: false, moved: false } };
                 (vec![bind], read, Some(Place { root: local, steps: Vec::new() }))
@@ -3111,65 +4014,95 @@ impl<'a, 'p> Lower<'a, 'p> {
                 (Vec::new(), s, place)
             }
         };
+        // [free-union] A head that reaches through a row arm (a member, a member's tag) is no
+        // arm of one switch: the `when` is a chain of tests, in order.
+        let reaches = branches.iter().any(|br| self.ctx.checked.tests.get(&self.key(br.span)).and_then(|t| t.arms()).is_some_and(|t| t.reach.is_some()));
+        if let (true, Some(place)) = (reaches, place.clone()) {
+            let chain = self.when_chain(binding, subject, branches, subject_read, place, ty, span, value, own_arm);
+            return if prelude.is_empty() { chain } else { self.block_expr(prelude, chain, span) };
+        }
         let mut arms = Vec::new();
         for br in branches {
-            // [op-safe-nav] [call-union-arms] A `?.` whose link the checker
-            // dispatched over the kept arms is a switch inside the kept arm:
-            // no native chain.
-            let dispatched = br.hole == Some(ast::ArmHole::Kept)
-                && matches!(br.body.stmts.as_slice(), [ast::Stmt::Expr(link)] if self.ctx.checked.call_arms.contains_key(&self.key(link.span())));
-            {
-                let (body, test_at) = (&br.body, br.span);
-                let i = arms.len();
-                let test = self.ctx.checked.tests.get(&self.key(test_at)).and_then(|t| t.arms()).cloned();
-                // [when-lowered] A lowered form's `#{last}` arm is whatever the
-                // kept arms left, so it is the switch's `else`.
-                let arm_test = match &test {
-                    _ if br.hole == Some(ast::ArmHole::Last) => ArmTest::Else,
-                    Some(t) => arm_test(t),
-                    None => ArmTest::Else,
-                };
-                self.push_scope();
-                let mut stmts = Vec::new();
-                if let (Some(t), Some(place)) = (&test, place.clone()) {
-                    if let Some(arm_ty) = self.narrowed_ty_of_test(&subj_ty, t).filter(|t| !t.is_none_ty()) {
-                        let name = br.binding.as_ref().map(|b| b.name.clone()).or_else(|| match subject {
-                            // The binding form narrows its binding, not the expression it was bound from.
-                            AExpr::Ident(n) if binding.is_none() => Some(n.name.clone()),
-                            _ => None,
-                        });
-                        if let Some(name) = name {
-                            if br.binding.is_some() {
-                                let bty = self.ty_of(br.binding.as_ref().unwrap().span).or_unknown(Some(arm_ty.clone())).unwrap_or(arm_ty.clone());
-                                let local = self.binding_local(&name, bty.clone());
-                                let b = br.binding.as_ref().unwrap();
-                                stmts.extend(self.bind_arm(local, bty, place, subj_ty.clone(), Some(arm_ty.clone()), Justification::Arm { switch: id, arm: i }, b));
+            let (body, test_at) = (&br.body, br.span);
+            let i = arms.len();
+            let test = self.ctx.checked.tests.get(&self.key(test_at)).and_then(|t| t.arms()).cloned();
+            // [when-lowered] A lowered form's `#{last}` arm is whatever the
+            // kept arms left, so it is the switch's `else`.
+            let arm_test = match &test {
+                _ if br.hole == Some(ast::ArmHole::Last) => ArmTest::Else,
+                Some(t) => arm_test(t),
+                None => ArmTest::Else,
+            };
+            self.push_scope();
+            let mut stmts = Vec::new();
+            if let (Some(t), Some(place)) = (&test, place.clone()) {
+                if let Some(arm_ty) = self.narrowed_ty_of_test(&subj_ty, t).filter(|t| !t.is_none_ty()) {
+                    // [option-arms] An arm of one tagged arm and `None` is held as its union's
+                    // optional, as the checker reads it: the narrowing keeps the subject's form.
+                    let arm_ty = self.held_optional_arm(subject, t).unwrap_or(arm_ty);
+                    let name = br.binding.as_ref().map(|b| b.name.clone()).or_else(|| match subject {
+                        // The binding form narrows its binding, not the expression it was bound from.
+                        AExpr::Ident(n) if binding.is_none() && !own_arm => Some(n.name.clone()),
+                        _ => None,
+                    });
+                    if let Some(name) = name {
+                        if br.binding.is_some() {
+                            let bty = self.ty_of(br.binding.as_ref().unwrap().span).or_unknown(Some(arm_ty.clone())).unwrap_or(arm_ty.clone());
+                            let local = self.binding_local(&name, bty.clone());
+                            let b = br.binding.as_ref().unwrap();
+                            // [op-safe-nav] [pick-kept-binder] The kept arm of a lowered `?.` binds its
+                            // generated binder under the hint a backend reads to write a native chain.
+                            let because = match (origin, br.hole) {
+                                (Some(ast::WhenOrigin::SafeNav), Some(ast::ArmHole::Kept)) => Justification::SafeNav { switch: id },
+                                _ => Justification::Arm { switch: id, arm: i },
+                            };
+                            // [union-arm-reading] One arm held as its union, the optional's one runtime
+                            // arm (`is Bad b` over `get(vs, 0)` of a `List<Bad (Str | Bool)>`): the
+                            // binding reads the union out first, then the arm's payload.
+                            if let Some(held) = self.held_optional_payload(subject, &arm_ty).filter(|_| !crate::types::same_repr(&bty, &arm_ty)) {
+                                let step = self.fresh("__arm");
+                                let nid = self.id();
+                                stmts.push(Stmt::Narrow { id: nid, local: step.clone(), ty: arm_ty.clone(), from: place, from_ty: subj_ty.clone(), because });
+                                let bid = self.id();
+                                self.note_narrow_bind(bid, b);
+                                stmts.push(Stmt::Narrow { id: bid, local: local.clone(), ty: bty, from: Place { root: step.clone(), steps: Vec::new() }, from_ty: arm_ty.clone(), because: Justification::Held { arm: held, bound: true } });
+                                self.held_union.insert(local, (step, arm_ty.clone()));
                             } else {
-                                stmts.push(self.narrow_in_arm(&name, place, subj_ty.clone(), arm_ty, Justification::Arm { switch: id, arm: i }));
+                                stmts.extend(self.bind_arm(local, bty, place, subj_ty.clone(), Some(arm_ty.clone()), because, b));
                             }
+                        } else {
+                            stmts.push(self.narrow_in_arm(&name, place, subj_ty.clone(), arm_ty, Justification::Arm { switch: id, arm: i }));
                         }
                     }
+                } else if let Some(b) = br.binding.as_ref().filter(|_| br.hole.is_some()) {
+                    // [pick-kept-binder] [union-narrow] A pick that keeps several arms of a set binds
+                    // the subset, which is its ceiling's own runtime union: the binder is the subject.
+                    let local = self.binding_local(&b.name, subj_ty.clone());
+                    stmts.extend(self.bind_arm(local, subj_ty.clone(), place, subj_ty.clone(), None, Justification::Arm { switch: id, arm: i }, b));
                 }
-                // [op-safe-nav] The kept arm of a lowered `?.` narrows its
-                // receiver for the link: the hint a backend reads to write a
-                // native optional chain.
-                let just = match (origin, br.hole) {
-                    (Some(ast::WhenOrigin::SafeNav), Some(ast::ArmHole::Kept)) if !dispatched => Justification::SafeNav { switch: id },
-                    _ => Justification::Arm { switch: id, arm: i },
-                };
-                let mut b = self.with_test(Some(just), |me| me.block(&body, value));
-                // [when-lowered] [op-elvis] The value a `?:` picks moves out of
-                // the temporary it was evaluated into: nothing else can read it.
-                if origin == Some(ast::WhenOrigin::Pick) && binding.is_some() && br.hole == Some(ast::ArmHole::Kept) {
-                    if let Some(v) = b.value.as_mut() {
-                        consume_under_coercions(v);
-                    }
-                }
-                stmts.append(&mut b.stmts);
-                b.stmts = stmts;
-                self.pop_scope();
-                arms.push(SwitchArm { test: arm_test, body: b });
             }
+            if let Some(b) = br.binding.as_ref().filter(|b| (is_generated_binder(&b.name) || own_arm) && !binds_local(&stmts, &b.name)) {
+                self.bind_whole_subject(b, place.clone(), &subj_ty, Justification::Arm { switch: id, arm: i }, &mut stmts);
+            }
+            // [op-safe-nav] The kept arm of a lowered `?.` narrows its
+            // receiver for the link: the hint a backend reads to write a
+            // native optional chain.
+            let just = match (origin, br.hole) {
+                (Some(ast::WhenOrigin::SafeNav), Some(ast::ArmHole::Kept)) => Justification::SafeNav { switch: id },
+                _ => Justification::Arm { switch: id, arm: i },
+            };
+            let mut b = self.with_test(Some(just), |me| me.block(&body, value));
+            // [when-lowered] [op-elvis] The value a `?:` picks moves out of
+            // the temporary it was evaluated into: nothing else can read it.
+            if origin == Some(ast::WhenOrigin::Pick) && binding.is_some() && br.hole == Some(ast::ArmHole::Kept) {
+                if let Some(v) = b.value.as_mut() {
+                    consume_under_coercions(v);
+                }
+            }
+            stmts.append(&mut b.stmts);
+            b.stmts = stmts;
+            self.pop_scope();
+            arms.push(SwitchArm { test: arm_test, body: b });
         }
         // [when-exhaustive] [ir-switch] When the checker proved the arms cover every
         // runtime arm and no branch wrote an `else`, the fallthrough is
@@ -3179,7 +4112,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         // arm above; `non_null`, pass-loops and actor dispatch supply their
         // own, so this is the one else-less `Switch` shape.)
         if self.ctx.checked.when_missing.get(&self.key(span)).is_some_and(|m| m.is_empty()) && !arms.iter().any(|a| matches!(a.test, ArmTest::Else)) {
-            let msg = "unhandled union arm".to_string();
+            let msg = crate::ir::nodes::DEAD_ELSE.to_string();
             let trap = Expr { ty: Ty::Never, span, kind: ExprKind::Unreachable { message: Some(Box::new(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Str(msg) })), at: self.location(span) } };
             arms.push(SwitchArm { test: ArmTest::Else, body: Block { stmts: vec![Stmt::Expr(trap)], value: None, span } });
         }
@@ -3190,6 +4123,102 @@ impl<'a, 'p> Lower<'a, 'p> {
         } else {
             self.block_expr(prelude, switch, span)
         }
+    }
+
+    /// [when-own-arm] The type the checker gave `subject`.
+    fn checked_ty(&self, subject: &AExpr) -> Option<Ty> {
+        self.ctx.checked.ty_of(self.file_idx, subject.span()).cloned()
+    }
+
+    /// [when-own-arm] The arm's payload a `when` over a name narrowed to one arm tests, read out of
+    /// `at` (where the subject's value is stored, at `from_ty`) once: the narrowing of an optional's
+    /// storage one level for the `Some` of a nested optional, as `let Some inner = o` makes one,
+    /// and the arm's unwrap for a named union's. `None` when the subject holds no such arm.
+    fn own_payload_of(&mut self, subject: &AExpr, at: Place, from_ty: Ty) -> Option<(Stmt, Ty, Local)> {
+        let subject_ty = self.checked_ty(subject)?;
+        let eff = crate::check::own_arm_when(&subject_ty)?.eff;
+        let ty = self.ctx.ir_ty(&eff);
+        let local = self.fresh("__payload");
+        let id = self.id();
+        if !subject_ty.strip_quals().is_option_some() {
+            let span = subject.span();
+            let read = Expr { ty: from_ty, span, kind: ExprKind::Read { place: at, consume: false, moved: false } };
+            let unwrap = crate::check::Convert { steps: vec![crate::check::ConvertStep::UnwrapArm { from: subject_ty.strip_quals().clone() }] };
+            let value = apply_convert(&unwrap, read, span);
+            return Some((Stmt::Let { id, local: local.clone(), ty: ty.clone(), value }, ty, local));
+        }
+        // A payload of several runtime arms is no one arm index: the narrowing is justified as a
+        // read of the narrowed name.
+        let because = if from_ty.strip_quals().value_arms().len() >= 2 {
+            match (self.current_test, self.last_branch) {
+                (Some(j), _) => j,
+                (None, Some(b)) => Justification::After { branch: b, arm: 0 },
+                (None, None) => return None,
+            }
+        } else {
+            Justification::Held { arm: 0, bound: true }
+        };
+        Some((Stmt::Narrow { id, local: local.clone(), ty: ty.clone(), from: at, from_ty, because }, ty, local))
+    }
+
+    /// [pick-kept-binder] Binds a branch's binder that no arm narrowing bound (a head the checker
+    /// decided, a set the subject already is) to the subject whole; with no stored subject to bind
+    /// it from, refuses, rather than emit a read of nothing.
+    fn bind_whole_subject(&mut self, b: &ast::Ident, place: Option<Place>, subj_ty: &Ty, because: Justification, stmts: &mut Vec<Stmt>) {
+        let Some(place) = place else {
+            self.error(b.span, messages::pick_kept_binder_unbound(&b.name));
+            return;
+        };
+        let local = self.binding_local(&b.name, subj_ty.clone());
+        stmts.extend(self.bind_arm(local, subj_ty.clone(), place, subj_ty.clone(), None, because, b));
+    }
+
+    /// [free-union] A `when` some of whose heads reach through a row arm, as a chain of
+    /// tests over the subject stored at `place`, each branch narrowing it as its head does;
+    /// an exhaustive one ends in an unreachable trap.
+    #[allow(clippy::too_many_arguments)]
+    fn when_chain(&mut self, binding: Option<&ast::Ident>, subject: &AExpr, branches: &[ast::WhenBranch], subject_read: Expr, place: Place, ty: Ty, span: Span, value: bool, own_arm: bool) -> Expr {
+        let id = self.id();
+        let mut arms = Vec::new();
+        let mut otherwise = None;
+        for br in branches {
+            let test = self.ctx.checked.tests.get(&self.key(br.span)).and_then(|t| t.arms()).cloned();
+            let Some(test) = test.filter(|_| br.hole != Some(ast::ArmHole::Last)) else {
+                // An `else` (a head the checker decided): what the chain has not taken.
+                self.push_scope();
+                let mut stmts = Vec::new();
+                if let Some(b) = br.binding.as_ref().filter(|b| is_generated_binder(&b.name)) {
+                    let subj_ty = subject_read.ty.clone();
+                    self.bind_whole_subject(b, Some(place.clone()), &subj_ty, Justification::Arm { switch: id, arm: arms.len() }, &mut stmts);
+                }
+                let mut b = self.block(&br.body, value);
+                stmts.append(&mut b.stmts);
+                b.stmts = stmts;
+                self.pop_scope();
+                otherwise = Some(b);
+                break;
+            };
+            let name = br.binding.as_ref().map(|b| b.name.clone()).or_else(|| match subject {
+                AExpr::Ident(n) if binding.is_none() && !own_arm => Some(n.name.clone()),
+                // [when-bind] The binding form narrows its binding, level by level, unless the
+                // binding holds an arm whose payload the `when` tests [when-own-arm].
+                _ => binding.filter(|_| !own_arm).map(|b| b.name.clone()),
+            });
+            self.push_scope();
+            let (cond, mut stmts) = self.reach_chain(subject_read.clone(), place.clone(), test, name.as_deref(), br.binding.as_ref(), br.span);
+            let mut b = self.with_test(Some(Justification::Arm { switch: id, arm: arms.len() }), |me| me.block(&br.body, value));
+            self.pop_scope();
+            stmts.append(&mut b.stmts);
+            b.stmts = stmts;
+            arms.push((cond, b));
+        }
+        if otherwise.is_none() && self.ctx.checked.when_missing.get(&self.key(span)).is_some_and(|m| m.is_empty()) {
+            let msg = crate::ir::nodes::DEAD_ELSE.to_string();
+            let trap = Expr { ty: Ty::Never, span, kind: ExprKind::Unreachable { message: Some(Box::new(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Str(msg) })), at: self.location(span) } };
+            otherwise = Some(Block { stmts: vec![Stmt::Expr(trap)], value: None, span });
+        }
+        self.set_last_branch(id);
+        Expr { ty, span, kind: ExprKind::Branch { id, arms, otherwise } }
     }
 
     // ------------------------------------------------------------- loops --
@@ -3324,6 +4353,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     }
 
     pub(crate) fn for_stmt(&mut self, pattern: &Pattern, iterable: &AExpr, body: &ast::Block, else_block: Option<&ast::Block>, span: Span, result: Option<(Local, Ty)>) -> Vec<Stmt> {
+        self.require_unwrap(iterable, "a `for` subject");
         let mut out = Vec::new();
         let ran = else_block.map(|_| self.fresh("__ran"));
         if let Some((r, t)) = &result {
@@ -3347,7 +4377,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         // loop iterate by value: the subject is consumed, each element owned.
         if driver.is_none() && self.ctx.mode(self.key(iterable.span())) {
             self.consume_if_owned(&mut subject);
-            if matches!(subject.kind, ExprKind::Read { consume: true, .. }) {
+            if matches!(subject.through_arm().kind, ExprKind::Read { consume: true, .. }) {
                 elem_ty = elem_ty.remove_quals(&crate::types::proj_names());
             }
         }
@@ -3359,7 +4389,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         self.fate.loop_spans.insert(loop_id.0, span);
         // [fate-poison] A loop that walks by value owns what it walks: its
         // pass is a view of nothing.
-        let by_value = driver.is_none() && matches!(subject.kind, ExprKind::Read { consume: true, .. });
+        let by_value = driver.is_none() && matches!(subject.through_arm().kind, ExprKind::Read { consume: true, .. });
         let pass_links = if by_value { Vec::new() } else { self.ctx.pass_links(self.key(iterable.span())) };
         if !pass_links.is_empty() {
             self.fate.pass_links.insert(loop_id.0, pass_links);
@@ -3392,14 +4422,25 @@ impl<'a, 'p> Lower<'a, 'p> {
                 };
                 // [iter-drive-in-place] A named pass is driven where it
                 // lives: the place itself, with no local of the loop's.
-                let in_place = match &minted.kind {
+                let in_place = match &minted.through_arm().kind {
                     ExprKind::Read { place, .. } if place.steps.is_empty() && !step_call => Some(place.root.clone()),
                     _ => None,
                 };
+                // [union-arm-reading] A pass held as one arm of its union is driven through
+                // the unwrap its read carries, each turn.
+                let mut pass_read: Option<Expr> = None;
                 let pass = match in_place {
                     Some(root) => {
                         let ty = minted.ty.clone();
                         pass_tys.push((root.clone(), ty));
+                        if matches!(minted.kind, ExprKind::UnwrapArm { .. }) {
+                            let mut read = minted.clone();
+                            if let ExprKind::Read { consume, moved, .. } = &mut read.through_arm_mut().kind {
+                                *consume = false;
+                                *moved = false;
+                            }
+                            pass_read = Some(read);
+                        }
                         root
                     }
                     None => {
@@ -3412,16 +4453,22 @@ impl<'a, 'p> Lower<'a, 'p> {
                     }
                 };
                 let step = self.fresh("__step");
-                let step_ty = Ty::Union(vec![elem_ty.clone(), Ty::named(salvo_syntax::known::FINISHED_STRUCT)]);
+                let step_ty = self.ctx.ir_ty(&Ty::optional(elem_ty.clone()));
                 let sid = self.id();
                 let step_value = if step_call {
                     self.expr(iterable)
                 } else {
                     let pass_ty = pass_tys.iter().find(|(l, _)| *l == pass).map(|(_, t)| t.clone()).unwrap_or(Ty::Unknown);
-                    let it = Expr { ty: pass_ty, span, kind: ExprKind::Read { place: Place { root: pass.clone(), steps: Vec::new() }, consume: false, moved: false } };
+                    let it = pass_read.unwrap_or_else(|| Expr { ty: pass_ty, span, kind: ExprKind::Read { place: Place { root: pass.clone(), steps: Vec::new() }, consume: false, moved: false } });
                     self.for_call(node.synthetic(crate::check::Key::FOR_NEXT), vec![it], step_ty.clone(), span)
                 };
                 stmts.push(Stmt::Let { id: sid, local: step.clone(), ty: step_ty.clone(), value: step_value });
+                // [iter-option] The element is every arm of the step but its `None`: an element
+                // that is a union (`Result<Str, Str>?`) is held as its arms beside the `None`.
+                let element_test = match step_ty.runtime_view().arms().iter().filter(|a| !a.is_none_ty()).count() {
+                    0 | 1 => ArmTest::Arm(0),
+                    n => ArmTest::Arms((0..n).collect()),
+                };
                 let swid = self.id();
                 let nar = self.fresh("__emitted");
                 let nid = self.id();
@@ -3445,7 +4492,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                         id: swid,
                         subject: Box::new(Expr { ty: step_ty, span, kind: ExprKind::Read { place: Place { root: step, steps: Vec::new() }, consume: false, moved: false } }),
                         arms: vec![
-                            SwitchArm { test: ArmTest::Arm(d.emitted_arm), body: Block { stmts: arm_stmts, value: None, span: body.span } },
+                            SwitchArm { test: element_test, body: Block { stmts: arm_stmts, value: None, span: body.span } },
                             SwitchArm { test: ArmTest::Else, body: Block { stmts: vec![Stmt::Break], value: None, span } },
                         ],
                     },
@@ -3883,8 +4930,13 @@ pub(crate) enum Callee<'p> {
 pub(crate) fn arm_test(t: &UnionTest) -> ArmTest {
     // A `None` test, whatever declared arm the checker counted it under
     // (`is Ok` on `Ok None | Err E` is one).
-    if t.match_none {
+    if t.match_none && t.arms.is_empty() && t.values.is_empty() {
         return ArmTest::None;
+    }
+    // [when-union-head] `None` with other arms (`is Str | None`): both.
+    if t.match_none {
+        let rest = UnionTest { match_none: false, ..t.clone() };
+        return ArmTest::OrNone(Box::new(arm_test(&rest)));
     }
     if !t.values.is_empty() {
         let lit = |l: &ast::TypeLit| match l {
@@ -3921,18 +4973,21 @@ impl OrUnknown for Ty {
 /// A declared type with the callee's generic parameters replaced by the
 /// call's type arguments.
 pub(crate) fn subst_vars(t: &Ty, generics: &[String], args: &[Ty]) -> Ty {
-    match t {
-        Ty::Var(v) | Ty::RootedVar { name: v, .. } | Ty::Named { name: v, .. } if generics.iter().position(|g| g == v).is_some_and(|i| i < args.len()) => {
+    if let Some(set) = t.map_set(|a| subst_vars(a, generics, args)) {
+        return set;
+    }
+    match t.union_form() {
+        UnionForm::One(Ty::Var(v) | Ty::RootedVar { name: v, .. } | Ty::Named { name: v, .. }) if generics.iter().position(|g| g == v).is_some_and(|i| i < args.len()) => {
             args[generics.iter().position(|g| g == v).unwrap()].clone()
         }
-        Ty::Named { .. } => t.map_named(|x| subst_vars(x, generics, args)),
-        Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(subst_vars(base, generics, args)) },
-        Ty::Union(v) => Ty::Union(v.iter().map(|x| subst_vars(x, generics, args)).collect()),
-        Ty::Tuple(v) => Ty::Tuple(v.iter().map(|x| subst_vars(x, generics, args)).collect()),
-        Ty::Array(e) => Ty::Array(Box::new(subst_vars(e, generics, args))),
-        Ty::Link(roots) => Ty::Link(roots.iter().map(|x| subst_vars(x, generics, args)).collect()),
-        Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => t.clone(),
-        other => other.clone(),
+        UnionForm::One(Ty::Named { .. }) => t.map_named(|x| subst_vars(x, generics, args)),
+        UnionForm::One(Ty::Qualified { quals, base }) => Ty::Qualified { quals: quals.clone(), base: Box::new(subst_vars(base, generics, args)) },
+        UnionForm::Arms(_) => t.map_union_arms(|x| subst_vars(x, generics, args)),
+        UnionForm::One(Ty::Tuple(v)) => Ty::Tuple(v.iter().map(|x| subst_vars(x, generics, args)).collect()),
+        UnionForm::One(Ty::Array(e)) => Ty::Array(Box::new(subst_vars(e, generics, args))),
+        UnionForm::One(Ty::Link(roots)) => Ty::Link(roots.iter().map(|x| subst_vars(x, generics, args)).collect()),
+        UnionForm::One(Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => t.clone(),
+        UnionForm::One(other) => other.clone(),
     }
 }
 
@@ -3980,7 +5035,7 @@ fn visit_reads(e: &Expr, f: &mut dyn FnMut(&Local)) {
         for s in &b.stmts {
             match s {
                 Stmt::Let { value, .. } => visit_reads(value, f),
-                Stmt::Narrow { from, .. } => f(&from.root),
+                Stmt::Narrow { from, .. } | Stmt::Retype { local: Some(_), from, .. } => f(&from.root),
                 Stmt::Assign { place, value } => {
                     f(&place.root);
                     visit_reads(value, f);
@@ -4019,7 +5074,7 @@ fn visit_reads(e: &Expr, f: &mut dyn FnMut(&Local)) {
                 visit_reads(v, f);
             }
         }
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => visit_reads(value, f),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => visit_reads(value, f),
         ExprKind::Branch { arms, otherwise, .. } => {
             for (c, b) in arms {
                 visit_reads(c, f);
@@ -4111,9 +5166,19 @@ fn loop_body_value(v: &Expr) -> bool {
 /// is the expression's own, so the read is never a borrow being returned.
 fn consume_under_coercions(e: &mut Expr) {
     match &mut e.kind {
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::Widen { value } => consume_under_coercions(value),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::Widen { value } => consume_under_coercions(value),
         ExprKind::Read { place, consume, .. } if place.steps.is_empty() => *consume = true,
         _ => {}
+    }
+}
+
+/// A place expression as written (`b.e`, `p.0`), for a message.
+fn ast_place_text(e: &AExpr) -> String {
+    match e {
+        AExpr::Ident(id) => id.name.clone(),
+        AExpr::Field { base, field, .. } => format!("{}.{}", ast_place_text(base), field.name),
+        AExpr::TupleIndex { base, index, .. } => format!("{}.{index}", ast_place_text(base)),
+        _ => "…".to_string(),
     }
 }
 
@@ -4160,6 +5225,9 @@ fn pack_fn_ty(t: &Ty, packs: &[usize]) -> Ty {
 /// `None`, or to nothing, adds no root, and a projection left with no link
 /// is no projection.
 fn bind_slots(ty: &Ty, bindings: &[crate::check::RootBinding]) -> Ty {
+    if let Some(set) = ty.rebuild_set(|a| bind_slots(a, bindings)) {
+        return set;
+    }
     let roots_of = |l: &Ty| -> Vec<Ty> {
         let Ty::Link(rs) = l else { return Vec::new() };
         rs.iter()
@@ -4176,8 +5244,8 @@ fn bind_slots(ty: &Ty, bindings: &[crate::check::RootBinding]) -> Ty {
             .collect()
     };
     let has_slot = |l: &Ty| matches!(l, Ty::Link(rs) if rs.iter().any(|r| matches!(r, Ty::RootSlot(_))));
-    match ty {
-        Ty::Qualified { quals, base } => {
+    match ty.union_form() {
+        UnionForm::One(Ty::Qualified { quals, base }) => {
             let mut kept = Vec::new();
             for q in quals {
                 let mut q = q.map_tys(|a| bind_slots(a, bindings));
@@ -4196,7 +5264,7 @@ fn bind_slots(ty: &Ty, bindings: &[crate::check::RootBinding]) -> Ty {
                 base.qualify(kept)
             }
         }
-        Ty::Named { name, roots, args } => Ty::Named {
+        UnionForm::One(Ty::Named { name, roots, args }) => Ty::Named {
             name: name.clone(),
             roots: if roots.iter().any(has_slot) {
                 let rs: Vec<Ty> = roots.iter().map(|l| Ty::Link(roots_of(l))).collect();
@@ -4206,9 +5274,38 @@ fn bind_slots(ty: &Ty, bindings: &[crate::check::RootBinding]) -> Ty {
             },
             args: args.iter().map(|a| bind_slots(a, bindings)).collect(),
         },
-        Ty::Union(xs) => Ty::Union(xs.iter().map(|a| bind_slots(a, bindings)).collect()),
-        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(|a| bind_slots(a, bindings)).collect()),
-        Ty::Array(x) => Ty::Array(Box::new(bind_slots(x, bindings))),
-        other => other.clone(),
+        UnionForm::Arms(_) => ty.map_union_arms(|a| bind_slots(a, bindings)),
+        UnionForm::One(Ty::Tuple(xs)) => Ty::Tuple(xs.iter().map(|a| bind_slots(a, bindings)).collect()),
+        UnionForm::One(Ty::Array(x)) => Ty::Array(Box::new(bind_slots(x, bindings))),
+        UnionForm::One(other) => other.clone(),
     }
+}
+
+/// [pick-kept-binder] Whether `stmts` bind the local `name` (a narrowing or a `let` of it).
+fn binds_local(stmts: &[Stmt], name: &str) -> bool {
+    stmts.iter().any(|s| matches!(s, Stmt::Narrow { local, .. } | Stmt::Let { local, .. } if local.0 == name))
+}
+
+/// [pick-kept-binder] Whether a branch's binder is one a lowering or a stamp made, which no
+/// program wrote.
+fn is_generated_binder(name: &str) -> bool {
+    name.starts_with("__") && name.ends_with('_')
+}
+
+/// The arms from the union `from` is stored as down to the union `target` is a subset of, each with
+/// the type of the union it reaches: empty when `from` is already that union, `None` when no chain of
+/// arms holding unions leads there.
+fn arm_path_to(from: &Ty, target: &Ty) -> Option<Vec<(usize, Ty)>> {
+    let (Ty::Subset { ceiling: want, .. }, Ty::Subset { ceiling: have, .. }) = (target.strip_quals(), from.strip_quals()) else { return None };
+    if have == want {
+        return Some(Vec::new());
+    }
+    for k in 0..have.info.arms.len() {
+        let payload = have.arm_payload(k);
+        if let Some(mut rest) = arm_path_to(&payload, target) {
+            rest.insert(0, (k, payload));
+            return Some(rest);
+        }
+    }
+    None
 }

@@ -1,8 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
-#[path = "unions/mod.rs"]
-pub mod unions;
 #[path = "lent.rs"]
 pub mod lent;
+#[path = "strings.rs"]
+pub mod strings;
 #[path = "seq.rs"]
 pub mod seq;
 #[path = "index.rs"]
@@ -21,8 +21,6 @@ pub mod std_core_compare;
 pub mod std_core_console;
 #[path = "std/core/index.rs"]
 pub mod std_core_index;
-#[path = "std/core/iterator.rs"]
-pub mod std_core_iterator;
 #[path = "std/core/list.rs"]
 pub mod std_core_list;
 #[path = "std/core/nonempty.rs"]
@@ -50,8 +48,8 @@ pub fn NonEmpty__List_qualifies_<T: crate::lent::Own>(list: &Vec<T>) -> bool {
 pub fn head(list: &Vec<i32>) -> i32 {
     let mut first: Option<i32> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(list, 0i32);
     return if first.is_some() {
-        let mut first__1_ = first.unwrap();
-        first__1_
+        let mut __kept1_ = first.unwrap();
+        __kept1_
     } else {
         panic!("salvo: unreachable at main:30:21")
     };
@@ -88,6 +86,9 @@ pub struct Request {
 crate::lent::lent_by_clone!([] Request);
 
 impl crate::wire::__Wire_ for Request {
+    fn __name_() -> String {
+        "Request§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.path, out);
         crate::wire::__Wire_::__enc_(&self.touches, out);

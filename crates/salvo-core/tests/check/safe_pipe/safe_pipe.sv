@@ -14,9 +14,9 @@ fn maybe(b: Bool) [] -> Int? {
 
 // The ordinary shapes: an optional result, a general union passing its
 // other arms through, and a right side that leaves.
-fn shapes(r: Ok Int | Err Str) [] -> Int? {
+fn shapes(r: Result<Int, Str>) [] -> Int? {
     let a: Int? = maybe(true) ?> double(_)
-    let _b: Int | Err Str = r ?> double(_)
+    let _b: Result<Int, Str> = r ?> double(_)
     let c: None = maybe(false) ?> return a
     return c
 }

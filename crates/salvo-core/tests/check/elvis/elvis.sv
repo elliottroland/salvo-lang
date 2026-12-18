@@ -10,9 +10,9 @@
 // A reader of a plain `Str`: the probe the narrowing cases below pass `t` to.
 fn takes_str(s: Str) [] -> None => s {}
 
-fn parse(t: Str) [] -> Ok Int | Err Str
+fn parse(t: Str) [] -> Result<Int, Str>
 => !t {
-    return err(t)
+    return Err(t)
 }
 
 // [op-elvis] The two shapes that matter: a right side that **escapes** (the
@@ -51,27 +51,30 @@ fn widening(n: Int?) [] -> Str | Int {
 
 // [op-elvis] `_` carries the elided arm, tag and all, so the right side can
 // route on it.
-fn routed(t: Str) [] -> Ok Int | Err Str
+fn routed(t: Str) [] -> Result<Int, Str>
 => !t {
-    let n: Ok Int = parse(t) ?: return _
+    let n: Result<Int, Str>.Ok Int = parse(t) ?: return _
     return n
 }
 
 // [op-elvis-last] [type-rewrap] A pick on a multi-arm subject keeps every arm
 // but the last, a sub-union of the storage, and leaves the last to `_`. On
-// `Ok Int | Ok Str | Err Str` it keeps `Ok Int | Ok Str` and `_` is `Err
-// Str`. Either way the value returned is `r`'s, so the fn declares the move.
-fn multi_arm(r: Ok Int | Ok Str | Err Str) [] -> Ok Int | Ok Str | Err Str
+// `Num Int | Word Str | Fail Str` it keeps `Num Int | Word Str` and `_` is
+// the `Fail` arm's payload, a `Str`. Either way the value returned is `r`'s, so
+// the fn declares the move.
+type Multi = Num Int | Word Str ?| Fail Str
+
+fn multi_arm(r: Multi) [] -> Multi
 => !r {
-    let kept: Ok Int | Ok Str = r ?: return _
+    let kept: Num Int | Word Str = r ?: return Fail _
     return kept
 }
 
 // [op-elvis-last] Keeping one arm of three is no longer what a pick does:
 // the kept side is two arms, which a one-arm slot refuses.
-fn first_only(r: Ok Int | Ok Str | Err Str) [] -> None {
+fn first_only(r: Multi) [] -> None {
     //~ error[var-let-infer:annotation-mismatch]
-    let _kept: Ok Int = r ?: return
+    let _kept: Multi.Num Int = r ?: return
 }
 
 // [op-elvis-last] `None` is the last arm wherever it is written: it holds no
@@ -82,33 +85,22 @@ fn none_first(n: None | Int | Str) [] -> Int | Str
     return kept
 }
 
-// [op-elvis-last] With no `None`, the written last arm is elided, whatever it
-// is: the order the arms are written in is the rule.
+// [op-elvis-last] [arm-marked] With no `None` the subject is a set of a named
+// union, whose arms keep no written order: a pick over it removes the arms its union
+// marks `?`, and a set of a union that marks none has no pick.
 fn no_none(u: Int | Str | Bool) [] -> Int | Str
 => !u {
+    //~ error[arm-marked:none]
     return u ?: "no"
 }
 
-// [op-elvis-last] [expr-placeholder] `_` is the last arm alone.
-fn placeholder_is_last(u: Int | Str | Bool) [] -> Bool
-=> !u {
-    let _kept: Int | Str = u ?: return _
-    return false
-}
-
 // [op-elvis-last] [type-union] A named union inside an optional flattens, and
-// the pick keeps all of it: `Json?` is `Json.Num | Json.Text | Json.Null |
+// the pick keeps all of it: `Json?` is `Num Int | Text Str | Null |
 // None`, and `j ?: d` is a `Json`.
-namespace Json {
-    struct Num { value: Int }
-    struct Text { value: Str }
-    struct Null {}
-}
-
-type Json = Json.Num | Json.Text | Json.Null
+type Json = Num Int | Text Str | Null
 
 fn json_or_null(j: Json?) [] -> Json {
-    return j ?: Json.Null {}
+    return j ?: Null
 }
 
 // [op-elvis-guard] A `?:` whose right side **leaves** has proved its subject
@@ -118,7 +110,8 @@ fn json_or_null(j: Json?) [] -> Json {
 // possibly-`None` value, so it passes only if the narrowing landed.
 fn guarding(t: Str?) [] -> None {
     let _v: Str = t ?: return
-    takes_str(t)
+    let Some t_some = t
+    takes_str(t_some)
 }
 
 // [op-elvis-guard] A right side that **yields a value** proves nothing: that
@@ -135,6 +128,8 @@ fn valued(t: Str?) [] -> None {
 fn guarding_pick(text: Str) [] -> None
 => !text {
     let r = parse(text)
-    let _n: Ok Int = r ?: return
-    let _again: Ok Int = r
+    let _n: Result<Int, Str>.Ok Int = r ?: return
+    let Ok _again = r
 }
+
+type AnyIntStrBool = Int | Str | Bool

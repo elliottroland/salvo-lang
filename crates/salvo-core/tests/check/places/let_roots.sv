@@ -29,7 +29,7 @@ fn an_optional(xs: List<Str>, ys: List<Str>) -> Int {
     //~ type[(Str in (xs | ys))?]
     type?(first)
     first = get(ys, 0)
-    return if first is Str { size(first) } else { 0 }
+    return if first is Str first_str { size(first_str) } else { 0 }
 }
 
 fn a_mixed_union(xs: List<Str>, ys: List<Str>) -> Int {

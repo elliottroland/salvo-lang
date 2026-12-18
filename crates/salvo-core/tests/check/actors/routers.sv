@@ -34,8 +34,8 @@ handler LocalFirst<E>(group: eff[ActorGroup<E>], config: RouteConfig = default_r
         while true {
             let view = route_view(group)
             let pick = local_first(view)
-            if !(pick is None) {
-                send(pick, m)
+            if pick is Some to {
+                send(to, m)
                 return
             }
             wait = route_wait(group, view, wait, config)

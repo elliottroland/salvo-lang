@@ -5,8 +5,8 @@
 
 //--- imported_with_the_union
 // FILE: shapes.sv
-export struct Circle : ToStr<self> by auto { r: Int }
-export struct Square : ToStr<self> by auto { side: Int }
+export struct Circle : ToStr<self> by auto, Ordered<self> by auto { r: Int }
+export struct Square : ToStr<self> by auto, Ordered<self> by auto { side: Int }
 
 export type Shape = Circle | Square : Ordered<self> by auto, ToStr<self> {
     fn to_str(value: Shape) -> Str by auto
@@ -72,7 +72,7 @@ namespace Shapes {
 type Opt<T> = Some<T> | Nothing {
     fn get_or<T>(o: Opt<T>, other: T) -> T => !o, !other {
         return when o {
-            is Some<T> { o.value }
+            is Some<T> o_some { o_some.value }
             is Nothing { other }
         }
     }

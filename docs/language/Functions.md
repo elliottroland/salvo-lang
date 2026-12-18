@@ -66,7 +66,7 @@ The parameter list touches the function's name (or its generics' `>`), and
 a call's arguments touch what is called, as in most languages: `fn
 area(s: Shape)`, `area(s)`, `xs.size()`. Unlike most, a space there is an
 error rather than style, because in a type the space means something:
-`Ok (A, B)` is the qualifier `Ok` over a tuple, and `InRange(0, 100)` is a
+`Ok (A, B)` is the tag `Ok` over a tuple, and `InRange(0, 100)` is a
 qualifier given its arguments ([Qualifiers](Qualifiers.md#arguments-and-spacing)).
 A `(` on the line after a name starts a new statement, never a call.
 Keywords are not names, so `if (ready)` and `return (a + b)` keep their
@@ -95,6 +95,65 @@ return after it), and a `when` counts when every branch returns.
 If a function's return type is not written, it is `None`. When the return
 type is exactly `None`, `return` may be written without a value, and
 returning is not required at all.
+
+## Calls that never end
+
+A function may call itself, directly or through others. The compiler warns
+(it never refuses) where such a call can be seen to never end, much as
+Rust's `unconditional_recursion` lint does, in written and stamped functions
+alike:
+
+```salvo
+fn f(x: Int) -> Int {
+    if x > 0 {
+        return f(x)          // warns: the same values, so nothing has changed
+    }
+    return 0
+}
+
+fn even(n: Int) -> Bool {
+    if n > 0 {
+        return odd(n)        // warns: `even` -> `odd` -> `even`, with `n` unchanged
+    }
+    return true
+}
+
+fn odd(n: Int) -> Bool {
+    return even(n)
+}
+
+fn h(x: Int) -> Int {        // warns: every path calls `h` before it can return
+    return h(x - 1)
+}
+```
+
+- **A call with the function's own values.** Each argument is the function's
+  parameter of the same position, as written (`f(x)` in `f(x: Int)`; a
+  named argument in its own place counts too). A function with no parameters
+  calling itself is one. Operators and interpolation are calls: an `eq(a: Pt,
+  b: Pt)` whose body is `a == b` warns, and so does a call whose implicit is
+  filled with the function itself and given its values.
+- **Values that may have changed are not the same.** A `Mut` argument
+  (`drain(xs: Mut List<Int>)`), a function value (a lambda may hold state of
+  its own), a function that takes effects (`repl() [Console]` reads a new
+  line each time) and parameters in other places (`gcd(b, a)`) keep the call
+  silent. So do a value through a `let`, a `copy` or a lambda: the rule
+  reads what is written.
+- **A cycle of such calls** warns once, at its first call, naming the cycle,
+  when the parameters come back to their own places around it (swapping two
+  of them twice does).
+- **A function every path of which calls itself** warns at its name,
+  whatever the arguments: `h` above. A path that returns, throws or reaches
+  a `Never` first silences it, and a loop may not run.
+- **What is not counted**: a call the compiler already knows is unreachable
+  (after a `return` or a loop that never ends), a call inside a lambda, a
+  send (`tick@self(n)` is a message for later), and an `iter fn` calling
+  itself, which only builds an iterator.
+
+A template that calls itself with `name@[site canbe self]` reaches the stamp
+the same way, and gets the same warning; a plain `name@[site]` call never
+reaches the function being stamped
+([Compile-time functions](Compile-Time-Functions.md#by-stamping)).
 
 ## Dot calls
 
@@ -140,9 +199,9 @@ Any member takes the dot call, even one that is not a function. When a
 member hides a function the uniform call would have reached, the member is
 called and the compiler warns, naming both spellings: `(x.name)(…)` for the
 member and `name(x, …)` for the function. `x?.name(args)` follows the same
-rule on the value it narrowed to, or on each kept arm when no one function
-takes them all ([`?.`](Data-and-Types.md#reaching-through-)), as a dot call
-on any union does ([a call over a union's arms](#a-call-over-a-unions-arms)).
+rule on the value it narrowed to, the kept arms as one value
+([`?.`](Data-and-Types.md#reaching-through-)); a dot call on a
+union is carved with `over` ([a call over a union's arms](Unions.md#calling-a-function-with-a-union)).
 
 ## Generic functions
 
@@ -304,13 +363,18 @@ anyway.
   beats `List<T>`. Which *kind* of qualifier never matters: ranking `Mut`
   against `NonEmpty` would ask you to know more than what is in front of
   you;
+- a plain value that two overloads each reach by a conversion is **ambiguous**,
+  whichever unions are involved: `f(1)` with `f(Number)` and `f(Int?)` is an
+  error (each wraps the `Int`), while `f(Int)` beside `f(Int?)` takes the `Int`;
 - a **fixed** parameter list beats a variadic one, so `List()` picks a
   no-argument overload over `List(...elems)`.
 
 Specificity can never exceed what the caller knows: a value whose type is
 `Int | Str` does not fit `f(Int)` at all, and once narrowed with `is`, it
-does. (With an `f(Str)` as well, the call is run on each arm instead: see
-[a call over a union's arms](#a-call-over-a-unions-arms).)
+does. (With an `f(Str)` as well, `f(u)` is refused: carve the union with an
+[`over` clause](Unions.md#carving-a-union-over), `f(u) over *` for a call per
+arm or `f(u) over Int | Str` for parts; see [a call over a union's
+arms](Unions.md#calling-a-function-with-a-union).)
 
 A candidate wins only by being at least as specific in *every* argument and
 more specific in at least one. Nothing else takes part (not effects, not
@@ -325,6 +389,21 @@ in *which* qualifier they demand. The call is an error naming both
 candidates, never a coin flip. Two declarations with the same parameter
 *types* and the same return type are a duplicate rather than an overload
 set, reported where the second one is written.
+
+**One overload per union instance.** A subset of a named union's arms is
+that union at run time, so parameters that are the same union instance, or
+subsets of its arms, are the same parameter for overloading: of `f(n:
+Number)`, `f(n: Number.(Int | Long))` and `f(n: Number.Int)`, one may be
+declared in a module, and a second is the error `fn-overload:same-union`
+whatever it returns. With several parameters, a second declaration is
+refused when every position agrees, each being the same type or the same
+union instance. A payload is not its arm, so `f(n: Int)` beside `f(n:
+Number.Int)` is an overload set (a plain `Int` takes the first, a written
+`Number.Int` the second); so are a literal union beside its base (`f(s:
+"a" | "b")` and `f(s: Str)`) and two instances of one generic union
+(`f(b: Box<Int>)` and `f(b: Box<Str>)`). Optionals follow the same rule:
+`f(n: Int?)` beside `f(n: Option.Some Int)` is refused, `f(n: Int?)` beside
+`f(s: Str?)` is not. See [Unions](Unions.md#overloads-over-one-union).
 
 ### Saying which one you meant
 
@@ -410,6 +489,11 @@ name exactly as `tag(1)` picks it, and a `tag(v: Int)` of your own beside
 the imported one is ambiguous by name as it is at a call: write
 `apply(tag@main, 1)` or `apply(tag@lib, 1)`, or rename one.
 
+`f over P` at a call argument is not passing `f` by name: it stands
+for a lambda whose body is the call `f(…) over P`, so each part chooses its
+own `f` at its narrowed types ([Passing a carved
+function](Unions.md#passing-a-carved-function-f-over-p)).
+
 **Filling an implicit parameter** is the same query against a type rather
 than an argument list, so it follows the same rule: every visible overload
 that fits competes, the most specific signature wins, and no single winner
@@ -435,77 +519,13 @@ explicitly, as `to_str = as_hex` where the implicit is filled. See
 
 ### A call over a union's arms
 
-When no function takes a union argument as a whole, a call **runs the
-overload for whichever arm the argument is**. With an `f` for each of two
-structs, `f(u)` on an `A | B` is the `when` you would otherwise write by
-hand, and its result is the join of the arms' results:
-
-```salvo
-struct A { x: Int }
-struct B { x: Str }
-
-fn f(a: A) -> Int {
-    return a.x
-}
-
-fn f(b: B) -> Str {
-    return b.x.copy()
-}
-
-fn short(u: A | B) -> Int | Str {
-    return f(u)
-}
-
-fn long(u: A | B) -> Int | Str {
-    return when u {
-        is A { f(u) }
-        is B { f(u) }
-    }
-}
-
-fn dot(u: A | B) -> Int | Str {
-    return u.f()              // the same: a dot call is a call
-}
-
-fn field(u: A | B) -> Int | Str {
-    return u.x                // `x` read on each struct
-}
-```
-
-It is the overload rule applied once per arm, not a new kind of function:
-there is no "union method" to declare, and nothing like Kotlin's `sealed`
-dispatch or a Rust trait object is involved. The dispatch is a `switch` on
-the argument's arm, the same one a `when` compiles to.
-
-- **A function that takes the union wins.** The call is resolved as written
-  first. A function over `A | B`, a generic `T`, or a named union's own
-  function takes the whole value, and the arms are never tried; a program
-  that resolved without the dispatch means exactly what it did.
-- **Operators take part**, since an operator is the call it names: `l + 1`
-  on an `Int | Long` is `plus(Int, Int)` or `plus(Long, Int)`, by the arm.
-  `&&`, `||` and `!` work on `Bool` alone and do not.
-- **Every arm must resolve.** When some do not, one error names them. An
-  optional is the exception: with only `f(Int)`, `f(o)` on an `Int?` is the
-  ordinary "no `f` takes `Int?`" error, with its hint to narrow first,
-  since `None` is an arm nobody meant to dispatch on.
-- **One argument at a time.** With two union arguments (`two(u, v)`) the
-  combinations are not tried, and the error says so: narrow all but one.
-- **Order is kept.** The argument has to be read before the call, to know
-  its arm. So it must be the first argument (the receiver of a dot call,
-  which may be any expression, like `make().f()`), or a variable (or a
-  field of one) after arguments that are variables, fields or number,
-  `Bool` and `Char` literals. `f(next(), u)` is refused rather than reading
-  `u` before `next()` runs.
-- **A field read this way is a value**, not a place: `u.x` can be read, or
-  passed on, but `u.x = 1` is still an error, since a union has no fields.
-- **Implicits are dispatched too**, since an implicit is the call written
-  as a lambda: with no `show` over `A | B`, `?show: (A | B) -> Str` is filled
-  with `(x) -> when x { is A { show(x) } is B { show(x) } }`
-  ([Implicit parameters](Implicit-Parameters.md#how-a-call-resolves-an-implicit)).
-  An interpolated union is the call `to_str(u)`, so it is dispatched the
-  same way. A function value written by name (`apply(u, show)`) is found by
-  its type and is not.
-
-`?.` is the same dispatch over the arms it keeps
-([reaching through](Data-and-Types.md#reaching-through-)), and so is a
-`?>` whose right side calls a function on `_`.
+When no function takes a union argument as a whole, the call is refused, and
+`over` runs the overload for whichever arm the argument is: `f(u) over *` on an
+`A | B` with an `f(A)` and an `f(B)` is the `when` you would otherwise write
+by hand. A function that takes the union whole (one over `A | B`, or a generic
+`T`) is an ordinary call and needs no `over`. To say how a union is split,
+`f(a, b) over Json | Str else { v }` writes that `when` for you.
+[Calling a function with a union](Unions.md#calling-a-function-with-a-union)
+has the rules, and [carving a union](Unions.md#carving-a-union-over) the
+`over` form, including `f over P`, which passes a carved function where a
+function value is wanted and differs from passing `f` by name.

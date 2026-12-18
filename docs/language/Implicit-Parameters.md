@@ -180,7 +180,7 @@ stream:
 
 ```salvo
 fns Next<It, T, [E]> {
-    fn next(it: Mut It) [E] -> Emitted T | Finished => it: Mut
+    fn next(it: Mut It) [E] -> T? => it: Mut
 }
 
 fn map<It, T, U, [E]>(it: Mut It, f: (T) [E] -> U, ?Next<It, T, [E]>) -> Mut List<U> => it: Mut, f { ... }
@@ -219,21 +219,40 @@ effects and ignores them.
   A chain longer than four is shortened in the middle (`… 6 more …`), and
   one that would nest more than 8 levels deep, or that needs itself, is
   refused the same way.
-- **A position over a union is filled arm by arm** when no function takes
-  the union whole, as a call is
-  ([a call over a union's arms](Functions.md#a-call-over-a-unions-arms)): an
-  implicit is a lambda the compiler writes for you, so `println(u)` on a
-  `u: Int | Point` fills `?to_str: (x: Int | Point) -> Str` with
+- **A function declared for a type fills an implicit wanted for that type,
+  inside its own body too.** A recursive union's `to_str` that prints a
+  `List<Json>` fills that list's `?to_str: (Json) -> Str` with itself, which is
+  ordinary recursion at run time (as Rust's `impl Display for Json` formats a
+  `Vec<Json>` through itself); so do `eq` (written out, over `over *`, or
+  derived with `by auto`), `hash` and `cmp`:
 
   ```salvo
-  (x) -> when x { is Int { to_str(x) } is Point { to_str(x) } }
+  type Json = Array List<Json> | Str : ToStr<self> {
+      fn to_str(json: Json) -> Str {
+          return when json {
+              is Array a { a.to_str() }   // `List<Json>`'s `to_str`, filled with this one
+              is Str s { s }
+          }
+      }
+  }
   ```
 
-  each arm's `to_str` chosen as that call would choose it. A function that
-  takes the union whole (a named union's own `to_str`) wins, and an arm with
-  none is one error naming the arms. The same goes for a position nested
-  below another, such as the element `to_str` printing a `List<Int | Point>`
-  needs.
+  A candidate whose *own* implicit could only be filled by itself at the same
+  type (`fn show(x: Foo, ?show: (Foo) -> Str)`) is still the cycle above.
+- **A position over a union is filled by a function that takes it whole.**
+  A named union's own `to_str` (declared in its body, `: ToStr<self> by
+  auto` included) fills it. When none does, the call is refused, as any call
+  over a union no function takes whole is
+  ([calling a function with a union](Unions.md#calling-a-function-with-a-union)):
+  `println(u)` on a `u: Int | Point` cannot fill
+  `?to_str: (x: Int | Point) -> Str`, and `println(u) over *` is the call
+  carved, once per arm, each arm filling its own `?to_str`. An
+  interpolation is the same call, `to_str(u)`, so `"${u}"` is refused too,
+  and `"${to_str(u) over *}"` carves it. `println(xs)` and `"${xs}"` with
+  `xs: List<Int | Point>` are refused, and a union inside a type cannot be
+  carved with `over`: declare the union's `to_str`. A mixed value (`Str in
+  (xs | None)`, viewed on one path and owned on another) is no union: it is
+  a `Str`, filled as one.
 - **What the implicit resolves to can determine the call's type arguments.**
   Resolution runs *between* the arguments, not after them, so a variable that
   appears only in the implicit's type is still inferred. It is read off the

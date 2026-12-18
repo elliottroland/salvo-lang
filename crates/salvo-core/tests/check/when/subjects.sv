@@ -6,7 +6,9 @@
 export qualifier Ok<T> for T
 export qualifier Err<T> for T
 
-export fn f(x: Ok Int | Err Str) -> Int {
+export type OkOrErr = Ok Int | Err Str
+
+export fn f(x: OkOrErr) -> Int {
     //~ error[when-exhaustive:missing-arms]
     let v = when x {
         is Ok {
@@ -57,26 +59,29 @@ export fn f(x: Int) -> Int {
     return 0
 }
 
+type IntOrStr = Int | Str
+
 //--- when_field_subject_is_rejected
 // [when-union-subject] `when` still requires a plain variable subject.
-export qualifier Ok<T> for T
+export qualifier Okay<T> for T
 
 //~ error[deduce-default:kept-by-default-moved]
-export fn ok<T>(value: T) -> +Ok T {
+export fn ok<T>(value: T) -> +Okay T {
     return value
 }
 
+export type OkayOrStr = Okay Int | Str
+
 export struct Holder {
-    result: Ok Int | Str
+    result: OkayOrStr
 }
 
 export fn main() [use] -> None {
     use StdConsole
-    //~ error[fn-overload-ambiguous:call]
     let h = Holder {result: ok(1)}
     //~ error[when-union-subject:not-a-variable]
     when h.result {
-        is Ok {
+        is Okay {
             println("ok")
         }
         is Str {

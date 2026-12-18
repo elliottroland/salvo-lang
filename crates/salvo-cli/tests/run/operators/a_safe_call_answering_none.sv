@@ -39,31 +39,25 @@ fn main() [use] {
 // `Str` encodes as the `Json.Text` its `to_json` answers (until 2026-11-13
 // the pick kept `Json.Num` alone and the `Str` came out `null`).
 //--- a_safe_call_then_a_pick_over_a_generic_optional
-namespace Json {
-    struct Num { value: Int }
-    struct Text { value: Str }
-    struct Null {}
-}
-
-type Json = Json.Num | Json.Text | Json.Null
+type Json = Num Int | Text Str | Null
 
 fn to_json(n: Int) [] -> Json {
-    return Json.Num { value: n }
+    return Json.Num n
 }
 
 fn to_json(s: Str) [] -> Json {
-    return Json.Text { value: s.copy() }
+    return Json.Text s.copy()
 }
 
 fn to_json<T>(value: T?, ?to_json: (T) -> Json) [] -> Json {
-    return value?.to_json() ?: Json.Null {}
+    return value?.to_json() ?: Null
 }
 
 fn shown(j: Json) [] -> Str {
     return when j {
-        is Json.Num { "num ${j.value}" }
-        is Json.Text { "text ${j.value}" }
-        is Json.Null { "null" }
+        is Num j_num { "num ${j_num}" }
+        is Text j_text { "text ${j_text}" }
+        is Null { "null" }
     }
 }
 

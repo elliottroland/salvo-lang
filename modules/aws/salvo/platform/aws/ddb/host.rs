@@ -9,7 +9,6 @@
 use crate::aws::*;
 use crate::aws_ddb::*;
 use crate::aws_ddb_host::*;
-use crate::unions::*;
 use crate::std_core_checked::Checked;
 use aws_sdk_dynamodb::error::ProvideErrorMetadata;
 
@@ -40,7 +39,7 @@ async fn salvo_aws_config(config: &AwsConfig) -> aws_config::SdkConfig {
     let mut loader = aws_config::defaults(aws_config::BehaviorVersion::latest())
         .region(aws_config::Region::new(config.region.code.clone()));
     match &config.credentials {
-        Union3::U1(p) => {
+        Credentials::ProfileCredentials(p) => {
             use aws_config::profile::profile_file::{ProfileFileKind, ProfileFiles};
             let files = ProfileFiles::builder()
                 .with_file(ProfileFileKind::Credentials, salvo_expand_home(&p.path))
@@ -51,12 +50,12 @@ async fn salvo_aws_config(config: &AwsConfig) -> aws_config::SdkConfig {
                 .build();
             loader = loader.credentials_provider(provider);
         }
-        Union3::U2(_) => {
+        Credentials::EnvironmentCredentials(_) => {
             loader = loader.credentials_provider(
                 aws_config::environment::EnvironmentVariableCredentialsProvider::new(),
             );
         }
-        Union3::U3(_) => {}
+        Credentials::DefaultChain(_) => {}
     }
     if let Some(endpoint) = &config.endpoint {
         loader = loader.endpoint_url(endpoint.clone());
@@ -77,7 +76,7 @@ impl crate::aws_ddb::DdbPlatformSync for HostDdb {
             .set_projection_expression(input.projection_expression.as_ref().map(|x| x.clone()))
             .set_expression_attribute_names(input.expression_attribute_names.as_ref().map(|x| x.iter().map(|(k, v)| (k.clone(), v.clone())).collect::<std::collections::HashMap<_, _>>()));
         self.rt.spawn(async move {
-            let answer: Union2<GetItemOutput, Checked<Union2<DdbError, AwsError>>> = match call.send().await {
+            let answer: crate::std_core_result::Result<GetItemOutput, Checked<DdbFailure>> = match call.send().await {
                 Ok(out) => { let _ = &out; GetItem::ok(from_sdk_get_item_output(&out)) }
                 Err(e) => GetItem::err(salvo_failure(e, |err, out| {
                 if let aws_sdk_dynamodb::operation::get_item::GetItemError::ProvisionedThroughputExceededException(x) = err {
@@ -111,7 +110,7 @@ impl crate::aws_ddb::DdbPlatformSync for HostDdb {
             .set_expression_attribute_values(input.expression_attribute_values.as_ref().map(|x| x.iter().map(|(k, v)| (k.clone(), to_sdk_attribute_value(v))).collect::<std::collections::HashMap<_, _>>()))
             .set_return_values_on_condition_check_failure(input.return_values_on_condition_check_failure.as_ref().map(|x| aws_sdk_dynamodb::types::ReturnValuesOnConditionCheckFailure::from(x.as_str())));
         self.rt.spawn(async move {
-            let answer: Union2<PutItemOutput, Checked<Union2<DdbError, AwsError>>> = match call.send().await {
+            let answer: crate::std_core_result::Result<PutItemOutput, Checked<DdbFailure>> = match call.send().await {
                 Ok(out) => { let _ = &out; PutItem::ok(from_sdk_put_item_output(&out)) }
                 Err(e) => PutItem::err(salvo_failure(e, |err, out| {
                 if let aws_sdk_dynamodb::operation::put_item::PutItemError::ConditionalCheckFailedException(x) = err {
@@ -148,7 +147,7 @@ impl crate::aws_ddb::DdbPlatformSync for HostDdb {
             .set_expression_attribute_values(input.expression_attribute_values.as_ref().map(|x| x.iter().map(|(k, v)| (k.clone(), to_sdk_attribute_value(v))).collect::<std::collections::HashMap<_, _>>()))
             .set_return_values_on_condition_check_failure(input.return_values_on_condition_check_failure.as_ref().map(|x| aws_sdk_dynamodb::types::ReturnValuesOnConditionCheckFailure::from(x.as_str())));
         self.rt.spawn(async move {
-            let answer: Union2<DeleteItemOutput, Checked<Union2<DdbError, AwsError>>> = match call.send().await {
+            let answer: crate::std_core_result::Result<DeleteItemOutput, Checked<DdbFailure>> = match call.send().await {
                 Ok(out) => { let _ = &out; DeleteItem::ok(from_sdk_delete_item_output(&out)) }
                 Err(e) => DeleteItem::err(salvo_failure(e, |err, out| {
                 if let aws_sdk_dynamodb::operation::delete_item::DeleteItemError::ConditionalCheckFailedException(x) = err {
@@ -191,7 +190,7 @@ impl crate::aws_ddb::DdbPlatformSync for HostDdb {
             .set_expression_attribute_names(input.expression_attribute_names.as_ref().map(|x| x.iter().map(|(k, v)| (k.clone(), v.clone())).collect::<std::collections::HashMap<_, _>>()))
             .set_expression_attribute_values(input.expression_attribute_values.as_ref().map(|x| x.iter().map(|(k, v)| (k.clone(), to_sdk_attribute_value(v))).collect::<std::collections::HashMap<_, _>>()));
         self.rt.spawn(async move {
-            let answer: Union2<QueryOutput, Checked<Union2<DdbError, AwsError>>> = match call.send().await {
+            let answer: crate::std_core_result::Result<QueryOutput, Checked<DdbFailure>> = match call.send().await {
                 Ok(out) => { let _ = &out; Query::ok(from_sdk_query_output(&out)) }
                 Err(e) => Query::err(salvo_failure(e, |err, out| {
                 if let aws_sdk_dynamodb::operation::query::QueryError::ProvisionedThroughputExceededException(x) = err {
@@ -232,7 +231,7 @@ impl crate::aws_ddb::DdbPlatformSync for HostDdb {
             .set_global_table_settings_replication_mode(input.global_table_settings_replication_mode.as_ref().map(|x| aws_sdk_dynamodb::types::GlobalTableSettingsReplicationMode::from(x.as_str())))
             .set_vector_indexes(input.vector_indexes.as_ref().map(|x| x.iter().map(|e| to_sdk_vector_index(e)).collect::<Vec<_>>()));
         self.rt.spawn(async move {
-            let answer: Union2<CreateTableOutput, Checked<Union2<DdbError, AwsError>>> = match call.send().await {
+            let answer: crate::std_core_result::Result<CreateTableOutput, Checked<DdbFailure>> = match call.send().await {
                 Ok(out) => { let _ = &out; CreateTable::ok(from_sdk_create_table_output(&out)) }
                 Err(e) => CreateTable::err(salvo_failure(e, |_, _| {})),
             };
@@ -246,7 +245,7 @@ impl crate::aws_ddb::DdbPlatformSync for HostDdb {
         let call = client.delete_table()
             .set_table_name(Some((&input.table_name).clone()));
         self.rt.spawn(async move {
-            let answer: Union2<DeleteTableOutput, Checked<Union2<DdbError, AwsError>>> = match call.send().await {
+            let answer: crate::std_core_result::Result<DeleteTableOutput, Checked<DdbFailure>> = match call.send().await {
                 Ok(out) => { let _ = &out; DeleteTable::ok(from_sdk_delete_table_output(&out)) }
                 Err(e) => DeleteTable::err(salvo_failure(e, |_, _| {})),
             };
@@ -1008,33 +1007,33 @@ fn from_sdk_delete_table_output(v: &aws_sdk_dynamodb::operation::delete_table::D
     }
 }
 
-fn to_sdk_attribute_value(v: &Union10<AttributeValueS, AttributeValueN, AttributeValueB, AttributeValueSs, AttributeValueNs, AttributeValueBs, AttributeValueM, AttributeValueL, AttributeValueBool, AttributeValueNull>) -> aws_sdk_dynamodb::types::AttributeValue {
+fn to_sdk_attribute_value(v: &AttributeValue) -> aws_sdk_dynamodb::types::AttributeValue {
     match v {
-        Union10::U1(x) => aws_sdk_dynamodb::types::AttributeValue::S(x.value.clone()),
-        Union10::U2(x) => aws_sdk_dynamodb::types::AttributeValue::N(x.value.clone()),
-        Union10::U3(x) => aws_sdk_dynamodb::types::AttributeValue::B(aws_sdk_dynamodb::primitives::Blob::new(x.value.clone())),
-        Union10::U4(x) => aws_sdk_dynamodb::types::AttributeValue::Ss(x.value.clone()),
-        Union10::U5(x) => aws_sdk_dynamodb::types::AttributeValue::Ns(x.value.clone()),
-        Union10::U6(x) => aws_sdk_dynamodb::types::AttributeValue::Bs(x.value.iter().map(|b| aws_sdk_dynamodb::primitives::Blob::new(b.clone())).collect()),
-        Union10::U7(x) => aws_sdk_dynamodb::types::AttributeValue::M(x.value.iter().map(|(k, e)| (k.clone(), to_sdk_attribute_value(e))).collect()),
-        Union10::U8(x) => aws_sdk_dynamodb::types::AttributeValue::L(x.value.iter().map(|e| to_sdk_attribute_value(e)).collect()),
-        Union10::U9(x) => aws_sdk_dynamodb::types::AttributeValue::Bool(x.value),
-        Union10::U10(x) => aws_sdk_dynamodb::types::AttributeValue::Null(x.value),
+        AttributeValue::S(x) => aws_sdk_dynamodb::types::AttributeValue::S(x.clone()),
+        AttributeValue::N(x) => aws_sdk_dynamodb::types::AttributeValue::N(x.clone()),
+        AttributeValue::B(x) => aws_sdk_dynamodb::types::AttributeValue::B(aws_sdk_dynamodb::primitives::Blob::new(x.clone())),
+        AttributeValue::Ss(x) => aws_sdk_dynamodb::types::AttributeValue::Ss(x.clone()),
+        AttributeValue::Ns(x) => aws_sdk_dynamodb::types::AttributeValue::Ns(x.clone()),
+        AttributeValue::Bs(x) => aws_sdk_dynamodb::types::AttributeValue::Bs(x.iter().map(|b| aws_sdk_dynamodb::primitives::Blob::new(b.clone())).collect()),
+        AttributeValue::M(x) => aws_sdk_dynamodb::types::AttributeValue::M(x.iter().map(|(k, e)| (k.clone(), to_sdk_attribute_value(e))).collect()),
+        AttributeValue::L(x) => aws_sdk_dynamodb::types::AttributeValue::L(x.iter().map(|e| to_sdk_attribute_value(e)).collect()),
+        AttributeValue::Bool(x) => aws_sdk_dynamodb::types::AttributeValue::Bool(*x),
+        AttributeValue::Null(x) => aws_sdk_dynamodb::types::AttributeValue::Null(*x),
     }
 }
 
-fn from_sdk_attribute_value(v: &aws_sdk_dynamodb::types::AttributeValue) -> Union10<AttributeValueS, AttributeValueN, AttributeValueB, AttributeValueSs, AttributeValueNs, AttributeValueBs, AttributeValueM, AttributeValueL, AttributeValueBool, AttributeValueNull> {
+fn from_sdk_attribute_value(v: &aws_sdk_dynamodb::types::AttributeValue) -> AttributeValue {
     match v {
-        aws_sdk_dynamodb::types::AttributeValue::S(x) => Union10::U1(AttributeValueS { value: x.to_string() }),
-        aws_sdk_dynamodb::types::AttributeValue::N(x) => Union10::U2(AttributeValueN { value: x.to_string() }),
-        aws_sdk_dynamodb::types::AttributeValue::B(x) => Union10::U3(AttributeValueB { value: x.as_ref().to_vec() }),
-        aws_sdk_dynamodb::types::AttributeValue::Ss(x) => Union10::U4(AttributeValueSs { value: x.iter().map(|s| s.to_string()).collect() }),
-        aws_sdk_dynamodb::types::AttributeValue::Ns(x) => Union10::U5(AttributeValueNs { value: x.iter().map(|s| s.to_string()).collect() }),
-        aws_sdk_dynamodb::types::AttributeValue::Bs(x) => Union10::U6(AttributeValueBs { value: x.iter().map(|b| b.as_ref().to_vec()).collect() }),
-        aws_sdk_dynamodb::types::AttributeValue::M(x) => Union10::U7(AttributeValueM { value: { let mut __es: Vec<_> = x.iter().map(|(k, e)| (k.clone(), from_sdk_attribute_value(e))).collect(); __es.sort_by(|a, b| a.0.cmp(&b.0)); crate::platform_std_core_map::canonical_map(__es) } }),
-        aws_sdk_dynamodb::types::AttributeValue::L(x) => Union10::U8(AttributeValueL { value: x.iter().map(|e| from_sdk_attribute_value(e)).collect() }),
-        aws_sdk_dynamodb::types::AttributeValue::Bool(x) => Union10::U9(AttributeValueBool { value: *x }),
-        aws_sdk_dynamodb::types::AttributeValue::Null(x) => Union10::U10(AttributeValueNull { value: *x }),
+        aws_sdk_dynamodb::types::AttributeValue::S(x) => AttributeValue::S(x.to_string()),
+        aws_sdk_dynamodb::types::AttributeValue::N(x) => AttributeValue::N(x.to_string()),
+        aws_sdk_dynamodb::types::AttributeValue::B(x) => AttributeValue::B(x.as_ref().to_vec()),
+        aws_sdk_dynamodb::types::AttributeValue::Ss(x) => AttributeValue::Ss(x.iter().map(|s| s.to_string()).collect()),
+        aws_sdk_dynamodb::types::AttributeValue::Ns(x) => AttributeValue::Ns(x.iter().map(|s| s.to_string()).collect()),
+        aws_sdk_dynamodb::types::AttributeValue::Bs(x) => AttributeValue::Bs(x.iter().map(|b| b.as_ref().to_vec()).collect()),
+        aws_sdk_dynamodb::types::AttributeValue::M(x) => AttributeValue::M({ let mut __es: Vec<_> = x.iter().map(|(k, e)| (k.clone(), from_sdk_attribute_value(e))).collect(); __es.sort_by(|a, b| a.0.cmp(&b.0)); crate::platform_std_core_map::canonical_map(__es) }),
+        aws_sdk_dynamodb::types::AttributeValue::L(x) => AttributeValue::L(x.iter().map(|e| from_sdk_attribute_value(e)).collect()),
+        aws_sdk_dynamodb::types::AttributeValue::Bool(x) => AttributeValue::Bool(*x),
+        aws_sdk_dynamodb::types::AttributeValue::Null(x) => AttributeValue::Null(*x),
         other => panic!("DynamoDB sent an attribute value this client does not map: {:?}", other),
     }
 }
@@ -1053,7 +1052,7 @@ fn salvo_code(code: &str) -> String {
 fn salvo_failure<E>(
     e: aws_sdk_dynamodb::error::SdkError<E, aws_sdk_dynamodb::config::http::HttpResponse>,
     extra: impl FnOnce(&E, &mut DdbError),
-) -> Checked<Union2<DdbError, AwsError>>
+) -> Checked<DdbFailure>
 where
     E: ProvideErrorMetadata + std::error::Error + Send + Sync + 'static,
 {

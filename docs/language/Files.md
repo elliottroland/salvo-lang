@@ -12,11 +12,11 @@ import std.fs
 import std.fs.path
 
 fn word_count(name: Str) [Fs] -> Int => name {
-    let text = read_to_str(path(name))   // Ok Str | Err Checked<FsError>
+    let text = read_to_str(path(name))   // Result<Str, Checked<FsError>>
     when text {
-        is Ok { return size(split(text, " ")) }
-        is Err {
-            ignore(text)                 // an error must be looked at
+        is Ok contents { return size(split(contents, " ")) }
+        is Err failure {
+            ignore(failure)              // an error must be looked at
             return 0
         }
     }
@@ -80,20 +80,20 @@ When a file is too big to hold at once, or needs reading in parts, open it.
 A function that reads a file this way still declares `[Fs]` and nothing else:
 
 ```salvo
-fn first_line(path: Path) [Fs] -> Ok Str | Err Checked<FsError> => path {
+fn first_line(path: Path) [Fs] -> Result<Str, Checked<FsError>> => path {
     let opened = open_read(path)
     if opened is Err {
         return opened                    // the error travels; it still owes
     }
-    let s: InStream = opened             // s owes: a stream must be closed
+    let Ok s = opened                    // s owes: a stream must be closed
     let line = read_line(s)              // a `Streams` member, in scope through `Fs`
     let closed = close(s)                // the discharger, and it reports
-    if closed is Err {
-        return err(checked<FsError>(Streaming {error: detach(closed)}))
+    if closed is Err failure {
+        return Err(checked<FsError>(Streaming {error: detach(failure)}))
     }
     when line {
-        is Str { return ok(line) }
-        is None { return err(checked<FsError>(IoError {path: to_str(path), message: "empty"})) }
+        is Str l { return Ok(l) }
+        is None { return Err(checked<FsError>(IoError {path: to_str(path), message: "empty"})) }
     }
 }
 ```
@@ -117,7 +117,7 @@ Four things in that function are the language's, not the library's:
   `FsError`'s `Streaming { error }` arm, so it answers one type.
 * **Failures are returned, never thrown.** An effect member may declare no
   effects, `Throw` included, so every fallible member answers
-  `Ok T | Err Checked<…>`.
+  `Result<T, Checked<…>>`.
 
 ## Reading the lines
 
@@ -164,8 +164,8 @@ fn main() [use] {
     use DefaultFs()       // Salvo: mints the tokens, maps the errors
     let text = read_to_str(path("notes.txt"))
     when text {
-        is Ok { println(text) }
-        is Err { println(to_str(detach(text))) }
+        is Ok contents { println(contents) }
+        is Err failure { println(to_str(detach(failure))) }
     }
 }
 ```
@@ -248,7 +248,7 @@ byte read stopped:
 
 ```salvo
 let s: InStream = opened
-let head = read_bytes(s, 4)      // Ok Bytes | Err Checked<StreamError>
+let head = read_bytes(s, 4)      // Result<Bytes, Checked<StreamError>>
 let rest = read_all(s)           // continues after those four bytes
 ```
 
@@ -277,11 +277,11 @@ let buf = mut_bytes()
 let reading = true
 while reading {
     clear(buf)
-    let got = read_to(s, buf, 65536)     // Ok Int | Err Checked<StreamError>
+    let got = read_to(s, buf, 65536)     // Result<Int, Checked<StreamError>>
     when got {
-        is Ok { if got == 0 { reading = false } else { consume(buf) } }
-        is Err {
-            ignore(got)
+        is Ok n { if n == 0 { reading = false } else { consume(buf) } }
+        is Err failure {
+            ignore(failure)
             reading = false
         }
     }
@@ -302,19 +302,19 @@ out of sight entirely: [`copy_stream(s, w)`](../../lib/std/stream.sv#fn-copy_str
 
 A read can also **not block**. `receive(s, reply)` hands the stream and a
 continuation to the provider and returns at once; the answer arrives on the
-reply: the bytes and the stream back, or `End`, or a failure (both of which
-have closed the stream). Replies and `send fn` are explained in
-[Concurrency](Concurrency.md).
+reply, a [`Read`](../../lib/std/stream.sv#type-read): the bytes and the
+stream back, or `End`, or a failure (both of which have closed the stream).
+Replies and `send fn` are explained in [Concurrency](Concurrency.md).
 
 ```salvo
-send fn on_chunk(total: Long, got: Received) [Streams, Console] => !got {
+send fn on_chunk(total: Long, got: Read<Packet, Checked<StreamError>>) [Streams, Console] => !got {
     when got {
-        is Ok {
-            let {bytes, stream} = got              // the stream comes back with the bytes
+        is Ok packet {
+            let {bytes, stream} = packet           // the stream comes back with the bytes
             receive(stream, replyto on_chunk(total + to_long(size(bytes))))
         }
         is End { println("${total} bytes") }       // closed already: nothing owed
-        is Err { ignore(got) }
+        is Err failure { ignore(failure) }
     }
 }
 ```
@@ -369,12 +369,15 @@ import std.codec.encode
 import std.codec.decode
 
 let _n = write_value(out, Notice { id: "a1", body: "hello" })
-let back = read_value<Notice>(input)   // Ok Notice | End | Err Checked<StreamError>
+let back = read_value<Notice>(input)   // Read<Notice, Checked<StreamError>>
 ```
 
 The encoding is the one actors use across the network
 ([Concurrency](Concurrency.md)), so a file written by a Kotlin program reads
-back in a Rust one. A read answers `End` when the stream has ended before it,
-and an error when it ends part-way through or the bytes are not a value of the
-type asked for. The two `import`s bring the codec the call needs: a value's
-encoding belongs to its type, so the caller, who knows the type, supplies it.
+back in a Rust one. A read answers a [`Read`](../../lib/std/stream.sv#type-read):
+`Ok` with the value, `End` (a tag with no payload) when the stream has ended
+before it, and `Err` when it ends part-way through or the bytes are not a value
+of the type asked for. `End` and `Err` are the marked arms, so `back ?:
+return _` keeps the value and hands the other two on. The two `import`s bring
+the codec the call needs: a value's encoding belongs to its type, so the
+caller, who knows the type, supplies it.

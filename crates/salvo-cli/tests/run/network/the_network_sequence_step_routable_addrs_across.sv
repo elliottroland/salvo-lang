@@ -64,14 +64,16 @@ fn main() [use, spawn] {
         println("addr did not decode")
         return
     }
-    println("is proxy: ${!(credits(far) is None)}")
+    let Some far_some = far
+    println("is proxy: ${!(credits(far_some) is None)}")
     let timer = spawn DefaultTimer() on pool(1)
     let _t = waitfor f: Reply<Fired> { timer.after(millis(300), f) }
-    println("credits after a beat: ${credits(far) ?: -1}")
+    println("credits after a beat: ${credits(far_some) ?: -1}")
     for i in range(0, 5) {
-        far.bump(i)                         // 0+1+2+3+4 = 10, through a capacity-2 mailbox
+        let Some far_some2 = far
+        far_some2.bump(i)                         // 0+1+2+3+4 = 10, through a capacity-2 mailbox
     }
-    let sum = waitfor out: Reply<Int> { far.total(out) }
+    let sum = waitfor out: Reply<Int> { far_some.total(out) }
     println("total over the wire: ${sum}")
     let direct = waitfor out: Reply<Int> { there.total(out) }
     println("direct: ${direct}")

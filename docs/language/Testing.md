@@ -149,6 +149,33 @@ the message, so a failure can be built and inspected like any other value, and
 a test may throw one itself (`throw(Failure { message: "…" })`) to fail for a
 reason of its own.
 
+**A test body may throw any error**, not only a `Failure`. A test calls a
+function that throws something else, or throws a value of its own, without a
+`try`, and the test fails with a message made from what was thrown: the value's
+`to_str` where one is declared for its type, otherwise the type's name (for a
+named union, the union's name, not the arm held).
+
+```salvo
+struct Quiet {
+    n: Int
+}
+
+fn quiet() [Throw<Quiet>] -> None {
+    throw(Quiet { n: 1 })
+}
+
+test "calls what throws" {
+    quiet()      // fails with the message `Quiet`: Quiet has no to_str
+}
+```
+
+A function that declares `[Throw<Failure>]` still has to cover what it
+throws, as every function does ([Throwing](Throwing.md)); the allowance is the
+test body's own. A `try`
+written in the body catches first, and a body that throws nothing but
+`Failure` is unchanged. It holds for `plain`, `property` and `actor` tests
+alike.
+
 ## Actor tests
 
 A test about actors says so in its kind, and runs on a runtime built for
@@ -455,9 +482,12 @@ answers. (Both keep every value arm of a `T?` or an `A | B | None`.)
 **narrows**:
 
 ```salvo
-fn describe(value: Int | Str) [Console] -> None {
-    assert!(value is Str, "expected a string, got ${value}")
-    println("len ${size(value)}")       // `value` is a `Str` here
+type IntOrStr = Int | Str
+
+fn describe(value: IntOrStr) [Console] -> None {
+    assert!(value is Str, "expected a string")
+    let Str text = value                // `value` holds its `Str` arm here
+    println("len ${size(text)}")
 }
 ```
 

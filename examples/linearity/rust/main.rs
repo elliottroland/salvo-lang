@@ -1,8 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
-#[path = "unions/mod.rs"]
-pub mod unions;
 #[path = "lent.rs"]
 pub mod lent;
+#[path = "strings.rs"]
+pub mod strings;
 #[path = "seq.rs"]
 pub mod seq;
 #[path = "index.rs"]
@@ -23,8 +23,6 @@ pub mod std_core_console;
 pub mod std_core_deque;
 #[path = "std/core/index.rs"]
 pub mod std_core_index;
-#[path = "std/core/iterator.rs"]
-pub mod std_core_iterator;
 #[path = "std/core/list.rs"]
 pub mod std_core_list;
 #[path = "std/core/nonempty.rs"]
@@ -57,6 +55,9 @@ pub struct Ticket {
 crate::lent::lent_by_ref!([] Ticket);
 
 impl crate::wire::__Wire_ for Ticket {
+    fn __name_() -> String {
+        "Ticket§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.id, out);
         crate::wire::__Wire_::__enc_(&self.seat, out);
@@ -123,18 +124,18 @@ pub fn a_queue_of_tickets(console_: &crate::std_core_console::Console) {
     crate::std_core_console::println__Str_(console_, &format!("6. queued {}", crate::std_core_deque::size_platform_::<crate::Ticket>(&queue)));
     let mut first: Option<crate::Ticket> = crate::std_core_deque::remove_first_platform_::<crate::Ticket>(&mut queue);
     if first.is_some() {
-        let mut first__1_ = first.unwrap();
-        crate::redeem(console_, first__1_);
+        let mut first_ticket = first.unwrap();
+        crate::redeem(console_, first_ticket);
     } else if first.is_none() {
     } else {
         panic!("salvo: unhandled union arm at main:133:5");
     };
     loop {
-        let mut __subject__2_: Option<crate::Ticket> = crate::std_core_deque::remove_first_platform_::<crate::Ticket>(&mut queue);
-        if !(__subject__2_.is_some()) {
+        let mut __subject__1_: Option<crate::Ticket> = crate::std_core_deque::remove_first_platform_::<crate::Ticket>(&mut queue);
+        if !(__subject__1_.is_some()) {
             break;
         };
-        let mut next = __subject__2_.unwrap();
+        let mut next = __subject__1_.unwrap();
         crate::redeem(console_, next);
     }
     crate::std_core_deque::drain::<crate::Ticket, ()>(&(), queue, &mut |mut __fx0_, mut __a0_| {

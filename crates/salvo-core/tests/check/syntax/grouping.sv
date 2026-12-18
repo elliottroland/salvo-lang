@@ -11,12 +11,12 @@ fn first(p: Point) [] -> Int => p {
 }
 
 fn narrows(v: Int | Str) [] -> Int {
-    if (v is Int) {
-        type!(v: Int)
-        return (v) + 1
+    if (v is Int n) {
+        type!(v: IntOrStr.Int)
+        return (n) + 1
     }
     if ((v is Str)) && (true) {
-        type!(v: Str)
+        type!(v: IntOrStr.Str)
     }
     return 0
 }
@@ -26,7 +26,8 @@ fn guards(v: Int | Str) [] -> Int {
         return 0
     }
     type!(v: Int)
-    return ((v)) + 0
+    let Int v_int = v
+    return ((v_int)) + 0
 }
 
 fn places(p: Mut Point) [] -> Int {
@@ -49,3 +50,5 @@ fn literals() [] -> Int {
     type!(_ch: Char)
     return a + (s.size()) + (-(a))
 }
+
+type IntOrStr = Int | Str

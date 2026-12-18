@@ -1008,7 +1008,20 @@ impl Server<'_> {
             hover.range = hover.range.map(|r| host_range(&analysis, example.file, view.content, r));
             return Some(hover);
         }
-        self.hover_at(&analysis, checked, &view, offset)
+        let hover = self.hover_at(&analysis, checked, &view, offset);
+        // [union-decl] [lsp-hover] A bare type written as an arm of a union says so beneath its own hover.
+        match analysis.arm_hovers.get(view.file).into_iter().flatten().find(|h| h.note && h.span.holds(offset)) {
+            Some(note) => match hover {
+                Some(mut h) => {
+                    if let HoverContents::Markup(m) = &mut h.contents {
+                        m.value = format!("{}\n\n---\n\n{}", m.value, note.markdown);
+                    }
+                    Some(h)
+                }
+                None => Some(markdown_hover(note.markdown.clone(), view.range(note.span))),
+            },
+            None => hover,
+        }
     }
 
     /// The hover at `offset` of the analysed file `view` is about.
@@ -1081,6 +1094,20 @@ impl Server<'_> {
                 docs::hover_markdown(&format!("module {module}"), &[docs, exports, origin]),
                 view.range(span),
             ));
+        }
+
+        // [union-decl] [lsp-hover] A tag a union declaration writes: which union it is an arm of, and
+        // with what payload.
+        if let Some(h) = analysis.arm_hovers.get(file_idx).into_iter().flatten().find(|h| !h.note && h.span.holds(offset)) {
+            return Some(markdown_hover(h.markdown.clone(), view.range(h.span)));
+        }
+
+        // [union-tag-scope] [lsp-hover] A use of a tag says which union it is an arm of.
+        for site in &analysis.tag_sites {
+            let Some((_, span)) = site.uses.iter().find(|(f, s)| *f == file_idx && s.holds(offset)) else { continue };
+            if let Some(h) = analysis.arm_hovers.get(site.file).into_iter().flatten().find(|h| h.span == site.span) {
+                return Some(markdown_hover(h.markdown.clone(), view.range(*span)));
+            }
         }
 
         // A fn name under the cursor hovers as the full signature,
@@ -1280,7 +1307,7 @@ impl Server<'_> {
                 shown
             } else if let Some(inner) = shown.strip_suffix('?').filter(|_| ty.has_none_arm() && ty.value_arms().len() == 1) {
                 format!("({inner} {rooted})?")
-            } else if matches!(ty.strip_quals(), Ty::Union(_) | Ty::Fn { .. }) {
+            } else if ty.strip_quals().is_union_like() || matches!(ty.strip_quals(), Ty::Fn { .. }) {
                 // `in` would take the last arm, or the fn type's result.
                 format!("({shown}) {rooted}")
             } else {
@@ -1303,8 +1330,9 @@ impl Server<'_> {
                     "Declared as `{d}` — narrowed here by an `is` test or a `when` arm.",
                 )
             });
+        let line = ty.to_string();
         Some(markdown_hover(
-            docs::hover_markdown(&shown_as(ty.to_string()), &[declared]),
+            docs::hover_markdown(&shown_as(line), &[declared]),
             view.range(span),
         ))
     }
@@ -1513,6 +1541,7 @@ impl Server<'_> {
             DeclAt::Fns(g) => Some(g.name.name.clone()),
             DeclAt::Handler(h) => Some(h.name.name.clone()),
             DeclAt::Type(t) => Some(t.name.name.clone()),
+            DeclAt::OverParts(o) => Some(o.name.name.clone()),
         };
         // [lsp-hover-ref-name] A reference hover must land on a declaration
         // whose name is the token under the cursor. A built-in auto-qualifier
@@ -1619,6 +1648,10 @@ impl Server<'_> {
             DeclAt::Type(t) => {
                 let scope = scope(Vec::new());
                 (type_signature(t), docs::render(&t.docs, &scope), None)
+            }
+            DeclAt::OverParts(o) => {
+                let scope = scope(Vec::new());
+                (over_parts_signature(o), docs::render(&o.docs, &scope), None)
             }
             // A field: its own declaration line, who declares it, its docs
             // [doc-struct-fields], and — when its type is a struct — that
@@ -1780,6 +1813,7 @@ impl Server<'_> {
                     DeclAt::Fns(g) => format!("fns {}", g.name.name),
                     DeclAt::Handler(h) => handler_signature(h),
                     DeclAt::Type(t) => type_signature(t),
+                    DeclAt::OverParts(o) => over_parts_signature(o),
                 }
             };
             let module = analysis
@@ -2218,6 +2252,7 @@ impl Server<'_> {
         // [lsp-rename-more] A test's name, or a module.
         match self.other_rename_target(&analysis, checked, &view, offset) {
             Some(rename::Other::TestName(range)) => return Some(PrepareRenameResponse::Range(range)),
+            Some(rename::Other::Tag { range, .. }) => return Some(PrepareRenameResponse::Range(range)),
             Some(rename::Other::Module { segment }) if self.file_renames => {
                 return Some(PrepareRenameResponse::Range(segment))
             }
@@ -2504,10 +2539,13 @@ impl Server<'_> {
         // expression happens to end at the dot (`j is Json`).
         if namespace_path.is_some() || leading_dot {
             let types = analysis.type_completions.get(view.file).map(Vec::as_slice).unwrap_or(&[]);
-            let items = match &namespace_path {
+            let mut items = match &namespace_path {
                 Some(path) => namespace_member_items(types, fns, path),
                 None => leading_dot_items(types, enclosing_namespace(&text, word).as_deref()),
             };
+            if let Some(path) = &namespace_path {
+                items.extend(union_arm_items(analysis.tag_completions.get(view.file).map(Vec::as_slice).unwrap_or(&[]), path));
+            }
             if !items.is_empty() {
                 return Some(CompletionResponse::Array(items));
             }
@@ -2561,6 +2599,7 @@ impl Server<'_> {
                     TypeKind::Handler => CompletionItemKind::CLASS,
                     TypeKind::Qualifier => CompletionItemKind::TYPE_PARAMETER,
                     TypeKind::Type => CompletionItemKind::CLASS,
+                    TypeKind::Parts => CompletionItemKind::ENUM,
                 };
                 items.push(CompletionItem {
                     label: name.clone(),
@@ -2569,6 +2608,11 @@ impl Server<'_> {
                     ..Default::default()
                 });
             }
+        }
+        // [union-tag-scope] [lsp-completion] The tags of the unions in scope, bare when one union declares
+        // the tag and qualified with its union otherwise.
+        if !dot && (!type_position || before.ends_with('|')) {
+            items.extend(tag_items(analysis.tag_completions.get(view.file).map(Vec::as_slice).unwrap_or(&[])));
         }
         // [lsp-completion] Local bindings in scope — parameters and `let`/
         // binding locals of the enclosing fn, declared before the cursor.
@@ -3429,6 +3473,7 @@ fn doc_ref_completions(analysis: &Analysis, view_file: usize, cursor: u32) -> Ve
                 TypeKind::Handler => CompletionItemKind::CLASS,
                 TypeKind::Qualifier => CompletionItemKind::TYPE_PARAMETER,
                 TypeKind::Type => CompletionItemKind::CLASS,
+                TypeKind::Parts => CompletionItemKind::ENUM,
             };
             out.push(CompletionItem {
                 label: name.clone(),
@@ -3553,6 +3598,7 @@ fn type_kind_item(kind: crate::analysis::TypeKind) -> CompletionItemKind {
         TypeKind::Handler => CompletionItemKind::CLASS,
         TypeKind::Qualifier => CompletionItemKind::TYPE_PARAMETER,
         TypeKind::Type => CompletionItemKind::CLASS,
+        TypeKind::Parts => CompletionItemKind::ENUM,
     }
 }
 
@@ -3590,6 +3636,48 @@ fn namespace_member_items(types: &[(String, crate::analysis::TypeKind)], fns: &[
             kind: Some(CompletionItemKind::FUNCTION),
             detail: Some(f.name.clone()),
             sort_text: Some(format!("1{rest}")),
+            ..Default::default()
+        });
+    }
+    items
+}
+
+/// [union-tag-scope] [lsp-completion] The arms of the union written as `path` before a dot
+/// (`Stops.`): its tags, and its type arms by their tag.
+fn union_arm_items(tags: &[crate::analysis::TagEntry], path: &str) -> Vec<CompletionItem> {
+    tags.iter()
+        .filter(|t| t.union == path)
+        .map(|t| CompletionItem {
+            label: t.tag.clone(),
+            kind: Some(CompletionItemKind::ENUM_MEMBER),
+            detail: Some(tag_detail(t)),
+            sort_text: Some(format!("0{}", t.tag)),
+            ..Default::default()
+        })
+        .collect()
+}
+
+/// A tag as completion shows it: `Stops.Cancelled Int`, `?` when marked.
+fn tag_detail(t: &crate::analysis::TagEntry) -> String {
+    let mark = if t.marked { "?" } else { "" };
+    match &t.payload {
+        Some(p) => format!("{mark}{}.{} {p}", t.union, t.tag),
+        None => format!("{mark}{}.{}", t.union, t.tag),
+    }
+}
+
+/// [union-tag-scope] [lsp-completion] The tags unions in scope declare, each bare when only one
+/// union declares it and qualified with its union when several do.
+fn tag_items(tags: &[crate::analysis::TagEntry]) -> Vec<CompletionItem> {
+    let mut items = Vec::new();
+    for t in tags.iter().filter(|t| t.declared) {
+        let unique = tags.iter().filter(|o| o.declared && o.tag == t.tag).count() == 1;
+        let label = if unique { t.tag.clone() } else { format!("{}.{}", t.union, t.tag) };
+        items.push(CompletionItem {
+            label: label.clone(),
+            kind: Some(CompletionItemKind::ENUM_MEMBER),
+            detail: Some(tag_detail(t)),
+            sort_text: Some(format!("1{label}")),
             ..Default::default()
         });
     }
@@ -3918,8 +4006,8 @@ fn all_occurrences(
             // [node-origin] A copied node is not text of the file it is in.
             for (at, k) in &checked.fn_refs {
                 let (file, span) = (&at.file(), &at.span);
-                // [call-union-arms] A dispatched node's per-arm copies are
-                // the written node, once.
+                // [call-over-cells] An `over` call's per-leaf copies are the
+                // written node, once.
                 if *k == key && span.is_written() {
                     sites.push((*file, span.uncopied()));
                 }
@@ -3998,6 +4086,8 @@ enum DeclAt<'a> {
     Type(&'a salvo_syntax::ast::TypeDecl),
     /// [doc-comment] A `fns` group — the obligation/spread bundle.
     Fns(&'a salvo_syntax::ast::FnsDecl),
+    /// [call-over] A named part list, `over Key = Json | *`.
+    OverParts(&'a salvo_syntax::ast::OverPartsDecl),
     /// A struct field, handler state field, or qualifier field override.
     Field {
         owner: String,
@@ -4128,6 +4218,11 @@ fn decl_at<'a>(items: &'a [Item], hit: &dyn Fn(Span) -> bool) -> Option<DeclAt<'
                     return Some(DeclAt::Type(t));
                 }
             }
+            Item::OverParts(o) => {
+                if hit(o.name.span) {
+                    return Some(DeclAt::OverParts(o));
+                }
+            }
             Item::Fns(g) => {
                 if hit(g.name.span) {
                     return Some(DeclAt::Fns(g));
@@ -4157,10 +4252,17 @@ fn decl_name_span_at(items: &[Item], hit: &dyn Fn(Span) -> bool) -> Option<Span>
         DeclAt::Effect(e) => e.name.span,
         DeclAt::Handler(h) => h.name.span,
         DeclAt::Type(t) => t.name.span,
+        DeclAt::OverParts(o) => o.name.span,
         DeclAt::Fns(g) => g.name.span,
         DeclAt::Field { decl, .. } => decl.name.span,
         DeclAt::Member { decl, .. } => decl.name.span,
     })
+}
+
+/// [call-over] A part list as hover shows it: `over Key = Json | *`.
+pub(crate) fn over_parts_signature(o: &salvo_syntax::ast::OverPartsDecl) -> String {
+    let alts: Vec<String> = o.alts.iter().map(salvo_syntax::print::over_alt_text).collect();
+    format!("over {} = {}", o.name.name, alts.join(" | "))
 }
 
 /// [alias] The hover on an alias's name: `parsing.pos: Int`, at the
@@ -4434,6 +4536,7 @@ fn module_exports_section(
             Item::Effect(e) if e.exported || all => types.push(&e.name.name),
             Item::Handler(h) if h.exported || all => types.push(&h.name.name),
             Item::Type(t) if t.exported || all => types.push(&t.name.name),
+            Item::OverParts(o) if o.exported || all => types.push(&o.name.name),
             _ => {}
         }
     }
@@ -4746,7 +4849,7 @@ fn iter_fn_minter<'a>(module: &'a salvo_syntax::ast::Module, decl: &FnDecl) -> O
     iter_fn_halves(module, decl).map(|(minter, _)| minter)
 }
 
-/// [lsp-hover-iter-fn] `iter fn name(params) [effects] -> Emitted T | Finished`
+/// [lsp-hover-iter-fn] `iter fn name(params) [effects] -> T`
 /// for the minter or the `next` an `iter fn` became, from the two of them.
 pub(crate) fn iter_fn_signature(module: &salvo_syntax::ast::Module, decl: &FnDecl) -> Option<String> {
     let (minter, next) = iter_fn_halves(module, decl)?;

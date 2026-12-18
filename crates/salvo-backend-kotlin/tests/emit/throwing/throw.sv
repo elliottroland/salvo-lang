@@ -47,9 +47,24 @@ fn parse(line: Str) [Throw<Str>, Console] -> Int => !line {
     return size(line)
 }
 
-fn limit(n: Int) [Throw<Int>] -> Int {
+struct Over {
+    n: Int
+}
+
+struct Bad {
+    why: Str
+}
+
+fn limit(n: Int) [Throw<Over>] -> Int {
     if n > 4 {
-        throw(n)
+        throw(Over { n: n })
+    }
+    return n
+}
+
+fn vet(n: Int) [Throw<Bad>] -> Int {
+    if n < 0 {
+        throw(Bad { why: "negative" })
     }
     return n
 }
@@ -73,11 +88,11 @@ fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
             limit(size(line))
         }
         when inner {
-            is Ok {
-                println("within limit ${inner}")
+            is Ok inner_ok {
+                println("within limit ${inner_ok}")
             }
-            is Thrown {
-                println("over limit ${inner}")
+            is Err inner_err {
+                println("over limit ${inner_err.n}")
             }
         }
         sum = sum + parse(line)
@@ -85,13 +100,13 @@ fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
     return sum
 }
 
-fn report_text(outcome: Ok Int | Thrown Str) [Console] -> None => !outcome {
+fn report_text(outcome: Result<Int, Str>) [Console] -> None => !outcome {
     when outcome {
-        is Ok {
-            println("ok ${outcome}")
+        is Ok outcome_ok {
+            println("ok ${outcome_ok}")
         }
-        is Thrown {
-            println("thrown: ${outcome}")
+        is Err outcome_err {
+            println("thrown: ${outcome_err}")
         }
     }
 }
@@ -101,14 +116,14 @@ fn main() [use] -> None {
     report_text(try { measure("hello") })
     report_text(try { measure("") })
     let mixed = try {
-        let n = measure("longer line")
+        let n = vet(size("longer line"))
         limit(n)
     }
     when mixed {
-        is Ok {
-            println("mixed ok ${mixed}")
+        is Ok mixed_ok {
+            println("mixed ok ${mixed_ok}")
         }
-        is Thrown {
+        is Err {
             println("mixed thrown")
         }
     }
@@ -116,11 +131,11 @@ fn main() [use] -> None {
         total(array_of("ab", "cdefg"))
     }
     when counted {
-        is Ok {
-            println("counted ${counted}")
+        is Ok counted_ok {
+            println("counted ${counted_ok}")
         }
-        is Thrown {
-            println("counted thrown: ${counted}")
+        is Err counted_err {
+            println("counted thrown: ${counted_err}")
         }
     }
     println("done")
@@ -150,4 +165,47 @@ fn main() [use] -> None {
         risky(3)
     }
     println("counter ${counter}")
+}
+
+//--- a_generic_throw_is_tagged_at_the_call
+// [kt-throw-generic] A throw of a type parameter is tagged with the parameter's name in the
+// generic body; the call re-tags it as the type it binds, arm by arm for a union.
+import std.throw
+
+struct A { x: Int }
+struct B { y: Int }
+
+fn generic<...E>(r: Result<Int, ...E>) [Throw<...E>] -> Int => !r {
+    return r ?: throw(_)
+}
+
+fn caller(r: Result<Int, A | B>) [Throw<A | B>] -> Int => !r {
+    //~ emits:     return (try { salvo.main.generic(r) } catch (__s_: salvo.ThrowSignal) { if (__s_.tag == "<E>") throw (when (val __t_: Any = (__s_.payload as Any)) { is A -> salvo.ThrowSignal(__t_, "A"); is B -> salvo.ThrowSignal(__t_, "B"); else -> salvo.ThrowSignal(__t_, "A | B") }) else throw __s_ })
+    return generic(r)
+}
+
+
+//--- a_generic_throw_that_holds_its_parameter_is_refused
+// [kt-throw-generic] A message that holds the parameter (`List<E>`) has no tag a call can
+// replace.
+import std.throw
+
+fn generic<E>(xs: List<E>) [Throw<List<E>>] -> Int => !xs {
+    throw(xs)
+}
+
+//~ refused[kt-throw-generic:holds]
+fn caller(xs: List<Str>) [Throw<List<Str>>] -> Int => !xs {
+    return generic(xs)
+}
+
+//--- a_throw_row_that_grows_in_a_generic_function_is_refused
+// [throw-row] [union-row] The generic body would throw a set the caller's row does not spell.
+import std.throw
+
+struct A { x: Int }
+
+//~ refused[union-row:grow-not-yet]
+fn generic<...E>(r: Result<Int, ...E>) [Throw<A | ...E>] -> Int => !r {
+    return r ?: throw(_)
 }

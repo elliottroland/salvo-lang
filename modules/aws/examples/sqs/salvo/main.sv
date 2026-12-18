@@ -17,67 +17,75 @@ import aws.sqs
 
 // What a failure says, in a line.
 fn describe(e: SqsFailure) [] -> Str => e {
-    if e is AwsError {
-        return "${e.code}: ${e.message}"
+    when e {
+        is AwsError e_awserror {
+            return "${e_awserror.code}: ${e_awserror.message}"
+        }
+        is SqsError e_sqserror {
+            // The service's own error: its code is a literal from the model, or
+            // `Other` for one the model does not name.
+            if e_sqserror.code is "QueueDoesNotExist" {
+                return "no such queue"
+            }
+            return "the service refused: ${e_sqserror.code}"
+        }
     }
-    // The service's own error: its code is a literal from the model, or
-    // `Other` for one the model does not name.
-    if e.code is "QueueDoesNotExist" {
-        return "no such queue"
-    }
-    return "the service refused: ${e.code}"
 }
 
 // A small workflow against whatever `Sqs` is bound: make a queue, send to it,
 // read it back, clean up. It declares `[Sqs]` and nothing else.
 fn round_trip(name: Str) [Sqs, Console] => name {
-    let created = waitfor r: Reply<Ok CreateQueueOutput | Err Checked<SqsFailure>> {
+    let created = waitfor r: Reply<Result<CreateQueueOutput, Checked<SqsFailure>>> {
         create_queue(CreateQueueInput { queue_name: copy(name) }, r)
     }
-    if created is Err {
-        println("create_queue: ${describe(detach(created))}")
-        return None
-    }
-    let url = created.queue_url ?: "?"
-    println("created ${url}")
-
-    let sent = waitfor r: Reply<Ok SendMessageOutput | Err Checked<SqsFailure>> {
-        send_message(SendMessageInput { queue_url: copy(url), message_body: "hello from Salvo" }, r)
-    }
-    when sent {
-        is Ok {
-            println("sent ${sent.message_id ?: "?"}")
+    when created {
+        is Err created_err {
+            println("create_queue: ${describe(detach(created_err))}")
+            return None
         }
-        is Err {
-            println("send_message: ${describe(detach(sent))}")
-        }
-    }
+        is Ok created_ok {
+            let url = created_ok.queue_url ?: "?"
+            println("created ${url}")
 
-    let got = waitfor r: Reply<Ok ReceiveMessageOutput | Err Checked<SqsFailure>> {
-        receive_message(ReceiveMessageInput { queue_url: copy(url), max_number_of_messages: 10 }, r)
-    }
-    when got {
-        is Ok {
-            let messages: List<Message> = got.messages ?: List<Message>()
-            println("received ${size(messages)} message(s)")
-            for m in messages {
-                println("  ${m.body ?: ""}")
+            let sent = waitfor r: Reply<Result<SendMessageOutput, Checked<SqsFailure>>> {
+                send_message(SendMessageInput { queue_url: copy(url), message_body: "hello from Salvo" }, r)
             }
-        }
-        is Err {
-            println("receive_message: ${describe(detach(got))}")
-        }
-    }
+            when sent {
+                is Ok sent_ok {
+                    println("sent ${sent_ok.message_id ?: "?"}")
+                }
+                is Err sent_err {
+                    println("send_message: ${describe(detach(sent_err))}")
+                }
+            }
 
-    let gone = waitfor r: Reply<Ok None | Err Checked<SqsFailure>> {
-        delete_queue(DeleteQueueInput { queue_url: copy(url) }, r)
-    }
-    when gone {
-        is Ok {
-            println("deleted")
-        }
-        is Err {
-            println("delete_queue: ${describe(detach(gone))}")
+            let got = waitfor r: Reply<Result<ReceiveMessageOutput, Checked<SqsFailure>>> {
+                receive_message(ReceiveMessageInput { queue_url: copy(url), max_number_of_messages: 10 }, r)
+            }
+            when got {
+                is Ok got_ok {
+                    let messages: List<Message> = got_ok.messages ?: List<Message>()
+                    println("received ${size(messages)} message(s)")
+                    for m in messages {
+                        println("  ${m.body ?: ""}")
+                    }
+                }
+                is Err got_err {
+                    println("receive_message: ${describe(detach(got_err))}")
+                }
+            }
+
+            let gone = waitfor r: Reply<Result<None, Checked<SqsFailure>>> {
+                delete_queue(DeleteQueueInput { queue_url: copy(url) }, r)
+            }
+            when gone {
+                is Ok {
+                    println("deleted")
+                }
+                is Err gone_err {
+                    println("delete_queue: ${describe(detach(gone_err))}")
+                }
+            }
         }
     }
 }
@@ -95,76 +103,78 @@ handler MemSqs for Sqs {
         queues: Mut Map<Str, List<Str>> = Mut Map()
     }
 
-    fn create_queue(input: CreateQueueInput, reply: Reply<Ok CreateQueueOutput | Err Checked<SqsFailure>>) -> None
+    fn create_queue(input: CreateQueueInput, reply: Reply<Result<CreateQueueOutput, Checked<SqsFailure>>>) -> None
     => !input, !reply {
         let url = "mem://${input.queue_name}"
         if !contains_key(queues, url) {
             put(queues, copy(url), List<Str>())
         }
-        reply.send(ok(CreateQueueOutput { queue_url: url }))
+        reply.send(Ok(CreateQueueOutput { queue_url: url }))
     }
 
-    fn get_queue_url(input: GetQueueUrlInput, reply: Reply<Ok GetQueueUrlOutput | Err Checked<SqsFailure>>) -> None
+    fn get_queue_url(input: GetQueueUrlInput, reply: Reply<Result<GetQueueUrlOutput, Checked<SqsFailure>>>) -> None
     => !input, !reply {
         let url = "mem://${input.queue_name}"
         if !contains_key(queues, url) {
-            reply.send(err(checked<SqsFailure>(no_queue(url))))
+            reply.send(Err(checked<SqsFailure>(no_queue(url) ::)))
             return None
         }
-        reply.send(ok(GetQueueUrlOutput { queue_url: url }))
+        reply.send(Ok(GetQueueUrlOutput { queue_url: url }))
     }
 
-    fn send_message(input: SendMessageInput, reply: Reply<Ok SendMessageOutput | Err Checked<SqsFailure>>) -> None
+    fn send_message(input: SendMessageInput, reply: Reply<Result<SendMessageOutput, Checked<SqsFailure>>>) -> None
     => !input, !reply {
         let held = get(queues, input.queue_url)
         if held is None {
-            reply.send(err(checked<SqsFailure>(no_queue(copy(input.queue_url)))))
+            reply.send(Err(checked<SqsFailure>(no_queue(copy(input.queue_url)) ::)))
             return None
         }
+        let Some held_some = held
         let grown = Mut List<Str>()
-        for b in held {
+        for b in held_some {
             grown.add(copy(b))
         }
         let id = "m${size(grown) + 1}"
         grown.add(copy(input.message_body))
         let stored: List<Str> = grown
         put(queues, copy(input.queue_url), stored)
-        reply.send(ok(SendMessageOutput { message_id: id }))
+        reply.send(Ok(SendMessageOutput { message_id: id }))
     }
 
     fn receive_message(
         input: ReceiveMessageInput,
-        reply: Reply<Ok ReceiveMessageOutput | Err Checked<SqsFailure>>
+        reply: Reply<Result<ReceiveMessageOutput, Checked<SqsFailure>>>
     ) -> None
     => !input, !reply {
         let held = get(queues, input.queue_url)
         if held is None {
-            reply.send(err(checked<SqsFailure>(no_queue(copy(input.queue_url)))))
+            reply.send(Err(checked<SqsFailure>(no_queue(copy(input.queue_url)) ::)))
             return None
         }
+        let Some held_some = held
         let out = Mut List<Message>()
         let i = 0
-        for b in held {
+        for b in held_some {
             i = i + 1
             out.add(Message { message_id: "m${i}", receipt_handle: "m${i}", body: copy(b) })
         }
         let messages: List<Message> = out
-        reply.send(ok(ReceiveMessageOutput { messages: messages }))
+        reply.send(Ok(ReceiveMessageOutput { messages: messages }))
     }
 
-    fn delete_message(input: DeleteMessageInput, reply: Reply<Ok None | Err Checked<SqsFailure>>) -> None
+    fn delete_message(input: DeleteMessageInput, reply: Reply<Result<None, Checked<SqsFailure>>>) -> None
     => !input, !reply {
-        reply.send(ok(None))
+        reply.send(Ok(None))
     }
 
-    fn delete_queue(input: DeleteQueueInput, reply: Reply<Ok None | Err Checked<SqsFailure>>) -> None
+    fn delete_queue(input: DeleteQueueInput, reply: Reply<Result<None, Checked<SqsFailure>>>) -> None
     => !input, !reply {
         if !contains_key(queues, input.queue_url) {
-            reply.send(err(checked<SqsFailure>(no_queue(copy(input.queue_url)))))
+            reply.send(Err(checked<SqsFailure>(no_queue(copy(input.queue_url)) ::)))
             return None
         }
         remove(queues, input.queue_url)
-        reply.send(ok(None))
+        reply.send(Ok(None))
     }
 }
 
@@ -186,15 +196,15 @@ fn main() [use] {
         use MemSqs()
         round_trip("orders")
         // A modeled error arrives as `SqsError` with the model's code.
-        let missing = waitfor r: Reply<Ok GetQueueUrlOutput | Err Checked<SqsFailure>> {
+        let missing = waitfor r: Reply<Result<GetQueueUrlOutput, Checked<SqsFailure>>> {
             get_queue_url(GetQueueUrlInput { queue_name: "nowhere" }, r)
         }
         when missing {
-            is Ok {
-                println("unexpected: ${missing.queue_url ?: "?"}")
+            is Ok missing_ok {
+                println("unexpected: ${missing_ok.queue_url ?: "?"}")
             }
-            is Err {
-                println("get_queue_url: ${describe(detach(missing))}")
+            is Err missing_err {
+                println("get_queue_url: ${describe(detach(missing_err))}")
             }
         }
     }

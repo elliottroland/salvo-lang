@@ -194,8 +194,9 @@ a `Reply<T>`. A failure panics (Rust) or throws (Kotlin) where the value
 crosses, naming the declaration, the way Kotlin meets a Java `null` it was
 promised would not come.
 
-* `Ok`, `Err` and `Other` say where a value came from rather than what it
-  holds, so they are taken on trust; a qualifier with no `qualifies` is
+* A provenance qualifier says where a value came from rather than what it
+  holds, so it is taken on trust (an open literal arm, `| Other Str`, admits
+  any value of its base); a qualifier with no `qualifies` is
   trusted only from its own module.
 * A check that has to walk a collection is a warning on the declaration, since
   its cost grows with what the host returns.
@@ -210,20 +211,14 @@ promised would not come.
 
 ### Unions in host code
 
-Unions keep their positional representation (`Union2.U1(x)` in Kotlin,
-`Union2::U1(x)` in Rust), and the compiler adds **factories** so host code
-need not count arms. The wrapper types are named `Union2`, `Union3`, … on
-both backends; a host file reaches them through its own imports (`import
-salvo.*` in Kotlin, `use crate::unions::*` in Rust). The generated code
-names them by their full path (`salvo.Union2`, `crate::unions::Union2`), so
-a program may declare its own `Union2` without meeting them. A named union gets one per arm
-(`FsErrors.notFound(NotFound(path))` in Kotlin, `FsError::not_found(…)` in
-Rust), and the union a platform fn or member returns or replies with gets an
-object named after it: `ReadToStr.err(FsErrors.notFound(NotFound(path)))`. A
-struct arm is named after the struct, a qualified arm after its qualifier
-(`ok`, `err`), a base type after the base (`str`); the literals of one base
-share a single `str(value)` that checks its argument, and two arms that would
-share a name get no factory.
+A named union is its own type on each backend: on Kotlin a `sealed interface` with a nested class per arm named by the
+arm's tag (`salvo.std.Result.Ok(v)`), on Rust an `enum` with a variant per arm (`Result::Ok(v)`). A set of members that
+no declaration holds (the free union of a row) is an enum or sealed interface of its own, and an actor's messages are
+its effect's message union. The compiler adds **factories** so host code need not spell the nested names: one per arm
+of a named union a platform signature reaches (`FsErrors.notFound(NotFound(path))` in Kotlin, `FsError::not_found(…)`
+in Rust), and an object named after the fn or member for an anonymous union it returns or replies with
+(`ReadToStr`). A struct arm is named after the struct and a base type after the base (`str`); the literals of one base
+share a single `str(value)` that checks its argument, and two arms that would share a name get no factory.
 
 ### The host project
 
@@ -468,10 +463,8 @@ since they run no backend.
   way (`foo_bar` and `fooBar` in one scope) are an error on every backend.
 * When `None` is the only return type of a function, it should be translated
   to `Unit`.
-* The backend should define generic union type wrappers using a sealed
-  interface. If the larger union type is of size N, then the backend should
-  define union types for each number from 1 to N. The qualifier checks then
-  reduce down to checking which of the sealed types a value results in.
+* A backend spells a named union as a sealed type with a class per arm, so a
+  test of an arm is a test of which class a value is.
 * Effects and handlers map to interfaces and implementations of those
   interfaces. The effects a function declares are its first parameters, typed
   by the interfaces, and every use of an effect in the body is a call on the
@@ -496,8 +489,8 @@ since they run no backend.
 
 * When `None` is the only return type of a function, the return type is
   omitted (`()`).
-* `T?` maps to a physical `Option<T>`; union types map to generated enums
-  (`Union2<T1, T2>` with one variant per non-`None` arm).
+* `T?` maps to a physical `Option<T>`; a named union is a generated enum with
+  a variant per arm, named by its tag.
 * Deductions determine ownership ([Deductions and
   ownership](Deductions-and-Ownership.md)): a parameter that appears in a
   function's deductions is passed by reference (`&T`, or `&mut T` when its

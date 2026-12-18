@@ -17,6 +17,24 @@ salvo_syntax::messages! {
         "companion file `{path}` collides with a generated file"
     );
 
+    // [kt-throw-generic]
+    /// A call to a function that throws a type parameter, whose type arguments the IR does not hold.
+    kt_throw_generic_unbound = "kt-throw-generic:unbound" (callee: &dyn std::fmt::Display) => format!(
+        "`{callee}` throws a message of a type parameter, and this call's type arguments are not \
+         known: its signal cannot be tagged with the type it throws"
+    );
+
+    /// A call to a function whose thrown message holds a type parameter without being it.
+    kt_throw_generic_holds = "kt-throw-generic:holds" (callee: &dyn std::fmt::Display, message: &dyn std::fmt::Display) => format!(
+        "`{callee}` throws `{message}`, a message that holds a type parameter: its signal cannot \
+         be tagged with the type a call binds on Kotlin yet; throw the parameter itself"
+    );
+    /// A function that throws a type parameter, taken as a fn value.
+    kt_throw_generic_value = "kt-throw-generic:value" (callee: &dyn std::fmt::Display) => format!(
+        "`{callee}` throws a message of a type parameter, so it cannot be a fn value on Kotlin yet: \
+         its signal is tagged with the parameter, which only a call re-tags; pass a lambda that calls it"
+    );
+
     // [kt-actor]
     /// The IR met an addr instance whose type is not a named one.
     kt_actor_addr_non_effect_type = "kt-actor:addr-non-effect-type" () =>
@@ -95,6 +113,12 @@ salvo_syntax::messages! {
         "intrinsic handler `{handler}` is not supported by the kotlin backend"
     );
 
+    // [kt-union-positional]
+    /// A union no interface spells reached the emitter (an internal error: every union has one).
+    kt_union_positional_no_set = "kt-union-positional:no-set" (what: &str) => format!(
+        "internal error: {what} reached the Kotlin emitter without an interface of its own; every union is one (a declared union's, a structural union's set, a free union or a message set), so this is a compiler bug. Please report the program"
+    );
+
     // [kt-ir]
     /// A value of a type no Kotlin spelling exists for.
     kt_ir_unrenderable_type = "kt-ir:unrenderable-type" (ty: &dyn std::fmt::Display) => format!(
@@ -103,6 +127,30 @@ salvo_syntax::messages! {
     /// An IR node the builder left unsupported.
     kt_ir_unsupported_node = "kt-ir:unsupported-node" (what: &dyn std::fmt::Display) => format!(
         "unsupported IR node: {what}"
+    );
+
+    // [kt-free-union]
+    /// A row a generic fn grows (or hands to one that does) bound to a member that is no class.
+    kt_free_union_row = "kt-free-union:row" (callee: &str, member: &dyn std::fmt::Display) => format!(
+        "`{callee}` adds members to its row, or hands it to a function that does, and a free union is its member's own object on Kotlin: `{member}`, which this call binds the row to, has no class of its own (a one-arm named union is its payload)"
+    );
+    /// An arm test or a codec over a row's member that only a call knows.
+    kt_free_union_open = "kt-free-union:open" (what: &str) => format!(
+        "{what} reads a member of a row this generic code does not know, which Kotlin could only test as `Any`"
+    );
+    /// A free union with a member that has no class of its own, or two members of one class.
+    kt_free_union_member = "kt-free-union:member" (ty: &dyn std::fmt::Display) => format!(
+        "the kotlin backend holds a free union as its member's own object, and a member of `{ty}` has no class `is` can tell from another member's"
+    );
+    /// A free union in a platform signature.
+    kt_free_union_host = "kt-free-union:host" (what: &dyn std::fmt::Display) => format!(
+        "the kotlin backend cannot pass a free union across the host boundary ({what}): the host would receive an `Any`, and the member set would be unchecked; declare a named union for the host"
+    );
+
+    // [kt-option-box]
+    /// A nested optional in a position the Kotlin encoding does not reach yet.
+    kt_option_box_unsupported = "kt-option-box:unsupported" (what: &dyn std::fmt::Display) => format!(
+        "the kotlin backend cannot spell {what} yet: a nested optional's inner `None` would read as its outer one"
     );
 
     // [kt-mixed]
@@ -152,6 +200,11 @@ salvo_syntax::messages! {
     /// A type with no wire codec.
     kt_wire_no_codec = "kt-wire:no-codec" (name: &dyn std::fmt::Display) => format!(
         "no wire codec for `{name}`"
+    );
+    /// A union member named by a type variable: Kotlin erases it, so its wire name would not be
+    /// the instantiation's, which is what Rust writes [union-wire].
+    kt_wire_generic_member_name = "kt-wire:generic-member-name" (name: &dyn std::fmt::Display) => format!(
+        "a union member that mentions the type variable `{name}` has no static wire name on Kotlin: write the member at a concrete type"
     );
     /// A tuple wider than the `Pair`/`Triple` codecs.
     kt_wire_no_tuple_codec = "kt-wire:no-tuple-codec" (n: usize) => format!(

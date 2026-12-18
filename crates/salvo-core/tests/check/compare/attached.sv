@@ -357,18 +357,18 @@ fn beat(t: Tick) [] -> Int => t {
 // is met as on a struct: a hand-written body fn, a `by` stamp of one body fn
 // keeping its signature, or a `by` on the clause, and a bare promise is
 // checked at the declaration.
-struct Dot {
+struct Dot : ToStr<self> by auto {
     at: Int
 }
 
-struct Line {
+struct Line : ToStr<self> by auto {
     from: Int,
     to: Int
 }
 
-struct Tick {}
+struct Tick : Ordered<self> by auto, Eq<self> by auto {}
 
-struct Tock {}
+struct Tock : Ordered<self> by auto, Eq<self> by auto {}
 
 struct Up {}
 

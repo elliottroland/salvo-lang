@@ -173,11 +173,11 @@ export struct WireFailed {
 // `Err`.
 //
 // ```
-// fn report(outcome: Ok None | Err NetError) [Console] -> None => outcome {
+// fn report(outcome: Result<None, NetError>) [Console] -> None => outcome {
 //     when outcome {
 //         is Ok { println("sent") }
-//         is Err {
-//             let e: NetError = outcome
+//         is Err outcome_err {
+//             let e: NetError = copy(outcome_err)
 //             println(to_str(e))                       // unreachable: b:1
 //         }
 //     }
@@ -189,11 +189,11 @@ export type NetError = Unreachable | WireFailed
 // `wire failed to b:1: ` and the transport's reason.
 export fn to_str(e: NetError) [] -> Str => e {
     when e {
-        is Unreachable {
-            return "unreachable: ${to_str(e.to)}"
+        is Unreachable e_unreachable {
+            return "unreachable: ${to_str(e_unreachable.to)}"
         }
-        is WireFailed {
-            return "wire failed to ${to_str(e.to)}: ${e.reason}"
+        is WireFailed e_wirefailed {
+            return "wire failed to ${to_str(e_wirefailed.to)}: ${e_wirefailed.reason}"
         }
     }
 }
@@ -281,13 +281,13 @@ export effect Transport {
     // [sink]. A second `listen` at the same endpoint replaces the sink. Over
     // TCP, `Err` when the port cannot be bound; and while a TCP listener is
     // open the program is not considered idle, since a frame may arrive.
-    fn listen(at: NodeEndpoint, sink: eff[Inbound]) -> Ok None | Err NetError => at, !sink
+    fn listen(at: NodeEndpoint, sink: eff[Inbound]) -> Result<None, NetError> => at, !sink
     // Stops receiving at [at]. Frames still on their way there are lost.
     fn unlisten(at: NodeEndpoint) -> None => at
     // Hands [frame] to the wire for [to]: `Ok` when the transport took it.
     // Over TCP the first frame to an endpoint opens the connection, and the
     // caller's thread waits while it connects.
-    fn deliver(to: NodeEndpoint, frame: Bytes) -> Ok None | Err NetError => to, !frame
+    fn deliver(to: NodeEndpoint, frame: Bytes) -> Result<None, NetError> => to, !frame
     // The endpoint this node's frames carry as their `from`: the one the
     // handler was made with.
     fn local_endpoint() -> NodeEndpoint
@@ -443,7 +443,8 @@ export fn credits<E>(a: eff[E]) [] -> Int? => a {
     if c is None {
         return None
     }
-    if c < 0 {
+    let Some c_some = c
+    if c_some < 0 {
         return 0
     }
     return c
@@ -662,7 +663,10 @@ struct Intro {
     peers: List<NodeEndpoint>
 }
 
-type Handshake = Hello | Ack | Leaving | Intro
+type Handshake = Hello
+    | Ack
+    | Leaving
+    | Intro
 
 // The current node's control frames on [channel]
 // go to [sink], as the private `control(from, data)` message of the handler
@@ -755,34 +759,34 @@ struct PeerIntro {
 // Answers what the mechanism should know, or `None` for a message to ignore
 // (malformed, or of another group).
 // @compilerrules [node-group]
-fn handshake(group: Str, from: NodeId, data: Bytes) [Transport] -> PeerHello | PeerGone | PeerIntro | None
+fn handshake(group: Str, from: NodeId, data: Bytes) [Transport] -> HandshakeReply | None
 => group, !from, !data {
     let msg = decode<Handshake>(data)
     when msg {
-        is Hello {
-            if !eq(msg.group, group) {
+        is Hello msg_hello {
+            if !eq(msg_hello.group, group) {
                 return None
             }
-            add_route(copy(from), copy(msg.at))
-            set_peer_protocols(copy(from), copy(msg.protocols))
+            add_route(copy(from), copy(msg_hello.at))
+            set_peer_protocols(copy(from), copy(msg_hello.protocols))
             let ack: Handshake = Ack { group: copy(group), at: local_endpoint(), protocols: local_protocols() }
             send_control(copy(from), "", encode(ack))
-            return PeerHello { node: from, at: copy(msg.at) }
+            return PeerHello { node: from, at: copy(msg_hello.at) }
         }
-        is Ack {
-            if !eq(msg.group, group) {
+        is Ack msg_ack {
+            if !eq(msg_ack.group, group) {
                 return None
             }
-            add_route(copy(from), copy(msg.at))
-            set_peer_protocols(copy(from), copy(msg.protocols))
-            return PeerHello { node: from, at: copy(msg.at) }
+            add_route(copy(from), copy(msg_ack.at))
+            set_peer_protocols(copy(from), copy(msg_ack.protocols))
+            return PeerHello { node: from, at: copy(msg_ack.at) }
         }
         is Leaving {
             node_left(copy(from))
             return PeerGone { node: from }
         }
-        is Intro {
-            return PeerIntro { peers: copy(msg.peers) }
+        is Intro msg_intro {
+            return PeerIntro { peers: copy(msg_intro.peers) }
         }
         is None {
             return None
@@ -873,7 +877,8 @@ export handler StaticNodeGroup(name: Str, all: List<NodeEndpoint>) [Transport, s
         for id in keys(known) {
             let n = get(known, id)
             if !(n is None) {
-                w.joined(copy(n))
+                let Some n_some = n
+                w.joined(copy(n_some))
             }
         }
         add(watchers, w)
@@ -886,23 +891,24 @@ export handler StaticNodeGroup(name: Str, all: List<NodeEndpoint>) [Transport, s
     send fn control(from: NodeId, data: Bytes) => !from, !data {
         let event = handshake(name, from, data)
         when event {
-            is PeerHello {
-                if contains_key(known, event.node) {
+            is PeerHello event_peerhello {
+                if contains_key(known, event_peerhello.node) {
                     return
                 }
-                let n = Node { id: copy(event.node), at: copy(event.at) }
-                put(known, copy(event.node), copy(n))
+                let n = Node { id: copy(event_peerhello.node), at: copy(event_peerhello.at) }
+                put(known, copy(event_peerhello.node), copy(n))
                 for w in watchers {
                     w.joined(copy(n))
                 }
             }
-            is PeerGone {
-                let n = remove(known, event.node)
+            is PeerGone event_peergone {
+                let n = remove(known, event_peergone.node)
                 if n is None {
                     return
                 }
                 for w in watchers {
-                    w.left(copy(n), "left")
+                    let Some n_some2 = n
+                    w.left(copy(n_some2), "left")
                 }
             }
             // A static group knows its list already; an introduction is news
@@ -919,7 +925,8 @@ fn known_nodes(known: Map<NodeId, Node>) [] -> List<Node> => known {
     for id in keys(known) {
         let n = get(known, id)
         if !(n is None) {
-            add(all_known, copy(n))
+            let Some n_some3 = n
+            add(all_known, copy(n_some3))
         }
     }
     return all_known
@@ -983,7 +990,8 @@ export handler GossipNodeGroup(name: Str, seeds: List<NodeEndpoint>) [Transport,
         for id in keys(known) {
             let n = get(known, id)
             if !(n is None) {
-                w.joined(copy(n))
+                let Some n_some4 = n
+                w.joined(copy(n_some4))
             }
         }
         add(watchers, w)
@@ -996,8 +1004,8 @@ export handler GossipNodeGroup(name: Str, seeds: List<NodeEndpoint>) [Transport,
     send fn control(from: NodeId, data: Bytes) => !from, !data {
         let event = handshake(name, from, data)
         when event {
-            is PeerHello {
-                if contains_key(known, event.node) {
+            is PeerHello event_peerhello2 {
+                if contains_key(known, event_peerhello2.node) {
                     return
                 }
                 // Everyone already known learns of the newcomer, and the
@@ -1006,29 +1014,31 @@ export handler GossipNodeGroup(name: Str, seeds: List<NodeEndpoint>) [Transport,
                 for id in keys(known) {
                     let n = get(known, id)
                     if !(n is None) {
-                        add(others, copy(n.at))
+                        let Some n_some5 = n
+                        add(others, copy(n_some5.at))
                     }
-                    introduce(copy(id), List(copy(event.at)))
+                    introduce(copy(id), List(copy(event_peerhello2.at)))
                 }
-                introduce(copy(event.node), others)
-                add(dialed, to_str(event.at))
-                let n = Node { id: copy(event.node), at: copy(event.at) }
-                put(known, copy(event.node), copy(n))
+                introduce(copy(event_peerhello2.node), others)
+                add(dialed, to_str(event_peerhello2.at))
+                let n = Node { id: copy(event_peerhello2.node), at: copy(event_peerhello2.at) }
+                put(known, copy(event_peerhello2.node), copy(n))
                 for w in watchers {
                     w.joined(copy(n))
                 }
             }
-            is PeerGone {
-                let n = remove(known, event.node)
+            is PeerGone event_peergone2 {
+                let n = remove(known, event_peergone2.node)
                 if n is None {
                     return
                 }
                 for w in watchers {
-                    w.left(copy(n), "left")
+                    let Some n_some6 = n
+                    w.left(copy(n_some6), "left")
                 }
             }
-            is PeerIntro {
-                for e in event.peers {
+            is PeerIntro event_peerintro {
+                for e in event_peerintro.peers {
                     dial(dialed, name, copy(e))
                 }
             }
@@ -1414,7 +1424,8 @@ export handler ActorGrouping<E>(name: Str, proto: Protocol<E>) [spawn] for Actor
         if got is None {
             return
         }
-        if !eq(got.0, proto.hash) {
+        let Some got_some = got
+        if !eq(got_some.0, proto.hash) {
             return
         }
         if !contains_node(peers, copy(from)) {
@@ -1422,7 +1433,7 @@ export handler ActorGrouping<E>(name: Str, proto: Protocol<E>) [spawn] for Actor
             share_members(name, proto.hash, copy(from), all)
         }
         let changed = false
-        for m in got.1 {
+        for m in got_some.1 {
             if admit(all, copy(m)) {
                 changed = true
                 for w in watchers {
@@ -1475,7 +1486,8 @@ fn withdraw<E>(list: Mut List<eff[E]>, a: eff[E]) [] -> Bool => list: Mut, !a {
     if mut_index is None {
         return false
     }
-    let _removed = remove_at(list, mut_index)
+    let Some mut_index_some = mut_index
+    let _removed = remove_at(list, mut_index_some)
     return true
 }
 
@@ -1595,8 +1607,8 @@ export fn route_view<E>(group: eff[ActorGroup<E>]) [] -> RouteView<E> => group {
 //     while true {
 //         let view = route_view(group)
 //         let m = get(view.members, 0)
-//         if !(m is None) {
-//             return copy(m.addr)
+//         if m is Some member {
+//             return copy(member.addr)
 //         }
 //         wait = route_wait(group, view, wait, config)
 //     }
@@ -1673,8 +1685,8 @@ export fn least_loaded<E>(view: RouteView<E>, prefer_local: Bool) [] -> eff[E]? 
         if best is None {
             best = copy(a)
             best_pending = load
-        } else {
-            let b: RouteMember<E> = best
+        } elif best is Some best_some {
+            let b: RouteMember<E> = best_some
             // A local member beats a remote one when locality is preferred;
             // otherwise, or between two of the same locality, the lighter
             // queue wins.
@@ -1733,7 +1745,8 @@ export handler LeastLoaded<E>(
             let view = route_view(group)
             let best = least_loaded(view, copy(prefer_local))
             if !(best is None) {
-                send(best, m)
+                let Some best_some2 = best
+                send(best_some2, m)
                 return
             }
             wait = route_wait(group, view, wait, config)
@@ -1898,7 +1911,8 @@ export handler Elected<E>(group: eff[ActorGroup<E>], config: RouteConfig = defau
             }
             let to = copy(chosen)
             if !(to is None) {
-                send(to, m)
+                let Some to_some = to
+                send(to_some, m)
                 return
             }
             wait = route_wait(group, view, wait, config)
@@ -2080,7 +2094,8 @@ export handler MemNetwork for Ordered MemNet {
             return
         }
         count = count + 1
-        out.send(copy(sink))
+        let Some sink_some = sink
+        out.send(copy(sink_some))
     }
 
     send fn partition(a: NodeEndpoint, b: NodeEndpoint) => !a, !b {
@@ -2125,24 +2140,25 @@ export handler MemNetwork for Ordered MemNet {
 // ```
 // @compilerrules [effect-handle, waitfor-pump]
 export handler MemTransport(me: NodeEndpoint, net: eff[MemNet]) for Transport {
-    fn listen(at: NodeEndpoint, sink: eff[Inbound]) -> Ok None | Err NetError => at, !sink {
+    fn listen(at: NodeEndpoint, sink: eff[Inbound]) -> Result<None, NetError> => at, !sink {
         net.attach(copy(at), sink)
-        return ok(None)
+        return Ok(None)
     }
 
     fn unlisten(at: NodeEndpoint) -> None => at {
         net.detach(copy(at))
     }
 
-    fn deliver(to: NodeEndpoint, frame: Bytes) -> Ok None | Err NetError => to, !frame {
+    fn deliver(to: NodeEndpoint, frame: Bytes) -> Result<None, NetError> => to, !frame {
         let sink = waitfor out: Reply<eff[Inbound]?> {
             net.route(copy(me), copy(to), out)
         }
         if sink is None {
-            return err(Unreachable { to: copy(to) })
+            return Err(Unreachable { to: copy(to) })
         }
-        sink.receive_frame(copy(me), frame)
-        return ok(None)
+        let Some sink_some2 = sink
+        sink_some2.receive_frame(copy(me), frame)
+        return Ok(None)
     }
 
     fn local_endpoint() -> NodeEndpoint {
@@ -2155,3 +2171,5 @@ export handler MemTransport(me: NodeEndpoint, net: eff[MemNet]) for Transport {
 fn cut_key(a: NodeEndpoint, b: NodeEndpoint) [] -> Str => a, b {
     return "${to_str(a)}>${to_str(b)}"
 }
+
+type HandshakeReply = PeerHello | PeerGone | PeerIntro

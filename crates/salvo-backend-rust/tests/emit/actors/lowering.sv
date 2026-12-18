@@ -368,11 +368,11 @@ handler Desking() for Desk {
         // [net-addr-routable] A `send(reply, v)` with a payload that has a wire form
         // takes the typed path, which receives the token by value all the same:
         // a taken obligation is moved, not cloned.
-        //~ emits: let mut next__1_ = next.unwrap();
-        //~|             crate::scheduler::salvo_reply_wire::<String>(next__1_, 
+        //~ emits: let mut next_reply = next.unwrap();
+        //~|             crate::scheduler::salvo_reply_wire::<String>(next_reply, 
         let next = remove_first(waiting)
         when next {
-            is Reply<Str> { next.send("served ${name}") }
+            is Reply<Str> next_reply { next_reply.send("served ${name}") }
             is None {}
         }
     }

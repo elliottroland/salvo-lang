@@ -94,11 +94,11 @@ fn main() [use] -> None {
     use StdConsole()
     let o: Int? = 10
     let k = 0
-    if o is Int {
-        (o, k) = (o + 1, 2)
+    if o is Int o_int {
+        (o, k) = (o_int + 1, 2)
     }
-    if o is Int {
-        println("${o} ${k}")
+    if o is Int o_int2 {
+        println("${o_int2} ${k}")
     }
     let n = Mut Names { first: "ada", last: "lovelace" }
     (n.first, n.last) = (n.last, n.first)
@@ -135,17 +135,17 @@ struct Fib {
     limit: Int
 }
 
-iter fn iter(f: Fib) -> Emitted Int | Finished {
+iter fn iter(f: Fib) -> Int {
     state FibIter {
         a = 0
         b = 1
     }
     if a > f.limit {
-        return finished()
+        return None
     }
     let v = copy(a)
     (a, b) = (b, a + b)
-    return emitted(v)
+    return v
 }
 
 fn main() [use] -> None {
@@ -178,8 +178,8 @@ fn show(o: Int?, u: Int | Str) [use] -> None {
     use StdConsole()
     let n = o ?: 0
     when u {
-        is Int { println("${n} int ${u}") }
-        is Str { println("${n} str ${u}") }
+        is Int u_int { println("${n} int ${u_int}") }
+        is Str u_str { println("${n} str ${u_str}") }
     }
 }
 
@@ -198,6 +198,8 @@ fn main() [use] -> None {
     (xs[i], xs[j]) = (5, 6)
     println("${xs[0]} ${xs[1]}")
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= 1 str s1
 //= 2 str s2
@@ -220,8 +222,8 @@ fn show(s: S) [use] -> None => s {
     let n = s.o ?: 0
     let u = s.u
     when u {
-        is Int { println("${n} int ${u}") }
-        is Str { println("${n} str ${u}") }
+        is Int u_int { println("${n} int ${u_int}") }
+        is Str u_str { println("${n} str ${u_str}") }
     }
 }
 
@@ -232,6 +234,8 @@ fn main() [use] -> None {
     s.(o, u) = pair(4)
     show(s)
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= 3 str s3
 //= 4 str s4

@@ -167,13 +167,13 @@ from the source, so they work on a source that never ends. `map` and
 answer a list.
 
 ```salvo
-iter fn naturals(n: Int) -> Emitted Int | Finished {
+iter fn naturals(n: Int) -> Int {
     state Naturals {
         at: Int = n
     }
     let v = at.copy()
     at = at + 1
-    return emitted(v)
+    return v
 }
 
 let odd_squares = filtering(mapping(naturals(1), (x: Int) -> x * x), (x: Int) -> x % 2 == 1)
@@ -208,7 +208,7 @@ is written the way std's are:
 
 ```salvo
 fns Next<It, T, [E]> {
-    fn next(it: Mut It) [E] -> Emitted T | Finished => it: Mut
+    fn next(it: Mut It) [E] -> T? => it: Mut
 }
 
 fn map<It, T, U, [E]>(it: Mut It, f: (T) [E] -> U, ?Next<It, T, [E]>) -> Mut List<U> => it: Mut, f {

@@ -97,6 +97,15 @@ guess or a call made short [backend-never-wrong].
 Every checker type enters the IR through one layer (`ir/build/erased.rs`):
 erasure happens there and nowhere else in the builder.
 
+The type of a declaration (a struct field, an alias target, an actor message
+parameter) is the checker's lowering of it, `written_types`, and nothing
+else lowers a written type: the predicates over declared shapes (the wire
+form, the protocol hash, the copy plan, linearity) and both emitters read the
+rows through `wire::DeclEnv`, with the declaration's parameters replaced.
+Those rows are recorded with the signature facts, before any header reads
+another file's declaration, so a header's answer does not depend on file
+order.
+
 ### When two phases must agree, they share one definition
 
 Where two phases have to answer the same question, write the answer once and

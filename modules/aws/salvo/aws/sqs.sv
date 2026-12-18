@@ -14,9 +14,9 @@ import aws
 
 // QueueAttributeName, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type QueueAttributeName = (
     "All"
     | "Policy"
@@ -45,9 +45,9 @@ export type QueueAttributeName = (
 
 // MessageSystemAttributeName, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type MessageSystemAttributeName = (
     "All"
     | "SenderId"
@@ -331,24 +331,24 @@ export type SqsFailure = SqsError | AwsError
 export effect Sqs {
     // Creates a new standard or FIFO queue. You can pass one or more attributes
     // in the request. Keep the following in mind:
-    fn create_queue(input: CreateQueueInput, reply: Reply<Ok CreateQueueOutput | Err Checked<SqsFailure>>) -> None
+    fn create_queue(input: CreateQueueInput, reply: Reply<Result<CreateQueueOutput, Checked<SqsFailure>>>) -> None
     => !input, !reply
 
     // The GetQueueUrl API returns the URL of an existing Amazon SQS queue. This
     // is useful when you know the queue's name but need to retrieve its URL for
     // further operations.
-    fn get_queue_url(input: GetQueueUrlInput, reply: Reply<Ok GetQueueUrlOutput | Err Checked<SqsFailure>>) -> None
+    fn get_queue_url(input: GetQueueUrlInput, reply: Reply<Result<GetQueueUrlOutput, Checked<SqsFailure>>>) -> None
     => !input, !reply
 
     // Delivers a message to the specified queue.
-    fn send_message(input: SendMessageInput, reply: Reply<Ok SendMessageOutput | Err Checked<SqsFailure>>) -> None
+    fn send_message(input: SendMessageInput, reply: Reply<Result<SendMessageOutput, Checked<SqsFailure>>>) -> None
     => !input, !reply
 
     // Retrieves one or more messages (up to 10), from the specified queue.
     // Using the WaitTimeSeconds parameter enables long-poll support. For more
     // information, see Amazon SQS Long Polling in the Amazon SQS Developer
     // Guide.
-    fn receive_message(input: ReceiveMessageInput, reply: Reply<Ok ReceiveMessageOutput | Err Checked<SqsFailure>>) -> None
+    fn receive_message(input: ReceiveMessageInput, reply: Reply<Result<ReceiveMessageOutput, Checked<SqsFailure>>>) -> None
     => !input, !reply
 
     // Deletes the specified message from the specified queue. To select the
@@ -358,12 +358,12 @@ export effect Sqs {
     // the message to be locked by another consumer. Amazon SQS automatically
     // deletes messages left in a queue longer than the retention period
     // configured for the queue.
-    fn delete_message(input: DeleteMessageInput, reply: Reply<Ok None | Err Checked<SqsFailure>>) -> None
+    fn delete_message(input: DeleteMessageInput, reply: Reply<Result<None, Checked<SqsFailure>>>) -> None
     => !input, !reply
 
     // Deletes the queue specified by the QueueUrl, regardless of the queue's
     // contents.
-    fn delete_queue(input: DeleteQueueInput, reply: Reply<Ok None | Err Checked<SqsFailure>>) -> None
+    fn delete_queue(input: DeleteQueueInput, reply: Reply<Result<None, Checked<SqsFailure>>>) -> None
     => !input, !reply
 }
 
@@ -382,34 +382,34 @@ export handler FakeSqs() for Sqs, SqsCalls {
         recorded: Mut List<Str> = Mut List()
     }
 
-    fn create_queue(input: CreateQueueInput, reply: Reply<Ok CreateQueueOutput | Err Checked<SqsFailure>>) -> None => !input, !reply {
+    fn create_queue(input: CreateQueueInput, reply: Reply<Result<CreateQueueOutput, Checked<SqsFailure>>>) -> None => !input, !reply {
         recorded.add("create_queue")
-        reply.send(ok(CreateQueueOutput {}))
+        reply.send(Ok(CreateQueueOutput {}))
     }
 
-    fn get_queue_url(input: GetQueueUrlInput, reply: Reply<Ok GetQueueUrlOutput | Err Checked<SqsFailure>>) -> None => !input, !reply {
+    fn get_queue_url(input: GetQueueUrlInput, reply: Reply<Result<GetQueueUrlOutput, Checked<SqsFailure>>>) -> None => !input, !reply {
         recorded.add("get_queue_url")
-        reply.send(ok(GetQueueUrlOutput {}))
+        reply.send(Ok(GetQueueUrlOutput {}))
     }
 
-    fn send_message(input: SendMessageInput, reply: Reply<Ok SendMessageOutput | Err Checked<SqsFailure>>) -> None => !input, !reply {
+    fn send_message(input: SendMessageInput, reply: Reply<Result<SendMessageOutput, Checked<SqsFailure>>>) -> None => !input, !reply {
         recorded.add("send_message")
-        reply.send(ok(SendMessageOutput {}))
+        reply.send(Ok(SendMessageOutput {}))
     }
 
-    fn receive_message(input: ReceiveMessageInput, reply: Reply<Ok ReceiveMessageOutput | Err Checked<SqsFailure>>) -> None => !input, !reply {
+    fn receive_message(input: ReceiveMessageInput, reply: Reply<Result<ReceiveMessageOutput, Checked<SqsFailure>>>) -> None => !input, !reply {
         recorded.add("receive_message")
-        reply.send(ok(ReceiveMessageOutput {}))
+        reply.send(Ok(ReceiveMessageOutput {}))
     }
 
-    fn delete_message(input: DeleteMessageInput, reply: Reply<Ok None | Err Checked<SqsFailure>>) -> None => !input, !reply {
+    fn delete_message(input: DeleteMessageInput, reply: Reply<Result<None, Checked<SqsFailure>>>) -> None => !input, !reply {
         recorded.add("delete_message")
-        reply.send(ok(None))
+        reply.send(Ok(None))
     }
 
-    fn delete_queue(input: DeleteQueueInput, reply: Reply<Ok None | Err Checked<SqsFailure>>) -> None => !input, !reply {
+    fn delete_queue(input: DeleteQueueInput, reply: Reply<Result<None, Checked<SqsFailure>>>) -> None => !input, !reply {
         recorded.add("delete_queue")
-        reply.send(ok(None))
+        reply.send(Ok(None))
     }
 
     fn calls() -> List<Str> {

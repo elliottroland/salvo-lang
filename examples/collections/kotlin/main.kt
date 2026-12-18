@@ -32,7 +32,6 @@ fun countUnique(xs: List<Int>): Int {
     return salvo.std.core.list.sizePlatform_(xs)
 }
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun main() {
     val __use__1_: salvo.std.core.console.__Platform_StdConsole_ = salvo.std.core.console.__Platform_StdConsole_()
     val __handle__2_: salvo.std.core.console.Console = __use__1_
@@ -55,8 +54,8 @@ fun main() {
     salvo.std.core.console.println__Str_(__handle__2_, "2. key order ${salvo.std.core.sorted.toStr__SortedSet_(ranked, { __a0_ -> __a0_ })}")
     val smallest: String? = salvo.std.core.sorted.minPlatform_(ranked)
     if ((smallest != null)) {
-        val smallest__3_: String = smallest!!
-        salvo.std.core.console.println__Str_(__handle__2_, "2. min is cheap here ${smallest__3_}")
+        val smallestStr: String = smallest!!
+        salvo.std.core.console.println__Str_(__handle__2_, "2. min is cheap here ${smallestStr}")
     }
     val corners: salvo.platform.std.core.set.MutSet<Point> = salvo.std.core.set.Mut_Set_platform_(mutableListOf<Point>(), ::hash, ::eq__Point_Point_)
     salvo.std.core.set.addPlatform_(corners, Point(x = 0, y = 0), ::hash, ::eq__Point_Point_)
@@ -66,8 +65,8 @@ fun main() {
     salvo.std.core.map.putPlatform_(labels, Point(x = 1, y = 1), "diagonal", ::hash, ::eq__Point_Point_)
     val found: String? = salvo.std.core.map.getPlatform_(labels, Point(x = 1, y = 1), ::hash, ::eq__Point_Point_)
     if ((found != null)) {
-        val found__4_: String = found!!
-        salvo.std.core.console.println__Str_(__handle__2_, "3. looked up by value ${found__4_}")
+        val foundStr: String = found!!
+        salvo.std.core.console.println__Str_(__handle__2_, "3. looked up by value ${foundStr}")
     }
     val a: Point = Point(x = 1, y = 2)
     val b: Point = Point(x = 1, y = 2)
@@ -88,8 +87,8 @@ fun main() {
     val words: List<String> = salvo.std.core.list.List__T_TArray_("alpha", mutableListOf<String>("be"))
     val lengths: salvo.platform.std.core.map.Map<String, Int> = salvo.std.core.map.toMap(Unit, words, fun(__leff0_: Unit, w: String): kotlin.Pair<String, Int> {
         return kotlin.run {
-            val __part__5_: Int = salvo.std.core.string.sizePlatform_(w)
-            kotlin.Pair(w, __part__5_)
+            val __part__3_: Int = salvo.std.core.string.sizePlatform_(w)
+            kotlin.Pair(w, __part__3_)
         }
     }, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     salvo.std.core.console.println__Str_(__handle__2_, "5. to_map with a rule ${salvo.std.core.map.toStr(lengths, { __a0_ -> __a0_ }, { __a0_ -> (__a0_).toString() }, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })}")
@@ -100,9 +99,9 @@ fun main() {
     salvo.std.core.console.println__Str_(__handle__2_, "6. after add, first is ${salvo.std.core.list.first__NonEmptyList_(growing)}")
     val ordered: List<Int> = salvo.std.core.list.sort(salvo.std.core.list.List__T_TArray_(40, mutableListOf<Int>(10, 30, 20)), { __a0_, __a1_ -> (__a0_).compareTo(__a1_) })
     salvo.std.core.console.println__Str_(__handle__2_, "6. sorted ${salvo.std.core.list.toStr(ordered, { __a0_ -> (__a0_).toString() })}")
-    val __subject__6_: Int? = salvo.std.core.list.binarySearch(ordered, 30, { __a0_, __a1_ -> (__a0_).compareTo(__a1_) })
-    if ((__subject__6_ != null)) {
-        val at: Int = __subject__6_!!
+    val __subject__4_: Int? = salvo.std.core.list.binarySearch(ordered, 30, { __a0_, __a1_ -> (__a0_).compareTo(__a1_) })
+    if ((__subject__4_ != null)) {
+        val at: Int = __subject__4_!!
         salvo.std.core.console.println__Str_(__handle__2_, "6. found 30 at ${at}")
     }
     val live: salvo.platform.std.core.list.MutList<Int> = salvo.std.core.list.mutSort(salvo.std.core.list.List__T_TArray_(10, mutableListOf<Int>(30)), { __a0_, __a1_ -> (__a0_).compareTo(__a1_) })
@@ -111,20 +110,20 @@ fun main() {
     salvo.std.core.console.println__Str_(__handle__2_, "6. still sorted ${salvo.std.core.list.toStr(live, { __a0_ -> (__a0_).toString() })}")
     val bylen: List<String> = salvo.std.core.list.sort(salvo.std.core.list.List__T_TArray_("alpha", mutableListOf<String>("be", "z")), ::byLen)
     salvo.std.core.console.println__Str_(__handle__2_, "6. by length ${salvo.std.core.list.toStr(bylen, { __a0_ -> __a0_ })}")
-    val __subject__7_: Int? = salvo.std.core.list.binarySearch(bylen, "hi", ::byLen)
-    if ((__subject__7_ != null)) {
-        val atLen: Int = __subject__7_!!
+    val __subject__5_: Int? = salvo.std.core.list.binarySearch(bylen, "hi", ::byLen)
+    if ((__subject__5_ != null)) {
+        val atLen: Int = __subject__5_!!
         salvo.std.core.console.println__Str_(__handle__2_, "6. a two-letter word at ${atLen}")
     }
     val unique: List<Int> = salvo.std.core.set.toListPlatform_(deduped)
     salvo.std.core.console.println__Str_(__handle__2_, "6. distinct ${salvo.std.core.list.toStr(unique, { __a0_ -> (__a0_).toString() })} of ${salvo.main.countUnique(unique)}")
-    val __pass__8_: salvo.std.core.set.SetIter<String> = salvo.std.core.set.iter(vowels)
+    val __pass__6_: salvo.std.core.set.SetIter<String> = salvo.std.core.set.iter(vowels)
     while (true) {
-        val __step__9_: salvo.Union2<String, salvo.std.core.iterator.Finished> = salvo.std.core.set.next(__pass__8_)
+        val __step__7_: String? = salvo.std.core.set.next(__pass__6_)
         when {
-            (__step__9_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__10_: String = ((__step__9_ as salvo.Union2.U1<*, *>).value as String)
-                val v: String = __emitted__10_
+            (__step__7_ != null) -> {
+                val __emitted__8_: String = __step__7_!!
+                val v: String = __emitted__8_
                 __handle__2_.print(v)
             }
             else -> {
@@ -133,15 +132,15 @@ fun main() {
         }
     }
     salvo.std.core.console.println__Str_(__handle__2_, "")
-    val __pass__11_: salvo.std.core.map.MapEntriesIter<String, Int> = salvo.std.core.map.iter(ages)
+    val __pass__9_: salvo.std.core.map.MapEntriesIter<String, Int> = salvo.std.core.map.iter(ages)
     while (true) {
-        val __step__12_: salvo.Union2<salvo.std.core.map.MapEntry<String, Int>, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapEntriesIter_(__pass__11_)
+        val __step__10_: salvo.std.core.map.MapEntry<String, Int>? = salvo.std.core.map.next__MapEntriesIter_(__pass__9_)
         when {
-            (__step__12_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__13_: salvo.std.core.map.MapEntry<String, Int> = ((__step__12_ as salvo.Union2.U1<*, *>).value as salvo.std.core.map.MapEntry<String, Int>)
-                val __elem__14_: salvo.std.core.map.MapEntry<String, Int> = __emitted__13_
-                val name: String = __elem__14_.key
-                val age: Int = __elem__14_.value
+            (__step__10_ != null) -> {
+                val __emitted__11_: salvo.std.core.map.MapEntry<String, Int> = __step__10_!!
+                val __elem__12_: salvo.std.core.map.MapEntry<String, Int> = __emitted__11_
+                val name: String = __elem__12_.key
+                val age: Int = __elem__12_.value
                 salvo.std.core.console.println__Str_(__handle__2_, "7. ${name} is ${age}")
             }
             else -> {

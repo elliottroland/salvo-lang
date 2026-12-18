@@ -4,23 +4,30 @@
 
 //--- unions
 
-fn parse_age(input: Int) -> Ok Int | Err Str {
+type Precise = Good Str | BadText Str | BadFlag Bool
+
+fn parse_age(input: Int) -> Result<Int, Str> {
     if input >= 0 {
-        return ok(input)
+        return Ok(input)
     }
-    return err("negative age")
+    return Err("negative age")
 }
 
-fn describe(result: Ok Int | Err Str) -> Str {
+fn describe(result: Result<Int, Str>) -> Str {
     let msg = when result {
-        is Ok {
-            "age ${result}"
+        is Ok result_ok {
+            "age ${result_ok}"
         }
-        is Err {
-            "error: ${result}"
+        is Err result_err {
+            "error: ${result_err}"
         }
     }
     return msg
+}
+
+fn precise_of(b: Bool) -> Precise {
+    if b { return Precise.Good "yes" }
+    return Precise.BadFlag false
 }
 
 fn main() [use] -> None {
@@ -30,18 +37,18 @@ fn main() [use] -> None {
     let bad = parse_age(-1)
     println(describe(bad))
 
-    let precise: Ok Str | Err Str | Err Bool = ok("yes")
-    if precise is Err Str {
-        println("err str: ${precise}")
-    } elif precise is Ok {
-        println("ok: ${precise}")
-    } else {
-        println("err bool: ${precise}")
+    let precise = precise_of(true)
+    if precise is BadText precise_badtext {
+        println("err str: ${precise_badtext}")
+    } elif precise is Good precise_good {
+        println("ok: ${precise_good}")
+    } elif precise is BadFlag precise_badflag {
+        println("err bool: ${precise_badflag}")
     }
 
     let value = when good {
-        is Ok {
-            good
+        is Ok n {
+            n
         }
         is Err {
             return

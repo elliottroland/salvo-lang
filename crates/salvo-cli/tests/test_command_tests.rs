@@ -319,6 +319,26 @@ fn a_green_run_succeeds() {
     );
 }
 
+/// [diag-generated-hidden] A project whose tests are in a non-main module
+/// gets a harness calling `__salvo_test_…@mod.test(config)`; nothing the
+/// compiler wrote there is the user's to see.
+#[test]
+fn the_generated_harness_draws_no_warning() {
+    if !have("rustc") {
+        eprintln!("skipping: rustc not found on PATH");
+        return;
+    }
+    let dir = work_dir("harness_no_warning");
+    fs::create_dir_all(dir.join("a")).unwrap();
+    fs::write(dir.join("a/b.sv"), "fn one() -> Int {\n    return 1\n}\n").unwrap();
+    fs::write(dir.join("a/b.test.sv"), "test \"one\" {\n    expect_eq(one(), 1)\n}\n\ntest \"again\" {\n    expect_eq(one(), 1)\n}\n").unwrap();
+    let out = salvo_in(&dir, &["test", "--src", "."]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert!(!stderr.contains("__salvo_test_"), "{stderr}");
+    assert!(!stderr.contains("warning"), "{stderr}");
+}
+
 /// [std-shadow] std's own suite, run the way a session runs it: the checkout's
 /// `lib/` replaces the copy compiled into the binary, so these tests exercise
 /// the working tree. Once per backend, each gated on its own toolchain.
@@ -515,6 +535,212 @@ fn wait_with_limit(mut child: std::process::Child, secs: u64) -> std::process::O
     }
 }
 
+/// [test-body-throw] A test body may throw any error: a call that throws something other than a
+/// `Failure`, or a `throw` of one, fails the test with the member's `to_str` text, or its
+/// declared name where it has none, the same on both backends. Passing bodies pass, a `try` of
+/// the body catches first, and the property and actor kinds fail the same way.
+#[test]
+fn a_test_body_may_throw_any_error() {
+    let Some(stamp) = e2e_stamp("test_body_throw", &["rustc", "kotlinc"]) else {
+        return;
+    };
+    let source = r#"import std.throw.Throw
+
+export struct Boom {
+    code: Int
+}
+
+export struct Quiet {
+    n: Int
+}
+
+export type Code = Bad Int | Worse Str
+
+export fn to_str(b: Boom) [] -> Str => b {
+    return "boom ${b.code}"
+}
+
+export fn boom() [Throw<Boom>] -> None {
+    throw(Boom { code: 7 })
+}
+
+export fn quiet() [Throw<Quiet>] -> None {
+    throw(Quiet { n: 1 })
+}
+
+export fn fine() [Throw<Boom>] -> Int {
+    return 3
+}
+
+export fn either(n: Int) [Throw<Boom | Quiet>] -> Int {
+    if n == 0 {
+        throw(Boom { code: 1 })
+    }
+    if n == 1 {
+        throw(Quiet { n: 2 })
+    }
+    return n
+}
+
+export fn coded(n: Int) [Throw<Code | Boom>] -> Int {
+    if n == 0 {
+        throw(Bad 4)
+    }
+    if n == 1 {
+        throw(Boom { code: 5 })
+    }
+    return n
+}
+
+export fn maybe(n: Int) -> Int? {
+    if n > 0 {
+        return n
+    }
+    return None
+}
+"#;
+    let tests = r#"import std.throw.Throw
+
+test "to_str is the message" {
+    boom()
+}
+
+test "no to_str: the name" {
+    quiet()
+}
+
+test "a body that throws nothing passes" {
+    expect_eq(fine(), 3)
+}
+
+test "a row: the first member" {
+    either(0)
+}
+
+test "a row: the second member" {
+    either(1)
+}
+
+test "a row that is not thrown passes" {
+    expect_eq(either(5), 5)
+}
+
+test "a written throw of a Str" {
+    throw("own text")
+}
+
+test "a Str and a Failure" {
+    expect_eq(1, 1)
+    if true {
+        throw("second")
+    }
+    throw(Failure { message: "first" })
+}
+
+test "a Failure keeps its message" {
+    throw(Failure { message: "my failure" })
+}
+
+test "a named union member" {
+    coded(0)
+}
+
+test "a named union row, its other member" {
+    coded(1)
+}
+
+test "a removed arm thrown on" {
+    let n = maybe(0) ?: throw(Quiet { n: 3 })
+    expect_eq(n, 1)
+}
+
+test "an expectation before a throw" {
+    expect_eq(1, 2)
+    quiet()
+}
+
+test "a try of the body catches first" {
+    let r = try {
+        boom()
+    }
+    expect(r is Err, "caught")
+}
+
+test "a return before the throw" {
+    if fine() == 3 {
+        return
+    }
+    quiet()
+}
+
+test "a throw in a loop" {
+    let xs = List(0, 1, 2)
+    for i in xs {
+        either(i + 1)
+    }
+}
+
+test "a struct and a Str: the Str" {
+    if fine() == 3 {
+        throw("str branch")
+    }
+    boom()
+}
+
+test "a struct and a Str: the struct" {
+    if fine() == 4 {
+        throw("str branch")
+    }
+    boom()
+}
+
+test property "a property"(n: Int) {
+    boom()
+}
+
+test actor "an actor test" {
+    boom()
+}
+"#;
+    let expected = "test errs :: to_str is the message ... FAILED\n    boom 7\n\
+         test errs :: no to_str: the name ... FAILED\n    Quiet\n\
+         test errs :: a body that throws nothing passes ... ok (N ms)\n\
+         test errs :: a row: the first member ... FAILED\n    boom 1\n\
+         test errs :: a row: the second member ... FAILED\n    Quiet\n\
+         test errs :: a row that is not thrown passes ... ok (N ms)\n\
+         test errs :: a written throw of a Str ... FAILED\n    own text\n\
+         test errs :: a Str and a Failure ... FAILED\n    second\n\
+         test errs :: a Failure keeps its message ... FAILED\n    my failure\n\
+         test errs :: a named union member ... FAILED\n    Code\n\
+         test errs :: a named union row, its other member ... FAILED\n    boom 5\n\
+         test errs :: a removed arm thrown on ... FAILED\n    Quiet\n\
+         test errs :: an expectation before a throw ... FAILED\n    expected 2, got 1\n\
+         test errs :: a try of the body catches first ... ok (N ms)\n\
+         test errs :: a return before the throw ... ok (N ms)\n\
+         test errs :: a throw in a loop ... FAILED\n    Quiet\n\
+         test errs :: a struct and a Str: the Str ... FAILED\n    str branch\n\
+         test errs :: a struct and a Str: the struct ... FAILED\n    boom 7\n\
+         test errs :: a property ... FAILED\n    boom 7\n";
+    for (backend, tool) in [("rust", "rustc"), ("kotlin", "kotlinc")] {
+        if !have(tool) {
+            eprintln!("skipping {backend}: {tool} not found on PATH");
+            continue;
+        }
+        let dir = work_dir(&format!("test_body_throw_{backend}"));
+        fs::write(dir.join("errs.sv"), source).unwrap();
+        fs::write(dir.join("errs.test.sv"), tests).unwrap();
+        let out = salvo_in(&dir, &["test", "--src", ".", "--backend", backend]);
+        let stdout = normalize_ms(&String::from_utf8_lossy(&out.stdout));
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success(), "{backend}: the failing tests fail the run");
+        assert!(stdout.starts_with(expected), "{backend}:\n{stdout}\nstderr: {stderr}");
+        // The property test's counterexample and the actor test's failure follow its message.
+        assert!(stdout.contains("test errs :: an actor test ... FAILED\n    boom 7\n"), "{backend}: {stdout}");
+        assert!(stdout.contains("20 tests: 4 passed, 16 failed"), "{backend}: {stdout}");
+    }
+    stamp.verified();
+}
+
 /// [test-actor] [test-kind] Actor tests run on the virtual runtime, in a
 /// program of their own after the plain tests: a timer fires without the wait,
 /// a wait nothing can answer is the deadlock report (the test's death, and the
@@ -707,14 +933,13 @@ comptime fn repeated(test: Test, times: Int = 2, runtime: Str = "threaded") [use
                 is Ok {
                     None
                 }
-                is Thrown {
-                    let why: Failure = outcome
+                is Err why {
                     copy@basic(why.message)
                 }
             }
         })
-        if failure is Str {
-            return Failed { message: "${test.name}, run ${i + 1}: ${failure}", detail: List<Str>() }
+        if failure is Str failure_str {
+            return Failed { message: "${test.name}, run ${i + 1}: ${failure_str}", detail: List<Str>() }
         }
         i = i + 1
     }

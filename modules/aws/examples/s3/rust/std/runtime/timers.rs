@@ -174,16 +174,16 @@ impl crate::std_runtime_timers::__Stateful_DeadlineTable_ for Deadlines {
             if ({
                 let mut __pick1_: Option<i64> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&self.ats, i);
                 if __pick1_.is_some() {
-                    let mut __pick1__1_ = __pick1_.unwrap();
-                    __pick1__1_
+                    let mut __kept1_ = __pick1_.unwrap();
+                    __kept1_
                 } else {
                     panic!("salvo: unreachable at std.runtime.timers:120:32")
                 }
             } <= now) {
                 let mut _at: Option<i64> = crate::std_core_list::remove_at_platform_::<i64>(&mut self.ats, i);
-                let mut __subject__2_: Option<crate::scheduler::SalvoReply> = crate::std_core_list::remove_at_platform_::<crate::scheduler::SalvoReply>(&mut self.dones, i);
-                if __subject__2_.is_some() {
-                    let mut r = __subject__2_.unwrap();
+                let mut __subject__1_: Option<crate::scheduler::SalvoReply> = crate::std_core_list::remove_at_platform_::<crate::scheduler::SalvoReply>(&mut self.dones, i);
+                if __subject__1_.is_some() {
+                    let mut r = __subject__1_.unwrap();
                     crate::std_core_list::add_platform_::<crate::scheduler::SalvoReply>(&mut due, r);
                 };
             } else {
@@ -195,12 +195,13 @@ impl crate::std_runtime_timers::__Stateful_DeadlineTable_ for Deadlines {
     fn next_deadline(&mut self) -> Option<i64> {
         let mut earliest: Option<i64> = None;
         for mut at in self.ats.iter().copied() {
-            if if earliest.is_none() {
-                true
+            let mut earlier: bool = if earliest.is_some() {
+                let mut e = earliest.unwrap();
+                (at < e)
             } else {
-                let mut earliest__1_ = earliest.unwrap();
-                (at < earliest__1_)
-            } {
+                true
+            };
+            if earlier {
                 earliest = Some(at);
             };
         }
@@ -307,13 +308,13 @@ impl crate::std_runtime_timers::__Stateless_Wheel_ for Wheeling {
             if until.is_none() {
                 return;
             };
-            let mut until__1_ = until.unwrap();
-            let mut wait: i64 = i64::wrapping_sub(until__1_, crate::std_runtime::now_nanos());
+            let mut until_some = until.unwrap();
+            let mut wait: i64 = i64::wrapping_sub(until_some, crate::std_runtime::now_nanos());
             if (wait > 0i64) {
                 crate::std_runtime::park_nanos_platform_(&crate::std_runtime::this_parker_platform_(), wait);
             };
         }
-        panic!("salvo: unreachable at std.runtime.timers:171:9");
+        panic!("salvo: unreachable at std.runtime.timers:172:9");
     }
 }
 
@@ -364,8 +365,8 @@ pub fn after_nanos(mut delay: i64, mut done: crate::scheduler::SalvoReply) {
     };
     let mut p: Option<crate::std_runtime::Parker> = crate::std_runtime_timers::__module_use0_0_().waker();
     if p.is_some() {
-        let mut p__1_ = p.as_ref().unwrap();
-        crate::std_runtime::unpark_platform_(p__1_);
+        let mut p_parker = p.as_ref().unwrap();
+        crate::std_runtime::unpark_platform_(p_parker);
     };
 }
 
@@ -400,6 +401,9 @@ pub struct WheelRun {
 crate::lent::lent_by_clone!([] WheelRun);
 
 impl crate::wire::__Wire_ for WheelRun {
+    fn __name_() -> String {
+        "Wheel.Run".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -414,14 +418,17 @@ pub enum __Msg_Wheel_ {
 crate::lent::lent_by_ref!([] __Msg_Wheel_);
 
 impl crate::wire::__Wire_ for __Msg_Wheel_ {
+    fn __name_() -> String {
+        "__Msg_Wheel_".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
-            __Msg_Wheel_::Run => out.push(0),
+            __Msg_Wheel_::Run => crate::wire::__enc_name_("run", out),
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
-        match r.u8()? {
-            0 => Some(__Msg_Wheel_::Run),
+        match r.name()?.as_str() {
+            "run" => Some(__Msg_Wheel_::Run),
             _ => None,
         }
     }

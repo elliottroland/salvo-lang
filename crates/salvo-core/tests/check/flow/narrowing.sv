@@ -8,9 +8,9 @@ fn narrowing_by_is(v: Int | Str) [] -> None => v {
     //~ type[Int | Str]
     type?(v)
     if v is Str {
-        //~ type[Str]
+        //~ type[IntOrStr.Str]
         type?(v)
-        type!(v: Str)
+        type!(v: IntOrStr.Str)
     }
     //~ type[Str | Int]
     type?(v)
@@ -33,7 +33,7 @@ fn an_optional(o: Int?) [] -> None => o {
     type!(o: Int?)
     type!(o: None | Int)
     if o is Int {
-        //~ type[Int]
+        //~ type[Option.Some Int]
         type?(o)
     }
 }
@@ -155,23 +155,27 @@ fn main() {}
 // operators. Nothing after the expression is narrowed.
 fn a_value_and_narrows_its_right_side(a: Int?, b: Int?, ?eq: (Int, Int) -> Bool) [] -> Bool {
     let v = a !is None && {
-        //~ type[Int]
+        //~ type[Option.Some Int]
         type?(a)
-        a > 0
+        let Some a_some = a
+        a_some > 0
     }
     //~ type[None | Int]
     type?(a)
     let _w = a is None || {
-        //~ type[Int]
+        //~ type[Option.Some Int]
         type?(a)
-        a > 0
+        let Some a_some2 = a
+        a_some2 > 0
     }
     //~ type[None | Int]
     type?(a)
     return v && ((a is None && b is None) || (a !is None && b !is None && {
-        //~ type[Int]
+        //~ type[Option.Some Int]
         type?(b)
-        a == b
+        let Some a_some = a
+        let Some b_some = b
+        a_some == b_some
     }))
 }
 
@@ -179,7 +183,11 @@ fn a_value_and_narrows_its_right_side(a: Int?, b: Int?, ?eq: (Int, Int) -> Bool)
 // its left side failed: below, `a` is `None` there, and `b` is not narrowed,
 // so `a == b` is std's `eq` over two optionals.
 fn a_generic_optional<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) [] -> Bool {
-    let both = (a is None && b is None) || (a !is None && b !is None && a == b)
+    let both = (a is None && b is None) || (a !is None && b !is None && {
+        let Some a_some = a
+        let Some b_some = b
+        a_some == b_some
+    })
     let _either = a !is None || {
         //~ type[None]
         type?(a)
@@ -194,8 +202,10 @@ fn a_generic_optional<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) [] -> Bool {
 // field place.
 struct Holder { n: Int? }
 
-fn positive(n: Int) [] -> Bool {
-    return n > 0
+// It takes the arm a narrowed optional is.
+fn positive(n: Option.Some Int) [] -> Bool {
+    let Some v = n
+    return v > 0
 }
 
 fn shown(b: Bool) [] -> Str {
@@ -211,4 +221,49 @@ fn in_any_position(h: Holder) [] -> Str => h {
 fn operands_stay_bool(a: Int?) [] -> Bool {
     //~ error[op-bool:not-bool]
     return a is Int && a
+}
+
+type IntOrStr = Int | Str
+
+// [when-proj-subject] A borrowed union narrowed by `when` to several of its arms
+// is the subset of its union under the borrow, in a branch and after one.
+struct NA {}
+struct NB {}
+struct NC {}
+type NABC = NA | NB | NC
+
+fn a_borrowed_union_narrowed_to_several_arms(xs: List<NABC>) [] -> None => xs {
+    for v in xs {
+        when v {
+            is NB | NC {
+                //~ type[(NABC.(NB | NC)) in xs]
+                type?(v)
+            }
+            is NA { continue }
+        }
+        //~ type[(NABC.(NB | NC)) in xs]
+        type?(v)
+    }
+}
+
+// [option-arms] [when-proj-subject] An optional of a borrowed union (what `get` answers over a
+// list of a union) is matched by the union's arms, each borrowed; several taken together are
+// the union's subset under the borrow, and a missing one is reported.
+fn a_borrowed_optional_of_a_union(xs: List<NABC>) [] -> None => xs {
+    when z = get(xs, 0) {
+        is None {}
+        is NB | NC {
+            //~ type[(NABC.(NB | NC)) in xs]
+            type?(z)
+        }
+        is NA {
+            //~ type[Option.Some (NA in xs)]
+            type?(z)
+        }
+    }
+    //~ error[when-exhaustive:missing-arms]
+    when y = get(xs, 0) {
+        is None {}
+        is NA {}
+    }
 }

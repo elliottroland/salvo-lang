@@ -14,7 +14,8 @@ fn shadowing(x: Int | Str, n: Int) [Console] -> None {
     let v_2 = n
     let k = 0
     while k < 1 {
-        println("${v + v_2}")
+        let Int v_int = v
+        println("${v_int + v_2}")
         k++
     }
 }
@@ -28,7 +29,8 @@ fn shadowing_do(x: Int | Str, n: Int) [Console] -> None {
     let v_3 = n + 1
     let k = 0
     do {
-        println("${v + v_2 + v_3}")
+        let Int v_int2 = v
+        println("${v_int2 + v_2 + v_3}")
         k++
     } while k < 1 && v_2 > 0
 }
@@ -38,6 +40,8 @@ fn main() [use] -> None {
     shadowing(10, 2)
     shadowing_do(10, 2)
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= 12
 //= 15
@@ -84,6 +88,8 @@ fn main() [use] -> None {
     spelled(7, 2)
     spelled("s", 0)
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= int 2 2
 //= 1 2 3 4 5 6

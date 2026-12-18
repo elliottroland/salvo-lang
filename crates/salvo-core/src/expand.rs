@@ -192,6 +192,7 @@ pub fn expand_program<M: ModuleSlot>(files: &[SourceFile], modules: &mut [M], pe
     // hoist has put every `by` declaration at module level): every `by` site
     // stamps its compfn, and no compfn survives.
     let comptime = crate::comptime::expand_comptime(files, modules);
+    crate::tag_payload::apply(files, modules);
     program_expansion(per_file, comptime)
 }
 
@@ -199,6 +200,7 @@ pub fn expand_program<M: ModuleSlot>(files: &[SourceFile], modules: &mut [M], pe
 /// `given`, as an earlier analysis built them.
 pub fn expand_program_given(files: &[SourceFile], modules: &mut [Arc<Module>], per_file: Vec<Vec<FileTest>>, given: &[Option<crate::resolve::GivenScope>]) -> Expansion {
     let comptime = crate::comptime::expand_comptime_given(files, modules, given);
+    crate::tag_payload::apply(files, modules);
     program_expansion(per_file, comptime)
 }
 
@@ -213,6 +215,7 @@ pub fn expand_program_cached(
     record: bool,
 ) -> Expansion {
     let comptime = crate::comptime::expand_comptime_cached(files, modules, given, cache, record);
+    crate::tag_payload::apply(files, modules);
     program_expansion(per_file, comptime)
 }
 

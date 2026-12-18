@@ -2,7 +2,7 @@
 // type's own file (user decision O1-D, 2026-10-27; the operator record
 // "D's details"): the class is `eq` (2 explicit parameters, `-> Bool`), `cmp`
 // (2, `-> Int`), `plus`, `minus`, `times`, `divide`, `pow` (2), `to_str` (1),
-// `iter` (1) and `next` (1, `-> Emitted T | Finished`); "on `T`" is the first
+// `iter` (1) and `next` (1, `-> T?`); "on `T`" is the first
 // explicit parameter's base type, qualifiers stripped; a second one anywhere
 // else is an error at its declaration, used or not.
 //
@@ -37,4 +37,4 @@ export fn to_str(p: Pt) [] -> Str => p { return "pt" }
 //~ error[op-unique-shape:outside-home]
 export fn iter(p: Pt) [] -> Mut PtNext => p { return Mut PtNext { at: 0 } }
 //~ error[op-unique-shape:outside-home]
-export fn next(p: Mut PtNext) [] -> Emitted Int | Finished => p: Mut { return finished() }
+export fn next(p: Mut PtNext) [] -> Int? => p: Mut { return None }

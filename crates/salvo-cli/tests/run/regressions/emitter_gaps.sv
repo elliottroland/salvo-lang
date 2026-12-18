@@ -96,8 +96,8 @@ actor effect Bin {
 handler Binning() for Ordered Bin {
     mailbox { capacity: 4 }
     send fn go(v: A | B | None, done: Reply<Int>) {
-        if v is A {
-            done.send(v.x)
+        if v is A v_a {
+            done.send(v_a.x)
         } else {
             done.send(0)
         }
@@ -111,11 +111,12 @@ fn rebind(m: Mut Map<Int, Node>, k: Int) [] -> Int => m: Mut {
     let seen = 0
     for id in keys(m) {
         let n = get(m, id)
-        if !(n is None) { seen = seen + size(n.label) }
+        if n is Some n_got { seen = seen + size(n_got.label) }
     }
     let n = remove(m, k)
     if n is None { return -1 }
-    for _i in List(1, 2) { seen = seen + copy(n).id }
+    let Some n_removed = n
+    for _i in List(1, 2) { seen = seen + copy(n_removed).id }
     return seen
 }
 
@@ -159,8 +160,8 @@ fn main() [use, spawn] {
     println("4: ${twice((n: Int) -> n + 1, 1)}")
     let r = try { may(2) }
     when r {
-        is Ok { println("6: ${r}") }
-        is Thrown { println("6: thrown") }
+        is Ok r_ok { println("6: ${r_ok}") }
+        is Err { println("6: thrown") }
     }
     println("9: ${same(3L, 3L)} ${same(None, 3L)}")
     let t = Tok { f: (x) -> x + 1 }
@@ -178,6 +179,8 @@ fn main() [use, spawn] {
     println("14: ${(get(xs, 0) ?: unreachable!()).dead}")
     println("16: ${use_it(H<Int> { skip: (x: Int) -> x > 2 }, 3)} ${skip("s")}")
 }
+
+type AOrB = A | B
 //= stdout
 //= 1: 4
 //= 2: 9

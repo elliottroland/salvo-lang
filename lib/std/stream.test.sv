@@ -16,19 +16,19 @@ test "fresh handles never repeat" {
 // Reads what `receive` hands back until `End`, counting chunks — the
 // non-blocking read, driven synchronously here by `waitfor`.
 fn drain(s: InStream, seen: Long, chunks: Int) [Streams] -> (Long, Int) => !s {
-    let got = waitfor r: Reply<Received> {
+    let got = waitfor r: Reply<Read<Packet, Checked<StreamError>>> {
         receive(s, r)
     }
     when got {
-        is Ok {
-            let { bytes, stream } = got
+        is Ok got_ok {
+            let { bytes, stream } = got_ok
             return drain(stream, seen + to_long(size(bytes)), chunks + 1)
         }
         is End {
             return (seen, chunks)
         }
-        is Err {
-            ignore(got)
+        is Err got_err {
+            ignore(got_err)
             return (-1, chunks)
         }
     }
@@ -53,32 +53,33 @@ test "pipe copies a stream into a file" {
     use MemFs()
     let out = open_write(path("copy.txt"))
     when out {
-        is Ok {
-            let moved = waitfor done: Reply<Ok Long | Err Checked<StreamError>> {
-                pipe(from_bytes(to_bytes("a\nb\n")), out, done)
+        is Ok out_ok {
+            let moved = waitfor done: Reply<Result<Long, Checked<StreamError>>> {
+                pipe(from_bytes(to_bytes("a\nb\n")), out_ok, done)
             }
             when moved {
-                is Ok {
-                    expect(moved == to_long(4), "four bytes moved")
+                is Ok moved_ok {
+                    expect(moved_ok == to_long(4), "four bytes moved")
                 }
-                is Err {
-                    ignore(moved)
+                is Err moved_err {
+                    ignore(moved_err)
                     expect(false, "pipe failed")
                 }
             }
         }
-        is Err {
-            ignore(out)
+        is Err out_err {
+            ignore(out_err)
             expect(false, "could not open")
         }
     }
     let back = read_to_str(path("copy.txt"))
     when back {
-        is Ok {
-            expect_eq(back, "a\nb\n")
+        is Ok back_ok {
+            let text: Str = back_ok
+            expect_eq(text, "a\nb\n")
         }
-        is Err {
-            ignore(back)
+        is Err back_err {
+            ignore(back_err)
             expect(false, "read back failed")
         }
     }
@@ -92,83 +93,91 @@ struct Rec : Hashed<self> by auto {
 }
 
 // The number, or a marker: `End` is -1000, an error -2000.
-fn num(r: Ok Long | End | Err Checked<StreamError>) [] -> Long => !r {
+fn num(r: Read<Long, Checked<StreamError>>) [] -> Long => !r {
     when r {
-        is Ok {
-            return r
+        is Ok r_ok {
+            return r_ok
         }
         is End {
             return -1000L
         }
-        is Err {
-            ignore(r)
+        is Err r_err {
+            ignore(r_err)
             return -2000L
         }
     }
 }
 
-fn num(r: Ok Int | End | Err Checked<StreamError>) [] -> Long => !r {
+fn num(r: Read<Int, Checked<StreamError>>) [] -> Long => !r {
     when r {
-        is Ok {
-            return to_long(r)
+        is Ok r_ok2 {
+            return to_long(r_ok2)
         }
         is End {
             return -1000L
         }
-        is Err {
-            ignore(r)
+        is Err r_err2 {
+            ignore(r_err2)
             return -2000L
         }
     }
 }
 
-fn rec(r: Ok Rec | End | Err Checked<StreamError>) [] -> Rec => !r {
+fn rec(r: Read<Rec, Checked<StreamError>>) [] -> Rec => !r {
     when r {
-        is Ok {
-            return r
+        is Ok r_ok3 {
+            return r_ok3
         }
         is End {
             return Rec { id: "end", n: 0L }
         }
-        is Err {
-            ignore(r)
+        is Err r_err3 {
+            ignore(r_err3)
             return Rec { id: "err", n: 0L }
         }
     }
 }
 
-fn done(r: Ok None | Err Checked<StreamError>) [] -> None => !r {
-    if r is Err {
-        ignore(r)
+fn done(r: Result<None, Checked<StreamError>>) [] -> None => !r {
+    if r is Err r_err4 {
+        ignore(r_err4)
     }
 }
 
 test "numbers and values round-trip through a file" {
     use MemFs()
     let opened = open_write(path("/recs"))
-    if opened is Err {
-        ignore(opened)
-        throw(Failure { message: "open failed" })
+    when opened {
+        is Err opened_err {
+            ignore(opened_err)
+            throw(Failure { message: "open failed" })
+        }
+        is Ok opened_ok {
+            let out: OutStream = opened_ok
+            let _a = write_int(out, -2)
+            let _b = write_long(out, 1099511627776L)
+            let _c = write_value(out, Rec { id: "x", n: -7L })
+            done(close(out))
+            let reading = open_read(path("/recs"))
+            when reading {
+                is Err reading_err {
+                    ignore(reading_err)
+                    throw(Failure { message: "reopen failed" })
+                }
+                is Ok reading_ok {
+                    let s: InStream = reading_ok
+                    let i = num(read_int(s))
+                    let l = num(read_long(s))
+                    let r = rec(read_value<Rec>(s))
+                    let end = num(read_int(s))
+                    done(close(s))
+                    expect_eq(i, -2L)
+                    expect_eq(l, 1099511627776L)
+                    expect_eq(r.id, "x")
+                    expect_eq(r.n, -7L)
+                    expect_eq(end, -1000L)
+                }
+            }
+        }
     }
-    let out: OutStream = opened
-    let _a = write_int(out, -2)
-    let _b = write_long(out, 1099511627776L)
-    let _c = write_value(out, Rec { id: "x", n: -7L })
-    done(close(out))
-    let reading = open_read(path("/recs"))
-    if reading is Err {
-        ignore(reading)
-        throw(Failure { message: "reopen failed" })
-    }
-    let s: InStream = reading
-    let i = num(read_int(s))
-    let l = num(read_long(s))
-    let r = rec(read_value<Rec>(s))
-    let end = num(read_int(s))
-    done(close(s))
-    expect_eq(i, -2L)
-    expect_eq(l, 1099511627776L)
-    expect_eq(r.id, "x")
-    expect_eq(r.n, -7L)
-    expect_eq(end, -1000L)
 }

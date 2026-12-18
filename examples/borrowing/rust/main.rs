@@ -1,8 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
-#[path = "unions/mod.rs"]
-pub mod unions;
 #[path = "lent.rs"]
 pub mod lent;
+#[path = "strings.rs"]
+pub mod strings;
 #[path = "seq.rs"]
 pub mod seq;
 #[path = "index.rs"]
@@ -21,8 +21,6 @@ pub mod std_core_compare;
 pub mod std_core_console;
 #[path = "std/core/index.rs"]
 pub mod std_core_index;
-#[path = "std/core/iterator.rs"]
-pub mod std_core_iterator;
 #[path = "std/core/list.rs"]
 pub mod std_core_list;
 #[path = "std/core/nonempty.rs"]
@@ -41,7 +39,6 @@ pub mod platform_std_core_list;
 pub mod platform_std_core_string;
 
 use crate::std_core_ref::Disjoint_qualifies_;
-use crate::std_core_iterator::Finished;
 use crate::std_core_index::Idx__Int_qualifies_;
 use crate::std_core_list::ListIter;
 use crate::std_core_list::List__T_TArray_;
@@ -67,6 +64,9 @@ pub struct Fighter {
 crate::lent::lent_by_clone!([] Fighter);
 
 impl crate::wire::__Wire_ for Fighter {
+    fn __name_() -> String {
+        "Fighter§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.name, out);
         crate::wire::__Wire_::__enc_(&self.hp, out);
@@ -153,6 +153,9 @@ pub struct Squad {
 crate::lent::lent_by_clone!([] Squad);
 
 impl crate::wire::__Wire_ for Squad {
+    fn __name_() -> String {
+        "Squad§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.banner, out);
         crate::wire::__Wire_::__enc_(&self.members, out);
@@ -179,6 +182,9 @@ pub struct Camp {
 crate::lent::lent_by_clone!([] Camp);
 
 impl crate::wire::__Wire_ for Camp {
+    fn __name_() -> String {
+        "Camp§main".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         crate::wire::__Wire_::__enc_(&self.supplies, out);
         crate::wire::__Wire_::__enc_(&self.banners, out);
@@ -210,8 +216,8 @@ pub fn main() {
         __tmp1__ = String::from("Ada");
         let mut __pick2_: Option<&crate::Fighter> = crate::named(&roster, &__tmp1__);
         if __pick2_.is_some() {
-            let mut __pick2__3_ = __pick2_.unwrap();
-            __pick2__3_
+            let mut __kept2_ = __pick2_.unwrap();
+            __kept2_
         } else {
             panic!("salvo: unreachable at main:192:39")
         }
@@ -223,38 +229,38 @@ pub fn main() {
     let mut w: crate::Window<'_> = crate::window(&roster);
     w.at = 1i32;
     crate::std_core_console::println__Str_(&__handle__2_, &format!("1. window at {}: {}", w.at, {
-        let mut __proj__5_: &crate::Fighter = {
+        let mut __proj__3_: &crate::Fighter = {
             let mut __pick3_: Option<&crate::Fighter> = crate::peek(&w);
             if __pick3_.is_some() {
-                let mut __pick3__4_ = __pick3_.unwrap();
-                __pick3__4_
+                let mut __kept3_ = __pick3_.unwrap();
+                __kept3_
             } else {
                 panic!("salvo: unreachable at main:206:50")
             }
         };
-        __proj__5_.name.clone()
+        __proj__3_.name.clone()
     }));
     let mut pass: crate::std_core_list::ListIter<'_, crate::Fighter> = crate::std_core_list::iter::<crate::Fighter>(&roster);
     let mut __tmp2__ = ();
     let mut standing: Vec<&crate::Fighter> = crate::std_core_seq::filter__It_Fn_::<crate::std_core_list::ListIter<'_, crate::Fighter>, &crate::Fighter, ()>(&__tmp2__, &mut pass, &mut |mut __leff0_, mut f| -> bool {
         return (f.hp > 10i32);
-    }, &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<&crate::Fighter, crate::std_core_iterator::Finished> {
+    }, &mut |mut __fx0_, mut __a0_| -> Option<&crate::Fighter> {
         crate::std_core_list::next__ListIter_(&mut *__a0_)
     });
     crate::std_core_console::println__Str_(&__handle__2_, &format!("1. {} of {} still standing", crate::std_core_list::size_platform_(&standing), crate::std_core_list::size_platform_::<crate::Fighter>(&roster)));
     let mut bench: Vec<crate::Fighter> = crate::std_core_list::Mut_List::<crate::Fighter>(crate::Fighter { name: String::from("Cy"), hp: 12i32, energy: 2i32 }, crate::lent::SalvoArray(vec![]));
     crate::std_core_list::add_platform_::<crate::Fighter>(&mut bench, crate::Fighter { name: String::from("Dee"), hp: 6i32, energy: 7i32 });
     crate::std_core_console::println__Str_(&__handle__2_, &format!("2. bench {}, front {} (a reading, not a handle)", crate::std_core_list::size_platform_::<crate::Fighter>(&bench), {
-        let mut __proj__7_: &crate::Fighter = {
+        let mut __proj__4_: &crate::Fighter = {
             let mut __pick4_: Option<&crate::Fighter> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&bench, 0i32) { Some(__l3__) => Some(&bench[__l3__]), None => None } };
             if __pick4_.is_some() {
-                let mut __pick4__6_ = __pick4_.unwrap();
-                __pick4__6_
+                let mut __kept4_ = __pick4_.unwrap();
+                __kept4_
             } else {
                 panic!("salvo: unreachable at main:223:65")
             }
         };
-        __proj__7_.name.clone()
+        __proj__4_.name.clone()
     }));
     let mut squad: Vec<crate::Fighter> = crate::std_core_list::List__T_TArray_::<crate::Fighter>(crate::Fighter { name: String::from("Ada"), hp: 30i32, energy: 4i32 }, crate::lent::SalvoArray(vec![crate::Fighter { name: String::from("Bo"), hp: 8i32, energy: 9i32 }]));
     let __h4__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&squad, 0i32).expect("salvo: value is absent at main:235:33");

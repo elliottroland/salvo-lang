@@ -65,6 +65,7 @@ inspection of the samples.
 | 22 | A string literal in an owned slot | `body.rs` 3146 | D | no | 275 |
 | 23 | A generic callee's borrowed result read as a value | `body.rs` `deref_scalar` 6402–6470 | D | unknown | 0 seen |
 | 24 | A consuming fn adapted to a lending slot | `body.rs` 5742 | D | unknown | 0 seen |
+| 25 | A kept span slot regroups a clone of its argument | `body.rs` `convert_union` 3933, at a kept `T \| Box<C>` slot ([generic-union-span]) | B | no (a `Mut` slot not tried) | 0 seen |
 | H | Handle clones (`Arc`), section 3.5 | several | not a deep copy | no | 126 |
 
 Cases 1 and 3 were fixed on 2026-11-29; their sections below say what is
@@ -643,8 +644,48 @@ local seeded from a lent parameter and assigned others (`let best = a`, then
 `best = b`): it holds the lent form, each value shortened to its lifetime
 (`Lent::shorten`), where it was `Own::own` at the `let` and at each
 assignment (case 6's generic shape).
-What class B still covers: the generic half of case 12, and std's generic
-bodies in case 10.
+What class B still covers: the generic half of case 12, std's generic
+bodies in case 10, and case 25.
+
+#### 25. A kept span slot regroups a clone of its argument (B)
+
+Found 2026-12-03 (DISPATCH_OVER package 3, ROADMAP §0cf). A kept generic
+parameter whose union has one bare variable arm beside another
+(`x: T | Box<C>`, or `...T | Box<C>`; [type-union-spread],
+[generic-union-span]) is rendered `&Union2<T, Box<C>>`, a borrow of a union
+that owns its arms. Called with `w: Str | Int | Box<A>`, `T` binds the
+two arms `Box<C>` leaves (`T = Str | Int`), so the argument has to be
+regrouped into the slot's shape, and the caller regroups a clone of `w` and
+lends that:
+
+```salvo
+struct A { n: Int }
+struct Box<C> { item: C }
+
+fn g<T, C>(x: T | Box<C>) [] -> Str { return "g" }
+
+fn main() [use] {
+    use StdConsole()
+    let w: Str | Int | Box<A> = "s"
+    println(g(w))
+}
+```
+
+```rust
+pub fn g<T: crate::lent::Own, C: crate::lent::Own>(x: &crate::unions::Union2<T, crate::Box<C>>) -> String {
+// in main:
+crate::g::<crate::unions::Union2<String, i32>, crate::A>(&((match w.clone() {
+    crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(crate::unions::Union2::U1(__v_)),
+    crate::unions::Union3::U2(__v_) => crate::unions::Union2::U1(crate::unions::Union2::U2(__v_)),
+    crate::unions::Union3::U3(__v_) => crate::unions::Union2::U2(__v_), … })))
+```
+
+Correct for a read (both backends print `g`). A `Mut` slot is passed the
+regrouped value unborrowed (not tried; the emitter does not lend it `&mut`,
+so rustc should refuse it rather than lose writes). Removing the clone
+means lending each arm: the slot in a lent form of its own
+(`Union2<Ref<'_, T>, &Box<C>>`, which the caller builds by matching `&w`),
+as the lent form did for a bare `T`.
 
 ### 3.4 Class C: needs a language decision
 

@@ -8,14 +8,6 @@ fun<T> hash__List_(value: List<T>, hash: (T) -> Long): Long {
     return h
 }
 
-fun<T> hash__TOpt_(value: T?, hash: (T) -> Long): Long {
-    if ((value == null)) {
-        return 0L
-    }
-    val value__1_: T = value!!
-    return hash(value__1_)
-}
-
 fun<A, B> hash__TupleAB_(value: kotlin.Pair<A, B>, hash: (A) -> Long, hash__1: (B) -> Long): Long {
     return salvo.std.core.compare.mixHash(salvo.std.core.compare.mixHash(7L, hash(value.first)), hash__1(value.second))
 }

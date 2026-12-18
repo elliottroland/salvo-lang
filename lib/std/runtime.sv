@@ -711,7 +711,12 @@ struct Stuck {
     report: Str
 }
 
-type WaitStep = Got | RunActor | RunTask | Sleep | Again | Stuck
+type WaitStep = Got
+    | RunActor
+    | RunTask
+    | Sleep
+    | Again
+    | Stuck
 
 fn drop_got(g: Got) [] -> None => !g {
     let { value } = g
@@ -723,7 +728,7 @@ effect SchedTable {
     fn new_actor(pool: Int, bound: Int, body: Body) -> Int => !pool, !bound, !body
     // Enqueues a message: `Sent`, `Dead` (dropped), or `Full` — the message
     // comes back and [waiter] is recorded to be woken by the next dequeue.
-    fn enqueue(addr: Int, msg: Dyn, waiter: Parker) -> Sent | Dead | Full | Remote => !addr, !msg, !waiter
+    fn enqueue(addr: Int, msg: Dyn, waiter: Parker) -> Enqueued => !addr, !msg, !waiter
     fn set_proxy(addr: Int) -> None => !addr
     // A message that came over the wire from [from]: past
     // nothing — its room was granted as a credit — and granted back when
@@ -744,7 +749,7 @@ effect SchedTable {
     fn idle_hook(pool: Int, t: Token) -> None => !pool, !t
     // The next work on [pool]; `None` having recorded [idle] to be woken
     // when work arrives there.
-    fn next_work(pool: Int, idle: Parker) -> RunActor | RunTask | Retire | None => !pool, !idle
+    fn next_work(pool: Int, idle: Parker) -> PoolWork | None => !pool, !idle
     // Worker threads that have returned from retired pools.
     // @compilerrules [actor-pool-retire]
     fn retired_workers() -> Int
@@ -784,7 +789,7 @@ effect SchedTable {
     // A token answered when nothing can run: what moves virtual time.
     fn clock_hook(t: Token) -> None => !t
     // Work from any pool but [own]'s activations, for a send waiting for room.
-    fn virtual_work(own: Int) -> RunActor | RunTask | None => !own
+    fn virtual_work(own: Int) -> (Work.(RunActor | RunTask)) | None => !own
 }
 
 handler Scheduler for SchedTable {
@@ -876,7 +881,7 @@ handler Scheduler for SchedTable {
         return size(actors) - 1
     }
 
-    fn enqueue(addr: Int, msg: Dyn, waiter: Parker) -> Sent | Dead | Full | Remote => !addr, !msg, !waiter {
+    fn enqueue(addr: Int, msg: Dyn, waiter: Parker) -> Enqueued => !addr, !msg, !waiter {
         if addr < 0 || addr >= size(actors) {
             drop_dyn(msg)
             return Dead {}
@@ -997,7 +1002,7 @@ handler Scheduler for SchedTable {
         return size(waiters)
     }
 
-    fn next_work(pool: Int, idle: Parker) -> RunActor | RunTask | Retire | None => !pool, !idle {
+    fn next_work(pool: Int, idle: Parker) -> PoolWork | None => !pool, !idle {
         if (get(pools, pool) ?: unreachable!()).retired {
             retired = retired + 1
             return Retire {}
@@ -1110,14 +1115,14 @@ handler Scheduler for SchedTable {
             return
         }
         drop_body(body)
-        let reason = copy(fault)
+        let Some fault_some = fault
+        let reason = copy(fault_some)
         a.dead = true
         a.exit_reason = copy(reason)
         a.gate = None
         a.user_len = 0
         while size(a.queue) > 0 {
-            let entry = remove_first(a.queue)
-            assert!(entry !is None)
+            let entry = remove_first(a.queue) ?: unreachable!()
             drop_entry(entry)
         }
         while size(a.slots) > 0 {
@@ -1236,7 +1241,7 @@ handler Scheduler for SchedTable {
         add(clock_hooks, hook)
     }
 
-    fn virtual_work(own: Int) -> RunActor | RunTask | None => !own {
+    fn virtual_work(own: Int) -> (Work.(RunActor | RunTask)) | None => !own {
         let w = take_for(actors, pools, 0, own, true)
         if w is RunActor ra {
             active = active + 1
@@ -1291,8 +1296,7 @@ fn reset_all(
         a.user_len = 0
         a.owed = 0
         while size(a.queue) > 0 {
-            let entry = remove_first(a.queue)
-            assert!(entry !is None)
+            let entry = remove_first(a.queue) ?: unreachable!()
             drop_entry(entry)
         }
         while remove_first(a.slots) is Long {}
@@ -1404,8 +1408,8 @@ fn release(
         if p.owed > 0 {
             p.owed = p.owed - 1
         }
-    } else {
-        let p = get(pools, target.pool) ?: unreachable!()
+    } elif target is ToTask target_totask {
+        let p = get(pools, target_totask.pool) ?: unreachable!()
         if p.owed > 0 {
             p.owed = p.owed - 1
         }
@@ -1452,35 +1456,39 @@ fn deliver_to(
     if tracked {
         release(actors, waiters, pools, target)
     }
-    if target is ToActor to {
-        let a = get(actors, to.addr) ?: unreachable!()
-        if a.dead {
-            drop_dyn(value)
-            return
+    when target {
+        is ToActor to {
+            let a = get(actors, to.addr) ?: unreachable!()
+            if a.dead {
+                drop_dyn(value)
+                return
+            }
+            add_last(a.slots, copy(slot))
+            let e: Entry = Answered { slot: slot, value: value }
+            add_last(a.queue, e)
+            if mark_ready(a, pools, copy(to.addr)) {
+                let pool = copy(a.pool)
+                wake_pool(pools, pool)
+            }
         }
-        add_last(a.slots, copy(slot))
-        let e: Entry = Answered { slot: slot, value: value }
-        add_last(a.queue, e)
-        if mark_ready(a, pools, copy(to.addr)) {
-            let pool = copy(a.pool)
-            wake_pool(pools, pool)
+        is ToWaiter tw {
+            let w = get(waiters, tw.wid) ?: unreachable!()
+            if w.slot != slot || w.filled {
+                drop_dyn(value)
+                return
+            }
+            slot_put(w.value, value)
+            w.filled = true
+            if w.parker is Parker p {
+                unpark(copy(p))
+            }
         }
-    } elif target is ToWaiter tw {
-        let w = get(waiters, tw.wid) ?: unreachable!()
-        if w.slot != slot || w.filled {
-            drop_dyn(value)
-            return
+        is ToTask target_totask2 {
+            let { pool, body } = target_totask2
+            let p = get(pools, pool) ?: unreachable!()
+            add_last(p.tasks, TaskRun { body: body, value: value })
+            wake_pool(pools, copy(pool))
         }
-        slot_put(w.value, value)
-        w.filled = true
-        if w.parker is Parker p {
-            unpark(copy(p))
-        }
-    } else {
-        let { pool, body } = target
-        let p = get(pools, pool) ?: unreachable!()
-        add_last(p.tasks, TaskRun { body: body, value: value })
-        wake_pool(pools, copy(pool))
     }
 }
 
@@ -1626,8 +1634,7 @@ fn take_work(actors: Mut List<Mut ActorRec>, pools: Mut List<Mut PoolRec>, pool:
             let at = deliverable(a.slots, a.gate)
             if at is Int k {
                 let _slot = remove_at(a.slots, copy(k))
-                let e = remove_at(a.queue, k)
-                assert!(e !is None)
+                let e = remove_at(a.queue, k) ?: unreachable!()
                 a.running = true
                 let body = slot_take(a.body) ?: unreachable!()
                 return work_of(a, copy(i), e, body)
@@ -1671,18 +1678,29 @@ fn work_of(a: Mut ActorRec, addr: Int, e: Entry, body: Body) [] -> Work? => a: M
         }
         return RunActor { addr: addr, pool: copy(a.pool), kind: 0, slot: 0, value: msg, body: body }
     }
-    if e is Reported r {
-        return RunActor { addr: addr, pool: copy(a.pool), kind: 2, slot: 0, value: erase(copy(r.reason)), body: body }
+    when e {
+        is Reported r {
+            return RunActor {
+                addr: addr,
+                pool: copy(a.pool),
+                kind: 2,
+                slot: 0,
+                value: erase(copy(r.reason)),
+                body: body
+            }
+        }
+        is Answered e_answered {
+            let { slot, value } = e_answered
+            let opens = false
+            if a.gate is Long g {
+                opens = g == slot
+            }
+            if opens {
+                a.gate = None
+            }
+            return RunActor { addr: addr, pool: copy(a.pool), kind: 1, slot: slot, value: value, body: body }
+        }
     }
-    let { slot, value } = e
-    let opens = false
-    if a.gate is Long g {
-        opens = g == slot
-    }
-    if opens {
-        a.gate = None
-    }
-    return RunActor { addr: addr, pool: copy(a.pool), kind: 1, slot: slot, value: value, body: body }
 }
 
 // The index of the entry that may be delivered next: the head, or — while
@@ -1696,7 +1714,8 @@ fn deliverable(slots: Deque<Long>, gate: Long?) [] -> Int? => slots, gate {
     }
     let i = 0
     while i < size(slots) {
-        if (get(slots, i) ?: unreachable!()) == gate {
+        let Some gate_some = gate
+        if (get(slots, i) ?: unreachable!()) == gate_some {
             return copy(i)
         }
         i = i + 1
@@ -2236,3 +2255,10 @@ export fn waiter_pool(wid: Int) [] -> Int => wid {
 export fn spawn_inert() [] -> Int {
     return spawn_body(0, 0, body_of((kind, slot, value) -> drop_dyn(value)))
 }
+
+type Enqueued = Sent
+    | Dead
+    | Full
+    | Remote
+
+type PoolWork = RunActor | RunTask | Retire

@@ -183,16 +183,21 @@ fn more_specific_wins() -> Int {
 // candidate is an ambiguity naming the candidates and the remedies an
 // implicit has — the override naming the place, or `rename fn` — rather than
 // a guess. (`tie` was a second `order`.)
-fn tie(a: Int | Bool, b: Int) -> Int { return 0 }
-fn tie(a: Int, b: Int | Bool) -> Int { return 0 }
+struct P { n: Int }
+struct Q { n: Int }
+struct R { n: Int }
+struct S { n: Int }
+type Wide = P | Q | R | S
+fn tie<T>(a: T, b: P | Q) -> Int => a, b { return 0 }
+fn tie<T>(a: P | Q, b: T) -> Int => a, b { return 0 }
 
 fn pick_tie<T>(a: T, b: T, ?tie: (T, T) -> Int) -> Int => !a, !b {
     return tie(a, b)
 }
 
-fn ambiguous() -> Int {
+fn ambiguous(u: P | Q) -> Int {
     //~ error[fn-overload-ambiguous:implicit]
-    return pick_tie(1, 2)
+    return pick_tie(copy(u), copy(u))
 }
 
 // ===== B3 piece 1: implicits selected as a call selects (R10) =====
@@ -215,13 +220,13 @@ fn infers_from_the_winner() [] -> Str {
 // [implicit-infer] Two candidates neither of which is more specific teach
 // nothing: the ambiguity is the fill's to report, as one diagnostic.
 // (`g` was a second `f`.)
-fn g(x: Int | Bool) [] -> Str => x { return "a" }
-fn g(x: Int | Str) [] -> Int => x { return 1 }
-fn conv_g<B>(x: Int, ?g: (x: Int) -> B) [] -> B => x { return g(x) }
+fn g<T>(x: T, y: P | Q) [] -> Str => x, y { return "a" }
+fn g<T>(x: P | Q, y: T) [] -> Int => x, y { return 1 }
+fn conv_g<B>(x: P | Q, ?g: (x: P | Q, y: P | Q) -> B) [] -> B => x { return g(x, copy(x)) }
 
-fn infers_nothing_from_a_tie() [] -> Str {
+fn infers_nothing_from_a_tie(u: P | Q) [] -> Str {
     //~ error[call-type-args:cannot-infer]
-    let _s = conv_g(1)
+    let _s = conv_g(u)
     return ""
 }
 
@@ -239,3 +244,6 @@ fn tagged_tie(n: Int, ?tag: (x: Int, y: Int | Str) -> Str, ?tag: (x: Int | Str, 
     //~ error[implicit-same-name:ambiguous]
     return tag(n, n)
 }
+
+type IntOrBool = Int | Bool
+type IntOrStr = Int | Str

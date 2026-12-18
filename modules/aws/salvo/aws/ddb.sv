@@ -20,9 +20,9 @@ import std.time.Instant
 // Determines the level of detail about either provisioned or on-demand
 // throughput consumption that is returned in the response:
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ReturnConsumedCapacity = (
     "INDEXES"
     | "TOTAL"
@@ -32,9 +32,9 @@ export type ReturnConsumedCapacity = (
 
 // ComparisonOperator, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ComparisonOperator = (
     "EQ"
     | "NE"
@@ -54,9 +54,9 @@ export type ComparisonOperator = (
 
 // ReturnValue, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ReturnValue = (
     "NONE"
     | "ALL_OLD"
@@ -68,9 +68,9 @@ export type ReturnValue = (
 
 // ReturnItemCollectionMetrics, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ReturnItemCollectionMetrics = (
     "SIZE"
     | "NONE"
@@ -79,9 +79,9 @@ export type ReturnItemCollectionMetrics = (
 
 // ConditionalOperator, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ConditionalOperator = (
     "AND"
     | "OR"
@@ -90,9 +90,9 @@ export type ConditionalOperator = (
 
 // ReturnValuesOnConditionCheckFailure, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ReturnValuesOnConditionCheckFailure = (
     "ALL_OLD"
     | "NONE"
@@ -101,9 +101,9 @@ export type ReturnValuesOnConditionCheckFailure = (
 
 // Select, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type Select = (
     "ALL_ATTRIBUTES"
     | "ALL_PROJECTED_ATTRIBUTES"
@@ -114,9 +114,9 @@ export type Select = (
 
 // ScalarAttributeType, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ScalarAttributeType = (
     "S"
     | "N"
@@ -126,9 +126,9 @@ export type ScalarAttributeType = (
 
 // KeyType, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type KeyType = (
     "HASH"
     | "RANGE"
@@ -137,9 +137,9 @@ export type KeyType = (
 
 // ProjectionType, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ProjectionType = (
     "ALL"
     | "KEYS_ONLY"
@@ -149,9 +149,9 @@ export type ProjectionType = (
 
 // BillingMode, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type BillingMode = (
     "PROVISIONED"
     | "PAY_PER_REQUEST"
@@ -160,9 +160,9 @@ export type BillingMode = (
 
 // StreamViewType, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type StreamViewType = (
     "NEW_IMAGE"
     | "OLD_IMAGE"
@@ -173,9 +173,9 @@ export type StreamViewType = (
 
 // SSEType, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type SSEType = (
     "AES256"
     | "KMS"
@@ -184,9 +184,9 @@ export type SSEType = (
 
 // TableClass, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type TableClass = (
     "STANDARD"
     | "STANDARD_INFREQUENT_ACCESS"
@@ -195,9 +195,9 @@ export type TableClass = (
 
 // GlobalTableSettingsReplicationMode, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type GlobalTableSettingsReplicationMode = (
     "ENABLED"
     | "DISABLED"
@@ -207,9 +207,9 @@ export type GlobalTableSettingsReplicationMode = (
 
 // SearchSchemaElementType, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type SearchSchemaElementType = (
     "HASH"
     | "INLINE_FILTER"
@@ -218,9 +218,9 @@ export type SearchSchemaElementType = (
 
 // VectorDistanceFunction, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type VectorDistanceFunction = (
     "COSINE"
     | "DOT_PRODUCT"
@@ -230,9 +230,9 @@ export type VectorDistanceFunction = (
 
 // TableStatus, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type TableStatus = (
     "CREATING"
     | "UPDATING"
@@ -247,9 +247,9 @@ export type TableStatus = (
 
 // IndexStatus, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type IndexStatus = (
     "CREATING"
     | "UPDATING"
@@ -260,9 +260,9 @@ export type IndexStatus = (
 
 // ReplicaStatus, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ReplicaStatus = (
     "CREATING"
     | "CREATION_FAILED"
@@ -279,9 +279,9 @@ export type ReplicaStatus = (
 
 // WitnessStatus, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type WitnessStatus = (
     "CREATING"
     | "DELETING"
@@ -291,9 +291,9 @@ export type WitnessStatus = (
 
 // SSEStatus, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type SSEStatus = (
     "ENABLING"
     | "ENABLED"
@@ -305,9 +305,9 @@ export type SSEStatus = (
 
 // MultiRegionConsistency, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type MultiRegionConsistency = (
     "EVENTUAL"
     | "STRONG"
@@ -1325,40 +1325,23 @@ export struct DeleteTableOutput {
 // A DynamoDB attribute value: one of the ten wire types. Recursive through
 // `M` (a map of attributes) and `L` (a list of them). A number arrives as its
 // decimal string, as DynamoDB sends it on the wire.
-export namespace AttributeValue {
-    // A string value (`S`).
-    export struct S { value: Str }
-    // A number, as its decimal string (`N`).
-    export struct N { value: Str }
-    // Binary data (`B`).
-    export struct B { value: Bytes }
-    // A string set (`SS`).
-    export struct Ss { value: List<Str> }
-    // A number set, each as its decimal string (`NS`).
-    export struct Ns { value: List<Str> }
-    // A binary set (`BS`).
-    export struct Bs { value: List<Bytes> }
-    // A map of attribute values (`M`).
-    export struct M { value: Map<Str, AttributeValue> }
-    // A list of attribute values (`L`).
-    export struct L { value: List<AttributeValue> }
-    // A boolean (`BOOL`).
-    export struct Bool { value: Bool }
-    // The null value (`NULL`); its `value` is always `true`.
-    export struct Null { value: Bool }
-}
-
+//
+// The arms, by their wire names: `S` a string, `N` a number as its decimal
+// string, `B` binary data, `Ss` a string set (`SS`), `Ns` a number set, each
+// as its decimal string (`NS`), `Bs` a binary set (`BS`), `M` a map of
+// attribute values, `L` a list of them, `Bool` a boolean (`BOOL`), and `Null`
+// the null value (`NULL`), whose payload is always `true`.
 export type AttributeValue = (
-    AttributeValue.S
-    | AttributeValue.N
-    | AttributeValue.B
-    | AttributeValue.Ss
-    | AttributeValue.Ns
-    | AttributeValue.Bs
-    | AttributeValue.M
-    | AttributeValue.L
-    | AttributeValue.Bool
-    | AttributeValue.Null
+    S Str
+    | N Str
+    | B Bytes
+    | Ss List<Str>
+    | Ns List<Str>
+    | Bs List<Bytes>
+    | M Map<Str, AttributeValue>
+    | L List<AttributeValue>
+    | Bool Bool
+    | Null Bool
 )
 
 // A code Ddb answers with: one arm per error the model names for these
@@ -1409,7 +1392,7 @@ export effect Ddb {
     // The GetItem operation returns a set of attributes for the item with the
     // given primary key. If there is no matching item, GetItem does not return
     // any data and there will be no Item element in the response.
-    fn get_item(input: GetItemInput, reply: Reply<Ok GetItemOutput | Err Checked<DdbFailure>>) -> None
+    fn get_item(input: GetItemInput, reply: Reply<Result<GetItemOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply
 
     // Creates a new item, or replaces an old item with a new item. If an item
@@ -1419,27 +1402,27 @@ export effect Ddb {
     // specified primary key doesn't exist), or replace an existing item if it
     // has certain attribute values. You can return the item's attribute values
     // in the same operation, using the ReturnValues parameter.
-    fn put_item(input: PutItemInput, reply: Reply<Ok PutItemOutput | Err Checked<DdbFailure>>) -> None
+    fn put_item(input: PutItemInput, reply: Reply<Result<PutItemOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply
 
     // Deletes a single item in a table by primary key. You can perform a
     // conditional delete operation that deletes the item if it exists, or if it
     // has an expected attribute value.
-    fn delete_item(input: DeleteItemInput, reply: Reply<Ok DeleteItemOutput | Err Checked<DdbFailure>>) -> None
+    fn delete_item(input: DeleteItemInput, reply: Reply<Result<DeleteItemOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply
 
     // You must provide the name of the partition key attribute and a single
     // value for that attribute. Query returns all items with that partition key
     // value. Optionally, you can provide a sort key attribute and use a
     // comparison operator to refine the search results.
-    fn query(input: QueryInput, reply: Reply<Ok QueryOutput | Err Checked<DdbFailure>>) -> None
+    fn query(input: QueryInput, reply: Reply<Result<QueryOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply
 
     // The CreateTable operation adds a new table to your account. In an Amazon
     // Web Services account, table names must be unique within each Region. That
     // is, you can have two tables with same name if you create the tables in
     // different Regions.
-    fn create_table(input: CreateTableInput, reply: Reply<Ok CreateTableOutput | Err Checked<DdbFailure>>) -> None
+    fn create_table(input: CreateTableInput, reply: Reply<Result<CreateTableOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply
 
     // The DeleteTable operation deletes a table and all of its items. After a
@@ -1449,7 +1432,7 @@ export effect Ddb {
     // DynamoDB returns a ResourceInUseException. If the specified table does
     // not exist, DynamoDB returns a ResourceNotFoundException. If table is
     // already in the DELETING state, no error is returned.
-    fn delete_table(input: DeleteTableInput, reply: Reply<Ok DeleteTableOutput | Err Checked<DdbFailure>>) -> None
+    fn delete_table(input: DeleteTableInput, reply: Reply<Result<DeleteTableOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply
 }
 
@@ -1468,34 +1451,34 @@ export handler FakeDdb() for Ddb, DdbCalls {
         recorded: Mut List<Str> = Mut List()
     }
 
-    fn get_item(input: GetItemInput, reply: Reply<Ok GetItemOutput | Err Checked<DdbFailure>>) -> None => !input, !reply {
+    fn get_item(input: GetItemInput, reply: Reply<Result<GetItemOutput, Checked<DdbFailure>>>) -> None => !input, !reply {
         recorded.add("get_item")
-        reply.send(ok(GetItemOutput {}))
+        reply.send(Ok(GetItemOutput {}))
     }
 
-    fn put_item(input: PutItemInput, reply: Reply<Ok PutItemOutput | Err Checked<DdbFailure>>) -> None => !input, !reply {
+    fn put_item(input: PutItemInput, reply: Reply<Result<PutItemOutput, Checked<DdbFailure>>>) -> None => !input, !reply {
         recorded.add("put_item")
-        reply.send(ok(PutItemOutput {}))
+        reply.send(Ok(PutItemOutput {}))
     }
 
-    fn delete_item(input: DeleteItemInput, reply: Reply<Ok DeleteItemOutput | Err Checked<DdbFailure>>) -> None => !input, !reply {
+    fn delete_item(input: DeleteItemInput, reply: Reply<Result<DeleteItemOutput, Checked<DdbFailure>>>) -> None => !input, !reply {
         recorded.add("delete_item")
-        reply.send(ok(DeleteItemOutput {}))
+        reply.send(Ok(DeleteItemOutput {}))
     }
 
-    fn query(input: QueryInput, reply: Reply<Ok QueryOutput | Err Checked<DdbFailure>>) -> None => !input, !reply {
+    fn query(input: QueryInput, reply: Reply<Result<QueryOutput, Checked<DdbFailure>>>) -> None => !input, !reply {
         recorded.add("query")
-        reply.send(err(checked<DdbFailure>(AwsError { code: "NotStubbed", message: "FakeDdb cannot answer query" })))
+        reply.send(Err(checked<DdbFailure>(AwsError { code: "NotStubbed", message: "FakeDdb cannot answer query" })))
     }
 
-    fn create_table(input: CreateTableInput, reply: Reply<Ok CreateTableOutput | Err Checked<DdbFailure>>) -> None => !input, !reply {
+    fn create_table(input: CreateTableInput, reply: Reply<Result<CreateTableOutput, Checked<DdbFailure>>>) -> None => !input, !reply {
         recorded.add("create_table")
-        reply.send(ok(CreateTableOutput {}))
+        reply.send(Ok(CreateTableOutput {}))
     }
 
-    fn delete_table(input: DeleteTableInput, reply: Reply<Ok DeleteTableOutput | Err Checked<DdbFailure>>) -> None => !input, !reply {
+    fn delete_table(input: DeleteTableInput, reply: Reply<Result<DeleteTableOutput, Checked<DdbFailure>>>) -> None => !input, !reply {
         recorded.add("delete_table")
-        reply.send(ok(DeleteTableOutput {}))
+        reply.send(Ok(DeleteTableOutput {}))
     }
 
     fn calls() -> List<Str> {

@@ -13,7 +13,7 @@ struct Cursor(r) canbe Mut {
 // Only the total read: every call below compiles because the index is
 // claimed where it is made.
 fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
-    return char_at(str, (index: Int)) ?: unreachable!()
+    return char_at(str, index :: Int) ?: unreachable!()
 }
 
 // Reads the string literal at the cursor (`"…"`, with `\` escaping the next
@@ -50,7 +50,7 @@ fn next_str(cursor: Mut Cursor(?r)) [] -> Str? => cursor: Mut {
 
 fn show(read: Str?) [] -> Str => read {
     return when read {
-        is Str { "<${read}>" }
+        is Str read_str { "<${read_str}>" }
         is None { "unterminated" }
     }
 }
@@ -107,11 +107,11 @@ fn main() [use] -> None {
 //= after: 3 3 16
 
 //--- a_stepped_optional_local
-// A local stored as an optional, narrowed to its `Int`, stepped in the
-// test: the narrowing keeps the local's optional storage, and the steps are
-// written to it, so the local holds the last one after the branch.
+// A local stored as an optional, its `Int` bound and stepped in the test:
+// the binder of a scalar is a copy, so the local is assigned the last step
+// and holds it after the branch.
 fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
-    return char_at(str, (index: Int)) ?: unreachable!()
+    return char_at(str, index :: Int) ?: unreachable!()
 }
 
 fn start() [] -> Int? {
@@ -122,18 +122,20 @@ fn main() [use] -> None {
     use StdConsole()
     let text = "0123456789abcdef"
     let o = start()
-    if o is Int {
-        while ++o is Idx(text) {
-            println("${o}: ${text.read_char(o)}")
+    if o is Int o_int {
+        while ++o_int is Idx(text) {
+            println("${o_int}: ${text.read_char(o_int)}")
         }
-        println("after: ${o}")
+        println("after: ${o_int}")
+        o = o_int
     }
     println("outside: ${o ?: -1}")
     let p = start()
-    if p is Int {
-        if ++p is Idx(text) {
-            println("then: ${text.read_char(p)}")
+    if p is Int p_int {
+        if ++p_int is Idx(text) {
+            println("then: ${text.read_char(p_int)}")
         }
+        p = p_int
     }
     println("outside: ${p ?: -1}")
 }

@@ -4,8 +4,8 @@
 // A function that may throw says so in its effect list, `[Throw<Str>]`, and
 // keeps its own return type, so the functions between the `throw` and the
 // `try` need no result plumbing. The `try` block is built into the language;
-// it evaluates to an outcome union, `Ok T | Thrown M`, which is told apart
-// with `is` or `when` like any other union.
+// it evaluates to a [Result], `Result<T, M>`, whose `Err` arm holds what was
+// thrown and which is told apart with `is` or `when` like any other.
 //
 // ```
 // fn parse(line: Str) [Throw<Str>] -> Int => line {
@@ -21,8 +21,8 @@
 //         parse("") * 2
 //     }
 //     when outcome {
-//         is Ok { println("doubled: ${outcome}") }
-//         is Thrown { println("could not parse: ${outcome}") }   // printed
+//         is Ok outcome_ok { println("doubled: ${outcome_ok}") }
+//         is Err outcome_err { println("could not parse: ${outcome_err}") }   // printed
 //     }
 // }
 // ```
@@ -43,7 +43,7 @@
 // Release it before the call, or move it into the call.
 //
 // For failures a caller should handle at the call, return an
-// `Ok T | Err E` result instead ([std.core.result]). Not part of
+// `Result<T, E>` instead ([std.core.result]). Not part of
 // `std.core`, so it is imported: `import std.throw`.
 // @compilerrules [throw, throw-try, mod-import-module]
 //
@@ -52,36 +52,18 @@
 // The effect a function declares to be allowed to throw messages of type
 // `M`: `[Throw<Str>]`. It is made available by an enclosing `try` block,
 // never by `use`.
-// @compilerrules [throw]
+//
+// `M` is a row: one type, or several named types the function may throw any
+// of, `[Throw<ParseError | HttpError>]`. A call to a function declaring
+// `[Throw<A>]` is allowed where `[Throw<B>]` is declared when every member of
+// `A` is a member of `B`, and an effect list declares one `Throw`.
+// @compilerrules [throw, throw-row]
 // @compilerknown
-export effect Throw<M> {
+export effect Throw<...M> {
     // Ends the enclosing `try` block, whose outcome becomes
-    // `Thrown message`. It does not return: its type is `Never`, so nothing
-    // after it runs. The message is moved into the outcome.
-    fn throw(message: M) -> Never => !message
-}
-
-// The thrown arm of a `try` outcome: `try { … }` evaluates to
-// `Ok T | Thrown M`, where `M` is the union of the message types its body
-// may throw.
-//
-// A thrown message can also be made by hand with [thrown], without
-// throwing: the authority to throw is having `[Throw<M>]` available, not
-// the tag. At run time the tag is erased; the union records the arm.
-// @compilerrules [throw-try, qual-erasure]
-// @compilerknown
-export provenance qualifier Thrown<M> for M
-
-// Tags a value as the thrown arm of an outcome union without throwing
-// anything, for code that produces an outcome by hand: a stub, a test
-// double, a value read back from storage.
-//
-// ```
-// fn failed() [] -> Ok Int | Thrown Str {
-//     return thrown("not today")
-// }
-// ```
-// @compilerrules [qual-ctor-fn]
-export fn thrown<M canbe linear>(message: M) [] -> +Thrown M => !message {
-    return message
+    // `Err message`. It does not return: its type is `Never`, so nothing
+    // after it runs. The message is moved into the outcome: a value of one
+    // of the row's members, or the removed `Err` of a `Result` passed straight
+    // on (`r ?: throw(_)`).
+    fn throw(message: ...M) -> Never => !message
 }

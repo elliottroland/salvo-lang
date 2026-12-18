@@ -33,7 +33,7 @@ class HostDdb(private val config: AwsConfig) : DdbPlatform {
     override fun getItem(input: GetItemInput, reply: salvo.SalvoReply) {
         val host = reply.hosted()
         scope.launch {
-            val answer: Union2<GetItemOutput, salvo.std.core.checked.Checked<Union2<DdbError, AwsError>>> = try {
+            val answer: salvo.std.core.result.Result<GetItemOutput, salvo.std.core.checked.Checked<DdbFailure>> = try {
                 GetItem.ok(fromSdkGetItemOutput(client.getItem(toSdkGetItemInput(input))))
             } catch (e: aws.smithy.kotlin.runtime.ServiceException) {
                 GetItem.err(salvo.std.core.checked.Checked(DdbFailures.ddbError((((salvoFailure(e)).let { if (e is aws.sdk.kotlin.services.dynamodb.model.ProvisionedThroughputExceededException) it.copy(throttlingReasons = e.throttlingReasons?.let { it.map { e1 -> fromSdkThrottlingReason(e1) } }) else it }).let { if (e is aws.sdk.kotlin.services.dynamodb.model.RequestLimitExceeded) it.copy(throttlingReasons = e.throttlingReasons?.let { it.map { e1 -> fromSdkThrottlingReason(e1) } }) else it }).let { if (e is aws.sdk.kotlin.services.dynamodb.model.ThrottlingException) it.copy(throttlingReasons = e.throttlingReasons?.let { it.map { e1 -> fromSdkThrottlingReason(e1) } }) else it })))
@@ -47,7 +47,7 @@ class HostDdb(private val config: AwsConfig) : DdbPlatform {
     override fun putItem(input: PutItemInput, reply: salvo.SalvoReply) {
         val host = reply.hosted()
         scope.launch {
-            val answer: Union2<PutItemOutput, salvo.std.core.checked.Checked<Union2<DdbError, AwsError>>> = try {
+            val answer: salvo.std.core.result.Result<PutItemOutput, salvo.std.core.checked.Checked<DdbFailure>> = try {
                 PutItem.ok(fromSdkPutItemOutput(client.putItem(toSdkPutItemInput(input))))
             } catch (e: aws.smithy.kotlin.runtime.ServiceException) {
                 PutItem.err(salvo.std.core.checked.Checked(DdbFailures.ddbError(((((salvoFailure(e)).let { if (e is aws.sdk.kotlin.services.dynamodb.model.ConditionalCheckFailedException) it.copy(item = e.item?.let { salvo.platform.std.core.map.canonicalMap(it.entries.sortedBy { it.key }.map { (k1, v1) -> k1 to fromSdkAttributeValue(v1) }) }) else it }).let { if (e is aws.sdk.kotlin.services.dynamodb.model.ProvisionedThroughputExceededException) it.copy(throttlingReasons = e.throttlingReasons?.let { it.map { e1 -> fromSdkThrottlingReason(e1) } }) else it }).let { if (e is aws.sdk.kotlin.services.dynamodb.model.RequestLimitExceeded) it.copy(throttlingReasons = e.throttlingReasons?.let { it.map { e1 -> fromSdkThrottlingReason(e1) } }) else it }).let { if (e is aws.sdk.kotlin.services.dynamodb.model.ThrottlingException) it.copy(throttlingReasons = e.throttlingReasons?.let { it.map { e1 -> fromSdkThrottlingReason(e1) } }) else it })))
@@ -61,7 +61,7 @@ class HostDdb(private val config: AwsConfig) : DdbPlatform {
     override fun deleteItem(input: DeleteItemInput, reply: salvo.SalvoReply) {
         val host = reply.hosted()
         scope.launch {
-            val answer: Union2<DeleteItemOutput, salvo.std.core.checked.Checked<Union2<DdbError, AwsError>>> = try {
+            val answer: salvo.std.core.result.Result<DeleteItemOutput, salvo.std.core.checked.Checked<DdbFailure>> = try {
                 DeleteItem.ok(fromSdkDeleteItemOutput(client.deleteItem(toSdkDeleteItemInput(input))))
             } catch (e: aws.smithy.kotlin.runtime.ServiceException) {
                 DeleteItem.err(salvo.std.core.checked.Checked(DdbFailures.ddbError(((((salvoFailure(e)).let { if (e is aws.sdk.kotlin.services.dynamodb.model.ConditionalCheckFailedException) it.copy(item = e.item?.let { salvo.platform.std.core.map.canonicalMap(it.entries.sortedBy { it.key }.map { (k1, v1) -> k1 to fromSdkAttributeValue(v1) }) }) else it }).let { if (e is aws.sdk.kotlin.services.dynamodb.model.ProvisionedThroughputExceededException) it.copy(throttlingReasons = e.throttlingReasons?.let { it.map { e1 -> fromSdkThrottlingReason(e1) } }) else it }).let { if (e is aws.sdk.kotlin.services.dynamodb.model.RequestLimitExceeded) it.copy(throttlingReasons = e.throttlingReasons?.let { it.map { e1 -> fromSdkThrottlingReason(e1) } }) else it }).let { if (e is aws.sdk.kotlin.services.dynamodb.model.ThrottlingException) it.copy(throttlingReasons = e.throttlingReasons?.let { it.map { e1 -> fromSdkThrottlingReason(e1) } }) else it })))
@@ -75,7 +75,7 @@ class HostDdb(private val config: AwsConfig) : DdbPlatform {
     override fun query(input: QueryInput, reply: salvo.SalvoReply) {
         val host = reply.hosted()
         scope.launch {
-            val answer: Union2<QueryOutput, salvo.std.core.checked.Checked<Union2<DdbError, AwsError>>> = try {
+            val answer: salvo.std.core.result.Result<QueryOutput, salvo.std.core.checked.Checked<DdbFailure>> = try {
                 Query.ok(fromSdkQueryOutput(client.query(toSdkQueryInput(input))))
             } catch (e: aws.smithy.kotlin.runtime.ServiceException) {
                 Query.err(salvo.std.core.checked.Checked(DdbFailures.ddbError((((salvoFailure(e)).let { if (e is aws.sdk.kotlin.services.dynamodb.model.ProvisionedThroughputExceededException) it.copy(throttlingReasons = e.throttlingReasons?.let { it.map { e1 -> fromSdkThrottlingReason(e1) } }) else it }).let { if (e is aws.sdk.kotlin.services.dynamodb.model.RequestLimitExceeded) it.copy(throttlingReasons = e.throttlingReasons?.let { it.map { e1 -> fromSdkThrottlingReason(e1) } }) else it }).let { if (e is aws.sdk.kotlin.services.dynamodb.model.ThrottlingException) it.copy(throttlingReasons = e.throttlingReasons?.let { it.map { e1 -> fromSdkThrottlingReason(e1) } }) else it })))
@@ -89,7 +89,7 @@ class HostDdb(private val config: AwsConfig) : DdbPlatform {
     override fun createTable(input: CreateTableInput, reply: salvo.SalvoReply) {
         val host = reply.hosted()
         scope.launch {
-            val answer: Union2<CreateTableOutput, salvo.std.core.checked.Checked<Union2<DdbError, AwsError>>> = try {
+            val answer: salvo.std.core.result.Result<CreateTableOutput, salvo.std.core.checked.Checked<DdbFailure>> = try {
                 CreateTable.ok(fromSdkCreateTableOutput(client.createTable(toSdkCreateTableInput(input))))
             } catch (e: aws.smithy.kotlin.runtime.ServiceException) {
                 CreateTable.err(salvo.std.core.checked.Checked(DdbFailures.ddbError(salvoFailure(e))))
@@ -103,7 +103,7 @@ class HostDdb(private val config: AwsConfig) : DdbPlatform {
     override fun deleteTable(input: DeleteTableInput, reply: salvo.SalvoReply) {
         val host = reply.hosted()
         scope.launch {
-            val answer: Union2<DeleteTableOutput, salvo.std.core.checked.Checked<Union2<DdbError, AwsError>>> = try {
+            val answer: salvo.std.core.result.Result<DeleteTableOutput, salvo.std.core.checked.Checked<DdbFailure>> = try {
                 DeleteTable.ok(fromSdkDeleteTableOutput(client.deleteTable(toSdkDeleteTableInput(input))))
             } catch (e: aws.smithy.kotlin.runtime.ServiceException) {
                 DeleteTable.err(salvo.std.core.checked.Checked(DdbFailures.ddbError(salvoFailure(e))))
@@ -117,10 +117,10 @@ class HostDdb(private val config: AwsConfig) : DdbPlatform {
 
 /** The SDK credentials provider an `AwsConfig`'s credentials name. */
 private fun salvoCredentials(
-    c: Union3<ProfileCredentials, EnvironmentCredentials, DefaultChain>,
+    c: Credentials,
 ): aws.smithy.kotlin.runtime.auth.awscredentials.CredentialsProvider = when (c) {
-    is Union3.U1<*, *, *> -> {
-        val p = c.value as ProfileCredentials
+    is Credentials.ProfileCredentials -> {
+        val p = c.value
         aws.sdk.kotlin.runtime.auth.credentials.ProfileCredentialsProvider(
             profileName = p.profile,
             configurationSource = aws.sdk.kotlin.runtime.config.profile.AwsConfigurationSource(
@@ -130,8 +130,8 @@ private fun salvoCredentials(
             ),
         )
     }
-    is Union3.U2<*, *, *> -> aws.sdk.kotlin.runtime.auth.credentials.EnvironmentCredentialsProvider()
-    is Union3.U3<*, *, *> -> aws.sdk.kotlin.runtime.auth.credentials.DefaultChainCredentialsProvider()
+    is Credentials.EnvironmentCredentials -> aws.sdk.kotlin.runtime.auth.credentials.EnvironmentCredentialsProvider()
+    is Credentials.DefaultChain -> aws.sdk.kotlin.runtime.auth.credentials.DefaultChainCredentialsProvider()
 }
 
 /**
@@ -831,30 +831,30 @@ private fun fromSdkDeleteTableOutput(v: aws.sdk.kotlin.services.dynamodb.model.D
     tableDescription = v.tableDescription?.let { fromSdkTableDescription(it) },
 )
 
-private fun toSdkAttributeValue(v: Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>): aws.sdk.kotlin.services.dynamodb.model.AttributeValue = when (v) {
-    is Union10.U1<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.S; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.S(x.value) }
-    is Union10.U2<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.N; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.N(x.value) }
-    is Union10.U3<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.B; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.B(x.value.toByteArray()) }
-    is Union10.U4<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.Ss; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Ss(x.value) }
-    is Union10.U5<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.Ns; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Ns(x.value) }
-    is Union10.U6<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.Bs; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Bs(x.value.map { it.toByteArray() }) }
-    is Union10.U7<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.M; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.M(x.value.associate { (k, e) -> k to toSdkAttributeValue(e) }) }
-    is Union10.U8<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.L; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.L(x.value.map { toSdkAttributeValue(it) }) }
-    is Union10.U9<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.Bool; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Bool(x.value) }
-    is Union10.U10<*, *, *, *, *, *, *, *, *, *> -> { val x = v.value as AttributeValue.Null; aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Null(x.value) }
+private fun toSdkAttributeValue(v: AttributeValue): aws.sdk.kotlin.services.dynamodb.model.AttributeValue = when (v) {
+    is AttributeValue.S -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.S(v.value)
+    is AttributeValue.N -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.N(v.value)
+    is AttributeValue.B -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.B(v.value.toByteArray())
+    is AttributeValue.Ss -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Ss(v.value)
+    is AttributeValue.Ns -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Ns(v.value)
+    is AttributeValue.Bs -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Bs(v.value.map { it.toByteArray() })
+    is AttributeValue.M -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.M(v.value.associate { (k, e) -> k to toSdkAttributeValue(e) })
+    is AttributeValue.L -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.L(v.value.map { toSdkAttributeValue(it) })
+    is AttributeValue.Bool -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Bool(v.value)
+    is AttributeValue.Null -> aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Null(v.value)
 }
 
-private fun fromSdkAttributeValue(v: aws.sdk.kotlin.services.dynamodb.model.AttributeValue): Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = when (v) {
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.S -> Union10.U1(AttributeValue.S(value = v.value))
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.N -> Union10.U2(AttributeValue.N(value = v.value))
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.B -> Union10.U3(AttributeValue.B(value = salvo.SalvoBytes(v.value)))
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Ss -> Union10.U4(AttributeValue.Ss(value = v.value))
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Ns -> Union10.U5(AttributeValue.Ns(value = v.value))
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Bs -> Union10.U6(AttributeValue.Bs(value = v.value.map { salvo.SalvoBytes(it) }))
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.M -> Union10.U7(AttributeValue.M(value = salvo.platform.std.core.map.canonicalMap(v.value.entries.sortedBy { it.key }.map { (k, e) -> k to fromSdkAttributeValue(e) })))
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.L -> Union10.U8(AttributeValue.L(value = v.value.map { fromSdkAttributeValue(it) }))
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Bool -> Union10.U9(AttributeValue.Bool(value = v.value))
-    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Null -> Union10.U10(AttributeValue.Null(value = v.value))
+private fun fromSdkAttributeValue(v: aws.sdk.kotlin.services.dynamodb.model.AttributeValue): AttributeValue = when (v) {
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.S -> AttributeValue.S(v.value)
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.N -> AttributeValue.N(v.value)
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.B -> AttributeValue.B(salvo.SalvoBytes(v.value))
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Ss -> AttributeValue.Ss(v.value)
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Ns -> AttributeValue.Ns(v.value)
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Bs -> AttributeValue.Bs(v.value.map { salvo.SalvoBytes(it) })
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.M -> AttributeValue.M(salvo.platform.std.core.map.canonicalMap(v.value.entries.sortedBy { it.key }.map { (k, e) -> k to fromSdkAttributeValue(e) }))
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.L -> AttributeValue.L(v.value.map { fromSdkAttributeValue(it) })
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Bool -> AttributeValue.Bool(v.value)
+    is aws.sdk.kotlin.services.dynamodb.model.AttributeValue.Null -> AttributeValue.Null(v.value)
     else -> error("DynamoDB sent an attribute value this client does not map: $v")
 }
 

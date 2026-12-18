@@ -47,8 +47,8 @@ fn main() [use] {
 // [when-lowered] A `?.` is a `when` binding its receiver once, so a call link
 // no longer needs the receiver to be a place: `found(n)?.label()` and a
 // chain whose second link is a call both run (they were
-// `op-safe-nav:receiver-not-place` before the lowering). A general union
-// passes its other arms through.
+// `op-safe-nav:receiver-not-place` before the lowering). A union passes its
+// `?` arms through.
 
 struct Inner {
     nanos: Long
@@ -69,6 +69,13 @@ fn found(n: Long) -> Inner? {
     return None
 }
 
+fn text(r: Result<Long, Str>) -> Str {
+    return when r {
+        is Ok r_ok { "${r_ok}" }
+        is Err r_err { copy(r_err) }
+    }
+}
+
 fn wrap(n: Long) -> Outer? {
     return Outer { inner: found(n) }
 }
@@ -79,9 +86,13 @@ fn main() [use] {
     println(found(0L)?.label() ?: "absent")
     println(wrap(3L)?.inner?.label() ?: "absent")
     println(wrap(0L)?.inner?.label() ?: "absent")
-    let r: Ok Inner | Err Str = ok(Inner { nanos: 9L })
-    let e: Ok Inner | Err Str = err("no")
-    println("${r?.nanos} ${e?.nanos}")
+    // A `Result`'s `Err` is its `?` arm: `?.` passes it through and keeps the `Result`,
+    // with the `Ok` payload the link's.
+    let r: Result<Inner, Str> = Ok(Inner { nanos: 9L })
+    let e: Result<Inner, Str> = Err("no")
+    let rn = r?.nanos
+    let en = e?.nanos
+    println("${text(rn)} ${text(en)}")
 }
 //= stdout
 //= nanos=7

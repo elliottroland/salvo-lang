@@ -16,8 +16,7 @@ platform fn brackets(
     b: (() -> R) in c,
     c: (once () -> R) in c,
     d: (T in xs)?,
-    e: Str in xs | Str,
-    f: Emitted (T in e) | Finished
+    e: Str in xs | Str
 ) -> None
 
 // Struct roots stay in their brackets and combine with `in`.
@@ -38,3 +37,5 @@ fn bound(v: Str in xs | Str) -> Int {
     }
     return 0
 }
+
+type AOrB = A | B

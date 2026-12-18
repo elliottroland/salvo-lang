@@ -130,8 +130,9 @@ fn main() [use] -> None {
     let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
     let h = get(squad, 1)
     if h is None { return }
-    set_hp(h, (x) -> { x.hp = 66 })
-    println(h.hp)
+    let Some h_some = h
+    set_hp(h_some, (x) -> { x.hp = 66 })
+    println(h_some.hp)
 }
 //= stdout
 //= 66

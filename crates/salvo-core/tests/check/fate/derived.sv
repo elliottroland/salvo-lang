@@ -107,7 +107,7 @@ fn longest_name(persons: Array<Person>) -> Str => persons {
 
 fn is_binding(v: Str | Int) -> Str => v {
     if v is Str s {
-        //~ error[fate-derived-readonly:shares-fate]
+        //~ error[proj-consume:moved]
         return s
     }
     return "other"
@@ -119,6 +119,8 @@ fn revived(p: Person) -> Str => p {
     n = "fresh"
     return n
 }
+
+type StrOrInt = Str | Int
 
 //--- fate_copy_produces_independent_values
 // [copy-fn] `copy` keeps its argument (with all qualifiers) and returns

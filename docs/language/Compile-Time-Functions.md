@@ -135,6 +135,43 @@ in an arm is handled by that arm's own one (see [Unions](#unions)). A free union
 own; a comptime fn over a struct that holds one reaches its arms through the
 field (below).
 
+What a stamp at a union sees ([Unions](Unions.md#stamping-at-a-union)):
+
+- **The order spelled at the stamp site.** A comptime fn sees the union's
+  arms in the order they are spelled where it is stamped, for a named union
+  (`type Source = Manual | Imported : Ordered<self> by auto`) and for one
+  written out (`fn cmp(a: Manual | Imported, b: Manual | Imported) -> Int by
+  auto`) alike. A stamped declaration that spells one union more than once
+  must spell it the same way each time, arms in the same order; otherwise
+  the error names both spellings.
+- **Flattened arms.** A named union inside the union stamped at is spelled
+  out in place, in its own order: `Json | Str` is stamped as `Num | Txt |
+  Nul | Str`.
+- **A union written out** can be stamped at, with no alias (`fn key_eq(a:
+  Json | Str, b: Json | Str) -> Bool by eq@auto`, or `Point?`): `Union.name`
+  is a `Str?`, `None` for it. One that mentions the declaration's own type
+  parameters (`fn f<V>(a: V | Int) … by …`) is refused: its arms are read
+  where the function is declared, and a type parameter has none.
+- **Only your arms.** `by auto` on a union with an arm declared in another
+  file is refused, as an operator over it would be.
+- **An arm with no function of its own is an error**: the template's call at
+  each arm is `eq@[site](a, b)`, and a `@[site]` call never resolves to the
+  function being stamped, so an arm with no `eq` takes the next `eq` that
+  fits it or none (``in `eq` from `auto` for …: no matching overload for
+  `eq(U.A, U.A)`: `eq@[site]` never calls the function being stamped, …``).
+  Give the arm its function, or stamp it too:
+
+  ```salvo
+  struct A { v: Int }
+  struct B : Eq<self> by auto { w: Int }
+  type U = A | B : Eq<self> by auto     // an error at `A`, which has no `eq`
+  ```
+
+  A recursive struct (`struct Tree : Eq<self> by auto { kids: List<Tree> }`)
+  still compares its children: `eq@[site](a.kids, b.kids)` picks `List`'s
+  `eq`, and that one's `eq` for the elements, found as any implicit is, is
+  the stamp.
+
 **One function at a time.** `by` also works on one function, keeping its full
 signature, which is how a type mixes stamped and hand-written members. Here
 `Person` is equal by all its fields, and hashes by its name alone, which still
@@ -239,7 +276,14 @@ template says which place it means:
 - **`name@[site]`**: the one the code it is stamped into sees, as a bare
   `name` written there would reach it, the stamped fn's own implicits
   included and its declared parameters not: `cmp@[site](a.[field],
-  b.[field])`.
+  b.[field])`. It **never resolves to the function being stamped**; a
+  template that means to call itself writes **`name@[site canbe self]`**
+  (`self` names the stamp), and a call that then hands the stamp its own
+  values gets the warning any such call gets
+  ([Functions](Functions.md#calls-that-never-end)). Only the call's own
+  candidates leave the stamp out: what the function it picks fills its
+  implicits with is found as usual, so a recursive type still recurses
+  through its containers.
 - **A bare `name` the template's file cannot see** is the site's: there is
   nothing else it could mean.
 
@@ -547,8 +591,9 @@ export comptime fn hash<T is Struct>(value: T) [] -> Long => value {
 
 A comptime fn over a union walks its arms. `[when value] { [arm] { … } }`
 dispatches on a union value: the one written arm is stamped once per declared
-arm, with `value` narrowed to that arm inside, producing an ordinary
-exhaustive `when`. `None` is an arm like any other, with `arm.type` `None`:
+arm, with `value` standing for that arm's payload inside (a binder the stamp
+makes, as a `let` binds), producing an ordinary exhaustive `when`. `None` is an arm like
+any other, with `arm.type` `None`:
 
 ```salvo
 export comptime fn to_str<T is Union>(value: T) [] -> Str => value {
@@ -564,9 +609,14 @@ export comptime fn to_str<T is Union>(value: T) [] -> Str => value {
 }
 ```
 
-`T.arms` walks them as a sequence, and `arm.index` is the arm's declared
-position, which is how the union `cmp` orders across arms. A union field of a
-struct is reached the same way, through `value.[field]`.
+`T.arms` walks them as a sequence, and `arm.index` is the arm's position as
+the union is spelled where it is stamped, its named unions flattened, which is
+how the union `cmp` orders across arms. `eq` and `hash` tell arms apart by
+type instead, so they do not depend on it: each arm is walked once, so the same
+position is the same type, and `arm.type_hash` is a `Long` constant of the
+arm's type, the same wherever that type is an arm, which the union `hash`
+mixes in.
+A union field of a struct is reached the same way, through `value.[field]`.
 
 **Building an arm.** In the copy for each arm, a struct arm is a struct
 literal headed by the arm's type, a qualified arm is a call to its claim's
@@ -749,9 +799,9 @@ list of the union, say) expands once and the copies call it.
 The expansion has no type checker to ask, so the argument has to be one whose
 type it knows: a binder's read (`t.[field]`, `t.[index]`), a parameter of the
 comptime fn, or a local that declares its type (`let x: [index.type] =
-t.[index]`). In the arm of a `[when value]`, `value` is the arm's type, as
-the `when` it unrolls into narrows it; a parameter read anywhere else is its
-declared type. A type no template stamps (a basic, opaque or function type,
+t.[index]`). In the arm of a `[when value]`, `value` is the arm's payload type,
+as the generated binder of the `when` it unrolls into makes it; a parameter read
+anywhere else is its declared type. A type no template stamps (a basic, opaque or function type,
 an unnamed union such as `Str?`) is an error that says to write an ordinary
 call `to_json@[site](…)` for it, and so is a type that mentions a type
 parameter: in a stamp at a generic tuple, an element of type `A` is the
@@ -1072,16 +1122,16 @@ comptime fn describe<T>(arg: Arg<T>, ?to_str: (x: T) -> Str) -> Str => arg {
     [for field in Arg<T>.fields] {
         [when field.name] {
             is "short_name" | "description" {
-                if arg.[field] !is None {
-                    detail.append("${arg.[field]} ")
+                if arg.[field] is Some value {
+                    detail.append("${value} ")
                 }
             }
             is "required" {
                 detail.append(if arg.required { "(Required)" } else { "(Optional)" })
             }
             is "default" {
-                if arg.default !is None {
-                    detail.append(" (default: ${arg.default})")
+                if arg.default is Some value {
+                    detail.append(" (default: ${value})")
                 }
             }
         }

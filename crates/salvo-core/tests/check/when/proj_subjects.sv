@@ -134,15 +134,18 @@ fn claim(v: Ok (A | B)) [] -> Int {
     }
 }
 
+type AOrB = A | B
+
 //--- a_handle_to_a_union_is_not_matched_yet
 // A handle to a union (`get` over a `List<Mut A | Mut B>`) is refused with its
 // own diagnostic: it is not a claim, so dropping it is no remedy, and
 // narrowing a handle to its arms is ROADMAP §8's open question.
 struct A canbe Mut { x: Int }
 struct B canbe Mut {}
+type MAB = Mut A | Mut B
 
 fn walk() [] -> Int {
-    let xs = Mut List<Mut A | Mut B>()
+    let xs = Mut List<MAB>()
     xs.add(Mut A { x: 1 })
     let h = get(xs, 0) ?: unreachable!()
     //~ error[when-proj-subject:mutable]
@@ -152,9 +155,11 @@ fn walk() [] -> Int {
     }
 }
 
+type AOrB = A | B
+
 //--- a_borrow_of_a_union_is_a_union_of_borrows
-// `(A | B) in _ <: (A in _) | (B in _)`: a borrow of a union is a borrow of
-// whichever arm it holds.
+// A borrow of a union is a borrow of whichever arm it holds; a union of
+// borrowed arms is written with tags [union-root].
 struct A {}
 struct B {}
 
@@ -165,13 +170,9 @@ fn whole(v: (A | B) in ?root) [] -> Int {
     }
 }
 
+//~ error[union-set:projection-arm]
 fn arms(v: (A in ?root) | (B in ?root)) [] -> Int {
-    return when v {
-        is A { 0 }
-        is B { 1 }
-    }
+    return 0
 }
 
-fn forward(v: (A | B) in ?root) [] -> Int {
-    return arms(v)
-}
+type AOrB = A | B

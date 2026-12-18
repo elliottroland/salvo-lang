@@ -28,8 +28,9 @@ A few things work differently from the languages you may know:
 * **Conditions are `Bool`.** There is no truthiness: a number, a string or an
   optional is not a decision, so compare explicitly.
 * **`is` narrows.** A condition `x is T` tests which arm of a union `x` holds,
-  and inside the branch `x` reads as a `T`
-  ([Data and types](Data-and-Types.md#unions)).
+  and inside the branch `x` is known to hold that arm. `x is T name` also
+  binds the arm's payload as `name`
+  ([Unions](Unions.md#narrowing-a-named-union-to-a-subset)).
 * **`when` is exhaustive.** It either covers every arm of a union, or ends in
   a mandatory `else`.
 * **`for` only walks iterators.** There is no C-style
@@ -100,8 +101,8 @@ branch are those of the last expression in that branch:
 
 ```salvo
 // Type of `full_name` is `Str | Str` which simplifies to `Str`
-let full_name = if person.surname is Str {
-    "${person.name} ${person.surname}"
+let full_name = if person.surname is Str s {
+    "${person.name} ${s}"
 } else {
     person.name
 }
@@ -111,8 +112,8 @@ The type of an unspecified `else` branch is `None`:
 
 ```salvo
 // Type of `full_name` is `Str | None` or `Str?`
-let full_name = if person.surname is Str {
-    "${person.name} ${person.surname}"
+let full_name = if person.surname is Str s {
+    "${person.name} ${s}"
 }
 ```
 
@@ -122,8 +123,11 @@ Conditions are boolean expressions: `if`, `elif` and `while` accept `Bool` and
 nothing else. There is no truthiness: a number, a string or a possibly-absent
 `Bool?` is not a decision, so compare explicitly (`n != 0`,
 `name.size() > 0`, `flag ?: unreachable!()`). The `is` tests used for unions
-*are* booleans, with the extra syntax `is T name` to bind the narrowed value in
-the scope of the block.
+*are* booleans, with the extra syntax `is T name` to bind the arm's payload in
+the scope of the block. The binder is a projection of the tested value, as a
+`for` element is of its collection ([Projections](Projections.md)): it reads
+and, for a `Mut` arm, writes the payload in place, and the tested value stays
+usable beside it.
 
 The right side of `&&` runs only where its left side held, and the right side
 of `||` only where its left side failed, so each reads the places the left side
@@ -175,17 +179,19 @@ an `if`-`elif`-`else` chain, and a branch that ends in an escape such as
 `return` contributes nothing to the type. For example:
 
 ```salvo
-let result: Ok Str | Err Str | Err Bool = some_function()
+type Outcome = Done Str | Failed Str | Refused Bool
 
-// `value` of type `Str` because the `Err` branch does not resolve to a value
+let result: Outcome = some_function()
+
+// `value` of type `Str` because the `Failed | Refused` branch does not resolve to a value
 let value = when result {
-    is Ok {
-        // `result` is of type `Ok Str`
-        result
+    is Done text {
+        // `result` is of type `Outcome.Done Str`, and `text` is its `Str`
+        text.copy()
     }
-    is Err {
-        // `result` is of type `Err Str | Err Bool`
-        println("Error: ${result}")
+    is Failed | Refused {
+        // `result` is of type `Outcome.(Failed Str | Refused Bool)`
+        println("An error")
         return
     }
 }
@@ -199,7 +205,7 @@ two. It takes no binding, since there is no single type to name:
 
 ```salvo
 let label = when v {           // v: Point | Circle | None
-    is Point { "point at ${v.x}" }
+    is Point p { "point at ${p.x}" }
     is Circle | None { "something else" }
 }
 ```
@@ -212,53 +218,50 @@ needed and the arms refer to `name`:
 
 ```salvo
 let nanos = when last_updated = meta.last_updated {
-    is Long { last_updated }   // `last_updated` is `Long` here
+    is Long { last_updated }   // `last_updated` is the `Long` of the optional here
     is None { -1 }
 }
 ```
 
 The binding is scoped to the `when`: a `last_updated` after it is an unrelated
-name.
+name. `name` binds as a `let` does, borrowing when the arms only read it and taking
+ownership of the subject when one moves or changes it. The binder of an arm
+(`is Long n`) is the other kind of name: a projection of the payload of `name`
+([Unions](Unions.md#narrowing-a-named-union-to-a-subset)).
 
 ### A borrowed subject
 
 A subject may be a *borrowed* union, `(A | B) in _`: a `proj` parameter, an
 element of a list of unions met in a `for`, a map entry's value (see
 [Projections](Projections.md#projections-as-parameters)).
-The `when` matches the union's arms, and each arm stays borrowed: inside
-`is A` the subject is a `A in _`, so its fields can be read without copying
-anything, and they read as borrows too.
+The `when` matches the union's arms, and each arm stays borrowed: the binder of
+`is A a` is an `A in _`, so its fields can be read without copying anything, and
+they read as borrows too.
 
 ```salvo
-namespace Json {
-    struct Str { value: Str }
-    struct Number { value: Int }
-    struct Null {}
-}
+type Json = Str Str | Number Int | Null
 
-type Json = Json.Str | Json.Number | Json.Null
-
-fn to_str(json: Json in _) -> Str {
+fn to_str(json: Json in ?j) -> Str {
     return when json {
-        is .Str { "\"${json.value}\"" }   // `json` is a `Json.Str in _`
-        is .Number { "${json.value}" }
-        is .Null { "null" }
+        is Json.Str s { "\"${s}\"" }   // `s` is a `Str in ?j`
+        is Number n { "${n}" }
+        is Null { "null" }
     }
 }
 ```
 
 The same rules as for any `when` apply: it must cover every arm, an arm may
-cover several (`is .Str | .Null`, a borrowed union of the two), and a binding
-binds the borrowed arm. What a borrow cannot do, a narrowed borrow cannot do
-either: assigning a field of `json` in `is .Str`, or passing it where the
-value is consumed or mutated, needs `copy(json)` first. A borrow of a union is
+cover several (`is Json.Str | Null`, a borrowed union of the two), and a binder
+is a borrow of the arm's payload. What a borrow cannot do, a binder cannot do
+either: assigning through `s` in `is Json.Str s`, or passing it where the
+value is consumed or mutated, needs `copy(s)` first. A borrow of a union is
 a borrow of whichever arm it holds, so `(A | B) in _` is usable as `(A in _) |
 (B in _)`.
 
 Only a read-only borrow reads through to the arms this way. A writable
-projection of a union (what `get` gives over a `List<Mut A | Mut B>`) cannot
+projection of a union (what `get` gives over a list of a union declared with `Mut` arms) cannot
 be matched arm by arm yet. Any other qualifier on a union is a claim *about* the union,
-and `when` refuses it: for `Ok (A | B)`, drop the claim first (`v := -Ok`)
+and `when` refuses it: for `Valid (A | B)`, drop the claim first (`v ::= -Valid`)
 and match the `A | B` it leaves.
 
 ### Without a subject
@@ -287,7 +290,8 @@ narrows its branch, and a later branch sees the earlier ones ruled out.
 ```salvo
 when {
     value is Str s { println("a string: ${s}") }
-    else { println("an int: ${value}") }   // `value` is an `Int` here
+    value is Int n { println("an int: ${n}") }
+    else { println("neither") }
 }
 ```
 
@@ -326,7 +330,7 @@ interpolation (`"${ { n } }"`). Its value follows the arm rules:
   assignment), or an empty `{}`, gives `None`.
 
 ```salvo
-let v = if x is Int { x } else { { return 0 } }   // `v` is an `Int`
+let v = if x is Int n { n } else { { return 0 } }   // `v` is an `Int`
 ```
 
 Written as a statement, a block is just a scope: what it declares ends with
@@ -577,7 +581,10 @@ writes the field, an `is` test on `pos` narrows the field, `Idx(str)` is
 `Idx(cursor.str)`, and `cursor` stays usable in full beside its aliases.
 What may be done through a name is what may be done through its place: when
 `cursor` is a plain `Cursor`, `pos` can be read, and writing it is the same
-error writing `cursor.pos` is; when it is `Mut`, both may be written.
+error writing `cursor.pos` is; when it is `Mut`, both may be written. An alias is
+how to write into a source under a name. It rewrites field paths, so it cannot
+name a union's payload: that is what an `is` binder is for (`is Circle c`), a
+projection that reads and writes the payload in place.
 
 Beside the braced form above, an entry may rename its field, and a single
 place may be named by its path:
@@ -668,6 +675,9 @@ All of them are left-associative except `**`, which is right-associative and
 also binds tighter than a `-` on its left
 ([Power](Data-and-Types.md#power)). A union's `|` (`x is A | B`, a union
 type) binds tighter than `is`: `x is A | B` tests `x` against `A | B`.
+A re-typing (`e :: -Q`, [Dropping a qualifier](#dropping-a-qualifier-x---q-and-x---q))
+is looser than every operator in the table: it re-types the whole expression
+before it.
 
 Each operator is written whole: no space or line break may come inside
 `?:`, `?.`, `?>`, `!is`, `as!`, `as?` or any other, so `a ? : 0` and `b !
@@ -767,22 +777,29 @@ part of the right side).
 
 ### The pick: `?:`
 
-The pick `?:` keeps **every arm of the subject union but the last** as the
-value when the subject holds one of them; otherwise the right side runs, with
-`_` bound to the last arm. The last arm is `None` when the union has one,
-wherever it is written, and otherwise the arm written last.
-`maybe_int() ?: 0` keeps the `Int` and defaults to `0` for the `None`;
-`(Ok Int | Err Str) ?: return _` keeps the `Ok Int` and hands the `Err Str` to
-the escape; on an `Int | Str | None` it keeps `Int | Str`. A diverging right
+The pick `?:` keeps **every arm of the subject union but its `?|`-marked ones** as the
+value when the subject holds one of them (the payload of the one arm it keeps, or
+the subset of the several it keeps); otherwise the right side runs, with
+`_` bound to what the marked arms hold (the payload of the one marked arm, or
+the subset of the several). `None` is the marked arm of an optional, and a union
+you declare marks its own (`type Either<T, E> = Good T ?| Bad E`; see
+[The `?|` arms](Unions.md#the--arms)), so on `Either<Int, Str>` the pick keeps `Good`'s `Int` and `_` is `Bad`'s `Str`.
+A union may mark several arms, then `_` is their subset; one that marks none among the
+arms the subject holds has no pick (`arm-marked:none`). A union with no declaration (a
+written `Int | Str`, a literal union) has none marked, so the pick removes its `None`
+arm when it has one and otherwise the arm written last.
+`maybe_int() ?: 0` keeps the `Int` and defaults to `0` for the `None`, and is an `Int`;
+`(Int | Str) ?: return _` keeps the `Int` and hands the `Str` to
+the escape (a `Result<Int, Str>` marks `Err`, so its pick is the same arm, and `_` is the error's `Str`); on an `Int | Str | None` it keeps `Int | Str`. A diverging right
 side narrows the subject to the kept arms for the code below. [Defaults and early exits](Data-and-Types.md#defaults-and-early-exits-)
 has the whole story.
 
 ### The null-safe pipe: `?>`
 
 The **null-safe pipe** `?>` is the pipe analogue of safe navigation `?.`. It
-keeps the left side's arms but the last, binds `_` to them, runs the right
-side, and replaces them with the result; the last arm passes through
-unchanged.
+keeps the left side's arms but the `?|`-marked ones (`None` for an optional), binds `_`
+to them, runs the right side, and replaces them with the result; the marked arms pass
+through unchanged.
 
 ```salvo
 let number: Int? = parse(text)
@@ -796,7 +813,7 @@ right side (`x ?> return _`) leaves only the pass-through arm. It shares the pip
 left-associativity, so `?>` and `|>` mix and chain freely across continuation
 lines.
 
-## Dropping a qualifier: `x: -Q` and `x := -Q`
+## Dropping a qualifier: `x :: -Q` and `x ::= -Q`
 
 `is` narrows: a successful test means the value is *more* specific than its
 declared type. A **re-typing** does the opposite: it drops qualifiers, so the
@@ -804,45 +821,47 @@ value reads as *less* specific. Its list is the one a deduction clause writes
 ([Deductions and ownership](Deductions-and-Ownership.md)): `-A -B` drops those,
 and `A B` keeps only those, optionally ending in the value's own type.
 
-Written after a value, `e: -Q` re-types it for that one use:
+Written after a value, `e :: -Q` re-types it for that one use:
 
 ```salvo
 fn describe(p: Mut Person) [Console] {
-    read_only_report((p: -Mut))     // reaches the `Person` overload
-    let plain = p: Person           // the same, keeping no qualifier
+    read_only_report(p :: -Mut)     // reaches the `Person` overload
+    let plain = p :: Person         // the same, keeping no qualifier
 }
 ```
 
-At the top of a call's arguments, `k: v` is a key-value pair (`Map("a": 1)`),
-so a re-typing argument goes in parentheses, as above. Written as a statement,
-`place := -Q` re-types a variable or field for the rest of its flow, and
-`place = place: -Q` is the same statement:
+`::` is the loosest operator: `a + b :: -Q` re-types the sum, and a re-typing
+used as an operand goes in parentheses, `(x :: -Valid) is Int`. It is not the
+`:` of a key-value pair (`Map("a": 1)`), so `f(k: v :: -Q)` is one pair whose
+value is re-typed. Written as a statement, `place ::= -Q` re-types a variable
+or field for the rest of its flow. It is the assignment `place = place :: -Q`,
+as `x *= 2` is `x = x * 2`, and either spelling means the same: a list of
+qualifiers re-typing the place itself writes nothing, so a parameter or a
+field of an immutable value can be re-typed too:
 
 ```salvo
-let list: Ok Mut List<Str> = f()
+provenance qualifier Valid<T> for T     // a claim the program declares
+
+let list: Valid Mut List<Str> = f()
 if list is NonEmpty {
-    list := -Ok                     // `list` reads as `NonEmpty Mut List<Str>` from here
-    g((list: -Mut))                 // this call only: the non-`Mut` overload
-    g((list: NonEmpty))             // this call only: keep `NonEmpty` alone
+    list ::= -Valid                 // `list` reads as `NonEmpty Mut List<Str>` from here
+    g(list :: -Mut)                 // this call only: the non-`Mut` overload
+    g(list :: NonEmpty)             // this call only: keep `NonEmpty` alone
 }
 ```
 
-Its main use is the qualified union. `Ok (Ok Int | Err Str)` is a claim
+Its main use is the qualified union. `Valid (Int | Str)` is a claim
 *about* a union, so `when` cannot take its arms apart: they belong to the inner
-type. Test the arm, then drop the claim:
+type. Drop the claim, then take it apart:
 
 ```salvo
-let nested = try { wrapped(7) }        // Ok (Ok Int | Err Str) | Thrown Str
-when nested {
-    is Ok {
-        nested := -Ok                  // `nested` reads as `Ok Int | Err Str`
-        when nested {
-            is Ok { println("value ${nested}") }
-            is Err { println("error ${nested}") }
-        }
-    }
-    is Thrown {
-        println("thrown ${nested}")
+type IntOrStr = Int | Str              // `Int | Str` is a written set: a union must hold it
+
+fn show(v: Valid (Int | Str)) [Console] -> None => !v {
+    v ::= -Valid                       // `v` reads as `Int | Str`
+    when v {
+        is Int n { println("number ${n}") }
+        is Str s { println("text ${s}") }
     }
 }
 ```
@@ -853,9 +872,11 @@ The rules:
   error, not a false test: a re-typing drops a known claim, it does not test
   for one (that is `is Q`). It tests nothing at all; the arm test is `is`'s.
 - **On a union**, every arm must carry what it drops, and it drops it from
-  each. So after `if outcome is Ok`, with `outcome: Ok Int | Ok Str | Err Str`,
-  `let value = outcome: -Ok` is an `Int | Str`. Before the test it would be an
-  error, since the `Err` arm has no `Ok`.
+  each. So after `if outcome is Good`, with `outcome: Good Int | Good Str | Bad Bool`
+  (`Good` and `Bad` provenance qualifiers the program declares, and the set held
+  by `type Outcome = Good Int | Good Str | Bad Bool`),
+  `let value = outcome :: -Good` is an `Int | Str`. Before the test it would be an
+  error, since the `Bad` arm has no `Good`.
 - **Some qualifiers can never be dropped**: `once` (it restricts rather than
   refines), `Linear` (it carries a use obligation) and `proj` (the value is
   derived from another). A kept list leaves them on without naming them.
@@ -867,6 +888,62 @@ The rules:
   `NonEmpty List<Int>` takes an empty list, and reads without `NonEmpty`
   afterwards. `Mut` is no exception: a `Mut Str` variable takes a plain `Str`,
   and reads as a `Str` until a `Mut Str` is assigned.
+- **A union variable drops the claims on its arms' payloads**: with `let i =
+  index_of(xs, 20)` an `(Idx(xs) Int)?`, `i = n + 1` is accepted, whichever arm
+  the value is in, and `i` reads as an `Int?` afterwards (the same holds for
+  `i = None`, which is a value of the declaration as it is). The value must stay
+  a value of the union: an arm that is untagged is told apart by its type, so its
+  claim stays (`type Text = NonEmpty Str | Int` takes no plain `Str`), and a
+  variable declared as some of a union's arms (`Json.(Str | Number)`) takes
+  only values of those arms. The claims of a tagged arm's payload (`Good
+  (NonEmpty Str)`) drop as a top-level claim does.
+
+## Converting: `x :: T` and `x ::`
+
+After `::`, a type that is not a list of the value's own qualifiers and base
+is a **conversion** to that type: a union of any shape (`r :: Ok Int | Err
+Str | Timeout`), an optional, or another named union, rebuilt arm by tag
+(`p :: Key`; [Unions](Unions.md#converting-one-named-union-into-another)). A
+union of several arms converts to no type that is not a union. The bare form, `::` with nothing
+after it, converts to the type the position expects: a parameter, a typed
+`let` or local, a return.
+
+```salvo
+report(read() ::)                   // into `report`'s parameter type
+return read() ::                    // into the declared return type
+```
+
+The bare form is the one the next token cannot continue: a `)`, a `,`, an
+operator, the end of the line. So `f(x ::)`, `f(x ::, y)` and `let n: Int =
+read() ::` are all bare, while `x :: -Mut` and `x :: +Mut` start a list (a `-`
+or `+` always does). A `::` at the end of a line never reads the next one,
+inside brackets too. Since `::` binds loosest, nothing continues after a
+bare `::`: compare the converted value with `(x ::) == y`. The type after `::`
+is read to the end of its line, a union's `|` included, so a pipeline after one
+needs parentheses.
+
+What converts, and what is refused, is the union's business
+([Converting a union](Unions.md#converting-a-union)): a union widened, given
+`None` or narrowed at a call's argument or an assignment to a local, and a
+union given to a parameter that is no union, need the `::`; a `let` with a
+type, a return, a field and a default convert on their own. Two rules belong
+here:
+
+- **A conversion never proves a qualifier.** `xs :: NonEmpty List<Int>` on a
+  plain `List<Int>` is a list of qualifiers to keep, and an error, since the
+  value does not carry `NonEmpty`: test for it with `is`.
+- **`::=` with a type converts and writes back.** `place ::= T` is `place =
+  place :: T`, an assignment of the converted value, under every rule of an
+  assignment: a parameter or a field of an immutable value refuses it, where
+  a list of qualifiers is accepted. The bare `place ::=`
+  converts the place to its declared type, so it forgets a narrowing:
+
+  ```salvo
+  let u = pick()                    // Int | Str
+  if u is Int {
+      u ::=                         // `u` reads as `Int | Str` again
+  }
+  ```
 
 ## Finding out a type: `type?` and `type!`
 
@@ -919,12 +996,12 @@ fn step(parsing: Mut Parsing(?r)) [] -> None => parsing: Mut {
   destructured `str` is `parsing.str`. A claim about another cursor's `str`
   fails the check even when it prints the same.
 - **Exact means exact**: `type!` checks the type, it does not test or
-  convert (`is` tests; `x := -Q` drops). A `-Q` or `+Q` list is refused, and
+  convert (`is` tests; `x ::= -Q` drops). A `-Q` or `+Q` list is refused, and
   so is a message, since the check never fails at run time.
 - **`assert!` is not a type check.** `assert!(cond)` is a run-time
-  assertion ([Testing](Testing.md#assertions)), so `assert!(x: Int)` asserts
-  the re-typing `x: Int` as a condition, and is refused because an `Int` is
-  not a `Bool`.
+  assertion ([Testing](Testing.md#assertions)), and `assert!(x: Int)` is a
+  parse error: a re-typing that checks always succeeds, so there is nothing
+  to assert. The error names `type!(x: Int)`, the compile-time check.
 - **Inside a loop**, the compiler walks the body until what it knows at the
   top of the body stops changing: each walk after the first starts from
   what every earlier turn could leave there, so a narrowing handed down a

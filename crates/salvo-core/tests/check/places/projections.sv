@@ -158,8 +158,10 @@ fn roots(xs: List<Str>, ys: List<Str>) -> None {
 // projections: an owned value enters it only through an owner, a literal (a
 // constant place) or a named value; a computed one is refused with the
 // remedies (bind it, or write the mixed type). A pick or a branch joining a
-// projection and a literal is the projection; joining a computed value, or a
-// named one, keeps both arms.
+// projection and a literal is the projection; joining a computed value keeps
+// both arms, and joining a named one has it among the roots.
+type Text(l) = View (Str in l) | Owned Str
+
 fn label(n: Int) -> Str {
     return "#${n}"
 }
@@ -181,7 +183,7 @@ fn main() -> None {
     //~ error[proj-local:root-mismatch]
     let _x: Str in xs = e
     let _x2: Str in (xs | e) = e
-    let _m: Str in xs | Str = label(5)
+    let _m: Text(xs) = Owned label(5)
     let _name = get(xs, 1) ?: "anonymous"
     //~ type[Str in xs]
     type?(_name)
@@ -190,7 +192,7 @@ fn main() -> None {
     type?(_other)
     let f = label(6)
     let _named = get(xs, 5) ?: f
-    //~ type[Str in xs | Str]
+    //~ type[Str in (xs | f)]
     type?(_named)
     //~ error[proj-type:owned-value]
     let _y: Str in xs = get(xs, 5) ?: label(7)
@@ -214,11 +216,13 @@ fn main() -> None {
 // [proj-mixed] [proj-slot-store] [proj-consume] A list of read-only
 // projections, a struct's `proj` field and a union arm in one hold
 // projections, literals and named values; a computed owned value needs the
-// mixed type (`List<Str in xs | Str>`). Storing a projection into a
+// mixed type (`List<Text(xs)>`). Storing a projection into a
 // projection slot is not giving it away; an owned field refuses one, naming
 // `copy`, as the generic store does.
+type Text(l) = View (Str in l) | Owned Str
+type Arm(l) = Seen (Str in l) | Count Int
 struct Holder(r) { elem: Str in r }
-struct Mixed(r) { elem: Str in r | Str }
+struct Mixed(r) { elem: Text(r) }
 struct Owner { elem: Str }
 
 fn label(n: Int) -> Str {
@@ -236,36 +240,43 @@ fn main() -> None {
     add(views, "extra")
     //~ error[proj-type:owned-value]
     add(views, label(3))
-    //~ error[proj-type:owned-value]
+    // A value owned on some path is no place of `xs`: the list is not in
+    // its roots.
+    //~ error[proj-type:root-mismatch]
     add(views, get(xs, 9) ?: label(4))
     let e = get(xs, 9) ?: label(4)
-    //~ error[proj-local:root-mismatch]
+    //~ error[proj-type:root-mismatch]
     add(views, e)
-    let named: Mut List<Str in (xs | e)> = Mut List()
-    add(named, e)
+    let d = label(4)
+    let named: Mut List<Str in (xs | d)> = Mut List()
+    add(named, d)
     add(named, get(xs, 0) ?: unreachable!())
     let _n = show_all(views) + show_all(named)
-    let mixed: Mut List<Str in xs | Str> = Mut List()
-    add(mixed, label(3))
-    add(mixed, get(xs, 0) ?: unreachable!())
+    let mixed: Mut List<Text(xs)> = Mut List()
+    add(mixed, Owned label(3))
+    add(mixed, View(get(xs, 0) ?: unreachable!()))
+    //~ error[call-resolve:no-overload]
     add(mixed, get(xs, 9) ?: label(4))
     //~ error[proj-type:owned-value]
     let _h = Holder { elem: label(5) }
     let _g = Holder { elem: get(xs, 1) ?: unreachable!() }
-    let _i = Mixed { elem: label(5) }
-    let arms: Mut List<Str in xs | Int> = Mut List()
-    add(arms, 1)
-    add(arms, get(xs, 0) ?: unreachable!())
+    let _i = Mixed { elem: Owned label(5) }
+    let arms: Mut List<Arm(xs)> = Mut List()
+    add(arms, Count 1)
+    add(arms, Seen(get(xs, 0) ?: unreachable!()))
     //~ error[proj-type:owned-value]
-    add(arms, label(6))
+    add(arms, Seen(label(6)))
     //~ error[proj-consume:moved]
     let _o = Owner { elem: get(xs, 0) ?: unreachable!() }
 }
 
-//--- a_mixed_value_is_tested_arm_by_arm
-// [proj-mixed] [is-union] A mixed union keeps its two arms apart: `is Str`
-// tests the owned arm, `is Str in _` the projection arm, as `when` heads too,
-// and an owned value converts into the owned arm.
+//--- a_mixed_value_is_one_value_whose_path_is_not_tested
+// [proj-mixed] A value borrowed on one path and owned on another is one
+// `Str in (xs | None)`, no union: which path it took is not known at run
+// time, so a test of its roots is refused and `when` has no arms to take.
+// A program that branches on it declares a union over the root.
+type Text(l) = View (Str in l) | Owned Str
+
 fn label(n: Int) -> Str {
     return "#${n}"
 }
@@ -273,41 +284,40 @@ fn label(n: Int) -> Str {
 fn main() -> None {
     let xs = List("a", "b")
     let _size = size(xs)
-    let m: Str in xs | Str = label(1)
-    if m is Str {
-        //~ type[Str]
-        type?(m)
-    }
+    let m = get(xs, 5) ?: label(1)
+    //~ type[Str in (xs | None)]
+    type?(m)
+    //~ error[proj-mixed:is-path]
     if m is Str in _ {
-        //~ type[Str in xs]
-        type?(m)
+        let _k = m
     }
+    //~ error[when-union-subject:not-a-union]
     let _n = when m {
-        is Str in _ { 1 }
         is Str { 2 }
     }
-    let _o = when m {
-        is Str { 1 }
-        is Str in _ { 2 }
+    let t: Text(xs) = if size(xs) > 5 { View(get(xs, 0) ?: unreachable!()) } else { Owned label(2) }
+    let _o = when t {
+        is View { 1 }
+        is Owned { 2 }
     }
 }
 
-//--- a_change_to_the_root_poisons_only_the_projection_arms
-// [fate-mixed-arm] A shape change of `xs` poisons only the arms of a mixed
-// value that might be projections of it: the tag test stays legal after
-// the change, a value narrowed to the owned arm reads (narrowed before the
-// change or after it), one narrowed to the projection arm is poisoned, and
-// an un-narrowed read is refused. A join and a pick are linked to their
-// roots.
+//--- a_change_to_the_root_poisons_a_mixed_value
+// [proj-mixed] A shape change of `xs` poisons a value borrowed from it on
+// one path and owned on another (`Str in (xs | None)`): it may be the
+// borrow. A join and a pick are linked to their roots.
 fn label(n: Int) -> Str {
     return "#${n}"
 }
 
-fn take(v: Str in ?root | Str) -> Int {
+fn take<T>(v: T) -> Int {
     return 1
 }
 
 struct Holder(r) { elem: Str in r }
+
+// Holds the join of `v` below: a view of `xs` beside a view struct.
+type Got(l) = Text (Str in l) | Box Holder(l)
 
 // A view struct's arm may hold a projection though its type spells none,
 // and a tail naming a block's local is linked through it: both poisoned.
@@ -324,8 +334,8 @@ fn views_and_block_tails() -> None {
     add(xs, "z")
     // Held, so poisoned whole: the tag test too.
     //~ error[fate-poison:shared-root]
-    if v is Holder {
-        let _e = v.elem
+    if v is Holder v_holder {
+        let _e = v_holder.elem
     }
     //~ error[fate-poison:shared-root]
     let _r = w
@@ -342,21 +352,11 @@ fn main() -> None {
     let q = get(xs, 0) ?: "x"
     let c = size(xs) > 1
     let j = if c { get(xs, 0) ?: unreachable!() } else { label(2) }
-    if early is Str {
-        add(xs, "z")
-        let _e = early
-    }
+    let _k = copy(early)
+    add(xs, "z")
+    //~ error[fate-poison:shared-root]
+    let _e = early
     add(xs, "c")
-    if p is Str {
-        let _s = p
-    }
-    let _t = when p {
-        is Str in _ {
-            //~ error[fate-poison:shared-root]
-            take(p)
-        }
-        is Str { 2 }
-    }
     //~ error[fate-poison:shared-root]
     let _whole = take(p)
     //~ error[fate-poison:shared-root]
@@ -388,12 +388,14 @@ fn main() -> None {
 //--- a_result_union_may_answer_an_owned_arm
 // [proj-readonly-return] Only the projection arms of a result union are
 // derived from its root; an owned arm is free, and so is a literal where a
-// read-only projection is answered [proj-mixed].
-fn f(s: Str, n: Int) -> Str in s | Int {
+// read-only projection is answered [proj-mixed] [union-root].
+type Arm(l) = Seen (Str in l) | Count Int
+
+fn f(s: Str, n: Int) -> Arm(s) {
     if n > 0 {
-        return n
+        return Count n
     }
-    return s
+    return Seen s
 }
 
 fn pick(s: Str, n: Int) -> Str in s {
@@ -406,7 +408,7 @@ fn pick(s: Str, n: Int) -> Str in s {
 fn main() -> None {
     let s = "abc"
     let _r = f(s, 3)
-    //~ type[Str in s | Int]
+    //~ type[Arm(s)]
     type?(_r)
     let _p = pick(s, 9)
 }
@@ -415,6 +417,8 @@ fn main() -> None {
 // [proj-readonly-return] [proj-mixed] A pick answers for each of its arms:
 // a projection of a root, or a literal default (a constant place); a
 // computed default needs the mixed result type.
+type Text(l) = View (Str in l) | Owned Str
+
 fn label(n: Int) -> Str {
     return "#${n}"
 }
@@ -428,8 +432,13 @@ fn g(xs: List<Str>, n: Int) -> Str in xs {
     return get(xs, 0) ?: label(n)
 }
 
-fn h(xs: List<Str>, n: Int) -> Str in xs | Str {
-    return get(xs, 0) ?: label(n)
+fn h(xs: List<Str>, n: Int) -> Text(xs) {
+    let v = get(xs, 0)
+    if v is None {
+        return Owned label(n)
+    }
+    let Some v_some = v
+    return View v_some
 }
 
 fn k(xs: List<Str>, n: Int) -> Str in xs {
@@ -452,7 +461,7 @@ fn main() -> None {
     let xs = List("a")
     let _a = f(xs, xs)
     let _b = h(xs, 1)
-    //~ type[Str in xs | Str]
+    //~ type[Text(xs)]
     type?(_b)
 }
 
@@ -461,12 +470,13 @@ fn main() -> None {
 // is read through the arm; writing through it is not supported yet.
 struct A canbe Mut { x: Int }
 struct B canbe Mut { y: Int }
+type MAB = Mut A | Mut B
 
 fn bump(a: Mut A) -> None {
     a.x = a.x + 1
 }
 
-fn uses(xs: List<Mut A | Mut B>) -> Int {
+fn uses(xs: List<MAB>) -> Int {
     let h = get(xs, 0) ?: unreachable!()
     if h is A {
         //~ error[proj-handle:narrowed-union-write]
@@ -477,6 +487,8 @@ fn uses(xs: List<Mut A | Mut B>) -> Int {
     }
     return 0
 }
+
+type AOrB = A | B
 
 //--- a_user_containers_locator_answers_a_place_in_it
 // [col-locate] [place] A locator over an array field answers an index step

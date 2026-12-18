@@ -67,16 +67,16 @@ fn upto(start: Int, end: Int) -> Upto {
     return Upto {start: start, end: end}
 }
 
-iter fn iter(r: Upto) -> Emitted Int | Finished {
+iter fn iter(r: Upto) -> Int {
     state UptoIter {
         at: Int = r.start
     }
     if at >= r.end {
-        return finished()
+        return None
     }
     let v = copy(at)
     at = at + 1
-    return emitted(v)
+    return v
 }
 
 fn main() [use] -> None {
@@ -113,20 +113,22 @@ fn golden_demo_rust() {
 // ===== unions =====
 
 const UNIONS_DEMO: &str = r#"
-fn parse_age(input: Int) -> Ok Int | Err Str {
+type Precise = Yes Str | NoStr Str | NoBool Bool
+
+fn parse_age(input: Int) -> Result<Int, Str> {
     if input >= 0 {
-        return ok(input)
+        return Ok(input)
     }
-    return err("negative age")
+    return Err("negative age")
 }
 
-fn describe(result: Ok Int | Err Str) -> Str {
+fn describe(result: Result<Int, Str>) -> Str {
     let msg = when result {
-        is Ok {
-            "age ${result}"
+        is Ok result_ok {
+            "age ${result_ok}"
         }
-        is Err {
-            "error: ${result}"
+        is Err result_err {
+            "error: ${result_err}"
         }
     }
     return msg
@@ -139,18 +141,18 @@ fn main() [use] -> None {
     let bad = parse_age(-1)
     println(describe(bad))
 
-    let precise: Ok Str | Err Str | Err Bool = ok("yes")
-    if precise is Err Str {
-        println("err str: ${precise}")
-    } elif precise is Ok {
-        println("ok: ${precise}")
-    } else {
-        println("err bool: ${precise}")
+    let precise: Precise = Yes "yes"
+    if precise is NoStr precise_nostr {
+        println("err str: ${precise_nostr}")
+    } elif precise is Yes precise_yes {
+        println("ok: ${precise_yes}")
+    } elif precise is NoBool precise_nobool {
+        println("err bool: ${precise_nobool}")
     }
 
     let value = when good {
-        is Ok {
-            good
+        is Ok g {
+            g
         }
         is Err {
             return
@@ -235,12 +237,12 @@ fn main() [use] {
         current = if c > 1 { c - 1 } else { None }
     }
 
-    let inner: Ok Str | Err Int = ok("yes")
-    let nested: Ok (Ok Str | Err Int) | Err Bool = ok(inner)
-    if nested is Ok {
-        let back: Ok Str | Err Int = nested
-        if back is Ok {
-            println("inner ok: ${back}")
+    let inner: Result<Str, Int> = Ok("yes")
+    let nested: Result<Result<Str, Int>, Bool> = Ok(inner)
+    if nested is Ok nested_ok {
+        let back: Result<Str, Int> = nested_ok
+        if back is Ok back_ok {
+            println("inner ok: ${back_ok}")
         }
     }
 }
@@ -331,16 +333,24 @@ fn upto(start: Int, end: Int) -> Upto {
     return Upto {start: start, end: end}
 }
 
-iter fn iter(r: Upto) -> Emitted Int | Finished {
+iter fn iter(r: Upto) -> Int {
     state UptoIter2 {
         at: Int = r.start
     }
     if at >= r.end {
-        return finished()
+        return None
     }
     let v = copy(at)
     at = at + 1
-    return emitted(v)
+    return v
+}
+
+fn failed(why: Str) -> Result<Int, Str> {
+    return Err(why)
+}
+
+fn done(n: Int) -> Result<Int, Str> {
+    return Ok(n)
 }
 
 fn main() [use] -> None {
@@ -389,21 +399,21 @@ fn main() [use] -> None {
     println("capped: ${capped ?: unreachable!()}")
 
     let n = 0
-    let verdict: Ok Int | Err Str = while n < 3 {
+    let verdict: Result<Int, Str> = while n < 3 {
         if n == 2 {
-            break ok(n)
+            break done(n)
         }
         n++
-        err("not yet")
+        failed("not yet")
     } else {
-        err("empty")
+        failed("empty")
     }
     when verdict {
-        is Ok {
-            println("ok: ${verdict}")
+        is Ok verdict_ok {
+            println("ok: ${verdict_ok}")
         }
-        is Err {
-            println("err: ${verdict}")
+        is Err verdict_err {
+            println("err: ${verdict_err}")
         }
     }
 }
@@ -826,13 +836,13 @@ fn slice_of<T>(items: List<T>) -> Mut Slice<T>(items) => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (T in p) | Finished => p: Mut {
+fn next<T>(p: Mut Slice<T>(?r)) -> (T in p)? => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(e)
+    return e
 }
 
 // The pass is *kept*, so the loop advances it where it lives and the caller may
@@ -873,15 +883,15 @@ fn rolls(count: Int) -> Rolls {
     return Rolls {count: count}
 }
 
-iter fn iter(r: Rolls) [Random<Int>] -> Emitted Int | Finished {
+iter fn iter(r: Rolls) [Random<Int>] -> Int {
     state RollsIter {
         made: Int = 0
     }
     if made >= r.count {
-        return finished()
+        return None
     }
     made = made + 1
-    return emitted(next_random())
+    return next_random()
 }
 
 fn main() [use] {
@@ -1006,14 +1016,14 @@ fn main() [use] -> None {
     put(m, "one", 111)
     println("overwrite keeps position: ${to_str(m)}")
     let two = get(m, "two")
-    if two is Int {
-        println("get: ${two}")
+    if two is Int two_int {
+        println("get: ${two_int}")
     }
     let absent = get(m, "nope")
     let is_absent = absent is None
     let taken = remove(m, "two")
-    if taken is Int {
-        println("absent: ${is_absent} removed: ${taken} left: ${to_str(m)}")
+    if taken is Int taken_int {
+        println("absent: ${is_absent} removed: ${taken_int} left: ${to_str(m)}")
     }
     let has_one = contains_key(m, "one")
     println("contains_key: ${has_one} size: ${size(m)}")
@@ -1187,11 +1197,11 @@ handler Tallying(label: Str) for Inbound, Counting {
     }
 }
 
-fn report(label: Str, outcome: Ok None | Err NetError) [Console] -> None => label, outcome {
+fn report(label: Str, outcome: Result<None, NetError>) [Console] -> None => label, outcome {
     when outcome {
         is Ok { println("${label}: sent") }
-        is Err {
-            let e: NetError = outcome
+        is Err outcome_err {
+            let e: NetError = copy(outcome_err)
             println("${label}: ${to_str(e)}")
         }
     }
@@ -1280,4 +1290,42 @@ fn reachability_follows_resolution_not_names() {
         !iterating.iter().any(|p| p.contains("fs") || p.contains("bytes")),
         "…nor the modules that merely share a name: {iterating:?}"
     );
+}
+
+/// [rs-union-enum] A union reaching `Mut` is an enum all the same: lent
+/// mutably as `&mut` of it, inside a `Mut List` as the list's element.
+#[test]
+fn a_union_under_mut_is_an_enum() {
+    let program = build_program(&[(
+        "main.sv",
+        r#"
+struct Circle { r: Int }
+struct Square { side: Int }
+type Shape = Circle | Square
+
+fn area(s: Shape) -> Int => s {
+    return when s {
+        is Circle s_circle { s_circle.r }
+        is Square s_square { s_square.side }
+    }
+}
+
+fn grow(xs: Mut List<Shape>, s: Shape) -> None => xs: Mut, !s {
+    add(xs, s)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs: Mut List<Shape> = Mut List()
+    grow(xs, Circle { r: 2 })
+    println("${size(xs)}")
+}
+"#,
+    )]);
+    let front = salvo_testkit::front::std("rs");
+    let files = salvo_backend_rust::emit_program_over(&program, front.cache()).expect("emits");
+    let main = files.iter().find(|f| f.rel_path.ends_with("main.rs")).map(|f| f.content.as_str()).unwrap_or_default();
+    assert!(main.contains("pub enum Shape {"), "Shape is an enum:\n{main}");
+    assert!(main.contains("pub fn grow(xs: &mut Vec<crate::Shape>, mut s: crate::Shape)"), "the list holds the enum:\n{main}");
+    assert!(!main.contains("crate::unions::Union2<crate::Circle, crate::Square>"), "no positional Shape:\n{main}");
 }

@@ -53,7 +53,7 @@ fn ir_linear_check_catches_a_dropped_linear_arm() {
     let src = "\
 export linear struct Problem { code: Int }\n\
 export fn close(p: Problem) -> None => !p {}\n\
-export fn attempt() -> Ok Int | Err Problem { return Err Problem { code: 1 } }\n\
+export fn attempt() -> Result<Int, Problem> { return Err(Problem { code: 1 }) }\n\
 export fn drops_it() -> Int { return attempt() ?: return 0 }\n";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     let symbols = salvo_core::Symbols::collect(&program);
@@ -62,7 +62,7 @@ export fn drops_it() -> Int { return attempt() ?: return 0 }\n";
     // The AST checker accepts this program — it misses the dropped `Problem`.
     assert!(!checked.errors.iter().any(|d| d.is_error()), "AST checker unexpectedly rejected the repro");
     let (mut ir, _errs) = salvo_core::ir::build_program(&program, &symbols, &resolution, &checked, None);
-    salvo_core::ir::obligations::annotate(&mut ir, &symbols);
+    salvo_core::ir::obligations::annotate(&mut ir, &salvo_core::DeclEnv::new(&symbols, &checked.written_types));
     let diags = salvo_core::ir::check::check(&ir);
     assert!(
         diags.iter().any(|d| d.id == "ir-linear-check:leak-at-exit"),
@@ -102,9 +102,9 @@ fn ir_linear_check_assert_narrowing_is_not_a_leak() {
     let src = "\
 export struct Res { ok: Bool }\n\
 export struct FsError { code: Int }\n\
-export fn open_it(n: Int) -> Ok Res | Err Checked<FsError> => n {\n\
-    if n > 0 { return ok(Res { ok: true }) }\n\
-    return err(checked(FsError { code: n }))\n\
+export fn open_it(n: Int) -> Result<Res, Checked<FsError>> => n {\n\
+    if n > 0 { return Ok(Res { ok: true }) }\n\
+    return Err(checked(FsError { code: n }))\n\
 }\n\
 export fn use_assert(n: Int) -> Res {\n\
     let r = open_it(n)\n\
@@ -123,8 +123,8 @@ fn ir_linear_check_release_before_an_escaping_pick_is_not_a_leak() {
     let src = "\
 export struct FsError { code: Int }\n\
 export linear struct Stream { fd: Int }\n\
-export fn close_stream(s: Stream) -> Ok None | Err Checked<FsError> => !s {\n\
-    return ok(None)\n\
+export fn close_stream(s: Stream) -> Result<None, Checked<FsError>> => !s {\n\
+    return Ok(None)\n\
 }\n\
 export fn use_escape(s: Stream) -> None => !s {\n\
     close_stream(s) ?: unreachable!(\"close failed\")\n\
@@ -183,7 +183,9 @@ export fn narrowed_in_an_arm(t: Tok | Str) -> None => !t {\n\
     if t is Tok k {\n\
         drop_tok(k)\n\
     }\n\
-}\n";
+}\n
+type TokOrStr = Tok | Str
+";
     let (errors, leaks) = errors_and_leaks_of(src);
     assert!(errors.is_empty(), "the checker refused a binding that takes ownership: {errors:?}");
     assert!(leaks.is_empty(), "the IR reported a leak: {leaks:?}");
@@ -204,6 +206,6 @@ fn errors_and_leaks_of(src: &str) -> (Vec<String>, Vec<&'static str>) {
     let checked = salvo_testkit::front::check_with("kt", &program, &resolution, &symbols);
     let errors = checked.errors.iter().filter(|d| d.is_error()).map(|d| d.message.clone()).collect();
     let (mut ir, _errs) = salvo_core::ir::build_program(&program, &symbols, &resolution, &checked, None);
-    salvo_core::ir::obligations::annotate(&mut ir, &symbols);
+    salvo_core::ir::obligations::annotate(&mut ir, &salvo_core::DeclEnv::new(&symbols, &checked.written_types));
     (errors, salvo_core::ir::check::check(&ir).into_iter().map(|d| d.id).collect())
 }

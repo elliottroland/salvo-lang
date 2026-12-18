@@ -1,28 +1,34 @@
-// Provenance arms whose payload is itself a union [qual-group] [qual-arm-infer].
+// Provenance arms whose payload is itself a union [qual-group].
 
 //--- a_provenance_arm_holding_a_union
-// `ok(ok(1))` carries one flat `Ok` (a qualifier applied twice
-// deduplicates), which arm inference reads as the payload of the outer `Ok`
-// arm; that payload is the union `Ok Int | Err Str`, so the value is wrapped
-// into it first. Found 2026-10-28: both backends were handed the value
-// wrapped once, and rustc and kotlinc refused it.
-fn step(n: Int) [] -> Ok (Ok Int | Err Str) | Err Str {
+// `good(r)` of a `Result<Int, Str>` is the payload of the outer `Good` arm,
+// itself a union, so the value is the inner union wrapped in the outer arm.
+// Found 2026-10-28: both backends were handed the value wrapped once, and
+// rustc and kotlinc refused it.
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+type Nested = Good (Result<Int, Str>) | Bad Str
+fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
+
+fn step(n: Int) [] -> Good (Result<Int, Str>) | Bad Str {
     if n == 0 {
-        return ok(ok(1))
+        let r: Result<Int, Str> = Ok(1)
+        return good(r)
     }
-    return err("outer")
+    return bad("outer")
 }
 
-fn show(s: Ok (Ok Int | Err Str) | Err Str) -> Str {
+fn show(s: Good (Result<Int, Str>) | Bad Str) -> Str => !s {
     when s {
-        is Ok {
-            let inner: Ok Int | Err Str = s
+        is Good inner {
+            inner ::= -Good
             when inner {
-                is Ok { return "ok ok ${inner}" }
-                is Err { return "ok err ${inner}" }
+                is Ok v { return "ok ok ${v}" }
+                is Err e { return "ok err ${e}" }
             }
         }
-        is Err { return "err ${s}" }
+        is Bad b { return "err ${b}" }
     }
 }
 

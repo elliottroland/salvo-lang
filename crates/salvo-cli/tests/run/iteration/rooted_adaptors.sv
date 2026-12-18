@@ -90,21 +90,21 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 struct Picking<It canbe linear, T, [E]>(i, e) : Next<self, T in e, [E]> canbe Mut {
     src: It(i)
-    step: (s: Mut It(i)) [E] -> Emitted (T in e) | Finished
+    step: (s: Mut It(i)) [E] -> (T in e)?
     keep: (x: T in e) [E] -> Bool
 }
 
-fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> Emitted (T in ?e) | Finished => t: Mut {
+fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> (T in ?e)? => t: Mut {
     let step = t.step
     let keep = t.keep
     let x = step(t.src)
-    while x is Emitted {
-        if keep(x) {
-            return emitted(x)
+    while x is Some x_some {
+        if keep(x_some) {
+            return x
         }
         x = step(t.src)
     }
-    return finished()
+    return None
 }
 
 fn picking<It canbe linear, T, [E]>(
@@ -270,18 +270,19 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 struct Swapping<It, T, U, [E]>(i, e, u) : Next<self, U in u, [E]> canbe Mut {
     src: It(i)
-    step: (s: Mut It(i)) [E] -> Emitted (T in e) | Finished
+    step: (s: Mut It(i)) [E] -> (T in e)?
     swap: (x: T in e) [E] -> U in u
 }
 
-fn next<It, T, U, [E]>(s: Mut Swapping<It, T, U, [E]>(?i, ?e, ?u)) [E] -> Emitted (U in ?u) | Finished => s: Mut {
+fn next<It, T, U, [E]>(s: Mut Swapping<It, T, U, [E]>(?i, ?e, ?u)) [E] -> (U in ?u)? => s: Mut {
     let step = s.step
     let x = step(s.src)
-    if x is Finished {
-        return finished()
+    if x is None {
+        return None
     }
     let swap = s.swap
-    return emitted(swap(x))
+    let Some x_some = x
+    return swap(x_some)
 }
 
 fn swapping<It, T, U, [E]>(it: It(?i), swap: (x: T in ?e) [E] -> U in ?u, ?Next<It, T in ?e, [E]>) [] -> Mut Swapping<It, T, U, [E]>(?i, ?e, ?u) => !it, !swap {
@@ -358,21 +359,21 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 struct Sifting<It canbe linear, T, [E]> : Next<self, T, [E]> canbe Mut {
     src: It
-    step: (s: Mut It) [E] -> Emitted T | Finished
+    step: (s: Mut It) [E] -> T?
     keep: (x: T) [E] -> Bool
 }
 
-fn next<It canbe linear, T, [E]>(t: Mut Sifting<It, T, [E]>) [E] -> Emitted T | Finished => t: Mut {
+fn next<It canbe linear, T, [E]>(t: Mut Sifting<It, T, [E]>) [E] -> T? => t: Mut {
     let step = t.step
     let keep = t.keep
     let x = step(t.src)
-    while x is Emitted {
-        if keep(x) {
-            return emitted(x)
+    while x is Some x_some {
+        if keep(x_some) {
+            return x
         }
         x = step(t.src)
     }
-    return finished()
+    return None
 }
 
 fn sifting<It canbe linear, T, [E]>(it: It, keep: (x: T) [E] -> Bool, ?Next<It, T, [E]>) [] -> Mut Sifting<It, T, [E]> => !it, !keep {
@@ -410,19 +411,20 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 struct Swapping<It, T, U, [E]>(i, e, u) : Next<self, U in u, [E]> canbe Mut {
     src: It(i)
-    step: (s: Mut It(i)) [E] -> Emitted (T in e) | Finished
+    step: (s: Mut It(i)) [E] -> (T in e)?
     swap: (x: T in e) [E] -> U in u
     label: (x: T) [E] -> Str
 }
 
-fn next<It, T, U, [E]>(s: Mut Swapping<It, T, U, [E]>(?i, ?e, ?u)) [E] -> Emitted (U in ?u) | Finished => s: Mut {
+fn next<It, T, U, [E]>(s: Mut Swapping<It, T, U, [E]>(?i, ?e, ?u)) [E] -> (U in ?u)? => s: Mut {
     let step = s.step
     let x = step(s.src)
-    if x is Finished {
-        return finished()
+    if x is None {
+        return None
     }
     let swap = s.swap
-    return emitted(swap(x))
+    let Some x_some = x
+    return swap(x_some)
 }
 
 fn swapping<It, T, U, [E]>(it: It(?i), swap: (x: T in ?e) [E] -> U in ?u, label: (x: T) [E] -> Str, ?Next<It, T in ?e, [E]>) [] -> Mut Swapping<It, T, U, [E]>(?i, ?e, ?u) => !it, !swap, !label {

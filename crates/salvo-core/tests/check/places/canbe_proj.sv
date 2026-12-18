@@ -415,14 +415,6 @@ fn main() -> None {
     apply(one, (p) -> { p.hp = 3 })
 }
 
-//--- canbe_proj_is_no_opt_in
-// [proj-type-var] A type variable binds any type, so there is no `canbe
-// proj` to write: a signature sharing a place names a root slot instead.
-//~ error[proj-type-var:canbe-proj]
-fn keep<T canbe proj>(xs: List<T>) -> Int => xs {
-    return size(xs)
-}
-
 //--- a_projection_type_names_its_root
 // [proj-root-slot] Every projection type in a signature names its root: a
 // parameter, a struct's root, or a slot `?r` bound at the call.

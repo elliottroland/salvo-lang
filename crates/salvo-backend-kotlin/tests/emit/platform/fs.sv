@@ -40,8 +40,8 @@ fn describe(e: FsError) [] -> Str => e {
     if e is NotFound {
         return "not found"
     }
-    if e is Streaming {
-        return describe(e.error)
+    if e is Streaming e_streaming {
+        return describe(e_streaming.error)
     }
     return "other"
 }
@@ -67,68 +67,68 @@ fn main() [use] -> None {
     let made = create_dirs(dir)
     when made {
         is Ok { println("made") }
-        is Err { println("made: ${describe(detach(made))}") }
+        is Err made_err { println("made: ${describe(detach(made_err))}") }
     }
 
     let path = Path { value: "__DIR__/notes.txt" }
     let written = write_str(path, "alpha\nbeta\ngamma\n")
     when written {
-        is Ok { println("wrote ${written}") }
-        is Err { println("wrote: ${describe(detach(written))}") }
+        is Ok written_ok { println("wrote ${written_ok}") }
+        is Err written_err { println("wrote: ${describe(detach(written_err))}") }
     }
 
     let all = read_lines(path)
     when all {
-        is Ok { println("lines: ${all}") }
-        is Err { println("lines: ${describe(detach(all))}") }
+        is Ok all_ok { println("lines: ${all_ok}") }
+        is Err all_err { println("lines: ${describe(detach(all_err))}") }
     }
 
     let opened = open_read(path)
     when opened {
-        is Ok {
-            let p = lines(opened)
+        is Ok opened_ok {
+            let p = lines(opened_ok)
             for line in p {
                 println("line: ${line}")
             }
             let closed = close(p)
             when closed {
                 is Ok { println("closed") }
-                is Err { println("closed: ${describe(detach(closed))}") }
+                is Err closed_err { println("closed: ${describe(detach(closed_err))}") }
             }
         }
-        is Err { println("open: ${describe(detach(opened))}") }
+        is Err opened_err { println("open: ${describe(detach(opened_err))}") }
     }
 
     // A ranged open: "alpha\n" is six bytes, so the next line starts there.
     let tail = open_read_at(path, 6)
     when tail {
-        is Ok {
-            let s: InStream = tail
+        is Ok tail_ok {
+            let s: InStream = tail_ok
             let line = read_line(s)
             when line {
-                is Str { println("at 6: ${line}") }
+                is Str line_str { println("at 6: ${line_str}") }
                 is None { println("at 6: end") }
             }
             println("position: ${position(s)}")
             let shut = close(s)
             when shut {
                 is Ok { println("") }
-                is Err { println("tail: ${describe(detach(shut))}") }
+                is Err shut_err { println("tail: ${describe(detach(shut_err))}") }
             }
         }
-        is Err { println("tail: ${describe(detach(tail))}") }
+        is Err tail_err { println("tail: ${describe(detach(tail_err))}") }
     }
 
     let missing = read_to_str(Path { value: "__DIR__/nope.txt" })
     when missing {
         is Ok { println("unexpected") }
-        is Err { println("missing: ${describe(detach(missing))}") }
+        is Err missing_err { println("missing: ${describe(detach(missing_err))}") }
     }
 
     let listed = list_dir(dir)
     when listed {
-        is Ok { println("dir: ${listed}") }
-        is Err { println("dir: ${describe(detach(listed))}") }
+        is Ok listed_ok { println("dir: ${listed_ok}") }
+        is Err listed_err { println("dir: ${describe(detach(listed_err))}") }
     }
 
 
@@ -138,8 +138,8 @@ fn main() [use] -> None {
     // -1 on one of them [backend-parity].
     let out = open_write(Path { value: "__DIR__/raw.bin" })
     when out {
-        is Ok {
-            let w: OutStream = out
+        is Ok out_ok {
+            let w: OutStream = out_ok
             let data = bytes_of(to_byte(0), to_byte(255), to_byte(200))
             let n = write_bytes(w, data)
             let m = write(w, "hé")
@@ -147,62 +147,62 @@ fn main() [use] -> None {
             let shut = close(w)
             when shut {
                 is Ok { println("wrote raw") }
-                is Err { println("wrote raw: ${describe(detach(shut))}") }
+                is Err shut_err2 { println("wrote raw: ${describe(detach(shut_err2))}") }
             }
         }
-        is Err { println("raw open: ${describe(detach(out))}") }
+        is Err out_err { println("raw open: ${describe(detach(out_err))}") }
     }
     let raw = open_read(Path { value: "__DIR__/raw.bin" })
     when raw {
-        is Ok {
-            let s: InStream = raw
+        is Ok raw_ok {
+            let s: InStream = raw_ok
             let head = read_bytes(s, 3)
             when head {
-                is Ok { println("read: ${head} at ${position(s)} (${to_hex(head)})") }
-                is Err { println("read: ${describe(detach(head))}") }
+                is Ok head_ok { println("read: ${head_ok} at ${position(s)} (${to_hex(head_ok)})") }
+                is Err head_err { println("read: ${describe(detach(head_err))}") }
             }
             // Bytes and text off one stream: the position is bytes either way,
             // so the text read picks up exactly where the byte read stopped.
             let text = read_all(s)
             when text {
-                is Ok { println("then: ${text}") }
-                is Err { println("then: ${describe(detach(text))}") }
+                is Ok text_ok { println("then: ${text_ok}") }
+                is Err text_err { println("then: ${describe(detach(text_err))}") }
             }
             let shut = close(s)
             when shut {
                 is Ok { println("read raw") }
-                is Err { println("read raw: ${describe(detach(shut))}") }
+                is Err shut_err3 { println("read raw: ${describe(detach(shut_err3))}") }
             }
         }
-        is Err { println("raw read: ${describe(detach(raw))}") }
+        is Err raw_err { println("raw read: ${describe(detach(raw_err))}") }
     }
     // Opening between the bytes of a character is a *seek*, not a decode: it
     // succeeds, and the strict decode afterwards is what fails — recorded, so
     // `close` reports it too [fs-errors-at-close].
     let split = open_read_at(Path { value: "__DIR__/raw.bin" }, 5)
     when split {
-        is Ok {
-            let s: InStream = split
+        is Ok split_ok {
+            let s: InStream = split_ok
             let bad = read_all(s)
             when bad {
-                is Ok { println("split: ${bad}") }
-                is Err { println("split: ${describe(detach(bad))}") }
+                is Ok bad_ok { println("split: ${bad_ok}") }
+                is Err bad_err { println("split: ${describe(detach(bad_err))}") }
             }
             let shut = close(s)
             when shut {
                 is Ok { println("split closed") }
-                is Err { println("split close: ${describe(detach(shut))}") }
+                is Err shut_err4 { println("split close: ${describe(detach(shut_err4))}") }
             }
         }
-        is Err { println("split open: ${describe(detach(split))}") }
+        is Err split_err { println("split open: ${describe(detach(split_err))}") }
     }
 
     // [fs-read-to] The fill-a-buffer read: one buffer, cleared and refilled,
     // instead of a payload per step.
     let held = open_read(Path { value: "__DIR__/raw.bin" })
     when held {
-        is Ok {
-            let s: InStream = held
+        is Ok held_ok {
+            let s: InStream = held_ok
             let buf = mut_bytes()
             let steps = 0
             let moved = 0
@@ -210,11 +210,11 @@ fn main() [use] -> None {
             while reading {
                 clear(buf)
                 let got = read_to(s, buf, 2)
-                if got is Err {
-                    println("read_to: ${describe(detach(got))}")
+                if got is Err got_err {
+                    println("read_to: ${describe(detach(got_err))}")
                     reading = false
-                } else {
-                    let n: Int = got
+                } elif got is Ok got_ok {
+                    let n: Int = got_ok
                     if n == 0 {
                         reading = false
                     } else {
@@ -227,16 +227,16 @@ fn main() [use] -> None {
             let shut = close(s)
             when shut {
                 is Ok { println("filled closed") }
-                is Err { println("filled close: ${describe(detach(shut))}") }
+                is Err shut_err5 { println("filled close: ${describe(detach(shut_err5))}") }
             }
         }
-        is Err { println("filled open: ${describe(detach(held))}") }
+        is Err held_err { println("filled open: ${describe(detach(held_err))}") }
     }
     // The chunk pass: `for` over a stream's bytes, a fresh buffer per step.
     let ch = open_chunks(Path { value: "__DIR__/raw.bin" }, 4)
     when ch {
-        is Ok {
-            let p = ch
+        is Ok ch_ok {
+            let p = ch_ok
             let seen = 0
             for chunk in p {
                 seen = seen + size(chunk)
@@ -245,16 +245,16 @@ fn main() [use] -> None {
             let shut = close(p)
             when shut {
                 is Ok { println("pass closed") }
-                is Err { println("pass close: ${describe(detach(shut))}") }
+                is Err shut_err6 { println("pass close: ${describe(detach(shut_err6))}") }
             }
         }
-        is Err { println("pass open: ${describe(detach(ch))}") }
+        is Err ch_err { println("pass open: ${describe(detach(ch_err))}") }
     }
     // And the text side of `read_to`: a line per iteration, one builder.
     let lined = open_read(path)
     when lined {
-        is Ok {
-            let s: InStream = lined
+        is Ok lined_ok {
+            let s: InStream = lined_ok
             let line = Mut Str()
             let lines_seen = 0
             let reading = true
@@ -270,42 +270,42 @@ fn main() [use] -> None {
             let shut = close(s)
             when shut {
                 is Ok { println("lines closed") }
-                is Err { println("lines close: ${describe(detach(shut))}") }
+                is Err shut_err7 { println("lines close: ${describe(detach(shut_err7))}") }
             }
         }
-        is Err { println("lines open: ${describe(detach(lined))}") }
+        is Err lined_err { println("lines open: ${describe(detach(lined_err))}") }
     }
     // The one-shots that own the buffer: a whole-file copy and a whole-file
     // byte read, with no stream and no buffer in sight.
     let copied = copy_file(path, Path { value: "__DIR__/copy.txt" })
     when copied {
-        is Ok { println("copied ${copied}") }
-        is Err { println("copied: ${describe(detach(copied))}") }
+        is Ok copied_ok { println("copied ${copied_ok}") }
+        is Err copied_err { println("copied: ${describe(detach(copied_err))}") }
     }
     let all_bytes = read_to_bytes(Path { value: "__DIR__/copy.txt" })
     when all_bytes {
-        is Ok { println("copy holds ${size(all_bytes)} bytes") }
-        is Err { println("copy read: ${describe(detach(all_bytes))}") }
+        is Ok all_bytes_ok { println("copy holds ${size(all_bytes_ok)} bytes") }
+        is Err all_bytes_err { println("copy read: ${describe(detach(all_bytes_err))}") }
     }
     let gone_copy = delete(Path { value: "__DIR__/copy.txt" })
     when gone_copy {
         is Ok { println("copy deleted") }
-        is Err { println("copy deleted: ${describe(detach(gone_copy))}") }
+        is Err gone_copy_err { println("copy deleted: ${describe(detach(gone_copy_err))}") }
     }
     let gone_bin = delete(Path { value: "__DIR__/raw.bin" })
     when gone_bin {
         is Ok { println("raw deleted") }
-        is Err { println("raw deleted: ${describe(detach(gone_bin))}") }
+        is Err gone_bin_err { println("raw deleted: ${describe(detach(gone_bin_err))}") }
     }
 
     let gone = delete(path)
     when gone {
         is Ok { println("deleted") }
-        is Err { println("deleted: ${describe(detach(gone))}") }
+        is Err gone_err { println("deleted: ${describe(detach(gone_err))}") }
     }
     let gone_dir = delete(dir)
     when gone_dir {
         is Ok { println("removed") }
-        is Err { println("removed: ${describe(detach(gone_dir))}") }
+        is Err gone_dir_err { println("removed: ${describe(detach(gone_dir_err))}") }
     }
 }

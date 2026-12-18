@@ -23,15 +23,15 @@ handler Hello(_: Int, _: Str) for Greet {
     }
 }
 
-iter fn ones(_: Str, _: Int) -> Emitted Int | Finished {
+iter fn ones(_: Str, _: Int) -> Int {
     state Ones {
         left: Int = 2
     }
     if left <= 0 {
-        return finished()
+        return None
     }
     left = left - 1
-    return emitted(1)
+    return 1
 }
 
 fn noisy(n: Int) [Console] -> Int {
@@ -93,11 +93,13 @@ fn main() [use] -> None {
     println(kind(1))
     println(kind("s"))
     println(kind(true))
-    let m: Str | Int = 4
+    let m: Int? = 4
     let _ = "outer"
-    println(m ?: to_str(_))
+    println((m ?> to_str(_)) ?: "none")
     println(5 |> to_str(_))
 }
+
+type AnyIntStrBool = Int | Str | Bool
 //= stdout
 //= eval 1
 //= eval 2

@@ -37,37 +37,34 @@ fn no_text_form(o: Opaque) -> None => o {
     let _s = "${o}"
 }
 
-// [interp-to-str] [call-union-arms] An interpolated part is the call
-// `to_str(part)`: a union no `to_str` takes whole is dispatched over its
-// arms, so every arm needs a `to_str` (the scalars and `Str` have one), and
-// the refusal names the arms that have none.
+// [interp-to-str] [union-derive] An interpolated part is the call
+// `to_str(part)`: a union's text is the `to_str` its body declares (`:
+// ToStr<self> by auto` prints the arm it holds), never one made from its arms
+// at the site, so a union with none is refused, whatever its arms have.
 struct Bare { n: Int }
 
-fn union_arm_without_text(u: Int | Bare) -> None => u {
-    //~ error[call-union-arms:unresolved]
+fn union_without_text(u: Int | Bare) -> None => u {
+    //~ error[interp-to-str:no-text]
     let _s = "${u}"
 }
 
-// [call-union-arms] [implicit-resolve] An implicit over a union that no
-// candidate takes whole is filled arm by arm, so its refusal names the arms
-// too: at `println`'s `?to_str`, and nested, at a list's element.
-fn implicit_arm_without_text(u: Int | Bare, xs: List<Int | Bare>) [Console] -> None => u, xs {
-    //~ error[call-union-arms:unresolved]
+// [implicit-resolve] A nested fill over a union with no text is refused in an
+// interpolation and in a plain call alike: `println`'s `?to_str`, and nested,
+// at a list's element.
+fn implicit_without_text(u: Int | Bare, xs: List<Int | Bare>) [Console] -> None => u, xs {
+    //~ error[implicit-fit:no-fill]
     println(u)
-    //~ error[call-union-arms:unresolved]
+    //~ error[implicit-fit:no-fill]
     println("${xs}")
     //~ error[implicit-recursive:incomplete]
     println(xs)
 }
 
-// [call-union-arms] [implicit-recursive] An arm whose `to_str` is found but
-// cannot be completed is that refusal, not a missing `to_str`.
-fn union_arm_incomplete(u: Int | List<Bare>) -> None => u {
-    //~ error[implicit-recursive:incomplete]
+fn union_of_a_list(u: Int | List<Bare>) -> None => u {
+    //~ error[interp-to-str:no-text]
     let _s = "${u}"
 }
 
-// [call-union-arms] No arm has a `to_str`: the part's own refusal stands.
 struct Bare2 { n: Int }
 
 fn union_no_arm_text(u: Bare | Bare2) -> None => u {
@@ -77,7 +74,7 @@ fn union_no_arm_text(u: Bare | Bare2) -> None => u {
 
 // [interp-to-str] A `to_str` in scope is resolved *at the interpolation
 // site* (user decision 2026-09-11), so declaring one is all it takes — for a
-// union arm and a plain value alike.
+// plain value, and for a union whose body declares it.
 struct Shown { inner: Inner }
 
 fn to_str(o: Shown) [] -> Str => o { return "op" }
@@ -137,3 +134,8 @@ fn the_total_read_needs_a_claim(s: Str, i: Int) -> None => s, i {
         type!(_sure: Char)
     }
 }
+
+type IntOrBare = Int | Bare
+type IntOrList = Int | List<Bare>
+type BareOrBare2 = Bare | Bare2
+type AnyIntShownStr = Int | Shown | Str : ToStr<self> by auto

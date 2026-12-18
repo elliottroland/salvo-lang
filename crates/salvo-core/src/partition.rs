@@ -234,7 +234,7 @@ impl Checked {
     pub(crate) fn route(&self, owners: &Owners, scope: Scope, sink: &mut dyn Sink) {
         let all = scope == Scope::All;
         let hint = std::cell::Cell::new(0);
-        let Checked { decls: _, expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, tests, when_missing, hole_arms, call_arms, calls, root_bindings, for_drivers, refinements, handles, constructions, parking_handlers, protocol_hashes, replyto_targets, waitfor_sites, handler_constructs, moves, copied_moves, fate_mutations, bind_facts, fate_gains, derived_uses, actor_gates, actor_sends, task_sends, task_mints, written_types, effects_taken, effects_passed, effect_packs, effect_slots, effect_adapted, handler_deps, handler_shapes, effect_prereqs, deductions, param_modes, primitives, fn_refs, refs, local_decls, type_ref_span_keys, value_span_keys, fate_reads, borrows, fn_lends, param_mutations, boundaries, lambda_captures, implicit_params, established_quals, carried_identities, implicit_args, fn_values, errors, discharges } = self;
+        let Checked { decls: _, wire_effects: _, expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, retypes, ceilings, tests, when_missing, hole_arms, own_whens, over_plans, over_fn_arity, test_escapes, calls, root_bindings, for_drivers, refinements, handles, constructions, parking_handlers, protocol_hashes, replyto_targets, waitfor_sites, handler_constructs, moves, copied_moves, fate_mutations, bind_facts, fate_gains, derived_uses, lent_tags, actor_gates, actor_sends, task_sends, task_mints, written_types, effects_taken, effects_passed, effect_packs, effect_slots, effect_adapted, handler_deps, handler_shapes, effect_prereqs, deductions, param_modes, primitives, fn_refs, refs, local_decls, type_ref_span_keys, value_span_keys, fate_reads, borrows, fn_lends, param_mutations, boundaries, decode_allows, lambda_captures, implicit_params, established_quals, carried_identities, implicit_args, fn_values, errors, discharges, self_calls } = self;
         // A node-keyed map, by its key's declaration.
         macro_rules! by_key {
             ($($t:ident),* $(,)?) => {$(
@@ -278,17 +278,17 @@ impl Checked {
             )*};
         }
         by_key!(
-            expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, tests, when_missing, hole_arms, call_arms,
+            expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, retypes, ceilings, tests, when_missing, hole_arms, own_whens, over_plans, over_fn_arity, test_escapes,
             calls, root_bindings, for_drivers, handles, constructions,
             replyto_targets, 
-            fate_mutations, bind_facts, fate_gains, derived_uses,
+            fate_mutations, bind_facts, fate_gains, derived_uses, lent_tags,
             effects_taken, effects_passed, effect_packs, effect_slots, effect_adapted,
             fn_refs,
             refs, fate_reads, borrows,
-            boundaries, lambda_captures, 
+            boundaries, decode_allows, lambda_captures, 
             implicit_args, fn_values, moves, copied_moves,
         );
-        by_key!(fn_lends, implicit_params, established_quals, handler_deps, handler_shapes, effect_prereqs, discharges);
+        by_key!(fn_lends, implicit_params, established_quals, handler_deps, handler_shapes, effect_prereqs, discharges, self_calls);
         // [decl-rows] A local, by the node it is declared at.
         for (f, locals) in local_decls {
             if !sink.wants_file(*f) {
@@ -343,7 +343,7 @@ impl Checked {
     /// `split_files`, or a declaration's, `split_decls`): the keyed tables;
     /// what `Scope::Keyed` leaves out is the caller's.
     pub(crate) fn insert_rows(&mut self, rows: &Checked) {
-        let Checked { decls: _, expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, tests, when_missing, hole_arms, call_arms, calls, root_bindings, for_drivers, refinements, handles, constructions, parking_handlers, protocol_hashes, replyto_targets, waitfor_sites, handler_constructs, moves, copied_moves, fate_mutations, bind_facts, fate_gains, derived_uses, actor_gates, actor_sends, task_sends, task_mints, written_types, effects_taken, effects_passed, effect_packs, effect_slots, effect_adapted, handler_deps, handler_shapes, effect_prereqs, deductions, param_modes, primitives, fn_refs, refs, local_decls, type_ref_span_keys, value_span_keys, fate_reads, borrows, fn_lends, param_mutations, boundaries, lambda_captures, implicit_params, established_quals, carried_identities, implicit_args, fn_values, errors, discharges } = rows;
+        let Checked { decls: _, wire_effects: _, expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, retypes, ceilings, tests, when_missing, hole_arms, own_whens, over_plans, over_fn_arity, test_escapes, calls, root_bindings, for_drivers, refinements, handles, constructions, parking_handlers, protocol_hashes, replyto_targets, waitfor_sites, handler_constructs, moves, copied_moves, fate_mutations, bind_facts, fate_gains, derived_uses, lent_tags, actor_gates, actor_sends, task_sends, task_mints, written_types, effects_taken, effects_passed, effect_packs, effect_slots, effect_adapted, handler_deps, handler_shapes, effect_prereqs, deductions, param_modes, primitives, fn_refs, refs, local_decls, type_ref_span_keys, value_span_keys, fate_reads, borrows, fn_lends, param_mutations, boundaries, decode_allows, lambda_captures, implicit_params, established_quals, carried_identities, implicit_args, fn_values, errors, discharges, self_calls } = rows;
         macro_rules! map {
             ($($t:ident),* $(,)?) => {$(
                 self.$t.extend($t.iter().map(|(k, v)| (k.clone(), v.clone())));
@@ -355,16 +355,16 @@ impl Checked {
             )*};
         }
         map!(
-            expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, tests, when_missing, hole_arms, call_arms,
+            expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, retypes, ceilings, tests, when_missing, hole_arms, own_whens, over_plans, over_fn_arity, test_escapes,
             calls, root_bindings, for_drivers, handles, constructions,
             replyto_targets, 
-            fate_mutations, bind_facts, fate_gains, derived_uses,
+            fate_mutations, bind_facts, fate_gains, derived_uses, lent_tags,
             effects_taken, effects_passed, effect_packs, effect_slots, effect_adapted,
             handler_deps, handler_shapes, effect_prereqs, 
             fn_refs, refs, fate_reads,
-            borrows, fn_lends, boundaries, lambda_captures,
+            borrows, fn_lends, boundaries, decode_allows, lambda_captures,
             implicit_params, established_quals,
-            carried_identities, implicit_args, fn_values, moves, copied_moves, discharges,
+            carried_identities, implicit_args, fn_values, moves, copied_moves, discharges, self_calls,
         );
         for (f, locals) in local_decls {
             self.local_decls.entry(*f).or_default().extend(locals.iter().cloned());
@@ -389,13 +389,13 @@ impl Checked {
             ($($t:ident),* $(,)?) => {$( out.$t = self.$t.clone(); )*};
         }
         copy!(
-            expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, tests, when_missing, hole_arms, call_arms,
+            expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, retypes, ceilings, tests, when_missing, hole_arms, own_whens, over_plans, over_fn_arity, test_escapes,
             calls, root_bindings, for_drivers, handles, constructions,
-            replyto_targets, fate_mutations, bind_facts, fate_gains, derived_uses,
+            replyto_targets, fate_mutations, bind_facts, fate_gains, derived_uses, lent_tags,
             effects_taken, effects_passed, effect_packs, effect_slots, effect_adapted,
             handler_deps, handler_shapes, effect_prereqs,
-            fn_refs, refs, fate_reads, borrows, fn_lends, boundaries, lambda_captures,
-            implicit_params, established_quals, carried_identities, implicit_args, fn_values, moves, copied_moves, discharges,
+            fn_refs, refs, fate_reads, borrows, fn_lends, boundaries, decode_allows, lambda_captures,
+            implicit_params, established_quals, carried_identities, implicit_args, fn_values, moves, copied_moves, discharges, self_calls,
             local_decls,
         );
         out
@@ -408,13 +408,13 @@ impl Checked {
             ($($t:ident),* $(,)?) => {$( self.$t = keyed.$t; )*};
         }
         take!(
-            expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, tests, when_missing, hole_arms, call_arms,
+            expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, retypes, ceilings, tests, when_missing, hole_arms, own_whens, over_plans, over_fn_arity, test_escapes,
             calls, root_bindings, for_drivers, handles, constructions,
-            replyto_targets, fate_mutations, bind_facts, fate_gains, derived_uses,
+            replyto_targets, fate_mutations, bind_facts, fate_gains, derived_uses, lent_tags,
             effects_taken, effects_passed, effect_packs, effect_slots, effect_adapted,
             handler_deps, handler_shapes, effect_prereqs,
-            fn_refs, refs, fate_reads, borrows, fn_lends, boundaries, lambda_captures,
-            implicit_params, established_quals, carried_identities, implicit_args, fn_values, moves, copied_moves, discharges,
+            fn_refs, refs, fate_reads, borrows, fn_lends, boundaries, decode_allows, lambda_captures,
+            implicit_params, established_quals, carried_identities, implicit_args, fn_values, moves, copied_moves, discharges, self_calls,
             local_decls,
         );
     }
@@ -426,13 +426,13 @@ impl Checked {
             ($($t:ident),* $(,)?) => {$( for k in rows.$t.keys() { self.$t.remove(k); } )*};
         }
         remove!(
-            expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, tests, when_missing, hole_arms, call_arms,
+            expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, retypes, ceilings, tests, when_missing, hole_arms, own_whens, over_plans, over_fn_arity, test_escapes,
             calls, root_bindings, for_drivers, handles, constructions,
-            replyto_targets, fate_mutations, bind_facts, fate_gains, derived_uses,
+            replyto_targets, fate_mutations, bind_facts, fate_gains, derived_uses, lent_tags,
             effects_taken, effects_passed, effect_packs, effect_slots, effect_adapted,
             handler_deps, handler_shapes, effect_prereqs,
-            fn_refs, refs, fate_reads, borrows, fn_lends, boundaries, lambda_captures,
-            implicit_params, established_quals, carried_identities, implicit_args, fn_values, moves, copied_moves, discharges,
+            fn_refs, refs, fate_reads, borrows, fn_lends, boundaries, decode_allows, lambda_captures,
+            implicit_params, established_quals, carried_identities, implicit_args, fn_values, moves, copied_moves, discharges, self_calls,
         );
         for (f, locals) in &rows.local_decls {
             if let Some(mine) = self.local_decls.get_mut(f) {
@@ -459,13 +459,11 @@ impl Checked {
         self.forget_nodes_in(decl, file, lo, hi, &|_| true);
     }
 
-    /// [call-union-arms] Forgets what `forget_nodes` does, but only at the
-    /// per-arm copies made under copy `base` (`Span::copy`): before a
-    /// dispatch checks its node's copies, what an earlier dispatch inside
-    /// the node made goes, since a copy of the node numbers that inner
-    /// node's copies alike (the inner node's copy 1 and the node's copy 1
-    /// of the inner node are one key). The node's own rows, and every
-    /// sibling copy's, stay.
+    /// [call-over-cells] Forgets what `forget_nodes` does, but only at the
+    /// per-arm copies made under copy `base` (`Span::copy`): before an
+    /// `over` checks its leaves' copies, what an earlier one inside the call
+    /// made goes, since a copy of the call numbers that inner call's copies
+    /// alike. The node's own rows, and every sibling copy's, stay.
     pub(crate) fn forget_copies(&mut self, decl: DeclId, file: u32, lo: u32, hi: u32, base: u32) {
         let under = move |copy: u32| {
             let mut c = copy;
@@ -480,8 +478,27 @@ impl Checked {
         self.forget_nodes_in(decl, file, lo, hi, &under);
     }
 
+    /// [call-over] Forgets what was recorded of nodes `lo..=hi` of `decl` in
+    /// `file`, in copy `base` itself and in every copy under it: an `over`
+    /// call's probe of an operand that is checked again in its leaves.
+    pub(crate) fn forget_checked(&mut self, decl: DeclId, file: u32, lo: u32, hi: u32, base: u32) {
+        let under = move |copy: u32| {
+            let mut c = copy;
+            loop {
+                if c == base {
+                    return true;
+                }
+                if c < base || c == 0 {
+                    return false;
+                }
+                c /= Span::COPY_ARMS + 1;
+            }
+        };
+        self.forget_nodes_in(decl, file, lo, hi, &under);
+    }
+
     fn forget_nodes_in(&mut self, decl: DeclId, file: u32, lo: u32, hi: u32, copy: &dyn Fn(u32) -> bool) {
-        let Checked { decls: _, expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, tests, when_missing, hole_arms, call_arms, calls, root_bindings, for_drivers, refinements: _, handles, constructions, parking_handlers: _, protocol_hashes: _, replyto_targets, waitfor_sites, handler_constructs, moves: _, copied_moves: _, fate_mutations: _, bind_facts: _, fate_gains: _, derived_uses: _, actor_gates, actor_sends, task_sends, task_mints, written_types: _, effects_taken, effects_passed, effect_packs, effect_slots, effect_adapted, handler_deps, handler_shapes, effect_prereqs, deductions, param_modes, primitives, fn_refs, refs, local_decls, type_ref_span_keys: _, value_span_keys: _, fate_reads: _, borrows, fn_lends, param_mutations: _, boundaries, lambda_captures, implicit_params, established_quals, carried_identities: _, implicit_args, fn_values, errors: _, discharges } = self;
+        let Checked { decls: _, wire_effects: _, expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, retypes, ceilings, tests, when_missing, hole_arms, own_whens, over_plans, over_fn_arity, test_escapes, calls, root_bindings, for_drivers, refinements: _, handles, constructions, parking_handlers: _, protocol_hashes: _, replyto_targets, waitfor_sites, handler_constructs, moves: _, copied_moves: _, fate_mutations: _, bind_facts: _, fate_gains: _, derived_uses: _, lent_tags: _, actor_gates, actor_sends, task_sends, task_mints, written_types: _, effects_taken, effects_passed, effect_packs, effect_slots, effect_adapted, handler_deps, handler_shapes, effect_prereqs, deductions, param_modes, primitives, fn_refs, refs, local_decls, type_ref_span_keys: _, value_span_keys: _, fate_reads: _, borrows, fn_lends, param_mutations: _, boundaries, decode_allows, lambda_captures, implicit_params, established_quals, carried_identities: _, implicit_args, fn_values, errors: _, discharges, self_calls } = self;
         let inside = |span: &Span| span.is_numbered() && span.file == file && (lo..=hi).contains(&span.node) && copy(span.copy);
         let at = |k: &crate::check::Key| k.decl == decl && inside(&k.span);
         macro_rules! keyed {
@@ -490,11 +507,11 @@ impl Checked {
             )*};
         }
         keyed!(
-            expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, tests, when_missing, hole_arms, call_arms, calls, root_bindings, for_drivers, handles, constructions,
+            expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, retypes, ceilings, tests, when_missing, hole_arms, own_whens, over_plans, over_fn_arity, test_escapes, calls, root_bindings, for_drivers, handles, constructions,
             replyto_targets, effects_taken, effects_passed, effect_packs,
             effect_slots, effect_adapted, handler_deps, handler_shapes, effect_prereqs, deductions, param_modes, primitives,
-            fn_refs, refs, borrows, fn_lends, boundaries, lambda_captures,
-            implicit_params, established_quals, implicit_args, fn_values, discharges,
+            fn_refs, refs, borrows, fn_lends, boundaries, decode_allows, lambda_captures,
+            implicit_params, established_quals, implicit_args, fn_values, discharges, self_calls,
         );
         macro_rules! in_order {
             ($($t:ident),* $(,)?) => {$(
@@ -513,7 +530,7 @@ impl Checked {
     /// file, the diagnostics. False when a row is placed in a file that is
     /// gone. Exhaustive by construction, like `route`.
     pub(crate) fn remap_files(&mut self, map: &dyn Fn(usize) -> Option<usize>) -> bool {
-        let Checked { decls: _, expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, tests, when_missing, hole_arms, call_arms, calls, root_bindings, for_drivers, refinements: _, handles, constructions, parking_handlers: _, protocol_hashes: _, replyto_targets, waitfor_sites, handler_constructs, moves, copied_moves, fate_mutations, bind_facts, fate_gains, derived_uses, actor_gates, actor_sends, task_sends, task_mints, written_types: _, effects_taken, effects_passed, effect_packs, effect_slots, effect_adapted, handler_deps, handler_shapes, effect_prereqs, deductions, param_modes, primitives, fn_refs, refs, local_decls, type_ref_span_keys: _, value_span_keys: _, fate_reads, borrows, fn_lends, param_mutations, boundaries, lambda_captures, implicit_params, established_quals, carried_identities, implicit_args, fn_values, errors, discharges } = self;
+        let Checked { decls: _, wire_effects: _, expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, retypes, ceilings, tests, when_missing, hole_arms, own_whens, over_plans, over_fn_arity, test_escapes, calls, root_bindings, for_drivers, refinements: _, handles, constructions, parking_handlers: _, protocol_hashes: _, replyto_targets, waitfor_sites, handler_constructs, moves, copied_moves, fate_mutations, bind_facts, fate_gains, derived_uses, lent_tags, actor_gates, actor_sends, task_sends, task_mints, written_types: _, effects_taken, effects_passed, effect_packs, effect_slots, effect_adapted, handler_deps, handler_shapes, effect_prereqs, deductions, param_modes, primitives, fn_refs, refs, local_decls, type_ref_span_keys: _, value_span_keys: _, fate_reads, borrows, fn_lends, param_mutations, boundaries, decode_allows, lambda_captures, implicit_params, established_quals, carried_identities, implicit_args, fn_values, errors, discharges, self_calls } = self;
         let mut ok = true;
         let mut at = |f: usize| -> usize {
             match map(f) {
@@ -530,11 +547,11 @@ impl Checked {
             )*};
         }
         keyed!(
-            expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, tests, when_missing, hole_arms, call_arms, calls, root_bindings, for_drivers, handles, constructions,
-            replyto_targets, moves, copied_moves, fate_mutations, bind_facts, fate_gains, derived_uses, effects_taken, effects_passed, effect_packs,
+            expr_ty, const_names, arm_compares, narrowed_reads, converts, step_writes, retypes, ceilings, tests, when_missing, hole_arms, own_whens, over_plans, over_fn_arity, test_escapes, calls, root_bindings, for_drivers, handles, constructions,
+            replyto_targets, moves, copied_moves, fate_mutations, bind_facts, fate_gains, derived_uses, lent_tags, effects_taken, effects_passed, effect_packs,
             effect_slots, effect_adapted, handler_deps, handler_shapes, effect_prereqs, deductions, param_modes, primitives,
-            fn_refs, refs, fate_reads, borrows, fn_lends, param_mutations, boundaries, lambda_captures,
-            implicit_params, established_quals, implicit_args, fn_values, discharges,
+            fn_refs, refs, fate_reads, borrows, fn_lends, param_mutations, boundaries, decode_allows, lambda_captures,
+            implicit_params, established_quals, implicit_args, fn_values, discharges, self_calls,
         );
         for r in refs.values_mut() {
             if let Some(site) = r.site_mut() {

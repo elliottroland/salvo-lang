@@ -56,7 +56,7 @@ fn dump_inlines_a_linear_leak_and_still_produces_the_ir() {
     let src = "\
 export linear struct Problem { code: Int }\n\
 export fn close(p: Problem) -> None => !p {}\n\
-export fn attempt() -> Ok Int | Err Problem { return Err Problem { code: 1 } }\n\
+export fn attempt() -> Result<Int, Problem> { return Err(Problem { code: 1 }) }\n\
 export fn drops_it() -> Int { return attempt() ?: return 0 }\n";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     // Dumps rather than erroring (the leak is an IR-reliant check, not a type
@@ -122,7 +122,7 @@ fn example_type_check_dump_is_stable() {
 fn the_type_check_dump_spells_each_kind_of_choice() {
     let main = "struct Box<T> {\n    v: T\n}\n\n\
                 fn least<T>(a: T, b: T, ?cmp: (T, T) -> Int) -> Bool {\n    return cmp(a, b) < 0\n}\n\n\
-                fn f(x: Int?, n: Long) -> Int {\n    let b = Box { v: 1 }\n    let k: (Int) -> Int = (a) -> { return a * 2 }\n    let s = (2 + 3) * b.v\n    if x is Int {\n        return k(x)\n    }\n    for y in range(0, 2) {\n        let z = \"${y + 1}\"\n    }\n    let w = n + 1\n    return s\n}\n\n\
+                fn f(x: Int?, n: Long) -> Int {\n    let b = Box { v: 1 }\n    let k: (Int) -> Int = (a) -> { return a * 2 }\n    let s = (2 + 3) * b.v\n    if x is Int i {\n        let o: Int? = x\n        return k(i) + size(List(o))\n    }\n    for y in range(0, 2) {\n        let z = \"${y + 1}\"\n    }\n    let w = n + 1\n    return s\n}\n\n\
                 fn g() -> Bool {\n    return least(1, 2)\n}\n";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", main)]);
     let symbols = salvo_core::Symbols::collect(&program);
@@ -137,7 +137,7 @@ fn the_type_check_dump_spells_each_kind_of_choice() {
         "return cmp@std.core.basic(cmp(a, b), 0) < 0",
         "= (a: Int) -> Int {\n        return times@std.core.basic(a, 2)\n    }",
         "let s: Int = times@std.core.basic((plus@std.core.basic(2, 3)), b.v)",
-        "return k(x#{narrowed from Int?})",
+        "let o: Int? = x#{narrowed from Int?}#{as Int?}",
         "for y in range@std.core.range(0, 2) #{next@std.core.range}",
         "let z: Str = \"${to_str@std.core.basic(plus@std.core.basic(y, 1))}\"",
         "let w: Long = plus@std.core.basic(n, 1#{as Long})",
@@ -359,6 +359,8 @@ fn h(t: Int | Str | None) -> Int {
     let _k = t ?: 0
     return 1
 }
+
+type IntOrStr = Int | Str
 ";
 
 /// [dump-resolve] [when-lowered] [ast-print] The resolve dump prints a
@@ -374,12 +376,13 @@ fn the_resolve_dump_shows_a_lowered_pick_as_its_when() {
     let file = program.files.iter().position(|f| f.name == "main.sv").unwrap();
     let text = salvo_core::names::dump::dump_file(&program, &resolution, &symbols, file, false);
     for want in [
-        "    let a = when __pick1_ = f@main() {\n        // desugared from `f() ?: 0`\n        is #{kept} {\n            __pick1_#{10:18}\n        }\n        is #{last} {\n            0\n        }\n    }",
-        "    let n = when __nav2_ = p#{9:24}.name {\n        // desugared from `p.name?.size()`\n        is #{kept} {\n            __nav2_#{19:18}.size()\n        }\n        is #{last} {\n            __nav2_#{19:18}\n        }\n    }",
-        "    let c = when __safe3_ = y#{9:15} {\n        // desugared from `y ?> _ + 1`\n        is #{kept} {\n            __safe3_#{28:18} + 1\n        }\n        is #{last} {\n            __safe3_#{28:18}\n        }\n    }",
+        // [pick-kept-binder] The kept branch reads its generated binder.
+        "    let a = when __pick1_ = f@main() {\n        // desugared from `f() ?: 0`\n        is #{kept} __kept1_ {\n            __kept1_#{12:20}\n        }\n        is #{last} {\n            0\n        }\n    }",
+        "    let n = when __nav2_ = p#{9:24}.name {\n        // desugared from `p.name?.size()`\n        is #{kept} __kept2_ {\n            __kept2_#{21:20}.size()\n        }\n        is #{last} {\n            __nav2_#{19:18}\n        }\n    }",
+        "    let c = when __safe3_ = y#{9:15} {\n        // desugared from `y ?> _ + 1`\n        is #{kept} __kept3_ {\n            __kept3_#{30:20} + 1\n        }\n        is #{last} {\n            __safe3_#{28:18}\n        }\n    }",
         // A place is matched where it is: no temporary.
-        "    let s = when p#{9:24}.name {\n        // desugared from `p.name ?: \"none\"`\n        is #{kept} {\n            p#{9:24}.name\n        }",
-        "    let b = when x#{9:6} {\n        // desugared from `x ?: (return 2)`\n        is #{kept} {\n            x#{9:6}\n        }\n        is #{last} {\n            return 2\n        }\n    }",
+        "    let s = when p#{9:24}.name {\n        // desugared from `p.name ?: \"none\"`\n        is #{kept} __kept4_ {\n            __kept4_#{39:20}\n        }",
+        "    let b = when x#{9:6} {\n        // desugared from `x ?: (return 2)`\n        is #{kept} __kept5_ {\n            __kept5_#{48:20}\n        }\n        is #{last} {\n            return 2\n        }\n    }",
     ] {
         assert!(text.contains(want), "missing `{want}` in:\n{text}");
     }
@@ -448,18 +451,19 @@ fn the_type_check_dump_shows_a_lowered_pick_as_its_when() {
     let file = program.files.iter().position(|f| f.name == "main.sv").unwrap();
     let text = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, false);
     for want in [
-        "    let a: Int = when __pick1_ = f@main() {\n        // desugared from `f() ?: 0`\n        is #{kept: Int} {\n            __pick1_#{narrowed from Int?}\n        }\n        is #{last: None} {\n            0\n        }\n    }",
-        "    let n: Int? = when __nav2_ = p.name {\n        // desugared from `p.name?.size()`\n        is #{kept: Str} {\n            __nav2_#{narrowed from Str?}.size@std.core.string()#{as Int?}\n        }\n        is #{last: None} {\n            __nav2_#{narrowed from Str?}\n        }\n    }",
-        "    let c: Int? = when __safe3_ = y {\n        // desugared from `y ?> _ + 1`\n        is #{kept: Int} {\n            plus@std.core.basic(__safe3_#{narrowed from Int?}, 1)#{as Int?}\n        }\n        is #{last: None} {\n            __safe3_#{narrowed from Int?}\n        }\n    }",
-        "    let s: Str = when p.name {\n        // desugared from `p.name ?: \"none\"`\n        is #{kept: Str} {\n            p.name#{narrowed from Str?}\n        }\n        is #{last: None} {\n            \"none\"\n        }\n    }",
-        "    let b: Int = when x {\n        // desugared from `x ?: (return 2)`\n        is #{kept: Int} {\n            x#{narrowed from Int?}\n        }\n        is #{last: None} {\n            return 2\n        }\n    }",
+        "    let a: Int = when __pick1_ = f@main() {\n        // desugared from `f() ?: 0`\n        is #{kept: Option.Some Int} __kept1_ {\n            __kept1_\n        }\n        is #{last: None} {\n            0\n        }\n    }",
+        "    let n: Int? = when __nav2_ = p.name {\n        // desugared from `p.name?.size()`\n        is #{kept: Option.Some Str} __kept2_ {\n            __kept2_.size@std.core.string()#{as Int?}\n        }\n        is #{last: None} {\n            __nav2_#{narrowed from Str?}\n        }\n    }",
+        "    let c: Int? = when __safe3_ = y {\n        // desugared from `y ?> _ + 1`\n        is #{kept: Option.Some Int} __kept3_ {\n            plus@std.core.basic(__kept3_, 1)#{as Int?}\n        }\n        is #{last: None} {\n            __safe3_#{narrowed from Int?}\n        }\n    }",
+        "    let s: Str = when p.name {\n        // desugared from `p.name ?: \"none\"`\n        is #{kept: Option.Some Str} __kept4_ {\n            __kept4_\n        }\n        is #{last: None} {\n            \"none\"\n        }\n    }",
+        "    let b: Int = when x {\n        // desugared from `x ?: (return 2)`\n        is #{kept: Option.Some Int} __kept5_ {\n            __kept5_\n        }\n        is #{last: None} {\n            return 2\n        }\n    }",
     ] {
         assert!(text.contains(want), "missing `{want}` in:\n{text}");
     }
     let typed = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, true);
-    assert!(typed.contains("is #{kept: Int} {\n            __pick1_#{narrowed from Int?}#{: Int}\n        }"), "{typed}");
-    // [op-elvis-last] Every arm but the last is kept, `None` the last.
-    assert!(text.contains("    let _k: Int | Str = when t {\n        // desugared from `t ?: 0`\n        is #{kept: Int | Str} {\n            t#{narrowed from Int | Str | None}\n        }\n        is #{last: None} {\n            0#{as Int | Str}\n        }\n    }"), "{text}");
+    assert!(typed.contains("is #{kept: Option.Some Int} __kept1_ {\n            __kept1_#{: Int}\n        }"), "{typed}");
+    // [op-elvis-last] Every arm but the last is kept, `None` the last; the join of the kept arm's
+    // `Int | Str` and the `0` is the subset of the one union holding them [union-join].
+    assert!(text.contains("    let _k: IntOrStr@main = when t {\n        // desugared from `t ?: 0`\n        is #{kept: Option.Some IntOrStr@main} __kept6_ {\n            __kept6_\n        }\n        is #{last: None} {\n            0#{as IntOrStr@main}\n        }\n    }"), "{text}");
     // The round trip writes the operators, which parse and check back.
     let source = salvo_core::round_trip::write_out(&program, &symbols, &checked, file).text;
     for want in ["let a: Int = f@main() ?: 0", "let n: Int? = p.name?.size()", "y ?> plus@std.core.basic(_, 1)", "p.name ?: \"none\"", "x ?: (return 2)"] {
@@ -482,47 +486,69 @@ fn the_ir_of_a_pick_tests_its_kept_arms_and_elses_the_last() {
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(errors.is_empty(), "{errors:?}");
     let h = &text[text.find("fn h@main").expect("h")..];
-    let want = "read t {\n    arm#0 (arms [0, 1]) {\n      narrow#2[switch#1.arm#0] t~1: Int | Str = t\n      value read t~1\n    }\n    arm#1 (else) {\n      value make_union[Int | Str]#0(0)\n    }";
+    let want = "read t {\n    arm#0 (arms [0, 1]) {\n      narrow#2[switch#1.arm#0] __kept6_: Int | Str = t\n      value read __kept6_\n    }\n    arm#1 (else) {\n      value make_union[Int | Str]#0=IntOrStr§main.Int(0)\n    }";
     assert!(h.contains(want), "missing `{want}` in:\n{h}");
 }
 
-/// [call-union-arms] [op-safe-nav] [ir-switch] In the IR a call dispatched
-/// over a union operand's arms is a switch with one arm per arm, each
-/// narrowing the operand to its arm and calling that arm's overload; a `?.`
-/// over several kept arms is that switch inside the pick's kept arm.
+/// [union-refusal] [call-over] A call by name on a union no function takes whole is
+/// refused, and the refusal names `over`: one call per arm (`over *`), or
+/// narrowing; several union operands name `over (*, *)`; an operand after
+/// one that computes says to bind first.
 #[test]
-fn the_ir_of_a_dispatched_call_has_an_arm_per_arm() {
+fn a_refused_call_over_a_union_names_over() {
     let src = "struct A { x: Int }\nstruct B { x: Str }\n\nfn f(a: A) [] -> Int {\n    return a.x\n}\n\nfn f(b: B) [] -> Str {\n    return b.x.copy()\n}\n\n\
-               fn h(ab: A | B | None) [] -> Int | Str | None {\n    return ab?.f()\n}\n\n\
-               fn k(u: A | B) [] -> Int | Str {\n    return f(u)\n}\n";
+               fn two(a: A, b: A) [] -> Int {\n    return 1\n}\n\n\
+               fn next() [] -> Int {\n    return 1\n}\n\nfn add(n: Int, a: A) [] -> Int {\n    return n\n}\n\n\
+               fn k(u: A | B, v: A | B) [] -> None {\n    let _a = f(u)\n    let _b = two(u, v)\n    let _c = add(next(), u)\n}\n
+type AOrB = A | B
+";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
-    let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).unwrap_or_else(|e| panic!("{e:?}"));
-    assert!(errors.is_empty(), "{errors:?}");
-    let h = &text[text.find("fn h@main").expect("h")..text.find("fn k@main").expect("k")];
-    for want in [
-        "arm#0 (arms [0, 1]) {\n",
-        "arm#0 (arm 0) {\n",
-        "__nav1~1: A@main = __nav1_\n",
-        "call f(A)@main(read __nav1~1)",
-        "arm#1 (arm 1) {\n",
-        "__nav1~2: B@main = __nav1_\n",
-        "call f(B)@main(read __nav1~2)",
-        "value none[None]",
-    ] {
-        assert!(h.contains(want), "missing `{want}` in:\n{h}");
-    }
-    let k = &text[text.find("fn k@main").expect("k")..];
-    for want in ["switch#1 read u {\n", "u~1: A@main = u\n", "call f(A)@main(read u~1)", "u~2: B@main = u\n", "call f(B)@main(read u~2)"] {
-        assert!(k.contains(want), "missing `{want}` in:\n{k}");
-    }
-    // [dump-type-check] The typed dump lists each arm, its callee and type.
     let symbols = salvo_core::Symbols::collect(&program);
     let resolution = salvo_core::resolve(&program);
     let checked = salvo_testkit::front::check_with("kt", &program, &resolution, &symbols);
-    let file = program.files.iter().position(|f| f.name == "main.sv").unwrap();
-    let typed = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, false);
-    for want in [".f()#{per arm: A@main f@main: Int, B@main f@main: Str}", "f(u)#{per arm: A@main f@main: Int, B@main f@main: Str}"] {
-        assert!(typed.contains(want), "missing `{want}` in:\n{typed}");
+    let errors: Vec<&str> = checked.errors.iter().filter(|d| d.is_error()).map(|d| d.message.as_str()).collect();
+    assert_eq!(errors.len(), 3, "{errors:?}");
+    assert!(errors[0].contains("`f(…) over *`") && errors[0].contains("narrow the union"), "{}", errors[0]);
+    assert!(errors[1].contains("`two(…) over (*, *)`"), "{}", errors[1]);
+    assert!(errors[2].contains("bind it, and the operands before it, to names first, then write `over`"), "{}", errors[2]);
+}
+
+/// [union-refusal] [union-derive] An implicit fill over a union no function
+/// takes whole is refused, in an interpolation too, and the refusal names the
+/// carved form (`println(…) over *`); a union nested in the position's type
+/// cannot be carved, and the refusal names the union's own function, declared
+/// in its body. `Left Int | Right Int` with only `to_str(Int)` is the second.
+#[test]
+fn a_refused_fill_over_a_union_names_the_carved_form() {
+    let src = "type Pair = Left Int | Right Int\n\nfn read(n: Int) [] -> Pair {\n    if n > 0 {\n        return Left(n)\n    }\n    return Right(n)\n}\n\n\
+               fn k(u: Int | Str, xs: List<Str | Int>) [Console] -> None {\n    println(u)\n    println(read(1))\n    println(xs)\n    println(\"${xs}\")\n    println(u) over *\n}\n
+type IntOrStr = Int | Str
+";
+    let out = salvo_testkit::front::check_main(src);
+    let messages = out.error_messages();
+    let ids: Vec<&str> = out.diagnostics().filter(|d| d.is_error()).filter_map(|d| d.id).collect();
+    assert_eq!(ids, ["implicit-fit:no-fill", "implicit-resolve:no-fit", "implicit-recursive:incomplete", "implicit-fit:no-fill"], "{messages:#?}");
+    assert!(messages[0].contains("`println(…) over *`"), "{}", messages[0]);
+    assert!(messages[1].contains("`println(…) over *`"), "{}", messages[1]);
+    assert!(messages[2].contains("in its body") && !messages[2].contains("over *"), "{}", messages[2]);
+}
+
+/// [call-over] [ir-switch] In the IR a call carved with `over *` is a branch
+/// on each arm, each narrowing the operand to its arm and calling that arm's
+/// overload with its payload [union-arm-reading].
+#[test]
+fn the_ir_of_an_over_call_has_a_branch_per_arm() {
+    let src = "struct A { x: Int }\nstruct B { x: Str }\n\nfn f(a: A) [] -> Int {\n    return a.x\n}\n\nfn f(b: B) [] -> Str {\n    return b.x.copy()\n}\n\n\
+               fn k(u: A | B) [] -> Int | Str {\n    return f(u) over *\n}\n
+type AOrB = A | B
+type IntOrStr = Int | Str
+";
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
+    let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(errors.is_empty(), "{errors:?}");
+    let k = &text[text.find("fn k@main").expect("k")..];
+    for want in ["(read u is arm 0)", "u~1: A@main = u\n", "call f(A)@main(read u~1)", "u~2: B@main = u\n", "call f(B)@main(read u~2)"] {
+        assert!(k.contains(want), "missing `{want}` in:\n{k}");
     }
 }
 
@@ -565,6 +591,8 @@ fn show(p: Point) [Console] {
     println(names(q))
     // closing show
 }
+
+type IntOrStr = Int | Str
 ";
 
 /// [dump-resolve] [dump-type-check] [expr-group] [lit-spelling]
@@ -608,9 +636,133 @@ fn the_dumps_show_what_was_written() {
 fn a_do_loop_dumps_as_a_flag_loop() {
     let src = "\
 fn step(n: Int) -> Int | Str {\n    if n > 2 {\n        return \"done\"\n    }\n    return n\n}\n\n\
-fn walk(x: Int | Str) -> Int {\n    let v = x\n    if v !is Int {\n        return 0\n    }\n    let total = 0\n    do {\n        total = total + v\n        if total > 10 {\n            continue\n        }\n        v = step(v + 1)\n    } while v is Int\n    return total\n}\n";
+fn walk(x: Int | Str) -> Int {\n    let v = x\n    if v !is Int {\n        return 0\n    }\n    let total = 0\n    do {\n        let Int n = v\n        total = total + n\n        if total > 10 {\n            continue\n        }\n        v = step(n + 1)\n    } while v is Int\n    return total\n}\n
+type IntOrStr = Int | Str
+";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("checks");
     assert!(errors.is_empty(), "{errors:?}");
     insta::assert_snapshot!("ir_do_loop", text);
+}
+
+/// [ir-retype] [qual-retype] `place ::= L` with a drop or keep list is one
+/// re-typing node of the place: its type before and after, the type it
+/// reads as (`by drop-mut` where a read converts), and the local later reads go through
+/// where a wrapper comes off a narrowed field (`bound`). A written type or
+/// the bare form is an assignment of the converted value.
+#[test]
+fn a_retyping_statement_dumps_as_one_node() {
+    let src = "\
+struct Person canbe Mut {
+    name: Str
+}
+
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
+type Nested = Good (Result<Int, Str>) | Bad Str
+
+struct H {
+    result: Good (Result<Int, Str>) | Bad Str
+}
+
+fn read(p: Person) -> None => p {}
+fn nested() -> Good (Result<Int, Str>) | Bad Str { return bad(\"e\") }
+
+fn main() {
+    let p = Mut Person { name: \"a\" }
+    p ::= -Mut
+    read(p)
+    let h = H { result: nested() }
+    if h.result is Good {
+        h.result ::= -Good
+    }
+}
+";
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
+    let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("checks");
+    assert!(errors.is_empty(), "{errors:?}");
+    insta::assert_snapshot!("ir_retype_statement", text);
+}
+
+/// [when-union-head] A head that lists `None` with other arms is one
+/// `none or …` test over the arms it lists, values on a literal arm kept
+/// (COMPLETED.md "Design record: unions and `over`", section 9, item 1: it was a `None` test alone).
+#[test]
+fn a_when_head_with_none_tests_its_other_arms_too() {
+    let src = "\
+type StrOrInt = Str | Int
+
+fn kind(x: Str | None | Int) -> Str {
+    return when x {
+        is Str | None { \"sn\" }
+        is Int { \"i\" }
+    }
+}
+
+type Level = \"debug\" | \"info\" | Int\n\nfn level(x: Level?) -> Str {
+    return when x {
+        is None | \"debug\" { \"quiet\" }
+        is \"info\" { \"info\" }
+        is Int { \"n\" }
+    }
+}
+";
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
+    let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("checks");
+    assert!(errors.is_empty(), "{errors:?}");
+    assert!(text.contains("(none or arm 0)"), "{text}");
+    insta::assert_snapshot!("ir_when_union_head_with_none", text);
+}
+
+/// [ir-coerce] [union-arm-entry] Pins of the IR for the union conversions of
+/// ROADMAP 0cf, taken before the declared-tags work. A re-wrap across
+/// tags carries the core's arm map (`Yes Int` into the `Yes Int` arm); a
+/// narrowed `NonEmpty Str` tagged `Proved` enters that arm.
+#[test]
+fn union_conversions_lower_as_before_the_tags_work() {
+    let src = "\
+fn rr() -> Result<Int, Int> {\n    return Ok(1)\n}\n\
+type Answer = Yes Int | Other Str\ntype Swapped = Other Str | Yes Int\nfn y_of(b: Bool) -> Answer {\n    if b { return 1 }\n    return \"s\"\n}\n\
+fn main() -> None {\n    let _r = rr()\n    let y = y_of(true)\n    let _x: Swapped = y\n    let s = \"abc\"\n    if s is NonEmpty {\n        let _u: Text = Proved s\n    }\n}\ntype Text = Proved NonEmpty Str | Unproved Str\n";
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
+    let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("the IR dumps");
+    assert!(errors.is_empty(), "{errors:?}");
+    for line in [
+        "let _x: Str | Int = rewrap[Int | Str -> Str | Int]#[1, 0](!read y)",
+        "let _u: Proved Str | Unproved Str = make_union[Proved Str | Unproved Str]#0=Text§main.Proved(read s)",
+    ] {
+        assert!(text.lines().any(|l| l.trim_start().ends_with(line)), "`{line}` is not in the IR:\n{text}");
+    }
+}
+
+/// [union-convert] [ir-coerce] A value of one named union rebuilt as another carries the core's
+/// arm map, paired by tag (`Fst` enters `Fst` whichever position it has), and, where an arm's payload
+/// is a named union of another ceiling, that payload's own rebuild.
+#[test]
+fn a_rebuild_across_ceilings_carries_the_arm_map_and_the_payload_rebuilds() {
+    let src = "type Fst2 = Fst Int | Snd Int
+type Snd2 = Snd Int | Fst Int
+type PE = InvalidValue Str | Eof Int
+type PH = Http Int | InvalidValue Str | Eof Int
+type R1 = Ok2 Int | Err2 PE
+type R2 = Ok2 Int | Err2 PH
+
+fn swap(a: Fst2) -> Snd2 => !a {
+    return a
+}
+
+fn deep(r: R1) -> R2 => !r {
+    return r
+}
+";
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
+    let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("the IR dumps");
+    assert!(errors.is_empty(), "{errors:?}");
+    for line in [
+        "return rewrap[Fst Int | Snd Int -> Snd Int | Fst Int]#[1, 0](!read a)",
+        "#[0, 1]{1: [Str | Int -> Http Int | Str | Eof Int]#[1, 2]}(!read r)",
+    ] {
+        assert!(text.contains(line), "`{line}` is not in the IR:\n{text}");
+    }
 }

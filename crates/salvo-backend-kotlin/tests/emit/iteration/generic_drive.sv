@@ -17,13 +17,13 @@ fn slice_of<T>(items: List<T>) -> Mut Slice<T>(items) => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (T in p) | Finished => p: Mut {
+fn next<T>(p: Mut Slice<T>(?r)) -> (T in p)? => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(e)
+    return e
 }
 
 // The pass is *kept*, so the loop advances it where it lives and the caller may
@@ -67,15 +67,15 @@ fn rolls(count: Int) -> Rolls {
     return Rolls {count: count}
 }
 
-iter fn iter(r: Rolls) [Random<Int>] -> Emitted Int | Finished {
+iter fn iter(r: Rolls) [Random<Int>] -> Int {
     state RollsIter {
         made: Int = 0
     }
     if made >= r.count {
-        return finished()
+        return None
     }
     made = made + 1
-    return emitted(next_random())
+    return next_random()
 }
 
 fn main() [use] {
@@ -91,12 +91,11 @@ fn main() [use] {
 }
 
 //--- a_payload_cast_gets_the_suppression
-// [kt-suppress-cast] A generic drive reads the union payload through an
-// erased cast (`step.value as T`), which kotlinc reports as an unchecked
-// cast — in code the author cannot edit. The emitted function carries
-// `@Suppress("UNCHECKED_CAST")`; a function whose payload reads cast to
-// concrete types stays unannotated (those casts are checked at run time
-// and draw no warning). (`SUPPRESS_DEMO` in codegen_tests.rs.)
+// [kt-suppress-cast] A generic drive reads the optional's payload through an
+// erased cast (`salvo.unsome(step) as T`), which kotlinc reports as an
+// unchecked cast — in code the author cannot edit. The emitted function
+// carries `@Suppress("UNCHECKED_CAST")`; a function reading a concrete
+// element casts nothing and stays unannotated. (`SUPPRESS_DEMO` in codegen_tests.rs.)
 struct Slice<T>(r) : Next<self, T in r> canbe Mut {
     items: List<T> in r,
     at: Int
@@ -106,13 +105,13 @@ fn slice_of<T>(items: List<T>) -> Mut Slice<T>(items) => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (T in p) | Finished => p: Mut {
+fn next<T>(p: Mut Slice<T>(?r)) -> (T in p)? => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(e)
+    return e
 }
 
 // The element type is the combinator's own `T`: the payload read casts to a
@@ -128,14 +127,11 @@ fn count_all<It, T>(it: Mut It(?i), ?Next<It, T>) [] -> Int => it: Mut {
     return n
 }
 
-// The element type is concrete (`Int`): the payload read casts to `Int`,
-// which the JVM checks at run time — no warning, no annotation.
-// ... and a concrete one is a *useless* cast, which kotlinc warns about
-// just as loudly (found 2026-09-14 in std's `fs`, whose `to_str` reads a
-// concrete error arm): one annotation covers both, since neither warning
-// is the author's to silence.
-//~ emits: @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-//~| fun<It> sumInts
+// The element type is concrete (`Int`): the step is an `Int?`, read with
+// `!!` and no cast, so the emitted fn carries no annotation.
+//~ emits: }
+//~|
+//~| fun<It> sumInts(it: It, next: (It) -> Int?): Int {
 fn sum_ints<It>(it: Mut It(?i), ?Next<It, Int>) [] -> Int => it: Mut {
     let sum = 0
     for n in it {
@@ -173,13 +169,13 @@ fn open_handle(from: Int) -> Mut Handle {
     return Mut Handle { at: from }
 }
 
-fn next(h: Mut Handle) -> Emitted Int | Finished => h: Mut {
+fn next(h: Mut Handle) -> Int? => h: Mut {
     if h.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(h.at)
     h.at = h.at - 1
-    return emitted(v)
+    return v
 }
 
 fn close(h: Handle) -> None => !h {}
@@ -227,15 +223,15 @@ struct Countdown {
 //~ emits: CountdownIter(c = c, at = c.from)
 //~ !emits: __advance
 //~ !emits: iterator {
-iter fn iter(c: Countdown) -> Emitted Int | Finished {
+iter fn iter(c: Countdown) -> Int {
     state CountdownIter {
         at: Int = c.from
     }
     if at <= 0 {
-        return finished()
+        return None
     }
     at = at - 1
-    return emitted(at + 1)
+    return (at + 1)
 }
 
 struct Fibs {
@@ -245,38 +241,38 @@ struct Fibs {
 //~ emits: data class FibsIter(
 //~|     var f: Fibs,
 //~ emits: FibsIter(f = f, a = 0, b = 1, made = 0)
-iter fn iter(f: Fibs) -> Emitted Int | Finished {
+iter fn iter(f: Fibs) -> Int {
     state FibsIter {
         a: Int = 0,
         b: Int = 1,
         made: Int = 0
     }
     if made >= f.count {
-        return finished()
+        return None
     }
     let now = copy(a)
     let sum = a + b
     a = copy(b)
     b = copy(sum)
     made = made + 1
-    return emitted(now)
+    return now
 }
 
 struct Noisy {
     limit: Int
 }
 
-iter fn iter(n: Noisy) [Console] -> Emitted Int | Finished {
+iter fn iter(n: Noisy) [Console] -> Int {
     state NoisyIter {
         at: Int = 0
     }
     if at >= n.limit {
         println("  done")
-        return finished()
+        return None
     }
     println("  turn ${at}")
     at = at + 1
-    return emitted(copy(at))
+    return copy(at)
 }
 
 struct Row {
@@ -291,15 +287,15 @@ fn describe(r: Row) -> Str => r {
 //~ emits: data class RowIter(
 //~|     var r: Row,
 //~ emits: RowIter(r = r, left = r.times)
-iter fn iter(r: Row) -> Emitted Str | Finished {
+iter fn iter(r: Row) -> Str {
     state RowIter {
         left: Int = r.times
     }
     if left <= 0 {
-        return finished()
+        return None
     }
     left = left - 1
-    return emitted(describe(r))
+    return describe(r)
 }
 
 fn main() [use] {
@@ -316,8 +312,8 @@ fn main() [use] {
     let p = iter(c)
     let first = next(p)
     when first {
-        is Emitted { println("first ${first}") }
-        is Finished { println("empty") }
+        is Some first_some { println("first ${first_some}") }
+        is None { println("empty") }
     }
     for n in p {
         println("rest ${n}")

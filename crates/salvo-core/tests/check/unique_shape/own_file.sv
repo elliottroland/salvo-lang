@@ -14,7 +14,7 @@ export fn divide(a: Pt, n: Int) [] -> Pt => a, n { return Pt { x: 0 } }
 export fn pow(a: Pt, n: Int) [] -> Pt => a, n { return Pt { x: 0 } }
 export fn to_str(p: Pt) [] -> Str => p { return "pt" }
 export fn iter(p: Pt) [] -> Mut PtNext => p { return Mut PtNext { at: 0 } }
-export fn next(p: Mut PtNext) [] -> Emitted Int | Finished => p: Mut { return finished() }
+export fn next(p: Mut PtNext) [] -> Int? => p: Mut { return None }
 
 // [op-unique-shape] Several overloads of one shape in the type's own file stay legal:
 // uniqueness is across files, and inside the file the author controls the

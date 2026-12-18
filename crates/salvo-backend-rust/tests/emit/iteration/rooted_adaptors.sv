@@ -11,7 +11,7 @@ fn main() [use] {
     use StdConsole()
     let squad = Mut List<Mut Player>(Mut Player { name: "a", hp: 3 })
     //~ emits(std/core/seq.rs): pub struct Filtering<It, T, E, __R0_> {
-    //~ emits(std/core/seq.rs): pub fn next__Filtering_<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, t: &mut crate::std_core_seq::Filtering<It, T, E, __R0_>, __r0_: &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished> {
+    //~ emits(std/core/seq.rs): pub fn next__Filtering_<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, t: &mut crate::std_core_seq::Filtering<It, T, E, __R0_>, __r0_: &__R0_) -> Option<T> {
     //~ emits: = crate::std_core_seq::next__Filtering_(&(), &mut __pass__3_, &squad);
     for p in filtering(iter(squad), (q) -> q.hp < 5) {
         p.hp = 10
@@ -25,27 +25,27 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 //~ emits: pub struct Picking<It, T, E, __R0_> {
 //~|     pub src: It,
-//~|     pub step: std::sync::Arc<dyn Fn(&E, &mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished> + Send + Sync>,
+//~|     pub step: std::sync::Arc<dyn Fn(&E, &mut It, &__R0_) -> Option<T> + Send + Sync>,
 //~|     pub keep: std::sync::Arc<dyn Fn(&E, &T, &__R0_) -> bool + Send + Sync>,
 //~| }
 struct Picking<It canbe linear, T, [E]>(i, e) : Next<self, T in e, [E]> canbe Mut {
     src: It(i)
-    step: (s: Mut It(i)) [E] -> Emitted (T in e) | Finished
+    step: (s: Mut It(i)) [E] -> (T in e)?
     keep: (x: T in e) [E] -> Bool
 }
 
-//~ emits: pub fn next<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, t: &mut crate::Picking<It, T, E, __R0_>, __r0_: &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished> {
-fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> Emitted (T in ?e) | Finished => t: Mut {
+//~ emits: pub fn next<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, t: &mut crate::Picking<It, T, E, __R0_>, __r0_: &__R0_) -> Option<T> {
+fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> (T in ?e)? => t: Mut {
     let step = t.step
     let keep = t.keep
     let x = step(t.src)
-    while x is Emitted {
-        if keep(x) {
-            return emitted(x)
+    while x is Some x_some {
+        if keep(x_some) {
+            return x
         }
         x = step(t.src)
     }
-    return finished()
+    return None
 }
 
 fn picking<It canbe linear, T, [E]>(
@@ -77,21 +77,21 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 struct Sifting<It canbe linear, T, [E]> : Next<self, T, [E]> canbe Mut {
     src: It
-    step: (s: Mut It) [E] -> Emitted T | Finished
+    step: (s: Mut It) [E] -> T?
     keep: (x: T) [E] -> Bool
 }
 
-fn next<It canbe linear, T, [E]>(t: Mut Sifting<It, T, [E]>) [E] -> Emitted T | Finished => t: Mut {
+fn next<It canbe linear, T, [E]>(t: Mut Sifting<It, T, [E]>) [E] -> T? => t: Mut {
     let step = t.step
     let keep = t.keep
     let x = step(t.src)
-    while x is Emitted {
-        if keep(x) {
-            return emitted(x)
+    while x is Some x_some {
+        if keep(x_some) {
+            return x
         }
         x = step(t.src)
     }
-    return finished()
+    return None
 }
 
 fn sifting<It canbe linear, T, [E]>(it: It, keep: (x: T) [E] -> Bool, ?Next<It, T, [E]>) [] -> Mut Sifting<It, T, [E]> => !it, !keep {
@@ -178,12 +178,12 @@ fn main() [use] {
     let bench = List(Player { name: "z", hp: 9 })
     //~ emits:     let __h3__: usize = match __h1__ { Some(__l2__) => __l2__, None => { return; } };
     let b0 = get(bench, 0) ?: return
-    //~ emits:     let mut __pass__4_ = crate::std_core_seq::mapping(crate::std_core_list::iter::<crate::Player>(&squad), move |mut __leff0_: &(), mut q: &&crate::Player, __b_: &_| -> &crate::Player {
+    //~ emits:     let mut __pass__3_ = crate::std_core_seq::mapping(crate::std_core_list::iter::<crate::Player>(&squad), move |mut __leff0_: &(), mut q: &&crate::Player, __b_: &_| -> &crate::Player {
     //~|         let bench = __b_.0;
     //~|         let q = *q;
     //~|         &bench[__h3__]
     //~ emits:     }, &(&bench, &squad));
-    //~ emits: crate::std_core_seq::next__Mapping_(&__tmp4__, &mut __pass__4_, &(&bench, &squad));
+    //~ emits: crate::std_core_seq::next__Mapping_(&__tmp4__, &mut __pass__3_, &(&bench, &squad));
     for p in mapping(iter(squad), (q) -> b0) {
         println(p.name)
     }

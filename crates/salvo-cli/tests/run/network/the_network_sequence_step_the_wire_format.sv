@@ -29,11 +29,12 @@ fn main() [use] {
         println("decode failed")
         return
     }
-    println("${back.at.x} ${back.at.y} ${back.label ?: "-"} ${size(back.tags)} ${back.ok}")
-    let kind = back.kind
+    let Some back_some = back
+    println("${back_some.at.x} ${back_some.at.y} ${back_some.label ?: "-"} ${size(back_some.tags)} ${back_some.ok}")
+    let kind = back_some.kind
     when kind {
         is Circle { println("circle") }
-        is Square { println("square ${kind.side}") }
+        is Square kind_square { println("square ${kind_square.side}") }
         is None { println("no kind") }
     }
     let bad = decode<Point>(to_bytes("x"))
@@ -47,8 +48,10 @@ actor effect Ledger {
     send fn record(entry: Str, amount: Long) => !entry, !amount
     send fn close()
 }
+
+type CircleOrSquare = Circle | Square
 //= stdout
-//= 50 bytes: fffffffe000000012a05f2000100000004686f6d650000000200000001610000000362c3a901013fc0000000000002686901
+//= 59 bytes: fffffffe000000012a05f2000100000004686f6d650000000200000001610000000362c3a901000000065371756172653fc0000000000002686901
 //= -2 5000000000 home 2 true
 //= square 1.5
 //= bad is none: true

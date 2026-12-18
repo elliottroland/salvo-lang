@@ -20,15 +20,15 @@ handler Hello(_: Int, _: Str) for Greet {
     fn greet(_: Int, _: Str) -> None {}
 }
 
-iter fn ones(_: Str, _: Int) -> Emitted Int | Finished {
+iter fn ones(_: Str, _: Int) -> Int {
     state Ones {
         left: Int = 2
     }
     if left <= 0 {
-        return finished()
+        return None
     }
     left = left - 1
-    return emitted(1)
+    return 1
 }
 
 comptime fn field_count(t: Totals) [] -> Int => t {
@@ -89,16 +89,18 @@ fn uses() [use] -> Int {
 
 // [var-discard] [expr-placeholder] In a pick's or a pipe's right side `_` is
 // the placeholder, whatever `_` bindings came before it.
-fn placeholder_unaffected(m: Str | Int) [] -> Str {
+fn placeholder_unaffected(m: Int?) [] -> Str {
     let _ = "outer"
     let _ = 5
-    return m ?: to_str(_)
+    return (m ?> to_str(_)) ?: "none"
 }
 
 fn pipe_unaffected() [] -> Int {
     let _ = 100
     return 3 |> two(_, "x")
 }
+
+type IntOrStr = Int | Str
 
 //--- reading_a_discard_is_refused
 // [var-discard] [expr-placeholder] A `_` binding is not a name, so reading

@@ -16,9 +16,10 @@ fn read_char(str: Str, index: Int) [] -> Char? => str, index {
 }
 
 fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
-    let c = read_char(str, (index: Int))
+    let c = read_char(str, index :: Int)
     assert!(c is Char)
-    return c
+    let Some c_some = c
+    return c_some
 }
 
 fn kind(c: Char) [] -> Int => c {
@@ -278,8 +279,8 @@ fn main() [use] -> None {
 //= 3 0
 //= 33 11 77
 
-// A written union of two claims is kept, and a value of either claim is
-// passed to it: both arms are one runtime `Int`.
+// A written union of two claims carries a tag on each arm, and a value of
+// either claim is passed to it under its tag.
 
 //--- a_written_union_of_two_claims_runs
 struct Cursor(r) {
@@ -287,13 +288,18 @@ struct Cursor(r) {
     pos: Idx(str) Int
 }
 
-fn show(a: Cursor(?r), b: Cursor(?r2), x: Idx(a.str) Int | Idx(b.str) Int) [] -> Str => a, b, x {
-    return "${x}"
+type Which = ByA Int | ByB Int
+
+fn show(a: Cursor(?r), b: Cursor(?r2), x: ByA Idx(a.str) Int | ByB Idx(b.str) Int) [] -> Str => a, b, x {
+    return when x {
+        is ByA { "${x}" }
+        is ByB { "${x}" }
+    }
 }
 
 fn either(a: Cursor(?r), b: Cursor(?r2), c: Bool) [] -> Str => a, b {
-    let y = if c { show(a, b, a.pos) } else { show(a, b, b.pos) }
-    return "${y} ${show(a, b, b.pos)}"
+    let y = if c { show(a, b, ByA a.pos) } else { show(a, b, ByB b.pos) }
+    return "${y} ${show(a, b, ByB b.pos)}"
 }
 
 fn main() [use] -> None {

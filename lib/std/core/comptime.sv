@@ -64,13 +64,17 @@ export comptime struct Struct {
     docs: Str?
 }
 
-// A named union type (`type Source = A | B | None`): its declared arms,
-// `None` included, in declaration order.
-// @compilerrules [type-union-arm-identity]
+// A union type: a named one (`type Source = A | B`), or one written
+// out where a function is stamped (`fn key_eq(a: Json | Str, b: Json | Str)
+// -> Bool by eq@auto`). Its arms are as spelled there, a named union among
+// them one arm (spelled out in place, in its own order, only where the set
+// has a `None` arm or is an optional), `None` included.
+// @compilerrules [type-union-arm-identity, comptime-union-flat, comptime-union-anonymous]
 // @compilerknown
 export comptime struct Union {
-    // The declared name, as a `Str` literal in each copy.
-    name: Str
+    // The declared name, as a `Str` literal in each copy, or `None` for a
+    // union written out. Tested with `[if T.name is None]`.
+    name: Str?
     // The arms: what `[for arm in T.arms]` unrolls, and what a
     // `[when value] { [arm] { … } }` dispatches over.
     arms: List<Arm>
@@ -165,7 +169,11 @@ export comptime type Opaque = Basic | Generic
 // ```
 // @compilerrules [when-exhaustive]
 // @compilerknown
-export comptime type Kind = Struct | Union | Tuple | FnType | Opaque
+export comptime type Kind = Struct
+    | Union
+    | Tuple
+    | FnType
+    | Opaque
 
 // A type itself, as a binder's `.type` holds it.
 //
@@ -263,11 +271,17 @@ export comptime struct Arm {
     // The struct's name for a struct arm, otherwise the type's text (`None`):
     // a literal of the union of the arm names.
     name: Str
+    // The arm's tag in its union: the tag written before it (`Ok` in
+    // `Ok Int`), else the name of its type (`Int`, `List`, a named union's
+    // own name).
+    tag: Str
     // The arm's type; usable as a type inside the body as `[arm.type]`, and
-    // what kind of type it is as `arm.type.kind`.
+    // what kind of type it is as `arm.type.kind`. An arm declared with a tag
+    // of its own (`Circle Int`) has its payload's type, and one with no
+    // payload (`Gone`) is `None`.
     type: Type
-    // The declared position, from zero. Arms order by it in the structural
-    // `cmp`.
+    // The position, from zero, as the union is spelled where it is stamped.
+    // Arms order by it in the structural `cmp`.
     index: Int
     // Whether it is the first arm.
     first: Bool
@@ -277,6 +291,11 @@ export comptime struct Arm {
     // `type`), or `None`.
     // @compilerrules [comptime-docs]
     docs: Str?
+    // A `Long` constant of the arm's type: the same for one type wherever it
+    // is an arm, whatever the order of its union. The structural `hash`
+    // mixes it in, so a union's hash does not depend on how it is spelled.
+    // @compilerrules [comptime-union-identity]
+    type_hash: Long
 }
 
 // ---- compile-time functions

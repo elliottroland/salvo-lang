@@ -16,7 +16,7 @@ struct Point { x: Int, y: Long }
 struct Tag { name: Str }
 //~ emits(main.rs): impl crate::wire::__Wire_ for Pin {
 // The union codec.
-//~ emits(unions/union2.rs): impl<T1: crate::wire::__Wire_, T2: crate::wire::__Wire_> crate::wire::__Wire_ for Union2<T1, T2>
+//~ emits(main.rs): impl crate::wire::__Wire_ for CircleOrSquare {
 struct Pin { at: Point, label: Str?, tags: List<Tag>, kind: Circle | Square | None, raw: Bytes, ok: Bool }
 struct Circle { r: Double }
 struct Square { side: Float }
@@ -40,11 +40,12 @@ fn main() [use] {
         println("decode failed")
         return
     }
-    println("${back.at.x} ${back.at.y} ${back.label ?: "-"} ${size(back.tags)} ${back.ok}")
-    let kind = back.kind
+    let Some back_some = back
+    println("${back_some.at.x} ${back_some.at.y} ${back_some.label ?: "-"} ${size(back_some.tags)} ${back_some.ok}")
+    let kind = back_some.kind
     when kind {
         is Circle { println("circle") }
-        is Square { println("square ${kind.side}") }
+        is Square kind_square { println("square ${kind_square.side}") }
         is None { println("no kind") }
     }
     let bad = decode<Point>(to_bytes("x"))
@@ -60,3 +61,54 @@ actor effect Ledger {
     send fn record(entry: Str, amount: Long) => !entry, !amount
     send fn close()
 }
+
+type CircleOrSquare = Circle | Square
+
+//--- a_subset_is_checked_where_it_is_decoded
+// [union-wire] A message parameter, a struct field and a literal subset are checked after the decode, by arm
+// name (`__arm_`) or by value, and a decode that falls outside returns `None`.
+import std.codec
+
+struct Ping { n: Int }
+struct Pong { n: Int }
+struct Done { n: Int }
+type Event = Ping | Pong | Done
+
+//~ emits(main.rs): matches!(__n0_.as_str(), "Ping" | "Pong")
+struct Envelope { body: Ping | Pong, mode: "fast" | "slow" }
+
+//~ emits(main.rs): matches!((&__v_).as_str(), "fast" | "slow")
+actor effect Sink {
+    //~ emits(main.rs): crate::wire::__Wire_::__arm_(&__v_).is_some_and(|__n0_| matches!(__n0_.as_str(), "Ping" | "Pong"))
+    send fn put(e: Ping | Pong) => !e
+}
+
+fn main() [use] {
+    use StdConsole()
+    println(decode<Envelope>(encode(Envelope { body: Ping { n: 1 }, mode: "fast" })) is None)
+}
+
+//--- a_subset_no_decoder_can_check_fails_closed
+// [union-wire] A struct that holds a subset the checker did not place a check on (a subset as an
+// argument of a union) still gets a codec, and that codec never admits a value for the field: the
+// decode fails instead of reading the ceiling unchecked.
+import std.codec
+
+struct Ping { n: Int }
+struct Pong { n: Int }
+struct Done { n: Int }
+type Event = Ping | Pong | Done
+
+struct Holder { r: Result<Ping | Pong, Str> }
+
+//~ emits(main.rs): if !(false) { return None; }
+fn pack(h: Holder) -> Bytes => !h {
+    return encode(h)
+}
+
+fn main() [use] {
+    use StdConsole()
+    println("never decoded")
+}
+//= stdout
+//= never decoded

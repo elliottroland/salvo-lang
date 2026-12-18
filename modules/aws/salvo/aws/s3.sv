@@ -17,9 +17,9 @@ import std.time.Instant
 
 // ObjectCannedACL, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ObjectCannedACL = (
     "private"
     | "public-read"
@@ -33,9 +33,9 @@ export type ObjectCannedACL = (
 
 // ChecksumAlgorithm, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ChecksumAlgorithm = (
     "CRC32"
     | "CRC32C"
@@ -52,9 +52,9 @@ export type ChecksumAlgorithm = (
 
 // ServerSideEncryption, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ServerSideEncryption = (
     "AES256"
     | "aws:fsx"
@@ -66,9 +66,9 @@ export type ServerSideEncryption = (
 
 // StorageClass, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type StorageClass = (
     "STANDARD"
     | "REDUCED_REDUNDANCY"
@@ -95,9 +95,9 @@ export type StorageClass = (
 // objects from Requester Pays buckets, see Downloading Objects in Requester
 // Pays Buckets in the Amazon S3 User Guide.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type RequestPayer = (
     "requester"
     | Other Str
@@ -105,9 +105,9 @@ export type RequestPayer = (
 
 // ObjectLockMode, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ObjectLockMode = (
     "GOVERNANCE"
     | "COMPLIANCE"
@@ -116,9 +116,9 @@ export type ObjectLockMode = (
 
 // ObjectLockLegalHoldStatus, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ObjectLockLegalHoldStatus = (
     "ON"
     | "OFF"
@@ -127,9 +127,9 @@ export type ObjectLockLegalHoldStatus = (
 
 // ObjectLockEventHold, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ObjectLockEventHold = (
     "ON"
     | "OFF"
@@ -138,9 +138,9 @@ export type ObjectLockEventHold = (
 
 // ChecksumType, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ChecksumType = (
     "COMPOSITE"
     | "FULL_OBJECT"
@@ -151,9 +151,9 @@ export type ChecksumType = (
 // request. For more information, see Using Requester Pays buckets for storage
 // transfers and usage in the Amazon Simple Storage Service user guide.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type RequestCharged = (
     "requester"
     | Other Str
@@ -161,9 +161,9 @@ export type RequestCharged = (
 
 // ChecksumMode, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ChecksumMode = (
     "ENABLED"
     | Other Str
@@ -171,9 +171,9 @@ export type ChecksumMode = (
 
 // ReplicationStatus, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type ReplicationStatus = (
     "COMPLETE"
     | "PENDING"
@@ -185,9 +185,9 @@ export type ReplicationStatus = (
 
 // IntelligentTieringAccessTier, one literal per value the model names.
 //
-// Open, as Smithy enums are: a value this model does not name arrives as the
-// `Other` arm [type-literal]. At run time a plain string, the value as it is on
-// the wire.
+// Open, as Smithy enums are: a value this model does not name is in the `Other`
+// arm [literal-other], told apart by its value. At run time a plain string, the
+// value as it is on the wire.
 export type IntelligentTieringAccessTier = (
     "ARCHIVE_ACCESS"
     | "DEEP_ARCHIVE_ACCESS"
@@ -399,7 +399,7 @@ export linear struct PutObjectInput {
 
 // Gives up [value] without reading its body: the stream is closed and the other
 // members are dropped. The discharger of [PutObjectInput] [linear-group].
-export fn close(value: PutObjectInput) [Streams] -> Ok None | Err Checked<StreamError> => !value {
+export fn close(value: PutObjectInput) [Streams] -> Result<None, Checked<StreamError>> => !value {
     return close(value.body)
 }
 
@@ -735,7 +735,7 @@ export linear struct GetObjectOutput {
 
 // Gives up [value] without reading its body: the stream is closed and the other
 // members are dropped. The discharger of [GetObjectOutput] [linear-group].
-export fn close(value: GetObjectOutput) [Streams] -> Ok None | Err Checked<StreamError> => !value {
+export fn close(value: GetObjectOutput) [Streams] -> Result<None, Checked<StreamError>> => !value {
     return close(value.body)
 }
 
@@ -777,11 +777,11 @@ export type S3Failure = S3Error | AwsError
 // [S3Failure].
 export effect S3 {
     // Adds an object to a bucket.
-    fn put_object(input: PutObjectInput, reply: Reply<Ok PutObjectOutput | Err Checked<S3Failure>>) -> None
+    fn put_object(input: PutObjectInput, reply: Reply<Result<PutObjectOutput, Checked<S3Failure>>>) -> None
     => !input, !reply
 
     // Retrieves an object from Amazon S3.
-    fn get_object(input: GetObjectInput, reply: Reply<Ok GetObjectOutput | Err Checked<S3Failure>>) -> None
+    fn get_object(input: GetObjectInput, reply: Reply<Result<GetObjectOutput, Checked<S3Failure>>>) -> None
     => !input, !reply
 }
 
@@ -802,23 +802,23 @@ export handler FakeS3() [Streams] for S3, S3Calls {
         recorded: Mut List<Str> = Mut List()
     }
 
-    fn put_object(input: PutObjectInput, reply: Reply<Ok PutObjectOutput | Err Checked<S3Failure>>) -> None => !input, !reply {
+    fn put_object(input: PutObjectInput, reply: Reply<Result<PutObjectOutput, Checked<S3Failure>>>) -> None => !input, !reply {
         recorded.add("put_object")
         let unsized = input.content_length is None
         let closed = close(input)
-        if closed is Err {
-            ignore(closed)
+        if closed is Err closed_err {
+            ignore(closed_err)
         }
         if unsized {
-            reply.send(err(checked<S3Failure>(AwsError { code: "MissingContentLength", message: "S3 PutObject streams its body, so the input needs content_length: the body's length in bytes" })))
+            reply.send(Err(checked<S3Failure>(AwsError { code: "MissingContentLength", message: "S3 PutObject streams its body, so the input needs content_length: the body's length in bytes" })))
             return None
         }
-        reply.send(ok(PutObjectOutput {}))
+        reply.send(Ok(PutObjectOutput {}))
     }
 
-    fn get_object(input: GetObjectInput, reply: Reply<Ok GetObjectOutput | Err Checked<S3Failure>>) -> None => !input, !reply {
+    fn get_object(input: GetObjectInput, reply: Reply<Result<GetObjectOutput, Checked<S3Failure>>>) -> None => !input, !reply {
         recorded.add("get_object")
-        reply.send(ok(GetObjectOutput { body: from_bytes(bytes_of()) }))
+        reply.send(Ok(GetObjectOutput { body: from_bytes(bytes_of()) }))
     }
 
     fn calls() -> List<Str> {

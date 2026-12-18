@@ -16,6 +16,7 @@ pub mod nodes;
 pub mod obligations;
 pub mod safe_nav;
 pub mod sig;
+pub mod unions;
 pub mod walk;
 
 pub use build::actors::enum_key;
@@ -43,6 +44,30 @@ pub fn dump_program(
     module: Option<&str>,
 ) -> Result<(String, Vec<String>), Vec<String>> {
     dump_program_over(program, all, module, None)
+}
+
+/// [ir-union-instance] Test support: the IR of `program`'s user modules as a
+/// backend is handed it (union instances still in its types), checked
+/// through a clone of `cache`; the check's errors when it has any. What
+/// [`dump_program_over`] builds before it renders, without the dump's
+/// module selection.
+pub fn build_user_program_over(program: &crate::Program, cache: Option<&crate::CheckCache>) -> Result<nodes::Program, Vec<String>> {
+    let symbols = crate::Symbols::collect(program);
+    let resolution = match cache {
+        Some(c) => c.transient().resolve(program),
+        None => crate::resolve(program),
+    };
+    let checked = crate::check_over(program, &resolution, &symbols, cache);
+    if checked.errors.iter().any(|d| d.is_error()) {
+        return Err(crate::diag::render_shown(checked.errors.iter(), &program.files));
+    }
+    let wanted: std::collections::HashSet<&crate::ModulePath> = program.units().filter(|u| !u.file.is_std && !u.file.is_test).map(|u| &u.file.module).collect();
+    let (ir, errors) = build::build_program(program, &symbols, &resolution, &checked, Some(&wanted));
+    if errors.is_empty() {
+        Ok(ir)
+    } else {
+        Err(errors)
+    }
 }
 
 /// [lsp-check-cache] [`dump_program`] checked through a clone of `cache` (one
@@ -78,7 +103,7 @@ pub fn dump_program_over(
     // [ir-obligation] The ledger is for reading and checking, not emission, so
     // it is inserted only here (and before `ir::check`), never in the IR the
     // backends consume.
-    obligations::annotate(&mut ir, &symbols);
+    obligations::annotate(&mut ir, &crate::wire::DeclEnv::new(&symbols, &checked.written_types));
     // [ir-linear-check] D4b: the IR dump (`salvo dump --phase generate-ir`) dumps even an invalid program and
     // reports each linear leak inline — on the line that produced it (the
     // dumper matches the leak's span against each statement). The dump is a
@@ -139,5 +164,12 @@ pub fn dump_program_over(
         }
         text.push('\n');
     }
+    // [ir-union-tables] The tables follow the modules.
+    let tables = unions::render(&ir.unions);
+    if !tables.is_empty() && text.ends_with("\n\n") {
+        text.pop();
+    }
+    text.push_str(&tables);
     Ok((text, errors))
 }
+

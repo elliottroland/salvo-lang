@@ -5,9 +5,9 @@
 // `aws.ddb` is generated from the service's Smithy model
 // (`modules/aws/codegen`). Its central type, `AttributeValue`, is a Smithy
 // union — a value is one of ten wire types — so the generator emits it as a
-// **namespace**: `AttributeValue.S`, `AttributeValue.N`, `AttributeValue.M`,
-// and so on, with the union `type AttributeValue = AttributeValue.S | …` over
-// them. An item is a `Map<Str, AttributeValue>`.
+// **tagged union**: `type AttributeValue = S Str | N Str | … | M Map<Str,
+// AttributeValue> | …`, one tag per wire type. An item is a
+// `Map<Str, AttributeValue>`.
 //
 // Nothing here imports `aws.ddb.host`, so the build reaches no host glue and
 // needs no SDK.
@@ -15,40 +15,39 @@
 import aws
 import aws.ddb
 
-// Render one attribute value, in a line. The `.Thing` shorthand names an arm
-// of `AttributeValue` by a suffix of its namespaced type — `.S` is
-// `AttributeValue.S`, unambiguous because only one arm ends in `S`.
+// Render one attribute value, in a line. Inside an arm, `v` is that arm's
+// payload: a `Str` under `S`, a `List<Str>` under `Ss`.
 fn show(v: AttributeValue) [] -> Str => v {
     when v {
-        is .S {
-            return "\"${v.value}\""
+        is S v_s {
+            return "\"${v_s}\""
         }
-        is .N {
-            return v.value
+        is N v_n {
+            return copy(v_n)
         }
-        is .Bool {
-            return "${v.value}"
+        is AttributeValue.Bool v_bool {
+            return "${v_bool}"
         }
-        is .Null {
+        is AttributeValue.Null {
             return "null"
         }
-        is .Ss {
-            return "{${join(v.value, ", ")}}"
+        is Ss v_ss {
+            return "{${join(v_ss, ", ")}}"
         }
-        is .Ns {
-            return "{${join(v.value, ", ")}}"
+        is Ns v_ns {
+            return "{${join(v_ns, ", ")}}"
         }
-        is .B {
-            return "<${size(v.value)} bytes>"
+        is B v_b {
+            return "<${size(v_b)} bytes>"
         }
-        is .Bs {
-            return "<${size(v.value)} blobs>"
+        is Bs v_bs {
+            return "<${size(v_bs)} blobs>"
         }
-        is .L {
-            return "[${size(v.value)} items]"
+        is L v_l {
+            return "[${size(v_l)} items]"
         }
-        is .M {
-            return "{${size(v.value)} attrs}"
+        is M v_m {
+            return "{${size(v_m)} attrs}"
         }
     }
 }
@@ -66,7 +65,8 @@ fn show_item(item: Map<Str, AttributeValue>) [] -> Str => item {
         if v is None {
             continue
         }
-        parts.add("${k}=${show(copy(v))}")
+        let Some v_some = v
+        parts.add("${k}=${show(copy(v_some))}")
     }
     let joined: List<Str> = parts
     return "{${join(joined, ", ")}}"
@@ -84,20 +84,19 @@ fn rebuild(item: Map<Str, AttributeValue>) [] -> Map<Str, AttributeValue> => ite
     return result
 }
 
-// A string attribute. The `.S` shorthand names the arm by its namespace
-// suffix — the full type is `AttributeValue.S`, left to the return type.
+// A string attribute: the tag `S` over the string.
 fn s(value: Str) [] -> AttributeValue => !value {
-    return .S { value: value }
+    return AttributeValue.S value
 }
 
 // A number attribute (DynamoDB numbers travel as decimal strings).
 fn n(value: Str) [] -> AttributeValue => !value {
-    return .N { value: value }
+    return AttributeValue.N value
 }
 
 // A boolean attribute.
 fn boolean(value: Bool) [] -> AttributeValue => value {
-    return .Bool { value: value }
+    return AttributeValue.Bool value
 }
 
 // The error the service answers for a table it does not have.
@@ -113,7 +112,7 @@ fn no_table(name: Str) [] -> DdbError => !name {
 // test workflow puts and gets back.
 fn round_trip(table: Str) [Ddb, Console] => table {
     // Create the table so the double has somewhere to put the item.
-    let made = waitfor r: Reply<Ok CreateTableOutput | Err Checked<DdbFailure>> {
+    let made = waitfor r: Reply<Result<CreateTableOutput, Checked<DdbFailure>>> {
         create_table(CreateTableInput {
             table_name: copy(table),
             key_schema: List(KeySchemaElement { attribute_name: "id", key_type: "HASH" }),
@@ -124,8 +123,8 @@ fn round_trip(table: Str) [Ddb, Console] => table {
         is Ok {
             println("created table ${table}")
         }
-        is Err {
-            println("create_table: ${describe(detach(made))}")
+        is Err made_err {
+            println("create_table: ${describe(detach(made_err))}")
         }
     }
 
@@ -138,57 +137,62 @@ fn round_trip(table: Str) [Ddb, Console] => table {
     )
     // Show the item (a kept read), then move it into the put.
     println("put ${show_item(item)}")
-    let put = waitfor r: Reply<Ok PutItemOutput | Err Checked<DdbFailure>> {
+    let put = waitfor r: Reply<Result<PutItemOutput, Checked<DdbFailure>>> {
         put_item(PutItemInput { table_name: copy(table), item: item }, r)
     }
     when put {
         is Ok {}
-        is Err {
-            println("put_item: ${describe(detach(put))}")
+        is Err put_err {
+            println("put_item: ${describe(detach(put_err))}")
         }
     }
 
     // Get it back by key.
-    let got = waitfor r: Reply<Ok GetItemOutput | Err Checked<DdbFailure>> {
+    let got = waitfor r: Reply<Result<GetItemOutput, Checked<DdbFailure>>> {
         get_item(GetItemInput { table_name: copy(table), key: Map(("id", s("user-42"))) }, r)
     }
     when got {
-        is Ok {
-            let found = got.item
+        is Ok got_ok {
+            let found = got_ok.item
             if found is None {
                 println("got nothing")
             } else {
-                println("got ${show_item(found)}")
+                let Some found_some = found
+                println("got ${show_item(found_some)}")
             }
         }
-        is Err {
-            println("get_item: ${describe(detach(got))}")
+        is Err got_err {
+            println("get_item: ${describe(detach(got_err))}")
         }
     }
 
     // Delete it.
-    let gone = waitfor r: Reply<Ok DeleteItemOutput | Err Checked<DdbFailure>> {
+    let gone = waitfor r: Reply<Result<DeleteItemOutput, Checked<DdbFailure>>> {
         delete_item(DeleteItemInput { table_name: copy(table), key: Map(("id", s("user-42"))) }, r)
     }
     when gone {
         is Ok {
             println("deleted user-42")
         }
-        is Err {
-            println("delete_item: ${describe(detach(gone))}")
+        is Err gone_err {
+            println("delete_item: ${describe(detach(gone_err))}")
         }
     }
 }
 
 // What a failure says, in a line.
 fn describe(e: DdbFailure) [] -> Str => e {
-    if e is AwsError {
-        return "${e.code}: ${e.message}"
+    when e {
+        is AwsError e_awserror {
+            return "${e_awserror.code}: ${e_awserror.message}"
+        }
+        is DdbError e_ddberror {
+            if e_ddberror.code is "ResourceNotFoundException" {
+                return "no such table"
+            }
+            return "the service refused: ${e_ddberror.code}"
+        }
     }
-    if e.code is "ResourceNotFoundException" {
-        return "no such table"
-    }
-    return "the service refused: ${e.code}"
 }
 
 // DynamoDB in memory, written the way a test would: a flat map from a
@@ -200,66 +204,67 @@ handler MemDdb for Ddb {
         tables: Mut Set<Str> = Mut Set()
     }
 
-    fn create_table(input: CreateTableInput, reply: Reply<Ok CreateTableOutput | Err Checked<DdbFailure>>) -> None
+    fn create_table(input: CreateTableInput, reply: Reply<Result<CreateTableOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply {
         tables.add(copy(input.table_name))
-        reply.send(ok(CreateTableOutput {}))
+        reply.send(Ok(CreateTableOutput {}))
     }
 
-    fn delete_table(input: DeleteTableInput, reply: Reply<Ok DeleteTableOutput | Err Checked<DdbFailure>>) -> None
+    fn delete_table(input: DeleteTableInput, reply: Reply<Result<DeleteTableOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply {
         if !contains(tables, input.table_name) {
-            reply.send(err(checked<DdbFailure>(no_table(copy(input.table_name)))))
+            reply.send(Err(checked<DdbFailure>(no_table(copy(input.table_name)) ::)))
             return None
         }
         remove(tables, input.table_name)
-        reply.send(ok(DeleteTableOutput {}))
+        reply.send(Ok(DeleteTableOutput {}))
     }
 
-    fn put_item(input: PutItemInput, reply: Reply<Ok PutItemOutput | Err Checked<DdbFailure>>) -> None
+    fn put_item(input: PutItemInput, reply: Reply<Result<PutItemOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply {
         if !contains(tables, input.table_name) {
-            reply.send(err(checked<DdbFailure>(no_table(copy(input.table_name)))))
+            reply.send(Err(checked<DdbFailure>(no_table(copy(input.table_name)) ::)))
             return None
         }
         let row_key = "${input.table_name}\t${key_text(input.item, "id")}"
         put(rows, row_key, rebuild(input.item))
-        reply.send(ok(PutItemOutput {}))
+        reply.send(Ok(PutItemOutput {}))
     }
 
-    fn get_item(input: GetItemInput, reply: Reply<Ok GetItemOutput | Err Checked<DdbFailure>>) -> None
+    fn get_item(input: GetItemInput, reply: Reply<Result<GetItemOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply {
         if !contains(tables, input.table_name) {
-            reply.send(err(checked<DdbFailure>(no_table(copy(input.table_name)))))
+            reply.send(Err(checked<DdbFailure>(no_table(copy(input.table_name)) ::)))
             return None
         }
         let row_key = "${input.table_name}\t${key_text(input.key, "id")}"
         let row = get(rows, row_key)
         if row is None {
-            reply.send(ok(GetItemOutput {}))
+            reply.send(Ok(GetItemOutput {}))
             return None
         }
-        reply.send(ok(GetItemOutput { item: rebuild(row) }))
+        let Some row_some = row
+        reply.send(Ok(GetItemOutput { item: rebuild(row_some) }))
     }
 
-    fn delete_item(input: DeleteItemInput, reply: Reply<Ok DeleteItemOutput | Err Checked<DdbFailure>>) -> None
+    fn delete_item(input: DeleteItemInput, reply: Reply<Result<DeleteItemOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply {
         if !contains(tables, input.table_name) {
-            reply.send(err(checked<DdbFailure>(no_table(copy(input.table_name)))))
+            reply.send(Err(checked<DdbFailure>(no_table(copy(input.table_name)) ::)))
             return None
         }
         let row_key = "${input.table_name}\t${key_text(input.key, "id")}"
         if contains_key(rows, row_key) {
             remove(rows, row_key)
         }
-        reply.send(ok(DeleteItemOutput {}))
+        reply.send(Ok(DeleteItemOutput {}))
     }
 
-    fn query(input: QueryInput, reply: Reply<Ok QueryOutput | Err Checked<DdbFailure>>) -> None
+    fn query(input: QueryInput, reply: Reply<Result<QueryOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply {
         // The double does not implement query expressions; a test that needs
         // them implements `Ddb` itself.
-        reply.send(ok(QueryOutput {}))
+        reply.send(Ok(QueryOutput {}))
     }
 }
 
@@ -270,36 +275,37 @@ fn key_text(item: Map<Str, AttributeValue>, name: Str) [] -> Str => item, !name 
     if found is None {
         return ""
     }
-    let v: AttributeValue = copy(found)
+    let Some found_some = found
+    let v: AttributeValue = copy(found_some)
     when v {
-        is .S {
-            return copy(v.value)
+        is S v_s2 {
+            return copy(v_s2)
         }
-        is .N {
-            return copy(v.value)
+        is N v_n2 {
+            return copy(v_n2)
         }
-        is .B {
+        is B {
             return ""
         }
-        is .Ss {
+        is Ss {
             return ""
         }
-        is .Ns {
+        is Ns {
             return ""
         }
-        is .Bs {
+        is Bs {
             return ""
         }
-        is .M {
+        is M {
             return ""
         }
-        is .L {
+        is L {
             return ""
         }
-        is .Bool {
+        is AttributeValue.Bool {
             return ""
         }
-        is .Null {
+        is AttributeValue.Null {
             return ""
         }
     }
@@ -323,15 +329,15 @@ fn main() [use] {
         use MemDdb()
         round_trip("users")
         // A modeled error: a table that was never created.
-        let missing = waitfor r: Reply<Ok GetItemOutput | Err Checked<DdbFailure>> {
+        let missing = waitfor r: Reply<Result<GetItemOutput, Checked<DdbFailure>>> {
             get_item(GetItemInput { table_name: "nowhere", key: Map(("id", s("x"))) }, r)
         }
         when missing {
             is Ok {
                 println("unexpected ok")
             }
-            is Err {
-                println("get_item: ${describe(detach(missing))}")
+            is Err missing_err {
+                println("get_item: ${describe(detach(missing_err))}")
             }
         }
     }

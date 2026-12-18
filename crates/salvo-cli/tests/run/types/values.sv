@@ -6,25 +6,26 @@
 // two successes, of two failures (both errors, in order), and of one
 // failure.
 //--- accumulated_errors
-fn port(s: Str) [] -> Ok Int | Errs NonEmpty List<Str> => s {
+fn port(s: Str) [] -> Result<Int, NonEmpty List<Str>> => s {
     let n = parse_int(s)
     if n is None {
-        return errs("not a port: ${s}")
+        return Err(List("not a port: ${s}"))
     }
-    return Ok(n)
+    let Some n_some = n
+    return Ok(n_some)
 }
 
-fn name(s: Str) [] -> Ok Str | Errs NonEmpty List<Str> => !s {
+fn name(s: Str) [] -> Result<Str, NonEmpty List<Str>> => !s {
     if size(s) == 0 {
-        return errs("empty name")
+        return Err(List("empty name"))
     }
     return Ok(s)
 }
 
-fn show(o: Ok Str | Errs NonEmpty List<Str>) [] -> Str => o {
+fn show(o: Result<Str, NonEmpty List<Str>>) [] -> Str => o {
     when o {
-        is Ok { return "ok ${o}" }
-        is Errs { return "errors ${o}" }
+        is Ok o_ok { return "ok ${o_ok}" }
+        is Err o_err { return "errors ${o_err}" }
     }
 }
 
@@ -47,7 +48,8 @@ fn main() [use] -> None {
 //--- the_value_parsers_agree
 fn show(d: Double?) [] -> Str => d {
     if d is None { return "none" }
-    return "${d}"
+    let Some d_some = d
+    return "${d_some}"
 }
 
 fn read<T>(s: Str, ?from_str: (s: Str) -> T?) [] -> T? => s {
@@ -87,7 +89,9 @@ fn main() [use] -> None {
 // [is-narrowing] A scalar arm of a union, narrowed and handed to an intrinsic
 // (`to_str(value)`), reads through the arm rather than the whole union: a
 // generic union with a generic struct arm used to render `*value` and need
-// `Box<A>: Display` (closed 2026-10-06).
+// `Box<A>: Display` (closed 2026-10-06). The union has no `to_str` of its
+// own (its `Int` arm is not this file's [union-arm-home]), so interpolation
+// dispatches over the arms [interp-union].
 //--- a_generic_union_with_a_scalar_arm_prints
 struct Box<A> : ToStr<self> by auto {
     v: A

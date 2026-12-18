@@ -90,12 +90,12 @@ fn main() [use] -> None {
     use StdConsole()
     let m = Mut Map<Str, Ticket>()
     let old = replace(m, "b", Ticket { id: 2 })
-    if old is Ticket {
-        redeem(old)
+    if old is Ticket old_ticket {
+        redeem(old_ticket)
     }
     let older = replace(m, "a", Ticket { id: 1 })
-    if older is Ticket {
-        redeem(older)
+    if older is Ticket older_ticket {
+        redeem(older_ticket)
     }
     for k in m.keys() {
         println(k)

@@ -13,13 +13,13 @@
 // fall through narrows nothing after the `if`.
 
 // The shape the defect was found in: guard on the empty case, then use the
-// value at the narrowed type. Assigning it to a `Str` local is the
+// value at the narrowed type. Binding its payload with `let Some` is the
 // assertion — it only type-checks if the fact survived the `if`.
 fn describe(s: Str?) -> Str => s {
     if s is None {
         return "none"
     }
-    let _text: Str = s
+    let Some _text = s
     return "got"
 }
 
@@ -30,7 +30,7 @@ fn count_break(s: Str?) -> Int => s {
         if s is None {
             break
         }
-        let _text: Str = s
+        let Some _text = s
         n = n + 1
     }
     return n
@@ -44,7 +44,7 @@ fn count_continue(s: Str?) -> Int => s {
         if s is None {
             continue
         }
-        let _text: Str = s
+        let Some _text = s
     }
     return n
 }
@@ -52,6 +52,7 @@ fn count_continue(s: Str?) -> Int => s {
 // [type-any-never] A diverging *call* is an exit too: nothing after it
 // runs, so the branch cannot fall through.
 fn give_up(reason: Str) -> Never => !reason {
+    //~ warning[fn-recursion-same:same-values]
     return give_up(reason)
 }
 
@@ -59,7 +60,7 @@ fn describe_diverging(s: Str?) -> Str => s {
     if s is None {
         give_up("none")
     }
-    let _text: Str = s
+    let Some _text = s
     return "got"
 }
 
@@ -71,7 +72,8 @@ fn pick(v: Int | Str | Bool) -> Bool => v {
     } elif v is Str {
         return true
     }
-    let _flag: Bool = v
+    let Bool v_bool = v
+    let _flag: Bool = v_bool
     return true
 }
 
@@ -109,7 +111,7 @@ fn describe_else(s: Str?) -> Str => s {
     } else {
         _seen = true
     }
-    let _text: Str = s
+    let Some _text = s
     return "got"
 }
 
@@ -140,7 +142,7 @@ fn describe_exiting_assign(input: Str?, other: Str?) -> Str => input, other {
         s = other
         return "none"
     }
-    let _text: Str = s
+    let Some _text = s
     return "got"
 }
 
@@ -194,6 +196,8 @@ fn describe_not_is(s: Str?) -> Str
     if s !is Str {
         return "none"
     }
-    let text: Str = s
+    let Some text = s
     return text
 }
+
+type AnyIntStrBool = Int | Str | Bool

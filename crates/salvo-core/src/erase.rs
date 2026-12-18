@@ -68,7 +68,7 @@ fn occurrences_effect_only(
         effect_position: bool,
     ) {
         match ty {
-            Type::Literal { .. } => {}
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
             Type::Named { base, qualifiers } => {
                 for q in qualifiers {
                     for a in &q.args {
@@ -93,7 +93,7 @@ fn occurrences_effect_only(
                 .for_each(|e| walk(e, param, erased, decls, found, ok, false)),
             Type::Array { elem, .. } => walk(elem, param, erased, decls, found, ok, false),
             Type::Nullable { inner, .. } => walk(inner, param, erased, decls, found, ok, false),
-            Type::Spread { inner, .. } => walk(inner, param, erased, decls, found, ok, false),
+            Type::Spread { inner, .. } | Type::Marked { inner, .. } => walk(inner, param, erased, decls, found, ok, false),
             Type::Fn { params, ret, .. } => {
                 for p in params {
                     walk(p, param, erased, decls, found, ok, false);

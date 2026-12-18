@@ -85,7 +85,7 @@ fn stepping_a_linked_int_strips(n: Int, base: Int) [] -> Bool => n, base {
     assert!(n is Above(floor))
     floor++
     //~ error[qual-retype:not-carried]
-    let _n = n: -Above
+    let _n = n :: -Above
     return true
 }
 

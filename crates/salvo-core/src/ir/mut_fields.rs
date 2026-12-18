@@ -17,22 +17,31 @@ use std::collections::{HashMap, HashSet};
 use crate::ir::walk;
 use crate::ir::*;
 use crate::types::Ty;
+use crate::types::UnionForm;
 
 /// Whether a value of `ty` holds a field declared `Mut` that is the value's
 /// own (not a view's projection field), at any depth through fields, type
-/// arguments, optionals, unions, tuples and arrays. `fields` answers a
+/// arguments, optionals, unions, tuples and arrays; or `Mut` elements it
+/// owns (`List<Mut P>`, `(Mut P, Int)`), which a write through reaches in
+/// the same way. `fields` answers a
 /// struct's declared field types, by the name a type spells it with.
 pub fn holds_mut_field(ty: &Ty, fields: &dyn Fn(&str) -> Option<Vec<Ty>>) -> bool {
     holds(ty, fields, &mut Vec::new())
 }
 
 fn holds(ty: &Ty, structs: &dyn Fn(&str) -> Option<Vec<Ty>>, seen: &mut Vec<String>) -> bool {
-    match ty {
-        Ty::Qualified { base, .. } => holds(base, structs, seen),
-        Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| holds(a, structs, seen)),
-        Ty::Array(e) => holds(e, structs, seen),
-        Ty::Named { name, args, .. } => {
-            if args.iter().any(|a| holds(a, structs, seen)) {
+    // [tag-claims] A tag holds its payload's claims.
+    match ty.untag().walk_form() {
+        UnionForm::One(Ty::Qualified { base, .. }) => holds(base, structs, seen),
+        UnionForm::Arms(arms) => arms.iter().any(|a| holds(a, structs, seen)),
+        UnionForm::One(Ty::Tuple(arms)) => arms.iter().any(|a| own_mut(a) || holds(a, structs, seen)),
+        UnionForm::One(Ty::Array(e)) => own_mut(e) || holds(e, structs, seen),
+        UnionForm::One(Ty::Named { name, args, .. }) => {
+            // A `Mut` type argument is the value's own element where the
+            // type keeps it: always for a container std declares no struct
+            // for (`List<Mut P>`), and for a struct where a field it owns
+            // (not a view's) holds that type variable ([`keeps_args`]).
+            if args.iter().any(|a| holds(a, structs, seen)) || (args.iter().any(own_mut) && keeps_args(name, structs, &mut Vec::new())) {
                 return true;
             }
             if seen.contains(name) {
@@ -47,7 +56,74 @@ fn holds(ty: &Ty, structs: &dyn Fn(&str) -> Option<Vec<Ty>>, seen: &mut Vec<Stri
 }
 
 fn carries_mut(ty: &Ty) -> bool {
-    ty.quals().iter().any(|q| q.name == "Mut")
+    ty.is_mut()
+}
+
+/// Whether a value of the named type owns values of its type arguments: a
+/// type std declares no struct for (`List`, `Map`) does, and a struct does
+/// where a field it owns (not a view's) holds one of its type variables
+/// that way. `Window<T>(d) { deque: Mut Deque<T> in d }` does not.
+fn keeps_args(name: &str, structs: &dyn Fn(&str) -> Option<Vec<Ty>>, seen: &mut Vec<String>) -> bool {
+    if seen.iter().any(|s| s == name) {
+        return false;
+    }
+    seen.push(name.to_string());
+    let Some(fs) = structs(name) else { return true };
+    fs.iter().any(|f| !f.is_proj() && owns_var(f, structs, seen))
+}
+
+fn owns_var(t: &Ty, structs: &dyn Fn(&str) -> Option<Vec<Ty>>, seen: &mut Vec<String>) -> bool {
+    if t.is_proj() {
+        return false;
+    }
+    match t.untag().walk_form() {
+        UnionForm::One(Ty::Var(_)) | UnionForm::One(Ty::RootedVar { .. }) => true,
+        UnionForm::One(Ty::Qualified { base, .. }) | UnionForm::One(Ty::Array(base)) => owns_var(base, structs, seen),
+        UnionForm::Arms(xs) | UnionForm::One(Ty::Tuple(xs)) => xs.iter().any(|x| owns_var(x, structs, seen)),
+        UnionForm::One(Ty::Named { name, args, .. }) => args.iter().any(|a| owns_var(a, structs, seen)) && keeps_args(name, structs, seen),
+        _ => false,
+    }
+}
+
+/// A `Mut` element of a container (`List<Mut P>`, `Array<Mut P>`, a
+/// tuple's `Mut` position) that is the value's own, not a view's.
+fn own_mut(ty: &Ty) -> bool {
+    ty.is_mut() && !ty.is_proj()
+}
+
+/// Whether `ty` (or its optional's payload) is a declared union's instance
+/// with an arm whose payload holds `Mut` elements below its top (`Good
+/// List<Mut P> | Bad Str`): writes through a narrowed arm reach the
+/// caller's value, as writes through a `Mut` field do. A `Mut` at an arm's
+/// top is the lent enum's business, and a structural union keeps its own
+/// lent form.
+pub fn holds_mut_below_arm(ty: &Ty) -> bool {
+    fn mentions_mut(t: &Ty) -> bool {
+        if t.is_mut() {
+            return true;
+        }
+        match t.walk_form() {
+            UnionForm::One(Ty::Qualified { base, .. }) | UnionForm::One(Ty::Tagged { payload: base, .. }) | UnionForm::One(Ty::Array(base)) => mentions_mut(base),
+            UnionForm::Arms(xs) | UnionForm::One(Ty::Named { args: xs, .. }) | UnionForm::One(Ty::Tuple(xs)) => xs.iter().any(mentions_mut),
+            _ => false,
+        }
+    }
+    fn below_top(t: &Ty) -> bool {
+        match t.untag().walk_form() {
+            UnionForm::One(Ty::Qualified { base, .. }) => below_top(base),
+            UnionForm::One(Ty::Array(e)) => mentions_mut(e),
+            UnionForm::Arms(xs) | UnionForm::One(Ty::Named { args: xs, .. }) | UnionForm::One(Ty::Tuple(xs)) => xs.iter().any(mentions_mut),
+            _ => false,
+        }
+    }
+    let t = ty.untag().without_none();
+    if t.instance().is_none() {
+        return false;
+    }
+    match t.walk_form() {
+        UnionForm::Arms(arms) => arms.iter().any(below_top),
+        _ => false,
+    }
 }
 
 /// The parameter modes a body's calls are read against: the program's fns
@@ -105,7 +181,7 @@ pub fn promote(program: &mut Program, key_of: &dyn Fn(&StructDecl) -> String) {
                 continue;
             }
             for (pi, p) in f.params.iter().enumerate() {
-                if p.mode == PassMode::Lent && !matches!(p.ty.strip_quals(), Ty::Fn { .. }) && holds_mut_field(&p.ty, &find) {
+                if p.mode == PassMode::Lent && !matches!(p.ty.strip_quals(), Ty::Fn { .. }) && (holds_mut_field(&p.ty, &find) || holds_mut_below_arm(&p.ty)) {
                     candidates.push((mi, di, pi));
                 }
             }
@@ -120,7 +196,8 @@ pub fn promote(program: &mut Program, key_of: &dyn Fn(&StructDecl) -> String) {
                 continue;
             }
             let root = f.params[pi].local.0.clone();
-            if written_locals(f, &modes).contains(&root) {
+            let walks = holds_mut_below_arm(&f.params[pi].ty);
+            if written_locals_in(f, &modes, walks).contains(&root) {
                 f.params[pi].mode = PassMode::LentMut;
                 changed = true;
             }
@@ -159,14 +236,20 @@ fn record_writes(f: &mut FnDecl, modes: &Modes) {
 /// narrowing, a local assigned whole), every local one of those was bound
 /// from. Every lambda body counts, wherever the lambda is.
 fn written_locals(f: &mut FnDecl, modes: &Modes) -> HashSet<String> {
+    written_locals_in(f, modes, false)
+}
+
+/// [`written_locals`]; with `walks`, a loop over `Mut` elements needs `&mut`
+/// to them, so it counts as a write to what it walks.
+fn written_locals_in(f: &mut FnDecl, modes: &Modes, walks: bool) -> HashSet<String> {
     fn peel(mut e: &Expr) -> &Expr {
-        while let ExprKind::DropMut { value } | ExprKind::Present { value } | ExprKind::Widen { value } | ExprKind::BorrowAs { value, .. } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } = &e.kind {
+        while let ExprKind::DropMut { value } | ExprKind::Present { value } | ExprKind::Widen { value } | ExprKind::BorrowAs { value, .. } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } = &e.kind {
             e = value;
         }
         e
     }
     fn root_of(e: &Expr) -> Option<String> {
-        match &peel(e).kind {
+        match &peel(e).through_arm().kind {
             ExprKind::Read { place, .. } => Some(place.root.0.clone()),
             _ => None,
         }
@@ -183,12 +266,15 @@ fn written_locals(f: &mut FnDecl, modes: &Modes) -> HashSet<String> {
                         bound_from.push((local.0.clone(), r));
                     }
                 }
-                Stmt::ForEach { local, iterable, .. } => {
+                Stmt::ForEach { local, ty, iterable, .. } => {
                     if let Some(r) = root_of(iterable) {
+                        if walks && ty.is_mut() {
+                            written.insert(r.clone());
+                        }
                         bound_from.push((local.0.clone(), r));
                     }
                 }
-                Stmt::Alias { local, place, .. } | Stmt::Narrow { local, from: place, .. } => bound_from.push((local.0.clone(), place.root.0.clone())),
+                Stmt::Alias { local, place, .. } | Stmt::Narrow { local, from: place, .. } | Stmt::Retype { local: Some(local), from: place, .. } => bound_from.push((local.0.clone(), place.root.0.clone())),
                 Stmt::Unpack { locals, from, .. } => bound_from.extend(locals.iter().map(|(l, _)| (l.0.clone(), from.root.0.clone()))),
                 Stmt::Assign { place, .. } if !place.steps.is_empty() => {
                     written.insert(place.root.0.clone());

@@ -313,7 +313,8 @@ fn main() [use] {
     println("${to_str(a)} ${to_str(b)} ${to_str(c)}")
     println("union cmp: ${cmp(a, b)} ${cmp(b, a)} ${cmp(a, a)} ${cmp(c, a)}")
     println("union eq: ${eq(a, b)} ${eq(a, Manual { note: "m" })} ${eq(c, c)}")
-    println("union hash: ${hash(a) == hash(Manual { note: "m" })}")
+    let m: Source = Manual { note: "m" }
+    println("union hash: ${hash(a) == hash(m)}")
     println("${Imported2 { feed: "x", n: 1 }}")
     println("reading: ${hash(Reading { sensor: "s", value: 1 }) == hash(Reading { sensor: "s", value: 1 })}")
 }
@@ -362,8 +363,8 @@ fn main() [use] {
     let named = Person {name: "Ada", nickname: "Addy"}
     let plain = Person {name: "Bob"}
     let s = shout(named)
-    if s is Str {
-        println("shout ${s}")
+    if s is Str s_str {
+        println("shout ${s_str}")
     }
     if shout(plain) is None {
         println("shout none")
@@ -375,8 +376,8 @@ fn main() [use] {
     // Int`); the last (`None`) goes to `_`, which the default here ignores.
     let v: Str | Int | None = pick(2) ?: "none"
     when v {
-        is Str { println("str ${v}") }
-        is Int { println("int ${v}") }
+        is Str v_str { println("str ${v_str}") }
+        is Int v_int { println("int ${v_int}") }
         is None { println("none") }
     }
     let n: Int? = 5
@@ -388,6 +389,8 @@ fn main() [use] {
     let b: Int? = 7
     println("chain ${a ?: b ?: 0}")
 }
+
+type StrOrInt = Str | Int
 //= stdout
 //= shout Addy!
 //= shout none
@@ -440,13 +443,13 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Emitted Int | Finished => c: Mut {
+fn next(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(c.at)
     c.at = c.at - 1
-    return emitted(v)
+    return v
 }
 
 struct Doubling : Next<self, Int> canbe Mut {
@@ -454,15 +457,15 @@ struct Doubling : Next<self, Int> canbe Mut {
     f: (Int) -> Int
 }
 
-fn next(d: Mut Doubling) -> Emitted Int | Finished => d: Mut {
+fn next(d: Mut Doubling) -> Int? => d: Mut {
     let step = next(d.src)
     when step {
-        is Emitted {
+        is Some step_some {
             let g = d.f
-            return emitted(g(step))
+            return g(step_some)
         }
-        is Finished {
-            return finished()
+        is None {
+            return None
         }
     }
 }
@@ -524,11 +527,11 @@ fn main() [use] {
     let a = encode(Arg<Int> { default: 3 })
     println(to_hex(a))
     let b = decode<Arg<Int>>(a)
-    if b is None { println("none") } else { println("${b.default ?: 0}") }
+    if b is Some b_some { println("${b_some.default ?: 0}") } else { println("none") }
     let c = encode(Arg<Str> { n: 4 })
     println(to_hex(c))
     let d = decode<Arg<Str>>(c)
-    if d is None { println("none") } else { println("${d.n ?: 0} ${d.default ?: "-"}") }
+    if d is Some d_some { println("${d_some.n ?: 0} ${d_some.default ?: "-"}") } else { println("none") }
 }
 //= stdout
 //= 010000000300
@@ -574,14 +577,14 @@ struct Zip : Next<self, (Str, Int)> canbe Mut {
     at: Int
 }
 
-fn next(z: Mut Zip) -> Emitted (Str, Int) | Finished => z: Mut {
+fn next(z: Mut Zip) -> (Str, Int)? => z: Mut {
     let l = get(z.left, z.at)
     let r = get(z.right, z.at)
-    if l is Str && r is Int {
+    if l is Str l_str && r is Int {
         z.at = z.at + 1
-        return emitted((copy(l), r))
+        return (copy(l_str), r)
     }
-    return finished()
+    return None
 }
 
 fn zip(left: List<Str>, right: List<Int>) -> Zip => !left, !right {
@@ -592,13 +595,13 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Emitted Int | Finished => c: Mut {
+fn next(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(c.at)
     c.at = c.at - 1
-    return emitted(v)
+    return v
 }
 
 fn countdown(from: Int) -> Countdown {
@@ -763,27 +766,34 @@ fn main() [use] {
 //= twin false true
 
 //--- a_lift_binding
+// Two provenance claims of this file: std's `Ok T | Err E` is `Result<T, E>`,
+// whose `Ok` and `Err` are tags, not claims.
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+type GoodBad = Good Int | Bad Str
+fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 
-fn classify(n: Int) -> Ok Int | Err Str {
+fn classify(n: Int) -> Good Int | Bad Str {
     if n == 0 {
-        return err("zero")
+        return bad("zero")
     }
-    return ok(n)
+    return good(n)
 }
 
 fn describe(n: Int) [Console] -> None {
     let outcome = classify(n)
-    if outcome is Ok {
-        let value = outcome: -Ok
+    if outcome is Good {
+        let value = outcome :: -Good
         println("ok ${value}")
     }
-    if outcome is Err {
-        println("err ${outcome}")
+    if outcome is Bad outcome_bad {
+        println("err ${outcome_bad}")
     }
 }
 
 fn read_only(list: Mut List<Int>) [Console] -> None => list: Mut {
-    let plain = list: -Mut
+    let plain = list :: -Mut
     println("size ${size(plain)}")
 }
 
@@ -834,47 +844,46 @@ struct Flat {
     rows: List<List<Int>>
 }
 
-fn show(step: Emitted Int | Finished) [Console] {
+fn show(step: Int?) [Console] {
     when step {
-        is Emitted {
-            step := -Emitted
-            println("got ${step}")
+        is Some step_some {
+            println("got ${step_some}")
         }
-        is Finished { println("end") }
+        is None { println("end") }
     }
 }
 
-iter fn iter(f: Flat) -> Emitted Int | Finished {
+iter fn iter(f: Flat) -> Int {
     state FlatIter { at: Int = 0, inner: Mut ListIter<Int>? = None }
     while true {
-        if inner is Mut ListIter<Int> {
-            let step = next(inner)
+        if inner is Mut ListIter<Int> inner_mut {
+            let step = next(inner_mut)
             when step {
-                is Emitted {
-                    step := -Emitted
-                    return emitted(step)
+                is Some {
+                    return step
                 }
-                is Finished { inner = None }
+                is None { inner = None }
             }
         }
         let row = get(f.rows, at)
         if row is None {
-            return finished()
+            return None
         }
         at = at + 1
-        inner = iter(row)
+        let Some row_some = row
+        inner = iter(row_some)
     }
-    return finished()
+    return None
 }
 
 fn main() [use] {
     use StdConsole()
     let base = List(1, 2)
     let p: Mut ListIter<Int>(base)? = iter(base)
-    if p is Mut ListIter<Int> {
-        show(next(p))
-        show(next(p))
-        show(next(p))
+    if p is Mut ListIter<Int> p_mut {
+        show(next(p_mut))
+        show(next(p_mut))
+        show(next(p_mut))
     }
     let qs = List(7, 8)
     let q: Mut ListIter<Int>(qs) | Int = iter(qs)
@@ -884,9 +893,9 @@ fn main() [use] {
     }
     let rs = List(1, 2, 3)
     let r: Mut ListIter<Int>(rs)? = iter(rs)
-    if r is Mut ListIter<Int> {
-        r.at = 2
-        show(next(r))
+    if r is Mut ListIter<Int> r_mut {
+        r_mut.at = 2
+        show(next(r_mut))
     }
     // Literals, not constructor calls: the element constructors claim
     // `NonEmpty` [col-of-nonempty], which a plain `List<List<Int>>` field
@@ -896,6 +905,8 @@ fn main() [use] {
         println("n ${n}")
     }
 }
+
+type ListIterOrInt = Mut ListIter<Int>(qs) | Int
 //= stdout
 //= got 1
 //= got 2
@@ -910,6 +921,13 @@ fn main() [use] {
 //= n 5
 
 //--- mutation_through_a_narrowed_mut_arm
+// Two provenance claims of this file: std's `Ok T | Err E` is `Result<T, E>`,
+// whose `Ok` and `Err` are tags, not claims.
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+type GoodList = Good Mut List<Int> | Bad Str
+fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 
 struct Shelf canbe Mut {
     items: Mut List<Int>? = None
@@ -922,28 +940,28 @@ effect Bag {
 
 handler Holder for Bag {
     state {
-        held: Ok Mut List<Int> | Err Str = ok(Mut List(0))
+        held: Good Mut List<Int> | Bad Str = good(Mut List(0))
     }
 
     fn stash(n: Int) -> None {
-        if held is Ok {
-            held := -Ok
+        if held is Good {
+            held ::= -Good
             add(held, n)
         }
     }
 
     fn dump() -> Str {
-        if held is Ok {
-            held := -Ok
+        if held is Good {
+            held ::= -Good
             return to_str(held)
         }
         return "err"
     }
 }
 
-fn eat(o: Ok Mut List<Int> | Err Str) [] -> Str => !o {
-    if o is Ok {
-        o := -Ok
+fn eat(o: Good Mut List<Int> | Bad Str) [] -> Str => !o {
+    if o is Good {
+        o ::= -Good
         add(o, 7)
         return to_str(o)
     }
@@ -955,41 +973,41 @@ fn main() [use] {
     use Holder()
 
     let a: Mut List<Int>? = Mut List(1)
-    if a is Mut { add(a, 9) }
-    if a is Mut { println("var ${to_str(a)}") }
+    if a is Mut a_mut { add(a_mut, 9) }
+    if a is Mut a_mut2 { println("var ${to_str(a_mut2)}") }
 
     let b = Mut Shelf { items: Mut List(1) }
-    if b.items is Mut { add(b.items, 9) }
-    if b.items is Mut { println("field ${to_str(b.items)}") }
+    if b.items is Mut b_items { add(b_items, 9) }
+    if b.items is Mut b_items2 { println("field ${to_str(b_items2)}") }
 
-    let c: Ok Mut List<Int> | Err Str = ok(Mut List(1))
-    if c is Ok {
-        c := -Ok
+    let c: Good Mut List<Int> | Bad Str = good(Mut List(1))
+    if c is Good {
+        c ::= -Good
         add(c, 9)
     }
-    if c is Ok {
-        c := -Ok
+    if c is Good {
+        c ::= -Good
         println("widen ${to_str(c)}")
     }
 
-    let d: Ok Mut List<Int> | Err Str = ok(Mut List(1))
-    when d { is Ok { add(d, 9) } is Err { } }
-    if d is Ok {
-        d := -Ok
+    let d: Good Mut List<Int> | Bad Str = good(Mut List(1))
+    when d { is Good d_good { add(d_good, 9) } is Bad { } }
+    if d is Good {
+        d ::= -Good
         println("when ${to_str(d)}")
     }
 
-    let e: Ok Mut List<Int> | Err Str | None = ok(Mut List(1))
-    if e is Ok {
-        e := -Ok
+    let e: Good Mut List<Int> | Bad Str | None = good(Mut List(1))
+    if e is Good {
+        e ::= -Good
         add(e, 9)
     }
-    if e is Ok {
-        e := -Ok
+    if e is Good {
+        e ::= -Good
         println("nullable ${to_str(e)}")
     }
 
-    println("moved ${eat(ok(Mut List(1)))}")
+    println("moved ${eat(good(Mut List(1)))}")
     stash(5)
     println("state ${dump()}")
 }
@@ -1013,13 +1031,13 @@ fn slice_of<T>(items: List<T>) -> Mut Slice<T>(items) => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (T in p) | Finished => p: Mut {
+fn next<T>(p: Mut Slice<T>(?r)) -> (T in p)? => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(e)
+    return e
 }
 
 fn map2<It, T, U>(it: Mut It(?i), mapper: (T) -> U, ?Next<It, T>) -> Mut List<U> => it: Mut, mapper {
@@ -1028,10 +1046,10 @@ fn map2<It, T, U>(it: Mut It(?i), mapper: (T) -> U, ?Next<It, T>) -> Mut List<U>
     while going {
         let step = next(it)
         when step {
-            is Emitted {
-                add(out, mapper(step))
+            is Some step_some {
+                add(out, mapper(step_some))
             }
-            is Finished {
+            is None {
                 going = false
             }
         }
@@ -1121,21 +1139,28 @@ fn main() [use] {
 // Kotlin. (Until 2026-10-10 the frame received it read-only, and this was a
 // reported error.)
 //--- peeling_a_mut_arm_out_of_a_borrowed_parameter
+// Two provenance claims of this file: std's `Ok T | Err E` is `Result<T, E>`,
+// whose `Ok` and `Err` are tags, not claims.
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+type GoodList = Good Mut List<Int> | Bad Str
+fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
 
-fn bump(o: Ok Mut List<Int> | Err Str) [] -> None {
-    if o is Ok {
-        o := -Ok
+fn bump(o: Good Mut List<Int> | Bad Str) [] -> None {
+    if o is Good {
+        o ::= -Good
         add(o, 7)
     }
 }
 
 fn main() [use] {
     use StdConsole()
-    let r: Ok Mut List<Int> | Err Str = ok(Mut List(1))
+    let r: Good Mut List<Int> | Bad Str = good(Mut List(1))
     bump(r)
     bump(r)
-    if r is Ok {
-        r := -Ok
+    if r is Good {
+        r ::= -Good
         println("${size(r)}")
     }
 }
@@ -1144,32 +1169,32 @@ fn main() [use] {
 
 //--- a_positional_pick
 
-fn parse(text: Str) -> Ok Int | Err Str {
+fn parse(text: Str) -> Result<Int, Str> {
     if size(text) == 0 {
-        return err("empty")
+        return Err("empty")
     }
-    return ok(size(text))
+    return Ok(size(text))
 }
 
-fn doubled(text: Str) -> Ok Int | Err Str {
-    let got: Ok Int = parse(text) ?: return _
-    let n = got: -Ok
-    return ok(n * 2)
+fn doubled(text: Str) -> Result<Int, Str> {
+    let got = parse(text) ?: return _
+    let n: Int = got
+    return Ok(n * 2)
 }
 
-fn show(label: Str, r: Ok Int | Err Str) [Console] -> None {
+fn show(label: Str, r: Result<Int, Str>) [Console] -> None {
     when r {
-        is Ok { println("${label} ok ${r}") }
-        is Err { println("${label} err ${r}") }
+        is Ok r_ok { println("${label} ok ${r_ok}") }
+        is Err r_err { println("${label} err ${r_err}") }
     }
 }
 
 // [op-elvis-guard] After a guarding pick the subject reads as the matched *arm*:
-// `r` is an `Ok Int` below, so it needs no further check.
+// `r` is a `Result.Ok Int` below, so it needs no further check.
 fn guarded(text: Str) [Console] -> None {
     let r = parse(text)
-    let n: Ok Int = r ?: return
-    let same: Ok Int = r
+    let n = r ?: return
+    let Ok same = r
     println("guarded ${n} ${same}")
 }
 
@@ -1212,27 +1237,22 @@ fn main() [use] {
 
 //--- a_group_over_plain_arms
 
-fn step(n: Int) -> Emitted (Str | Int) | Finished {
+fn step(n: Int) -> (Str | Int)? {
     if n == 1 {
-        return emitted("one")
+        return "one"
     }
     if n == 2 {
-        return emitted(2)
+        return 2
     }
-    return finished()
+    return None
 }
 
 fn show(n: Int) [Console] {
     let r = step(n)
     when r {
-        is Emitted {
-            r := -Emitted
-            when r {
-                is Str { println("str ${r}") }
-                is Int { println("int ${r}") }
-            }
-        }
-        is Finished { println("finished") }
+        is Str r_str { println("str ${r_str}") }
+        is Int r_int { println("int ${r_int}") }
+        is None { println("finished") }
     }
 }
 
@@ -1242,6 +1262,8 @@ fn main() [use] {
     show(2)
     show(3)
 }
+
+type StrOrInt = Str | Int
 //= stdout
 //= str one
 //= int 2
@@ -1253,13 +1275,13 @@ linear struct Ticks : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(l: Mut Ticks) -> Emitted Int | Finished => l: Mut {
+fn next(l: Mut Ticks) -> Int? => l: Mut {
     if l.at <= 0 {
-        return finished()
+        return None
     }
     let v = copy(l.at)
     l.at = l.at - 1
-    return emitted(v)
+    return v
 }
 
 fn close(l: Ticks) [Console] -> None => !l {
@@ -1301,56 +1323,56 @@ fn main() [use] {
 
 //--- a_sub_union_rewrap
 
-import std.throw
+type Classified = Num Int | Text Str | Zero Str
+type Attempt = Good Int | Bad Str | Overlong Str
+type Failure = Bad Str | Overlong Str
 
-fn classify(n: Int) -> Ok Int | Ok Str | Err Str {
+fn classify(n: Int) -> Classified {
     if n == 0 {
-        return err("zero")
+        return Classified.Zero "zero"
     }
     if n > 0 {
-        return ok(n)
+        return Classified.Num n
     }
-    return ok("negative")
+    return Classified.Text "negative"
 }
 
-fn attempt(text: Str) -> Ok Int | Err Str | Thrown Str {
+fn attempt(text: Str) -> Attempt {
     if size(text) == 0 {
-        return err("empty")
+        return Attempt.Bad "empty"
     }
     if size(text) > 5 {
-        return thrown("too long")
+        return Attempt.Overlong "too long"
     }
-    return ok(size(text))
+    return Attempt.Good size(text)
 }
 
 fn show(n: Int) [Console] -> None {
     let o = classify(n)
-    if o is Ok {
-        let value = o: -Ok
-        when value {
-            is Int { println("int ${value}") }
-            is Str { println("str ${value}") }
+    when o {
+        is Num | Text {
+            when o {
+                is Num o_num { println("int ${o_num}") }
+                is Text o_text { println("str ${o_text}") }
+            }
         }
-    }
-    if o is Err {
-        println("err ${o}")
+        is Zero o_zero { println("err ${o_zero}") }
     }
 }
 
-fn run(text: Str) -> Err Str | Thrown Str {
-    let got: Ok Int = when r = attempt(text) {
-        is Ok { r }
-        is Err | Thrown { return r }
+fn run(text: Str) -> Failure {
+    let got: Int = when r = attempt(text) {
+        is Good n { n }
+        is Bad | Overlong { return r }
     }
-    let n = got: -Ok
-    return err("len ${n}")
+    return Failure.Bad "len ${got}"
 }
 
 fn report(text: Str) [Console] -> None {
     let r = run(text)
     when r {
-        is Err { println("err ${r}") }
-        is Thrown { println("thrown ${r}") }
+        is Bad r_bad { println("err ${r_bad}") }
+        is Overlong r_overlong { println("thrown ${r_overlong}") }
     }
 }
 
@@ -1393,7 +1415,7 @@ fn half_if_even(x: Int) -> Int? {
 
 fn show(label: Str, v: Int?) [Console] -> None {
     when v {
-        is Int { println("${label} present ${v}") }
+        is Int v_int { println("${label} present ${v_int}") }
         is None { println("${label} absent") }
     }
 }

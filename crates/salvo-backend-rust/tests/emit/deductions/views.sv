@@ -182,7 +182,7 @@ fn main() [use] -> None {
 // (`T = &String`), answers `&&String` where Salvo's type is `Str in _`
 // (`Str in _ & _` is `Str in _`); the outer reference is copied out — on
 // `get`/`last` (`.copied()`), `first` (`*`), and a pass's `next`, in a
-// `for` loop and in every `?Next` adapter (`U1(*__v)`). The call's
+// `for` loop and in every `?Next` adapter (`.copied()`). The call's
 // instantiation is read off its arguments where the IR states no type
 // arguments (a `for` loop's `next`, a forwarding closure's call).
 // `kotlinc_compiles_and_runs_borrowed_element_reads` runs the same program.
@@ -206,7 +206,7 @@ fn main() [use] -> None {
     let vs = filter(iter(ws), (s) -> size(s) > 1)
     // The repro (ROADMAP 0z).
     // A `for` loop's `next`, whose instantiation the arguments state.
-    //~ emits: = (match crate::std_core_list::next__ListIter_(&mut __pass__3_) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(*__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(__v_) });
+    //~ emits: = crate::std_core_list::next__ListIter_(&mut __pass__3_).copied();
     for v in vs {
         println("list for ${v}")
     }
@@ -226,8 +226,8 @@ fn main() [use] -> None {
         println("first ${first(vs)}")
     }
     // A `?Next` adapter, taking the call's pack first [effect-var].
-    //~ emits: &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<&str, crate::std_core_iterator::Finished> {
-    //~|         (match crate::std_core_list::next__ListIter_(&mut *__a0_) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(*__v_),
+    //~ emits: &mut |mut __fx0_, mut __a0_| -> Option<&str> {
+    //~|         crate::std_core_list::next__ListIter_(&mut *__a0_).copied()
     let ms = map(iter(vs), (s) -> size(s))
     println("map ${size(ms)} ${get(ms, 1) ?: 0}")
     let fs = filter(iter(vs), (s) -> size(s) > 2)

@@ -52,8 +52,7 @@ fn main() [use] {
     let w = get(xs, 5) ?: label(3)
     println(same(u, w))
     println(eq(u, w))
-    let ms: Mut List<Str in xs | Str> = Mut List()
-    add(ms, get(xs, 1) ?: unreachable!())
+    let ms = Mut List(get(xs, 1) ?: label(0))
     println(contains(ms, w))
     println(eq(u, label(3)))
     println(u == w)
@@ -90,8 +89,10 @@ fn main() [use] {
 //= false
 
 //--- a_slot_over_the_union_answers_and_shows_it
-// A callee whose fn value is over the union (`?to_str` filled arm by arm)
-// or that answers the slot holds `T` as the union.
+// [proj-mixed] A callee whose fn value is over the mixed value (`?to_str`)
+// or that answers the slot holds `T` as `Str in (xs | None)`.
+// Rust: ROADMAP's open defect "`Cow` shapes rustc refuses".
+// BACKENDS: kotlin
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
@@ -109,9 +110,9 @@ fn main() [use] {
     let xs = List("a", "#3")
     let u = get(xs, 1) ?: label(1)
     let w = get(xs, 5) ?: label(3)
-    println(twin(u, w))
-    println(twin(u, label(4)))
-    println(twin(u, get(xs, 0) ?: unreachable!()))
+    println(twin(u, w, to_str = (x) -> "${x}"))
+    println(twin(u, label(4), to_str = (x) -> "${x}"))
+    println(twin(u, get(xs, 0) ?: unreachable!(), to_str = (x) -> "${x}"))
     let k = pick(u, w)
     println(k)
 }
@@ -129,14 +130,13 @@ fn label(n: Int) [] -> Str {
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let ms: Mut List<Str in xs | Str> = Mut List()
-    add(ms, get(xs, 0) ?: unreachable!())
+    let ms = Mut List(get(xs, 0) ?: label(0))
     add(ms, label(3))
     let u = get(xs, 5) ?: label(3)
     println(contains(ms, u))
     let v = get(xs, 0) ?: label(3)
     println(contains(ms, v))
-    println(contains(ms, get(xs, 0) ?: unreachable!()))
+    println(contains(ms, get(xs, 0) ?: unreachable!() ::))
     println(contains(ms, label(3)))
     println(contains(ms, label(4)))
 }
@@ -169,12 +169,11 @@ fn main() [use] {
     let xs = List("a", "b")
     let u = get(xs, 0) ?: label(1)
     let w = get(xs, 9) ?: label(2)
-    show(u)
-    show(w)
-    let ms: Mut List<Str in xs | Str> = Mut List()
-    add(ms, u)
+    show(u, to_str = (x) -> "${x}")
+    show(w, to_str = (x) -> "${x}")
+    let ms = Mut List(u)
     add(ms, w)
-    show_all(ms)
+    show_all(ms, to_str = (x) -> "${x}")
     println(count_all(ms))
 }
 //= stdout
@@ -185,8 +184,10 @@ fn main() [use] {
 //= 2
 
 //--- a_place_in_a_list_of_mixed_values_is_the_element
-// [rs-place] `second`'s place of an element of `List<Str in xs | Str>`
-// is a path into the list (`Owned`), read as the union it holds.
+// [proj-mixed] `second`'s place of an element of a list of mixed values
+// is read as the `Str in (xs | None)` it holds.
+// Rust: ROADMAP's open defect "`Cow` shapes rustc refuses".
+// BACKENDS: kotlin
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
@@ -198,17 +199,15 @@ fn second<T>(xs: List<T>) -> (T in xs)? => xs {
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let ms: Mut List<Str in xs | Str> = Mut List()
-    add(ms, label(3))
-    add(ms, get(xs, 1) ?: unreachable!())
+    let ms = Mut List(get(xs, 7) ?: label(3))
+    add(ms, get(xs, 1) ?: unreachable!() ::)
     let s = second(ms) ?: label(7)
-    println(s)
+    println("${s}")
     add(ms, label(4))
     let t = second(ms)
-    if t is None { println("none") } else { println(t) }
-    let one: Mut List<Str in xs | Str> = Mut List()
-    add(one, label(1))
-    println(second(one) ?: label(9))
+    if t is Some t_some { println("${t_some}") } else { println("none") }
+    let one = Mut List(get(xs, 9) ?: label(1))
+    println("${second(one) ?: label(9)}")
 }
 //= stdout
 //= b
@@ -239,8 +238,7 @@ fn main() [use] {
     let w = get(squad, 7) ?: mk(2)
     println(same(u, w))
     println(eq(u, w))
-    let ms: Mut List<P in squad | P> = Mut List()
-    add(ms, u)
+    let ms = Mut List(u)
     add(ms, mk(5))
     println(contains(ms, mk(5)))
     println(contains(ms, mk(6)))
@@ -251,25 +249,79 @@ fn main() [use] {
 //= true
 //= false
 
-//--- an_optional_mixed_value_compares_arm_by_arm
+//--- an_optional_mixed_value_compares_by_value
+// [proj-mixed-eq] An optional mixed value compares by the value it holds.
+// Rust: ROADMAP's open defect "`Cow` shapes rustc refuses".
+// BACKENDS: kotlin
 fn label(n: Int) [] -> Str {
     return "#${n}"
-}
-
-fn pick(xs: List<Str>, i: Int) -> Str in xs | Str | None => xs {
-    if i > 5 { return None }
-    return get(xs, i) ?: label(i)
 }
 
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let o = pick(xs, 0)
-    println(eq(o, pick(xs, 9)))
-    println(eq(o, pick(xs, 0)))
-    println(eq(pick(xs, 4), pick(xs, 4)))
+    let c = size(xs) > 5
+    let o = if c { None } else { get(xs, 0) ?: label(0) }
+    let none = if !c { None } else { get(xs, 0) ?: label(9) }
+    let owned = if c { None } else { get(xs, 4) ?: label(4) }
+    let again = if c { None } else { get(xs, 4) ?: label(4) }
+    println(eq(o, none))
+    println(eq(o, o))
+    println(eq(owned, again))
 }
 //= stdout
 //= false
 //= true
 //= true
+
+//--- a_named_value_enters_a_value_owned_on_some_path_and_stays
+// [proj-mixed] [rs-proj-mixed] A named value given to a `Str in (xs |
+// None)` stays where it is: the name is read after it (on Rust, the `Cow`
+// owns a copy).
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a", "b")
+    let d = label(1)
+    let w: Str in (xs | None) = d
+    println(d)
+    println(w)
+    let c = size(xs) > 1
+    let j = if c { get(xs, 0) ?: unreachable!() } else { d }
+    println(j)
+    println(d)
+}
+//= stdout
+//= #1
+//= #1
+//= a
+//= #1
+
+//--- a_mixed_value_interpolates_and_is_given_to_a_call
+// [proj-mixed] A value borrowed on one path and owned on another (`Str in
+// (xs | None)`) is a `Str`: an interpolation prints it and a call taking a
+// `Str` takes it.
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn take(s: Str) [] -> Int {
+    return size(s)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("abc", "d")
+    let u = get(xs, 0) ?: label(1)
+    let w = get(xs, 5) ?: label(22)
+    println("${u} ${w}")
+    println(take(u))
+    println(take(w))
+}
+//= stdout
+//= abc #22
+//= 3
+//= 3

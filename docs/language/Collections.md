@@ -533,14 +533,13 @@ branching code work out.
 
 In the following example, the `return` "evaluates" to `Never` while the `Ok`
 branch evaluates to type `Str`. Thus the type of `value` is compatible with
-`Str` (technically, the type of the `when` expression is `Ok Str`, but the code
-explicitly elides the `Ok` qualifier).
+`Str` (the binder `ok` of the `Ok` branch is the `Str` the `Result` holds).
 
 ```salvo
-let result: Ok Str | Err Int = some_func()
+let result: Result<Str, Int> = some_func()
 let value: Str = when result {
-    is Ok {
-        result
+    is Ok ok {
+        ok
     }
     is Err {
         return

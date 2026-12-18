@@ -9,42 +9,52 @@ use crate::ir::*;
 pub fn exprs_mut(program: &mut Program, f: &mut impl FnMut(&mut Expr)) {
     for m in &mut program.modules {
         for d in &mut m.decls {
-            match d {
-                Decl::Fn(fd) => fn_decl(fd, f),
-                Decl::Impl(h) => {
-                    for s in &mut h.state {
-                        if let Some(e) = &mut s.default {
-                            expr(e, f);
-                        }
-                    }
-                    if let Some(e) = &mut h.mailbox {
-                        expr(e, f);
-                    }
-                    for fd in h.members.iter_mut().chain(h.init.iter_mut()) {
-                        fn_decl(fd, f);
-                    }
+            decl_exprs_mut(d, f);
+        }
+    }
+}
+
+/// Calls `f` on every expression of one declaration, each after its children.
+pub fn decl_exprs_mut(d: &mut Decl, f: &mut impl FnMut(&mut Expr)) {
+    match d {
+        Decl::Fn(fd) => fn_decl(fd, f),
+        Decl::Impl(h) => {
+            for s in &mut h.state {
+                if let Some(e) = &mut s.default {
+                    expr(e, f);
                 }
-                Decl::Struct(s) => {
-                    for fl in &mut s.fields {
-                        if let Some(e) = &mut fl.default {
-                            expr(e, f);
-                        }
-                    }
-                }
-                Decl::Static(s) => {
-                    for st in &mut s.stmts {
-                        stmt(st, f);
-                    }
-                }
-                _ => {}
+            }
+            if let Some(e) = &mut h.mailbox {
+                expr(e, f);
+            }
+            for fd in h.members.iter_mut().chain(h.init.iter_mut()) {
+                fn_decl(fd, f);
             }
         }
+        Decl::Struct(s) => {
+            for fl in &mut s.fields {
+                if let Some(e) = &mut fl.default {
+                    expr(e, f);
+                }
+            }
+        }
+        Decl::Static(s) => {
+            for st in &mut s.stmts {
+                stmt(st, f);
+            }
+        }
+        _ => {}
     }
 }
 
 /// Every expression of a fn's body, nested ones included.
 pub fn fn_exprs_mut(fd: &mut FnDecl, f: &mut impl FnMut(&mut Expr)) {
     fn_decl(fd, f);
+}
+
+/// Calls `f` on every expression inside `b`, each after its children.
+pub fn block_exprs_mut(b: &mut Block, f: &mut impl FnMut(&mut Expr)) {
+    block(b, f);
 }
 
 fn fn_decl(fd: &mut FnDecl, f: &mut impl FnMut(&mut Expr)) {
@@ -78,7 +88,7 @@ fn stmt(s: &mut Stmt, f: &mut impl FnMut(&mut Expr)) {
             block(body, f);
         }
         Stmt::Let { value, .. } => expr(value, f),
-        Stmt::Alias { place: p, .. } | Stmt::Narrow { from: p, .. } | Stmt::Unpack { from: p, .. } => place(p, f),
+        Stmt::Alias { place: p, .. } | Stmt::Narrow { from: p, .. } | Stmt::Retype { from: p, .. } | Stmt::Unpack { from: p, .. } => place(p, f),
         Stmt::Assign { place: p, value } => {
             place(p, f);
             expr(value, f);
@@ -134,7 +144,7 @@ fn expr(e: &mut Expr, f: &mut impl FnMut(&mut Expr)) {
         ExprKind::MakeUnion { value, .. }
         | ExprKind::Rewrap { value, .. }
         | ExprKind::DropMut { value }
-        | ExprKind::IntoMut { value } | ExprKind::Held { value, .. }
+        | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
@@ -251,7 +261,7 @@ pub fn strip_probes(program: &mut Program) {
 pub fn unwrap_single_borrows(program: &mut Program) {
     exprs_mut(program, &mut |e| {
         let ExprKind::BorrowAs { value, arms } = &mut e.kind else { return };
-        if arms.len() != 1 || matches!(e.ty, Ty::Union(_)) || matches!(value.ty, Ty::Union(_)) {
+        if arms.len() != 1 || e.ty.is_union_like() || value.ty.is_union_like() {
             return;
         }
         let drops = arms[0].from.as_ref().is_some_and(|f| f.quals().iter().any(|q| q.name == "Mut"))
@@ -263,6 +273,25 @@ pub fn unwrap_single_borrows(program: &mut Program) {
             inner
         };
     });
+}
+
+/// [ir-union-instance] Rewrites every union instance type of the program,
+/// the tables' payloads and arguments included, as its positional union:
+/// what a backend that does not read the instances emits from.
+pub fn expand_instances(program: &mut Program) {
+    for m in &mut program.modules {
+        for d in &mut m.decls {
+            decl_tys_mut(d, &mut |t| *t = t.expand_instances());
+        }
+    }
+    for u in &mut program.unions.unions {
+        u.args.iter_mut().for_each(|t| *t = t.expand_instances());
+        u.arms.iter_mut().for_each(|a| a.payload = a.payload.expand_instances());
+        u.decl_payloads.iter_mut().for_each(|t| *t = t.expand_instances());
+    }
+    for f in &mut program.unions.free {
+        f.members.iter_mut().for_each(|t| *t = t.expand_instances());
+    }
 }
 
 /// [actor-sent] Calls `f` on every type a declaration holds: its
@@ -277,7 +306,7 @@ pub fn decl_tys_mut(d: &mut Decl, f: &mut impl FnMut(&mut Ty)) {
                 field_tys(fl, f);
             }
         }
-        Decl::Union(u) => f(&mut u.ty),
+        Decl::Union(u) => u.ty.rewrite(|t| f(t)),
         Decl::Interface(i) => {
             for m in &mut i.members {
                 for p in &mut m.params {
@@ -387,6 +416,17 @@ fn stmt_tys(s: &mut Stmt, f: &mut impl FnMut(&mut Ty)) {
             f(from_ty);
             place_tys(from, f);
         }
+        Stmt::Retype { ty, reads, from, from_ty, steps, .. } => {
+            f(ty);
+            f(reads);
+            f(from_ty);
+            place_tys(from, f);
+            for s in steps {
+                if let crate::check::ConvertStep::DropMut { from } = s {
+                    f(from);
+                }
+            }
+        }
         Stmt::Unpack { locals, from, from_ty, .. } => {
             for (_, t) in locals {
                 f(t);
@@ -400,6 +440,15 @@ fn stmt_tys(s: &mut Stmt, f: &mut impl FnMut(&mut Ty)) {
         }
         Stmt::Expr(e) | Stmt::Return(Some(e), _) => expr_tys(e, f),
         Stmt::Return(None, _) | Stmt::Break | Stmt::Continue | Stmt::Obligation(_) => {}
+    }
+}
+
+/// [union-convert] The types of a payload rebuild.
+fn rebuild_tys(r: &mut crate::union_convert::Rebuild, f: &mut impl FnMut(&mut Ty)) {
+    f(&mut r.from);
+    f(&mut r.to);
+    for r in r.inner.iter_mut().flatten() {
+        rebuild_tys(r, f);
     }
 }
 
@@ -449,8 +498,11 @@ fn expr_tys(e: &mut Expr, f: &mut impl FnMut(&mut Ty)) {
                 expr_tys(v, f);
             }
         }
-        ExprKind::Rewrap { from, value } => {
+        ExprKind::Rewrap { from, value, inner, .. } => {
             f(from);
+            for r in inner.iter_mut().flatten() {
+                rebuild_tys(r, f);
+            }
             expr_tys(value, f);
         }
         ExprKind::BorrowAs { value, arms } => {
@@ -464,7 +516,7 @@ fn expr_tys(e: &mut Expr, f: &mut impl FnMut(&mut Ty)) {
         }
         ExprKind::MakeUnion { value, .. }
         | ExprKind::DropMut { value }
-        | ExprKind::IntoMut { value } | ExprKind::Held { value, .. }
+        | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
         | ExprKind::Widen { value }
         | ExprKind::Spread { value } => expr_tys(value, f),
@@ -538,6 +590,44 @@ fn expr_tys(e: &mut Expr, f: &mut impl FnMut(&mut Ty)) {
         ExprKind::Handle { instance } => expr_tys(instance, f),
         ExprKind::AddrInstance { addr } => expr_tys(addr, f),
     }
+}
+
+/// [ir-retype] Calls `f` on every statement list of the program: each fn's
+/// and member's body, a static's statements, and every block an expression
+/// owns, nested ones included (a lambda inside a call's argument too). What
+/// a backend's rewrite of one statement kind walks.
+pub fn program_stmt_lists_mut(program: &mut Program, f: &mut impl FnMut(&mut Vec<Stmt>)) {
+    fn block(b: &mut Block, f: &mut impl FnMut(&mut Vec<Stmt>)) {
+        list(&mut b.stmts, f);
+    }
+    fn list(stmts: &mut Vec<Stmt>, f: &mut impl FnMut(&mut Vec<Stmt>)) {
+        for s in stmts.iter_mut() {
+            if let Stmt::Loop { body, .. } | Stmt::ForEach { body, .. } = s {
+                block(body, f);
+            }
+        }
+        f(stmts);
+    }
+    for m in &mut program.modules {
+        for d in &mut m.decls {
+            match d {
+                Decl::Fn(fd) => fd.body.iter_mut().for_each(|b| block(b, f)),
+                Decl::Impl(h) => h.members.iter_mut().chain(h.init.iter_mut()).for_each(|fd| fd.body.iter_mut().for_each(|b| block(b, f))),
+                Decl::Static(st) => list(&mut st.stmts, f),
+                _ => {}
+            }
+        }
+    }
+    // The blocks expressions own.
+    exprs_mut(program, &mut |e| match &mut e.kind {
+        ExprKind::Branch { arms, otherwise, .. } => {
+            arms.iter_mut().for_each(|(_, b)| block(b, f));
+            otherwise.iter_mut().for_each(|b| block(b, f));
+        }
+        ExprKind::Switch { arms, .. } => arms.iter_mut().for_each(|a| block(&mut a.body, f)),
+        ExprKind::Lambda { body, .. } | ExprKind::Try { body } | ExprKind::WaitFor { body, .. } => block(body, f),
+        _ => {}
+    });
 }
 
 /// [actor-sent] Calls `f` on every statement list of a fn, innermost

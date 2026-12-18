@@ -24,8 +24,8 @@ fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
 
 fn show(v: A | B) -> Str {
     return when v {
-        is A { "A${v.n}" }
-        is B { "B${v.s}" }
+        is A v_a { "A${v_a.n}" }
+        is B v_b { "B${v_b.s}" }
     }
 }
 
@@ -43,9 +43,11 @@ fn main() [use] -> None {
     println("${q.n} ${sa(q)}")
     let k: A | B = A { n: 4 }
     let l: A | B = B { s: "qq" }
-    //~ emits: crate::show(crate::pick::<crate::unions::Union2<crate::A, crate::B>>((&k).as_ref(), (&l).as_ref(), false))
+    //~ emits: crate::show(crate::pick::<crate::AOrB>(&k, &l, false))
     println(show(pick(k, l, false)))
 }
+
+type AOrB = A | B
 
 //--- an_owned_answer_is_the_callees_copy_moved_out
 // Where the caller wants an owned value (a list keeps it), the answer is

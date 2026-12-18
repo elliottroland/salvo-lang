@@ -22,8 +22,8 @@ fn a_variable_reads_its_new_value() [] -> None {
 fn a_narrowed_local(start: Int?) [] -> None => start {
     let o = start
     let k = 0
-    if o is Int {
-        (o, k) = (o + 1, 2)
+    if o is Int o_int {
+        (o, k) = (o_int + 1, 2)
         //~ type[Int]
         type?(o)
         (o, k) = (None, 3)

@@ -220,8 +220,8 @@ represent them differently:
 Two more rules keep union arms apart once qualifiers are gone:
 
 * **A qualifier stays on an arm when erasing it would merge two arms.**
-  `Err Str | Thrown Str` keeps both tags. `Emitted Int | Finished` becomes
-  `Int | Finished`, because nothing clashes.
+  `Err Str | Other Str` keeps both tags. `Good Int | Str` becomes
+  `Int | Str`, because nothing clashes.
 * **Literal types become their base type.** `"a" | "b"` is a `Str`.
 
 A union's arms are numbered in order, skipping the `None` arm.
@@ -465,35 +465,10 @@ return branch#4 cond#0 true {
 }
 ```
 
-A call that no one function takes a union argument whole for runs on each
-arm of it (see [Functions](Functions.md#a-call-over-a-unions-arms)): a
-switch with one arm per arm of the argument, each narrowing it to its arm
-and calling that arm's overload, with the plain `arm` reason. A `?.` link
-over several kept arms is that switch inside the kept arm; `ab?.f()` over
-an `A | B | None`:
-
-```text
-value switch#1 read __nav1_ {
-  arm#0 (arms [0, 1]) {
-    value switch#3 read __nav1_ {
-      arm#0 (arm 0) {
-        narrow#4[switch#3.arm#0] __nav1~1: A@main = __nav1_
-        value make_union[Int | Str]#0(call f(A)@main(read __nav1~1))
-      }
-      arm#1 (arm 1) {
-        narrow#5[switch#3.arm#1] __nav1~2: B@main = __nav1_
-        value make_union[Int | Str]#1(call f(B)@main(read __nav1~2))
-      }
-      arm#2 (else) {
-        unreachable("unhandled union arm") at main:13:12
-      }
-    }
-  }
-  arm#1 (else) {
-    value none[None]
-  }
-}
-```
+A `?.` link over several kept arms is the ordinary call or field read on the kept union inside the
+kept arm: a function that takes the kept arms whole is called once, and no switch splits them. A call
+carved with `over` ([Unions](Unions.md#calling-a-function-with-a-union)) is a chain of branches, one
+per part, each narrowing the argument to its part.
 
 ### Blocks in value position
 
@@ -552,7 +527,7 @@ case, `foreach`.
   ```text
   bind#4 let __pass~3: Mut Halving@main = call halving@main(8)
   loop#3 {
-    bind#5 let __step~4: Int | Finished = call next@main(read __pass~3)
+    bind#5 let __step~4: Int? = call next@main(read __pass~3)
     switch#6 read __step~4 {
       arm#0 (arm 0) {
         narrow#7[switch#6.arm#0] __emitted~5: Int = __step~4

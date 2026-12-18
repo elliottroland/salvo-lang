@@ -73,7 +73,7 @@ fn take_by_move_hands_over_one_obligation() [] -> None {
     add(queue, mint(1))
     let first = remove_first(queue)
     when first {
-        is Token { spend(first) }
+        is Token first_token { spend(first_token) }
         is None {}
     }
     drain(queue, spend)
@@ -96,7 +96,7 @@ fn get_answers_a_projection_of_an_obligation() [] -> Int {
     let queue: Mut List<Token> = Mut List()
     add(queue, mint(1))
     let peek = get(queue, 0)
-    let id = if peek is None { 0 } else { peek.id }
+    let id = if peek is Some t { t.id } else { 0 }
     drain(queue, spend)
     return id
 }
@@ -108,9 +108,9 @@ fn a_projection_of_an_obligation_cannot_be_consumed() [] -> None {
     let queue: Mut List<Token> = Mut List()
     add(queue, mint(1))
     let peek = get(queue, 0)
-    if !(peek is None) {
+    if peek is Some t {
         //~ error[proj-consume:moved]
-        spend(peek)
+        spend(t)
     }
     drain(queue, spend)
 }
@@ -119,9 +119,9 @@ fn a_projection_of_an_obligation_cannot_be_copied() [] -> None {
     let queue: Mut List<Token> = Mut List()
     add(queue, mint(1))
     let peek = get(queue, 0)
-    if !(peek is None) {
+    if peek is Some t {
         //~ error[linear-generics:copy-linear]
-        spend(copy(peek))
+        spend(copy(t))
     }
     drain(queue, spend)
 }
@@ -140,12 +140,12 @@ fn a_map_of_obligations_writes_with_replace() [] -> None {
     let table: Mut Map<Int, Token> = Mut Map()
     let displaced = replace(table, 1, mint(1))
     when displaced {
-        is Token { spend(displaced) }
+        is Token displaced_token { spend(displaced_token) }
         is None {}
     }
     let taken = remove(table, 1)
     when taken {
-        is Token { spend(taken) }
+        is Token taken_token { spend(taken_token) }
         is None {}
     }
     drain(table, spend)
@@ -217,7 +217,7 @@ handler Parked() for Parking {
     fn release() -> None {
         let next = remove_first(waiting)
         when next {
-            is Token { spend(next) }
+            is Token next_token { spend(next_token) }
             is None {}
         }
     }

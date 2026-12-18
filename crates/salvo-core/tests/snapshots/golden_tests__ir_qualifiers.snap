@@ -12,8 +12,8 @@ fn head@main(lent list: List<Int>) -> Int {
   bind#1 let first: Int? = call get(List<T>, Int)@std.core.list<Int>(read list, 0)
   return switch#2 read first {
     arm#0 (arm 0) {
-      narrow#3[switch#2.arm#0] first~1: Int = first
-      value read first~1
+      narrow#3[switch#2.arm#0] __kept1_: Int = first
+      value read __kept1_
     }
     arm#1 (else) {
       value unreachable() at main:30:21
@@ -98,3 +98,7 @@ fn main@main() -> None {
   call touch@main(read fresh)
   call println(Str)@std.core.console(read __handle~2, concat("4. after:  ", call handle(Authenticated Request)@main(drop_mut(read session)), " / ", call handle(Request)@main(drop_mut(read fresh))))
 }
+
+union Option<Int>
+  0 Some Int
+  1 ?None ()

@@ -23,40 +23,39 @@ struct Flat {
     rows: List<List<Int>>
 }
 
-fn show(step: Emitted Int | Finished) [Console] {
+fn show(step: Int?) [Console] {
     when step {
-        is Emitted {
-            step := -Emitted
-            println("got ${step}")
+        is Some step_some {
+            println("got ${step_some}")
         }
-        is Finished { println("end") }
+        is None { println("end") }
     }
 }
 
-iter fn iter(f: Flat) -> Emitted Int | Finished {
+iter fn iter(f: Flat) -> Int {
     state FlatIter { at: Int = 0, inner: Mut ListIter<Int>? = None }
     while true {
         // The `state` slot inside the generated pass, narrowed into a `&mut`
         // binding of the storage.
-        //~ emits: let mut __narrowed__1_ = __p_.inner.as_mut().unwrap();
-        if inner is Mut ListIter<Int> {
-            let step = next(inner)
+        //~ emits: next__ListIter_::<i32>(&mut (*match &mut __p_.inner { Some(__v_) => &mut *__v_, _ => unreachable!() }))
+        if inner is Mut ListIter<Int> inner_mut {
+            let step = next(inner_mut)
             when step {
-                is Emitted {
-                    step := -Emitted
-                    return emitted(step)
+                is Some {
+                    return step
                 }
-                is Finished { inner = None }
+                is None { inner = None }
             }
         }
         let row = get(f.rows, at)
         if row is None {
-            return finished()
+            return None
         }
         at = at + 1
-        inner = iter(row)
+        let Some row_some = row
+        inner = iter(row_some)
     }
-    return finished()
+    return None
 }
 
 fn main() [use] {
@@ -64,30 +63,28 @@ fn main() [use] {
     let base = List(1, 2)
     let p: Mut ListIter<Int>(base)? = iter(base)
     // The optional, narrowed into a `&mut` binding of the storage.
-    //~ emits: let mut p__3_ = p.as_mut().unwrap();
     //~ !emits: &mut (p.as_ref
-    if p is Mut ListIter<Int> {
-        //~ emits: next__ListIter_::<i32>(&mut *p__3_)
-        show(next(p))
-        show(next(p))
-        show(next(p))
+    if p is Mut ListIter<Int> p_mut {
+        //~ emits: next__ListIter_::<i32>(&mut (*match &mut p { Some(__v_) => &mut *__v_, _ => unreachable!() }))
+        show(next(p_mut))
+        show(next(p_mut))
+        show(next(p_mut))
     }
     let qs = List(7, 8)
     let q: Mut ListIter<Int>(qs) | Int = iter(qs)
     // The union arm.
-    //~ emits: let mut q__4_ = match &mut q { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+    //~ emits: next__ListIter_::<i32>(&mut (*match &mut q { crate::free_unions::Free_ListIter_Int_Int_16790ade_B::ListIter_Int(__v_) => __v_, _ => unreachable!() }))
     if q is Mut ListIter<Int> {
         show(next(q))
         show(next(q))
     }
     let rs = List(1, 2, 3)
     let r: Mut ListIter<Int>(rs)? = iter(rs)
-    if r is Mut ListIter<Int> {
+    if r is Mut ListIter<Int> r_mut {
         // The assignment base.
-        //~ emits: let mut r__5_ = r.as_mut().unwrap();
-        //~|         r__5_.at = 2i32;
-        r.at = 2
-        show(next(r))
+        //~ emits: (*match &mut r { Some(__v_) => &mut *__v_, _ => unreachable!() }).at = 2i32;
+        r_mut.at = 2
+        show(next(r_mut))
     }
     // Literals, not constructor calls: the element constructors claim
     // `NonEmpty` [col-of-nonempty], which a plain `List<List<Int>>` field
@@ -98,7 +95,16 @@ fn main() [use] {
     }
 }
 
+type ListIterOrInt = Mut ListIter<Int>(qs) | Int
+
 //--- a_mut_payload_is_peeled_by_borrowing_the_storage
+// Two provenance claims of this file: std's `Ok T | Err E` is `Result<T, E>`,
+// whose `Ok` and `Err` are tags, not claims.
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
+type GoodList = Good Mut List<Int> | Bad Str
 // [rs-narrow-mut] The other two halves of the same rule, found 2026-09-20
 // while designing `?.` and silently wrong until then: the **intrinsic**
 // argument path and the **branch shadow** of a dropped claim [rs-widen-shadow].
@@ -117,7 +123,7 @@ fn main() [use] {
 // Both disagreed with Kotlin, which casts the storage and mutates the real
 // value — the repro and the reasoning are in COMPLETED.md. The shapes here are
 // the ones that were wrong, each with a different storage: a variable and a
-// struct field over the nullable representation, a wrapper arm through `:= -Ok` and
+// struct field over the nullable representation, a wrapper arm through `::= -Good` and
 // through `when`/`is`, a wrapper behind an `Option`, a **moved** union
 // parameter (whose binder needs `mut`), and a handler **state field**
 // (`self.held`).
@@ -136,21 +142,21 @@ effect Bag {
 
 handler Holder for Bag {
     state {
-        held: Ok Mut List<Int> | Err Str = ok(Mut List(0))
+        held: Good Mut List<Int> | Bad Str = good(Mut List(0))
     }
 
     fn stash(n: Int) -> None {
         // A handler state field peels through `self`.
-        //~ emits: let mut held__1_ = match &mut self.held { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
-        if held is Ok {
-            held := -Ok
+        //~ emits: let mut held__1_ = match &mut self.held { crate::GoodList::List(__v_) => __v_, _ => unreachable!() };
+        if held is Good {
+            held ::= -Good
             add(held, n)
         }
     }
 
     fn dump() -> Str {
-        if held is Ok {
-            held := -Ok
+        if held is Good {
+            held ::= -Good
             return to_str(held)
         }
         return "err"
@@ -159,9 +165,9 @@ handler Holder for Bag {
 
 // A moved union parameter binds `mut`, or the peel cannot borrow it.
 //~ emits: pub fn eat(mut o: 
-fn eat(o: Ok Mut List<Int> | Err Str) [] -> Str => !o {
-    if o is Ok {
-        o := -Ok
+fn eat(o: Good Mut List<Int> | Bad Str) [] -> Str => !o {
+    if o is Good {
+        o ::= -Good
         add(o, 7)
         return to_str(o)
     }
@@ -175,87 +181,91 @@ fn main() [use] {
     let a: Mut List<Int>? = Mut List(1)
     // A variable and a field over the nullable repr, each narrowed into
     // a `&mut` binding of the storage.
-    //~ emits: let mut a__5_ = a.as_mut().unwrap();
-    //~|         crate::std_core_list::add_platform_::<i32>(&mut *a__5_, 9i32);
+    //~ emits: crate::std_core_list::add_platform_::<i32>(&mut (*match &mut a { Some(__v_) => &mut *__v_, _ => unreachable!() }), 9i32);
     //~ !emits: .as_ref().unwrap().clone().push(
-    if a is Mut { add(a, 9) }
-    if a is Mut { println("var ${to_str(a)}") }
+    if a is Mut a_mut { add(a_mut, 9) }
+    if a is Mut a_mut2 { println("var ${to_str(a_mut2)}") }
 
     let b = Mut Shelf { items: Mut List(1) }
-    //~ emits: let mut __narrowed__7_ = b.items.as_mut().unwrap();
-    if b.items is Mut { add(b.items, 9) }
-    if b.items is Mut { println("field ${to_str(b.items)}") }
+    //~ emits: add_platform_::<i32>(&mut (*match &mut b.items { Some(__v_) => &mut *__v_, _ => unreachable!() }), 9i32);
+    if b.items is Mut List<Int> items { add(items, 9) }
+    if b.items is Mut List<Int> items2 { println("field ${to_str(items2)}") }
 
-    let c: Ok Mut List<Int> | Err Str = ok(Mut List(1))
+    let c: Good Mut List<Int> | Bad Str = good(Mut List(1))
     // The arm's shadow: a borrow into the storage.
-    //~ emits: let mut c__9_ = match &mut c { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+    //~ emits: add_platform_::<i32>(&mut (*match &mut c { crate::GoodList::List(__v_) => __v_, _ => unreachable!() }), 9i32);
     //~ !emits: .u1().clone().push(
     //~ !emits: let mut c = c.u1().clone();
-    if c is Ok {
-        c := -Ok
+    if c is Good {
+        c ::= -Good
         add(c, 9)
     }
-    if c is Ok {
-        c := -Ok
+    if c is Good {
+        c ::= -Good
         println("widen ${to_str(c)}")
     }
 
-    let d: Ok Mut List<Int> | Err Str = ok(Mut List(1))
+    let d: Good Mut List<Int> | Bad Str = good(Mut List(1))
     // A wrapper arm, narrowed by `when`/`is`.
-    //~ emits: let mut d__11_ = match &mut d { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
-    when d { is Ok { add(d, 9) } is Err { } }
-    if d is Ok {
-        d := -Ok
+    //~ emits: add_platform_::<i32>(&mut (*match &mut d { crate::GoodList::List(__v_) => __v_, _ => unreachable!() }), 9i32);
+    when d { is Good d_good { add(d_good, 9) } is Bad { } }
+    if d is Good {
+        d ::= -Good
         println("when ${to_str(d)}")
     }
 
-    let e: Ok Mut List<Int> | Err Str | None = ok(Mut List(1))
-    //~ emits: let mut e__14_ = match &mut e { Some(crate::unions::Union2::U1(__v_)) => __v_, _ => unreachable!() };
-    if e is Ok {
-        e := -Ok
+    let e: Good Mut List<Int> | Bad Str | None = good(Mut List(1))
+    //~ emits: match &mut e { Some(crate::GoodList::List(__v_)) => __v_, _ => unreachable!() }
+    if e is Good {
+        e ::= -Good
         add(e, 9)
     }
-    if e is Ok {
-        e := -Ok
+    if e is Good {
+        e ::= -Good
         println("nullable ${to_str(e)}")
     }
 
-    println("moved ${eat(ok(Mut List(1)))}")
+    println("moved ${eat(good(Mut List(1)))}")
     stash(5)
     println("state ${dump()}")
 }
 
 //--- peeling_a_mut_arm_out_of_a_borrowed_parameter
+// Two provenance claims of this file: std's `Ok T | Err E` is `Result<T, E>`,
+// whose `Ok` and `Err` are tags, not claims.
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+fn good<T canbe linear>(value: T) [] -> +Good T => !value { return value }
+fn bad<T canbe linear>(value: T) [] -> +Bad T => !value { return value }
+type GoodList = Good Mut List<Int> | Bad Str
 // [rs-narrow-mut] [rs-opt-borrow] A union-typed parameter whose arm is `Mut`
-// is lent mutably, arm by arm (`Union2<&mut Vec<i32>, &String>`), so peeling
+// is lent mutably, arm by arm (`GoodList__Lent<&mut Vec<i32>, &str>`), so peeling
 // the `Mut` arm out of it and mutating reaches the caller's value — as on
 // Kotlin. (Until 2026-10-10 the frame received it read-only, and this was a
 // reported error.)
-//~ emits: o: crate::unions::Union2<&mut Vec<i32>, &str>
-fn bump(o: Ok Mut List<Int> | Err Str) [] -> None {
-    if o is Ok {
-        o := -Ok
+//~ emits: o: crate::GoodList__Lent<&mut Vec<i32>, &str>
+fn bump(o: Good Mut List<Int> | Bad Str) [] -> None {
+    if o is Good {
+        o ::= -Good
         add(o, 7)
     }
 }
 
 fn main() [use] {
     use StdConsole()
-    let r: Ok Mut List<Int> | Err Str = ok(Mut List(1))
+    let r: Good Mut List<Int> | Bad Str = good(Mut List(1))
     bump(r)
     bump(r)
-    if r is Ok {
-        r := -Ok
+    if r is Good {
+        r ::= -Good
         println("${size(r)}")
     }
 }
 
-//--- a_narrowing_written_through_or_reassigned
+//--- a_narrowing_written_through
 // [rs-narrow-mut] A struct narrowed out of an optional and written through
 // (`p.n = …`, `p.n++`) borrows the storage's payload `&mut`; before
-// 2026-11-11 it was an `&` and rustc refused the write. An `is` binding
-// reassigned as a whole is its own copy of the arm, so the write leaves the
-// subject alone, as on Kotlin.
+// 2026-11-11 it was an `&` and rustc refused the write.
 struct Inner canbe Mut {
     n: Int
 }
@@ -271,23 +281,21 @@ fn name() [] -> Str? {
 fn main() [use] -> None {
     use StdConsole()
     let p = inner()
-    //~ emits: let mut p__3_ = p.as_mut().unwrap();
-    if p is Inner {
-        p.n++
+    //~ emits: (*match &mut p { Some(__v_) => &mut *__v_, _ => unreachable!() }).n
+    if p is Inner p_inner {
+        p_inner.n++
     }
     let s = name()
-    //~ emits: let mut k = s.as_ref().unwrap().clone();
+    //~ emits: let mut k = s.as_ref().unwrap();
     if s is Str k {
-        k = "${k}b"
         println(k)
     }
 }
 
-//--- a_binding_both_reassigned_and_written_through_is_refused
-// [rs-narrow-mut] Written through, an `is` binding is a borrow of its
-// subject; reassigned, its own copy. Rust cannot hold it as both, so the
-// shape is refused rather than lowered as one of them (Kotlin, whose binding
-// is a reference either way, writes the subject's field and then rebinds).
+//--- a_binding_assigned_whole_is_refused
+// [binder-projection] An `is` binding is a projection of its subject, so
+// it is written through, never assigned as a whole; the checker refuses the
+// assignment on both backends.
 struct Inner canbe Mut {
     n: Int
 }
@@ -299,7 +307,7 @@ fn inner() [] -> Mut Inner? {
 fn main() [use] -> None {
     use StdConsole()
     let p = inner()
-    //~ refused[rs-narrow-mut:reassigned-alias]
+    //~ refused[binder-projection:assigned-whole]
     if p is Inner k {
         k.n = 3
         k = Mut Inner { n: 5 }

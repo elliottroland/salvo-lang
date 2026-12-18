@@ -35,7 +35,7 @@ fn the_path_that_skips_the_if(x: Int | Str, c: Bool) [] -> Int {
     }
     //~ type[Int | Str]
     type?(v)
-    //~ error[call-union-arms:unresolved]
+    //~ error[call-resolve:no-overload]
     return v + 1
 }
 
@@ -108,7 +108,8 @@ fn two_paths_one_arm(x: Int | Str, c: Bool) [] -> Int {
     }
     //~ type[Int]
     type?(v)
-    return v + 1
+    let Int v_int = v
+    return v_int + 1
 }
 
 // Nested branches: the inner join, then the outer one.
@@ -242,7 +243,7 @@ fn after_a_while(x: Int | Str, n: Int) [] -> Int {
     }
     //~ type[Int | Str]
     type?(v)
-    //~ error[call-union-arms:unresolved]
+    //~ error[call-resolve:no-overload]
     return v + 1
 }
 
@@ -356,7 +357,7 @@ fn after_a_try(x: Int | Str, s: Str) [] -> Int {
     }
     //~ type[Int]
     type?(u)
-    //~ error[call-union-arms:unresolved]
+    //~ error[call-resolve:no-overload]
     return v + 1
 }
 
@@ -402,7 +403,7 @@ fn a_write_the_head_sees(x: Int | Str | Bool, n: Int) [] -> None {
         return
     }
     let k = 0
-    //~ error[call-union-arms:unresolved]
+    //~ error[call-resolve:no-overload]
     while k < n && wants(v) && v is Int {
         v = true
         k++
@@ -410,6 +411,8 @@ fn a_write_the_head_sees(x: Int | Str | Bool, n: Int) [] -> None {
 }
 
 fn main() {}
+
+type AnyIntStrBool = Int | Str | Bool
 
 //--- a_handle_and_a_borrow_of_one_source_join_as_the_borrow
 // [proj-handle] `get` answers a handle, a `for` element over a read-only

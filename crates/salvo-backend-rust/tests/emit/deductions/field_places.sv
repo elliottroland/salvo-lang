@@ -119,9 +119,10 @@ fn main() [use] {
     if head is None {
         return
     }
-    //~ emits: let mut head__3_ = head.unwrap();
-    //~|     crate::std_core_console::println__Str_(&__handle__2_, &format!("{}", crate::take((head__3_).clone())));
+    //~ emits: let mut head_some = head.unwrap();
+    //~|     crate::std_core_console::println__Str_(&__handle__2_, &format!("{}", crate::take((head_some).clone())));
     //~ !emits: head.as_ref().unwrap()
-    println("${take(copy(head))}")
-    println("${head.name}")
+    let Some head_some = head
+    println("${take(copy(head_some))}")
+    println("${head_some.name}")
 }

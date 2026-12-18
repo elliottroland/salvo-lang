@@ -178,14 +178,15 @@ pub(crate) fn infer<'p>(
             let names: HashSet<String> = sd
                 .fields
                 .iter()
-                .filter(|f| f.ty.as_ref().is_some_and(type_has_proj))
+                .filter(|f| f.ty.as_ref().is_some_and(|t| type_has_proj(t) || names_rooted_union(t, &symbols.type_aliases)))
                 .map(|f| f.name.name.clone())
                 .collect();
             (!names.is_empty()).then(|| (k.to_string(), names))
         })
         .collect();
     let expr_ty = &checked.expr_ty;
-    let call_arms = &checked.call_arms;
+    let over_plans = &checked.over_plans;
+    let over_fn_arity = &checked.over_fn_arity;
 
     // [deduce-default] The contract of every fn is a function of its
     // signature alone (user decision 2026-10-11): the per-parameter default
@@ -241,8 +242,10 @@ pub(crate) fn infer<'p>(
             &checked.refinements,
             &proj_fields,
             expr_ty,
-            call_arms,
+            over_plans,
+            over_fn_arity,
             &checked.converts,
+            &checked.lent_tags,
             decls,
         );
         let contract = &states[&f.key];
@@ -286,8 +289,10 @@ pub(crate) fn infer<'p>(
                     &checked.refinements,
                     &proj_fields,
                     expr_ty,
-                    call_arms,
+                    over_plans,
+                    over_fn_arity,
                     &checked.converts,
+                    &checked.lent_tags,
                     decls,
                 );
                 validate_contract(file_idx, m, &contract, &inferred, &mut by_file.entry(file_idx).or_default()[2]);
@@ -349,11 +354,15 @@ pub fn declared_quals(ty: &Type) -> Vec<String> {
         Type::Named { qualifiers, .. } => {
             qualifiers.iter().map(qual_name).collect()
         }
-        Type::QualifiedGroup { qualifiers, .. } => {
-            qualifiers.iter().map(qual_name).collect()
+        // [tag-claims] A group (`Good (Mut List<T>)`) says the claims of both
+        // its own qualifiers and the type's: a tag holds its payload's claims.
+        Type::QualifiedGroup { qualifiers, base, .. } => {
+            let mut names: Vec<String> = qualifiers.iter().map(qual_name).collect();
+            names.extend(declared_quals(base));
+            names
         }
         Type::Nullable { inner, .. } => declared_quals(inner),
-        Type::Spread { inner, .. } => declared_quals(inner),
+        Type::Spread { inner, .. } | Type::Marked { inner, .. } => declared_quals(inner),
         _ => Vec::new(),
     }
 }
@@ -620,8 +629,10 @@ fn infer_body<'a, 'p>(
     refinements: &'a crate::refine::Refinements,
     proj_fields: &'a HashMap<String, HashSet<String>>,
     expr_ty: &'a crate::check::KeyMap<Ty>,
-    call_arms: &'a crate::check::KeyMap<crate::check::CallArms>,
+    over_plans: &'a crate::check::KeyMap<crate::check::OverPlan>,
+    over_fn_arity: &'a crate::check::KeyMap<u8>,
     converts: &'a crate::check::KeyMap<crate::check::Convert>,
+    lent_tags: &'a crate::check::KeyMap<()>,
     decls: &'a crate::decl_id::DeclIndex,
 ) -> Vec<ParamDeduction> {
     let mut walk = Walk {
@@ -641,8 +652,10 @@ fn infer_body<'a, 'p>(
         cond_depth: 0,
         proj_fields,
         expr_ty,
-        call_arms,
+        over_plans,
+        over_fn_arity,
         converts,
+        lent_tags,
     };
     walk.block(body);
     walk.params
@@ -656,7 +669,7 @@ fn infer_body<'a, 'p>(
 /// move error on an alias and never unsound output.
 fn is_copy_scalar_param(ty: &Type) -> bool {
     match ty {
-        Type::Nullable { inner, .. } | Type::Spread { inner, .. } => is_copy_scalar_param(inner),
+        Type::Nullable { inner, .. } | Type::Spread { inner, .. } | Type::Marked { inner, .. } => is_copy_scalar_param(inner),
         _ => salvo_syntax::is_copy_scalar_type(ty),
     }
 }
@@ -776,12 +789,17 @@ struct Walk<'a, 'p> {
     /// Checker expression types by span, for a bare `{…}` literal whose
     /// struct is not written.
     expr_ty: &'a crate::check::KeyMap<Ty>,
-    /// [call-union-arms] The nodes dispatched over an operand's arms: the
-    /// `when` they stand for is what runs, so it is what is walked.
-    call_arms: &'a crate::check::KeyMap<crate::check::CallArms>,
+    /// [call-over-cells] The `over` calls: the chain each expands to is
+    /// what runs.
+    over_plans: &'a crate::check::KeyMap<crate::check::OverPlan>,
+    /// [over-fn-value] The arity each `f over P` was checked at: the lambda
+    /// it stands for is what runs.
+    over_fn_arity: &'a crate::check::KeyMap<u8>,
     /// [proj-mixed] The checker's conversions: a named value lent to a
     /// projection slot a callee stores is kept, not moved.
     converts: &'a crate::check::KeyMap<crate::check::Convert>,
+    /// [union-root] The checker's `lent_tags`.
+    lent_tags: &'a crate::check::KeyMap<()>,
 }
 
 /// The parameter an argument passes *itself* (spreads forward the value
@@ -994,7 +1012,8 @@ impl<'p> Walk<'_, 'p> {
             // its value could escape the function is a checker error
             // until `copy` makes it independent.
             Stmt::Let { value, .. } => {
-                if bare_ident(value).is_none() {
+                // [union-convert] A local bound to a rebuild holds the rebuilt value, not the name.
+                if bare_ident(value).is_none() || self.rebuilds_at(value.span()) {
                     self.expr(value);
                 }
             }
@@ -1022,7 +1041,7 @@ impl<'p> Walk<'_, 'p> {
                     self.tuple_value(value, &lent);
                 } else if into_state {
                     self.moving_expr(value);
-                } else if bare_ident(value).is_none() {
+                } else if bare_ident(value).is_none() || self.rebuilds_at(value.span()) {
                     self.expr(value);
                 }
             }
@@ -1064,7 +1083,7 @@ impl<'p> Walk<'_, 'p> {
                     root(base)
                 }
                 e if e.presence_unwrapped().is_some() => root(e.presence_unwrapped().unwrap()),
-                // A constructor around the borrow (`emitted(e)`): its argument.
+                // A constructor around the borrow (`good(e)`): its argument.
                 Expr::Call { args, .. } if args.len() == 1 => root(&args[0]),
                 _ => None,
             }
@@ -1092,6 +1111,12 @@ impl<'p> Walk<'_, 'p> {
         }
     }
 
+    /// [union-convert] Whether the checker recorded a rebuild of a union as another across
+    /// two ceilings at `span`: a value rebuilt is consumed.
+    fn rebuilds_at(&self, span: Span) -> bool {
+        self.converts.get(&self.key(span)).is_some_and(|c| c.steps.iter().any(|s| matches!(s, crate::check::ConvertStep::Rewrap { from, to, .. } if crate::union_convert::rebuilds(from, to) && !crate::union_convert::payloads_free(from))))
+    }
+
     /// An expression whose value flows somewhere the caller keeps:
     /// passing a bare parameter here moves it.
     fn moving_expr(&mut self, e: &Expr) {
@@ -1105,8 +1130,33 @@ impl<'p> Walk<'_, 'p> {
     }
 
     fn expr(&mut self, e: &Expr) {
-        if let Some(when) = self.call_arms.get(&self.key(e.span())).and_then(|d| d.when_of(e)) {
-            return self.expr(&when);
+        // [union-convert] A value rebuilt as another named union is consumed wherever the
+        // rebuild is made (a return, a `let`, a field, an argument).
+        if self.rebuilds_at(e.span()) {
+            if let Some(name) = bare_ident(e) {
+                let name = name.to_string();
+                self.mark_moved(&name);
+                return;
+            }
+            // A join is rebuilt from whichever of its values runs: each is consumed.
+            if let Some(tails) = crate::check::join_tails(e) {
+                for t in tails {
+                    if let Some(name) = bare_ident(t) {
+                        let name = name.to_string();
+                        self.mark_moved(&name);
+                    }
+                }
+            }
+        }
+        if let Expr::Over { span, .. } = e {
+            if let Some(when) = self.over_plans.get(&self.key(*span)).and_then(|p| p.when_of(e)) {
+                return self.expr(&when);
+            }
+        }
+        if let Expr::OverFn { span, .. } = e {
+            if let Some(lambda) = self.over_fn_arity.get(&self.key(*span)).and_then(|n| salvo_syntax::desugar::over_fn_lambda(e, *n as usize)) {
+                return self.expr(&lambda);
+            }
         }
         match e {
             Expr::Assert { cond, message, .. } => {
@@ -1252,6 +1302,8 @@ impl<'p> Walk<'_, 'p> {
                 }
                 self.cond_block(else_block);
             }
+            // [call-over] A refused call has no plan, and nothing to deduce.
+            Expr::Over { .. } | Expr::OverFn { .. } => {}
             // [loop-do] The body may run more than once, and the condition
             // not at all (the body may leave the loop).
             Expr::DoWhile { body, cond, .. } => {
@@ -1289,8 +1341,20 @@ impl<'p> Walk<'_, 'p> {
                 LambdaBody::Block(b) => self.cond_block(b),
                 LambdaBody::Terminal => {}
             },
-            // [qual-retype] A re-typing reads its subject.
-            Expr::Retype { subject, .. } => self.expr(subject),
+            // [qual-retype] A re-typing reads its subject. [union-convert] A rebuild
+            // across two ceilings consumes it.
+            Expr::Retype { subject, span, .. } => {
+                if self.rebuilds_at(*span) || self.rebuilds_at(subject.span()) {
+                    self.moving_expr(subject)
+                } else {
+                    self.expr(subject)
+                }
+            }
+            // [union-tag-apply] The payload is stored in the tagged value,
+            // as a call argument is moved into the call.
+            // [union-root] Unless the tag holds it borrowed (`View s`).
+            Expr::Tag { payload, .. } if self.lent_tags.contains_key(&self.key(payload.span())) => self.expr(payload),
+            Expr::Tag { payload, .. } => self.moving_expr(payload),
             // [throw-try] The delimiter's body is ordinary code: the calls in it
             // contribute to the enclosing fn's inferred contract. A throw
             // can leave it early, so an addition inside one does not reach
@@ -1363,6 +1427,7 @@ impl<'p> Walk<'_, 'p> {
             | Expr::Float { .. }
             | Expr::Bool { .. }
             | Expr::Char { .. }
+            | Expr::QualifiedLiteral { .. }
             | Expr::FieldDefault { .. } | Expr::Error { .. } => {}
             // [syntax-lowered] Lowered before resolution.
             Expr::Sugar(_) => {}
@@ -1568,7 +1633,7 @@ fn proj_sources_of(ty: &Type) -> Vec<salvo_syntax::ast::Ident> {
     }
     fn walk(ty: &Type, out: &mut Vec<salvo_syntax::ast::Ident>) {
         match ty {
-            Type::Literal { .. } => {}
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
             Type::Named { qualifiers, base } => {
                 for q in qualifiers {
                     in_ref(q, out);
@@ -1586,13 +1651,31 @@ fn proj_sources_of(ty: &Type) -> Vec<salvo_syntax::ast::Ident> {
                     walk(a, out);
                 }
             }
-            Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } => walk(elem, out),
+            Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } | Type::Marked { inner: elem, .. } => walk(elem, out),
             Type::Fn { .. } => {}
         }
     }
     let mut out = Vec::new();
     walk(ty, &mut out);
     out
+}
+
+/// [union-root] Whether a written type names a union generic over a root,
+/// with the root written (`Text(r)`): its arms project, as a written `in` does.
+fn names_rooted_union(ty: &Type, aliases: &HashMap<&str, &salvo_syntax::ast::TypeDecl>) -> bool {
+    struct Find<'a, 'b>(&'a HashMap<&'b str, &'b salvo_syntax::ast::TypeDecl>, bool);
+    impl salvo_syntax::visit::Visitor for Find<'_, '_> {
+        fn visit_type_ref(&mut self, r: &salvo_syntax::ast::TypeRef) {
+            // [union-subset-spelling] `Text(xs).Plain` names the union `Text`.
+            let union = if r.union_head { r.name.name.rsplit_once('.').map_or(r.name.name.as_str(), |(u, _)| u) } else { r.name.name.as_str() };
+            if !r.value_args.is_empty() && self.0.values().any(|t| t.name.name == union && t.fn_slots.iter().any(|s| matches!(s, salvo_syntax::ast::SlotDecl::Root(_)))) {
+                self.1 = true;
+            }
+        }
+    }
+    let mut f = Find(aliases, false);
+    salvo_syntax::visit::walk_type(&mut f, ty);
+    f.1
 }
 
 fn type_has_proj(ty: &Type) -> bool {
@@ -1604,7 +1687,7 @@ fn type_has_proj(ty: &Type) -> bool {
         Type::QualifiedGroup {
             qualifiers, base, ..
         } => qualifiers.iter().any(in_ref) || type_has_proj(base),
-        Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } => type_has_proj(inner),
+        Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } | Type::Marked { inner, .. } => type_has_proj(inner),
         Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => arms.iter().any(type_has_proj),
         _ => false,
     }

@@ -38,9 +38,9 @@ fn writes(p: Mut P) [] -> None => p: Mut {
     inner.n = 5
     bump(inner)
     if maybe is Int {
-        //~ type[Int]
+        //~ type[Option.Some Int]
         type?(maybe)
-        //~ type[Int]
+        //~ type[Option.Some Int]
         type?(p.maybe)
     }
     maybe = None

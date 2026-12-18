@@ -29,10 +29,9 @@ use salvo_core::{check_program, resolve, Program, SourceSet, Symbols};
 /// [iter-for] [iter-for-native] What a `for` over an array calls, in the
 /// arrays' std home [op-unique-shape]: `for x in xs` is `next(iter(xs))`, which
 /// the backends walk natively when these are the calls.
-const STD_ARRAY: &str = "export qualifier Emitted<T> for T\nexport struct Finished {}\n\
-     export struct ArrayIter<T> canbe Mut {\n    at: Int\n}\n\
+const STD_ARRAY: &str = "export struct ArrayIter<T> canbe Mut {\n    at: Int\n}\n\
      export intrinsic fn iter<T>(array: Array<T>) [] -> Mut ArrayIter<T>(array) => array\n\
-     export intrinsic fn next<T>(p: Mut ArrayIter<T>(?l)) [] -> Emitted T | Finished => p: Mut\n";
+     export intrinsic fn next<T>(p: Mut ArrayIter<T>(?l)) [] -> T? => p: Mut\n";
 
 const STD_PRELUDE: &str = concat!(
     "export intrinsic type Int\nexport intrinsic type Str\nexport intrinsic type Bool\n",
@@ -212,18 +211,20 @@ fn a_join_keeps_the_declared_arm_order() {
                let g = x\n    \
                if g !is Bool {\n        return\n    }\n    \
                let k = 0\n    \
-               do {\n        type?(g)\n        g = step(k)\n        k++\n    } while g is Int\n}\n\nfn main() {}\n";
+               do {\n        type?(g)\n        g = step(k)\n        k++\n    } while g is Int\n}\n\nfn main() {}\n
+type AnyIntStrBool = Int | Str | Bool
+";
     let out = salvo_testkit::front::check_main(src);
     let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
     let shown: Vec<&str> = out.diagnostics().filter(|d| d.file == user).map(|d| d.message.as_str()).collect();
     assert_eq!(
         shown,
         [
-            "type of `a`: Int | Bool",
-            "type of `b`: Str | Bool",
-            "type of `d`: Int | Bool",
-            "type of `e`: Int | Bool",
-            "type of `g`: Int | Bool",
+            "type of `a`: AnyIntStrBool.(Int | Bool)",
+            "type of `b`: AnyIntStrBool.(Str | Bool)",
+            "type of `d`: AnyIntStrBool.(Int | Bool)",
+            "type of `e`: AnyIntStrBool.(Int | Bool)",
+            "type of `g`: AnyIntStrBool.(Int | Bool)",
         ],
         "{shown:#?}"
     );
@@ -238,7 +239,7 @@ fn a_temporary_s_root_is_spelled_as_written() {
                struct Box2 { items: List<Str> }\n\n\
                fn main() [] -> Int {\n    \
                let n = 0\n    \
-               when g = get(names(), 0) {\n        is Str {\n            type?(g)\n            n = n + size(g)\n        }\n        is None {}\n    }\n    \
+               when g = get(names(), 0) {\n        is Str s {\n            type?(s)\n            n = n + size(s)\n        }\n        is None {}\n    }\n    \
                if get(List(\"a long string\", \"more of it\"), 0) is Str w {\n        type?(w)\n        n = n + size(w)\n    }\n    \
                if get(Box2 { items: names() }.items, 0) is Str u {\n        type?(u)\n        n = n + size(u)\n    }\n    \
                return n\n}\n";
@@ -247,7 +248,7 @@ fn a_temporary_s_root_is_spelled_as_written() {
     let shown: Vec<&str> = out.diagnostics().filter(|d| d.file == user).map(|d| d.message.as_str()).collect();
     assert_eq!(
         shown,
-        ["type of `g`: Str in names()", "type of `w`: Str in List(…)", "type of `u`: Str in Box2 { items: names() }.items"],
+        ["type of `s`: Str in names()", "type of `w`: Str in List(…)", "type of `u`: Str in Box2 { items: names() }.items"],
         "{shown:#?}"
     );
 }
@@ -260,7 +261,7 @@ fn the_ir_holds_no_temporary_s_root() {
     let src = "fn names() -> List<Str> {\n    return List(\"a\", \"b\")\n}\n\n\
                fn main() [use] -> None {\n    use StdConsole()\n    \
                println(get(names(), 0) ?: \"-\")\n    \
-               when g = get(names(), 1) {\n        is Str { println(g) }\n        is None {}\n    }\n}\n";
+               when g = get(names(), 1) {\n        is Str s { println(s) }\n        is None {}\n    }\n}\n";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     let (ir, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("checks");
     assert!(errors.is_empty(), "{errors:?}");

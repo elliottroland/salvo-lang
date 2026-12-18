@@ -49,13 +49,16 @@ fn walk(x: Int | Str) [Console] -> None {
         return
     }
     //~ emits: do {
-    //~|         val v__4_: Int = ((v as salvo.Union2.U1<*, *>).value as Int)
-    //~ emits: } while ((v is salvo.Union2.U1<*, *>))
+    //~|         val v__4_: Int = ((v as IntOrStr.Int).value as Int)
+    //~ emits: } while ((v is IntOrStr.Int))
     do {
         println(v)
-        v = step(v + 1)
+        let Int v_int = v
+        v = step(v_int + 1)
     } while v is Int
 }
+
+type IntOrStr = Int | Str
 
 //--- a_narrowing_named_like_a_program_local_keeps_the_native_loop
 // [name-reserved] Kotlin's condition is in the body's scope, so a name the
@@ -69,9 +72,11 @@ fn shadowing(x: Int | Str, n: Int) [Console] -> None {
     }
     let v_3 = n
     //~ emits: do {
-    //~|         val v__3_: Int = ((v as salvo.Union2.U1<*, *>).value as Int)
+    //~|         val v__3_: Int = ((v as IntOrStr.Int).value as Int)
     //~ !emits: __first
     do {
-        println(v + 1)
+        println(v)
     } while --v_3 > 0
 }
+
+type IntOrStr = Int | Str

@@ -41,10 +41,11 @@ pub fn is_bare_var(t: &Ty, v: &str) -> bool {
 
 /// Whether `t` mentions the type parameter `v` anywhere.
 pub fn mentions(t: &Ty, v: &str) -> bool {
-    match t {
+    match &*t.flat_view() {
         Ty::Var(x) | Ty::RootedVar { name: x, .. } => x == v,
         Ty::Named { name, args, .. } => (args.is_empty() && name == v) || args.iter().any(|a| mentions(a, v)),
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| mentions(a, v)),
+        Ty::Inst { view, .. } => view.parts().iter().any(|a| mentions(a, v)),
+        Ty::Tuple(xs) => xs.iter().any(|a| mentions(a, v)),
         Ty::Qualified { base, quals } => mentions(base, v) || quals.iter().any(|q| q.args.iter().any(|a| mentions(a, v))),
         Ty::Array(e) => mentions(e, v),
         Ty::Fn { params, ret, .. } => params.iter().any(|p| mentions(p, v)) || mentions(ret, v),
@@ -240,7 +241,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     pub fn pos_list_arg(&self, a: &salvo_core::ir::Expr) -> Option<String> {
         use salvo_core::ir::ExprKind;
         let mut a = a;
-        while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Rewrap { value, .. } = &a.kind {
+        while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } = &a.kind {
             a = value;
         }
         match &a.kind {
@@ -290,30 +291,28 @@ impl Detach {
     }
 }
 
-/// [rs-iter-place] Re-arms a step's answer (`Emitted X | Finished`, `ret`
-/// its type) with the emitted element mapped by `map` (the bound name
-/// `__e_`); `None` when the step answers another shape.
+/// [rs-iter-place] Re-arms a step's answer (`(X in p)?`, `ret` its type) with the
+/// element mapped by `map` (the bound name `__e_`); `None` when the step answers another
+/// shape [iter-option].
 pub(crate) fn map_emitted(ret: &Ty, code: &str, map: &str) -> Option<String> {
-    let Ty::Union(arms) = ret.strip_quals() else { return None };
-    let fin = arms.iter().position(|a| matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Finished"))?;
-    if arms.len() != 2 || !arms[1 - fin].is_proj() {
+    let payload = super::option_payload(ret)?;
+    if !payload.is_proj() {
         return None;
     }
-    let (e, f) = (2 - fin, fin + 1);
-    Some(format!("match {code} {{ crate::unions::Union2::U{e}(__e_) => crate::unions::Union2::U{e}({map}), crate::unions::Union2::U{f}(__f_) => crate::unions::Union2::U{f}(__f_) }}"))
+    Some(format!("match {code} {{ Some(__e_) => Some({map}), None => None }}"))
 }
 
 /// [rs-iter-place] [iter-hands-out] Whether `g` can step a walk held as
-/// positions: a step (`Emitted T | Finished`) handing out places through
+/// positions: a step (`-> T?`) handing out places through
 /// its one written parameter (past its effect pack, which does not mention
 /// what it walks), of a type generic in what it walks
 /// (`ListIter<T>`, `Filtering<It, T>`), so it steps a walk of positions as
 /// it steps one of elements, whatever it is called.
 pub(crate) fn steps_positions(g: &FnDecl) -> bool {
     let e = g.effect_params;
-    // A step's shape, `Emitted T | Finished`: what a walk's steps are
+    // A step's shape, `T?`: what a walk's steps are
     // tested and narrowed as.
-    let stepped = matches!(g.ret.strip_quals(), Ty::Union(arms) if arms.iter().any(|a| matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Finished")));
+    let stepped = super::bundle::is_step_result(&g.ret);
     if g.hands_out_places != Some(e) || g.params.len() != e + 1 || !stepped {
         return false;
     }
@@ -857,12 +856,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if !super::bundle::is_step(&t) {
                 return None;
             }
-            let Ty::Union(arms) = ret.strip_quals() else { return None };
-            arms.iter().find(|a| !matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Finished")).and_then(|a| match a.strip_quals() {
-                Ty::Named { name, args, .. } if name == "Emitted" => args.first().cloned(),
-                x @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => Some(x.clone()),
-                x => Some(x.clone()),
-            })
+            super::bundle::step_elem(ret)
         });
         let passes_through = match (&source_elem, g.ret.strip_quals()) {
             (Some(e), Ty::Named { args, .. }) => args.get(1).is_some_and(|x| x.strip_quals() == e.strip_quals() && vars.iter().any(|v| super::rooted::is_bare_var(x, v))),
@@ -971,7 +965,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut answers: Vec<usize> = Vec::new();
         let mut writes = false;
         let mut why: Option<&'static str> = None;
-        // The element: what the fill's step answers besides `Finished`.
+        // The element: what the fill's step answers besides `None`.
         let mut t_var: Option<String> = None;
         for p in ps.iter().skip(f.effect_params) {
             let t = self.s.unalias(&p.ty);

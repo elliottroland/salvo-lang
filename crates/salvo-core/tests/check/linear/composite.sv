@@ -140,3 +140,23 @@ fn a_composite_of_plain_values_is_unaffected() -> None {
     let _h = Names { names: Mut List("x") }
     close(l)
 }
+
+type LinesOrInt = Lines | Int
+
+//--- a_message_arm_from_a_later_file
+// [linear-composite] [actor-message] [decl-env] A field holding another file's message arm is
+// judged by the arm's own fields whatever the order the files are checked in: the arm's types
+// are the checker's, recorded before any header reads them.
+import z
+
+export struct Holder {
+    //~ error[linear-composite:field]
+    m: Inbox.Take
+}
+
+// FILE: z.sv
+export linear struct Res { n: Int }
+export fn close(r: Res) [] -> None => !r {}
+export actor effect Inbox {
+    send fn take(r: Res) => !r
+}

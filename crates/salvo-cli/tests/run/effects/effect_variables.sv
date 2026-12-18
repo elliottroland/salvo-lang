@@ -151,7 +151,7 @@ fn guarded<[E]>(f: () [E, Throw<Str>] -> None) [E] -> Str => f {
     let r = try { f() }
     when r {
         is Ok { return "ok" }
-        is Thrown { return "caught ${r}" }
+        is Err r_err { return "caught ${r_err}" }
     }
 }
 
@@ -394,7 +394,7 @@ fn guarded<[E], X>(f: () [E, Throw<X>] -> None) [E] -> Str => f {
     let r = try { f() }
     when r {
         is Ok { return "ok" }
-        is Thrown { return "caught" }
+        is Err { return "caught" }
     }
 }
 
@@ -402,7 +402,7 @@ fn attempt<X>(f: () [Throw<X>] -> None) [] -> Str => f {
     let r = try { f() }
     when r {
         is Ok { return "ok" }
-        is Thrown { return "caught" }
+        is Err { return "caught" }
     }
 }
 
@@ -589,13 +589,13 @@ struct Ticks : Next<self, Int, [Console]> canbe Mut {
     n: Int
 }
 
-fn next(t: Mut Ticks) [Console] -> Emitted Int | Finished => t: Mut {
+fn next(t: Mut Ticks) [Console] -> Int? => t: Mut {
     if t.at >= t.n {
-        return finished()
+        return None
     }
     t.at = t.at + 1
     println("tick ${t.at}")
-    return emitted(t.at)
+    return t.at
 }
 
 fn ticks(n: Int) -> Mut Ticks {

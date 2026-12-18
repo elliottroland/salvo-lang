@@ -34,7 +34,8 @@ fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(T in xs, U in ys)> {
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (T in xs, U in ys) = (x, y)
+        let Some y_some = y
+        let pair: (T in xs, U in ys) = (x, y_some)
         add(out, pair)
         i = i + 1
     }
@@ -80,7 +81,8 @@ fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(T in xs, U in ys)> {
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (T in xs, U in ys) = (x, y)
+        let Some y_some = y
+        let pair: (T in xs, U in ys) = (x, y_some)
         add(out, pair)
         i = i + 1
     }
@@ -116,6 +118,26 @@ fn main() [use] {
 fn mixed<T>(a: List<T>, b: List<T>) -> Mut List<T in a> {
     return filter(b, (x) -> true)
 }
+
+// [call-over] An `over` call lends what its written call does, and its
+// `else` block what its tail does.
+fn pick_from<T>(k: Int, a: List<T>) -> Mut List<T in a> {
+    return filter(a, (x) -> true)
+}
+fn pick_from<T>(k: Str, a: List<T>) -> Mut List<T in a> {
+    return filter(a, (x) -> true)
+}
+
+fn carved<T>(k: Int | Str | None, a: List<T>) -> Mut List<T in a> {
+    return pick_from(k, a) over Int | Str else { filter(a, (x) -> true) }
+}
+
+//~ error[proj-infer:lends-disagree]
+fn carved_else<T>(k: Int | Str | None, a: List<T>, b: List<T>) -> Mut List<T in a> {
+    return pick_from(k, a) over Int | Str else { filter(b, (x) -> true) }
+}
+
+type IntOrStr = Int | Str
 
 //--- a_root_names_a_kept_parameter
 // [proj-infer] A root names a parameter, and a kept one.

@@ -3,12 +3,13 @@ package salvo.main
 interface Counter {
     fun bump(n: Int)
     fun total(out: salvo.SalvoReply)
+    interface Message
     data class Bump(
         val n: Int,
-    )
+    ) : Message
     data class Total(
         val out: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_Counter_Bump_ : salvo.WireCodec<Counter.Bump> {
@@ -92,15 +93,16 @@ class __Actor_Counting_(private val handler: Counting) : salvo.SalvoActor {
 interface Ledger {
     fun report(label: String, out: salvo.SalvoReply)
     fun reported(label: String, out: salvo.SalvoReply, total: Int)
+    interface Message
     data class Report(
         val label: String,
         val out: salvo.SalvoReply,
-    )
+    ) : Message
     data class Reported(
         val label: String,
         val out: salvo.SalvoReply,
         val total: Int,
-    )
+    ) : Message
 }
 
 object __Codec_Ledger_Report_ : salvo.WireCodec<Ledger.Report> {
@@ -187,15 +189,16 @@ interface Desk {
     fun ticket(out: salvo.SalvoReply)
     fun serve(name: String)
     fun closeUp(reason: String)
+    interface Message
     data class Ticket(
         val out: salvo.SalvoReply,
-    )
+    ) : Message
     data class Serve(
         val name: String,
-    )
+    ) : Message
     data class CloseUp(
         val reason: String,
-    )
+    ) : Message
 }
 
 object __Codec_Desk_Ticket_ : salvo.WireCodec<Desk.Ticket> {
@@ -252,8 +255,8 @@ class Desking(private val room: Int) : Desk {
         val next: salvo.SalvoReply? = salvo.std.core.deque.removeFirstPlatform_(waiting)
         when {
             (next != null) -> {
-                val next__1_: salvo.SalvoReply = next!!
-                salvo.SalvoSched.replyWire(next__1_, "served ${name}", salvo.StrCodec)
+                val nextReply: salvo.SalvoReply = next!!
+                salvo.SalvoSched.replyWire(nextReply, "served ${name}", salvo.StrCodec)
             }
             (next == null) -> {
             }
@@ -309,7 +312,8 @@ class __Actor_Desking_(private val handler: Desking) : salvo.SalvoActor {
 
 interface Fragile {
     fun crash()
-    class Crash
+    interface Message
+    class Crash : Message
 }
 
 object __Codec_Fragile_Crash_ : salvo.WireCodec<Fragile.Crash> {
@@ -339,8 +343,8 @@ class Breaking : Fragile {
             val __pick1_: Int? = salvo.std.core.list.getPlatform_(empty, 7)
             when {
                 (__pick1_ != null) -> {
-                    val __pick1__1_: Int = __pick1_!!
-                    __pick1__1_
+                    val __kept1_: Int = __pick1_!!
+                    __kept1_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at main:151:37")
@@ -483,13 +487,13 @@ sealed class __Msg_Counter_ {
 object __Codec___Msg_Counter__ : salvo.WireCodec<__Msg_Counter_> {
     override fun enc(v: __Msg_Counter_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Counter_.Bump -> { out.u8(0); salvo.IntCodec.enc(v.n, out) }
-            is __Msg_Counter_.Total -> { out.u8(1); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_Counter_.Bump -> { salvo.StrCodec.enc("bump", out); salvo.IntCodec.enc(v.n, out) }
+            is __Msg_Counter_.Total -> { salvo.StrCodec.enc("total", out); salvo.ReplyCodec.enc(v.out, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Counter_ = when (inp.u8()) {
-            0 -> __Msg_Counter_.Bump(salvo.IntCodec.dec(inp))
-            1 -> __Msg_Counter_.Total(salvo.ReplyCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Counter_ = when (salvo.StrCodec.dec(inp)) {
+            "bump" -> __Msg_Counter_.Bump(salvo.IntCodec.dec(inp))
+            "total" -> __Msg_Counter_.Total(salvo.ReplyCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -505,13 +509,13 @@ sealed class __Msg_Ledger_ {
 object __Codec___Msg_Ledger__ : salvo.WireCodec<__Msg_Ledger_> {
     override fun enc(v: __Msg_Ledger_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Ledger_.Report -> { out.u8(0); salvo.StrCodec.enc(v.label, out); salvo.ReplyCodec.enc(v.out, out) }
-            is __Msg_Ledger_.Reported -> { out.u8(1); salvo.StrCodec.enc(v.label, out); salvo.ReplyCodec.enc(v.out, out); salvo.IntCodec.enc(v.total, out) }
+            is __Msg_Ledger_.Report -> { salvo.StrCodec.enc("report", out); salvo.StrCodec.enc(v.label, out); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_Ledger_.Reported -> { salvo.StrCodec.enc("reported", out); salvo.StrCodec.enc(v.label, out); salvo.ReplyCodec.enc(v.out, out); salvo.IntCodec.enc(v.total, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Ledger_ = when (inp.u8()) {
-            0 -> __Msg_Ledger_.Report(salvo.StrCodec.dec(inp), salvo.ReplyCodec.dec(inp))
-            1 -> __Msg_Ledger_.Reported(salvo.StrCodec.dec(inp), salvo.ReplyCodec.dec(inp), salvo.IntCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Ledger_ = when (salvo.StrCodec.dec(inp)) {
+            "report" -> __Msg_Ledger_.Report(salvo.StrCodec.dec(inp), salvo.ReplyCodec.dec(inp))
+            "reported" -> __Msg_Ledger_.Reported(salvo.StrCodec.dec(inp), salvo.ReplyCodec.dec(inp), salvo.IntCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -528,20 +532,20 @@ sealed class __Msg_Desk_ {
 object __Codec___Msg_Desk__ : salvo.WireCodec<__Msg_Desk_> {
     override fun enc(v: __Msg_Desk_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Desk_.Ticket -> { out.u8(0); salvo.ReplyCodec.enc(v.out, out) }
-            is __Msg_Desk_.Serve -> { out.u8(1); salvo.StrCodec.enc(v.name, out) }
-            is __Msg_Desk_.CloseUp -> { out.u8(2); salvo.StrCodec.enc(v.reason, out) }
+            is __Msg_Desk_.Ticket -> { salvo.StrCodec.enc("ticket", out); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_Desk_.Serve -> { salvo.StrCodec.enc("serve", out); salvo.StrCodec.enc(v.name, out) }
+            is __Msg_Desk_.CloseUp -> { salvo.StrCodec.enc("close_up", out); salvo.StrCodec.enc(v.reason, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Desk_ = when (inp.u8()) {
-            0 -> __Msg_Desk_.Ticket(salvo.ReplyCodec.dec(inp))
-            1 -> __Msg_Desk_.Serve(salvo.StrCodec.dec(inp))
-            2 -> __Msg_Desk_.CloseUp(salvo.StrCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Desk_ = when (salvo.StrCodec.dec(inp)) {
+            "ticket" -> __Msg_Desk_.Ticket(salvo.ReplyCodec.dec(inp))
+            "serve" -> __Msg_Desk_.Serve(salvo.StrCodec.dec(inp))
+            "close_up" -> __Msg_Desk_.CloseUp(salvo.StrCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
 
-const val __PROTO_Desk_: String = "cb180ef2d1bfd753"
+const val __PROTO_Desk_: String = "10d96e788a117a71"
 
 
 sealed class __Msg_Fragile_ {
@@ -551,11 +555,11 @@ sealed class __Msg_Fragile_ {
 object __Codec___Msg_Fragile__ : salvo.WireCodec<__Msg_Fragile_> {
     override fun enc(v: __Msg_Fragile_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Fragile_.Crash -> { out.u8(0) }
+            is __Msg_Fragile_.Crash -> { salvo.StrCodec.enc("crash", out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Fragile_ = when (inp.u8()) {
-            0 -> __Msg_Fragile_.Crash()
+    override fun dec(inp: salvo.WireIn): __Msg_Fragile_ = when (salvo.StrCodec.dec(inp)) {
+            "crash" -> __Msg_Fragile_.Crash()
         else -> throw salvo.WireError()
     }
 }

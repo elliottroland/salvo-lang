@@ -55,6 +55,8 @@ fn a_condition_that_is_no_bool() [] -> None {
     } while 1
 }
 
+type IntOrStr = Int | Str
+
 //--- the_while_is_on_the_bodys_line
 fn f(c: Bool) [] -> None => c {
     //~ error[loop-do:missing-while]

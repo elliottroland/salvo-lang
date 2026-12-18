@@ -20,11 +20,12 @@ fn swapped<S, T>(p: Pair<S, T>) -> Pair<T, S> => !p {
 
 let p = swapped(Pair { first: "one", second: 1 })   // a Pair<Int, Str>
 
-type Outcome<S, T> = Ok S | Err T                   // a generic alias
+type Outcome<S, T> = Done S | Fail T                 // a generic union
 ```
 
 The type arguments are usually inferred from the values, as in the call to
-`swapped` above. Generic functions are covered with the rest of function
+`swapped` above, and where the call's result has an expected type, from that
+type first ([The expected type binds first](#the-expected-type-binds-first)). Generic functions are covered with the rest of function
 declarations in [Generic functions](Functions.md#generic-functions).
 
 A generic parameter is opaque: with no bounds, nothing about a `T` is known.
@@ -143,49 +144,60 @@ handler Fixed<T !canbe Mut>(seed: Set<T>) for Registry<T> {
 }
 ```
 
-### A result type from generic qualifiers
+### A checked outcome from generic qualifiers
 
-Using qualifiers and generics we can implement the equivalent of Rust's
-`Result` type. `std.core` ships exactly this pair,
-[`Ok`](../../lib/std/core/result.sv#qualifier-ok) and
-[`Err`](../../lib/std/core/result.sv#qualifier-err), so you do not have to
-declare it. But nothing about it is built in, and the declarations are just:
+Using qualifiers and generics a program can say where a value came from. A
+provenance qualifier is declared once, generic over what it qualifies:
 
 ```salvo
-provenance qualifier Ok<T> for T
-provenance qualifier Err<T> for T
+provenance qualifier Valid<T> for T
+provenance qualifier Rejected<T> for T
+type AgeCheck = Valid Int | Rejected Str   // the union that holds the claimed arms
 
-let result: Ok Int | Err Str = get_age()
+let verdict: Valid Int | Rejected Str = check_age()
 
-if result is Ok {
-    // `result` is `Ok Int` here
-    println("Age is ${result}")
-} else { // No need to check that it's Err, because all other options are excluded by the other branches
-    // `result` is `Err Str` here
-    println("Something went wrong calculating age: ${result}")
+if verdict is Valid age {
+    // `verdict` is in its `Valid Int` arm here, and `age` is the `Int`
+    println("Age is ${age}")
+} elif verdict is Rejected why { // `verdict` can only be in its `Rejected Str` arm here
+    println("Something went wrong calculating age: ${why}")
 }
 ```
 
-A value is tagged `Ok` by `ok(x)` and `Err` by `err(x)`, so a function that
-answers `Ok Int | Err Str` hands back one arm or the other, and `is` tells them
-apart (see [std.core.result](../../lib/std/core/result.sv)). Qualifiers compose
-freely ([Qualifiers](Qualifiers.md)), so nothing in the type system forbids a
-value carrying both tags; the arms stay apart because each function mints one.
+A value is tagged `Valid` by `Valid(x)` and `Rejected` by `Rejected(e)` where
+the qualifiers are declared, so a function that answers `Valid Int | Rejected
+Str` hands back one arm or the other, and `is` tells them apart. Qualifiers
+compose freely ([Qualifiers](Qualifiers.md)), so nothing in the type system
+forbids a value carrying both claims; the arms stay apart because each function
+mints one. A claim is never a tag: the arms are `Int` and `Str`, each with its
+claim, so a set of claimed arms is held by a union declaring them (`AgeCheck`
+here), and two arms of one type that differ only by a claim (`Valid Int |
+Rejected Int`) need tags of their own.
+
+The success and failure of a function that can fail is not written this way: it
+is std's [`Result`](../../lib/std/core/result.sv#type-result), whose `Ok` and
+`Err` are the tags of its arms ([Unions](Unions.md)), with no qualifier of the
+name `Err`.
 
 Because the qualifier's type is generic, the type it qualifies can itself be a
 qualified type:
 
 ```salvo
-let result: Ok (Ok Str | Err Int) | Err Bool = some_function()
+type Inner = Valid Str | Rejected Int
+type Outer = Valid (Valid Str | Rejected Int) | Rejected Bool
+
+let verdict: Valid (Valid Str | Rejected Int) | Rejected Bool = some_function()
 ```
 
 This nesting is generally discouraged (taking it apart needs the re-typing
-described in [Control flow](Control-Flow.md#dropping-a-qualifier-x--q-and-x---q)).
+described in [Control flow](Control-Flow.md#dropping-a-qualifier-x---q-and-x---q)).
 There is nothing wrong with having several qualifiers over various types,
 though:
 
 ```salvo
-let result: Ok Str | Err Str | Err Bool = some_function()
+type Verdict = Valid Str | Rejected Int | Rejected Bool
+
+let verdict: Valid Str | Rejected Int | Rejected Bool = some_function()
 ```
 
 This lets code accumulate failure modes and handle them at a higher level.
@@ -193,59 +205,122 @@ Because the qualifiers are generic, Salvo also supports more precise checks on
 such unions:
 
 ```salvo
-let result: Ok Str | Err Str | Err Bool = some_function()
+let verdict: Valid Str | Rejected Int | Rejected Bool = some_function()
 
-if result is Err Str {
-    // `result` is of type `Err Str`
+if verdict is Rejected Int {
+    // `verdict` is in its `Rejected Int` arm
 }
 
-if result is Err {
-    // `result` is of type `Err Str | Err Bool`
+if verdict is Rejected {
+    // `verdict` is in one of its `Rejected Int | Rejected Bool` arms
 }
 ```
 
-## Generic union arms and spreads
+## Generic union arms and subsets
 
-A union type written in a signature may have **generic arms**. Each ordinary
-arm, concrete or a bare generic, captures exactly one arm of the union it
-meets:
+A union type written in a signature may have **generic arms** built with
+variables, like `Box<C>` or `Ok T`; each captures **exactly one** arm of the
+union it meets. An arm that is a bare type variable has no name to tell it
+apart by, so it is written with a tag in a declared union, never bare
+(`T | Str` is `union-set:untagged-variable`):
 
 ```salvo
-// Reorders the two arms of any two-arm union.
-fn swap<T, S>(v: T | S) -> S | T => !v {
+type Either<T, S> = Left T | Right S
+
+// Reorders the two arms of any `Either`.
+fn swap<T, S>(v: Either<T, S>) -> Either<S, T> => !v {
     when v {
-        is T { return v }
-        is S { return v }
+        is Left t { return Right t }
+        is Right s { return Left s }
     }
 }
 ```
 
-To let one generic arm capture **more than one** arm, write it as a spread
-`...T`:
+An optional of a variable binds the variable to what the optional holds: `T?`
+meeting a `Json?` binds `T = Json`, a whole named union, which is how std's
+`eq<T>(a: T?, b: T?)` compares two optional unions with the union's own `eq`.
+A `T?` meeting `Int?` binds `T = Int`.
+
+A tag never spreads over a union: `Ok T` meets the one `Ok` arm, and `T` is its whole payload, a union
+included (`T = A | B` is never made from two arms).
+
+### The expected type binds first
+
+Where a generic call's result goes somewhere with a type (an annotated `let`, a
+parameter, a field, a return), its type arguments come from that type wherever
+it determines them, and the arguments are checked against the result, each
+converted where needed. The arguments decide only what the expected type leaves
+open:
 
 ```salvo
-struct Box<C> { value: C }
+type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Null
 
-// `...T` absorbs every arm that is not a `Box<C>`.
-fn detach<T, C>(value: ...T | Box<C>) -> T | C => !value {
-    when value {
-        is Box<C> { return value.value }
-        is T { return value }
-    }
+fn wrap<T>(x: T) -> List<T> => !x {
+    return List(x)
 }
 
-// `T = Str | Int`, `C = Bool`; the result is the flat `Str | Int | Bool`.
-let r = detach(some_str_int_or_box())
+fn build() -> None {
+    let m: Map<Str, Json> = Map("name": "roland", "age": 35)   // each value a Json
+    let o: Json.Object = Map("name": "roland")                // the arm's payload, Map<Str, Json>
+    let w: List<Json> = wrap("x")                             // T = Json
+    let r: Result<List<Json>, Str> = Ok List("x", 2)          // a tag's payload too
+    let _ = (m, o, w, r)
+}
 ```
 
-The arms the spread does not capture are matched first; whatever is left over
-is bound to `...T`. The rules:
+This holds for every generic call: free functions, dot calls, constructors, a
+call nested in an argument, and a tag's payload. A one-arm annotation such as
+`Json.Object` binds the arguments as its payload does. It never changes a call
+whose arguments already give a result that fits: `let n: Int? = same(3)` still
+binds `T = Int`, and an overloaded name whose arguments do not fit a candidate
+as they are is not fitted to it through the expected type, so the annotation
+never makes a different overload win. In Kotlin and TypeScript the expected type
+takes part in inference the same way (`val m: Map<String, Any> = mapOf("a" to
+1)`); Rust's inference reaches the same answer only where nothing else fixed
+the type first.
 
-* A union may have **at most one** spread.
-* The spread's type must be a bare generic in scope.
-* A `...` is only ever a union arm.
-* A bare generic arm that would have to absorb several arms (`T | Box<C>`
-  meeting a three-arm union) does not match; reach for `...T` instead.
+### A generic binds the subset
+
+A type parameter binds **one type**, and for a union argument that is the subset
+of its declared union the argument holds. `same(n)` with `n: Int | Long` (two
+arms of `Number`) binds `T = Int | Long` and answers an `Int | Long`, not a
+`Number`: the body knows nothing about `T`, so it can make no value of `T`
+outside the subset the caller gave it. Generic code is checked once and emitted
+once per declared union; a subset and its union share one representation.
+
+```salvo
+fn same<T>(x: T) -> T => !x {
+    return x
+}
+
+fn count<T>(xs: List<T>) -> Int {
+    return 0
+}
+
+fn use_them(n: Int | Long, xs: List<Int | Long>) -> Int | Long => !n {
+    count(xs)
+    return same(n)
+}
+```
+
+Where the uses of `T` disagree, `T` is the smallest subset that every value
+flowing **into** it fits, and it must fit every position `T` flows **out** to.
+`pick(a, b, flag)` with `a: Int | Long` and `b: Double` binds
+`T = Int | Long | Double`; `apply(x, f)` with `x: Int | Long` and `f: (Number) ->
+Number` binds `T = Number`, because `f` returns any `Number` into `T`, so an
+`Int | Long` result is refused. Where `T` is **invariant**, under a `Mut`, the
+two must be the same subset: `grow(xs, 2.5)` with `xs: Mut List<Int | Long>` is
+refused, since a `Double` does not fit it. A written type argument
+(`same<Int | Long>(n)`) names the subset.
+
+A one-arm subset in a **parameter** names every argument of its union, written or
+declared: `fn spend<B>(l: Either<Lines, B>.Left)` takes the `Left` arm of any
+`Either<Lines, B>`, and each call infers `B` from its argument. Two overloads,
+`spend<B>(l: Either<Lines, B>.Left)` and `spend<A>(l: Either<A, Lines>.Right)`, are
+distinct, and a call picks one by the tag of its argument. Leaving the argument open
+(`Either.Left Lines`) is an error ([Writing a subset](Unions.md#writing-a-subset)). A function that takes the arm itself outranks one
+that takes its payload: `f(x: Verdict.Good)` is chosen over `f(x: Int)` for a
+`Verdict.Good`, including inside an `over` branch ([Unions](Unions.md)).
 
 ## Type aliases
 
@@ -253,17 +328,15 @@ Type aliases make union and tuple types more readable. An alias may be
 generic:
 
 ```salvo
-type Result<S, T> = Ok S | Err T
+type Choice<S, T> = Left S | Right T
 ```
 
-An alias is a name for the type it stands for, not a new type: it expands
-where it is used, with its type arguments substituted, so `Result<Int, Str>`
-and `Ok Int | Err Str` are the same type.
+A `type` of one type that is no union is an alias: a name for the type it stands for, not a new
+type. It expands where it is used, with its type arguments substituted, and has no body.
 
-An alias of a **union** is also a declaration of its own: it may state
-obligations and have a body of functions declared on it
-([A named union's functions](Data-and-Types.md#a-named-unions-functions)).
-An alias of any other type has no body.
+A `type` whose right side is a union declares a union of its own, not an alias: it is a type
+distinct from any other with the same arms, may state obligations, and may have a body of functions declared on it
+([A named union's functions](Unions.md#named-unions-and-written-sets)).
 
 Type aliases need to be imported like everything else
 ([Modules](Modules.md)).

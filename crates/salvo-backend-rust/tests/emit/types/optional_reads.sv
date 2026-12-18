@@ -32,20 +32,20 @@ fn main() [use] {
     // [rs-read-mode] A **kept** parameter is a read: the unwrap answers the
     // `&String` straight into the position — no clone, and no second `&`.
     //~ emits: crate::len_of(if kept.is_some() {
-    //~ emits: let mut kept__5_ = kept.as_ref().unwrap();
-    //~|         kept__5_
+    //~ emits: let mut __kept3_ = kept.as_ref().unwrap();
+    //~|         __kept3_
     //~|
     println("kept ${len_of(kept ?: unreachable!())}")
     let owned: Str? = "hello"
     // …and a *consuming* one still gets a value of its own.
-    //~ emits: let mut owned__6_ = owned.as_ref().unwrap();
-    //~|         owned__6_.to_string()
+    //~ emits: let mut __kept4_ = owned.as_ref().unwrap();
+    //~|         __kept4_.to_string()
     //~|
     println("owned ${shout(owned ?: unreachable!())}")
     let n: Int? = 3
     // A Copy payload needs none of it: the `Option` is Copy, so `.unwrap`
     // moves nothing.
-    //~ emits: let mut n__7_ = n.unwrap();
+    //~ emits: let mut __kept5_ = n.unwrap();
     println("copy ${(n ?: 0) + (n ?: 0)}")
 }
 
@@ -61,8 +61,8 @@ fn main() [use] {
     let maybe: Str? = "hello"
     if contains(maybe ?: unreachable!(), "ell") { println("found") }
     // A kept parameter: the unwrap's `&String` goes straight into the template.
-    //~ emits: let mut maybe__3_ = maybe.as_ref().unwrap();
-    //~|         maybe__3_
+    //~ emits: let mut __kept1_ = maybe.as_ref().unwrap();
+    //~|         __kept1_
     //~|     } else {
     //~|         panic!("salvo: unreachable at main:10:26")
     //~|     }, &String::from("ell"))
@@ -77,12 +77,11 @@ fn main() [use] {
     // owned (as it was until 2026-09-23) this read
     // `xs.as_ref().expect(…).clone().push(3)`, which appends to the clone and
     // prints `xs 1` where Kotlin prints `xs 2`.
-    //~ emits: let mut xs__5_ = xs.as_mut().unwrap();
-    //~|         &mut *xs__5_
-    //~|
+    //~ emits: &mut (*match &mut xs { Some(__v_) => &mut *__v_, _ => unreachable!() })
     //~ !emits: .clone()
     add(xs ?: unreachable!(), 3)
-    println("xs ${size(xs)}")
+    let Some xs_some = xs
+    println("xs ${size(xs_some)}")
 }
 
 //--- a_narrowed_read_borrows_unless_the_position_owns
@@ -99,32 +98,32 @@ fn main() [use] {
     let name: Str? = "hello"
     // The narrowing is consumed by its last use, so the payload is moved out
     // once; kept positions borrow it — no clone anywhere.
-    //~ emits: let mut name__3_ = name.unwrap();
-    //~ emits: crate::std_core_string::size_platform_(&name__3_)
-    //~ emits: crate::len_of(&name__3_)
+    //~ emits: let mut name_str = name.unwrap();
+    //~ emits: crate::std_core_string::size_platform_(&name_str)
+    //~ emits: crate::len_of(&name_str)
     //~ !emits: .clone()
-    if name is Str {
-        println("size ${size(name)}")
-        println("kept ${len_of(name)}")
+    if name is Str name_str {
+        println("size ${size(name_str)}")
+        println("kept ${len_of(name_str)}")
         // A binding never consumed borrows; the consuming parameter takes the value.
-        //~ emits: let mut held = &name__3_;
-        let held: Str = name
+        //~ emits: let mut held = &name_str;
+        let held: Str = name_str
         println("held ${held}")
-        //~ emits: crate::shout(name__3_)
-        println("owned ${shout(name)}")
+        //~ emits: crate::shout(name_str)
+        println("owned ${shout(name_str)}")
     }
     let b = Box { label: "boxed" }
     // A narrowed **field** read is a borrow of the field's payload.
-    //~ emits: let mut __narrowed__4_ = b.label.as_ref().unwrap();
-    //~ emits: crate::len_of(__narrowed__4_)
-    if b.label is Str {
-        println("field ${len_of(b.label)}")
+    //~ emits: let mut label = b.label.as_ref().unwrap();
+    //~ emits: crate::len_of(label)
+    if b.label is Str label {
+        println("field ${len_of(label)}")
     }
     let n: Int? = 4
     // A Copy payload is copied out of the representation.
-    //~ emits: let mut n__5_ = n.unwrap();
-    //~ emits: i32::wrapping_add(n__5_, n__5_)
-    if n is Int {
-        println("copy ${n + n}")
+    //~ emits: let mut n_int = n.unwrap();
+    //~ emits: i32::wrapping_add(n_int, n_int)
+    if n is Int n_int {
+        println("copy ${n_int + n_int}")
     }
 }

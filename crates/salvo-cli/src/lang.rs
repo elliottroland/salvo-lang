@@ -59,7 +59,7 @@ const CONTEXTUAL_PATTERNS: &[(&str, &str, &str)] = &[
     // first of all the modifiers, so the lookahead is every word that can
     // start a declaration (including the other contextual ones).
     (
-        "\\\\bexport(?=\\\\s+(fn|struct|effect|effects|handler|qualifier|type|fns|intrinsic|linear|platform|provenance|actor|iter|send|comptime|noremote|threadsafe|iterable|namespace)\\\\b)",
+        "\\\\bexport(?=\\\\s+(fn|struct|effect|effects|handler|qualifier|type|fns|intrinsic|linear|platform|provenance|actor|iter|send|comptime|noremote|threadsafe|iterable|namespace|over)\\\\b)",
         "keyword.declaration.salvo",
         "the export modifier",
     ),
@@ -143,6 +143,14 @@ const CONTEXTUAL_PATTERNS: &[(&str, &str, &str)] = &[
         "\\\\beffects(?=\\\\s+[A-Z])",
         "keyword.declaration.salvo",
         "the effect-alias grouping",
+    ),
+    // [call-over] `over Key = Json | *`: a named part list, recognised
+    // before a capitalized name and an `=`, as the parser recognises it;
+    // ahead of the clause's pattern, which would take it as a clause.
+    (
+        "\\\\bover(?=\\\\s+[A-Z][A-Za-z0-9_]*\\\\s*=(?!=))",
+        "keyword.declaration.salvo",
+        "the part-list declaration",
     ),
     // [platform-threadsafe] `threadsafe platform handler H for E`: only
     // `platform` may follow it, mirroring the parser's own lookahead.
@@ -242,6 +250,15 @@ const CONTEXTUAL_PATTERNS: &[(&str, &str, &str)] = &[
         "\\\\breplyto!?(?=\\\\s+[A-Za-z_])",
         "keyword.control.salvo",
         "a reply-token mint",
+    ),
+    // [call-over] `f(u) over A | B`: a part follows (a type, a tuple of
+    // parts, `*`, a `.S`, `...T` or `[splice]`). A variable named `over` in
+    // a product (`over * 2`)
+    // colours as the keyword too; the parser tells them apart.
+    (
+        "\\\\bover(?=\\\\s+[A-Z(*.\\\\[])",
+        "keyword.control.salvo",
+        "the over clause of a call",
     ),
     // `[use, spawn]`: the lowercase capability effects, which sit in
     // an effect list beside uppercase effect names. A comma or a bracket on
@@ -538,12 +555,22 @@ pub fn tm_grammar() -> String {
           "match": "\\.\\.\\."
         }},
         {{
+          "comment": "[qual-retype] the re-typing postfix `::` and statement `::=`, before `=` so `::=` is one operator",
+          "name": "keyword.operator.retype.salvo",
+          "match": "::=?"
+        }},
+        {{
           "name": "keyword.operator.comparison.salvo",
           "match": "==|!=|<=|>=|<|>"
         }},
         {{
           "name": "keyword.operator.logical.salvo",
           "match": "\\|\\||&&|!"
+        }},
+        {{
+          "comment": "[union-marked-order] the marked-arm separator `?|`, one operator, before the optional `?`",
+          "name": "keyword.operator.union.salvo",
+          "match": "\\?\\|"
         }},
         {{
           "name": "keyword.operator.union.salvo",
@@ -689,6 +716,7 @@ mod tests {
             salvo_syntax::parser::BY_WORD,
             salvo_syntax::parser::REFUSE_FORM,
             salvo_syntax::parser::ALIAS_WORD,
+            salvo_syntax::parser::OVER_WORD,
         ] {
             assert!(
                 CONTEXTUAL_PATTERNS.iter().any(|(regex, _, _)| regex.contains(word)),
@@ -717,7 +745,7 @@ mod tests {
         for word in [
             "fn", "struct", "effect", "effects", "handler", "qualifier", "type", "fns", "intrinsic",
             "linear", "platform", "provenance", "actor", "iter", "send", "comptime",
-            "noremote", "threadsafe", "iterable",
+            "noremote", "threadsafe", "iterable", "over",
         ] {
             assert!(
                 regex.contains(word),
@@ -781,6 +809,19 @@ mod tests {
                 "keyword `{word}` missing from generated grammar"
             );
         }
+    }
+
+    // [union-marked-order] `?|` is one union operator, listed before the optional `?`, and `tag` is
+    // no keyword.
+    #[test]
+    fn grammar_has_the_marked_arm_separator_and_no_tag_word() {
+        let value: serde_json::Value = serde_json::from_str(&tm_grammar()).unwrap();
+        let ops = value["repository"]["operators"]["patterns"].as_array().expect("operator patterns");
+        let at = |m: &str| ops.iter().position(|p| p["match"] == m);
+        let marked = at("\\?\\|").expect("a `?|` rule");
+        assert_eq!(ops[marked]["name"], "keyword.operator.union.salvo");
+        assert!(marked < at("\\?").expect("the optional rule"), "`?|` before `?`");
+        assert!(!KEYWORDS.iter().any(|(w, _)| *w == "tag"));
     }
 
     // [cli-lang] The checked-in VS Code extension grammar matches the

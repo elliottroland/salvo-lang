@@ -36,18 +36,18 @@ fn pick(flag: Bool) -> Environment.Id | Environment.Name {
 
 fn show(x: Environment.Id | Environment.Name) -> Str {
     when x {
-        is .Id {
-            return "id: ${x.value}"
+        is .Id x_id {
+            return "id: ${x_id.value}"
         }
-        is Environment.Name {
-            return "name: ${x.value}"
+        is Environment.Name x_name {
+            return "name: ${x_name.value}"
         }
     }
 }
 
 fn maybe(t: Environment.Tag Str | None) -> Str {
-    if t is Environment.Tag {
-        return "tagged ${t}"
+    if t is Environment.Tag t_tag {
+        return "tagged ${t_tag}"
     }
     return "none"
 }
@@ -62,6 +62,8 @@ fn main() [use] -> None {
     println(maybe(tag("x")))
     println(maybe(None))
 }
+
+type IdOrName = Environment.Id | Environment.Name
 //= stdout
 //= id: id
 //= name: name
@@ -140,8 +142,8 @@ fn make_s(v: Str) -> AttrValue => !v {
 
 fn describe(v: AttrValue) -> Str {
     when v {
-        is .S { return "S ${v.value}" }
-        is .N { return "N ${v.value}" }
+        is .S v_s { return "S ${v_s.value}" }
+        is .N v_n { return "N ${v_n.value}" }
     }
 }
 

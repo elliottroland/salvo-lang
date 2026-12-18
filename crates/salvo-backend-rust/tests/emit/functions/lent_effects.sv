@@ -10,26 +10,30 @@
 struct A { n: Int }
 struct B { s: Str }
 
-//~ emits: fn measure(&self, x: crate::unions::Union2<crate::lent::Ref<'_, T>, crate::lent::Ref<'_, S>>) -> i32;
+type Either<T, S> = Left T | Right S
+
+// [rs-union-enum] A union of the effect's variables is a generic enum, kept as its borrow.
+//~ emits: fn measure(&self, x: &crate::Either<T, S>) -> i32;
 //~ emits: pub trait __Stateless_Measure_<T: 'static + crate::lent::Lent, S: 'static + crate::lent::Lent>: Send + Sync {
 effect Measure<T, S> {
-    fn measure(x: T | S) -> Int => x
+    fn measure(x: Either<T, S>) -> Int => x
 }
 
 handler Sizes for Measure<A, B> {
-    fn measure(x: A | B) -> Int {
+    fn measure(x: Either<A, B>) -> Int {
         return when x {
-            is A { x.n }
-            is B { size(x.s) }
+            is Left a { a.n }
+            is Right b { size(b.s) }
         }
     }
 }
 
-//~ emits: .measure(crate::unions::Union2::U2(&crate::B { s: String::from("four") }))
+//~ emits: .measure(&b)
 fn main() [use] -> None {
     use StdConsole()
     use Sizes()
-    println("${measure<A, B>(B { s: "four" })}")
+    let b: Either<A, B> = Right(B { s: "four" })
+    println("${measure<A, B>(b)}")
 }
 
 //--- an_effect_member_taking_mut_t_bounds_its_variable_lent_mut
@@ -125,23 +129,24 @@ fn main() [use] -> None {
 //--- a_writable_union_of_lent_arms_is_reborrowed_each_time
 struct A canbe Mut { n: Int }
 struct B canbe Mut { s: Str }
+type Either<T, S> = Left Mut T | Right Mut S
 
 effect Grow<T, S> {
-    fn grow(x: Mut T | Mut S) -> None => x: Mut
+    fn grow(x: Either<T, S>) -> None => x: Mut
 }
 
 handler Grower for Grow<A, B> {
     //~ emits: let mut x = x;
-    fn grow(x: Mut A | Mut B) -> None {
+    fn grow(x: Either<A, B>) -> None {
         when x {
-            is A { x.n += 1 }
-            is B { x.s = "${x.s}!" }
+            is Left x_left { x_left.n += 1 }
+            is Right x_right { x_right.s = "${x_right.s}!" }
         }
     }
 }
 
-//~ emits 2: grow(match &mut x { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(<T as crate::lent::LentMut>::reborrow(__v_)), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(<S as crate::lent::LentMut>::reborrow(__v_)) });
-fn grow_twice<T, S>(x: Mut T | Mut S) [Grow<T, S>] -> None {
+//~ emits 2: grow(match &mut x { crate::Either__Lent::Left(__v_) => crate::Either__Lent::Left(<T as crate::lent::LentMut>::reborrow(__v_)), crate::Either__Lent::Right(__v_) => crate::Either__Lent::Right(<S as crate::lent::LentMut>::reborrow(__v_)) });
+fn grow_twice<T, S>(x: Either<T, S>) [Grow<T, S>] -> None {
     grow<T, S>(x)
     grow<T, S>(x)
 }
@@ -149,11 +154,11 @@ fn grow_twice<T, S>(x: Mut T | Mut S) [Grow<T, S>] -> None {
 fn main() [use] -> None {
     use StdConsole()
     use Grower()
-    let w: Mut A | Mut B = Mut A { n: 1 }
+    let w: Either<A, B> = Left(Mut A { n: 1 })
     grow_twice<A, B>(w)
     when w {
-        is A { println("${w.n}") }
-        is B { println(w.s) }
+        is Left w_left { println("${w_left.n}") }
+        is Right w_right { println(w_right.s) }
     }
 }
 

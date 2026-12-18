@@ -219,13 +219,13 @@ struct Skip<T>(l) : Next<self, T in l> canbe Mut {
     at: Int
 }
 
-fn next<T>(p: Mut Skip<T>(?l)) -> Emitted (T in ?l) | Finished => p: Mut {
+fn next<T>(p: Mut Skip<T>(?l)) -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 2
-    return emitted(elem)
+    return elem
 }
 
 fn iter<T>(b: Bag<T>) -> Mut Skip<T>(b) => b {

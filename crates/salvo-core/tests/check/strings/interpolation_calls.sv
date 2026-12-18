@@ -43,10 +43,3 @@ fn both(p: Point) [Fmt] -> Str => p {
     //~ error[fn-overload-ambiguous:call]
     return "${p}"
 }
-
-// [call-union-arms] …and at an arm of a union no `to_str` takes whole, the
-// arm's fill is that ambiguity.
-fn both_arms(u: Point | Int) [Fmt] -> Str => u {
-    //~ error[fn-overload-ambiguous:implicit]
-    return "${u}"
-}

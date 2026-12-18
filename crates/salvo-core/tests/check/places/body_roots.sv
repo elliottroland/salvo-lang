@@ -51,9 +51,11 @@ fn replied() [spawn] -> Int {
     return size(r)
 }
 
-// A type test asks about a type, not a place: it names no roots.
+// A type test asks about a type, not a place: it names no roots. (Its subject is a join of a place and
+// an `Int`, which no declaration holds, so the join is refused.)
 fn tested(xs: List<Str>) -> Int => xs {
-    let o: Str in xs | Int = get(xs, 0) ?: 0
+    //~ error[union-join:none]
+    let o = get(xs, 0) ?: 0
     if o is Str in _ {
         return size(o)
     }
@@ -139,4 +141,18 @@ handler Seen() for Counter {
     fn again() -> Int {
         return size(seen)
     }
+}
+
+//--- a_type_test_over_a_declared_union_names_no_roots
+// [union-join] A type test asks about a type, not a place: over a join a declaration over the
+// root holds, it names the arm, and a root only if it must.
+type Got(l) = Text (Str in l) | Num Int
+
+fn tested_in_a_declared_union(xs: List<Str>) -> Int => xs {
+    let o = if size(xs) > 1 { get(xs, 0) ?: unreachable!() } else { 0 }
+    if o is Text in _ {
+        return 1
+    }
+    let same = get(xs, 0) ?: "none"
+    return size(same)
 }

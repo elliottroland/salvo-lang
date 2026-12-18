@@ -39,10 +39,14 @@ import beta.make
 import beta.read
 
 fn show(t: Token) [] -> Str => t {
-    if t is Word {
-        return t.w
+    when t {
+        is Word t_word {
+        return t_word.w
     }
-    return "${t}"
+        is Int t_int {
+    return "${t_int}"
+        }
+    }
 }
 
 fn main() [use] -> None {
@@ -102,8 +106,8 @@ export fn show_b(t: Token) [] -> Str {
 
 export fn describe(s: Shape) [] -> Str {
     when s {
-        is Token { return "a token named ${s.name}" }
-        is Circle { return "a circle of ${s.r}" }
+        is Token s_token { return "a token named ${s_token.name}" }
+        is Circle s_circle { return "a circle of ${s_circle.r}" }
     }
 }
 // FILE: main.sv
@@ -235,25 +239,17 @@ fn main() [use, spawn] {
 //= first 7
 //= total 5
 
-// [name-dot] [kt-nested-dot-name] A `type` beside a namespace of its name
-// holding its arms — the shape the aws generator uses for Smithy enums: Rust
-// concatenates the names, Kotlin nests the members in an `object` named for
-// the type.
+// [union-tag-scope] A union imported by name brings its tags: `StorageClass.Glacier` and
+// `is Glacier` in the importing module.
 //--- a_type_namespace
 // FILE: sc.sv
-export type StorageClass = StorageClass.Standard | StorageClass.Glacier | StorageClass.Unknown
-
-export namespace StorageClass {
-    struct Standard {}
-    struct Glacier {}
-    struct Unknown { value: Str }
-}
+export type StorageClass = Standard | Glacier | Unknown Str
 
 export fn describe(c: StorageClass) [] -> Str => c {
     when c {
-        is StorageClass.Standard { return "standard" }
-        is StorageClass.Glacier { return "glacier" }
-        is StorageClass.Unknown { return "unknown: ${c.value}" }
+        is Standard { return "standard" }
+        is Glacier { return "glacier" }
+        is Unknown c_unknown { return "unknown: ${c_unknown}" }
     }
 }
 // FILE: main.sv
@@ -262,10 +258,10 @@ import sc.describe
 
 fn main() [use] {
     use StdConsole()
-    let one: StorageClass = StorageClass.Glacier {}
+    let one: StorageClass = Glacier
     println(describe(one))
-    println(describe(StorageClass.Standard {}))
-    println(describe(StorageClass.Unknown { value: "DEEP" }))
+    println(describe(Standard))
+    println(describe(StorageClass.Unknown "DEEP"))
 }
 //= stdout
 //= glacier

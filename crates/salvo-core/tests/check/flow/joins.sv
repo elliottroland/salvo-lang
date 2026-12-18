@@ -503,12 +503,8 @@ fn three_paths_one_claim(a: Cursor(?r), c: Bool, d: Bool) [] -> Char => a {
     return at(a.str, p)
 }
 
-// Arms of different shapes are not compared: the lone `Int` arm keeps its
-// claim beside a `Str`.
+// A value and `None` are not compared: the `Int` arm keeps its claim.
 fn different_shapes_keep(a: Cursor(?r), c: Bool) [] -> Int => a {
-    let _p = if c { a.pos } else { "none" }
-    //~ type[Idx(a.str) Int | Str]
-    type?(_p)
     let _q = if c { a.pos } else { None }
     //~ type[(Idx(a.str) Int)?]
     type?(_q)
@@ -601,24 +597,26 @@ fn constant_claims(c: Bool, n: InRange(0, 100) Int, m: InRange(0, 100) Int, k: I
     return plain(p) + q + r
 }
 
-// A written union of two claims is not a join: a parameter declared so keeps
-// both arms, a value with either claim is passed to it, and a local takes it
-// whole.
-fn written_union(a: Cursor(?r), b: Cursor(?r2), x: Idx(a.str) Int | Idx(b.str) Int) [] -> Int => a, b, x {
-    //~ type[Idx(a.str) Int | Idx(b.str) Int]
+// A written union of two claims is not a join: the arms carry tags
+// [union-set], a parameter declared so keeps both arms, a value with either
+// claim is passed to it under its tag, and a local takes it whole.
+type Which = ByA Int | ByB Int
+
+fn written_union(a: Cursor(?r), b: Cursor(?r2), x: ByA Idx(a.str) Int | ByB Idx(b.str) Int) [] -> Int => a, b, x {
+    //~ type[ByA Idx(a.str) Int | ByB Idx(b.str) Int]
     type?(x)
     let _y = x
-    //~ type[Idx(a.str) Int | Idx(b.str) Int]
+    //~ type[ByA Idx(a.str) Int | ByB Idx(b.str) Int]
     type?(_y)
     return 0
 }
 
-fn forward_written_union(a: Cursor(?r), b: Cursor(?r2), x: Idx(a.str) Int | Idx(b.str) Int) [] -> Int => a, b, x {
+fn forward_written_union(a: Cursor(?r), b: Cursor(?r2), x: ByA Idx(a.str) Int | ByB Idx(b.str) Int) [] -> Int => a, b, x {
     return written_union(a, b, x)
 }
 
 fn pass_written_union(a: Cursor(?r), b: Cursor(?r2), c: Bool) [] -> Int => a, b {
-    let _i = written_union(a, b, a.pos)
+    let _i = written_union(a, b, ByA a.pos)
     // The plain join fits a written `Int`: the claims go.
     let z: Int = if c { a.pos } else { b.pos }
     //~ type[Int]
@@ -627,30 +625,51 @@ fn pass_written_union(a: Cursor(?r), b: Cursor(?r2), c: Bool) [] -> Int => a, b 
     let _o: (Idx(a.str) Int)? = if c { a.pos } else { None }
     //~ type[(Idx(a.str) Int)?]
     type?(_o)
-    return written_union(a, b, b.pos) + z
+    return written_union(a, b, ByB b.pos) + z
 }
 
-// A join never reads the type it is checked against (user decision
-// 2026-11-11): the join of two claims is the plain `Int`, which fits no arm
-// of a written union of the claims, however the paths nest.
+// A claim is demanded of the arm its tag names: a claim about the other
+// cursor, or about a third, fits no arm [union-set] [qual-depend-field].
+fn wrong_claims(a: Cursor(?r), b: Cursor(?r2), c: Cursor(?r3)) [] -> Int => a, b, c {
+    //~ error[call-resolve:no-overload]
+    let _i = written_union(a, b, ByB a.pos)
+    //~ error[call-resolve:no-overload]
+    let _j = written_union(a, b, ByA c.pos)
+    // The tag takes the parameter's type, which refuses its payload; the call
+    // then reports the unknown argument again (ROADMAP 0db).
+    //~ error[type-union:no-arm]
+    //~ error[call-resolve:no-overload]
+    let _k = written_union(a, b, ByA 3)
+    return 0
+}
+
+// [union-set] Arms told apart only by what their claims are about need tags.
+//~ error[union-set:dependent-claims]
+fn untagged(a: Cursor(?r), b: Cursor(?r2), x: Idx(a.str) Int | Idx(b.str) Int) [] -> Int => a, b, x {
+    return 0
+}
+
+// [union-join] A join with an expected union lifts each branch into it first
+// (user decision, N6a1, replacing "a join never reads the type it is checked
+// against" of 2026-11-11): `a.pos` enters `ByA` by its claim, `b.pos` `ByB`.
+// A nested join that is no tail of this one has already joined to the plain
+// `Int`, which fits no arm, and so does a branch with no claim.
 fn join_under_written_union(a: Cursor(?r), b: Cursor(?r2), c: Bool, d: Bool) [] -> Int => a, b {
-    //~ error[type-union:no-arm]
-    //~ error[var-let-infer:annotation-mismatch]
-    let _y: Idx(a.str) Int | Idx(b.str) Int = if c { a.pos } else { b.pos }
-    //~ error[type-union:no-arm]
-    //~ error[var-let-infer:annotation-mismatch]
-    let _w: Idx(a.str) Int | Idx(b.str) Int = when {
+    let _y: ByA Idx(a.str) Int | ByB Idx(b.str) Int = if c { a.pos } else { b.pos }
+    let _w: ByA Idx(a.str) Int | ByB Idx(b.str) Int = when {
         c { b.pos }
         d { a.pos }
         else { b.pos }
     }
     //~ error[type-union:no-arm]
     //~ error[var-let-infer:annotation-mismatch]
-    let _n: Idx(a.str) Int | Idx(b.str) Int = if c { if d { a.pos } else { b.pos } } else { a.pos }
+    let _n: ByA Idx(a.str) Int | ByB Idx(b.str) Int = if c { if d { a.pos } else { b.pos } } else { a.pos }
     //~ error[type-union:no-arm]
     //~ error[var-let-infer:annotation-mismatch]
-    let _v: Idx(a.str) Int | Idx(b.str) Int = if c { a.pos } else { 0 }
+    let _v: ByA Idx(a.str) Int | ByB Idx(b.str) Int = if c { a.pos } else { 0 }
     return 0
 }
 
 fn main() {}
+
+type LeftOrRight = Left | Right

@@ -43,7 +43,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if st.has_none_arm() && !t.has_none_arm() {
                 return None;
             }
-            Some(Ty::Union(st.value_arms().into_iter().cloned().collect()))
+            Some(Ty::anon_union(st.value_arms().into_iter().cloned().collect()))
         })
     }
 
@@ -110,15 +110,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             let mut u = salvo_core::types::spread_union_quals(arms);
             if t.has_none_arm() && args[i].ty.has_none_arm() {
-                if let Ty::Union(a) = &mut u {
-                    a.push(Ty::none());
+                if let Some(a) = u.set_arms() {
+                    u = Ty::anon_union(a.iter().cloned().chain(std::iter::once(Ty::none())).collect());
                 }
             }
             ps[i].ty = u;
         }
     }
 
-    /// [rs-mixed-arg] `code`, a borrow of a mixed value of type `src` (`&Union2<&str,
+    /// [rs-mixed-arg] `code`, a borrow of a mixed value of type `src` (`&Free_AB<&str,
     /// String>`), as a borrow of its arm's value (`&str`): a projection arm
     /// is already one, an owned arm is borrowed where it is. Optional
     /// (`Some(…)`) where `opt`; a source with a `None` arm stays `None`.
@@ -147,7 +147,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return None;
         }
         let n = vs.len();
-        self.s.union_sizes.insert(n);
         // A fill's parameters are erased (`Str | Str`): which arm is the
         // borrow is not written, so each arm is borrowed in a form that
         // takes either.
@@ -158,6 +157,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         } else {
             None
         };
+        let paths: Vec<String> = (0..n).map(|i| self.s.positional_union(n, i)).collect();
         let mut arms: Vec<String> = vs
             .iter()
             .enumerate()
@@ -175,7 +175,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 } else {
                     "__a_".to_string()
                 };
-                let pat = format!("crate::unions::Union{n}::U{}(__a_)", i + 1);
+                let pat = format!("{}(__a_)", paths[i]);
                 if src_opt { format!("Some({pat}) => Some({x})") } else { format!("{pat} => {x}") }
             })
             .collect();
@@ -293,7 +293,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         ok = false;
                         continue;
                     }
-                    arms = Some(Ty::Union(st.value_arms().into_iter().cloned().collect()));
+                    arms = Some(Ty::anon_union(st.value_arms().into_iter().cloned().collect()));
                 }
             }
             let Some(arms) = arms.filter(|_| ok) else { continue };

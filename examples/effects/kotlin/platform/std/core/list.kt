@@ -9,7 +9,10 @@ typealias MutList<T> = kotlin.collections.MutableList<T>
 // [platform-iterable] The host's loop over a list: the list itself.
 fun <T> each(list: List<T>): Iterable<T> = list
 
-fun <T> get(list: List<T>, index: Int): T? = list.getOrNull(index)
+// [kt-option-box] A generic `T?` is built with `salvo.some`: an element that is itself `None`
+// (a `List<Int?>`'s) is a box, so it stays apart from the absent element.
+@Suppress("UNCHECKED_CAST")
+fun <T> get(list: List<T>, index: Int): T? = if (index >= 0 && index < list.size) salvo.some(list[index]) as T? else null
 
 // [col-idx] The total read: the index was proven in range, and the element is
 // answered as it is, so a stored `null` stays a value.
@@ -27,20 +30,24 @@ fun <T> append(list: MutList<T>, items: List<T>) {
     list.addAll(items)
 }
 
-fun <T> removeFirst(list: MutList<T>): T? = if (list.isEmpty()) null else list.removeAt(0)
+@Suppress("UNCHECKED_CAST")
+fun <T> removeFirst(list: MutList<T>): T? = if (list.isEmpty()) null else salvo.some(list.removeAt(0)) as T?
 
-fun <T> removeLast(list: MutList<T>): T? = if (list.isEmpty()) null else list.removeAt(list.size - 1)
+@Suppress("UNCHECKED_CAST")
+fun <T> removeLast(list: MutList<T>): T? = if (list.isEmpty()) null else salvo.some(list.removeAt(list.size - 1)) as T?
 
+@Suppress("UNCHECKED_CAST")
 fun <T> removeAt(list: MutList<T>, index: Int): T? =
-    if (index >= 0 && index < list.size) list.removeAt(index) else null
+    if (index >= 0 && index < list.size) salvo.some(list.removeAt(index)) as T? else null
 
 // [col-insert] The element back when the index is outside 0..=size.
+@Suppress("UNCHECKED_CAST")
 fun <T> insertAt(list: MutList<T>, index: Int, elem: T): T? =
     if (index >= 0 && index <= list.size) {
         list.add(index, elem)
         null
     } else {
-        elem
+        salvo.some(elem) as T?
     }
 
 // [col-remove-range] Clamped to the list.

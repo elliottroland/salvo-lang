@@ -224,7 +224,7 @@ fn type_vars(f: &FnDecl) -> BTreeSet<String> {
 
 /// [proj-root-slot] The slots `f`'s parameters bind to a struct's root
 /// (`ListIter<T>(?l)`, with their `?`): no type variable's own slot, even
-/// where one is written over a variable (`Emitted (T in ?l)`).
+/// where one is written over a variable (`(T in ?l)?`).
 fn struct_root_slots(f: &FnDecl, vars: &BTreeSet<String>) -> BTreeSet<String> {
     let mut struct_slots: BTreeSet<String> = BTreeSet::new();
     struct StructRoots<'a>(&'a BTreeSet<String>, &'a mut BTreeSet<String>);
@@ -480,8 +480,9 @@ fn drop_rootless(t: &mut Type) {
                     if !is_proj_qual(q) {
                         return true;
                     }
-                    q.from.retain(|f| !is_none_root(f));
-                    !q.from.is_empty()
+                    // `in None` alone is no projection; beside a root it says the
+                    // value may be owned [proj-mixed].
+                    !q.from.iter().all(is_none_root)
                 });
             }
         }
@@ -540,7 +541,9 @@ impl MutVisitor for Rest<'_> {
             if had_slot {
                 self.refused.push(q.span);
             }
-            q.from.retain(|f| !is_slot(f) && !is_none_root(f));
+            // [proj-mixed] `None` beside a root stays: the value may be owned.
+            let only_none = q.from.iter().filter(|f| !is_slot(f)).all(is_none_root);
+            q.from.retain(|f| !is_slot(f) && !(only_none && is_none_root(f)));
             !q.from.is_empty() || had_slot
         });
     }
@@ -789,7 +792,7 @@ impl Occurrences<'_> {
                     path.pop();
                 }
             }
-            Type::Array { elem: inner, .. } | Type::Nullable { inner, .. } | Type::Spread { inner, .. } => {
+            Type::Array { elem: inner, .. } | Type::Nullable { inner, .. } | Type::Spread { inner, .. } | Type::Marked { inner, .. } => {
                 path.push(SlotStep::Inner);
                 self.ty(inner, site, path);
                 path.pop();
@@ -804,7 +807,7 @@ impl Occurrences<'_> {
                 self.ty(ret, site, path);
                 path.pop();
             }
-            Type::Literal { .. } => {}
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
         }
     }
 }

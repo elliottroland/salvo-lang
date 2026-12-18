@@ -3,45 +3,6 @@
 // `crate::lent::Own`, and lends each argument without copying it. Run data:
 // `salvo-cli/tests/run/types/lent_generics.sv`.
 
-//--- a_union_bound_arm_is_lent_nested
-// [generic-union-span] `pair<A | B, C>` at a lent `A | B | C`: the slot is
-// `Union2<Ref<'_, T>, Ref<'_, S>>`, so at `T = A | B` it is
-// `Union2<Union2<&A, &B>, &C>`, and the lent arms are moved into it.
-struct A { n: Int }
-struct B { s: Str }
-struct C { n: Int }
-
-//~ emits: pub fn pair<'i_, 'u0_, T: crate::lent::Own + 'i_, S: crate::lent::Own + 'i_>(mut x: crate::unions::Union2<crate::lent::Ref<'u0_, T>, crate::lent::Ref<'u0_, S>>, f: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> i32, g: &'i_ mut dyn FnMut(crate::lent::Ref<'_, S>) -> i32) -> i32 {
-//~ !emits: clone()
-fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
-    return when x {
-        is T { f(x) }
-        is S { g(x) }
-    }
-}
-
-fn f(v: A | B) -> Int {
-    return 1
-}
-
-fn g(v: C) -> Int {
-    return v.n
-}
-
-//~ emits: crate::pair::<crate::unions::Union2<crate::A, crate::B>, crate::C>(match u { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(crate::unions::Union2::U1(__v_)), crate::unions::Union3::U2(__v_) => crate::unions::Union2::U1(crate::unions::Union2::U2(__v_)), crate::unions::Union3::U3(__v_) => crate::unions::Union2::U2(__v_) }
-fn wide(u: A | B | C) -> Int => u {
-    return pair<A | B, C>(u)
-}
-
-fn main() [use] -> None {
-    use StdConsole()
-    let u: A | B | C = A { n: 1 }
-    println("${wide(u)}")
-    // An owned local is lent where it stands.
-    //~ emits: crate::pair::<crate::unions::Union2<crate::A, crate::B>, crate::C>(match (&u).as_ref() {
-    println("${pair<A | B, C>(u)}")
-}
-
 //--- a_lent_value_is_passed_down_as_it_is
 // A generic body hands its lent `T` on unchanged, and an implicit over `T`
 // takes it the same way.
@@ -137,62 +98,30 @@ fn touch<T>(v: Mut T, f: (x: Mut T) -> None) -> None {
     f(v)
 }
 
-fn poke(x: Mut A | Mut B) -> None {
+fn poke(x: MAB) -> None {
     when x {
-        is A { add(x.xs, 9) }
-        is B { x.name = "poked" }
+        is A x_a { add(x_a.xs, 9) }
+        is B x_b { x_b.name = "poked" }
     }
 }
 
-// The narrowed arm is lent where it stands: no copy of the `A`.
-//~ emits: crate::touch::<crate::A>(&mut *u__3_, &mut |mut x| {
+// The narrowed arm is lent where it stands: no copy of the `A` (the arm matched again where it is lent).
+//~ emits: crate::touch::<crate::A>(&mut (*match &mut u { crate::MAbc__Lent::A(__v_) => &mut **__v_, _ => unreachable!() }), &mut |mut x| {
 //~ !emits: clone()
-fn wide(u: Mut A | Mut B | Mut C) -> None {
-    if u is Mut A | Mut B {
-        touch(u, (x) -> poke(x))
+fn wide(u: MAbc) -> None {
+    if u is A | B {
+        touch(u, (x) -> poke(x)) over *
     }
 }
 
 fn main() -> None {
-    let m: Mut A | Mut B | Mut C = Mut A { xs: Mut List(1, 2) }
+    let m: MAbc = Mut A { xs: Mut List(1, 2) }
     wide(m)
 }
 
-//--- a_narrowed_name_is_lent_to_a_generic_slot
-// The union of borrows a narrowing holds is the slot's lent form at `T = A`,
-// `S = B`: passed as it is.
-struct A { n: Int }
-struct B { s: Str }
-struct C { n: Int }
-
-fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
-    return when x {
-        is T { f(x) }
-        is S { g(x) }
-    }
-}
-
-fn f(v: A) -> Int {
-    return v.n
-}
-
-fn g(v: B) -> Int {
-    return size(v.s)
-}
-
-//~ emits: return crate::pair::<crate::A, crate::B>(u__3_, &mut |__a0_: &crate::A| crate::f(__a0_), &mut |__a0_: &crate::B| crate::g(__a0_));
-//~ !emits: clone()
-fn wide(u: A | B | C) -> Int => u {
-    if u is A | B {
-        return pair(u)
-    }
-    return 0
-}
-
-fn main() [use] -> None {
-    use StdConsole()
-    println("${wide(A { n: 6 })}")
-}
+type AnyABC = A | B | C
+type MAB = Mut A | Mut B
+type MAbc = Mut A | Mut B | Mut C
 
 //--- a_read_before_a_later_argument_writes_it_is_refused
 // [rs-mut-arg-hoist] A lent `T` read while a later argument writes its root:
@@ -241,23 +170,27 @@ fn main() -> None {
 
 //--- a_mut_union_of_a_variable_is_lent_after_the_call_beside_it
 struct P canbe Mut { xs: Mut List<Int> }
+type Either<T> = Left Mut T | Right Str
 
-fn bump(p: Mut P) -> Int {
-    add(p.xs, 1)
-    return size(p.xs)
+fn bump(e: Either<P>) -> Int {
+    if e is Left e_left {
+        add(e_left.xs, 1)
+        return size(e_left.xs)
+    }
+    return 0
 }
 
-fn q<T>(x: Mut T | Mut Str, n: Int, f: (v: Mut T) -> None) -> None {
-    if x is Mut T {
-        f(x)
+fn q<T>(x: Either<T>, n: Int, f: (v: Mut T) -> None) -> None {
+    if x is Left x_left {
+        f(x_left)
     }
 }
 
 fn main() -> None {
-    let a = Mut P { xs: Mut List<Int>() }
-    //~ emits: { let __arg1__ = crate::bump(&mut a); crate::q::<crate::P>(crate::unions::Union2::U1(&mut a), __arg1__, &mut |mut v| {
+    let e: Either<P> = Left(Mut P { xs: Mut List<Int>() })
+    //~ emits: { let __arg1__ = crate::bump(match &mut e { crate::Either::Left(__v_) => crate::Either__Lent::Left(__v_), crate::Either::Right(__v_) => crate::Either__Lent::Right(__v_) }); crate::q::<crate::P>(match &mut e { crate::Either::Left(__v_) => crate::Either__Lent::Left(__v_), crate::Either::Right(__v_) => crate::Either__Lent::Right(__v_) }, __arg1__, &mut |mut v| {
     //~ !emits: clone()
-    q(a, bump(a), (v) -> { add(v.xs, 7) })
+    q(e, bump(e), (v) -> { add(v.xs, 7) })
 }
 
 //--- a_read_only_projection_binding_lends_as_itself

@@ -2,9 +2,10 @@ package salvo.main
 
 interface Sequencer {
     fun next(out: salvo.SalvoReply)
+    interface Message
     data class Next(
         val out: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_Sequencer_Next_ : salvo.WireCodec<Sequencer.Next> {
@@ -27,11 +28,12 @@ class __Mon_Sequencer_(
 
 interface Inventory {
     fun reserve(sku: String, qty: Int, out: salvo.SalvoReply)
+    interface Message
     data class Reserve(
         val sku: String,
         val qty: Int,
         val out: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_Inventory_Reserve_ : salvo.WireCodec<Inventory.Reserve> {
@@ -60,10 +62,11 @@ fun key(m: Inventory.Reserve): Long? {
 
 interface Search {
     fun query(word: String, out: salvo.SalvoReply)
+    interface Message
     data class Query(
         val word: String,
         val out: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_Search_Query_ : salvo.WireCodec<Search.Query> {
@@ -87,10 +90,11 @@ class __Mon_Search_(
 
 interface Lookup {
     fun lookup(key: String, out: salvo.SalvoReply)
+    interface Message
     data class Lookup(
         val key: String,
         val out: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_Lookup_Lookup_ : salvo.WireCodec<Lookup.Lookup> {
@@ -392,11 +396,12 @@ class __Actor_Scattering_(private val handler: Scattering) : salvo.SalvoActor {
 
 interface Gather {
     fun scatter(word: String, members: List<Int>, out: salvo.SalvoReply)
+    interface Message
     data class Scatter(
         val word: String,
         val members: List<Int>,
         val out: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_Gather_Scatter_ : salvo.WireCodec<Gather.Scatter> {
@@ -441,8 +446,8 @@ class Gathering : Gather {
             val out: salvo.SalvoReply? = salvo.std.core.deque.removeFirstPlatform_(pending)
             when {
                 (out != null) -> {
-                    val out__1_: salvo.SalvoReply = out!!
-                    salvo.SalvoSched.replyWire(out__1_, total, salvo.IntCodec)
+                    val outReply: salvo.SalvoReply = out!!
+                    salvo.SalvoSched.replyWire(outReply, total, salvo.IntCodec)
                 }
                 (out == null) -> {
                 }
@@ -544,11 +549,12 @@ class __Actor_Hedging_(private val handler: Hedging) : salvo.SalvoActor {
 
 interface Race {
     fun race(key: String, members: List<Int>, out: salvo.SalvoReply)
+    interface Message
     data class Race(
         val key: String,
         val members: List<Int>,
         val out: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_Race_Race_ : salvo.WireCodec<Race.Race> {
@@ -586,8 +592,8 @@ class Racing : Race {
         val out: salvo.SalvoReply? = salvo.std.core.deque.removeFirstPlatform_(pending)
         when {
             (out != null) -> {
-                val out__1_: salvo.SalvoReply = out!!
-                salvo.SalvoSched.replyWire(out__1_, answer, salvo.StrCodec)
+                val outReply2: salvo.SalvoReply = out!!
+                salvo.SalvoSched.replyWire(outReply2, answer, salvo.StrCodec)
             }
             (out == null) -> {
             }
@@ -683,8 +689,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
             val __pick1_: String? = salvo.std.core.list.getPlatform_(parts, 0)
             when {
                 (__pick1_ != null) -> {
-                    val __pick1__1_: String = __pick1_!!
-                    __pick1__1_
+                    val __kept1_: String = __pick1_!!
+                    __kept1_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at main:247:43")
@@ -695,8 +701,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
             val __pick2_: String? = salvo.std.core.list.getPlatform_(parts, 1)
             when {
                 (__pick2_ != null) -> {
-                    val __pick2__2_: String = __pick2_!!
-                    __pick2__2_
+                    val __kept2_: String = __pick2_!!
+                    __kept2_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at main:248:47")
@@ -708,8 +714,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
         val __pick3_: String? = salvo.std.core.list.getPlatform_(shards, 0)
         when {
             (__pick3_ != null) -> {
-                val __pick3__3_: String = __pick3_!!
-                __pick3__3_
+                val __kept3_: String = __pick3_!!
+                __kept3_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:250:69")
@@ -719,8 +725,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
         val __pick4_: String? = salvo.std.core.list.getPlatform_(shards, 2)
         when {
             (__pick4_ != null) -> {
-                val __pick4__4_: String = __pick4_!!
-                __pick4__4_
+                val __kept4_: String = __pick4_!!
+                __kept4_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:250:103")
@@ -731,8 +737,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
         val __pick5_: String? = salvo.std.core.list.getPlatform_(shards, 0)
         when {
             (__pick5_ != null) -> {
-                val __pick5__5_: String = __pick5_!!
-                __pick5__5_
+                val __kept5_: String = __pick5_!!
+                __kept5_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:251:67")
@@ -742,8 +748,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
         val __pick6_: String? = salvo.std.core.list.getPlatform_(shards, 3)
         when {
             (__pick6_ != null) -> {
-                val __pick6__6_: String = __pick6_!!
-                __pick6__6_
+                val __kept6_: String = __pick6_!!
+                __kept6_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:251:101")
@@ -754,8 +760,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
         val __pick7_: String? = salvo.std.core.list.getPlatform_(shards, 0)
         when {
             (__pick7_ != null) -> {
-                val __pick7__7_: String = __pick7_!!
-                __pick7__7_
+                val __kept7_: String = __pick7_!!
+                __kept7_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:252:68")
@@ -765,8 +771,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
         val __pick8_: String? = salvo.std.core.list.getPlatform_(shards, 1)
         when {
             (__pick8_ != null) -> {
-                val __pick8__8_: String = __pick8_!!
-                __pick8__8_
+                val __kept8_: String = __pick8_!!
+                __kept8_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at main:252:102")
@@ -812,12 +818,13 @@ fun shop(console_: salvo.std.core.console.Console, stock: Int) {
 interface Boot {
     fun boot(done: salvo.SalvoReply)
     fun stop(done: salvo.SalvoReply)
+    interface Message
     data class Boot(
         val done: salvo.SalvoReply,
-    )
+    ) : Message
     data class Stop(
         val done: salvo.SalvoReply,
-    )
+    ) : Message
 }
 
 object __Codec_Boot_Boot_ : salvo.WireCodec<Boot.Boot> {
@@ -873,8 +880,8 @@ class Booting(private val at: salvo.std.net.NodeEndpoint, private val all: List<
     override fun stop(done: salvo.SalvoReply) {
         val group: Int? = nodes
         if (!((group == null))) {
-            val group__1_: Int = group!!
-            salvo.SalvoSched.sendWire(group__1_, salvo.std.net.__Msg_NodeGroup_.Leave(), salvo.std.net.__PROTO_NodeGroup_, salvo.std.net.__Codec___Msg_NodeGroup__)
+            val groupSome: Int = group!!
+            salvo.SalvoSched.sendWire(groupSome, salvo.std.net.__Msg_NodeGroup_.Leave(), salvo.std.net.__PROTO_NodeGroup_, salvo.std.net.__Codec___Msg_NodeGroup__)
         }
         salvo.SalvoSched.replyWire(done, true, salvo.BoolCodec)
     }
@@ -1020,15 +1027,15 @@ class Elected__Sequencer_(private val group: Int, private val config: salvo.std.
             }
             val to: Int? = chosen
             if (!((to == null))) {
-                val to__1_: Int = to!!
-                val __fwd_to__m1_: Int = to__1_
+                val toSome: Int = to!!
+                val __fwd_to__m1_: Int = toSome
                 val __fwd_msg__m2_: Sequencer.Next = m
                 salvo.SalvoSched.sendWire(__fwd_to__m1_, __Msg_Sequencer_.Next(__fwd_msg__m2_.out), __PROTO_Sequencer_, __Codec___Msg_Sequencer__)
                 return
             }
             wait = salvo.std.net.routeWait(group, view, wait, config)
         }
-        throw AssertionError("salvo: unreachable at std.net:1893:9")
+        throw AssertionError("salvo: unreachable at std.net:1906:9")
     }
 }
 
@@ -1075,8 +1082,8 @@ class Sharded__Inventory_(private val group: Int, private val config: salvo.std.
             val __pick1_: Long? = key(m)
             when {
                 (__pick1_ != null) -> {
-                    val __pick1__1_: Long = __pick1_!!
-                    __pick1__1_
+                    val __kept2_: Long = __pick1_!!
+                    __kept2_
                 }
                 else -> {
                     0L
@@ -1097,11 +1104,11 @@ class Sharded__Inventory_(private val group: Int, private val config: salvo.std.
                     val __pick2_: salvo.std.net.RouteMember? = salvo.std.core.list.getPlatform_(view.members, ((magnitude % (n).toLong())).toInt())
                     when {
                         (__pick2_ != null) -> {
-                            val __pick2__2_: salvo.std.net.RouteMember = __pick2_!!
-                            __pick2__2_
+                            val __kept3_: salvo.std.net.RouteMember = __pick2_!!
+                            __kept3_
                         }
                         else -> {
-                            throw AssertionError("salvo: unreachable at std.net:1793:83")
+                            throw AssertionError("salvo: unreachable at std.net:1806:83")
                         }
                     }
                 }
@@ -1112,7 +1119,7 @@ class Sharded__Inventory_(private val group: Int, private val config: salvo.std.
             }
             wait = salvo.std.net.routeWait(group, view, wait, config)
         }
-        throw AssertionError("salvo: unreachable at std.net:1789:9")
+        throw AssertionError("salvo: unreachable at std.net:1802:9")
     }
 }
 
@@ -1157,11 +1164,11 @@ sealed class __Msg_Sequencer_ {
 object __Codec___Msg_Sequencer__ : salvo.WireCodec<__Msg_Sequencer_> {
     override fun enc(v: __Msg_Sequencer_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Sequencer_.Next -> { out.u8(0); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_Sequencer_.Next -> { salvo.StrCodec.enc("next", out); salvo.ReplyCodec.enc(v.out, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Sequencer_ = when (inp.u8()) {
-            0 -> __Msg_Sequencer_.Next(salvo.ReplyCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Sequencer_ = when (salvo.StrCodec.dec(inp)) {
+            "next" -> __Msg_Sequencer_.Next(salvo.ReplyCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -1176,11 +1183,11 @@ sealed class __Msg_Inventory_ {
 object __Codec___Msg_Inventory__ : salvo.WireCodec<__Msg_Inventory_> {
     override fun enc(v: __Msg_Inventory_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Inventory_.Reserve -> { out.u8(0); salvo.StrCodec.enc(v.sku, out); salvo.IntCodec.enc(v.qty, out); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_Inventory_.Reserve -> { salvo.StrCodec.enc("reserve", out); salvo.StrCodec.enc(v.sku, out); salvo.IntCodec.enc(v.qty, out); salvo.ReplyCodec.enc(v.out, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Inventory_ = when (inp.u8()) {
-            0 -> __Msg_Inventory_.Reserve(salvo.StrCodec.dec(inp), salvo.IntCodec.dec(inp), salvo.ReplyCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Inventory_ = when (salvo.StrCodec.dec(inp)) {
+            "reserve" -> __Msg_Inventory_.Reserve(salvo.StrCodec.dec(inp), salvo.IntCodec.dec(inp), salvo.ReplyCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -1195,11 +1202,11 @@ sealed class __Msg_Search_ {
 object __Codec___Msg_Search__ : salvo.WireCodec<__Msg_Search_> {
     override fun enc(v: __Msg_Search_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Search_.Query -> { out.u8(0); salvo.StrCodec.enc(v.word, out); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_Search_.Query -> { salvo.StrCodec.enc("query", out); salvo.StrCodec.enc(v.word, out); salvo.ReplyCodec.enc(v.out, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Search_ = when (inp.u8()) {
-            0 -> __Msg_Search_.Query(salvo.StrCodec.dec(inp), salvo.ReplyCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Search_ = when (salvo.StrCodec.dec(inp)) {
+            "query" -> __Msg_Search_.Query(salvo.StrCodec.dec(inp), salvo.ReplyCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -1214,11 +1221,11 @@ sealed class __Msg_Lookup_ {
 object __Codec___Msg_Lookup__ : salvo.WireCodec<__Msg_Lookup_> {
     override fun enc(v: __Msg_Lookup_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Lookup_.Lookup -> { out.u8(0); salvo.StrCodec.enc(v.key, out); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_Lookup_.Lookup -> { salvo.StrCodec.enc("lookup", out); salvo.StrCodec.enc(v.key, out); salvo.ReplyCodec.enc(v.out, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Lookup_ = when (inp.u8()) {
-            0 -> __Msg_Lookup_.Lookup(salvo.StrCodec.dec(inp), salvo.ReplyCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Lookup_ = when (salvo.StrCodec.dec(inp)) {
+            "lookup" -> __Msg_Lookup_.Lookup(salvo.StrCodec.dec(inp), salvo.ReplyCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -1233,11 +1240,11 @@ sealed class __Msg_Gather_ {
 object __Codec___Msg_Gather__ : salvo.WireCodec<__Msg_Gather_> {
     override fun enc(v: __Msg_Gather_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Gather_.Scatter -> { out.u8(0); salvo.StrCodec.enc(v.word, out); salvo.ListCodec(salvo.EffCodec).enc(v.members, out); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_Gather_.Scatter -> { salvo.StrCodec.enc("scatter", out); salvo.StrCodec.enc(v.word, out); salvo.ListCodec(salvo.EffCodec).enc(v.members, out); salvo.ReplyCodec.enc(v.out, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Gather_ = when (inp.u8()) {
-            0 -> __Msg_Gather_.Scatter(salvo.StrCodec.dec(inp), salvo.ListCodec(salvo.EffCodec).dec(inp), salvo.ReplyCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Gather_ = when (salvo.StrCodec.dec(inp)) {
+            "scatter" -> __Msg_Gather_.Scatter(salvo.StrCodec.dec(inp), salvo.ListCodec(salvo.EffCodec).dec(inp), salvo.ReplyCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -1252,11 +1259,11 @@ sealed class __Msg_Race_ {
 object __Codec___Msg_Race__ : salvo.WireCodec<__Msg_Race_> {
     override fun enc(v: __Msg_Race_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Race_.Race -> { out.u8(0); salvo.StrCodec.enc(v.key, out); salvo.ListCodec(salvo.EffCodec).enc(v.members, out); salvo.ReplyCodec.enc(v.out, out) }
+            is __Msg_Race_.Race -> { salvo.StrCodec.enc("race", out); salvo.StrCodec.enc(v.key, out); salvo.ListCodec(salvo.EffCodec).enc(v.members, out); salvo.ReplyCodec.enc(v.out, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Race_ = when (inp.u8()) {
-            0 -> __Msg_Race_.Race(salvo.StrCodec.dec(inp), salvo.ListCodec(salvo.EffCodec).dec(inp), salvo.ReplyCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Race_ = when (salvo.StrCodec.dec(inp)) {
+            "race" -> __Msg_Race_.Race(salvo.StrCodec.dec(inp), salvo.ListCodec(salvo.EffCodec).dec(inp), salvo.ReplyCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
@@ -1272,13 +1279,13 @@ sealed class __Msg_Boot_ {
 object __Codec___Msg_Boot__ : salvo.WireCodec<__Msg_Boot_> {
     override fun enc(v: __Msg_Boot_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Boot_.Boot -> { out.u8(0); salvo.ReplyCodec.enc(v.done, out) }
-            is __Msg_Boot_.Stop -> { out.u8(1); salvo.ReplyCodec.enc(v.done, out) }
+            is __Msg_Boot_.Boot -> { salvo.StrCodec.enc("boot", out); salvo.ReplyCodec.enc(v.done, out) }
+            is __Msg_Boot_.Stop -> { salvo.StrCodec.enc("stop", out); salvo.ReplyCodec.enc(v.done, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Boot_ = when (inp.u8()) {
-            0 -> __Msg_Boot_.Boot(salvo.ReplyCodec.dec(inp))
-            1 -> __Msg_Boot_.Stop(salvo.ReplyCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Boot_ = when (salvo.StrCodec.dec(inp)) {
+            "boot" -> __Msg_Boot_.Boot(salvo.ReplyCodec.dec(inp))
+            "stop" -> __Msg_Boot_.Stop(salvo.ReplyCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }

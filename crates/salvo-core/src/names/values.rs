@@ -321,7 +321,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                 self.block(&t.body);
                 self.pop();
             }
-            Item::Import(_) | Item::Refn(_) | Item::Rename(_) | Item::EffectAlias(_) => {}
+            Item::Import(_) | Item::Refn(_) | Item::Rename(_) | Item::EffectAlias(_) | Item::OverParts(_) => {}
         }
     }
 
@@ -544,7 +544,7 @@ impl<'b, 'p> Binder<'b, 'p> {
         match ty {
             Type::Fn { effects, .. } => self.effect_refs(effects.as_deref().unwrap_or(&[]), true, out),
             Type::QualifiedGroup { base, .. } => self.inherited_effects(base, out),
-            Type::Nullable { inner, .. } => self.inherited_effects(inner, out),
+            Type::Nullable { inner, .. } | Type::Marked { inner, .. } => self.inherited_effects(inner, out),
             Type::Union { arms, .. } => {
                 for a in arms {
                     self.inherited_effects(a, out);
@@ -676,7 +676,10 @@ impl<'b, 'p> Binder<'b, 'p> {
             }
             Stmt::Retype { target, retype, .. } => {
                 self.expr(target);
-                for r in retype.refs() {
+                if let Some(ty) = retype.written_type() {
+                    self.type_values(ty);
+                }
+                for r in retype.refs().iter() {
                     self.ref_values(r);
                 }
             }
@@ -718,6 +721,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                     self.pattern(&f.binding);
                 }
             }
+            Pattern::Arm { binder, .. } => self.bind(binder),
         }
     }
 
@@ -734,6 +738,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                     Self::pattern_names(&f.binding, out);
                 }
             }
+            Pattern::Arm { binder, .. } => out.push((binder.name.clone(), binder.span)),
         }
     }
 
@@ -790,6 +795,7 @@ impl<'b, 'p> Binder<'b, 'p> {
             | Expr::Float { .. }
             | Expr::Bool { .. }
             | Expr::Char { .. }
+            | Expr::QualifiedLiteral { .. }
             | Expr::Placeholder { .. }
             | Expr::Continue { .. }
             | Expr::Error { .. }
@@ -818,7 +824,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                 // [comptime-hygiene] `name@[site]` is the bare name at the
                 // stamping site: a binding of the stamped fn answers it.
                 // A declared parameter's name is the user's, not the site's.
-                self.at_site = matches!(module.as_slice(), [m] if m.name == salvo_syntax::parser::SITE_SELECTOR);
+                self.at_site = matches!(module.as_slice(), [m] if salvo_syntax::parser::is_site_selector(&m.name));
                 let bare = self.at_site && !self.site_hidden.contains(&name.name);
                 self.name(name, if bare { ValueRole::Bare } else { ValueRole::Selected });
                 self.at_site = false;
@@ -868,10 +874,19 @@ impl<'b, 'p> Binder<'b, 'p> {
                     self.ref_values(r);
                 }
             }
+            // [union-tag-apply] The tag is a value-position name, as the
+            // callee of `Good(x)` is.
+            Expr::Tag { tag, payload, .. } => {
+                self.name(tag, ValueRole::Bare);
+                self.expr(payload);
+            }
             // [qual-retype] Its names are qualifiers and a base type.
             Expr::Retype { subject, retype, .. } => {
                 self.expr(subject);
-                for r in retype.refs() {
+                if let Some(ty) = retype.written_type() {
+                    self.type_values(ty);
+                }
+                for r in retype.refs().iter() {
                     self.ref_values(r);
                 }
             }
@@ -923,6 +938,26 @@ impl<'b, 'p> Binder<'b, 'p> {
                     self.bound_block(&bound, b);
                 }
                 self.block(else_block);
+            }
+            // [call-over] The written call and the `else` block; a part is a
+            // type, which names no value.
+            Expr::Over { call, else_block, .. } => {
+                self.expr(call);
+                if let Some(b) = else_block {
+                    self.block(b);
+                }
+            }
+            // [over-fn-value] The lambda it stands for: the callee and the
+            // `else` block, inside a lambda.
+            Expr::OverFn { callee, else_block, .. } => {
+                self.push();
+                self.dynamic += 1;
+                self.expr(callee);
+                if let Some(b) = else_block {
+                    self.block(b);
+                }
+                self.dynamic -= 1;
+                self.pop();
             }
             Expr::When { binding, subject, branches, .. } => {
                 self.expr(subject);

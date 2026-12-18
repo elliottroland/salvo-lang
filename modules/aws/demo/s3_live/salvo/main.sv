@@ -21,13 +21,17 @@ import std.stream
 import std.stream.host
 
 fn describe(e: S3Failure) [] -> Str => e {
-    if e is AwsError {
-        return "no answer: ${e.code}: ${e.message}"
+    when e {
+        is AwsError e_awserror {
+            return "no answer: ${e_awserror.code}: ${e_awserror.message}"
+        }
+        is S3Error e_s3error {
+            if e_s3error.code is "NoSuchKey" {
+                return "no such key (HTTP ${e_s3error.status})"
+            }
+            return "${e_s3error.code}: ${e_s3error.message}"
+        }
     }
-    if e.code is "NoSuchKey" {
-        return "no such key (HTTP ${e.status})"
-    }
-    return "${e.code}: ${e.message}"
 }
 
 // The size of the file at [path], or absent when it cannot be read — which
@@ -35,11 +39,11 @@ fn describe(e: S3Failure) [] -> Str => e {
 fn size_of(path: Path) [Fs] -> Long? => path {
     let info = metadata(path)
     when info {
-        is Ok {
-            return info.size
+        is Ok info_ok {
+            return info_ok.size
         }
-        is Err {
-            ignore(info)
+        is Err info_err {
+            ignore(info_err)
             return None
         }
     }
@@ -49,28 +53,32 @@ fn size_of(path: Path) [Fs] -> Long? => path {
 // as it is read, so the file's size goes with it as `content_length`.
 fn upload(bucket: Str, key: Str, path: Path, length: Long?) [S3, Fs, Console] => bucket, key, path, !length {
     let opened = open_read(path)
-    if opened is Err {
-        println("open ${path}: ${detach(opened)}")
-        return None
-    }
-    let put = waitfor r: Reply<Ok PutObjectOutput | Err Checked<S3Failure>> {
-        put_object(
-            PutObjectInput {
-                bucket: copy(bucket),
-                key: copy(key),
-                body: opened,
-                content_length: length,
-                content_type: "text/plain"
-            },
-            r
-        )
-    }
-    when put {
-        is Ok {
-            println("put ${key}: etag ${put.e_tag ?: "?"}")
+    when opened {
+        is Err opened_err {
+            println("open ${path}: ${detach(opened_err)}")
+            return None
         }
-        is Err {
-            println("put ${key}: ${describe(detach(put))}")
+        is Ok opened_ok {
+            let put = waitfor r: Reply<Result<PutObjectOutput, Checked<S3Failure>>> {
+                put_object(
+                    PutObjectInput {
+                        bucket: copy(bucket),
+                        key: copy(key),
+                        body: opened_ok,
+                        content_length: length,
+                        content_type: "text/plain"
+                    },
+                    r
+                )
+            }
+            when put {
+                is Ok put_ok {
+                    println("put ${key}: etag ${put_ok.e_tag ?: "?"}")
+                }
+                is Err put_err {
+                    println("put ${key}: ${describe(detach(put_err))}")
+                }
+            }
         }
     }
 }
@@ -78,33 +86,41 @@ fn upload(bucket: Str, key: Str, path: Path, length: Long?) [S3, Fs, Console] =>
 // GetObject to a file: `pipe` copies the response body into the file without
 // blocking a worker, and closes both.
 fn download(bucket: Str, key: Str, path: Path) [S3, Fs, Console] => bucket, key, path {
-    let got = waitfor r: Reply<Ok GetObjectOutput | Err Checked<S3Failure>> {
+    let got = waitfor r: Reply<Result<GetObjectOutput, Checked<S3Failure>>> {
         get_object(GetObjectInput { bucket: copy(bucket), key: copy(key) }, r)
     }
-    if got is Err {
-        println("get ${key}: ${describe(detach(got))}")
-        return None
-    }
-    let { body, content_length, content_type } = got
-    println("get ${key}: ${content_length ?: -1L} bytes of ${content_type ?: "?"}")
-    let target = open_write(path)
-    if target is Err {
-        println("open ${path}: ${detach(target)}")
-        let closed = close(body)
-        if closed is Err {
-            ignore(closed)
+    when got {
+        is Err got_err {
+            println("get ${key}: ${describe(detach(got_err))}")
+            return None
         }
-        return None
-    }
-    let copied = waitfor r: Reply<Ok Long | Err Checked<StreamError>> {
-        pipe(body, target, r)
-    }
-    when copied {
-        is Ok {
-            println("piped ${copied} bytes into ${path}")
-        }
-        is Err {
-            println("pipe: ${detach(copied)}")
+        is Ok got_ok {
+            let { body, content_length, content_type } = got_ok
+            println("get ${key}: ${content_length ?: -1L} bytes of ${content_type ?: "?"}")
+            let target = open_write(path)
+            when target {
+                is Err target_err {
+                    println("open ${path}: ${detach(target_err)}")
+                    let closed = close(body)
+                    if closed is Err closed_err {
+                        ignore(closed_err)
+                    }
+                    return None
+                }
+                is Ok target_ok {
+                    let copied = waitfor r: Reply<Result<Long, Checked<StreamError>>> {
+                        pipe(body, target_ok, r)
+                    }
+                    when copied {
+                        is Ok n {
+                            println("piped ${n} bytes into ${path}")
+                        }
+                        is Err n {
+                            println("pipe: ${detach(n)}")
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -121,13 +137,13 @@ fn main() [use] {
         endpoint: "http://localhost:4566"
     })
     let made = create_dirs(path("out"))
-    if made is Err {
-        println("create out/: ${detach(made)}")
+    if made is Err made_err {
+        println("create out/: ${detach(made_err)}")
         return None
     }
     let written = write_str(path("out/upload.txt"), "hello from Salvo\nsecond line\n")
-    if written is Err {
-        println("write: ${detach(written)}")
+    if written is Err written_err {
+        println("write: ${detach(written_err)}")
         return None
     }
     upload("salvo-demo", "greeting.txt", path("out/upload.txt"), size_of(path("out/upload.txt")))
@@ -136,11 +152,11 @@ fn main() [use] {
     download("salvo-demo", "greeting.txt", path("out/download.txt"))
     let back = read_to_str(path("out/download.txt"))
     when back {
-        is Ok {
-            print("out/download.txt says:\n${back}")
+        is Ok text {
+            print("out/download.txt says:\n${text}")
         }
-        is Err {
-            println("read back: ${detach(back)}")
+        is Err text {
+            println("read back: ${detach(text)}")
         }
     }
     // A modeled error arrives as its own arm of `S3Error`.

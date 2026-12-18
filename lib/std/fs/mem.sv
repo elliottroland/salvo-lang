@@ -18,14 +18,14 @@
 //     use StdConsole()
 //     use MemFs()
 //     let wrote = write_str(path("logs/today.txt"), "started\n")
-//     if wrote is Err {
-//         ignore(wrote)
+//     if wrote is Err wrote_err {
+//         ignore(wrote_err)
 //     }
 //     println("${exists(path("logs"))}")                 // true: a file is in it
 //     let names = list_dir(path("logs"))
 //     when names {
-//         is Ok { println("${names}") }                  // [today.txt]
-//         is Err { ignore(names) }
+//         is Ok names_ok { println("${names_ok}") }                  // [today.txt]
+//         is Err names_err { ignore(names_err) }
 //     }
 // }
 // ```
@@ -92,15 +92,15 @@ struct MemWrite {
 // fn roundtrip() [use] -> Bool {
 //     use MemFs()
 //     let wrote = write_str(path("a.txt"), "héllo")
-//     if wrote is Err {
-//         ignore(wrote)
+//     if wrote is Err wrote_err {
+//         ignore(wrote_err)
 //         return false
 //     }
 //     let back = read_to_str(path("a.txt"))
 //     when back {
-//         is Ok { return back == "héllo" }
-//         is Err {
-//             ignore(back)
+//         is Ok back_ok { return back_ok == "héllo" }
+//         is Err back_err {
+//             ignore(back_err)
 //             return false
 //         }
 //     }
@@ -113,22 +113,23 @@ export handler MemFs for Fs, Streams {
         writes: Mut Map<Long, MemWrite> = Mut Map()
     }
 
-    fn open_read(path: Path) -> Ok InStream | Err Checked<FsError> => path {
+    fn open_read(path: Path) -> Result<InStream, Checked<FsError>> => path {
         let path_text = to_str(path)
         let content = get(files, path_text)
         if content is None {
-            return err(checked<FsError>(NotFound { path: copy(path_text) }))
+            return Err(checked<FsError>(NotFound { path: copy(path_text) }))
         }
         let handle = fresh_handle()
-        put(reads, copy(handle), MemRead { source: copy(path_text), data: copy(content), at: 0, failed: false })
-        return ok(InStream { handle: copy(handle) })
+        let Some content_some = content
+        put(reads, copy(handle), MemRead { source: copy(path_text), data: copy(content_some), at: 0, failed: false })
+        return Ok(InStream { handle: copy(handle) })
     }
 
-    fn open_read_at(path: Path, offset: Long) -> Ok InStream | Err Checked<FsError> => path {
+    fn open_read_at(path: Path, offset: Long) -> Result<InStream, Checked<FsError>> => path {
         let path_text = to_str(path)
         let content = get(files, path_text)
         if content is None {
-            return err(checked<FsError>(NotFound { path: copy(path_text) }))
+            return Err(checked<FsError>(NotFound { path: copy(path_text) }))
         }
         // A seek is a byte offset and nothing else — landing between the bytes
         // of a character is legal here exactly as it is on the host, and the
@@ -137,35 +138,36 @@ export handler MemFs for Fs, Streams {
         if at < 0 {
             at = 0
         }
-        let end = size(content)
+        let Some content_some2 = content
+        let end = size(content_some2)
         if at > end {
             at = end
         }
         let handle = fresh_handle()
-        put(reads, copy(handle), MemRead { source: copy(path_text), data: copy(content), at: at, failed: false })
-        return ok(InStream { handle: copy(handle) })
+        put(reads, copy(handle), MemRead { source: copy(path_text), data: copy(content_some2), at: at, failed: false })
+        return Ok(InStream { handle: copy(handle) })
     }
 
-    fn open_write(path: Path) -> Ok OutStream | Err Checked<FsError> => path {
+    fn open_write(path: Path) -> Result<OutStream, Checked<FsError>> => path {
         let path_text = to_str(path)
         let handle = fresh_handle()
         let empty = mut_bytes()
         put(writes, copy(handle), MemWrite { path: copy(path_text), buffer: empty })
-        return ok(OutStream { handle: copy(handle) })
+        return Ok(OutStream { handle: copy(handle) })
     }
 
-    fn open_append(path: Path) -> Ok OutStream | Err Checked<FsError> => path {
+    fn open_append(path: Path) -> Result<OutStream, Checked<FsError>> => path {
         let path_text = to_str(path)
         let existing = get(files, path_text)
         let start = mut_bytes()
         if existing is None {
             // Nothing there yet: appending starts from empty.
-        } else {
-            start.append(existing)
+        } elif existing is Some existing_some {
+            start.append(existing_some)
         }
         let handle = fresh_handle()
         put(writes, copy(handle), MemWrite { path: copy(path_text), buffer: start })
-        return ok(OutStream { handle: copy(handle) })
+        return Ok(OutStream { handle: copy(handle) })
     }
 
     fn exists(path: Path) -> Bool => path {
@@ -176,25 +178,26 @@ export handler MemFs for Fs, Streams {
         return fs_has_children(files, path_text)
     }
 
-    fn metadata(path: Path) -> Ok FileInfo | Err Checked<FsError> => path {
+    fn metadata(path: Path) -> Result<FileInfo, Checked<FsError>> => path {
         let path_text = to_str(path)
         let content = get(files, path_text)
         if content is None {
             if fs_has_children(files, path_text) {
-                return ok(FileInfo { size: 0, is_dir: true })
+                return Ok(FileInfo { size: 0, is_dir: true })
             }
-            return err(checked<FsError>(NotFound { path: copy(path_text) }))
+            return Err(checked<FsError>(NotFound { path: copy(path_text) }))
         }
-        return ok(FileInfo { size: to_long(size(content)), is_dir: false })
+        let Some content_some3 = content
+        return Ok(FileInfo { size: to_long(size(content_some3)), is_dir: false })
     }
 
-    fn list_dir(path: Path) -> Ok List<Str> | Err Checked<FsError> => path {
+    fn list_dir(path: Path) -> Result<List<Str>, Checked<FsError>> => path {
         let path_text = to_str(path)
         if contains_key(files, path_text) {
-            return err(checked<FsError>(NotADirectory { path: copy(path_text) }))
+            return Err(checked<FsError>(NotADirectory { path: copy(path_text) }))
         }
         if !fs_has_children(files, path_text) {
-            return err(checked<FsError>(NotFound { path: copy(path_text) }))
+            return Err(checked<FsError>(NotFound { path: copy(path_text) }))
         }
         // A `Set` keeps insertion order and does the deduplication, so the
         // sorted list below is the same on both backends [col-insertion-order].
@@ -205,49 +208,50 @@ export handler MemFs for Fs, Streams {
                 let rest = trim_prefix(key, prefix)
                 let cut = index_of(rest, "/")
                 let name = rest
-                if cut is Int {
-                    let head = substr(rest, 0, cut)
-                    if head is Str {
-                        name = copy(head)
+                if cut is Int cut_int {
+                    let head = substr(rest, 0, cut_int)
+                    if head is Str head_str {
+                        name = copy(head_str)
                     }
                 }
                 names.add(copy(name))
             }
         }
         let sorted: List<Str> = sort(to_list(names))
-        return ok(sorted)
+        return Ok(sorted)
     }
 
-    fn create_dirs(path: Path) -> Ok None | Err Checked<FsError> => path {
+    fn create_dirs(path: Path) -> Result<None, Checked<FsError>> => path {
         let path_text = to_str(path)
         // Directories are implicit here: there is nothing to create, and
         // reporting success is what the host does for an existing tree.
-        return ok(None)
+        return Ok(None)
     }
 
-    fn delete(path: Path) -> Ok None | Err Checked<FsError> => path {
+    fn delete(path: Path) -> Result<None, Checked<FsError>> => path {
         let path_text = to_str(path)
         if contains_key(files, path_text) {
             remove(files, path_text)
-            return ok(None)
+            return Ok(None)
         }
         if fs_has_children(files, path_text) {
-            return err(checked<FsError>(IoError { path: copy(path_text), message: "directory not empty" }))
+            return Err(checked<FsError>(IoError { path: copy(path_text), message: "directory not empty" }))
         }
-        return err(checked<FsError>(NotFound { path: copy(path_text) }))
+        return Err(checked<FsError>(NotFound { path: copy(path_text) }))
     }
 
-    fn rename_path(from: Path, to: Path) -> Ok None | Err Checked<FsError> => from, to {
+    fn rename_path(from: Path, to: Path) -> Result<None, Checked<FsError>> => from, to {
         let from_text = to_str(from)
         let to_text = to_str(to)
         let content = get(files, from_text)
         if content is None {
-            return err(checked<FsError>(NotFound { path: copy(from_text) }))
+            return Err(checked<FsError>(NotFound { path: copy(from_text) }))
         }
-        let bytes: Bytes = copy(content)
+        let Some content_some4 = content
+        let bytes: Bytes = copy(content_some4)
         remove(files, from_text)
         put(files, copy(to_text), bytes)
-        return ok(None)
+        return Ok(None)
     }
 
     // The reads delegate to module functions rather than to each other: a
@@ -257,11 +261,11 @@ export handler MemFs for Fs, Streams {
         return mem_read_line(reads, s.handle)
     }
 
-    fn read_all(s: InStream) -> Ok Str | Err Checked<StreamError> => s {
+    fn read_all(s: InStream) -> Result<Str, Checked<StreamError>> => s {
         return mem_read_all(reads, s.handle)
     }
 
-    fn read_bytes(s: InStream, max: Int) -> Ok Bytes | Err Checked<StreamError> => s {
+    fn read_bytes(s: InStream, max: Int) -> Result<Bytes, Checked<StreamError>> => s {
         return mem_read_bytes(reads, s.handle, max)
     }
 
@@ -269,31 +273,39 @@ export handler MemFs for Fs, Streams {
     // the destination handed in, so the fake has the same three shapes the
     // host does.
     // @compilerrules [fs-read-to]
-    fn read_to(s: InStream, buf: Mut Bytes, max: Int) -> Ok Int | Err Checked<StreamError> => s, buf: Mut {
+    fn read_to(s: InStream, buf: Mut Bytes, max: Int) -> Result<Int, Checked<StreamError>> => s, buf: Mut {
         let got = mem_read_bytes(reads, s.handle, max)
-        if got is Err {
-            return got
+        when got {
+            is Err {
+                return got
+            }
+            is Ok got_ok {
+                let data: Bytes = got_ok
+                buf.append(data)
+                return Ok(size(data))
+            }
         }
-        let data: Bytes = got
-        buf.append(data)
-        return ok(size(data))
     }
 
-    fn read_to(s: InStream, buf: Mut Str) -> Ok Long | Err Checked<StreamError> => s, buf: Mut {
+    fn read_to(s: InStream, buf: Mut Str) -> Result<Long, Checked<StreamError>> => s, buf: Mut {
         let got = mem_read_all(reads, s.handle)
-        if got is Err {
-            return got
+        when got {
+            is Err {
+                return got
+            }
+            is Ok got_ok2 {
+                let text: Str = got_ok2
+                buf.append(text)
+                return Ok(byte_size(text))
+            }
         }
-        let text: Str = got
-        buf.append(text)
-        return ok(byte_size(text))
     }
 
     fn read_line_to(s: InStream, buf: Mut Str) -> Bool => s, buf: Mut {
         let line = mem_read_line(reads, s.handle)
         when line {
-            is Str {
-                buf.append(line)
+            is Str line_str {
+                buf.append(line_str)
                 return true
             }
             is None {
@@ -306,16 +318,16 @@ export handler MemFs for Fs, Streams {
         // The bytes consumed, and nothing to convert: the store *is* bytes.
         return to_long(mem_read_state(reads, s.handle).at)
     }
-    fn close(s: InStream) -> Ok None | Err Checked<StreamError> => !s {
+    fn close(s: InStream) -> Result<None, Checked<StreamError>> => !s {
         let open = mem_read_state(reads, s.handle)
         let failed = copy(open.failed)
         let source = copy(open.source)
         remove(reads, s.handle)
         if failed {
             // The recorded read failure, reported where the host reports it.
-            return err(checked<StreamError>(InvalidUtf8 { source: source }))
+            return Err(checked<StreamError>(InvalidUtf8 { source: source }))
         }
-        return ok(None)
+        return Ok(None)
     }
 
     // In memory there is nothing to wait for, so the answer
@@ -323,22 +335,28 @@ export handler MemFs for Fs, Streams {
     // A read of up to 64 KiB, as the host's is: the chunk size is the
     // provider's.
     // @compilerrules [stream-receive]
-    fn receive(s: InStream, reply: Reply<Received>) -> None => !s, !reply {
+    fn receive(s: InStream, reply: Reply<Read<Packet, Checked<StreamError>>>) -> None => !s, !reply {
         let got = mem_read_bytes(reads, s.handle, 65536)
-        if got is Err {
-            let open = mem_read_state(reads, s.handle)
-            remove(reads, s.handle)
-            reply.send(err(checked<StreamError>(StreamFailed { source: copy(open.source), message: "read failed" })))
-            ignore(got)
-            return None
+        when got {
+            is Err got_err {
+                let open = mem_read_state(reads, s.handle)
+                remove(reads, s.handle)
+                reply.send(
+                    Err(checked<StreamError>(StreamFailed { source: copy(open.source), message: "read failed" }))
+                )
+                ignore(got_err)
+                return None
+            }
+            is Ok got_ok3 {
+                let data: Bytes = got_ok3
+                if size(data) == 0 {
+                    remove(reads, s.handle)
+                    reply.send(End)
+                    return None
+                }
+                reply.send(Ok(Packet { bytes: data, stream: s }))
+            }
         }
-        let data: Bytes = got
-        if size(data) == 0 {
-            remove(reads, s.handle)
-            reply.send(End {})
-            return None
-        }
-        reply.send(ok(Packet { bytes: data, stream: s }))
     }
 
     // A stream over [data], in this table.
@@ -365,17 +383,17 @@ export handler MemFs for Fs, Streams {
         return to_long(size(mem_write_state(writes, s.handle).buffer))
     }
 
-    fn flush(s: OutStream) -> Ok None | Err Checked<StreamError> => s {
+    fn flush(s: OutStream) -> Result<None, Checked<StreamError>> => s {
         let open = mem_write_state(writes, s.handle)
         put(files, copy(open.path), copy(open.buffer))
-        return ok(None)
+        return Ok(None)
     }
 
-    fn close(s: OutStream) -> Ok None | Err Checked<StreamError> => !s {
+    fn close(s: OutStream) -> Result<None, Checked<StreamError>> => !s {
         let open = mem_write_state(writes, s.handle)
         put(files, copy(open.path), copy(open.buffer))
         remove(writes, s.handle)
-        return ok(None)
+        return Ok(None)
     }
 }
 
@@ -426,7 +444,8 @@ fn mem_read_state(reads: Map<Long, MemRead>, handle: Long) [] -> MemRead => read
     if open is None {
         unreachable!("stream handle ${handle} was not opened by this MemFs: a stream belongs to the provider that minted it [stream-provider]")
     }
-    return MemRead { source: copy(open.source), data: copy(open.data), at: open.at, failed: open.failed }
+    let Some open_some = open
+    return MemRead { source: copy(open_some.source), data: copy(open_some.data), at: open_some.at, failed: open_some.failed }
 }
 
 fn mem_write_state(writes: Map<Long, MemWrite>, handle: Long) [] -> MemWrite => writes, handle {
@@ -434,7 +453,8 @@ fn mem_write_state(writes: Map<Long, MemWrite>, handle: Long) [] -> MemWrite => 
     if open is None {
         unreachable!("stream handle ${handle} was not opened by this MemFs: a stream belongs to the provider that minted it [stream-provider]")
     }
-    return MemWrite { path: copy(open.path), buffer: copy(open.buffer) }
+    let Some open_some2 = open
+    return MemWrite { path: copy(open_some2.path), buffer: copy(open_some2.buffer) }
 }
 
 // The reads, as functions over the handler's own state — see the note on the
@@ -468,18 +488,19 @@ fn mem_read_line(reads: Mut Map<Long, MemRead>, handle: Long) [] -> Str | None =
     }
     put(reads, copy(handle), MemRead { source: copy(open.source), data: bytes, at: next_at, failed: false })
     // `\r\n` and `\n` both end a line, and neither is part of it.
-    return trim_suffix(text, "\r")
+    let Some text_some = text
+    return trim_suffix(text_some, "\r")
 }
 
 // Everything left in the stream, decoded strictly.
 fn mem_read_all(
     reads: Mut Map<Long, MemRead>,
     handle: Long
-) [] -> Ok Str | Err Checked<StreamError> => reads: Mut, handle {
+) [] -> Result<Str, Checked<StreamError>> => reads: Mut, handle {
     let open = mem_read_state(reads, handle)
     let source: Str = copy(open.source)
     if open.failed {
-        return err(checked<StreamError>(InvalidUtf8 { source: source }))
+        return Err(checked<StreamError>(InvalidUtf8 { source: source }))
     }
     let bytes: Bytes = copy(open.data)
     let end = size(bytes)
@@ -487,10 +508,11 @@ fn mem_read_all(
     let text = str_of_bytes(rest)
     if text is None {
         put(reads, copy(handle), MemRead { source: copy(source), data: bytes, at: end, failed: true })
-        return err(checked<StreamError>(InvalidUtf8 { source: copy(source) }))
+        return Err(checked<StreamError>(InvalidUtf8 { source: copy(source) }))
     }
     put(reads, copy(handle), MemRead { source: copy(source), data: bytes, at: end, failed: false })
-    return ok(text)
+    let Some t = text
+    return Ok(t)
 }
 
 // Up to [max] bytes from the stream's position, undecoded.
@@ -498,11 +520,11 @@ fn mem_read_bytes(
     reads: Mut Map<Long, MemRead>,
     handle: Long,
     max: Int
-) [] -> Ok Bytes | Err Checked<StreamError> => reads: Mut, handle {
+) [] -> Result<Bytes, Checked<StreamError>> => reads: Mut, handle {
     let open = mem_read_state(reads, handle)
     let source: Str = copy(open.source)
     if open.failed {
-        return err(checked<StreamError>(InvalidUtf8 { source: source }))
+        return Err(checked<StreamError>(InvalidUtf8 { source: source }))
     }
     let bytes: Bytes = copy(open.data)
     let stop = open.at + max
@@ -515,5 +537,5 @@ fn mem_read_bytes(
     }
     let taken = slice(bytes, open.at, stop) ?: unreachable!()
     put(reads, copy(handle), MemRead { source: copy(source), data: bytes, at: stop, failed: false })
-    return ok(taken)
+    return Ok(taken)
 }

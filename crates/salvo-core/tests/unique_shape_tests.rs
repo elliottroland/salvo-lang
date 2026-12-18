@@ -6,7 +6,8 @@
 //! cache).
 
 /// std itself follows the rule: every shape it declares is in its type's
-/// file (D-7's adoption, checked rather than assumed).
+/// file (D-7's adoption, checked rather than assumed), and every shape on a
+/// union in a file defining all its arms [union-arm-home].
 #[test]
 fn std_declares_every_shape_in_its_types_file() {
     // [lsp-warm-std] std alone, over the process's warm std cache (TESTS.md T3).
@@ -15,7 +16,7 @@ fn std_declares_every_shape_in_its_types_file() {
     let refusals: Vec<String> = resolution
         .errors
         .iter()
-        .filter(|d| d.id.is_some_and(|id| salvo_syntax::messages::label_of(id) == "op-unique-shape"))
+        .filter(|d| d.id.is_some_and(|id| matches!(salvo_syntax::messages::label_of(id), "op-unique-shape" | "union-arm-home")))
         .map(|d| d.render(&program.files))
         .collect();
     assert!(refusals.is_empty(), "{refusals:#?}");

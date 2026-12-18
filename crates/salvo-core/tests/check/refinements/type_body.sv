@@ -193,16 +193,11 @@ export qualifier Filled<T> for List<T> {
 }
 
 //--- a named union's body holds fns and refns only
-// [type-union-body] Its data is in its arms. (A parse error.) The members
-// after the mistake are still read, so the call below reports nothing.
+// [type-union-body] Its data is in its arms: `Line { at: Int }` declares them, and a
+// function among an arm's fields is refused, since a union's functions are its body's.
 struct Dot {}
 
-struct Line {}
-
-type Mark = Dot | Line {
-    //~ error[type-union-body:only-fns]
-    at: Int
-
+type Mark = Dot | Line { at: Int } {
     fn weight(m: Mark) [] -> Int => m {
         return 1
     }
@@ -210,6 +205,14 @@ type Mark = Dot | Line {
 
 fn probe(m: Mark) [] -> Int => m {
     return weight(m)
+}
+
+type Mixed = Dot | Seg {
+    at: Int
+    //~ error[union-struct-arm:fn-in-fields]
+    fn size(m: Mixed) [] -> Int => m {
+        return 1
+    }
 }
 
 //--- an alias of one type has no body

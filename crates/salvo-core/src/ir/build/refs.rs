@@ -20,25 +20,26 @@
 use std::collections::HashMap;
 
 use crate::types::Ty;
+use crate::types::UnionForm;
 
 use crate::ir::*;
 
 /// Whether `ty` carries a `ref` qualifier at its top or in a union arm.
 pub fn has_ref(ty: &Ty) -> bool {
-    match ty {
-        Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "ref") || has_ref(base),
-        Ty::Union(arms) => arms.iter().any(has_ref),
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
+    match ty.walk_form() {
+        UnionForm::One(Ty::Qualified { quals, base }) => quals.iter().any(|q| q.name == "ref") || has_ref(base),
+        UnionForm::Arms(arms) => arms.iter().any(has_ref),
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => false,
         _ => false,
     }
 }
 
 /// The container a handle type names (its `ref` qualifier's argument).
 pub fn ref_container(ty: &Ty) -> Option<&Ty> {
-    match ty {
-        Ty::Qualified { quals, base } => quals.iter().find(|q| q.name == "ref").and_then(|q| q.args.first()).or_else(|| ref_container(base)),
-        Ty::Union(arms) => arms.iter().find_map(ref_container),
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
+    match ty.walk_form() {
+        UnionForm::One(Ty::Qualified { quals, base }) => quals.iter().find(|q| q.name == "ref").and_then(|q| q.args.first()).or_else(|| ref_container(base)),
+        UnionForm::Arms(arms) => arms.iter().find_map(ref_container),
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => None,
         _ => None,
     }
 }
@@ -47,10 +48,10 @@ pub fn ref_container(ty: &Ty) -> Option<&Ty> {
 pub fn storage(ty: &Ty) -> Ty {
     let mut t = ty.strip_quals().clone();
     loop {
-        let next = match &t {
-            Ty::Union(_) => t.without_none(),
-            Ty::Qualified { .. } => t.strip_quals().clone(),
-            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => return t,
+        let next = match t.union_form() {
+            UnionForm::Arms(_) => t.without_none(),
+            UnionForm::One(Ty::Qualified { .. }) => t.strip_quals().clone(),
+            UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => return t,
             _ => return t,
         };
         if crate::types::same_repr(&next, &t) {
@@ -61,6 +62,17 @@ pub fn storage(ty: &Ty) -> Ty {
 }
 
 fn set_container(ty: &mut Ty, c: &Ty) {
+    if let Some(o) = crate::ir::unions::map_optional(ty, |p| {
+        let mut p = p.clone();
+        set_container(&mut p, c);
+        p
+    }) {
+        *ty = o;
+        return;
+    }
+    if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) {
+        *ty = ty.runtime_form().into_ty();
+    }
     match ty {
         Ty::Qualified { quals, base } => {
             for q in quals.iter_mut().filter(|q| q.name == "ref") {
@@ -68,7 +80,10 @@ fn set_container(ty: &mut Ty, c: &Ty) {
             }
             set_container(base, c);
         }
-        Ty::Union(arms) => arms.iter_mut().for_each(|a| set_container(a, c)),
+        Ty::Inst { args, view, .. } => {
+            args.iter_mut().for_each(|a| set_container(a, c));
+            view.rewrite(|v| set_container(v, c));
+        }
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
         _ => {}
     }
@@ -81,6 +96,17 @@ fn is_scalar(t: &Ty) -> bool {
 /// A fn type lending a handle answers one into its first non-scalar,
 /// non-fn parameter (the locator convention [col-locate]); fixed throughout `ty`.
 fn fix_fn_types(ty: &mut Ty) {
+    if let Some(o) = crate::ir::unions::map_optional(ty, |p| {
+        let mut p = p.clone();
+        fix_fn_types(&mut p);
+        p
+    }) {
+        *ty = o;
+        return;
+    }
+    if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) {
+        *ty = ty.runtime_form().into_ty();
+    }
     match ty {
         Ty::Fn { params, ret, effects, .. } => {
             params.iter_mut().chain(effects.iter_mut()).for_each(fix_fn_types);
@@ -98,7 +124,11 @@ fn fix_fn_types(ty: &mut Ty) {
                 q.args.iter_mut().chain(q.links.iter_mut()).for_each(fix_fn_types);
             }
         }
-        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter_mut().for_each(fix_fn_types),
+        Ty::Named { args, .. } | Ty::Tuple(args) => args.iter_mut().for_each(fix_fn_types),
+        Ty::Inst { args, view, .. } => {
+            args.iter_mut().for_each(fix_fn_types);
+            view.rewrite(fix_fn_types);
+        }
         Ty::Array(e) => fix_fn_types(e),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
         _ => {}
@@ -112,8 +142,8 @@ type Lends = HashMap<DeclId, (Option<usize>, bool)>;
 
 /// The slots a type's top projection names (`T in ?r`, `(T in ?r)?`).
 fn top_slots(ty: &Ty) -> Vec<String> {
-    match ty {
-        Ty::Qualified { quals, .. } => quals
+    match ty.walk_form() {
+        UnionForm::One(Ty::Qualified { quals, .. }) => quals
             .iter()
             .filter(|q| crate::types::is_proj_name(&q.name))
             .flat_map(|q| q.links.iter())
@@ -122,7 +152,7 @@ fn top_slots(ty: &Ty) -> Vec<String> {
                 _ => Vec::new(),
             })
             .collect(),
-        Ty::Union(arms) => arms.iter().flat_map(top_slots).collect(),
+        UnionForm::Arms(arms) => arms.iter().flat_map(top_slots).collect(),
         _ => Vec::new(),
     }
 }
@@ -242,7 +272,8 @@ fn stmt(s: &mut Stmt, env: &mut HashMap<String, Ty>, lends: &Lends) {
             fix_fn_types(ty);
             env.insert(local.0.clone(), ty.clone());
         }
-        Stmt::Narrow { local, ty, from, from_ty, .. } => {
+        Stmt::Retype { local: None, from, .. } => place_exprs(from, env, lends),
+        Stmt::Narrow { local, ty, from, from_ty, .. } | Stmt::Retype { local: Some(local), ty, from, from_ty, .. } => {
             place_exprs(from, env, lends);
             if from.steps.is_empty() {
                 if let Some(src) = env.get(&from.root.0).cloned() {
@@ -294,7 +325,7 @@ fn expr(e: &mut Expr, env: &mut HashMap<String, Ty>, lends: &Lends) {
         ExprKind::MakeUnion { value, .. }
         | ExprKind::Rewrap { value, .. }
         | ExprKind::DropMut { value }
-        | ExprKind::IntoMut { value } | ExprKind::Held { value, .. }
+        | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
@@ -373,7 +404,7 @@ fn expr(e: &mut Expr, env: &mut HashMap<String, Ty>, lends: &Lends) {
     if !has_ref(&e.ty) {
         return;
     }
-    let c: Option<Ty> = match &e.kind {
+    let c: Option<Ty> = match &e.through_arm().kind {
         ExprKind::Read { place, .. } if place.steps.is_empty() => env.get(&place.root.0).and_then(ref_container).cloned(),
         // A callee outside the built modules (a partial dump) lends from its
         // first non-scalar argument, the locator convention.
@@ -387,7 +418,7 @@ fn expr(e: &mut Expr, env: &mut HashMap<String, Ty>, lends: &Lends) {
         ExprKind::Call { target: FnRef::Local(_), args, .. } | ExprKind::MemberCall { args, .. } => {
             args.iter().find(|a| !is_scalar(&a.ty) && !matches!(a.ty.strip_quals(), Ty::Fn { .. })).map(|a| storage(&a.ty))
         }
-        ExprKind::Present { value } | ExprKind::Widen { value } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::Rewrap { value, .. } => ref_container(&value.ty).cloned(),
+        ExprKind::Present { value } | ExprKind::Widen { value } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::Rewrap { value, .. } => ref_container(&value.ty).cloned(),
         ExprKind::Branch { arms, otherwise, .. } => arms
             .iter()
             .filter_map(|(_, b)| b.value.as_ref())

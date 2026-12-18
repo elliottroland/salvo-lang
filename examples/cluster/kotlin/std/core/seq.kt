@@ -1,13 +1,13 @@
 package salvo.std.core.seq
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<It, T, U, E> map__It_Fn_(e_: E, it: It, f: (E, T) -> U, next: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>): salvo.platform.std.core.list.MutList<U> {
+fun<It, T, U, E> map__It_Fn_(e_: E, it: It, f: (E, T) -> U, next: (E, It) -> T?): salvo.platform.std.core.list.MutList<U> {
     val out: salvo.platform.std.core.list.MutList<U> = mutableListOf<U>()
     while (true) {
-        val __step__2_: salvo.Union2<T, salvo.std.core.iterator.Finished> = next(e_, it)
+        val __step__2_: T? = next(e_, it)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: T = ((__step__2_ as salvo.Union2.U1<*, *>).value as T)
+            (__step__2_ != null) -> {
+                val __emitted__3_: T = (salvo.unsome((__step__2_ as Any?)!!) as T)
                 val x: T = __emitted__3_
                 salvo.std.core.list.addPlatform_(out, f(e_, x))
             }
@@ -20,13 +20,13 @@ fun<It, T, U, E> map__It_Fn_(e_: E, it: It, f: (E, T) -> U, next: (E, It) -> sal
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<It, T, E> filter__It_Fn_(e_: E, it: It, keep: (E, T) -> Boolean, next: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>): salvo.platform.std.core.list.MutList<T> {
+fun<It, T, E> filter__It_Fn_(e_: E, it: It, keep: (E, T) -> Boolean, next: (E, It) -> T?): salvo.platform.std.core.list.MutList<T> {
     val out: salvo.platform.std.core.list.MutList<T> = mutableListOf<T>()
     while (true) {
-        val __step__2_: salvo.Union2<T, salvo.std.core.iterator.Finished> = next(e_, it)
+        val __step__2_: T? = next(e_, it)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: T = ((__step__2_ as salvo.Union2.U1<*, *>).value as T)
+            (__step__2_ != null) -> {
+                val __emitted__3_: T = (salvo.unsome((__step__2_ as Any?)!!) as T)
                 val x: T = __emitted__3_
                 if (keep(e_, x)) {
                     salvo.std.core.list.addPlatform_(out, x)
@@ -41,13 +41,13 @@ fun<It, T, E> filter__It_Fn_(e_: E, it: It, keep: (E, T) -> Boolean, next: (E, I
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<It, T, A, E> reduce__It_A_Fn_(e_: E, it: It, init: A, f: (E, A, T) -> A, next: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>): A {
+fun<It, T, A, E> reduce__It_A_Fn_(e_: E, it: It, init: A, f: (E, A, T) -> A, next: (E, It) -> T?): A {
     var acc: A = init
     while (true) {
-        val __step__2_: salvo.Union2<T, salvo.std.core.iterator.Finished> = next(e_, it)
+        val __step__2_: T? = next(e_, it)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: T = ((__step__2_ as salvo.Union2.U1<*, *>).value as T)
+            (__step__2_ != null) -> {
+                val __emitted__3_: T = (salvo.unsome((__step__2_ as Any?)!!) as T)
                 val x: T = __emitted__3_
                 acc = f(e_, acc, x)
             }
@@ -86,12 +86,12 @@ fun<T, A, E> reduce__List_A_Fn_(e_: E, list: List<T>, init: A, f: (E, A, T) -> A
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<D, It, T, U> mapTo(dest: D, it: It, f: (T) -> U, add: (D, U) -> Unit, next: (It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>): D {
+fun<D, It, T, U> mapTo(dest: D, it: It, f: (T) -> U, add: (D, U) -> Unit, next: (It) -> T?): D {
     while (true) {
-        val __step__2_: salvo.Union2<T, salvo.std.core.iterator.Finished> = next(it)
+        val __step__2_: T? = next(it)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: T = ((__step__2_ as salvo.Union2.U1<*, *>).value as T)
+            (__step__2_ != null) -> {
+                val __emitted__3_: T = (salvo.unsome((__step__2_ as Any?)!!) as T)
                 val x: T = __emitted__3_
                 add(dest, f(x))
             }
@@ -104,12 +104,12 @@ fun<D, It, T, U> mapTo(dest: D, it: It, f: (T) -> U, add: (D, U) -> Unit, next: 
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<D, It, T> filterTo(dest: D, it: It, keep: (T) -> Boolean, add: (D, T) -> Unit, copy: (T) -> T, next: (It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>): D {
+fun<D, It, T> filterTo(dest: D, it: It, keep: (T) -> Boolean, add: (D, T) -> Unit, copy: (T) -> T, next: (It) -> T?): D {
     while (true) {
-        val __step__2_: salvo.Union2<T, salvo.std.core.iterator.Finished> = next(it)
+        val __step__2_: T? = next(it)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: T = ((__step__2_ as salvo.Union2.U1<*, *>).value as T)
+            (__step__2_ != null) -> {
+                val __emitted__3_: T = (salvo.unsome((__step__2_ as Any?)!!) as T)
                 val x: T = __emitted__3_
                 if (keep(x)) {
                     add(dest, copy(x))
@@ -128,25 +128,24 @@ fun<T> drop(value: T) {
 
 data class Mapping<It, T, U, E>(
     var src: It,
-    var step: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>,
+    var step: (E, It) -> T?,
     var f: (E, T) -> U,
 )
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<It, T, U, E> next__Mapping_(e_: E, m: Mapping<It, T, U, E>): salvo.Union2<U, salvo.std.core.iterator.Finished> {
-    val step: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished> = m.step
-    val x: salvo.Union2<T, salvo.std.core.iterator.Finished> = step(e_, m.src)
-    if ((x is salvo.Union2.U2<*, *>)) {
-        val x__1_: salvo.std.core.iterator.Finished = ((x as salvo.Union2.U2<*, *>).value as salvo.std.core.iterator.Finished)
-        return salvo.Union2.U2<U, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+fun<It, T, U, E> next__Mapping_(e_: E, m: Mapping<It, T, U, E>): U? {
+    val step: (E, It) -> T? = m.step
+    val x: T? = step(e_, m.src)
+    if ((x == null)) {
+        return null
     }
     val f: (E, T) -> U = m.f
-    val x__2_: T = ((x as salvo.Union2.U1<*, *>).value as T)
-    val y: U = f(e_, x__2_)
-    return salvo.Union2.U1<U, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(y))
+    val xSome: T = (salvo.unsome((x as Any?)!!) as T)
+    val y: U = f(e_, xSome)
+    return (salvo.some(y) as U?)
 }
 
-fun<It, T, U, E> mapping(it: It, f: (E, T) -> U, next: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>): Mapping<It, T, U, E> {
+fun<It, T, U, E> mapping(it: It, f: (E, T) -> U, next: (E, It) -> T?): Mapping<It, T, U, E> {
     return Mapping<It, T, U, E>(src = it, step = next, f = f)
 }
 
@@ -156,30 +155,30 @@ fun<It, T, U, E> detach__Mapping_(it: Mapping<It, T, U, E>): It {
 
 data class Filtering<It, T, E>(
     var src: It,
-    var step: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>,
+    var step: (E, It) -> T?,
     var keep: (E, T) -> Boolean,
 )
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<It, T, E> next__Filtering_(e_: E, t: Filtering<It, T, E>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
-    val step: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished> = t.step
+fun<It, T, E> next__Filtering_(e_: E, t: Filtering<It, T, E>): T? {
+    val step: (E, It) -> T? = t.step
     val keep: (E, T) -> Boolean = t.keep
     while (true) {
-        val x: salvo.Union2<T, salvo.std.core.iterator.Finished> = step(e_, t.src)
-        if ((x is salvo.Union2.U2<*, *>)) {
-            val x__1_: salvo.std.core.iterator.Finished = ((x as salvo.Union2.U2<*, *>).value as salvo.std.core.iterator.Finished)
-            return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        val x: T? = step(e_, t.src)
+        if ((x == null)) {
+            return null
         }
-        val x__2_: T = ((x as salvo.Union2.U1<*, *>).value as T)
-        if (keep(e_, x__2_)) {
-            return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(x__2_))
+        val xSome2: T = (salvo.unsome((x as Any?)!!) as T)
+        if (keep(e_, xSome2)) {
+            val x__1_: T = (salvo.unsome((x as Any?)!!) as T)
+            return (salvo.some(x__1_) as T?)
         }
     }
-    throw AssertionError("salvo: unreachable at std.core.seq:377:5")
-    return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+    throw AssertionError("salvo: unreachable at std.core.seq:378:5")
+    return null
 }
 
-fun<It, T, E> filtering(it: It, keep: (E, T) -> Boolean, next: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>): Filtering<It, T, E> {
+fun<It, T, E> filtering(it: It, keep: (E, T) -> Boolean, next: (E, It) -> T?): Filtering<It, T, E> {
     return Filtering<It, T, E>(src = it, step = next, keep = keep)
 }
 
@@ -189,20 +188,20 @@ fun<It, T, E> detach__Filtering_(it: Filtering<It, T, E>): It {
 
 data class Taking<It, T, E>(
     var src: It,
-    var step: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>,
+    var step: (E, It) -> T?,
     var left: Int,
 )
 
-fun<It, T, E> next__Taking_(e_: E, t: Taking<It, T, E>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
+fun<It, T, E> next__Taking_(e_: E, t: Taking<It, T, E>): T? {
     if ((t.left <= 0)) {
-        return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     t.left = (t.left - 1)
-    val step: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished> = t.step
+    val step: (E, It) -> T? = t.step
     return step(e_, t.src)
 }
 
-fun<It, T, E> taking(it: It, n: Int, next: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>): Taking<It, T, E> {
+fun<It, T, E> taking(it: It, n: Int, next: (E, It) -> T?): Taking<It, T, E> {
     return Taking<It, T, E>(src = it, step = next, left = n)
 }
 
@@ -212,33 +211,33 @@ fun<It, T, E> detach__Taking_(it: Taking<It, T, E>): It {
 
 data class TakingWhile<It, T, E>(
     var src: It,
-    var step: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>,
+    var step: (E, It) -> T?,
     var keep: (E, T) -> Boolean,
     var done: Boolean,
 )
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<It, T, E> next__TakingWhile_(e_: E, t: TakingWhile<It, T, E>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
+fun<It, T, E> next__TakingWhile_(e_: E, t: TakingWhile<It, T, E>): T? {
     if (t.done) {
-        return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
-    val step: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished> = t.step
-    val x: salvo.Union2<T, salvo.std.core.iterator.Finished> = step(e_, t.src)
-    if ((x is salvo.Union2.U2<*, *>)) {
-        val x__1_: salvo.std.core.iterator.Finished = ((x as salvo.Union2.U2<*, *>).value as salvo.std.core.iterator.Finished)
+    val step: (E, It) -> T? = t.step
+    val x: T? = step(e_, t.src)
+    if ((x == null)) {
         t.done = true
-        return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     val keep: (E, T) -> Boolean = t.keep
-    val x__2_: T = ((x as salvo.Union2.U1<*, *>).value as T)
-    if (keep(e_, x__2_)) {
-        return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(x__2_))
+    val xSome3: T = (salvo.unsome((x as Any?)!!) as T)
+    if (keep(e_, xSome3)) {
+        val x__1_: T = (salvo.unsome((x as Any?)!!) as T)
+        return (salvo.some(x__1_) as T?)
     }
     t.done = true
-    return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+    return null
 }
 
-fun<It, T, E> takingWhile(it: It, keep: (E, T) -> Boolean, next: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>): TakingWhile<It, T, E> {
+fun<It, T, E> takingWhile(it: It, keep: (E, T) -> Boolean, next: (E, It) -> T?): TakingWhile<It, T, E> {
     return TakingWhile<It, T, E>(src = it, step = next, keep = keep, done = false)
 }
 
@@ -248,28 +247,26 @@ fun<It, T, E> detach__TakingWhile_(it: TakingWhile<It, T, E>): It {
 
 data class Skipping<It, T, E>(
     var src: It,
-    var step: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>,
+    var step: (E, It) -> T?,
     var left: Int,
 )
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<It, T, E> next__Skipping_(e_: E, t: Skipping<It, T, E>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
-    val step: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished> = t.step
+fun<It, T, E> next__Skipping_(e_: E, t: Skipping<It, T, E>): T? {
+    val step: (E, It) -> T? = t.step
     while (true) {
         if (!((t.left > 0))) {
             break
         }
         t.left = (t.left - 1)
-        val x: salvo.Union2<T, salvo.std.core.iterator.Finished> = step(e_, t.src)
-        if ((x is salvo.Union2.U2<*, *>)) {
-            val x__1_: salvo.std.core.iterator.Finished = ((x as salvo.Union2.U2<*, *>).value as salvo.std.core.iterator.Finished)
-            return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        val x: T? = step(e_, t.src)
+        if ((x == null)) {
+            return null
         }
     }
     return step(e_, t.src)
 }
 
-fun<It, T, E> skipping(it: It, n: Int, next: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>): Skipping<It, T, E> {
+fun<It, T, E> skipping(it: It, n: Int, next: (E, It) -> T?): Skipping<It, T, E> {
     return Skipping<It, T, E>(src = it, step = next, left = n)
 }
 
@@ -279,36 +276,35 @@ fun<It, T, E> detach__Skipping_(it: Skipping<It, T, E>): It {
 
 data class SkippingWhile<It, T, E>(
     var src: It,
-    var step: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>,
+    var step: (E, It) -> T?,
     var skip: (E, T) -> Boolean,
     var started: Boolean,
 )
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<It, T, E> next__SkippingWhile_(e_: E, t: SkippingWhile<It, T, E>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
-    val step: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished> = t.step
+fun<It, T, E> next__SkippingWhile_(e_: E, t: SkippingWhile<It, T, E>): T? {
+    val step: (E, It) -> T? = t.step
     if (t.started) {
         return step(e_, t.src)
     }
     val skip: (E, T) -> Boolean = t.skip
     while (true) {
-        val x: salvo.Union2<T, salvo.std.core.iterator.Finished> = step(e_, t.src)
-        if ((x is salvo.Union2.U2<*, *>)) {
-            val x__1_: salvo.std.core.iterator.Finished = ((x as salvo.Union2.U2<*, *>).value as salvo.std.core.iterator.Finished)
-            return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        val x: T? = step(e_, t.src)
+        if ((x == null)) {
+            return null
         }
-        val x__2_: T = ((x as salvo.Union2.U1<*, *>).value as T)
-        if (!(skip(e_, x__2_))) {
+        val xSome4: T = (salvo.unsome((x as Any?)!!) as T)
+        if (!(skip(e_, xSome4))) {
             t.started = true
-            val x__3_: T = ((x as salvo.Union2.U1<*, *>).value as T)
-            return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(x__3_))
+            val x__1_: T = (salvo.unsome((x as Any?)!!) as T)
+            return (salvo.some(x__1_) as T?)
         }
     }
-    throw AssertionError("salvo: unreachable at std.core.seq:600:5")
-    return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+    throw AssertionError("salvo: unreachable at std.core.seq:607:5")
+    return null
 }
 
-fun<It, T, E> skippingWhile(it: It, skip: (E, T) -> Boolean, next: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>): SkippingWhile<It, T, E> {
+fun<It, T, E> skippingWhile(it: It, skip: (E, T) -> Boolean, next: (E, It) -> T?): SkippingWhile<It, T, E> {
     return SkippingWhile<It, T, E>(src = it, step = next, skip = skip, started = false)
 }
 
@@ -317,13 +313,13 @@ fun<It, T, E> detach__SkippingWhile_(it: SkippingWhile<It, T, E>): It {
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<It, T, E> toList(e_: E, it: It, next: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>): salvo.platform.std.core.list.MutList<T> {
+fun<It, T, E> toList(e_: E, it: It, next: (E, It) -> T?): salvo.platform.std.core.list.MutList<T> {
     val out: salvo.platform.std.core.list.MutList<T> = mutableListOf<T>()
     while (true) {
-        val __step__2_: salvo.Union2<T, salvo.std.core.iterator.Finished> = next(e_, it)
+        val __step__2_: T? = next(e_, it)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: T = ((__step__2_ as salvo.Union2.U1<*, *>).value as T)
+            (__step__2_ != null) -> {
+                val __emitted__3_: T = (salvo.unsome((__step__2_ as Any?)!!) as T)
                 val x: T = __emitted__3_
                 salvo.std.core.list.addPlatform_(out, x)
             }
@@ -336,13 +332,13 @@ fun<It, T, E> toList(e_: E, it: It, next: (E, It) -> salvo.Union2<T, salvo.std.c
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<It, T, E> count(e_: E, it: It, next: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>): Int {
+fun<It, T, E> count(e_: E, it: It, next: (E, It) -> T?): Int {
     var n: Int = 0
     while (true) {
-        val __step__2_: salvo.Union2<T, salvo.std.core.iterator.Finished> = next(e_, it)
+        val __step__2_: T? = next(e_, it)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: T = ((__step__2_ as salvo.Union2.U1<*, *>).value as T)
+            (__step__2_ != null) -> {
+                val __emitted__3_: T = (salvo.unsome((__step__2_ as Any?)!!) as T)
                 val _x: T = __emitted__3_
                 n = (n + 1)
             }
@@ -355,12 +351,12 @@ fun<It, T, E> count(e_: E, it: It, next: (E, It) -> salvo.Union2<T, salvo.std.co
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<It, T, E> eachMut(e_: E, it: It, f: (E, T) -> Unit, next: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>) {
+fun<It, T, E> eachMut(e_: E, it: It, f: (E, T) -> Unit, next: (E, It) -> T?) {
     while (true) {
-        val __step__2_: salvo.Union2<T, salvo.std.core.iterator.Finished> = next(e_, it)
+        val __step__2_: T? = next(e_, it)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: T = ((__step__2_ as salvo.Union2.U1<*, *>).value as T)
+            (__step__2_ != null) -> {
+                val __emitted__3_: T = (salvo.unsome((__step__2_ as Any?)!!) as T)
                 val x: T = __emitted__3_
                 f(e_, x)
             }

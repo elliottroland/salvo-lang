@@ -58,7 +58,8 @@
 // let front = first(d)                     // 1, as an Int?
 // println("${d} ${size(d)}")               // [1, 2, 3] 3
 // ```
-// @compilerrules [col-deque, type-canbe-mut, linear-container, platform-value-type, qual-refn-type]
+// @compilerrules [col-deque, type-canbe-mut, linear-container, platform-value-type, qual-refn-type, union-variance]
+// @compilerknown
 export iterable platform type Deque<T canbe linear> canbe Mut : Iter<self, DequeIter<T>(self), T in self> {
     // Growth at either end makes a deque non-empty.
     refn add_last(d: Mut Deque<T>, elem: T) => d: +NonEmpty
@@ -349,13 +350,13 @@ export struct DequeIter<T>(l) : Next<self, T in l> canbe Mut {
 
 // Answers the element at the iterator's position and moves past it, or the
 // end once every element has been emitted.
-export fn next<T>(p: Mut DequeIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+export fn next<T>(p: Mut DequeIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 // Walks a deque back to front, borrowing it.
@@ -383,11 +384,11 @@ export struct DequeReversedIter<T>(l) : Next<self, T in l> canbe Mut {
 
 // Answers the element at the walk's position and moves one back, or the
 // end once the front element has been emitted.
-export fn next<T>(p: Mut DequeReversedIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
+export fn next<T>(p: Mut DequeReversedIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at - 1
-    return emitted(elem)
+    return elem
 }

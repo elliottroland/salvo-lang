@@ -15,8 +15,13 @@ type Broken = (
     | Str
 )
 
-// A union too long stays long: the width does not break one.
-type Long = FirstLongArmName | SecondLongArmName | ThirdLongArmName | FourthLongArmName | FifthLongArmName | SixthLongArm
+// A declaration's union of more than three arms has an arm to a line, however short.
+type Long = FirstLongArmName
+    | SecondLongArmName
+    | ThirdLongArmName
+    | FourthLongArmName
+    | FifthLongArmName
+    | SixthLongArm
 
 fn short(a: Int, b: Int) -> Int {
     return a + b

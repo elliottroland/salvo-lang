@@ -15,12 +15,12 @@ struct Person canbe Mut {
 }
 
 struct Holder {
-    result: Ok Int | Err Str
+    result: Result<Int, Str>
 }
 
 fn describe(p: Person) -> Str => p {
-    if p.surname is Str {
-        return "${p.name} ${p.surname}"
+    if p.surname is Str p_surname {
+        return "${p.name} ${p_surname}"
     }
     return p.name
 }
@@ -30,12 +30,12 @@ fn main() [use] -> None {
     println(describe(Person {name: "Ann", surname: "Lee", address: Mut Address {city: "Rome"}}))
     println(describe(Person {name: "Bo", address: Mut Address {city: None}}))
     let p = Person {name: "Cy", surname: "Ray", address: Mut Address {city: "Oslo"}}
-    if p.address.city is Str {
-        println("city ${p.address.city}")
+    if p.address.city is Str city {
+        println("city ${city}")
     }
-    let h = Holder {result: ok(3)}
-    if h.result is Ok {
-        println("ok ${h.result}")
+    let h = Holder {result: Ok(3)}
+    if h.result is Ok n {
+        println("ok ${n}")
     }
 }
 //= stdout
@@ -54,8 +54,8 @@ struct Reading {
 fn main() [use] -> None {
     use StdConsole
     let r = Reading {label: "temp", value: 21}
-    if r.value is Int {
-        println("${r.label}: ${r.value + 1}")
+    if r.value is Int r_value {
+        println("${r.label}: ${r_value + 1}")
     }
     let empty = Reading {label: "none"}
     if empty.value is Int {

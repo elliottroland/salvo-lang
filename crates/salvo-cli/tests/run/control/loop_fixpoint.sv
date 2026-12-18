@@ -23,8 +23,8 @@ fn chain3(x: Int | Str, n: Int) [Console] -> None {
     let k = 0
     while k < n {
         when c {
-            is Int { t = t + c }
-            is Str { println("chain3 turn ${k}: ${c}") }
+            is Int c_int { t = t + c_int }
+            is Str c_str { println("chain3 turn ${k}: ${c_str}") }
         }
         c = copy(b)
         b = copy(a)
@@ -45,10 +45,10 @@ fn chain4(x: Int | Str, n: Int) [Console] -> None {
     let t = 0
     let k = 0
     do {
-        if d is Int {
-            t = t + d
-        } else {
-            println("chain4 turn ${k}: ${d}")
+        if d is Int d_int {
+            t = t + d_int
+        } elif d is Str d_str {
+            println("chain4 turn ${k}: ${d_str}")
         }
         d = copy(c)
         c = copy(b)
@@ -68,10 +68,10 @@ fn chain_for(x: Int | Str) [Console] -> None {
     }
     let t = 0
     for k in List(0, 1, 2, 3, 4) {
-        if c is Str {
-            println("for turn ${k}: ${c}")
-        } else {
-            t = t + c
+        if c is Str c_str2 {
+            println("for turn ${k}: ${c_str2}")
+        } elif c is Int c_int2 {
+            t = t + c_int2
         }
         c = copy(b)
         b = copy(a)
@@ -86,6 +86,8 @@ fn main() [use] -> None {
     chain4(2, 7)
     chain_for(3)
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= chain3 turn 4: s1
 //= chain3 turn 5: s2
@@ -126,8 +128,8 @@ comptime fn chained<T is Struct>(p: T) -> Int {
         if a is Int && b is Int && c is Int {
             let k = 0
             while k < 5 {
-                if c is Int {
-                    total = total + c
+                if c is Int ci {
+                    total = total + ci
                 }
                 c = copy@basic(b)
                 b = copy@basic(a)
@@ -170,6 +172,8 @@ fn main() [use] -> None {
     println("chained ${chained(Pair { left: 1, right: 2 })}")
     nested(1, 5)
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= chained 29
 //= nested 4.0: s1

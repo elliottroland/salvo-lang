@@ -371,7 +371,7 @@ fn salvo_docs_writes_wiki_pages() {
     .unwrap();
     std::fs::write(
         root.join("src/shapes.sv"),
-        "// Shapes and their areas.\n//\n// Start with [Shape].\n\n// A square, by its side.\n//\n// ```no-check\n// let s = Shape { side: 2 }\n// ```\nexport struct Shape {\n    // The length of a side.\n    side: Int\n}\n\n// The area of [s], a [Shape].\n//\n// ```\n// let x: Str = area(Shape { side: 2 })\n// ```\n//\n// @param s  the shape\n// @compilerrules [fn-overload] hidden\nexport fn area(s: Shape) -> Int {\n    return s.side * s.side\n}\n\nfn hidden() -> Int {\n    return 0\n}\n",
+        "// Shapes and their areas.\n//\n// Start with [Shape].\n\n// A square, by its side.\n//\n// ```no-check\n// let s = Shape { side: 2 }\n// ```\nexport struct Shape {\n    // The length of a side.\n    side: Int\n}\n\n// A verdict on a shape.\nexport type Verdict = Measured Int | Unmeasured Str\n\n// The area of [s], a [Shape].\n//\n// ```\n// let x: Str = area(Shape { side: 2 })\n// ```\n//\n// @param s  the shape\n// @compilerrules [fn-overload] hidden\nexport fn area(s: Shape) -> Int {\n    return s.side * s.side\n}\n\nfn hidden() -> Int {\n    return 0\n}\n",
     )
     .unwrap();
     // [actor-message] A send member is rendered as a namespace's fn, with the
@@ -393,6 +393,8 @@ fn salvo_docs_writes_wiki_pages() {
     let module = read("shapes.md");
     assert!(module.contains("### struct Shape"), "{module}");
     assert!(module.contains("### fn area"), "{module}");
+    // [union-decl] A union with tags has its own section and signature.
+    assert!(module.contains("### type Verdict") && module.contains("type Verdict = Measured Int | Unmeasured Str") && module.contains("A verdict on a shape."), "{module}");
     assert!(!module.contains("hidden"), "a private fn and `@compilerrules` are left out: {module}");
     assert!(module.contains("Start with [`Shape`](#struct-shape)."), "{module}");
     assert!(module.contains("The area of `s`, a [`Shape`](#struct-shape)."), "{module}");

@@ -1,0 +1,118 @@
+// Programs that pin how unions behave across the named-union model, one program per outcome.
+// The compile-and-run twin is `salvo-cli/tests/run/unions/regressions.sv`.
+
+//--- a_int_long_beside_number
+// (a) `Int | Long` is a subset of std's `Number` [union-ceiling]: it widens to
+// `Number` by itself [union-widen], and a `::` there is a legal no-op.
+fn show(n: Number) [] -> Int => n { return 1 }
+
+fn widens_by_itself(x: Int | Long) [] -> Int => x {
+    //~ type[Int | Long]
+    type?(x)
+    return show(x)
+}
+
+fn with_the_conversion(x: Int | Long) [] -> Int => x {
+    return show(x ::)
+}
+
+//--- b_written_set_beside_two_unions
+// (b) rewritten by N7a: a written set with `None` is the `Option` of the set
+// without it, which two declared unions hold, so it is ambiguous and one arm
+// names the union (std's `RunActor | RunTask | None` at runtime.sv:787 is
+// written `Work.RunActor | RunTask | None` for the same reason).
+struct A { n: Int }
+struct B { n: Int }
+struct Got { n: Int }
+struct Sleep { n: Int }
+type Work = A | B
+type WaitStep = Got | A | B | Sleep
+
+//~ error[union-set:ambiguous]
+fn ambiguous(x: A | B | None) [] -> Int => x {
+    return 0
+}
+
+fn written(x: Work.(A | B) | None) [] -> Int => x {
+    //~ type[Work?]
+    type?(x)
+    return 0
+}
+
+fn from_work(w: Work) [] -> Int => w {
+    return written(w ::)
+}
+
+
+// (c) moved: a named union inside another is one arm from N5a (named_unions/nested.sv).
+
+//--- d_nested_optionals_nest
+// (d) rewritten by N7a: `Int??` is `Option<Option<Int>>` in the checker, and a
+// generic `T?` bound to an optional `U?` gives `U??`. Both backends spell them
+// (Kotlin with a box, Rust as `Option<Option<T>>`).
+fn nested_written(x: Int??) [] -> Int => x {
+    //~ type[Int??]
+    type?(x)
+    return 0
+}
+
+fn some<T>(x: T) [] -> T? => !x {
+    return x
+}
+
+fn nested_by_binding(v: Int?) [] -> Int => v {
+    let _r = some(v)
+    //~ type[Int??]
+    type?(_r)
+    return 0
+}
+
+fn flat_by_a_plain_binding() [] -> Int {
+    let _r = some(3)
+    //~ type[Int?]
+    type?(_r)
+    return 0
+}
+
+//--- e_throw_a_union_try_and_thrown
+// (e) `Throw<Failure>` over a named union carries its arms, and `try` yields
+// `Result<T, M>` over the performed messages.
+import std.throw
+
+type Failure = Str | Int
+
+fn fails(n: Int) [Throw<Failure>] -> Int {
+    if n > 1 {
+        throw(n)
+    }
+    throw("none")
+}
+
+fn outcome() [] -> Int {
+    let _o = try { fails(2) }
+    //~ type[Result<Int, Failure>]
+    type?(_o)
+    return 0
+}
+
+//--- f_literal_unions_with_other
+// (f) `"A" | "B" | Other Str` is one `Str` arm at run time; a literal it does
+// not list is refused by name, and a plain `Str` enters the open arm by value.
+type Letter = "A" | "B" | Other Str
+
+fn by_letter(l: Letter) [] -> Int => l {
+    when l {
+        is "A" { return 1 }
+        is "B" { return 2 }
+        is Other { return 3 }
+    }
+}
+
+fn letters(s: Str) [] -> Int => !s {
+    //~ error[type-literal:not-listed]
+    let _c: Letter = "C"
+    return by_letter(s)
+}
+
+// (i) moved: `Ok Int | Err Str` is std's `Result` from N9a, and `Err` only its tag from N9d
+// (named_unions/result.sv).

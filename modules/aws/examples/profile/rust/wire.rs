@@ -9,7 +9,8 @@
 // beside their declarations as `impl __Wire_`.
 //
 // Every integer is big-endian; every length is a `u32`; an optional is a
-// presence byte; a union is a tag byte holding the arm's declared index.
+// presence byte; a union is its arm's name (a `Str`: the tag of a named union,
+// the member's qualified name of a free one) then the payload.
 // Decoding is total: a malformed input answers `None` rather than panicking,
 // and `salvo_decode` refuses trailing bytes so a frame is exactly one value.
 
@@ -62,11 +63,31 @@ impl<'a> __Reader_<'a> {
     pub fn done(&self) -> bool {
         self.pos == self.data.len()
     }
+
+    /// [union-wire] A union's arm name: a `Str`, read whole.
+    pub fn name(&mut self) -> Option<String> {
+        let n = self.len()?;
+        String::from_utf8(self.take(n)?.to_vec()).ok()
+    }
+}
+
+/// [union-wire] Writes a union's arm name.
+pub fn __enc_name_(name: &str, out: &mut Vec<u8>) {
+    out.extend_from_slice(&(name.len() as u32).to_be_bytes());
+    out.extend_from_slice(name.as_bytes());
 }
 
 pub trait __Wire_: Sized {
+    /// [union-wire] The name this type has as a member of a free union: its
+    /// qualified name, the same text on both backends.
+    fn __name_() -> String;
     fn __enc_(&self, out: &mut Vec<u8>);
     fn __dec_(r: &mut __Reader_<'_>) -> Option<Self>;
+    /// [union-wire] The name of the arm a union value holds (what a decoder checks a subset
+    /// against); `None` for a type that is no union.
+    fn __arm_(&self) -> Option<String> {
+        None
+    }
 }
 
 /// `encode(value)`: the whole value, as one frame.
@@ -87,6 +108,9 @@ pub fn salvo_decode<T: __Wire_>(data: &[u8]) -> Option<T> {
 }
 
 impl __Wire_ for bool {
+    fn __name_() -> String {
+        "Bool".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         out.push(u8::from(*self));
     }
@@ -100,6 +124,9 @@ impl __Wire_ for bool {
 }
 
 impl __Wire_ for u8 {
+    fn __name_() -> String {
+        "Byte".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         out.push(*self);
     }
@@ -109,6 +136,9 @@ impl __Wire_ for u8 {
 }
 
 impl __Wire_ for i32 {
+    fn __name_() -> String {
+        "Int".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&self.to_be_bytes());
     }
@@ -118,6 +148,9 @@ impl __Wire_ for i32 {
 }
 
 impl __Wire_ for i64 {
+    fn __name_() -> String {
+        "Long".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&self.to_be_bytes());
     }
@@ -127,6 +160,9 @@ impl __Wire_ for i64 {
 }
 
 impl __Wire_ for f32 {
+    fn __name_() -> String {
+        "Float".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&self.to_bits().to_be_bytes());
     }
@@ -136,6 +172,9 @@ impl __Wire_ for f32 {
 }
 
 impl __Wire_ for f64 {
+    fn __name_() -> String {
+        "Double".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&self.to_bits().to_be_bytes());
     }
@@ -145,6 +184,9 @@ impl __Wire_ for f64 {
 }
 
 impl __Wire_ for char {
+    fn __name_() -> String {
+        "Char".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&(*self as u32).to_be_bytes());
     }
@@ -154,6 +196,9 @@ impl __Wire_ for char {
 }
 
 impl __Wire_ for String {
+    fn __name_() -> String {
+        "Str".to_string()
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&(self.len() as u32).to_be_bytes());
         out.extend_from_slice(self.as_bytes());
@@ -167,6 +212,9 @@ impl __Wire_ for String {
 
 /// `None` (the unit type) is nothing on the wire.
 impl __Wire_ for () {
+    fn __name_() -> String {
+        "None".to_string()
+    }
     fn __enc_(&self, _out: &mut Vec<u8>) {}
     fn __dec_(_r: &mut __Reader_<'_>) -> Option<Self> {
         Some(())
@@ -177,6 +225,9 @@ impl __Wire_ for () {
 /// `Bytes` being `Vec<u8>`, whose elements are one byte each, so the two
 /// readings of `Vec<u8>` agree byte for byte.
 impl<T: __Wire_> __Wire_ for Vec<T> {
+    fn __name_() -> String {
+        format!("List<{}>", T::__name_())
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&(self.len() as u32).to_be_bytes());
         for v in self {
@@ -195,6 +246,9 @@ impl<T: __Wire_> __Wire_ for Vec<T> {
 
 /// [rs-array] An array is coded as the list it holds.
 impl<T: __Wire_> __Wire_ for crate::lent::SalvoArray<T> {
+    fn __name_() -> String {
+        format!("List<{}>", T::__name_())
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         self.0.__enc_(out)
     }
@@ -205,6 +259,9 @@ impl<T: __Wire_> __Wire_ for crate::lent::SalvoArray<T> {
 
 /// An optional — `T?`, or any union with a `None` arm — is a presence byte.
 impl<T: __Wire_> __Wire_ for Option<T> {
+    fn __name_() -> String {
+        format!("{}?", T::__name_())
+    }
     fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             None => out.push(0),
@@ -226,6 +283,9 @@ impl<T: __Wire_> __Wire_ for Option<T> {
 macro_rules! __wire_tuple_ {
     ($($name:ident $idx:tt),+) => {
         impl<$($name: __Wire_),+> __Wire_ for ($($name,)+) {
+            fn __name_() -> String {
+                format!("({})", [$($name::__name_()),+].join(","))
+            }
             fn __enc_(&self, out: &mut Vec<u8>) {
                 $(self.$idx.__enc_(out);)+
             }

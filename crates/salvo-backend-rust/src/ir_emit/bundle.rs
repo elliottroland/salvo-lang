@@ -20,9 +20,10 @@ use super::ModuleEmitter;
 
 /// Whether `t` names the struct `name` anywhere.
 fn names_struct(t: &Ty, pred: &dyn Fn(&str) -> bool) -> bool {
-    match t {
+    match &*t.flat_view() {
         Ty::Named { name, args, .. } => pred(name) || args.iter().any(|a| names_struct(a, pred)),
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| names_struct(a, pred)),
+        Ty::Inst { view, .. } => view.parts().iter().any(|a| names_struct(a, pred)),
+        Ty::Tuple(xs) => xs.iter().any(|a| names_struct(a, pred)),
         Ty::Qualified { base, .. } => names_struct(base, pred),
         Ty::Array(e) => names_struct(e, pred),
         Ty::Fn { params, ret, .. } => params.iter().any(|p| names_struct(p, pred)) || names_struct(ret, pred),
@@ -81,8 +82,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// [rs-root-bundle] Whether a fn type taking the bundle lends it
     /// writable: it writes through one of the bundled declaration's type
-    /// parameters (`(x: Mut T)`). A step (`(s: Mut It) -> Emitted T |
-    /// Finished`) advances its iterator and only reads the roots.
+    /// parameters (`(x: Mut T)`). A step (`(s: Mut It) -> T?`)
+    /// advances its iterator and only reads the roots.
     pub fn fn_ty_bundle_mut(&self, t: &Ty, vars: &[String]) -> bool {
         let t = self.s.unalias(t);
         let Ty::Fn { params, .. } = t.strip_quals() else { return false };
@@ -233,15 +234,22 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 }
 
-/// [rs-root-bundle] Whether a fn type is an iterator's step: it answers
-/// `Emitted T | Finished`.
+/// [rs-root-bundle] Whether a fn type is an iterator's step: it advances its one `Mut`
+/// generic-view parameter and answers an optional (`(s: Mut It(i)) -> (T in e)?`)
+/// [iter-option].
 pub fn is_step(t: &Ty) -> bool {
-    let Ty::Fn { ret, .. } = t.strip_quals() else { return false };
-    match ret.strip_quals() {
-        Ty::Union(arms) => arms.iter().any(|a| matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Finished")),
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
-        _ => false,
-    }
+    let Ty::Fn { params, ret, .. } = t.strip_quals() else { return false };
+    matches!(params.as_slice(), [p] if p.quals().iter().any(|q| q.name == "Mut") && matches!(p.strip_quals(), Ty::Var(_) | Ty::RootedVar { .. })) && super::option_payload(ret).is_some()
+}
+
+/// [iter-option] Whether a step's result is a step's shape: an optional.
+pub fn is_step_result(ret: &Ty) -> bool {
+    step_elem(ret).is_some()
+}
+
+/// [iter-option] The element a step's result carries: the optional's payload.
+pub fn step_elem(ret: &Ty) -> Option<Ty> {
+    super::option_payload(ret).cloned()
 }
 
 /// [rs-root-bundle] The bundle of a call whose bundled structs hand their
@@ -271,7 +279,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// when `in_scope` (a body's pre-scan, before its locals are typed,
     /// does not).
     pub fn handed_places_in(&self, t: &Ty, out: &mut Vec<String>, in_scope: bool) -> bool {
-        match t {
+        match &*t.flat_view() {
             Ty::Named { name, roots, args } => {
                 if self.bundled_struct(name) {
                     for (ri, _) in self.s.slotted.handed_over(name) {
@@ -291,7 +299,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 args.iter().all(|a| self.handed_places_in(a, out, in_scope))
             }
             Ty::Qualified { base, .. } => self.handed_places_in(base, out, in_scope),
-            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().all(|a| self.handed_places_in(a, out, in_scope)),
+            Ty::Inst { view, .. } => view.parts().iter().all(|a| self.handed_places_in(a, out, in_scope)),
+            Ty::Tuple(xs) => xs.iter().all(|a| self.handed_places_in(a, out, in_scope)),
             Ty::Array(e) => self.handed_places_in(e, out, in_scope),
             _ => true,
         }

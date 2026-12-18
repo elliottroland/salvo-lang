@@ -2533,7 +2533,15 @@ fn target_for(
 /// build declares. Std's protocols are not the project's; a protocol with no
 /// wire form has no hash and is not listed.
 fn reconcile_lock(project: &salvo_core::Project, program: &Program) -> Result<(), String> {
-    let symbols = salvo_core::Symbols::collect_resolved(program);
+    let symbols = salvo_core::Symbols::collect(program);
+    let resolution = salvo_core::resolve(program);
+    // [actor-protocol-hash] The hashes are the checker's: read off its lowering of every
+    // declaration, so the interfaces are checked first (no body). A program whose interfaces
+    // have errors fails the build on them; its lock is neither written nor compared.
+    let checked = salvo_core::check_interfaces(program, &resolution, &symbols);
+    if checked.errors.iter().any(|e| e.is_error()) {
+        return Ok(());
+    }
     let mut current = std::collections::BTreeMap::new();
     for unit in program.units() {
         // [manifest-deps] A dependency's protocols are locked by its own file.
@@ -2542,11 +2550,13 @@ fn reconcile_lock(project: &salvo_core::Project, program: &Program) -> Result<()
         }
         for item in &unit.ast.items {
             let salvo_syntax::ast::Item::Effect(e) = item else { continue };
-            if !e.is_actor || !salvo_core::effect_has_wire_form(&symbols, e) {
+            let key = symbols.key_or(e, &e.name.name);
+            if !e.is_actor || !checked.wire_effects.contains(key) {
                 continue;
             }
-            let canonical = salvo_core::protocol_canonical(&symbols, e);
-            current.insert(e.name.name.clone(), salvo_core::protocol_hash(&canonical));
+            if let Some(hash) = checked.protocol_hashes.get(key) {
+                current.insert(e.name.name.clone(), hash.clone());
+            }
         }
     }
     match salvo_core::reconcile_lock(

@@ -58,6 +58,7 @@ which rules are in play and where they live in the code*.
 | `docs/compiler/Phases.md` | What each compiler phase is for, and the criteria for which phase a piece of work belongs in (the checker owns facts, the flow pass owns paths; the builder lowers, it does not decide) | Before adding a fact, an analysis or a diagnostic whose phase is not obvious |
 | `docs/compiler/Projection-Rendering.md` | Why read-only held projections are borrows and writable ones are positions on Rust, why every shape change (`add` included) poisons a projection, and why a type's own `disjoint` is safe | Before changing how `proj` renders, proposing that an operation preserve projections, or adding `preserve proj` |
 | `TOUR.md` | A guided tour of the compiler with snippets: the pipeline, a map of `salvo-core`, the `Checked` tables, both emitters, and what the IR work would change | When you need to find where a decision is made, or before design work on ownership and lowering |
+| `NAMING.md` | The design document of the next project (module paths with `/`, constructors, the type-named functions retired); decided in part, not yet planned | Before any work on names, module paths or constructors |
 | `AGENTS.md` | This file — how to work on the repo | Always |
 | `examples/README.md` | The worked examples: layout, how to regenerate them, and the conventions they must keep | When adding or touching an example, or when a language change invalidates one |
 | `README.md` | Public-facing overview and quick start | Rarely (keep in sync on user-visible changes) |
@@ -215,6 +216,19 @@ run after a relink.)
 - **`SALVO_SKIP_E2E=1` is for the inner loop, never for the final check.**
   It skips the toolchain tests — and those tests still report as *passing*,
   so a skipped run looks identical in the summary. The wall time is the tell.
+- **The tests are what a change is judged by; byte-identical generated
+  code is not a gate** (user decision 2027-02): nothing depends on the exact
+  output yet, and representation is to be optimised later as its own work, so
+  a commit is not held back because some program's generated code moved.
+  `python3 tools/compare-generated.py <base-commit>` stays available as an
+  optional tool, for when knowing what moved helps (a refactor whose output
+  is suspect, a reviewer's question): the suite's stamps and golden files can
+  pass while some program's output moved, and this shows it. The tool builds the base commit in a worktree under `target/`
+  (its own `CARGO_TARGET_DIR`, kept for the next run), compiles every run-data
+  case and every example on both backends with the base and with the current
+  tree, and prints each program whose generated tree or whose IR dump
+  (`salvo dump --phase generate-ir --all`, also for `lib/`) differs. About 10
+  minutes on 8 threads; `--only actors,examples` narrows it.
 - **A test over the real std builds its program with `salvo_testkit::front`**
   (2026-10-28, TESTS.md T3): std is parsed, expanded and checked once per
   test process, and `front::program` / `check` / `project` / `dump_ir` /
@@ -512,9 +526,8 @@ unattended over many commits):
    - a **traceability table** from every decision the change builds to the
      package that builds it (or "already built", or "out of scope");
    - **work packages**, each with an entry gate, the code it changes, grep
-     checks, **acceptance tests named in advance**, and an exit gate (a
-     byte-identical gate on goldens and generated code where the package is
-     meant to change no output);
+     checks, **acceptance tests named in advance**, and an exit gate (the
+     tests; not byte-identical generated code);
    - a dependency graph and which packages may run in parallel;
    - a **transitional list**: every temporary workaround with the package
      that introduces it and the package that removes it;

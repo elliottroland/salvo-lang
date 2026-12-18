@@ -161,6 +161,27 @@ salvo_syntax::messages! {
         "`for` over `{subject}`, which has no rust iteration"
     );
 
+    // [rs-proj-held]
+    /// A writable projection owned on some path where a position is wanted.
+    rs_proj_held_position = "rs-proj-held:position" () =>
+        "a writable projection that may own its value (`Mut T in (c | None)`) is used where a \
+         position in `c` is wanted (answered by a function that answers a place, or kept \
+         where only positions are): on rust its owned case is no place in `c`. Hold it in a \
+         local or answer it from a function declared `-> Mut T in (c | None)`";
+    /// A writable projection owned on some path in a shape rust does not hold.
+    rs_proj_held_shape = "rs-proj-held:shape" (what: &str) => format!(
+        "a writable projection that may own its value (`Mut T in (c | None)`) {what}: rust \
+         holds one only in a local, or answers it from a function"
+    );
+
+    // [rs-proj-mixed]
+    /// A read-only projection naming a local of the fn's own, answered.
+    rs_proj_mixed_named_local = "rs-proj-mixed:named-local" () =>
+        "a read-only projection that names a local of this function among its roots (`T in \
+         (xs | d)`, a join that gave `d`) is answered where the answer may own its value: on \
+         rust the borrow does not say which root it is in, so `d` cannot be moved into the \
+         answer. Return the join itself (`return get(xs, i) ?: d`), or `copy(…)` it";
+
     // [rs-loc]
     /// A locator answering a handle into something other than its anchor.
     rs_loc_handle_outside_anchor = "rs-loc:handle-outside-anchor" () =>
@@ -224,6 +245,14 @@ salvo_syntax::messages! {
          arm of an optional parameter, or a handler member's parameter), and the `Mut` field written \
          through it cannot be reached mutably from there; write through what it was bound from (a `for` \
          over the list, or the place itself)"
+    );
+
+    /// A union arm built from a place holding `Mut`, which would be a copy.
+    rs_mut_field_copied_union = "rs-mut-field:copied-union" (place: &dyn std::fmt::Display) => format!(
+        "cannot lower this union on Rust: its arm is built from `{place}`, which holds `Mut` (itself or its \
+         elements), and on Rust the arm would be a copy of it: a write through the union would not reach \
+         `{place}`, nor one through `{place}` the union. Build the arm's value in place, pass the union \
+         straight to the parameter that takes it, or `copy(…)` the place for a value of its own"
     );
 
     /// A binding of a place holding a `Mut` field, which would be a copy.
@@ -298,6 +327,21 @@ salvo_syntax::messages! {
          a time."
     );
 
+    // [rs-union-enum]
+    /// A value that is not an enum with `Mut` arms, lent mutably as one whole.
+    rs_union_enum_mut_copy = "rs-union-enum:mut-copy" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
+        "cannot lend a `{from}` as a writable `{to}` on Rust: the enum is lent whole here, so the value would \
+         be lent as a copy of it and the writes left behind. Pass the `{to}` itself, or narrow to one arm"
+    );
+
+    // [rs-union-recursive]
+    /// An arm of a recursive enum, boxed, read or built where the emitter does not
+    /// box or unbox it yet.
+    rs_union_recursive_not_yet = "rs-union-recursive:not-yet" (union: &dyn std::fmt::Display, tag: &dyn std::fmt::Display) => format!(
+        "cannot lower this use of the `{tag}` arm of the recursive union `{union}` on Rust yet: the arm holds its \
+         payload boxed, and this conversion of a union does not unbox it. Narrow the value to the arm first"
+    );
+
     // [rs-opt-borrow]
     /// A union of borrows with no arm map onto the target union.
     rs_opt_borrow_cannot_lend = "rs-opt-borrow:cannot-lend" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
@@ -368,6 +412,23 @@ salvo_syntax::messages! {
     );
     rs_iter_place_unsupported = "rs-iter-place:unsupported" () => format!(
         "this iterator hands out writable places, and the Rust backend's iterators hold a borrow of what they walk rather than positions in it, so it cannot write through them yet (the Kotlin backend runs it). Walk the list itself (`for p in squad`), or use `get(squad, i)` by index"
+    );
+
+    // [rs-union-positional]
+    /// A union no enum spells reached the emitter (an internal error: every union has an enum).
+    rs_union_positional_no_enum = "rs-union-positional:no-enum" (what: &str) => format!(
+        "internal error: {what} reached the Rust emitter without an enum of its own; every union is an enum (a declared union's, a free set's or a message set's), so this is a compiler bug. Please report the program"
+    );
+
+    // [rs-row-grow]
+    /// A grown row met inside a generic body, where its members cannot be told apart.
+    rs_row_grow_open = "rs-row-grow:open" (ty: &str) => format!(
+        "`{ty}` is a row that grows (`...E | Member`) inside a generic function, where `E` is not known; the Rust backend holds a grown row nested until a call with known members rebuilds it, so it cannot test or return it here yet (the Kotlin backend runs it). Call the growing function where the row's members are written"
+    );
+
+    /// A grown row below the top of a result type.
+    rs_row_grow_nested = "rs-row-grow:nested" (ty: &str) => format!(
+        "`{ty}` holds a row that grows (`...E | Member`) inside another type; the Rust backend rebuilds a grown row only where it is the call's own result (the Kotlin backend runs it). Return the grown union itself"
     );
 
     // [rs-root-bundle]

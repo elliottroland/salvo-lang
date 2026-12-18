@@ -11,51 +11,51 @@ struct A canbe Mut { xs: Mut List<Int> }
 struct B canbe Mut { name: Str }
 struct C canbe Mut { n: Int }
 
-fn show(v: A | B) -> Int {
+fn show(v: AnyABC.(A | B)) -> Int {
     return when v {
-        is A { size(v.xs) }
+        is A v_a { size(v_a.xs) }
         is B { 1 }
     }
 }
 
-fn grow(v: Mut A | Mut B) -> None {
+fn grow(v: MAbc.(A | B)) -> None {
     when v {
-        is A { add(v.xs, 9) }
+        is A v_a2 { add(v_a2.xs, 9) }
         is B { }
     }
 }
 
-// A kept parameter: its shared borrows moved into the narrower union.
+// A kept parameter: its shared borrows, at its ceiling's positions, passed as they are.
 fn wide(u: A | B | C) -> Int {
-    //~ emits: let mut u__3_ = (match u { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(__v_), crate::unions::Union3::U2(__v_) => crate::unions::Union2::U2(__v_), crate::unions::Union3::U3(__v_) => unreachable!("salvo: unreachable union arm"),
-    //~ emits: return crate::show(u__3_);
+    //~ emits: return crate::show(u);
     if u is A | B {
-        return show(u)
+        return show(u ::)
     }
     return 0
 }
 
-fn grow3(v: Mut A | Mut B | Mut C) -> None {
+fn grow3(v: MAbc) -> None {
     when v {
-        is A { add(v.xs, 7) }
+        is A v_a3 { add(v_a3.xs, 7) }
         is B { }
         is C { }
     }
 }
 
-// Re-wrapped into a wider `Mut` slot: reborrowed twice, never copied.
-fn rewrap_mut(u: Mut A | Mut B | Mut C) -> None {
-    //~ emits: let mut u__3_ = (match &mut u { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(&mut **__v_),
-    //~ emits: crate::grow3((match &mut u__3_ { crate::unions::Union2::U1(__v_) => crate::unions::Union3::U1(&mut **__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union3::U2(&mut **__v_),
-    if u is Mut A | Mut B {
-        grow3(u)
+// Re-wrapped into a wider `Mut` slot of its own ceiling: reborrowed at the
+// ceiling's positions, never copied.
+fn rewrap_mut(u: MAbc) -> None {
+    //~ emits: crate::grow3(match &mut u { crate::MAbc__Lent::A(__v_) => crate::MAbc__Lent::A(&mut **__v_), crate::MAbc__Lent::B(__v_) => crate::MAbc__Lent::B(&mut **__v_),
+    if u is A | B {
+        grow3(u ::)
     }
 }
 
-// A `Mut` kept parameter: each `&mut` reborrowed out of it.
-fn wide_mut(u: Mut A | Mut B | Mut C) -> None {
-    //~ emits: let mut u__3_ = (match &mut u { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(&mut **__v_), crate::unions::Union3::U2(__v_) => crate::unions::Union2::U2(&mut **__v_),
-    if u is Mut A | Mut B {
+// A `Mut` kept parameter narrowed to a subset of its ceiling: each `&mut`
+// reborrowed out of it where it stands.
+fn wide_mut(u: MAbc) -> None {
+    //~ emits: crate::grow(match &mut u { crate::MAbc__Lent::A(__v_) => crate::MAbc__Lent::A(&mut **__v_), crate::MAbc__Lent::B(__v_) => crate::MAbc__Lent::B(&mut **__v_),
+    if u is A | B {
         grow(u)
     }
 }
@@ -63,18 +63,21 @@ fn wide_mut(u: Mut A | Mut B | Mut C) -> None {
 fn main() [use] {
     use StdConsole()
     // An owned local: matched by reference, `&mut` where it is written.
-    //~ emits: let mut u__5_ = (match &u { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(__v_), crate::unions::Union3::U2(__v_) => crate::unions::Union2::U2(__v_),
-    //~ emits: crate::show(u__5_)
-    //~ emits: let mut m__8_ = (match &mut m { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(__v_), crate::unions::Union3::U2(__v_) => crate::unions::Union2::U2(__v_),
+    //~ emits: crate::show(&u)
+    //~ emits: crate::grow(match &mut m { crate::MAbc::A(__v_) => crate::MAbc__Lent::A(__v_), crate::MAbc::B(__v_) => crate::MAbc__Lent::B(__v_), crate::MAbc::C(__v_) => crate::MAbc__Lent::C(__v_) });
     let u: A | B | C = A { xs: Mut List(1) }
     if u is A | B {
-        println("${show(u)}")
+        println("${show(u ::)}")
     }
-    let m: Mut A | Mut B | Mut C = Mut A { xs: Mut List(1) }
-    if m is Mut A | Mut B {
+    let m: MAbc = Mut A { xs: Mut List(1) }
+    if m is A | B {
         grow(m)
     }
 }
+
+type AnyABC = A | B | C
+type AB = A | B
+type MAbc = Mut A | Mut B | Mut C
 
 //--- a_kept_union_re_wraps_into_a_wider_kept_slot_in_place
 //~ !emits: .clone()
@@ -87,92 +90,18 @@ fn show3(v: A | B | C) -> Int {
 }
 
 // From a kept parameter: its references moved.
-fn pass(v: A | B) -> Int {
-    //~ emits: return crate::show3((match v { crate::unions::Union2::U1(__v_) => crate::unions::Union3::U1(__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union3::U2(__v_),
-    return show3(v)
+fn pass(v: AnyABC.(A | B)) -> Int {
+    //~ emits: return crate::show3(v);
+    return show3(v ::)
 }
 
 fn main() [use] {
     use StdConsole()
     // From an owned local: borrowed where it stands.
-    //~ emits: crate::show3((match &w { crate::unions::Union2::U1(__v_) => crate::unions::Union3::U1(__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union3::U2(__v_),
-    let w: A | B = B { s: "w" }
-    println("${show3(w)}")
+    //~ emits: crate::show3(&w)
+    let w: AnyABC.(A | B) = B { s: "w" }
+    println("${show3(w ::)}")
 }
 
-//--- an_owned_copy_of_mut_arms_held_as_borrows_is_refused
-// [rs-opt-borrow] `o ?: …` makes an owned `Mut P | Mut Q` out of the
-// narrowed `o`, a union of borrows of the caller's arms. A copy would take
-// `bump`'s write away from the caller's value, which Kotlin writes.
-struct P canbe Mut { n: Int }
-struct Q canbe Mut { m: Int }
-
-fn bump(v: Mut P | Mut Q) -> None {
-    when v {
-        is P { v.n = 9 }
-        is Q { }
-    }
-}
-
-fn pick(o: Mut P | Mut Q | None) -> None {
-    //~ refused[rs-opt-borrow:mut-copy]
-    let v = o ?: Mut Q { m: 1 }
-    bump(v)
-}
-
-fn main() [use] {
-    let n: Mut P | Mut Q | None = Mut P { n: 1 }
-    pick(n)
-}
-
-//--- a_reassigned_copy_of_a_narrowing_written_through_is_refused
-// [rs-opt-borrow] `w` is reassigned, so it owns its value from the start: a
-// copy of `u`'s `Mut` arms, which `grow(w)` would write instead of the
-// caller's value.
-struct A canbe Mut { xs: Mut List<Int> }
-struct B canbe Mut { name: Str }
-struct C canbe Mut { n: Int }
-
-fn grow(v: Mut A | Mut B) -> None {
-    when v {
-        is A { add(v.xs, 9) }
-        is B { }
-    }
-}
-
-fn f(u: Mut A | Mut B | Mut C) -> None {
-    if u is Mut A | Mut B {
-        //~ refused[rs-opt-borrow:mut-copy]
-        let w = u
-        grow(w)
-        w = Mut B { name: "x" }
-    }
-}
-
-fn main() [use] {
-    let m: Mut A | Mut B | Mut C = Mut A { xs: Mut List(1) }
-    f(m)
-}
-
-//--- a_written_narrowing_with_an_arm_no_borrow_can_hold_is_refused
-// [rs-narrow-mut] Narrowed to `Mut T | Mut A` and lent `Mut`: a type
-// variable's arm is not held as a borrow, and a copy would lose the write.
-struct A canbe Mut { xs: Mut List<Int> }
-struct B canbe Mut { name: Str }
-
-fn grow2<T>(v: Mut T | Mut A, ?f: (x: Mut T) -> None) -> None {
-    when v {
-        is A { add(v.xs, 9) }
-        is T { f(v) }
-    }
-}
-
-fn gen<T>(u: Mut T | Mut A | Mut B, ?f: (x: Mut T) -> None) -> None {
-    //~ refused[rs-narrow-mut:sub-union]
-    if u is Mut T | Mut A {
-        grow2(u)
-    }
-}
-
-fn main() [use] {
-}
+type AnyABC = A | B | C
+type AB = A | B

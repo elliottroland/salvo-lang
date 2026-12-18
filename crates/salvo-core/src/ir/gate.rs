@@ -32,6 +32,7 @@
 //!    no error checks every declaration, as before gating.
 
 use std::collections::HashSet;
+use crate::types::UnionForm;
 
 use salvo_syntax::ast::Item;
 use salvo_syntax::Span;
@@ -50,6 +51,13 @@ pub struct Gate {
     pub interfaces: HashSet<(usize, usize)>,
     /// Declarations whose body broke: built without it, not checked.
     pub bodies: HashSet<(usize, usize)>,
+    /// [option] The backend spells a nested optional (`Int??`, a `T?` at an optional `T`):
+    /// the builder does not refuse one. Off, a backend that has no second level of `None`
+    /// is refused loudly.
+    pub nested_options: bool,
+    /// [union-row] The backend spells a generic function whose row grows (`...E | Timeout`)
+    /// in its signature or a local. Off, one is refused at code generation (`union-row:grow-not-yet`).
+    pub growing_rows: bool,
 }
 
 impl Gate {
@@ -281,12 +289,19 @@ impl<'g> Checkable<'g> {
 
     /// Whether the flow and linear checks run on `decl`.
     pub fn check(&self, decl: &Decl) -> bool {
+        let addr = self.addr(decl.id());
+        // A declaration the builder could not build whole (a construct it
+        // refuses, such as an `over` call before its lowering) has no IR to
+        // check: what a check found of the part built would be wrong.
+        if addr.is_some_and(|a| self.failed.contains(&a)) {
+            return false;
+        }
         // A program with no errors checks everything, as before gating.
         if self.gate.is_clean() {
             return true;
         }
-        let Some((file, item)) = self.addr(decl.id()) else { return true };
-        if self.gate.body_broken(file, item) || self.failed.contains(&(file, item)) {
+        let Some((file, item)) = addr else { return true };
+        if self.gate.body_broken(file, item) {
             return false;
         }
         let ok = std::cell::Cell::new(true);
@@ -324,13 +339,13 @@ fn mentions(t: &Ty, keys: &HashSet<String>) -> bool {
     if keys.is_empty() {
         return false;
     }
-    match t {
-        Ty::Named { name, args, .. } => keys.contains(name) || args.iter().any(|a| mentions(a, keys)),
-        Ty::Qualified { base, .. } => mentions(base, keys),
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| mentions(a, keys)),
-        Ty::Array(e) => mentions(e, keys),
-        Ty::Fn { params, ret, effects, .. } => params.iter().chain(effects).any(|a| mentions(a, keys)) || mentions(ret, keys),
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
+    match t.walk_form() {
+        UnionForm::One(Ty::Named { name, args, .. }) => keys.contains(name) || args.iter().any(|a| mentions(a, keys)),
+        UnionForm::One(Ty::Qualified { base, .. }) => mentions(base, keys),
+        UnionForm::Arms(xs) | UnionForm::One(Ty::Tuple(xs)) => xs.iter().any(|a| mentions(a, keys)),
+        UnionForm::One(Ty::Array(e)) => mentions(e, keys),
+        UnionForm::One(Ty::Fn { params, ret, effects, .. }) => params.iter().chain(effects).any(|a| mentions(a, keys)) || mentions(ret, keys),
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => false,
         _ => false,
     }
 }
@@ -426,6 +441,12 @@ fn stmt(s: &Stmt, e: &mut impl FnMut(&Expr), t: &mut impl FnMut(&Ty)) {
             t(from_ty);
             place(from, e, t);
         }
+        Stmt::Retype { ty, reads, from, from_ty, .. } => {
+            t(ty);
+            t(reads);
+            t(from_ty);
+            place(from, e, t);
+        }
         Stmt::Unpack { locals, from, from_ty, .. } => {
             for (_, ty) in locals {
                 t(ty);
@@ -439,6 +460,15 @@ fn stmt(s: &Stmt, e: &mut impl FnMut(&Expr), t: &mut impl FnMut(&Ty)) {
         }
         Stmt::Expr(x) | Stmt::Return(Some(x), _) => expr(x, e, t),
         Stmt::Return(None, _) | Stmt::Break | Stmt::Continue | Stmt::Obligation(_) => {}
+    }
+}
+
+/// [union-convert] The types of a payload rebuild.
+fn rebuild_visit(r: &crate::union_convert::Rebuild, t: &mut impl FnMut(&Ty)) {
+    t(&r.from);
+    t(&r.to);
+    for r in r.inner.iter().flatten() {
+        rebuild_visit(r, t);
     }
 }
 
@@ -484,13 +514,16 @@ fn expr(x: &Expr, e: &mut impl FnMut(&Expr), t: &mut impl FnMut(&Ty)) {
                 expr(v, e, t);
             }
         }
-        ExprKind::Rewrap { from, value } => {
+        ExprKind::Rewrap { from, value, inner, .. } => {
             t(from);
+            for r in inner.iter().flatten() {
+                rebuild_visit(r, t);
+            }
             expr(value, e, t);
         }
         ExprKind::MakeUnion { value, .. }
         | ExprKind::DropMut { value }
-        | ExprKind::IntoMut { value } | ExprKind::Held { value, .. }
+        | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }

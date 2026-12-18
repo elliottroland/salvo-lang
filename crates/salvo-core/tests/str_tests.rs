@@ -104,7 +104,9 @@ fn a_struct_field_drops_mut() {
 /// carries a continuation.
 #[test]
 fn a_union_arm_drops_mut_and_keeps_the_wrap() {
-    let src = "fn probe() -> None {\n    let u: Str | Int = Mut Str()\n}\n";
+    let src = "fn probe() -> None {\n    let u: Str | Int = Mut Str()\n}\n
+type StrOrInt = Str | Int
+";
     assert_eq!(drops(src), vec!["Mut Str"]);
     let carried = drop_continuations(src);
     assert_eq!(carried.len(), 1, "{carried:?}");

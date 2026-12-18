@@ -96,25 +96,25 @@ fn identity_mapping_shape_changed(squad: Mut List<Mut Player>) [] -> None => squ
 // A program's own adaptor of the same shape.
 struct Picking<It canbe linear, T, [E]>(i, e) : Next<self, T in e, [E]> canbe Mut {
     src: It(i)
-    step: (s: Mut It(i)) [E] -> Emitted (T in e) | Finished
+    step: (s: Mut It(i)) [E] -> (T in e)?
     keep: (x: T in e) [E] -> Bool
 }
 
 // A body answers what a fn field over the handed root answered: it is in
 // the root the caller hands, not in `t`.
-fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> Emitted (T in ?e) | Finished => t: Mut {
+fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> (T in ?e)? => t: Mut {
     let step = t.step
     let keep = t.keep
     let x = step(t.src)
-    //~ type[Emitted (T in e) | Finished]
+    //~ type[(T in e)?]
     type?(x)
-    while x is Emitted {
-        if keep(x) {
-            return emitted(x)
+    while x is Some x_some {
+        if keep(x_some) {
+            return x
         }
         x = step(t.src)
     }
-    return finished()
+    return None
 }
 
 // A result's struct root slot is bound by a fn-typed parameter's slot, or
@@ -134,15 +134,14 @@ fn detach<It canbe linear, T, [E]>(it: Picking<It, T, [E]>(?i, ?e)) [] -> It(?i)
 // What another adaptor's fn field answered is in that adaptor's roots, not
 // the result's, even where its root is named like one of the fn's own
 // slots.
-fn next_of_the_other<It canbe linear, T, [E]>(a: Mut Picking<It, T, [E]>(?i, ?e), b: Mut Picking<It, T, [E]>(?j, ?f)) [E] -> Emitted (T in ?e) | Finished => a: Mut, b: Mut {
+fn next_of_the_other<It canbe linear, T, [E]>(a: Mut Picking<It, T, [E]>(?i, ?e), b: Mut Picking<It, T, [E]>(?j, ?f)) [E] -> (T in ?e)? => a: Mut, b: Mut {
     let step = b.step
     let x = step(b.src)
-    if x is Emitted {
-        //~ error[type-union:no-arm]
+    if x is Some {
         //~ error[proj-readonly-return:not-derived]
-        return emitted(x)
+        return x
     }
-    return finished()
+    return None
 }
 
 // Stepped by hand, an adaptor is still a view of its source's shape.

@@ -163,7 +163,7 @@ fn ret_roots_name_the_parameters_a_result_struct_s_roots_are() {
     // A projection result names no struct root: `get`'s `… in list`.
     let get = fn_named(&ir, "std.core.list", "get", "List<");
     assert!(sig::ret_roots(Sig::of(get)).is_empty());
-    // A slot root is no parameter: `next`'s `Emitted (… in ?l) | Finished`.
+    // A slot root is no parameter: `next`'s `(… in ?l)?`.
     let next = fn_named(&ir, "std.core.list", "next", "Mut ListIter<");
     assert!(sig::ret_roots(Sig::of(next)).is_empty());
 }
@@ -192,7 +192,7 @@ fn a_struct_root_slot_named_twice_keeps_its_links() {
     let ir = ir();
     let next = fn_named(&ir, "std.core.sorted", "next", "Mut SortedMapEntriesIter<");
     assert_eq!(next.params[next.effect_params].ty.to_string(), "Mut SortedMapEntriesIter<K, V>(?m)");
-    assert_eq!(next.ret.to_string(), "MapEntry<K, V>(?m) | Finished");
+    assert_eq!(next.ret.to_string(), "MapEntry<K, V>(?m)?");
 }
 
 /// [implicit-param] An effect member counts its trailing implicits, as a

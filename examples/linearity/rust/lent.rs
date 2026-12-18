@@ -4,13 +4,13 @@
 // A kept value of type `T` is handed over as `Ref<'a, T>`, the shape a borrow
 // of a `T` takes: `&'a A` for a struct, `&'a str` for a string, the value
 // itself for a Copy scalar, and the same shape with every arm lent for an
-// optional or a union (`Union2<&'a A, &'a B>`). A kept `Mut` value is
-// `Mut<'a, T>` (`&'a mut A`, `Union2<&'a mut A, &'a mut B>`). `Own` builds an
+// optional or a union (an enum generic over its arms, `Free_A_B_B<&'a A, &'a B>`).
+// A kept `Mut` value is `Mut<'a, T>` (`&'a mut A`, `Free_A_B_B<&'a mut A, &'a mut B>`). `Own` builds an
 // owned `T` back from a lent one, which is what `copy` of a kept value does.
 //
 // Every type the program declares gets its impls beside its declaration: a
 // struct, an enum or a handle through `crate::lent::lent_by_ref!` (or
-// `lent_by_clone!` when it can be copied), each `UnionN` in `unions/`. A
+// `lent_by_clone!` when it can be copied). A
 // platform type's host writes the same line next to its definition, since
 // the contract the program asserts on it includes `LentMut` (and `Own` unless
 // it is linear).
@@ -344,6 +344,25 @@ impl<'x, X: ?Sized> Lent for &'x X {
 impl<'x, X: ?Sized> Own for &'x X {
     fn own(r: &'x X) -> &'x X {
         r
+    }
+}
+
+// A type variable bound to a projection owned on some path (`T = A in (xs |
+// None)`, held as a `Cow<'x, A>`): lent as the `&A` it holds, either way.
+impl<'a, 'x, X: ?Sized + ToOwned> LentAt<'a> for std::borrow::Cow<'x, X> {
+    type Ref = &'a X;
+    fn lend(&'a self) -> &'a X {
+        self
+    }
+}
+impl<'x, X: ?Sized + ToOwned> Lent for std::borrow::Cow<'x, X> {
+    fn shorten<'b, 'a: 'b>(r: &'a X) -> &'b X {
+        r
+    }
+}
+impl<'x, X: ?Sized + ToOwned> Own for std::borrow::Cow<'x, X> {
+    fn own(r: &X) -> Self {
+        std::borrow::Cow::Owned(r.to_owned())
     }
 }
 

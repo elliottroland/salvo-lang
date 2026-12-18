@@ -16,7 +16,7 @@ struct Environment {
 
 namespace Environment {
     // No dots survive in emitted Rust identifiers.
-    //~ !emits(main.rs): Environment.Id
+    //~ !emits(main.rs): crate::Environment.Id
     //~ emits(main.rs): pub struct EnvironmentId {
     struct Id {
         value: Str

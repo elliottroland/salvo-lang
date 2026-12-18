@@ -6,6 +6,7 @@
 
 use crate::naming::msg_variant_name;
 use crate::types::{same_repr_tys, Ty};
+use crate::types::UnionForm;
 use salvo_syntax::Span;
 use salvo_syntax::known;
 
@@ -93,7 +94,7 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
             }
             let variants = sends
                 .iter()
-                .map(|x| Variant { name: msg_variant_name(&x.emitted_name), member: Some(x.emitted_name.clone()), fields: x.params.iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect() })
+                .map(|x| Variant { name: msg_variant_name(&x.emitted_name), member: Some(x.emitted_name.clone()), fields: x.params.iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect(), allow: x.wire_allows.clone() })
                 .collect();
             let id = next_id(&m.path, &format!("__Msg_{}_", i.name));
             message_of.push((i.id.clone(), id.clone(), m.path.clone()));
@@ -192,13 +193,9 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                 let rparam = declared_params(receive)[0].clone();
                 let union_ty = rparam.ty.clone();
                 // The arms the parameter holds, by name, in its order.
-                let held: Vec<String> = match union_ty.strip_quals() {
-                    Ty::Union(xs) => xs.iter().filter_map(|x| match x.strip_quals() { Ty::Named { name, .. } => Some(name.clone()), Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None, _ => None }).collect(),
-                    Ty::Named { name, .. } => vec![name.clone()],
-                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Vec::new(),
-                    _ => Vec::new(),
-                };
-                let single = !matches!(union_ty.strip_quals(), Ty::Union(_));
+                let leaves = message_leaves(&union_ty).unwrap_or_default();
+                let held: Vec<String> = leaves.iter().map(|(n, _)| n.clone()).collect();
+                let single = !union_ty.strip_quals().is_union_like();
                 // The faces it answers: those whose every arm it holds.
                 let faces: Vec<String> = h
                     .faces
@@ -238,7 +235,10 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                             .map(|(f, p)| (f.name.name.clone(), Expr { ty: p.ty.clone(), span, kind: ExprKind::Read { place: Place { root: p.local.clone(), steps: Vec::new() }, consume: true, moved: false } }))
                             .collect();
                         let built = Expr { ty: arm_ty.clone(), span, kind: ExprKind::Construct { fields } };
-                        let value = if single { built } else { Expr { ty: union_ty.clone(), span, kind: ExprKind::MakeUnion { arm: pos, value: Box::new(built) } } };
+                        // [actor-message] A message set is a union of its structs, and a
+                        // set of several is a union of those: the struct is placed
+                        // through each level it sits under.
+                        let value = if single { built } else { leaves[pos].1.iter().rev().fold(built, |inner, (arm, level)| Expr { ty: level.clone(), span, kind: ExprKind::MakeUnion { arm: *arm, value: Box::new(inner), union: None } }) };
                         let mut body = receive.body.clone().unwrap_or(Block { stmts: Vec::new(), value: None, span });
                         body.stmts.insert(0, Stmt::Let { id: NodeId(u32::MAX - 1), local: rparam.local.clone(), ty: union_ty.clone(), value });
                         made_members.push(FnDecl {
@@ -314,16 +314,16 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
             parking.extend(privs.iter().copied().filter(|x| !declared_params(x).is_empty()));
             let mut private = Vec::new();
             if h.init.is_some() {
-                private.push(Variant { name: "Init".into(), member: None, fields: Vec::new() });
+                private.push(Variant { name: "Init".into(), member: None, fields: Vec::new(), allow: Vec::new() });
             }
             for x in &privs {
-                private.push(Variant { name: msg_variant_name(&x.name), member: Some(x.name.clone()), fields: declared_params(x).iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect() });
+                private.push(Variant { name: msg_variant_name(&x.name), member: Some(x.name.clone()), fields: declared_params(x).iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect(), allow: Vec::new() });
             }
             let cont: Vec<Variant> = parking
                 .iter()
                 .map(|x| {
                     let ps = declared_params(x);
-                    Variant { name: msg_variant_name(&x.name), member: Some(x.name.clone()), fields: ps[..ps.len() - 1].iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect() }
+                    Variant { name: msg_variant_name(&x.name), member: Some(x.name.clone()), fields: ps[..ps.len() - 1].iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect(), allow: Vec::new() }
                 })
                 .collect();
             made.push((mi, EnumDecl { id: next_id(&m.path, &format!("__Cont_{}_", h.name)), name: format!("__Cont_{}_", h.name), kind: EnumKind::Continuation { handler: h.id.clone() }, variants: cont, protocol_hash: None, span: h.span }));
@@ -428,6 +428,27 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
     names
 }
 
+/// [actor-message] The structs a message type holds, each with the path to it: at every
+/// level the arm the struct sits under and the union type of that level. A type that is
+/// one struct has an empty path. A `message[E]` is a union of `E`'s structs and
+/// `message[A, B]` a union of those, so a path is one step or two.
+/// `None` when some arm is no struct (a `None` arm, a rooted type): such a type is no message.
+pub(crate) fn message_leaves(ty: &Ty) -> Option<Vec<(String, Vec<(usize, Ty)>)>> {
+    match ty.strip_quals().union_form() {
+        UnionForm::Arms(xs) => {
+            let mut out = Vec::new();
+            for (i, x) in xs.iter().enumerate() {
+                for (n, mut path) in message_leaves(x)? {
+                    out.push((n, std::iter::once((i, ty.clone())).chain(path.drain(..)).collect()));
+                }
+            }
+            Some(out)
+        }
+        UnionForm::One(Ty::Named { name, .. }) => Some(vec![(name.clone(), Vec::new())]),
+        UnionForm::One(_) => None,
+    }
+}
+
 /// [actor-sent] Whether `decl` is std's message `send(to: eff[E], m:
 /// Message<E>)` — not its overload beside it, the reply's `send(reply,
 /// value)`, which the overload's signature tells apart.
@@ -454,13 +475,16 @@ pub(crate) fn addr_effect_key(ty: &Ty) -> Option<String> {
 /// [actor-sent] `send(to, m)` as statements: `to` and `m` bound once,
 /// then the send of the member `m` is a message of, with `m`'s fields as its
 /// arguments — a `Switch` over the arms, each narrowed and sent; one arm is
-/// sent as it is. The effect is `to`'s, which must be concrete.
+/// sent as it is. The effect is `to`'s, which must be concrete. `held` is the
+/// positions of the arms `m` is known to be in, when it is narrowed to part of its protocol:
+/// that part is the protocol's union at run time, and the switch has an arm for each of them only.
 pub(crate) fn forward_stmts(
     ctx: &Ctx<'_>,
     file_idx: usize,
     to: Expr,
     m: Expr,
     span: Span,
+    held: Option<Vec<usize>>,
     fresh: &mut dyn FnMut(&str) -> Local,
     id: &mut dyn FnMut() -> NodeId,
 ) -> Result<Vec<Stmt>, &'static str> {
@@ -471,7 +495,7 @@ pub(crate) fn forward_stmts(
     };
     let interface = DeclId::intern(crate::decl_id::DeclPath { module: (*module).clone(), kind: crate::decl_id::DeclKind::Effect, path: vec![decl.name.name.clone()], sig: None, ordinal: 0 });
     let sends: Vec<usize> = decl.fns.iter().enumerate().filter(|(_, f)| f.is_send).map(|(i, _)| i).collect();
-    let union_ty = crate::check::expand_message_in(symbols, m.ty.clone());
+    let union_ty = super::erased::erase(&crate::check::expand_message_in(symbols, m.ty.clone()));
     let to_ty = to.ty.clone();
     let to_l = fresh("__fwd_to");
     let msg_l = fresh("__fwd_msg");
@@ -492,35 +516,61 @@ pub(crate) fn forward_stmts(
             .collect();
         Some(Expr { ty: Ty::none(), span, kind: ExprKind::Send { addr: Box::new(read(&to_l, &to_ty, Vec::new(), false)), member: MemberRef { interface, index: *sends.get(k)? }, args } })
     };
-    // The arms the message can be, by its own type: every arm of the
+    // The structs the message can be, by its own type: every one of the
     // protocol for a `Message<E>`, one for a value already known to be one
     // (`Inventory.Clear {}`, or `m` after `is .Clear`), a few after a
     // narrowing. Each is paired with its member's index in the protocol.
-    let arm_of = |t: &Ty| match t.strip_quals() {
-        Ty::Named { name, .. } => arms.iter().position(|a| a == name),
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
-        _ => None,
-    };
-    let present: Vec<usize> = match union_ty.strip_quals() {
-        Ty::Union(xs) => xs.iter().map(|x| arm_of(x).ok_or("`send` of a value that is not a message of its protocol")).collect::<Result<_, _>>()?,
-        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![arm_of(other).ok_or("`send` of a value that is not a message of its protocol")?],
-        other => vec![arm_of(other).ok_or("`send` of a value that is not a message of its protocol")?],
-    };
-    if let [k] = present.as_slice() {
-        stmts.push(Stmt::Expr(send_of(*k, &msg_l).ok_or("`send` of an unknown message")?));
+    let arm_of = |name: &str| arms.iter().position(|a| *a == name);
+    let leaves = message_leaves(&union_ty).filter(|l| !l.is_empty()).ok_or("`send` of a value that is not a message of its protocol")?;
+    if let [(n, _)] = leaves.as_slice() {
+        let k = arm_of(n).ok_or("`send` of a value that is not a message of its protocol")?;
+        stmts.push(Stmt::Expr(send_of(k, &msg_l).ok_or("`send` of an unknown message")?));
         return Ok(stmts);
     }
-    let sw = id();
-    let mut switch_arms = Vec::new();
-    for (pos, &k) in present.iter().enumerate() {
-        let arm_ty = Ty::named_plain(arms[k].to_string(), Vec::new());
-        let nar = fresh("__fwd_arm");
-        let narrow = Stmt::Narrow { id: id(), local: nar.clone(), ty: arm_ty, from: Place { root: msg_l.clone(), steps: Vec::new() }, from_ty: union_ty.clone(), because: Justification::Arm { switch: sw, arm: pos } };
-        let send = send_of(k, &nar).ok_or("`send` of an unknown message")?;
-        switch_arms.push(SwitchArm { test: ArmTest::Arm(pos), body: Block { stmts: vec![narrow, Stmt::Expr(send)], value: None, span } });
+    if let (Some(h), UnionForm::Arms(level)) = (held.as_deref(), union_ty.strip_quals().union_form()) {
+        if h.iter().any(|&p| p >= level.len()) {
+            return Err("`send` of a message narrowed to arms its union does not have");
+        }
     }
-    stmts.push(Stmt::Expr(Expr { ty: Ty::none(), span, kind: ExprKind::Switch { id: sw, subject: Box::new(read(&msg_l, &union_ty, Vec::new(), false)), arms: switch_arms } }));
+    let sw = switch_over(&union_ty, held.as_deref(), &msg_l, &read, &send_of, &arm_of, fresh, id, span)?;
+    stmts.push(Stmt::Expr(sw));
     Ok(stmts)
+}
+
+/// [actor-message] A `Switch` over one level of a message type: each arm is narrowed and,
+/// when it is a struct, sent; when it is a message set of its own, switched over again.
+#[allow(clippy::too_many_arguments)]
+fn switch_over(
+    ty: &Ty,
+    held: Option<&[usize]>,
+    subject: &Local,
+    read: &dyn Fn(&Local, &Ty, Vec<Step>, bool) -> Expr,
+    send_of: &dyn Fn(usize, &Local) -> Option<Expr>,
+    arm_of: &dyn Fn(&str) -> Option<usize>,
+    fresh: &mut dyn FnMut(&str) -> Local,
+    id: &mut dyn FnMut() -> NodeId,
+    span: Span,
+) -> Result<Expr, &'static str> {
+    let sw = id();
+    let UnionForm::Arms(level) = ty.strip_quals().union_form() else { return Err("`send` of a value that is not a message of its protocol") };
+    let mut switch_arms = Vec::new();
+    for (pos, x) in level.iter().enumerate() {
+        if held.is_some_and(|h| !h.contains(&pos)) {
+            continue;
+        }
+        let nar = fresh("__fwd_arm");
+        let narrow = Stmt::Narrow { id: id(), local: nar.clone(), ty: x.clone(), from: Place { root: subject.clone(), steps: Vec::new() }, from_ty: ty.clone(), because: Justification::Arm { switch: sw, arm: pos } };
+        let inner = match x.strip_quals().union_form() {
+            UnionForm::One(Ty::Named { name, .. }) => {
+                let k = arm_of(name).ok_or("`send` of a message that is not an arm of its union")?;
+                send_of(k, &nar).ok_or("`send` of an unknown message")?
+            }
+            UnionForm::Arms(_) => switch_over(x, None, &nar, read, send_of, arm_of, fresh, id, span)?,
+            UnionForm::One(_) => return Err("`send` of a value that is not a message of its protocol"),
+        };
+        switch_arms.push(SwitchArm { test: ArmTest::Arm(pos), body: Block { stmts: vec![narrow, Stmt::Expr(inner)], value: None, span } });
+    }
+    Ok(Expr { ty: Ty::none(), span, kind: ExprKind::Switch { id: sw, subject: Box::new(read(subject, ty, Vec::new(), false)), arms: switch_arms } })
 }
 
 /// [actor-sent] Lowers every `send` call left in `fd` (a handler
@@ -538,7 +588,7 @@ fn lower_forwards(ctx: &Ctx<'_>, fd: &mut FnDecl) {
                     let (to, mut m) = (it.next().unwrap(), it.next().unwrap());
                     // `send` moves its message: in the generic body its
                     // type owed nothing yet, so the read was not a move.
-                    if let ExprKind::Read { consume, .. } = &mut m.kind {
+                    if let ExprKind::Read { consume, .. } = &mut m.through_arm_mut().kind {
                         *consume = true;
                     }
                     let mut fresh = |base: &str| {
@@ -549,7 +599,7 @@ fn lower_forwards(ctx: &Ctx<'_>, fd: &mut FnDecl) {
                         next_id -= 1;
                         NodeId(next_id)
                     };
-                    match forward_stmts(ctx, 0, to, m, span, &mut fresh, &mut id) {
+                    match forward_stmts(ctx, 0, to, m, span, None, &mut fresh, &mut id) {
                         Ok(more) => stmts.extend(more),
                         Err(what) => stmts.push(Stmt::Expr(crate::ir::build::unsupported(ty, span, what))),
                     }
@@ -562,22 +612,22 @@ fn lower_forwards(ctx: &Ctx<'_>, fd: &mut FnDecl) {
 
 /// [actor-sent] Calls `f` on every named type in `t`, at any depth.
 fn each_named(t: &Ty, f: &mut impl FnMut(&str, &[Ty])) {
-    match t {
-        Ty::Named { name, args, .. } => {
+    match t.union_form() {
+        UnionForm::One(Ty::Named { name, args, .. }) => {
             f(name, args);
             for a in args {
                 each_named(a, f);
             }
         }
-        Ty::Qualified { base, .. } => each_named(base, f),
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|x| each_named(x, f)),
-        Ty::Array(e) => each_named(e, f),
-        Ty::Fn { params, ret, effects, .. } => {
+        UnionForm::One(Ty::Qualified { base, .. }) => each_named(base, f),
+        UnionForm::Arms(xs) | UnionForm::One(Ty::Tuple(xs)) => xs.iter().for_each(|x| each_named(x, f)),
+        UnionForm::One(Ty::Array(e)) => each_named(e, f),
+        UnionForm::One(Ty::Fn { params, ret, effects, .. }) => {
             params.iter().for_each(|x| each_named(x, f));
             each_named(ret, f);
             effects.iter().for_each(|x| each_named(x, f));
         }
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
+        UnionForm::One(Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => {}
         _ => {}
     }
 }
@@ -585,28 +635,31 @@ fn each_named(t: &Ty, f: &mut impl FnMut(&str, &[Ty])) {
 /// [actor-sent] `t` with each type parameter of `map` replaced, then each
 /// `Message<X>` it now names expanded to `X`'s arms.
 fn subst_ty(t: &Ty, map: &std::collections::HashMap<String, Ty>, rename: &dyn Fn(&str, &[Ty]) -> Option<String>) -> Ty {
-    let out = match t {
-        Ty::Var(v) | Ty::RootedVar { name: v, .. } => map.get(v).cloned().unwrap_or_else(|| t.clone()),
-        Ty::Named { name, roots, args } => {
+    if let Some(set) = t.map_set(|a| subst_ty(a, map, rename)) {
+        return set;
+    }
+    let out = match t.union_form() {
+        UnionForm::One(Ty::Var(v) | Ty::RootedVar { name: v, .. }) => map.get(v).cloned().unwrap_or_else(|| t.clone()),
+        UnionForm::One(Ty::Named { name, roots, args }) => {
             let args: Vec<Ty> = args.iter().map(|a| subst_ty(a, map, rename)).collect();
             match rename(name, &args) {
                 Some(new) => Ty::named_plain(new, Vec::new()),
                 None => Ty::Named { name: name.clone(), roots: roots.iter().map(|a| subst_ty(a, map, rename)).collect(), args },
             }
         }
-        Ty::Qualified { base, quals } => Ty::Qualified { base: Box::new(subst_ty(base, map, rename)), quals: quals.clone() },
-        Ty::Union(xs) => Ty::Union(xs.iter().map(|x| subst_ty(x, map, rename)).collect()),
-        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(|x| subst_ty(x, map, rename)).collect()),
-        Ty::Array(e) => Ty::Array(Box::new(subst_ty(e, map, rename))),
-        Ty::Fn { params, ret, contract, effects } => Ty::Fn {
+        UnionForm::One(Ty::Qualified { base, quals }) => Ty::Qualified { base: Box::new(subst_ty(base, map, rename)), quals: quals.clone() },
+        UnionForm::Arms(_) => t.map_union_arms(|x| subst_ty(x, map, rename)),
+        UnionForm::One(Ty::Tuple(xs)) => Ty::Tuple(xs.iter().map(|x| subst_ty(x, map, rename)).collect()),
+        UnionForm::One(Ty::Array(e)) => Ty::Array(Box::new(subst_ty(e, map, rename))),
+        UnionForm::One(Ty::Fn { params, ret, contract, effects }) => Ty::Fn {
             params: params.iter().map(|x| subst_ty(x, map, rename)).collect(),
             ret: Box::new(subst_ty(ret, map, rename)),
             contract: contract.clone(),
             effects: effects.iter().map(|x| subst_ty(x, map, rename)).collect(),
         },
-        Ty::Link(roots) => Ty::Link(roots.iter().map(|x| subst_ty(x, map, rename)).collect()),
-        Ty::RootSlot(_) | Ty::RootParam(_) => t.clone(),
-        other => other.clone(),
+        UnionForm::One(Ty::Link(roots)) => Ty::Link(roots.iter().map(|x| subst_ty(x, map, rename)).collect()),
+        UnionForm::One(Ty::RootSlot(_) | Ty::RootParam(_)) => t.clone(),
+        UnionForm::One(other) => other.clone(),
     };
     out
 }
@@ -695,7 +748,7 @@ fn instantiate_generic_faces(ctx: &Ctx<'_>, program: &mut Program) {
         inst.id = DeclId::generated(&program.modules[at].path, &[name.as_str()]);
         inst.type_params = Vec::new();
         crate::ir::walk::impl_tys(&mut inst, &mut |t: &mut Ty| {
-            *t = crate::check::expand_message_in(ctx.symbols, subst_ty(t, &map, &rename));
+            *t = super::erased::erase(&crate::check::expand_message_in(ctx.symbols, subst_ty(t, &map, &rename)));
         });
         for fd in inst.members.iter_mut().chain(inst.init.iter_mut()) {
             lower_forwards(ctx, fd);

@@ -71,11 +71,50 @@ pub struct Analysis {
     /// structs, effects, handlers, qualifiers, aliases and opaque types —
     /// with what kind of declaration it is.
     pub type_completions: Vec<Vec<(String, TypeKind)>>,
+    /// [lsp-completion] [union-tag-scope] Per file: every arm of every union visible there.
+    pub tag_completions: Vec<Vec<TagEntry>>,
+    /// [lsp-hover] Per file: what each tag a union declares in it reads as.
+    pub arm_hovers: Vec<Vec<ArmHover>>,
+    /// [lsp-rename] Each tag a viewable file declares: its file, its name's span, and every place
+    /// the program's viewable files write it (`UnionTable::tag_sites`).
+    pub tag_sites: Vec<TagSite>,
     /// [ir-linear-check] The `(file, span start)` of every diagnostic that
     /// *relies on the IR* — the linear-obligation leak check (`ir::analyze`).
     /// the IR dump dumps the IR anyway and inlines these as `!!! …`, so they
     /// must not block the dump the way a parse/type error does.
     pub ir_reliant: std::collections::HashSet<(usize, salvo_syntax::Span)>,
+}
+
+/// [lsp-completion] [union-tag-scope] One arm of a union visible in a file, as completion offers it.
+#[derive(Clone, Debug)]
+pub struct TagEntry {
+    /// The name the union is visible under.
+    pub union: String,
+    pub tag: String,
+    /// The arm's payload as written (`None`: no payload).
+    pub payload: Option<String>,
+    pub marked: bool,
+    /// The arm declares a tag; otherwise it is a type (`Number.Int`).
+    pub declared: bool,
+}
+
+/// [lsp-rename] A declared tag and its uses.
+#[derive(Clone, Debug)]
+pub struct TagSite {
+    pub file: usize,
+    pub span: salvo_syntax::Span,
+    pub uses: Vec<(usize, salvo_syntax::Span)>,
+    /// The tags of the arms of the same union.
+    pub taken: Vec<String>,
+}
+
+/// [lsp-hover] The reading each declared tag of a file's unions got, at the tag's name.
+#[derive(Clone, Debug)]
+pub struct ArmHover {
+    pub span: salvo_syntax::Span,
+    pub markdown: String,
+    /// The arm is a type: what hover says there is added to the type's own hover, not put in its place.
+    pub note: bool,
 }
 
 /// [lsp-completion] What a type-like completion names.
@@ -86,6 +125,8 @@ pub enum TypeKind {
     Handler,
     Qualifier,
     Type,
+    /// [call-over] A named part list.
+    Parts,
 }
 
 /// [lsp-completion] One function a file can call, as completion offers it.
@@ -193,6 +234,7 @@ pub fn analyze_std() -> Analysis {
     let completions = completion_index(&resolution, &symbols, &viewable);
     let type_completions = type_completion_index(&resolution, &viewable);
     let mut checked = salvo_core::check_program(&program, &resolution, &symbols);
+    let (tag_completions, arm_hovers, tag_sites) = tag_index(&program, &resolution, &symbols, &viewable);
     // The std library's own diagnostics are not published (the copies are
     // read-only); drain them so `checked` matches the shape other analyses have.
     checked.errors.clear();
@@ -209,6 +251,9 @@ pub fn analyze_std() -> Analysis {
         comptime_when_arms,
         completions,
         type_completions,
+        tag_completions,
+        arm_hovers,
+        tag_sites,
         ir_reliant: std::collections::HashSet::new(),
     }
 }
@@ -412,7 +457,7 @@ fn analyze_project_with(
     // dropped (`ir::gate::ParseShadow`): those inside the declaration it
     // broke, and those naming a declaration that did not parse. The parse
     // error is the actionable signal there; every other declaration reports.
-    let (checked, overloads, completions, type_completions) = {
+    let (checked, overloads, completions, type_completions, tag_completions, arm_hovers, tag_sites) = {
         let t = salvo_core::timing::phase("resolve");
         let t2 = salvo_core::timing::phase("  resolve: symbols");
         let symbols = Symbols::collect(&program);
@@ -479,12 +524,13 @@ fn analyze_project_with(
         if !shadow.is_clean() {
             checked.errors.retain(|d| !shadow.hides(&program, &resolution.decls, d));
         }
+        let (tag_completions, arm_hovers, tag_sites) = tag_index(&program, &resolution, &symbols, &viewable);
         diagnostics.append(&mut checked.errors);
         diagnostics.extend(ir_diags.into_iter().filter(|d| !expansion_broken.contains(&d.file)));
         // [platform-root] Platform declarations need a platform root.
         let backends = project.as_ref().map(salvo_core::required_backends).unwrap_or_else(|| vec!["rust"]);
         diagnostics.extend(salvo_core::platform_root_required(&program, project.as_ref(), &backends));
-        (Some(checked), overloads, completions, type_completions)
+        (Some(checked), overloads, completions, type_completions, tag_completions, arm_hovers, tag_sites)
     };
     let _finish = salvo_core::timing::phase("finish");
     // [doc-example] What the examples found is reported at their comments.
@@ -506,6 +552,9 @@ fn analyze_project_with(
         comptime_when_arms,
         completions,
         type_completions,
+        tag_completions,
+        arm_hovers,
+        tag_sites,
         ir_reliant,
     })
 }
@@ -552,11 +601,95 @@ fn type_completion_index(resolution: &salvo_core::Resolution<'_>, viewable: &[bo
             for n in scope.type_aliases.keys().chain(scope.opaque_types.keys()) {
                 add(n, TypeKind::Type);
             }
+            for n in scope.over_parts.keys() {
+                add(n, TypeKind::Parts);
+            }
             out.sort();
             out.dedup();
             out
         })
         .collect()
+}
+
+/// [lsp-completion] [lsp-hover] [union-tag-scope] Per file, the arms of every union visible there (what
+/// completion offers), and what each tag the file's own unions declare reads as (what hover says at it).
+/// Read after the check, which seeds the names the declarations are read with.
+fn tag_index(
+    program: &Program,
+    resolution: &salvo_core::Resolution<'_>,
+    symbols: &Symbols<'_>,
+    viewable: &[bool],
+) -> (Vec<Vec<TagEntry>>, Vec<Vec<ArmHover>>, Vec<TagSite>) {
+    use salvo_core::ceiling::{UnionTable, Writer};
+    let unions = UnionTable::build(program, resolution, symbols);
+    let text = |t: &salvo_syntax::ast::Type| salvo_syntax::print::type_text(t);
+    let mut completions = Vec::new();
+    let mut hovers = Vec::new();
+    for (file, scope) in resolution.scopes.iter().enumerate() {
+        if !viewable[file] {
+            completions.push(Vec::new());
+            hovers.push(Vec::new());
+            continue;
+        }
+        let writer = Writer { module: &program.files[file].module };
+        let mut entries = Vec::new();
+        for (name, d) in unions.visible(scope, &writer) {
+            for a in &d.arms {
+                entries.push(TagEntry { union: name.clone(), tag: a.tag.clone(), payload: a.payload.as_ref().map(&text), marked: a.marked, declared: a.declared });
+            }
+        }
+        let mut shown = Vec::new();
+        for d in unions.iter().filter(|d| d.file == file) {
+            let union = &d.decl.name.name;
+            for a in &d.arms {
+                let Some(span) = a.tag_span() else { continue };
+                // [union-struct-arm] A struct-like arm reads as written, over its fields.
+                let struct_arm = a.payload.as_ref().and_then(|p| match p {
+                    salvo_syntax::ast::Type::Named { base, .. } => symbols.structs.values().find(|s| s.union_arm.is_some() && s.name.name == base.name.name),
+                    _ => None,
+                });
+                let arm = match (&a.payload, struct_arm) {
+                    (_, Some(s)) => {
+                        let fields: Vec<String> = s.fields.iter().map(|f| format!("{}: {}", f.name.name, f.ty.as_ref().map(&text).unwrap_or_default())).collect();
+                        let mutable = if s.auto_qualifiers.iter().any(|q| q.name.name == "Mut") { "Mut " } else { "" };
+                        format!("{mutable}{} {{ {} }}", a.tag, fields.join(", "))
+                    }
+                    (Some(p), None) => format!("{} {}", a.tag, text(p)),
+                    (None, None) => a.tag.clone(),
+                };
+                let mark = if a.marked { " It is a marked arm: `?:`, `?.` and `?>` remove it." } else { "" };
+                let markdown = format!("```salvo\n{union}.{arm}\n```\n\nThe tag `{}`, an arm of `{union}`.{mark}", a.tag);
+                shown.push(ArmHover { span, markdown, note: false });
+            }
+            // The arms that read as types: the bare name of a type, in a union that declares tags or not.
+            for a in d.arms.iter().filter(|a| !a.declared) {
+                let (inner, _) = match a.ty {
+                    salvo_syntax::ast::Type::Marked { inner, .. } => (&**inner, true),
+                    other => (other, false),
+                };
+                let salvo_syntax::ast::Type::Named { qualifiers, base } = inner else { continue };
+                if !qualifiers.is_empty() || !base.args.is_empty() {
+                    continue;
+                }
+                let mark = if a.marked { " It is a marked arm: `?:`, `?.` and `?>` remove it." } else { "" };
+                let markdown = format!("An arm of `{union}`: the type `{}`, tagged `{}`.{mark}", base.name.name, a.tag);
+                shown.push(ArmHover { span: base.name.span, markdown, note: true });
+            }
+        }
+        completions.push(entries);
+        hovers.push(shown);
+    }
+    // [lsp-rename] A rename must see every use, so the uses are read in every file of the project,
+    // not only the open ones.
+    let own = |f: usize| program.files.get(f).is_some_and(|f| !f.is_std || f.is_shadow);
+    let files: Vec<usize> = (0..program.files.len()).filter(|&f| own(f)).collect();
+    let sites = unions
+        .tag_sites(program, resolution, &files)
+        .into_iter()
+        .filter(|t| own(t.file))
+        .map(|t| TagSite { file: t.file, span: t.span, uses: t.uses, taken: t.taken })
+        .collect();
+    (completions, hovers, sites)
 }
 
 /// [lsp-completion] The per-file index of callable fns, read off the
@@ -1456,6 +1589,50 @@ mod tests {
         let uncached = analyze(&heap, None);
         for ((what, a), (_, b)) in view(&closed, 0).into_iter().zip(view(&uncached, 0)) {
             assert!(a == b, "{what} differ after closing:\n{a:#?}\nwithout the cache:\n{b:#?}");
+        }
+    }
+
+    /// [actor-protocol-hash] The hashes are read off every file's rows and recomputed each check:
+    /// a struct changed in another file moves an actor's hash, and a check that takes the struct's
+    /// file from the cache gives what a cold check gives.
+    #[test]
+    fn a_changed_struct_in_another_file_moves_the_hash_in_the_cached_check() {
+        let warm = warm();
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let src = repo.join("tmp/check_cache_test/protocol");
+        let _ = std::fs::remove_dir_all(&src);
+        std::fs::create_dir_all(&src).unwrap();
+        let files = [
+            ("t.sv", "export struct Load {\n    n: Int\n}\n"),
+            ("a.sv", "import t\n\nexport actor effect Counter {\n    send fn bump(l: Load) => !l\n}\n"),
+            ("c.sv", "fn alone() [] -> Int {\n    return 2\n}\n"),
+        ];
+        for (name, text) in files {
+            std::fs::write(src.join(name), text).unwrap();
+        }
+        let root = src.canonicalize().unwrap();
+        let mut checks = warm.clone();
+        let analyze = |overlay: &HashMap<PathBuf, String>, checks: Option<&mut salvo_core::CheckCache>| {
+            analyze_project_with(&src, None, "", overlay, checks, Examples::All).expect("analysis")
+        };
+        let tables = |a: &Analysis| {
+            let c = a.checked.as_ref().expect("checked");
+            (c.protocol_hashes.clone(), c.wire_effects.clone())
+        };
+        let key = salvo_core::typekey::keyed("Counter", "a");
+        let before = tables(&analyze(&HashMap::new(), Some(&mut checks)));
+        assert!(before.0.contains_key(key) && before.1.contains(key), "{before:?}");
+        let edits = [
+            ("c.sv", files[2].1.replace("return 2", "return 3")),
+            ("t.sv", files[0].1.replace("n: Int", "n: Str")),
+        ];
+        for (name, text) in edits {
+            let overlay: HashMap<PathBuf, String> = [(root.join(name), text)].into_iter().collect();
+            let cached = tables(&analyze(&overlay, Some(&mut checks)));
+            let cold = tables(&analyze(&overlay, Some(&mut warm.clone())));
+            assert_eq!(cached, cold, "editing {name}");
+            assert_eq!(cached.0[key] == before.0[key], name == "c.sv", "editing {name}");
+            analyze(&HashMap::new(), Some(&mut checks));
         }
     }
 

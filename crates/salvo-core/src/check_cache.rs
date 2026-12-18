@@ -1252,6 +1252,7 @@ fn func<V: Visitor>(c: &mut V, f: &ast::FnDecl) {
         by: _,
         stamped: _,
         generics: _,
+        row: _,
         generic_canbe: _,
         generic_not_canbe: _,
         effect_generics,
@@ -1361,6 +1362,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             iterable: _,
             name: _,
             generics: _,
+            row: _,
             generic_canbe,
             generic_not_canbe,
             fn_slots,
@@ -1409,6 +1411,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             noremote: _,
             comptime: _,
             message_arm: _,
+            union_arm: _,
             span: _,
         }) => {
             for r in refns {
@@ -1464,7 +1467,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
                 refn(c, r);
             }
         }
-        Item::Effect(ast::EffectDecl { docs: _, exported: _, is_actor: _, name: _, generics: _, generic_not_canbe, prereqs, fns, span: _ }) => {
+        Item::Effect(ast::EffectDecl { docs: _, exported: _, is_actor: _, name: _, generics: _, row: _, generic_not_canbe, prereqs, fns, span: _ }) => {
             canbe(c, generic_not_canbe);
             for r in prereqs {
                 v::walk_effect_ref(c, r);
@@ -1526,6 +1529,11 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
         Item::EffectAlias(ast::EffectAliasDecl { docs: _, exported: _, name: _, effects, span: _ }) => {
             for r in effects {
                 v::walk_effect_ref(c, r);
+            }
+        }
+        Item::OverParts(ast::OverPartsDecl { docs: _, exported: _, name: _, alts, span: _ }) => {
+            for a in alts {
+                v::walk_over_alt(c, a);
             }
         }
         Item::Namespace(ast::NamespaceDecl { docs: _, exported: _, name: _, items, terminal: _, span: _ }) => {

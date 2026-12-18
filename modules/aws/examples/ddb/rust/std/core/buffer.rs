@@ -1,10 +1,7 @@
-use crate::std_core_iterator::Finished;
 use crate::std_core_index::Idx__Int_qualifies_;
 use crate::std_core_string::Mut_Str;
 use crate::std_core_range::RangeIter;
 use crate::std_core_string::append_platform_;
-use crate::std_core_iterator::emitted;
-use crate::std_core_iterator::finished;
 use crate::std_core_range::next;
 use crate::std_core_range::range__Int_;
 
@@ -84,13 +81,13 @@ pub struct IntBufferIter<'s_> {
 }
 crate::lent::lent_by_clone!(['s_] IntBufferIter<'s_>);
 
-pub fn next__IntBufferIter_(p: &mut crate::std_core_buffer::IntBufferIter<'_>) -> crate::unions::Union2<i32, crate::std_core_iterator::Finished> {
+pub fn next__IntBufferIter_(p: &mut crate::std_core_buffer::IntBufferIter<'_>) -> Option<i32> {
     if (p.at >= crate::std_core_buffer::int_size_platform_(p.buf)) {
-        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
+        return None;
     };
     let mut value: i32 = crate::std_core_buffer::int_get_platform_(p.buf, p.at);
     p.at = i32::wrapping_add(p.at, 1i32);
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<i32>(value));
+    return Some(value);
 }
 
 pub fn iter__LongBuffer_(buf: &crate::std_core_buffer::LongBuffer) -> crate::std_core_buffer::LongBufferIter<'_> {
@@ -104,22 +101,22 @@ pub struct LongBufferIter<'s_> {
 }
 crate::lent::lent_by_clone!(['s_] LongBufferIter<'s_>);
 
-pub fn next__LongBufferIter_(p: &mut crate::std_core_buffer::LongBufferIter<'_>) -> crate::unions::Union2<i64, crate::std_core_iterator::Finished> {
+pub fn next__LongBufferIter_(p: &mut crate::std_core_buffer::LongBufferIter<'_>) -> Option<i64> {
     if (p.at >= crate::std_core_buffer::long_size_platform_(p.buf)) {
-        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
+        return None;
     };
     let mut value: i64 = crate::std_core_buffer::long_get_platform_(p.buf, p.at);
     p.at = i32::wrapping_add(p.at, 1i32);
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<i64>(value));
+    return Some(value);
 }
 
 pub fn to_str__IntBuffer_(buf: &crate::std_core_buffer::IntBuffer) -> String {
     let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("[")]));
     let mut __pass__1_: crate::std_core_range::RangeIter = crate::std_core_range::range__Int_(crate::std_core_buffer::size__IntBuffer_(buf));
     loop {
-        let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_range::next(&mut __pass__1_);
-        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-            let mut __emitted__3_ = match &__step__2_ { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
+        let mut __step__2_: Option<i32> = crate::std_core_range::next(&mut __pass__1_);
+        if __step__2_.is_some() {
+            let mut __emitted__3_ = __step__2_.unwrap();
             let mut i: i32 = __emitted__3_;
             if (i > 0i32) {
                 crate::std_core_string::append_platform_(&mut out, &String::from(", "));
@@ -137,9 +134,9 @@ pub fn to_str__LongBuffer_(buf: &crate::std_core_buffer::LongBuffer) -> String {
     let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("[")]));
     let mut __pass__1_: crate::std_core_range::RangeIter = crate::std_core_range::range__Int_(crate::std_core_buffer::size__LongBuffer_(buf));
     loop {
-        let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_range::next(&mut __pass__1_);
-        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
-            let mut __emitted__3_ = match &__step__2_ { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
+        let mut __step__2_: Option<i32> = crate::std_core_range::next(&mut __pass__1_);
+        if __step__2_.is_some() {
+            let mut __emitted__3_ = __step__2_.unwrap();
             let mut i: i32 = __emitted__3_;
             if (i > 0i32) {
                 crate::std_core_string::append_platform_(&mut out, &String::from(", "));

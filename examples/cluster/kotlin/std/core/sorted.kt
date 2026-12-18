@@ -80,16 +80,15 @@ fun<K, V> keyAtPlatform_(map: salvo.platform.std.core.sorted.SortedMap<K, V>, at
 
 fun<K, V> valueAtPlatform_(map: salvo.platform.std.core.sorted.SortedMap<K, V>, at: Int): V = salvo.platform.std.core.sorted.valueAt(map, at)
 
-@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<K, V> toStr__SortedMap_(map: salvo.platform.std.core.sorted.SortedMap<K, V>, toStr: (K) -> String, toStr__1: (V) -> String, cmp: (K, K) -> Int): String {
     val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>("{"))
     var i: Int = 0
     val __pass__1_: SortedMapEntriesIter<K, V> = salvo.std.core.sorted.iter__SortedMap_(map)
     while (true) {
-        val __step__2_: salvo.Union2<salvo.std.core.map.MapEntry<K, V>, salvo.std.core.iterator.Finished> = salvo.std.core.sorted.next(__pass__1_)
+        val __step__2_: salvo.std.core.map.MapEntry<K, V>? = salvo.std.core.sorted.next(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: salvo.std.core.map.MapEntry<K, V> = ((__step__2_ as salvo.Union2.U1<*, *>).value as salvo.std.core.map.MapEntry<K, V>)
+            (__step__2_ != null) -> {
+                val __emitted__3_: salvo.std.core.map.MapEntry<K, V> = __step__2_!!
                 val __elem__4_: salvo.std.core.map.MapEntry<K, V> = __emitted__3_
                 val key: K = __elem__4_.key
                 val value: V = __elem__4_.value
@@ -129,10 +128,10 @@ fun<K, V> eq__SortedMap_SortedMap_(a: salvo.platform.std.core.sorted.SortedMap<K
     }
     val __pass__1_: SortedMapEntriesIter<K, V> = salvo.std.core.sorted.iter__SortedMap_(a)
     while (true) {
-        val __step__2_: salvo.Union2<salvo.std.core.map.MapEntry<K, V>, salvo.std.core.iterator.Finished> = salvo.std.core.sorted.next(__pass__1_)
+        val __step__2_: salvo.std.core.map.MapEntry<K, V>? = salvo.std.core.sorted.next(__pass__1_)
         when {
-            (__step__2_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__3_: salvo.std.core.map.MapEntry<K, V> = ((__step__2_ as salvo.Union2.U1<*, *>).value as salvo.std.core.map.MapEntry<K, V>)
+            (__step__2_ != null) -> {
+                val __emitted__3_: salvo.std.core.map.MapEntry<K, V> = __step__2_!!
                 val __elem__4_: salvo.std.core.map.MapEntry<K, V> = __emitted__3_
                 val key: K = __elem__4_.key
                 val value: V = __elem__4_.value
@@ -140,8 +139,8 @@ fun<K, V> eq__SortedMap_SortedMap_(a: salvo.platform.std.core.sorted.SortedMap<K
                 if ((theirs == null)) {
                     return false
                 }
-                val theirs__5_: V = theirs!!
-                if (!(eq(value, theirs__5_))) {
+                val t: V = (salvo.unsome((theirs as Any?)!!) as V)
+                if (!(eq(value, t))) {
                     return false
                 }
             }
@@ -162,70 +161,74 @@ data class SortedMapEntriesIter<K, V>(
     var at: Int,
 )
 
-fun<K, V> next(p: SortedMapEntriesIter<K, V>): salvo.Union2<salvo.std.core.map.MapEntry<K, V>, salvo.std.core.iterator.Finished> {
+fun<K, V> next(p: SortedMapEntriesIter<K, V>): salvo.std.core.map.MapEntry<K, V>? {
     if ((p.at >= salvo.std.core.sorted.mapSizePlatform_(p.map))) {
-        return salvo.Union2.U2<salvo.std.core.map.MapEntry<K, V>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return null
     }
     val here: Int = p.at
     p.at = (p.at + 1)
-    return salvo.Union2.U1<salvo.std.core.map.MapEntry<K, V>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(salvo.std.core.map.MapEntry<K, V>(key = salvo.std.core.sorted.keyAtPlatform_(p.map, here), value = salvo.std.core.sorted.valueAtPlatform_(p.map, here))))
+    return salvo.std.core.map.MapEntry<K, V>(key = salvo.std.core.sorted.keyAtPlatform_(p.map, here), value = salvo.std.core.sorted.valueAtPlatform_(p.map, here))
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T> min(set: salvo.platform.std.core.sorted.SortedSet<T>): T {
     return kotlin.run {
         val __pick1_: T? = salvo.std.core.sorted.minPlatform_(set)
         when {
             (__pick1_ != null) -> {
-                val __pick1__1_: T = __pick1_!!
-                __pick1__1_
+                val __kept1_: T = (salvo.unsome((__pick1_ as Any?)!!) as T)
+                __kept1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.sorted:468:28")
+                throw AssertionError("salvo: unreachable at std.core.sorted:475:28")
             }
         }
     }
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T> max(set: salvo.platform.std.core.sorted.SortedSet<T>): T {
     return kotlin.run {
         val __pick2_: T? = salvo.std.core.sorted.maxPlatform_(set)
         when {
             (__pick2_ != null) -> {
-                val __pick2__1_: T = __pick2_!!
-                __pick2__1_
+                val __kept2_: T = (salvo.unsome((__pick2_ as Any?)!!) as T)
+                __kept2_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.sorted:473:28")
+                throw AssertionError("salvo: unreachable at std.core.sorted:480:28")
             }
         }
     }
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<K, V> firstKey(map: salvo.platform.std.core.sorted.SortedMap<K, V>): K {
     return kotlin.run {
         val __pick3_: K? = salvo.std.core.sorted.firstKeyPlatform_(map)
         when {
             (__pick3_ != null) -> {
-                val __pick3__1_: K = __pick3_!!
-                __pick3__1_
+                val __kept3_: K = (salvo.unsome((__pick3_ as Any?)!!) as K)
+                __kept3_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.sorted:478:34")
+                throw AssertionError("salvo: unreachable at std.core.sorted:485:34")
             }
         }
     }
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<K, V> lastKey(map: salvo.platform.std.core.sorted.SortedMap<K, V>): K {
     return kotlin.run {
         val __pick4_: K? = salvo.std.core.sorted.lastKeyPlatform_(map)
         when {
             (__pick4_ != null) -> {
-                val __pick4__1_: K = __pick4_!!
-                __pick4__1_
+                val __kept4_: K = (salvo.unsome((__pick4_ as Any?)!!) as K)
+                __kept4_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.sorted:483:33")
+                throw AssertionError("salvo: unreachable at std.core.sorted:490:33")
             }
         }
     }

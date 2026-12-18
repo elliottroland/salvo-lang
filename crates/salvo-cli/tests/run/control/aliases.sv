@@ -12,17 +12,7 @@ struct Cursor(r) canbe Mut {
     pos: Int
 }
 
-namespace Token {
-    struct Number {
-        value: Int
-    }
-    struct Word {
-        text: Str
-    }
-    struct End {}
-}
-
-type Token = Token.Number | Token.Word | Token.End
+type Token = Number Int | Word Str | Eof
 
 fn skip_spaces(c: Mut Cursor(?r)) [] -> None => c: Mut {
     alias { str, pos } = c
@@ -65,24 +55,24 @@ fn next_token(c: Mut Cursor(?r)) [] -> Token => c: Mut {
     c.skip_spaces()
     alias { str, pos } = c
     if pos !is Idx(str) {
-        return Token.End {}
+        return Eof
     }
     let ch = str.char_at(pos)
     if ch >= '0' && ch <= '9' {
-        return Token.Number { value: next_number(c) }
+        return Token.Number next_number(c)
     }
-    return Token.Word { text: next_word(c) }
+    return Token.Word next_word(c)
 }
 
 fn show(t: Token) [] -> Str {
     when t {
-        is .Number {
-            return "number ${t.value}"
+        is Number t_number {
+            return "number ${t_number}"
         }
-        is .Word {
-            return "word ${t.text}"
+        is Word t_word {
+            return "word ${t_word}"
         }
-        is .End {
+        is Eof {
             return "end"
         }
     }
@@ -95,7 +85,7 @@ fn main() [use] -> None {
     while !done {
         let t = next_token(c)
         println(show(t))
-        done = t is Token.End
+        done = t is Eof
     }
     alias at = c.pos
     println("stopped at ${at}")
@@ -265,17 +255,17 @@ struct Upto {
     end: Int
 }
 
-iter fn iter(r: Upto) -> Emitted Int | Finished {
+iter fn iter(r: Upto) -> Int {
     state UptoIter {
         at: Int = r.start
     }
     alias { end } = r
     if at >= end {
-        return finished()
+        return None
     }
     let v = copy(at)
     at = at + 1
-    return emitted(v)
+    return v
 }
 
 fn main() [use] -> None {

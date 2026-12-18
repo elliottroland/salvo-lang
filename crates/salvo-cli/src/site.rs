@@ -58,6 +58,8 @@ enum Kind {
     Handler,
     Qualifier,
     Group,
+    /// [call-over] A named part list.
+    Parts,
     Fn,
 }
 
@@ -70,6 +72,7 @@ impl Kind {
             Kind::Handler => "handler",
             Kind::Qualifier => "qualifier",
             Kind::Group => "fns",
+            Kind::Parts => "over",
             Kind::Fn => "fn",
         }
     }
@@ -82,6 +85,7 @@ impl Kind {
             Kind::Handler => "Handlers",
             Kind::Qualifier => "Qualifiers",
             Kind::Group => "Function groups",
+            Kind::Parts => "Part lists",
             Kind::Fn => "Functions",
         }
     }
@@ -95,6 +99,7 @@ impl Kind {
             Kind::Handler => "handler",
             Kind::Qualifier => "qualifier",
             Kind::Group => "function group",
+            Kind::Parts => "part list",
             Kind::Fn => "function",
         }
     }
@@ -528,6 +533,9 @@ fn collect_module(analysis: &Analysis, i: usize) -> Page {
                 let locals = g.generics.iter().map(|g| g.name.clone()).collect();
                 entries.push(Entry { kind: Kind::Group, name: g.name.name.clone(), signature: lsp::fns_signature(g), docs: g.docs.clone(), locals, extra: Vec::new(), aliases: Vec::new() });
             }
+            Item::OverParts(o) if o.exported => {
+                entries.push(Entry { kind: Kind::Parts, name: o.name.name.clone(), signature: lsp::over_parts_signature(o), docs: o.docs.clone(), locals: Vec::new(), extra: Vec::new(), aliases: Vec::new() });
+            }
             _ => {}
         }
     }
@@ -848,7 +856,8 @@ fn section_rank(k: Kind) -> u8 {
         Kind::Handler => 2,
         Kind::Qualifier => 3,
         Kind::Group => 4,
-        Kind::Fn => 5,
+        Kind::Parts => 5,
+        Kind::Fn => 6,
     }
 }
 

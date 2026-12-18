@@ -44,6 +44,8 @@ fn ops(a: Int, b: Int, ok: Bool, done: Bool, n: Int?) [] -> Int {
 //--- the_pick_binds_between_the_pipe_and_or
 // `?:` is looser than `||` and every tighter operator, so its right side
 // takes a comparison, and a pick after `&&` picks from the whole `&&`.
+type IntOrBool = Int | Bool
+
 fn picks(n: Int?, m: Bool?, ok: Bool) [] -> Int {
     let _compared = n ?: 0 > 5
     //~ type[Int | Bool]
@@ -73,6 +75,8 @@ fn picks(n: Int?, m: Bool?, ok: Bool) [] -> Int {
 //--- tier_three_continues_no_line
 // A line that begins with a tier-3 operator after an expression is refused
 // (it would begin a statement of its own); its operand is read as one.
+type IntOrStr = Int | Str
+
 fn sums(a: Int, b: Int, v: Int | Str) [] -> Int {
     let s = a
     //~ error[expr-wrap:tier3-leading]
@@ -100,6 +104,8 @@ fn sums(a: Int, b: Int, v: Int | Str) [] -> Int {
 
 //--- a_trailing_tier_three_operator_is_refused
 // One that ends its line is refused, and its operand read from the next.
+type IntOrStr = Int | Str
+
 fn trailing(a: Int, b: Int, v: Int | Str, xs: List<Int>) [] -> Int {
     //~ error[expr-wrap:tier3-trailing]
     let s = a +
@@ -145,6 +151,8 @@ fn signs(ok: Bool, a: Int) [] -> Int {
 //--- an_is_head_s_bar_does_not_begin_a_line
 // Outside brackets the head's `|` stays on its line: one beginning the
 // next is refused, and the head read on.
+type Any3 = Int | Str | Bool
+
 fn heads(v: Int | Str | Bool, w: Int | Str | Bool) [] -> Int {
     if v is Int
         //~ error[expr-wrap:tier3-leading]
@@ -188,10 +196,12 @@ struct P {
     x: Int
 }
 
+type AnyIntStrBool = Int | Str | Bool
+
 //--- a_union_type_breaks_inside_parentheses
 // A union written across lines is in parentheses, in every type position.
 struct Holder {
-    held: (Int
+    held: Shape.(Int
         | Str),
     other: (
         Bool
@@ -204,9 +214,12 @@ type Shape = (
     | Str
 )
 
+struct Pin : ToStr<self> by auto {}
+struct Flag : ToStr<self> by auto {}
+
 type Mark = (
-    Holder
-    | Bool
+    Pin
+    | Flag
 ) : ToStr<self> by auto
 
 type Body = (Int
@@ -217,7 +230,7 @@ type Body = (Int
 }
 
 effect Store {
-    fn get(key: (Str
+    fn get(key: Shape.(Str
         | Int)) -> (Int
         | None)
     => key
@@ -225,24 +238,24 @@ effect Store {
 
 fn takes(v: (Int
     | Str
-    | Bool), xs: List<(Int
-    | Str)>) [] -> (Int
+    | Bool), xs: List<Shape.(Int
+    | Str)>) [] -> Shape.(Int
     | Str) {
     let _shape: Shape = 1
-    let _kept: (Int
+    let _kept: Shape.(Int
         | Str) = 1
-    let _listed: List<(
+    let _listed: List<Body.(
         Int
         | Bool
     )> = List()
-    let tested = v is (Int
+    let tested = v is Shape.(Int
         | Str)
-    let _untested = v !is (
+    let _untested = v !is Body.(
         Int
         | Bool
     )
     when v {
-        is (Int
+        is Shape.(Int
             | Str) {
             return 0
         }
@@ -254,19 +267,34 @@ fn takes(v: (Int
     return "s"
 }
 
+type AnyIntStrBool = Int | Str | Bool
+
 //--- a_union_type_does_not_break_outside_parentheses
-type Led = Int
-    //~ error[expr-wrap:union-type-line]
-    | Str
+type Led = Int | Bool
 
 //~ error[expr-wrap:union-type-line]
 type Trailing = Int |
     Str
 
-//~ error[expr-wrap:union-type-line]
-fn f(v: Int | Str) [] -> Int |
-    Str {
+fn f(v: Led.(Int | Bool)) [] -> Int
+    //~ error[expr-wrap:union-type-line]
+    | Str {
     return 1
+}
+
+//--- a_declarations_arm_list_continues_on_lines_that_begin_with_a_bar
+// [union-decl-lines]
+type Verdict<T, ...E> = Good T
+    | Bad ...E
+
+type Weighed = Light Int
+    | Even Int
+    | Heavy Int
+    | Huge Int
+
+fn main() -> None {
+    let _a: Verdict<Int, Str> = Good 1
+    let _b: Weighed = Huge 4
 }
 
 //--- a_line_after_a_wrapped_link_continues_the_whole
@@ -338,6 +366,8 @@ fn sign(x: Int) [] -> Int {
 struct P {
     x: Int
 }
+
+type IntOrStr = Int | Str
 
 fn after(ok: Bool, n: Int, v: Int | Str, m: Int?) [] -> Int {
     if ok {

@@ -56,12 +56,12 @@ fn checks(person: Person) -> None {
     let pair = (person, check_surname(person))
 }
 
-// [qual-retype] `x := -Q` drops a qualifier: after the arm test, the subject
+// [qual-retype] `x ::= -Q` drops a qualifier: after the arm test, the subject
 // reads with the claim *removed*, which is what opens a qualified union.
 fn describe(outcome: Ok (Ok Int | Err Str) | Err Str) [Console] -> None {
     when outcome {
         is Ok {
-            outcome := -Ok
+            outcome ::= -Ok
             when outcome {
                 is Ok {
                     println("value ${outcome}")
@@ -78,7 +78,7 @@ fn describe(outcome: Ok (Ok Int | Err Str) | Err Str) [Console] -> None {
 }
 
 fn read_only(list: Mut List<Int>) [Console] -> None => list: Mut {
-    list := -Mut
+    list ::= -Mut
     println("size ${size(list)}")
 }
 

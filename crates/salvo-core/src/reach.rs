@@ -32,7 +32,7 @@
 use std::collections::HashSet;
 
 use salvo_syntax::ast::{
-    Block, EffectRef, Expr, FnDecl, Item, LambdaBody, Module, SafeAccess, Stmt, StrExprPart,
+    Block, EffectRef, Expr, FnDecl, Item, LambdaBody, Module, OverPart, SafeAccess, Stmt, StrExprPart,
     StructLitFieldKind, Type, TypeRef,
 };
 
@@ -258,7 +258,7 @@ pub fn resolved_fn_keys(checked: &crate::check::Checked, file_idx: usize) -> Has
                     walk(n, out);
                 }
             }
-            // [call-union-arms] …and what fills each arm of a dispatched one.
+            // [interp-union] …and what fills each arm of a dispatched one.
             crate::check::ImplicitArg::Arms { arms, .. } => {
                 for (_, n) in arms {
                     walk(n, out);
@@ -270,6 +270,14 @@ pub fn resolved_fn_keys(checked: &crate::check::Checked, file_idx: usize) -> Has
     for (_, args) in checked.implicit_args.iter().filter(|(k, _)| mine(k)) {
         for arg in args {
             walk(arg, &mut out);
+        }
+    }
+    // [test-body-throw] The `to_str` a test body's escaping member fails the test with.
+    for (_, escape) in checked.test_escapes.iter().filter(|(k, _)| mine(k)) {
+        for (_, text) in &escape.arms {
+            if let crate::check::EscapeText::Fill(arg) = text {
+                walk(arg, &mut out);
+            }
         }
     }
     // [interp-to-str] [interp-struct] The text form an interpolation resolved
@@ -304,6 +312,7 @@ fn claim_only_names(program: &Program) -> HashSet<(&ModulePath, &str)> {
                 Item::Fns(d) => d.name.name.as_str(),
                 Item::Fn(d) => d.name.name.as_str(),
                 Item::EffectAlias(d) => d.name.name.as_str(),
+                Item::OverParts(d) => d.name.name.as_str(),
                 _ => continue,
             };
             let claim = matches!(item, Item::Qualifier(q) if matches!(&q.of, Type::Named { qualifiers, base }
@@ -453,6 +462,14 @@ pub fn used_names(module: &Module) -> HashSet<&str> {
                     }
                 }
             }
+            // [call-over] A part list's types are its module's to reach.
+            Item::OverParts(o) => {
+                for part in o.alts.iter().flat_map(|a| &a.parts) {
+                    if let OverPart::Type(t) = part {
+                        type_names(t, &mut used);
+                    }
+                }
+            }
         }
     }
     used
@@ -484,9 +501,19 @@ fn fn_names<'p>(f: &'p FnDecl, used: &mut HashSet<&'p str>) {
     }
 }
 
+/// [qual-retype] The names a re-typing's list or written type uses.
+fn retype_names<'p>(retype: &'p salvo_syntax::ast::Retype, used: &mut HashSet<&'p str>) {
+    if let Some(ty) = retype.written_type() {
+        type_names(ty, used);
+    }
+    for q in retype.refs().iter() {
+        type_ref_names(q, used);
+    }
+}
+
 pub(crate) fn type_names<'p>(ty: &'p Type, used: &mut HashSet<&'p str>) {
     match ty {
-        Type::Literal { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::StructArm { .. } => {}
         Type::Named { qualifiers, base } => {
             for q in qualifiers {
                 type_ref_names(q, used);
@@ -513,7 +540,7 @@ pub(crate) fn type_names<'p>(ty: &'p Type, used: &mut HashSet<&'p str>) {
         }
         Type::Array { elem, .. } => type_names(elem, used),
         Type::Nullable { inner, .. } => type_names(inner, used),
-        Type::Spread { inner, .. } => type_names(inner, used),
+        Type::Spread { inner, .. } | Type::Marked { inner, .. } => type_names(inner, used),
         Type::Fn { params, ret, .. } => {
             for p in params {
                 type_names(p, used);
@@ -552,9 +579,7 @@ fn block_names<'p>(block: &'p Block, used: &mut HashSet<&'p str>) {
             }
             Stmt::Retype { target, retype, .. } => {
                 expr_names(target, used);
-                for q in retype.refs() {
-                    type_ref_names(q, used);
-                }
+                retype_names(retype, used);
             }
             Stmt::Use { handler, .. } => expr_names(handler, used),
             Stmt::Alias(a) => {
@@ -615,7 +640,7 @@ fn expr_names<'p>(expr: &'p Expr, used: &mut HashSet<&'p str>) {
                 }
             }
         }
-        Expr::Placeholder { .. } => {}
+        Expr::Placeholder { .. } | Expr::QualifiedLiteral { .. } => {}
         Expr::Ident(id) => {
             used.insert(&id.name);
         }
@@ -699,9 +724,12 @@ fn expr_names<'p>(expr: &'p Expr, used: &mut HashSet<&'p str>) {
         // [qual-retype] The names are type references.
         Expr::Retype { subject, retype, .. } => {
             expr_names(subject, used);
-            for q in retype.refs() {
-                type_ref_names(q, used);
-            }
+            retype_names(retype, used);
+        }
+        // [union-tag-apply] The tag's name, and the payload's.
+        Expr::Tag { tag, payload, .. } => {
+            used.insert(&tag.name);
+            expr_names(payload, used);
         }
         Expr::Field { base, .. } | Expr::TupleIndex { base, .. } => {
             expr_names(base, used)
@@ -812,6 +840,31 @@ fn expr_names<'p>(expr: &'p Expr, used: &mut HashSet<&'p str>) {
                 block_names(body, used);
             }
             block_names(else_block, used);
+        }
+        // [over-fn-value] The function's name, the part types and the
+        // `else` block.
+        Expr::OverFn { callee, alts, else_block, .. } => {
+            expr_names(callee, used);
+            for part in alts.iter().flat_map(|a| &a.parts) {
+                if let OverPart::Type(t) = part {
+                    type_names(t, used);
+                }
+            }
+            if let Some(b) = else_block {
+                block_names(b, used);
+            }
+        }
+        // [call-over] The written call, the part types and the `else` block.
+        Expr::Over { call, alts, else_block, .. } => {
+            expr_names(call, used);
+            for part in alts.iter().flat_map(|a| &a.parts) {
+                if let OverPart::Type(t) = part {
+                    type_names(t, used);
+                }
+            }
+            if let Some(b) = else_block {
+                block_names(b, used);
+            }
         }
         Expr::DoWhile { body, cond, .. } => {
             block_names(body, used);

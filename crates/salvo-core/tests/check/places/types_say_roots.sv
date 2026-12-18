@@ -46,7 +46,7 @@ fn main() -> None {
         proj?(p)
         a + p.hp })
     let ws = List("w")
-    let w = get((ws: -NonEmpty), 0) ?: unreachable!()
+    let w = get(ws :: -NonEmpty, 0) ?: unreachable!()
     //~ type[Str in ws]
     type?(w)
     let q = Mut Deque { items: array_of(Mut Cell { v: 0 }, Mut Cell { v: 0 }), head: 0, len: 2 }
@@ -76,11 +76,11 @@ fn main() [use] -> None {
     use StdConsole()
     let ys = Mut List("a", "b")
     let s = get(ys, 0) ?: unreachable!()
-    let t = get((ys: -NonEmpty), 1) ?: unreachable!()
+    let t = get(ys :: -NonEmpty, 1) ?: unreachable!()
     //~ type[Str in ys]
     type?(t)
     println(t)
-    add((ys: -NonEmpty), "c")
+    add(ys :: -NonEmpty, "c")
     //~ error[fate-poison:shared-root]
     println(s)
 }

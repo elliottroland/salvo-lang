@@ -109,7 +109,8 @@ fn unknown_names_are_reported_at_declaration_sites() {
             "fn f() -> Int {\n    let x: Nope = 1\n    return 1\n}\n",
             "name-resolve:unknown-type",
         ),
-        ("type Alias = Nope | Int\n", "name-resolve:unknown-type"),
+        // A bare unknown name in a declaration's arms is a unit tag ([union-decl]); an unknown payload is not.
+        ("type Alias = Mark Nope | Int\n", "name-resolve:unknown-type"),
         (
             "effect E {\n    fn member(x: Nope) -> Int\n}\n",
             "name-resolve:unknown-type",

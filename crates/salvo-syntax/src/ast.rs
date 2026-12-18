@@ -142,6 +142,9 @@ pub enum Item {
     /// [effect-alias] `effects IO = [Console, Fs, Streams]` — a named effect
     /// group, expanded to its members before resolution.
     EffectAlias(EffectAliasDecl),
+    /// [call-over] `over Key = Json | *`: a named part list, expanded in
+    /// place wherever an `over` clause names it.
+    OverParts(OverPartsDecl),
     /// [mod-namespace] `namespace X { … }` — a nestable grouping of top-level
     /// declarations. Its body is itself a list of items (any declaration, and
     /// nested namespaces). Flattened to dotted names [name-dot] before
@@ -174,6 +177,7 @@ impl Item {
             Item::Fns(g) => g.span,
             Item::Fn(f) => f.span,
             Item::EffectAlias(a) => a.span,
+            Item::OverParts(o) => o.span,
             Item::Namespace(n) => n.span,
             Item::Refn(r) => r.span,
             Item::Rename(r) => r.span,
@@ -361,6 +365,23 @@ pub struct EffectAliasDecl {
     pub span: Span,
 }
 
+/// [call-over] `over Key = Json | *`: a named list of `over` alternatives,
+/// so functions that must carve a union alike (a `hash` and an `eq` for one
+/// key type) name the parts once. A clause naming it takes its alternatives
+/// in place, in written order; its types resolve where it is declared.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OverPartsDecl {
+    /// The `//` comment block directly above the declaration [doc-comment].
+    pub docs: Vec<String>,
+    /// [mod-export] `export`: visible to other modules.
+    pub exported: bool,
+    /// The list's name, capitalized like a type [name-casing].
+    pub name: Ident,
+    /// The alternatives, as an `over` clause writes them (no `else`).
+    pub alts: Vec<OverAlt>,
+    pub span: Span,
+}
+
 /// `import path.to.item (as alias)?`
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImportDecl {
@@ -442,6 +463,11 @@ pub struct TypeDecl {
     pub iterable: bool,
     pub name: Ident,
     pub generics: Vec<Ident>,
+    /// [union-row] The row parameter written last in the generics, `type
+    /// Result<T, ...E>`. It is in `generics` too, at its written position, as
+    /// an effect variable is, so type arguments stay positional; this says
+    /// which one is the row.
+    pub row: Option<Ident>,
     /// [linear-container] Per-parameter `canbe` opt-ins, exactly as a
     /// struct's (`intrinsic type List<T canbe linear>`, user decision
     /// 2026-09-16): an opaque container opts a parameter into holding
@@ -499,7 +525,7 @@ impl TypeDecl {
     /// test [`TypeDecl::is_named_union`] makes, for the parser, which asks
     /// before the declaration is built.
     pub fn alias_is_union(alias: Option<&Type>) -> bool {
-        matches!(alias, Some(Type::Union { .. } | Type::Nullable { .. }))
+        matches!(alias, Some(Type::Union { .. } | Type::Nullable { .. } | Type::Marked { .. }))
     }
 }
 
@@ -584,6 +610,10 @@ pub struct StructDecl {
     /// of `Message<Inventory>`. Linear exactly when a field is, settled by
     /// moving its linear fields out, as a tuple is [linear-container].
     pub message_arm: Option<Ident>,
+    /// [union-struct-arm] A struct-like arm: the struct the compiler declares for the arm
+    /// `InvalidValue { pos: Int, message: Str }` of the union named here, `JsonParseError_InvalidValue`.
+    /// Its fields are the arm's, its generics the union's, and it carries the union's obligations.
+    pub union_arm: Option<Ident>,
     pub span: Span,
 }
 
@@ -1187,6 +1217,9 @@ pub struct EffectDecl {
     pub is_actor: bool,
     pub name: Ident,
     pub generics: Vec<Ident>,
+    /// [union-row] The row parameter, `effect Throw<...M>`; in `generics` too,
+    /// as a type's is.
+    pub row: Option<Ident>,
     /// [generic-canbe-mut] The type parameters written `T !canbe Mut`
     /// (`effect Registry<T !canbe Mut>`): they never bind a type carrying
     /// `Mut`, so the members may key a container by them.
@@ -1325,7 +1358,7 @@ pub struct FnDecl {
     /// D1). Always bodiless; a bodiless top-level fn without it is an error,
     /// so every interop point is one searchable word.
     pub platform: bool,
-    /// [iter-fn] `iter fn range(start: Int, end: Int) -> Emitted T | Finished`:
+    /// [iter-fn] `iter fn range(start: Int, end: Int) -> T`:
     /// a hand-written `next` whose **iterator struct is generated**. The
     /// declaration is the *minter* — its own name and parameters — the
     /// struct's own fields are declared in the `state { … }` block below and
@@ -1395,6 +1428,9 @@ pub struct FnDecl {
     /// everything written by hand.
     pub stamped: Option<Stamp>,
     pub generics: Vec<Ident>,
+    /// [union-row] The row parameter written last in the generics, `fn
+    /// f<T, ...E>`; in `generics` too, as a type's is.
+    pub row: Option<Ident>,
     /// Per-type-parameter opt-ins: `<T canbe linear>` [linear-generics].
     pub generic_canbe: Vec<(Ident, TypeRef)>,
     /// [generic-canbe-mut] `<T !canbe Mut>`: the type parameters that never
@@ -1655,6 +1691,7 @@ impl TypeLit {
                 at: None,
                 binder: false,
                 established: false,
+                union_head: false,
                 alias: None,
                 span,
             },
@@ -1724,20 +1761,31 @@ pub enum Type {
         base: Box<Type>,
         span: Span,
     },
-    /// `A | B | C`
-    Union { arms: Vec<Type>, span: Span },
-    /// [type-union-spread] `...T` as a **union arm**: a generic type parameter that
-    /// captures one *or more* arms of the union it meets, rather than exactly
-    /// one. A bare `T` arm captures exactly one arm; `...T` is the explicit
-    /// spread that absorbs the rest. Only ever appears as an arm of a `Union`,
-    /// and `inner` is always a bare generic name. At most one spread per
-    /// union, and anonymous spreads are not a form (the name is required).
+    /// `A | B | C`. `qualifier` is the union named by the written group `Number.(Int | Long)`
+    /// [union-subset-spelling]: the arms then carry it (`Number.Int`, `Number.Long`), and it
+    /// only decides how the set is printed.
+    Union { arms: Vec<Type>, span: Span, qualifier: Option<Ident> },
+    /// [union-marked-order] `?| Err E`, `?| None`: an arm of a type declaration's
+    /// union written after a `?|` separator, the arms the `?` operators remove.
+    /// Only the parser builds one, as a later arm of a declaration's union.
+    Marked { inner: Box<Type>, span: Span },
+    /// [literal-qualified] `Method."GET"`: a literal arm named through the
+    /// union that lists it, as a type.
+    QualifiedLiteral { qualifier: Ident, value: TypeLit, span: Span },
+    /// [union-generic] `...T`: a row (`...E`) where rows are built; as a union arm it is
+    /// the retired span spread, which the checker refuses.
     Spread { inner: Box<Type>, span: Span },
     /// [type-literal] A literal as a type — `"STANDARD"`, `3`, `-1`, `3L`,
     /// `true` — the type whose one value is that literal. Meant for unions
     /// (`"A" | "B" | Other Str`), which collapse a base type's literals into
     /// one arm of that base [type-union-arm-identity].
     Literal { value: TypeLit, span: Span },
+    /// [union-struct-arm] `InvalidValue { pos: Int, message: Str }`: an arm of a type
+    /// declaration's union that declares its payload, a struct of those fields, in place. The
+    /// qualifiers are those written before the tag (`Mut Rect { … }`). Only the parser builds one,
+    /// as an arm of a declaration's union, and the per-file expansion declares its struct
+    /// (`declare_struct_arms`) and leaves the arm naming it.
+    StructArm { qualifiers: Vec<TypeRef>, tag: Ident, fields: Vec<FieldDecl>, span: Span },
     /// `(A, B, C)`
     Tuple { elems: Vec<Type>, span: Span },
     /// [type-array] `Array<T>`. Qualifiers written before `Array` are the
@@ -1788,6 +1836,9 @@ impl Type {
             | Type::Nullable { span, .. }
             | Type::Fn { span, .. }
             | Type::Spread { span, .. }
+            | Type::Marked { span, .. }
+            | Type::StructArm { span, .. }
+            | Type::QualifiedLiteral { span, .. }
             | Type::QualifiedGroup { span, .. } => *span,
         }
     }
@@ -1804,6 +1855,9 @@ impl Type {
             | Type::Nullable { span, .. }
             | Type::Fn { span, .. }
             | Type::Spread { span, .. }
+            | Type::Marked { span, .. }
+            | Type::StructArm { span, .. }
+            | Type::QualifiedLiteral { span, .. }
             | Type::QualifiedGroup { span, .. } => span,
         }
     }
@@ -1957,6 +2011,9 @@ pub struct TypeRef {
     /// named, the right is the name it gets here. Only meaningful with
     /// `binder`.
     pub alias: Option<Ident>,
+    /// [union-subset-spelling] `Result<Int, Str>.Ok`, `Text(xs).Plain`: `args` and `value_args`
+    /// belong to the union named by every segment of `name` but the last, which is the tag.
+    pub union_head: bool,
     pub span: Span,
 }
 
@@ -1993,9 +2050,11 @@ impl fmt::Display for TypeRef {
                 _ => write!(f, "in {}", crate::roots::in_roots_text(&names)),
             };
         }
-        {
-            write!(f, "{}", self.name.name)?;
-        }
+        let (union_part, tag_part) = match self.name.name.rsplit_once('.') {
+            Some((u, t)) if self.union_head => (u, Some(t)),
+            _ => (self.name.name.as_str(), None),
+        };
+        write!(f, "{union_part}")?;
         if let Some(alias) = &self.alias {
             write!(f, ": {}", alias.name)?;
         }
@@ -2009,6 +2068,9 @@ impl fmt::Display for TypeRef {
         if !self.value_args.is_empty() {
             let args: Vec<String> = self.value_args.iter().map(|a| a.to_string()).collect();
             write!(f, "({})", args.join(", "))?;
+        }
+        if let Some(tag) = tag_part {
+            write!(f, ".{tag}")?;
         }
         Ok(())
     }
@@ -2071,18 +2133,37 @@ impl fmt::Display for Type {
                 if let Some(effects) = arms.iter().map(message_of).collect::<Option<Vec<String>>>() {
                     return write!(f, "message[{}]", effects.join(", "));
                 }
-                let arms: Vec<String> = arms.iter().map(|a| a.to_string()).collect();
-                write!(f, "{}", arms.join(" | "))
+                use std::fmt::Write as _;
+                let mut text = String::new();
+                for (i, a) in arms.iter().enumerate() {
+                    match a {
+                        Type::Marked { inner, .. } if i > 0 => write!(text, " ?| {inner}")?,
+                        _ if i > 0 => write!(text, " | {a}")?,
+                        _ => write!(text, "{a}")?,
+                    }
+                }
+                write!(f, "{text}")
             }
             Type::Literal { value, .. } => write!(f, "{value}"),
+            Type::StructArm { qualifiers, tag, fields, .. } => {
+                for q in qualifiers {
+                    write!(f, "{q} ")?;
+                }
+                let fields: Vec<String> = fields.iter().map(|d| format!("{}: {}", d.name.name, d.written_ty())).collect();
+                write!(f, "{} {{ {} }}", tag.name, fields.join(", "))
+            }
             Type::Tuple { elems, .. } => {
                 let elems: Vec<String> = elems.iter().map(|e| e.to_string()).collect();
                 write!(f, "({})", elems.join(", "))
             }
             Type::Array { elem, .. } => write!(f, "Array<{elem}>"),
             Type::Nullable { inner, .. } if crate::print::split_in(inner).is_some() => write!(f, "({inner})?"),
+            Type::Nullable { inner, .. } if matches!(&**inner, Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } if qualifiers.iter().any(|q| q.established)) => write!(f, "({inner})?"),
             Type::Nullable { inner, .. } => write!(f, "{inner}?"),
             Type::Spread { inner, .. } => write!(f, "...{inner}"),
+            Type::Marked { inner, .. } if matches!(**inner, Type::Union { .. }) => write!(f, "?({inner})"),
+            Type::Marked { inner, .. } => write!(f, "?{inner}"),
+            Type::QualifiedLiteral { qualifier, value, .. } => write!(f, "{}.{value}", qualifier.name),
             Type::Fn {
                 params,
                 effects,
@@ -2173,9 +2254,9 @@ pub enum Stmt {
     /// [comptime-inline] A comptime construct, legal only inside a `comptime
     /// fn` and expanded away before resolution.
     Comp(CompStmt),
-    /// [qual-retype] `place := -Ok`, and `place = place: -Ok`, which is the
-    /// same statement: the place is re-typed for the rest of its flow, and
-    /// nothing is written (user decisions 2026-10-30).
+    /// [qual-retype] [syntax-lowered] `place ::= L` as written; lowered before
+    /// resolution to the assignment `place = place :: L`, whose one set of
+    /// rules the checker applies (user decision 2026-12).
     Retype {
         target: Expr,
         retype: Retype,
@@ -2246,9 +2327,9 @@ impl AliasDecl {
     }
 }
 
-/// [qual-retype] The qualifier list a re-typing writes after `:` or `:=`:
-/// the deduction clause's list ([deduce-syntax]) without `+`, `None` or
-/// `Never`.
+/// [qual-retype] What a re-typing writes after `::` or `::=`: the deduction
+/// clause's list ([deduce-syntax]) without `+`, `None` or `Never`, a written
+/// type, or nothing (the bare `x ::`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Retype {
     pub kind: RetypeKind,
@@ -2259,15 +2340,33 @@ pub struct Retype {
 pub enum RetypeKind {
     /// `-A -B`: drop these, keep the rest.
     Drop(Vec<TypeRef>),
-    /// `A B`, optionally ending in the value's own base type (`NonEmpty
-    /// List`, `List`): afterwards only these apply.
+    /// `A B`, optionally ending in a base type (`NonEmpty List`, `List`):
+    /// afterwards only these apply, when every name is a claim qualifier and
+    /// the base is the value's own; otherwise the written type the refs
+    /// spell, converted to as [`RetypeKind::To`] is.
     Keep(Vec<TypeRef>),
+    /// `x :: Ok Int | Err Str`: a written type of any other shape (a union,
+    /// an optional, a group, a literal), which the value is converted to.
+    To(Type),
+    /// `x ::`: the bare form, a conversion to the type the position expects.
+    Expected,
 }
 
 impl Retype {
+    /// The qualifier names and the base a drop or keep list writes; none
+    /// for a written type or the bare form.
     pub fn refs(&self) -> &[TypeRef] {
         match &self.kind {
             RetypeKind::Drop(r) | RetypeKind::Keep(r) => r,
+            RetypeKind::To(_) | RetypeKind::Expected => &[],
+        }
+    }
+
+    /// The written type a conversion names.
+    pub fn written_type(&self) -> Option<&Type> {
+        match &self.kind {
+            RetypeKind::To(ty) => Some(ty),
+            _ => None,
         }
     }
 }
@@ -2332,6 +2431,9 @@ pub enum Pattern {
         fields: Vec<StructPatternField>,
         span: Span,
     },
+    /// [let-arm] `let Neg child = x`: the payload of the one arm `x` holds, bound as `is Neg
+    /// child` binds it (a projection of `x`'s payload). Only the whole pattern of a `let`.
+    Arm { tag: Ident, binder: Ident, span: Span },
 }
 
 impl Pattern {
@@ -2339,7 +2441,7 @@ impl Pattern {
     pub fn span(&self) -> Span {
         match self {
             Pattern::Ident(id) => id.span,
-            Pattern::Tuple { span, .. } | Pattern::Struct { span, .. } => *span,
+            Pattern::Tuple { span, .. } | Pattern::Struct { span, .. } | Pattern::Arm { span, .. } => *span,
         }
     }
 }
@@ -2481,18 +2583,42 @@ pub enum Expr {
         /// base type, e.g. `Str`, `Err Str`, `Surname`.
         check: Vec<TypeRef>,
         binding: Option<Ident>,
+        /// [call-over] A test the type checker fills (`check` is then
+        /// empty): only in the condition chain an `over` call expands to.
+        /// Never parsed.
+        hole: Option<ArmHole>,
         /// [expr-group] The head: the test and its binding, with the
         /// parentheses written around them counted, `x is (Str s)`.
         head: Span,
         span: Span,
     },
-    /// [qual-retype] `expr: -Ok`, `expr: NonEmpty List` — the value of
+    /// [qual-retype] `expr :: -Mut`, `expr :: NonEmpty List` — the value of
     /// `expr` with qualifiers dropped (user decision 2026-10-30, replacing
     /// the lift `x is ^Q`). Never adds one, never tests anything: the runtime work
     /// is `is`'s.
     Retype {
         subject: Box<Expr>,
         retype: Retype,
+        span: Span,
+    },
+    /// [union-tag-apply] `Good x`: the tag `tag` applied to the next postfix
+    /// expression, so `Good f(x)` and `Good x.y` tag the call and the field
+    /// read, and `Good x + 1` is `(Good x) + 1`. A payload-less tag value is
+    /// a plain [`Expr::Ident`], and `Good(x)` a call to the tag's name.
+    ///
+    /// [union-tag-apply] `dot` is set for the leading-dot form `.Ok 3`, the
+    /// tag resolved against the expected type.
+    Tag {
+        tag: Ident,
+        payload: Box<Expr>,
+        dot: bool,
+        span: Span,
+    },
+    /// [literal-qualified] `Method."GET"`: a literal named through the union
+    /// that lists it, as a value.
+    QualifiedLiteral {
+        qualifier: Ident,
+        value: TypeLit,
         span: Span,
     },
     /// `base?.field` or `base?.method(args)` — safe navigation [op-safe-nav].
@@ -2883,6 +3009,36 @@ pub enum Expr {
     /// declared and lowered in that file's scope, as every applied default is
     /// [struct-defaults].
     FieldDefault { owner: Type, field: Ident, ty: Type, span: Span },
+    /// [call-over] `f(a, b) over Json | Str else { false }`: the call made
+    /// once per carved part of its union arguments, the `when` a user would
+    /// write by hand with each branch's call spelled once. `call` is the
+    /// written call (an `Expr::Call` whose callee is a name, a `@`-scoped
+    /// name or an ungrouped field), `alts` the alternatives in written
+    /// order, and `else_block` the block that covers the cells no
+    /// alternative claims. The checker expands it; the written `call` is
+    /// never checked as a call of its own.
+    Over {
+        call: Box<Expr>,
+        alts: Vec<OverAlt>,
+        else_block: Option<Block>,
+        span: Span,
+    },
+    /// [over-fn-value] `eq over Json | Str else { false }` as a call
+    /// argument: the lambda `(x, y) -> eq(x, y) over Json | Str else { false
+    /// }`, its arity the function type of the parameter it is passed to
+    /// (`desugar::over_fn_lambda` builds it, the checker records the arity).
+    /// `callee` is the function's name as written (a name, `f@module`,
+    /// `m@Effect`, or a field chain the checker requires to be a namespace
+    /// path, `Geo.area`); the clause is a call form's. `arg` says the parser
+    /// read it as a call's argument, positional or named, the one place it
+    /// may be (`call-over:fn-value-place`, the checker's).
+    OverFn {
+        callee: Box<Expr>,
+        alts: Vec<OverAlt>,
+        else_block: Option<Block>,
+        arg: bool,
+        span: Span,
+    },
     /// [syntax-lowered] A piece of surface syntax as written, which the
     /// parser keeps so a printer can write it back (`salvo fmt`), and which
     /// `desugar::lower_sugar` lowers to the constructs it stands for before
@@ -2901,7 +3057,7 @@ pub enum Sugar {
     /// qualifier `Q`. `op` is the `as` and `mark` the `!` or `?`: the lowering
     /// gives the names it writes spans of their own out of them.
     AsQual { subject: Expr, check: Vec<TypeRef>, trap: bool, op: Span, mark: Span, span: Span },
-    /// [is-check] [is-union] `x !is Q` (`not`, the span of its `!`), `x is A |
+    /// [is-union] `x !is Q` (`not`, the span of its `!`), `x is A |
     /// B` and `x !is A | B` (`checks`, one per alternative): `!(x is Q)`,
     /// `x is A || x is B`, `!(x is A || x is B)`. A plain `x is Q` is an
     /// `Expr::Is`. `binding` is the one written after the first check, which
@@ -2939,6 +3095,35 @@ impl Sugar {
     fn span_mut(&mut self) -> &mut Span {
         match self {
             Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } | Sugar::Fields { span, .. } => span,
+        }
+    }
+}
+
+/// [call-over] One alternative of an `over` clause: a part per position,
+/// `(Json, *)` (`tuple`, the parentheses written with a top-level comma), or
+/// one part for every position, `Json` or `*` (the diagonal). `span` covers
+/// the alternative, its parentheses included.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OverAlt {
+    pub parts: Vec<OverPart>,
+    pub tuple: bool,
+    pub span: Span,
+}
+
+/// [call-over] One part of an `over` alternative: `*`, every arm as it is,
+/// or a type selecting the arms that fit it (`Json`, `Str?`, `(Str | None)`,
+/// `Ok T`, a tuple type in its own parentheses `((Int, Int))`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum OverPart {
+    Star(Span),
+    Type(Type),
+}
+
+impl OverPart {
+    pub fn span(&self) -> Span {
+        match self {
+            OverPart::Star(span) => *span,
+            OverPart::Type(ty) => ty.span(),
         }
     }
 }
@@ -3026,22 +3211,18 @@ pub enum WhenOrigin {
     /// the lowering replaced (a right side that reads nothing is refused
     /// unless it diverges, which only the checker can tell).
     SafePipe { reads_placeholder: bool },
-    /// [call-union-arms] A call, operator or field read the checker
-    /// dispatched over one operand's arms (`desugar::dispatch_when`): one
-    /// arm per arm of the operand, each the node again. Never in a parsed
-    /// or lowered tree; the checker, the deductions and the IR builder
-    /// each build it from the node.
-    Dispatch,
 }
 
 /// [when-lowered] An arm head the type checker fills: every arm of the
 /// subject but its last, or the last arm the branch before it left.
-/// [call-union-arms] `Arm(j)`: the subject's `j`th arm alone.
+/// [call-over] `Over { leaf, pos }`: the arms leaf `leaf` of an `over`
+/// call's expansion selects at its `pos`th tested position, held by the
+/// checker's plan; only an `Expr::Is` test carries it, never a `when` head.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArmHole {
     Kept,
     Last,
-    Arm(u8),
+    Over { leaf: u8, pos: u8 },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -3155,6 +3336,8 @@ impl Expr {
             | Expr::Binary { span, .. }
             | Expr::Is { span, .. }
             | Expr::Retype { span, .. }
+            | Expr::Tag { span, .. }
+            | Expr::QualifiedLiteral { span, .. }
             | Expr::SafeNav { span, .. }
             | Expr::Assert { span, .. }
             | Expr::Unreachable { span, .. }
@@ -3191,6 +3374,8 @@ impl Expr {
             | Expr::WaitFor { span, .. }
             | Expr::Spread { span, .. }
             | Expr::FieldDefault { span, .. }
+            | Expr::Over { span, .. }
+            | Expr::OverFn { span, .. }
             | Expr::Error { span } => *span,
             Expr::Ident(ident) => ident.span,
             Expr::Sugar(s) => s.span(),
@@ -3218,6 +3403,8 @@ impl Expr {
             | Expr::Binary { span, .. }
             | Expr::Is { span, .. }
             | Expr::Retype { span, .. }
+            | Expr::Tag { span, .. }
+            | Expr::QualifiedLiteral { span, .. }
             | Expr::SafeNav { span, .. }
             | Expr::Assert { span, .. }
             | Expr::Unreachable { span, .. }
@@ -3254,6 +3441,8 @@ impl Expr {
             | Expr::WaitFor { span, .. }
             | Expr::Spread { span, .. }
             | Expr::FieldDefault { span, .. }
+            | Expr::Over { span, .. }
+            | Expr::OverFn { span, .. }
             | Expr::Error { span } => span,
             Expr::Ident(ident) => &mut ident.span,
             Expr::Sugar(s) => s.span_mut(),

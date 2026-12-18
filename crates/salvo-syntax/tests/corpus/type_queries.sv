@@ -22,22 +22,24 @@ fn step(parsing: Mut Parsing(?r)) [] -> None => parsing: Mut {
     type!(_shown: None)
 }
 
-fn arms(v: Ok Int | Str) [] -> None => v {
-    type!(v: Ok Int | Str)
-    if v is Ok {
-        assert!((v: -Ok) is Int)
+provenance qualifier Good<T> for T
+
+fn arms(v: Good Int | Str) [] -> None => v {
+    type!(v: Good Int | Str)
+    if v is Good {
+        assert!((v :: -Good) is Int)
     }
 }
 
 fn main() {}
 
 // `type!(place: T)` takes a whole type, a union and a `proj` included, and a
-// field for its place; `assert!` is the runtime assertion, so a re-typing
-// right inside it is its condition.
+// field for its place; `assert!` is the runtime assertion, and `assert!(b:
+// Bool)` is a parse error.
 fn assertions(parsing: Parsing(?r), x: Int, o: Int?, b: Bool, xs: List<Str>, s: Str in xs | None) [] -> None => parsing, xs, s {
     type!(parsing.pos: Idx(parsing.str) Int)
     type!(o: Int | None)
     type!(s: Str in xs | None)
     assert!(x is Int)
-    assert!(b: Bool)
+    type!(b: Bool)
 }

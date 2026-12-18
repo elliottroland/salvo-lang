@@ -105,6 +105,7 @@ fn decl(out: &mut String, program: &Program, checked: &Checked, file: usize, id:
             Some(Callee::Send { effect, index, .. }) => row.push_str(&format!("  -> send {}.#{index}", crate::typekey::shown_text(&effect.to_string()))),
             Some(Callee::OwnSend { member }) => row.push_str(&format!("  -> own send {member}")),
             Some(Callee::Throw) => row.push_str("  -> throw"),
+            Some(Callee::Tag) => row.push_str("  -> tag"),
             None => {}
         }
         let mut marks: Vec<&str> = Vec::new();

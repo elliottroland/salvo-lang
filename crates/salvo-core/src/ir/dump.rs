@@ -112,7 +112,7 @@ impl<'a> Dumper<'a> {
             Decl::Union(u) => {
                 let _ = write!(self.out, "{}union {}", if u.exported { "export " } else { "" }, u.name);
                 self.type_params(&u.type_params);
-                let _ = writeln!(self.out, " = {}", u.ty);
+                let _ = writeln!(self.out, " = {}", &u.ty);
             }
             Decl::Interface(i) => {
                 let _ = write!(
@@ -354,20 +354,21 @@ impl<'a> Dumper<'a> {
                 let _ = write!(self.out, "alias#{} {}: {ty} = ", id.0, local.0);
                 self.place(place, indent);
             }
+            Stmt::Retype { id, local, ty, reads, from, from_ty, steps, because } => {
+                let _ = write!(self.out, "retype#{} ", id.0);
+                self.place(from, indent);
+                let _ = write!(self.out, ": {from_ty} -> {ty}, reads {reads}");
+                for s in steps {
+                    if let crate::check::ConvertStep::DropMut { .. } = s {
+                        self.out.push_str(" by drop-mut");
+                    }
+                }
+                if let Some(local) = local {
+                    let _ = write!(self.out, " bound {}[{}]", local.0, justification(because));
+                }
+            }
             Stmt::Narrow { id, local, ty, from, from_ty: _, because } => {
-                let why = match because {
-                    Justification::Test { test } => format!("check#{}", test.0),
-                    Justification::Arm { switch, arm } => format!("switch#{}.arm#{arm}", switch.0),
-                    // [op-safe-nav] `?.` marks the hint: the present arm of a
-                    // safe-navigation switch, which backends reconstruct as a
-                    // native optional chain.
-                    Justification::SafeNav { switch } => format!("switch#{}.?.", switch.0),
-                    Justification::Cond { branch, arm } => format!("branch#{}.cond#{arm}", branch.0),
-                    Justification::After { branch, arm } => format!("after branch#{}.cond#{arm}", branch.0),
-                    Justification::LoopValue { loop_ } => format!("loop#{} value", loop_.0),
-                    Justification::Claim => "claim".to_string(),
-                    Justification::DoBody { loop_ } => format!("loop#{} body", loop_.0),
-                };
+                let why = justification(because);
                 let _ = write!(self.out, "narrow#{}[{why}] {}: {ty} = ", id.0, local.0);
                 self.place(from, indent);
             }
@@ -440,6 +441,13 @@ impl<'a> Dumper<'a> {
                 let _ = write!(self.out, "local {}", l.0);
             }
         }
+    }
+
+    /// [union-convert] One payload rebuild, as the dump prints it.
+    fn rebuild(r: &crate::union_convert::Rebuild) -> String {
+        let map: Vec<String> = r.arms.iter().map(|a| a.map_or("_".to_string(), |j| j.to_string())).collect();
+        let inner: String = r.inner.iter().enumerate().filter_map(|(i, r)| r.as_ref().map(|r| format!("{{{i}: {}}}", Self::rebuild(r)))).collect();
+        format!("[{} -> {}]#[{}]{inner}", r.from, r.to, map.join(", "))
     }
 
     pub fn expr(&mut self, e: &Expr, indent: usize) {
@@ -564,13 +572,21 @@ impl<'a> Dumper<'a> {
                 }
                 self.out.push_str(" }");
             }
-            ExprKind::MakeUnion { arm, value } => {
-                let _ = write!(self.out, "make_union[{}]#{arm}(", e.ty);
+            ExprKind::MakeUnion { arm, value, union } => {
+                let named = union.as_ref().map(|u| format!("={}.{}", u.union, u.tag)).unwrap_or_default();
+                let _ = write!(self.out, "make_union[{}]#{arm}{named}(", e.ty);
                 self.expr(value, indent);
                 self.out.push(')');
             }
-            ExprKind::Rewrap { from, value } => {
-                let _ = write!(self.out, "rewrap[{from} -> {}](", e.ty);
+            ExprKind::Rewrap { from, value, arms, inner } => {
+                let map: Vec<String> = arms.iter().map(|a| a.map_or("_".to_string(), |j| j.to_string())).collect();
+                let _ = write!(self.out, "rewrap[{from} -> {}]#[{}]", e.ty, map.join(", "));
+                for (i, r) in inner.iter().enumerate() {
+                    if let Some(r) = r {
+                        let _ = write!(self.out, "{{{i}: {}}}", Self::rebuild(r));
+                    }
+                }
+                self.out.push('(');
                 self.expr(value, indent);
                 self.out.push(')');
             }
@@ -581,6 +597,16 @@ impl<'a> Dumper<'a> {
             }
             ExprKind::IntoMut { value } => {
                 self.out.push_str("into_mut(");
+                self.expr(value, indent);
+                self.out.push(')');
+            }
+            ExprKind::UnwrapArm { value, .. } => {
+                self.out.push_str("unwrap_arm(");
+                self.expr(value, indent);
+                self.out.push(')');
+            }
+            ExprKind::WrapArm { value, .. } => {
+                self.out.push_str("wrap_arm(");
                 self.expr(value, indent);
                 self.out.push(')');
             }
@@ -636,13 +662,7 @@ impl<'a> Dumper<'a> {
                 self.out.push_str(" {\n");
                 let pad = "  ".repeat(indent + 1);
                 for (i, arm) in arms.iter().enumerate() {
-                    let test = match &arm.test {
-                        ArmTest::Arm(a) => format!("arm {a}"),
-                        ArmTest::Arms(a) => format!("arms {a:?}"),
-                        ArmTest::None => "none".to_string(),
-                        ArmTest::Lit(ls) => format!("lit {}", ls.iter().map(|a| format!("{}{}{:?}", a.arm, if a.negate { " not " } else { " " }, a.lits)).collect::<Vec<_>>().join(" | ")),
-                        ArmTest::Else => "else".to_string(),
-                    };
+                    let test = arm_test_text(&arm.test);
                     let _ = write!(self.out, "{pad}arm#{i} ({test}) ");
                     self.block(&arm.body, indent + 1);
                     self.out.push('\n');
@@ -650,13 +670,7 @@ impl<'a> Dumper<'a> {
                 let _ = write!(self.out, "{}}}", "  ".repeat(indent));
             }
             ExprKind::Test { id, subject, test } => {
-                let t = match test {
-                    ArmTest::Arm(a) => format!("arm {a}"),
-                    ArmTest::Arms(a) => format!("arms {a:?}"),
-                    ArmTest::None => "none".to_string(),
-                    ArmTest::Lit(ls) => format!("lit {}", ls.iter().map(|a| format!("{}{}{:?}", a.arm, if a.negate { " not " } else { " " }, a.lits)).collect::<Vec<_>>().join(" | ")),
-                    ArmTest::Else => "else".to_string(),
-                };
+                let t = arm_test_text(test);
                 let _ = write!(self.out, "check#{} (", id.0);
                 self.expr(subject, indent);
                 let _ = write!(self.out, " is {t})");
@@ -821,5 +835,36 @@ fn dump_stmt_span(s: &Stmt) -> Span {
     match s {
         Stmt::Return(Some(e), _) | Stmt::Expr(e) | Stmt::Let { value: e, .. } | Stmt::Assign { value: e, .. } => e.span,
         _ => Span::default(),
+    }
+}
+
+/// An arm test as the dump prints it.
+fn arm_test_text(test: &ArmTest) -> String {
+    match test {
+        ArmTest::Arm(a) => format!("arm {a}"),
+        ArmTest::Arms(a) => format!("arms {a:?}"),
+        ArmTest::None => "none".to_string(),
+        ArmTest::Lit(ls) => format!("lit {}", ls.iter().map(|a| format!("{}{}{:?}", a.arm, if a.negate { " not " } else { " " }, a.lits)).collect::<Vec<_>>().join(" | ")),
+        // [when-union-head]
+        ArmTest::OrNone(inner) => format!("none or {}", arm_test_text(inner)),
+        ArmTest::Else => "else".to_string(),
+    }
+}
+
+/// How a narrowing names what justifies it.
+fn justification(because: &Justification) -> String {
+    match because {
+        Justification::Test { test } => format!("check#{}", test.0),
+        Justification::Arm { switch, arm } => format!("switch#{}.arm#{arm}", switch.0),
+        // [op-safe-nav] `?.` marks the hint: the present arm of a
+        // safe-navigation switch, which backends reconstruct as a
+        // native optional chain.
+        Justification::SafeNav { switch } => format!("switch#{}.?.", switch.0),
+        Justification::Cond { branch, arm } => format!("branch#{}.cond#{arm}", branch.0),
+        Justification::After { branch, arm } => format!("after branch#{}.cond#{arm}", branch.0),
+        Justification::LoopValue { loop_ } => format!("loop#{} value", loop_.0),
+        Justification::Claim => "claim".to_string(),
+        Justification::DoBody { loop_ } => format!("loop#{} body", loop_.0),
+        Justification::Held { arm, .. } => format!("held arm {arm}"),
     }
 }

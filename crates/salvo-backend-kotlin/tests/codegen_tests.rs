@@ -49,16 +49,16 @@ fn upto(start: Int, end: Int) -> Upto {
     return Upto {start: start, end: end}
 }
 
-iter fn iter(r: Upto) -> Emitted Int | Finished {
+iter fn iter(r: Upto) -> Int {
     state UptoIter {
         at: Int = r.start
     }
     if at >= r.end {
-        return finished()
+        return None
     }
     let v = copy(at)
     at = at + 1
-    return emitted(v)
+    return v
 }
 
 fn main() [use] -> None {
@@ -230,23 +230,24 @@ fn golden_demo_kotlin() {
 }
 
 /// The M3 demo: Result-style unions with qualifiers, `when` exhaustiveness,
-/// precise `is Err Str` checks, and flow narrowing. `ok`/`err` are
-/// constructive-qualifier constructor functions (`-> T as Ok`).
+/// precise `is NoStr` checks, and flow narrowing.
 const UNIONS_DEMO: &str = r#"
-fn parse_age(input: Int) -> Ok Int | Err Str {
+type Precise = Yes Str | NoStr Str | NoBool Bool
+
+fn parse_age(input: Int) -> Result<Int, Str> {
     if input >= 0 {
-        return ok(input)
+        return Ok(input)
     }
-    return err("negative age")
+    return Err("negative age")
 }
 
-fn describe(result: Ok Int | Err Str) -> Str {
+fn describe(result: Result<Int, Str>) -> Str {
     let msg = when result {
-        is Ok {
-            "age ${result}"
+        is Ok result_ok {
+            "age ${result_ok}"
         }
-        is Err {
-            "error: ${result}"
+        is Err result_err {
+            "error: ${result_err}"
         }
     }
     return msg
@@ -259,18 +260,18 @@ fn main() [use] -> None {
     let bad = parse_age(-1)
     println(describe(bad))
 
-    let precise: Ok Str | Err Str | Err Bool = ok("yes")
-    if precise is Err Str {
-        println("err str: ${precise}")
-    } elif precise is Ok {
-        println("ok: ${precise}")
-    } else {
-        println("err bool: ${precise}")
+    let precise: Precise = Yes "yes"
+    if precise is NoStr precise_nostr {
+        println("err str: ${precise_nostr}")
+    } elif precise is Yes precise_yes {
+        println("ok: ${precise_yes}")
+    } elif precise is NoBool precise_nobool {
+        println("err bool: ${precise_nobool}")
     }
 
     let value = when good {
-        is Ok {
-            good
+        is Ok g {
+            g
         }
         is Err {
             return
@@ -359,12 +360,12 @@ fn main() [use] {
         current = if c > 1 { c - 1 } else { None }
     }
 
-    let inner: Ok Str | Err Int = ok("yes")
-    let nested: Ok (Ok Str | Err Int) | Err Bool = ok(inner)
-    if nested is Ok {
-        let back: Ok Str | Err Int = nested
-        if back is Ok {
-            println("inner ok: ${back}")
+    let inner: Result<Str, Int> = Ok("yes")
+    let nested: Result<Result<Str, Int>, Bool> = Ok(inner)
+    if nested is Ok nested_ok {
+        let back: Result<Str, Int> = nested_ok
+        if back is Ok back_ok {
+            println("inner ok: ${back_ok}")
         }
     }
 }
@@ -393,7 +394,7 @@ fn golden_qualifiers_kotlin() {
 /// subject and reaches its `next` through the `?Next<It, T>` spread. The
 /// Kotlin half of the pair of bugs this exposed: an implicit member
 /// returning a **union** rendered its Salvo type text into the Kotlin source
-/// (`(It) -> Emitted T | Finished`), which is invalid Kotlin
+/// (`(It) -> A | B`), which is invalid Kotlin
 /// [backend-never-wrong]. Same source and stdout as the Rust backend's
 /// `rustc_compiles_and_runs_a_combinator_over_a_next_spread`.
 
@@ -482,16 +483,24 @@ fn upto(start: Int, end: Int) -> Upto {
     return Upto {start: start, end: end}
 }
 
-iter fn iter(r: Upto) -> Emitted Int | Finished {
+iter fn iter(r: Upto) -> Int {
     state UptoIter2 {
         at: Int = r.start
     }
     if at >= r.end {
-        return finished()
+        return None
     }
     let v = copy(at)
     at = at + 1
-    return emitted(v)
+    return v
+}
+
+fn failed(why: Str) -> Result<Int, Str> {
+    return Err(why)
+}
+
+fn done(n: Int) -> Result<Int, Str> {
+    return Ok(n)
 }
 
 fn main() [use] -> None {
@@ -546,21 +555,21 @@ fn main() [use] -> None {
 
     // Loop values join into unions and re-wrap to the declared type.
     let n = 0
-    let verdict: Ok Int | Err Str = while n < 3 {
+    let verdict: Result<Int, Str> = while n < 3 {
         if n == 2 {
-            break ok(n)
+            break done(n)
         }
         n++
-        err("not yet")
+        failed("not yet")
     } else {
-        err("empty")
+        failed("empty")
     }
     when verdict {
-        is Ok {
-            println("ok: ${verdict}")
+        is Ok verdict_ok {
+            println("ok: ${verdict_ok}")
         }
-        is Err {
-            println("err: ${verdict}")
+        is Err verdict_err {
+            println("err: ${verdict_err}")
         }
     }
 }
@@ -772,9 +781,7 @@ fn companion_collision_with_generated_file_is_an_error() {
 /// The whole of non-resumption in one program: propagation through a frame
 /// that declares the effect, a linear resource released *before* the call that
 /// may throw (which is the only way since `defer` was removed, 2026-09-10 —
-/// the checker rejects holding it across the call), two message types meeting
-/// at one delimiter
-/// (`Thrown (Str | Int)`), a may-throw call inside a loop, and a nested
+/// the checker rejects holding it across the call), a may-throw call inside a loop, and a nested
 /// delimiter that must not swallow the outer throw.
 const THROW_DEMO: &str = r#"
 import std.throw
@@ -804,9 +811,13 @@ fn parse(line: Str) [Throw<Str>, Console] -> Int => !line {
     return size(line)
 }
 
-fn limit(n: Int) [Throw<Int>] -> Int {
+struct Over {
+    n: Int
+}
+
+fn limit(n: Int) [Throw<Over>] -> Int {
     if n > 4 {
-        throw(n)
+        throw(Over { n: n })
     }
     return n
 }
@@ -826,11 +837,11 @@ fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
             limit(size(line))
         }
         when inner {
-            is Ok {
-                println("within limit ${inner}")
+            is Ok inner_ok {
+                println("within limit ${inner_ok}")
             }
-            is Thrown {
-                println("over limit ${inner}")
+            is Err inner_err {
+                println("over limit ${inner_err.n}")
             }
         }
         sum = sum + parse(line)
@@ -838,13 +849,13 @@ fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
     return sum
 }
 
-fn report_text(outcome: Ok Int | Thrown Str) [Console] -> None => !outcome {
+fn report_text(outcome: Result<Int, Str>) [Console] -> None => !outcome {
     when outcome {
-        is Ok {
-            println("ok ${outcome}")
+        is Ok outcome_ok {
+            println("ok ${outcome_ok}")
         }
-        is Thrown {
-            println("thrown: ${outcome}")
+        is Err outcome_err {
+            println("thrown: ${outcome_err}")
         }
     }
 }
@@ -854,14 +865,14 @@ fn main() [use] -> None {
     report_text(try { measure("hello") })
     report_text(try { measure("") })
     let mixed = try {
-        let n = measure("longer line")
+        let n = size("longer line")
         limit(n)
     }
     when mixed {
-        is Ok {
-            println("mixed ok ${mixed}")
+        is Ok mixed_ok {
+            println("mixed ok ${mixed_ok}")
         }
-        is Thrown {
+        is Err {
             println("mixed thrown")
         }
     }
@@ -869,11 +880,11 @@ fn main() [use] -> None {
         total(array_of("ab", "cdefg"))
     }
     when counted {
-        is Ok {
-            println("counted ${counted}")
+        is Ok counted_ok {
+            println("counted ${counted_ok}")
         }
-        is Thrown {
-            println("counted thrown: ${counted}")
+        is Err counted_err {
+            println("counted thrown: ${counted_err}")
         }
     }
     println("done")
@@ -935,7 +946,10 @@ fn sign(n: Int) -> Int {
 fn describe(value: Str | Int) [Console] -> None => !value {
     when {
         value is Str s { println("str ${s}") }
-        else { println("int ${value}") }
+        else {
+            let Int value_int = value
+            println("int ${value_int}")
+        }
     }
 }
 
@@ -951,16 +965,16 @@ fn label(n: Int) [Console] -> Str {
     return tag
 }
 
-fn nested(o: Ok Int | Err Str) [Console] -> None => !o {
+fn nested(o: Result<Int, Str>) [Console] -> None => !o {
     when o {
-        is Ok {
+        is Ok o_ok {
             when {
-                o > 0 { println("positive ok ${o}") }
-                else { println("nonpositive ok ${o}") }
+                o_ok > 0 { println("positive ok ${o_ok}") }
+                else { println("nonpositive ok ${o_ok}") }
             }
         }
-        is Err {
-            println("err ${o}")
+        is Err o_err {
+            println("err ${o_err}")
         }
     }
 }
@@ -976,9 +990,11 @@ fn main() [use] -> None {
     println(label(5))
     println(label(50))
     println(label(500))
-    nested(ok(3))
-    nested(err("bad"))
+    nested(Ok(3))
+    nested(Err("bad"))
 }
+
+type StrOrInt = Str | Int
 "#;
 
 /// [kt-when-cond] Kotlin has the same construct, so the source shape
@@ -1303,11 +1319,11 @@ handler Tallying(label: Str) for Inbound, Counting {
     }
 }
 
-fn report(label: Str, outcome: Ok None | Err NetError) [Console] -> None => label, outcome {
+fn report(label: Str, outcome: Result<None, NetError>) [Console] -> None => label, outcome {
     when outcome {
         is Ok { println("${label}: sent") }
-        is Err {
-            let e: NetError = outcome
+        is Err outcome_err {
+            let e: NetError = copy(outcome_err)
             println("${label}: ${to_str(e)}")
         }
     }
@@ -1484,16 +1500,16 @@ fn naturals(from: Int) -> Naturals {
     return Naturals {from: from}
 }
 
-iter fn iter(n: Naturals) -> Emitted Int | Finished {
+iter fn iter(n: Naturals) -> Int {
     state NaturalsIter2 {
         at = n.from
     }
     if at >= n.from + 4 {
-        return finished()
+        return None
     }
     let v = copy(at)
     at = at + 1
-    return emitted(v)
+    return v
 }
 
 fn main() [use] {

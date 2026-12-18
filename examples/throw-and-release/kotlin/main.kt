@@ -37,12 +37,11 @@ fun parsePort(text: String): Int {
     if ((n == null)) {
         throw salvo.ThrowSignal("not a number: ${text}", "Str")
     }
-    val n__1_: Int = n!!
-    if ((n__1_ < 1)) {
+    val nSome: Int = n!!
+    if ((nSome < 1)) {
         throw salvo.ThrowSignal("port must be positive", "Str")
     }
-    val n__2_: Int = n!!
-    return n__2_
+    return nSome
 }
 
 fun portOf(config: String): Int {
@@ -66,28 +65,28 @@ fun strictPort(text: String): Int {
     if ((n == null)) {
         throw salvo.ThrowSignal(salvo.std.core.string.sizePlatform_(text), "Int")
     }
-    val n__1_: Int = n!!
-    return n__1_
+    val nSome2: Int = n!!
+    return nSome2
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun report(console_: salvo.std.core.console.Console, label: String, config: String) {
-    val outcome: salvo.Union2<Int, String> = try {
-        salvo.Union2.U1<Int, String>(salvo.main.portOf(config))
+    val outcome: salvo.std.core.result.Result<Int, String> = try {
+        salvo.std.core.result.Result.Ok<Int, String>(salvo.main.portOf(config))
     } catch (__signal_: salvo.ThrowSignal) {
-        salvo.Union2.U2<Int, String>(__signal_.payload as String)
+        salvo.std.core.result.Result.Err<Int, String>(__signal_.payload as String)
     }
     when {
-        (outcome is salvo.Union2.U1<*, *>) -> {
-            val outcome__1_: Int = ((outcome as salvo.Union2.U1<*, *>).value as Int)
-            salvo.std.core.console.println__Str_(console_, "3. ${label}: port ${outcome__1_}")
+        (outcome is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val outcomeOk: Int = ((outcome as salvo.std.core.result.Result.Ok<*, *>).value as Int)
+            salvo.std.core.console.println__Str_(console_, "3. ${label}: port ${outcomeOk}")
         }
-        (outcome is salvo.Union2.U2<*, *>) -> {
-            val outcome__2_: String = ((outcome as salvo.Union2.U2<*, *>).value as String)
-            salvo.std.core.console.println__Str_(console_, "3. ${label}: rejected — ${outcome__2_}")
+        (outcome is salvo.std.core.result.Result.Err<*, *>) -> {
+            val outcomeErr: String = ((outcome as salvo.std.core.result.Result.Err<*, *>).value as String)
+            salvo.std.core.console.println__Str_(console_, "3. ${label}: rejected — ${outcomeErr}")
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:115:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:117:5"))
         }
     }
 }
@@ -102,96 +101,103 @@ fun main() {
     salvo.std.core.console.println__Str_(__handle__2_, "1. read ${clamped}")
     salvo.main.report(__handle__2_, "good", "8080")
     salvo.main.report(__handle__2_, "bad", "http")
-    val guarded: salvo.Union2<Int, String> = try {
-        salvo.Union2.U1<Int, String>(salvo.main.portFromFile(__handle__2_, "ports.txt", "-1"))
+    val guarded: salvo.std.core.result.Result<Int, String> = try {
+        salvo.std.core.result.Result.Ok<Int, String>(salvo.main.portFromFile(__handle__2_, "ports.txt", "-1"))
     } catch (__signal_: salvo.ThrowSignal) {
-        salvo.Union2.U2<Int, String>(__signal_.payload as String)
+        salvo.std.core.result.Result.Err<Int, String>(__signal_.payload as String)
     }
     when {
-        (guarded is salvo.Union2.U1<*, *>) -> {
-            val guarded__3_: Int = ((guarded as salvo.Union2.U1<*, *>).value as Int)
-            salvo.std.core.console.println__Str_(__handle__2_, "3. guarded: ${guarded__3_}")
+        (guarded is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val guardedOk: Int = ((guarded as salvo.std.core.result.Result.Ok<*, *>).value as Int)
+            salvo.std.core.console.println__Str_(__handle__2_, "3. guarded: ${guardedOk}")
         }
-        (guarded is salvo.Union2.U2<*, *>) -> {
-            val guarded__4_: String = ((guarded as salvo.Union2.U2<*, *>).value as String)
-            salvo.std.core.console.println__Str_(__handle__2_, "3. guarded: rejected — ${guarded__4_}")
+        (guarded is salvo.std.core.result.Result.Err<*, *>) -> {
+            val guardedErr: String = ((guarded as salvo.std.core.result.Result.Err<*, *>).value as String)
+            salvo.std.core.console.println__Str_(__handle__2_, "3. guarded: rejected — ${guardedErr}")
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:142:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:144:5"))
         }
     }
-    val mixed: salvo.Union2<Int, salvo.Union2<String, Int>> = try {
-        salvo.Union2.U1<Int, salvo.Union2<String, Int>>(salvo.main.strictPort(""))
+    val mixed: salvo.std.core.result.Result<Int, StrOrInt> = try {
+        salvo.std.core.result.Result.Ok<Int, StrOrInt>(salvo.main.strictPort(""))
     } catch (__signal_: salvo.ThrowSignal) {
         when (__signal_.tag) {
-            "Str" -> salvo.Union2.U2<Int, salvo.Union2<String, Int>>(salvo.Union2.U1<String, Int>(__signal_.payload as String))
-            "Int" -> salvo.Union2.U2<Int, salvo.Union2<String, Int>>(salvo.Union2.U2<String, Int>(__signal_.payload as Int))
-            "Str | Int" -> salvo.Union2.U2<Int, salvo.Union2<String, Int>>(__signal_.payload as salvo.Union2<String, Int>)
+            "Str" -> salvo.std.core.result.Result.Err<Int, StrOrInt>(StrOrInt.Str(__signal_.payload as String))
+            "Int" -> salvo.std.core.result.Result.Err<Int, StrOrInt>(StrOrInt.Int(__signal_.payload as Int))
+            "Str | Int" -> salvo.std.core.result.Result.Err<Int, StrOrInt>(__signal_.payload as StrOrInt)
             else -> throw __signal_
         }
     }
     when {
-        (mixed is salvo.Union2.U1<*, *>) -> {
-            val mixed__5_: Int = ((mixed as salvo.Union2.U1<*, *>).value as Int)
-            salvo.std.core.console.println__Str_(__handle__2_, "3. mixed: ${mixed__5_}")
+        (mixed is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val mixedOk: Int = ((mixed as salvo.std.core.result.Result.Ok<*, *>).value as Int)
+            salvo.std.core.console.println__Str_(__handle__2_, "3. mixed: ${mixedOk}")
         }
-        (mixed is salvo.Union2.U2<*, *>) -> {
-            val mixed__6_: salvo.Union2<String, Int> = ((mixed as salvo.Union2.U2<*, *>).value as salvo.Union2<String, Int>)
-            val why: salvo.Union2<String, Int> = mixed__6_
+        (mixed is salvo.std.core.result.Result.Err<*, *>) -> {
+            val mixedErr: StrOrInt = ((mixed as salvo.std.core.result.Result.Err<*, *>).value as StrOrInt)
+            val why: StrOrInt = mixedErr
             when {
-                (why is salvo.Union2.U1<*, *>) -> {
-                    val why__7_: String = ((why as salvo.Union2.U1<*, *>).value as String)
-                    salvo.std.core.console.println__Str_(__handle__2_, "3. mixed: message ${why__7_}")
+                (why is StrOrInt.Str) -> {
+                    val whyStr: String = ((why as StrOrInt.Str).value as String)
+                    salvo.std.core.console.println__Str_(__handle__2_, "3. mixed: message ${whyStr}")
                 }
-                (why is salvo.Union2.U2<*, *>) -> {
-                    val why__8_: Int = ((why as salvo.Union2.U2<*, *>).value as Int)
-                    salvo.std.core.console.println__Str_(__handle__2_, "3. mixed: length ${why__8_}")
+                (why is StrOrInt.Int) -> {
+                    val whyInt: Int = ((why as StrOrInt.Int).value as Int)
+                    salvo.std.core.console.println__Str_(__handle__2_, "3. mixed: length ${whyInt}")
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:162:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:164:13"))
                 }
             }
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:156:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:158:5"))
         }
     }
-    val outer: salvo.Union2<Int, String> = try {
-        val inner: salvo.Union2<Int, String> = try {
-            salvo.Union2.U1<Int, String>(salvo.main.parsePort("nope"))
+    val outer: salvo.std.core.result.Result<Int, String> = try {
+        val inner: salvo.std.core.result.Result<Int, String> = try {
+            salvo.std.core.result.Result.Ok<Int, String>(salvo.main.parsePort("nope"))
         } catch (__signal_: salvo.ThrowSignal) {
-            salvo.Union2.U2<Int, String>(__signal_.payload as String)
+            salvo.std.core.result.Result.Err<Int, String>(__signal_.payload as String)
         }
-        salvo.Union2.U1<Int, String>(when {
-            (inner is salvo.Union2.U1<*, *>) -> {
-                val inner__9_: Int = ((inner as salvo.Union2.U1<*, *>).value as Int)
-                val got: Int = inner__9_
+        salvo.std.core.result.Result.Ok<Int, String>(when {
+            (inner is salvo.std.core.result.Result.Ok<*, *>) -> {
+                val innerOk: Int = ((inner as salvo.std.core.result.Result.Ok<*, *>).value as Int)
+                val got: Int = innerOk
                 got
             }
-            (inner is salvo.Union2.U2<*, *>) -> {
-                val inner__10_: String = ((inner as salvo.Union2.U2<*, *>).value as String)
-                salvo.std.core.console.println__Str_(__handle__2_, "3. inner caught: ${inner__10_}")
+            (inner is salvo.std.core.result.Result.Err<*, *>) -> {
+                val innerErr: String = ((inner as salvo.std.core.result.Result.Err<*, *>).value as String)
+                salvo.std.core.console.println__Str_(__handle__2_, "3. inner caught: ${innerErr}")
                 salvo.main.parsePort("also nope")
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:179:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:181:9"))
             }
         })
     } catch (__signal_: salvo.ThrowSignal) {
-        salvo.Union2.U2<Int, String>(__signal_.payload as String)
+        salvo.std.core.result.Result.Err<Int, String>(__signal_.payload as String)
     }
     when {
-        (outer is salvo.Union2.U1<*, *>) -> {
-            val outer__11_: Int = ((outer as salvo.Union2.U1<*, *>).value as Int)
-            salvo.std.core.console.println__Str_(__handle__2_, "3. outer: ${outer__11_}")
+        (outer is salvo.std.core.result.Result.Ok<*, *>) -> {
+            val outerOk: Int = ((outer as salvo.std.core.result.Result.Ok<*, *>).value as Int)
+            salvo.std.core.console.println__Str_(__handle__2_, "3. outer: ${outerOk}")
         }
-        (outer is salvo.Union2.U2<*, *>) -> {
-            val outer__12_: String = ((outer as salvo.Union2.U2<*, *>).value as String)
-            salvo.std.core.console.println__Str_(__handle__2_, "3. outer caught: ${outer__12_}")
+        (outer is salvo.std.core.result.Result.Err<*, *>) -> {
+            val outerErr: String = ((outer as salvo.std.core.result.Result.Err<*, *>).value as String)
+            salvo.std.core.console.println__Str_(__handle__2_, "3. outer caught: ${outerErr}")
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:190:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:192:5"))
         }
     }
+}
+
+
+sealed interface StrOrInt {
+    val value: Any?
+    data class Str(override val value: kotlin.String) : StrOrInt
+    data class Int(override val value: kotlin.Int) : StrOrInt
 }
 

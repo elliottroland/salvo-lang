@@ -1,9 +1,9 @@
 // Owned values held by read-only projection slots, and mixed values.
 
-//--- a_computed_default_keeps_its_own_arm
-// [proj-mixed] A pick of a projection and a literal is the projection, the
-// literal a `&'static str`; with a computed default it is the mixed union,
-// an ordinary union enum whose projection arm is a borrow.
+//--- a_computed_default_is_owned_on_some_path
+// [proj-mixed] [rs-proj-mixed] A pick of a projection and a literal is the
+// projection, the literal a `&'static str`; with a computed default it is a
+// projection owned on some path, `Str in (xs | None)`, a `Cow`.
 fn label(n: Int) -> Str {
     return "#${n}"
 }
@@ -13,12 +13,9 @@ fn show(xs: List<Str>) [Console] -> None {
     let lit = get(xs, 1) ?: "anonymous"
     //~ emits: "anonymous"
     let made = get(xs, 5) ?: label(size(xs))
-    //~ emits: let mut made: crate::unions::Union2<&str, String> = {
-    //~ emits: crate::unions::Union2::U2(crate::label(crate::std_core_list::size_platform_::<String>(xs)))
-    if made is Str {
-        //~ emits: let mut made__3_ = match &made { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-        println("${lit} ${made}")
-    }
+    //~ emits: let mut made: std::borrow::Cow<'_, str> = {
+    //~ emits: std::borrow::Cow::Owned(crate::label(crate::std_core_list::size_platform_::<String>(xs)))
+    println("${lit} ${made}")
 }
 
 fn main() [use] {
@@ -27,8 +24,11 @@ fn main() [use] {
 }
 
 //--- a_list_of_mixed_values_is_a_list_of_unions
-// [proj-mixed] A list of projections given computed values is written
-// mixed, `List<Str in xs | Str>`: a `Vec` of the union.
+// [proj-mixed] [union-root] A list of projections given computed values is
+// written over a union generic over the root, `List<Text(xs)>`: a `Vec` of
+// the union.
+type Text(l) = View (Str in l) | Owned Str
+
 fn label(n: Int) -> Str {
     return "#${n}"
 }
@@ -36,13 +36,13 @@ fn label(n: Int) -> Str {
 fn main() [use] {
     use StdConsole()
     let xs = List("a")
-    let views: Mut List<Str in xs | Str> = Mut List()
-    //~ emits: crate::std_core_list::add_platform_(&mut views, crate::unions::Union2::U2(crate::label(1i32)));
-    add(views, label(1))
-    //~ emits: crate::std_core_list::add_platform_(&mut views, crate::unions::Union2::U1({
-    add(views, get(xs, 0) ?: unreachable!())
+    let views: Mut List<Text(xs)> = Mut List()
+    //~ emits: crate::std_core_list::add_platform_(&mut views, crate::Text::<&str, String>::Owned(crate::label(1i32)));
+    add(views, Owned label(1))
+    //~ emits: crate::std_core_list::add_platform_(&mut views, crate::Text::<&str, String>::View({
+    add(views, View(get(xs, 0) ?: unreachable!()))
     for v in views {
-        if v is Str { println(v) }
+        if v is Owned { println(v) }
     }
 }
 
@@ -75,10 +75,12 @@ fn main() [use] {
 }
 
 //--- a_mixed_field_is_a_union
-// [proj-mixed] A struct field typed `Str in _ | Str` is the union of a
+// [proj-mixed] [union-root] A struct field typed `Text(r)` is the union of a
 // borrow and an owned value.
-//~ emits: pub elem: crate::unions::Union2<&'s_ str, String>,
-struct Holder(r) { elem: Str in r | Str }
+type Text(l) = View (Str in l) | Owned Str
+
+//~ emits: pub elem: crate::Text<&'s_ str, String>,
+struct Holder(r) { elem: Text(r) }
 
 fn label(n: Int) -> Str {
     return "#${n}"
@@ -87,23 +89,25 @@ fn label(n: Int) -> Str {
 fn main() [use] {
     use StdConsole()
     let xs = List("a")
-    //~ emits: crate::Holder { elem: crate::unions::Union2::U2(crate::label(2i32)) }
-    let h = Holder { elem: label(2) }
-    let g = Holder { elem: get(xs, 0) ?: unreachable!() }
-    if h.elem is Str { println(h.elem) }
-    if g.elem is Str in _ { println(g.elem) }
+    //~ emits: crate::Holder { elem: crate::Text::Owned(crate::label(2i32)) }
+    let h = Holder { elem: Owned label(2) }
+    let g = Holder { elem: View(get(xs, 0) ?: unreachable!()) }
+    if h.elem is Owned o { println(o) }
+    if g.elem is View v { println(v) }
 }
 
 //--- a_computed_owned_result_is_a_mixed_union
 // [proj-mixed] A fn whose read-only projection result may be an owned value
-// it computes says so, `-> Str in xs | Str`: it answers the union.
-//~ emits: pub fn label(xs: &Vec<String>, mut i: i32) -> crate::unions::Union2<&str, String> {
-//~ emits: return crate::unions::Union2::U2(format!("{}", i));
-fn label(xs: List<Str>, i: Int) -> Str in xs | Str {
+// it computes says so, `-> Text(xs)`: it answers the union.
+type Text(l) = View (Str in l) | Owned Str
+
+//~ emits: pub fn label(xs: &Vec<String>, mut i: i32) -> crate::Text<&str, String> {
+//~ emits: return crate::Text::Owned(format!("{}", i));
+fn label(xs: List<Str>, i: Int) -> Text(xs) {
     if i < size(xs) {
-        return get(xs, i) ?: unreachable!()
+        return View(get(xs, i) ?: unreachable!())
     }
-    return to_str(i)
+    return Owned to_str(i)
 }
 
 fn main() [use] {
@@ -111,31 +115,9 @@ fn main() [use] {
     let xs = List("a")
     let r = label(xs, 3)
     when r {
-        is Str { println(r) }
-        is Str in _ { println(r) }
+        is Owned r_owned { println(r_owned) }
+        is View r_view { println(r_view) }
     }
-}
-
-//--- a_mixed_value_read_after_a_change_to_its_root_is_held_as_positions
-// [rs-proj-partial] [fate-mixed-arm] A mixed value narrowed to its owned arm
-// is readable after a shape change of its root: it is held as positions, its
-// projection arm the element's index, read in the root when narrowed to it.
-fn label(n: Int) -> Str {
-    return "#${n}"
-}
-
-fn main() [use] {
-    use StdConsole()
-    let xs = Mut List("a")
-    //~ emits: let mut p: crate::unions::Union2<crate::seq::At<str>, String> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&xs, 5i32) { Some(__l1__) => crate::unions::Union2::U1(crate::seq::At::Ix(__l1__)), None => {
-    let p = get(xs, 5) ?: label(3)
-    when p {
-        //~ emits: crate::unions::Union2::U1(__v_) => __v_.of(&xs)
-        is Str in _ { println(p) }
-        is Str { println("own") }
-    }
-    add(xs, "b")
-    if p is Str { println(p) }
 }
 
 //--- a_string_pick_in_a_generic_field_is_refused

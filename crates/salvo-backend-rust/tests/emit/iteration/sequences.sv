@@ -32,16 +32,16 @@ fn naturals(from: Int) -> Naturals {
     return Naturals {from: from}
 }
 
-iter fn iter(n: Naturals) -> Emitted Int | Finished {
+iter fn iter(n: Naturals) -> Int {
     state NaturalsIter2 {
         at = n.from
     }
     if at >= n.from + 4 {
-        return finished()
+        return None
     }
     let v = copy(at)
     at = at + 1
-    return emitted(v)
+    return v
 }
 
 fn main() [use] {
@@ -114,7 +114,7 @@ fn main() -> None {
     for p in iter(squad) {
         //~ emits:     let __nil1__ = crate::seq::nil_of(&squad);
         //~|     let mut __pass__1_ = { let __w_ = crate::std_core_list::iter(&squad); crate::std_core_list::ListIter { items: &__nil1__, at: __w_.at } };
-        //~ emits:         let mut __step__2_ = { let mut __w_ = crate::std_core_list::ListIter { items: &squad, at: __pass__1_.at }; let __s_ = crate::std_core_list::next__ListIter_(&mut __w_); __pass__1_.at = __w_.at; match __s_ { crate::unions::Union2::U1(__e_) => crate::unions::Union2::U1(crate::seq::index_in(&squad, __e_)), crate::unions::Union2::U2(__f_) => crate::unions::Union2::U2(__f_) } };
+        //~ emits:         let mut __step__2_ = { let mut __w_ = crate::std_core_list::ListIter { items: &squad, at: __pass__1_.at }; let __s_ = crate::std_core_list::next__ListIter_(&mut __w_); __pass__1_.at = __w_.at; match __s_ { Some(__e_) => Some(crate::seq::index_in(&squad, __e_)), None => None } };
         //~ emits:             squad[__emitted__3_].hp = 3i32;
         p.hp = 3
     }
@@ -133,7 +133,7 @@ struct Player canbe Mut { name: Str, hp: Int }
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     //~ !emits: (0..squad.len())
-    //~ emits: crate::std_core_seq::filtering({ let __w_ = crate::std_core_list::iter(&squad); crate::std_core_list::ListIter { items: &__nil1__, at: __w_.at } }, move |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve_ref(&*__x0_, &*__b_)), move |__p0_, __p1_, __b_| { let mut __w_ = crate::std_core_list::ListIter { items: &*__b_, at: (*__p1_).at }; let __s_ = crate::std_core_list::next__ListIter_(&mut __w_); (*__p1_).at = __w_.at; match __s_ { crate::unions::Union2::U1(__e_) => crate::unions::Union2::U1(crate::seq::index_in(&*__b_, __e_)), crate::unions::Union2::U2(__f_) => crate::unions::Union2::U2(__f_) } }, &squad)
+    //~ emits: crate::std_core_seq::filtering({ let __w_ = crate::std_core_list::iter(&squad); crate::std_core_list::ListIter { items: &__nil1__, at: __w_.at } }, move |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve_ref(&*__x0_, &*__b_)), move |__p0_, __p1_, __b_| { let mut __w_ = crate::std_core_list::ListIter { items: &*__b_, at: (*__p1_).at }; let __s_ = crate::std_core_list::next__ListIter_(&mut __w_); (*__p1_).at = __w_.at; match __s_ { Some(__e_) => Some(crate::seq::index_in(&*__b_, __e_)), None => None } }, &squad)
     //~ emits: let mut __step__2_ = crate::std_core_seq::next__Filtering_(&(), &mut __pass__1_, &squad);
     for p in filtering(iter(squad), (q) -> q.hp < 5) {
         //~ emits: squad[__emitted__3_].hp = 3i32;
@@ -163,10 +163,10 @@ fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     let it = iter(squad)
     let a = next(it)
-    //~ emits:     let mut a = { let mut __w_ = crate::std_core_list::ListIter { items: &squad, at: it.at }; let __s_ = crate::std_core_list::next__ListIter_(&mut __w_); it.at = __w_.at; match __s_ { crate::unions::Union2::U1(__e_) => crate::unions::Union2::U1(crate::seq::index_in(&squad, __e_)), crate::unions::Union2::U2(__f_) => crate::unions::Union2::U2(__f_) } };
-    if a is Emitted {
-        //~ emits:         squad[a__1_].hp = 3i32;
-        a.hp = 3
+    //~ emits:     let mut a = { let mut __w_ = crate::std_core_list::ListIter { items: &squad, at: it.at }; let __s_ = crate::std_core_list::next__ListIter_(&mut __w_); it.at = __w_.at; match __s_ { Some(__e_) => Some(crate::seq::index_in(&squad, __e_)), None => None } };
+    if a is Some a_some {
+        //~ emits:         squad[a_some].hp = 3i32;
+        a_some.hp = 3
     }
 }
 
@@ -176,10 +176,10 @@ fn main() -> None {
 // over the element and wrapped to resolve each position in it.
 struct Player canbe Mut { name: Str, hp: Int }
 
-//~ emits(std/core/seq.rs): pub fn each_mut<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, it: &mut It, f: &mut dyn FnMut(&E, &mut T, &mut __R0_), next: &mut dyn FnMut(&E, &mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, __r0_: &mut __R0_) {
+//~ emits(std/core/seq.rs): pub fn each_mut<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, it: &mut It, f: &mut dyn FnMut(&E, &mut T, &mut __R0_), next: &mut dyn FnMut(&E, &mut It, &__R0_) -> Option<T>, __r0_: &mut __R0_) {
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
-    //~ emits: &mut |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve(&*__x0_, &mut *__b_)), &mut |__p0_, __p1_, __b_| { let mut __w_ = crate::std_core_list::ListIter { items: &*__b_, at: (*__p1_).at }; let __s_ = crate::std_core_list::next__ListIter_(&mut __w_); (*__p1_).at = __w_.at; match __s_ { crate::unions::Union2::U1(__e_) => crate::unions::Union2::U1(crate::seq::index_in(&*__b_, __e_)), crate::unions::Union2::U2(__f_) => crate::unions::Union2::U2(__f_) } }, &mut squad); __wv_ }
+    //~ emits: &mut |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve(&*__x0_, &mut *__b_)), &mut |__p0_, __p1_, __b_| { let mut __w_ = crate::std_core_list::ListIter { items: &*__b_, at: (*__p1_).at }; let __s_ = crate::std_core_list::next__ListIter_(&mut __w_); (*__p1_).at = __w_.at; match __s_ { Some(__e_) => Some(crate::seq::index_in(&*__b_, __e_)), None => None } }, &mut squad); __wv_ }
     each_mut(iter(squad), (p) -> { p.hp = 3 })
 }
 
@@ -197,7 +197,7 @@ fn both<It, T>(it: Mut It(?i), f: (x: Mut T) -> None, g: (x: T) -> None, ?Next<I
 
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
-    //~ emits: pub fn both<It: crate::lent::Own, T: crate::lent::Own, __R0_>(it: &mut It, f: &mut dyn FnMut(&mut T, &mut __R0_), g: &mut dyn FnMut(&T, &__R0_), next: &mut dyn FnMut(&mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, __r0_: &mut __R0_) {
+    //~ emits: pub fn both<It: crate::lent::Own, T: crate::lent::Own, __R0_>(it: &mut It, f: &mut dyn FnMut(&mut T, &mut __R0_), g: &mut dyn FnMut(&T, &__R0_), next: &mut dyn FnMut(&mut It, &__R0_) -> Option<T>, __r0_: &mut __R0_) {
     //~ emits: f(&mut x, &mut *__r0_);
     //~ emits: g(&x, &*__r0_);
     both(iter(squad), (p) -> { p.hp = 3 }, (p) -> {})
@@ -225,8 +225,8 @@ fn main() [use] {
     use StdConsole()
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     let a = next(iter(squad))
-    //~ emits:     if matches!(a, crate::unions::Union2::U1(_)) {
-    if a is Emitted { println(a.name) }
+    //~ emits:     if a.is_some() {
+    if a is Some a_some { println(a_some.name) }
 }
 
 //--- a_held_walk_of_positions_inside_a_wrapped_callback_is_refused
@@ -285,7 +285,7 @@ fn main() -> None {
 // above).
 struct Player canbe Mut { name: Str, hp: Int }
 
-//~ emits: pub fn two<I: crate::lent::Own, J: crate::lent::Own, T: crate::lent::Own, U: crate::lent::Own, __R0_, __R1_>(a: &mut I, b: &mut J, f: &mut dyn FnMut(&mut T, &mut __R0_), next: &mut dyn FnMut(&mut I, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, next__1: &mut dyn FnMut(&mut J, &__R1_) -> crate::unions::Union2<U, crate::std_core_iterator::Finished>, __r0_: &mut __R0_, __r1_: &__R1_) {
+//~ emits: pub fn two<I: crate::lent::Own, J: crate::lent::Own, T: crate::lent::Own, U: crate::lent::Own, __R0_, __R1_>(a: &mut I, b: &mut J, f: &mut dyn FnMut(&mut T, &mut __R0_), next: &mut dyn FnMut(&mut I, &__R0_) -> Option<T>, next__1: &mut dyn FnMut(&mut J, &__R1_) -> Option<U>, __r0_: &mut __R0_, __r1_: &__R1_) {
 //~ emits:             f(&mut x, &mut *__r0_);
 fn two<I, J, T, U>(a: Mut I(?i), b: Mut J(?j), f: (x: Mut T) -> None, ?Next<I, Mut T in ?e>, ?Next<J, U in ?g>) -> None => a: Mut, b: Mut {
     for x in a {
@@ -352,13 +352,13 @@ fn walk<T>(list: List<T in ?root>) [] -> Mut Walk<T in ?root>(list) => list {
     return Mut Walk<T in root> { items: list, at: 0 }
 }
 
-fn step<T>(p: Mut Walk<T in ?root>(?l)) [] -> Emitted (T in ?root & ?l) | Finished => p: Mut {
+fn step<T>(p: Mut Walk<T in ?root>(?l)) [] -> (T in ?root & ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 fn main() -> None {
@@ -366,11 +366,11 @@ fn main() -> None {
     //~ !emits: (0..squad.len())
     //~ emits:     let mut w = { let __w_ = crate::walk::<_, (), _>(&squad, &()); crate::Walk { items: &__nil1__, at: __w_.at } };
     let w = walk(squad)
-    //~ emits:     let mut a = { let mut __w_ = crate::Walk { items: &squad, at: w.at }; let __s_ = crate::step(&mut __w_); w.at = __w_.at; match __s_ { crate::unions::Union2::U1(__e_) => crate::unions::Union2::U1(crate::seq::index_in(&squad, __e_)), crate::unions::Union2::U2(__f_) => crate::unions::Union2::U2(__f_) } };
+    //~ emits:     let mut a = { let mut __w_ = crate::Walk { items: &squad, at: w.at }; let __s_ = crate::step(&mut __w_); w.at = __w_.at; match __s_ { Some(__e_) => Some(crate::seq::index_in(&squad, __e_)), None => None } };
     let a = step(w)
-    if a is Emitted {
-        //~ emits:         squad[a__1_].hp = 50i32;
-        a.hp = 50
+    if a is Some a_some {
+        //~ emits:         squad[a_some].hp = 50i32;
+        a_some.hp = 50
     }
 }
 
@@ -391,22 +391,22 @@ fn mwalk<T>(list: Mut List<T in ?root>) [] -> Mut MWalk<T in ?root>(list) => lis
     return Mut MWalk<T in root> { items: list, at: 0 }
 }
 
-fn mstep<T>(p: Mut MWalk<T in ?root>(?l)) [] -> Emitted (T in ?root & ?l) | Finished => p: Mut {
+fn mstep<T>(p: Mut MWalk<T in ?root>(?l)) [] -> (T in ?root & ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     let w = mwalk(squad)
     let a = mstep(w)
-    if a is Emitted {
+    if a is Some a_some {
         //~ refused[rs-iter-place:unsupported]
-        a.hp = 50
+        a_some.hp = 50
     }
 }
 
@@ -420,7 +420,7 @@ fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 9 })
     let hurt = filter(squad, (q) -> q.hp < 5)
     //~ emits:     let mut __pass__1_ = crate::std_core_list::reversed::<usize>(&hurt);
-    //~ emits:         let mut __step__2_ = { let __s_ = crate::std_core_list::next__ListReversedIter_(&mut __pass__1_); match __s_ { crate::unions::Union2::U1(__e_) => crate::unions::Union2::U1(*__e_), crate::unions::Union2::U2(__f_) => crate::unions::Union2::U2(__f_) } };
+    //~ emits:         let mut __step__2_ = { let __s_ = crate::std_core_list::next__ListReversedIter_(&mut __pass__1_); match __s_ { Some(__e_) => Some(*__e_), None => None } };
     for p in reversed(hurt) {
         //~ emits:             squad[__emitted__3_].hp = 2i32;
         p.hp = 2
@@ -442,21 +442,21 @@ fn walk<T>(list: List<T in ?root>) [] -> Mut Walk<T in ?root>(list) => list {
     return Mut Walk<T in root> { items: list, at: 0 }
 }
 
-fn step<T>(p: Mut Walk<T in ?root>(?l)) [] -> Emitted (T in ?root & ?l) | Finished => p: Mut {
+fn step<T>(p: Mut Walk<T in ?root>(?l)) [] -> (T in ?root & ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
-        return finished()
+        return None
     }
     p.at = p.at + 1
-    return emitted(elem)
+    return elem
 }
 
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     let a = step(walk(squad))
-    if a is Emitted {
+    if a is Some a_some {
         //~ refused[rs-iter-place:unsupported]
-        a.hp = 50
+        a_some.hp = 50
     }
 }
 
@@ -466,7 +466,7 @@ fn main() -> None {
 // borrow, and a write through what the step answers is refused.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn step(p: Mut ListIter<Mut Player>(?l)) [] -> Emitted (Mut Player in ?l) | Finished => p: Mut {
+fn step(p: Mut ListIter<Mut Player>(?l)) [] -> (Mut Player in ?l)? => p: Mut {
     return next(p)
 }
 
@@ -474,17 +474,17 @@ fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     let it = iter(squad)
     let a = step(it)
-    if a is Emitted {
+    if a is Some a_some {
         //~ refused[rs-iter-place:unsupported]
-        a.hp = 50
+        a_some.hp = 50
     }
 }
 
-//--- a_step_answering_an_optional_writing_its_places_is_refused
-// [rs-iter-place] [iter-hands-out] A fn handing out places that is no step
-// (`(T in ?l)?`, not `Emitted T | Finished`) is not one a walk of
-// positions is stepped by: the walk keeps its borrow, and a write through
-// what it answers is refused.
+//--- a_step_of_any_name_answering_an_optional_walks_positions
+// [rs-iter-place] [iter-hands-out] [iter-option] A fn handing out places of
+// the walk it is given answers `(T in ?l)?`, which is a step's shape: a walk
+// of positions is stepped through it as through `next`, and a write through
+// what it answers is a write into the list.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn here<T>(p: Mut ListIter<T in ?root>(?l)) [] -> (T in ?root & ?l)? => p: Mut {
@@ -494,10 +494,10 @@ fn here<T>(p: Mut ListIter<T in ?root>(?l)) [] -> (T in ?root & ?l)? => p: Mut {
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     let it = iter(squad)
+    //~ emits: let __s_ = crate::here(&mut __w_); it.at = __w_.at; match __s_ { Some(__e_) => Some(crate::seq::index_in(&squad, __e_)), None => None } };
     let o = here(it)
-    if o is Player {
-        //~ refused[rs-iter-place:unsupported]
-        o.hp = 3
+    if o is Player o_player {
+        o_player.hp = 3
     }
 }
 

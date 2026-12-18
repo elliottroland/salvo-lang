@@ -89,7 +89,7 @@
 // ```
 // let ranks = SortedSet(30, 10, 20, 10)    // {10, 20, 30}
 // ```
-// @compilerrules [qual-refn-type]
+// @compilerrules [qual-refn-type, union-variance]
 // @compilerknown
 export iterable platform type SortedSet<T !canbe Mut>(?cmp: (T, T) -> Int) canbe Mut : Iter<self, SetIter<T>, T> {
     // Adding an element makes the set non-empty.
@@ -226,7 +226,7 @@ export fn iter<T !canbe Mut>(set: SortedSet<T>) [] -> Mut SetIter<T> => set {
 // ```
 // let prices = SortedMap("pear": 3, "apple": 2)   // {apple: 2, pear: 3}
 // ```
-// @compilerrules [qual-refn-type]
+// @compilerrules [qual-refn-type, union-variance]
 // @compilerknown
 export platform type SortedMap<K !canbe Mut, V>(?cmp: (K, K) -> Int) canbe Mut : Iter<
     self,
@@ -248,7 +248,10 @@ export platform type SortedMap<K !canbe Mut, V>(?cmp: (K, K) -> Int) canbe Mut :
 // let prices = SortedMap("pear": 3, "apple": 2, "pear": 4)   // {apple: 2, pear: 4}
 // ```
 // @compilerrules [fn-type-named]
-export platform fn SortedMap<K !canbe Mut, V>(...entries: Array<(K, V)>, ?Ordered<K>) [] -> SortedMap<K, V>(?cmp) => !entries
+export platform fn SortedMap<K !canbe Mut, V>(
+    ...entries: Array<(K, V)>,
+    ?Ordered<K>
+) [] -> SortedMap<K, V>(?cmp) => !entries
 
 // The constructor **is** the type-named function: `SortedMap(...)` resolves
 // to this declaration (canonical key `SortedMap`; `Mut_SortedMap` for the
@@ -257,7 +260,10 @@ export platform fn SortedMap<K !canbe Mut, V>(...entries: Array<(K, V)>, ?Ordere
 
 // [SortedMap], answering a mutable map: `Mut SortedMap()` is an empty map
 // to fill.
-export platform fn Mut SortedMap<K !canbe Mut, V>(...entries: Array<(K, V)>, ?Ordered<K>) [] -> Mut SortedMap<K, V>(?cmp) => !entries
+export platform fn Mut SortedMap<K !canbe Mut, V>(
+    ...entries: Array<(K, V)>,
+    ?Ordered<K>
+) [] -> Mut SortedMap<K, V>(?cmp) => !entries
 
 // The value stored under a key, borrowed, or `None` when the key is absent.
 //
@@ -393,7 +399,8 @@ export fn eq<K !canbe Mut, V>(a: SortedMap<K, V>(?cmp), b: SortedMap<K, V>(?cmp)
         if theirs is None {
             return false
         }
-        if !eq(value, theirs) {
+        let Some t = theirs
+        if !eq(value, t) {
             return false
         }
     }
@@ -431,14 +438,14 @@ export struct SortedMapEntriesIter<K !canbe Mut, V>(m) : Next<self, MapEntry<K, 
 // Answers the next entry and moves past it, or the end once every entry has
 // been emitted.
 // @compilerrules [col-map-iter]
-export fn next<K !canbe Mut, V>(p: Mut SortedMapEntriesIter<K, V>(?m)) [] -> Emitted MapEntry<K, V>(?m) | Finished
+export fn next<K !canbe Mut, V>(p: Mut SortedMapEntriesIter<K, V>(?m)) [] -> MapEntry<K, V>(?m)?
 => p: Mut {
     if p.at >= map_size(p.map) {
-        return finished()
+        return None
     }
     let here = p.at.copy()
     p.at = p.at + 1
-    return emitted(MapEntry<K, V> { key: key_at(p.map, here), value: value_at(p.map, here) })
+    return MapEntry<K, V> { key: key_at(p.map, here), value: value_at(p.map, here) }
 }
 
 // The plain, optional-answering forms, taken out of the shared name *inside

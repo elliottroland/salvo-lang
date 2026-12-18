@@ -48,17 +48,21 @@ fn a_negative_literal_type(i: Int) [] -> None => i {
 }
 
 // `assert!(x is Q)` is unchanged: a run-time assertion, whose condition may
-// be a re-typing (`(o: -Ok) is Int`).
-fn the_runtime_assertion_is_unchanged(o: Ok Int | Str) [] -> None => o {
-    if o is Ok {
-        assert!((o: -Ok) is Int)
+// be a re-typing (`(o :: -Good) is Int`).
+provenance qualifier Good<T> for T
+// Holds the parameter's set of claimed arms.
+type GoodIntOrStr = Good Int | Str
+
+fn the_runtime_assertion_is_unchanged(o: Good Int | Str) [] -> None => o {
+    if o is Good {
+        assert!((o :: -Good) is Int)
     }
 }
 
-// `assert!` is never a type check: `assert!(i: Int)` asserts the re-typing
-// `i: Int` at run time, and an `Int` is not a condition.
+// `assert!` is never a type check: `assert!(i: Int)` is a parse error whose
+// hint names `type!(i: Int)`.
 fn assert_is_not_a_type_check(i: Int) [] -> None => i {
-    //~ error[expr-cond-bool:not-bool]
+    //~ error[type-assert:in-assert]
     assert!(i: Int)
 }
 

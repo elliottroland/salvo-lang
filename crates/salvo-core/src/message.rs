@@ -85,6 +85,7 @@ pub fn declare_arms(module: &mut Module) {
                 noremote: false,
                 comptime: false,
                 message_arm: Some(e.name.clone()),
+                union_arm: None,
                 span: f.span,
             }));
         }

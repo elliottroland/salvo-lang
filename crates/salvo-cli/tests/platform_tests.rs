@@ -494,15 +494,15 @@ export platform fn bag_of(a: Int, b: Int) [] -> Bag
 export platform fn bag_size(b: Bag) [] -> Int => b
 export platform fn bag_at(b: Bag, i: Int) [] -> Int => b
 
-export iter fn iter(b: Bag) -> Emitted Int | Finished {
+export iter fn iter(b: Bag) -> Int {
     state BagIter {
         at: Int = 0
     }
     if at >= bag_size(b) {
-        return finished()
+        return None
     }
     at = at + 1
-    return emitted(bag_at(b, at - 1))
+    return bag_at(b, at - 1)
 }
 "#;
     const MAIN_SV: &str = r#"import host
@@ -1170,10 +1170,12 @@ struct NotFound { path: Str }
 struct Denied { path: Str }
 type Problem = NotFound | Denied
 
-platform fn open(p: Str) [] -> Ok Str | Err Problem => p
+platform fn open(p: Str) [] -> Result<Str, Problem> => p
+
+type Found = Int | \"missing\"
 
 effect Lookup {
-    fn find(key: Str) [] -> Int | \"missing\" => key
+    fn find(key: Str) [] -> Found => key
     fn parity(n: Int, done: Reply<\"even\" | \"odd\">) [] -> None => !n, !done
 }
 
@@ -1195,10 +1197,9 @@ fn main() [use] {
     let o = open(\"x\")
     when o {
         is Ok { println(\"ok\") }
-        is Err {
-            o := -Err
-            when o {
-                is NotFound { println(\"not found ${o.path}\") }
+        is Err problem {
+            when problem {
+                is NotFound nf { println(\"not found ${nf.path}\") }
                 is Denied { println(\"denied\") }
             }
         }
@@ -1324,10 +1325,11 @@ fn a_dependencys_host_project_is_checked_before_its_code() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let stamped = lib.join("salvo/platform/lib.sv.rs");
     let text = fs::read_to_string(&stamped).unwrap();
-    assert!(text.contains("// salvo-abi 1 "), "{text}");
-    fs::write(&stamped, text.replace("// salvo-abi 1 ", "// salvo-abi 0 ")).unwrap();
+    let revision = text.split("// salvo-abi ").nth(1).and_then(|r| r.split(' ').next()).unwrap_or_default().to_string();
+    assert!(!revision.is_empty() && revision != "0", "{text}");
+    fs::write(&stamped, text.replace(&format!("// salvo-abi {revision} "), "// salvo-abi 0 ")).unwrap();
     let (ok, stderr) = compile();
-    assert!(!ok && stderr.contains("was generated for ABI 0, and this compiler's is 1"), "{stderr}");
+    assert!(!ok && stderr.contains(&format!("was generated for ABI 0, and this compiler's is {revision}")), "{stderr}");
 }
 
 /// [platform-value-type] A set or map the host returns is std's own host

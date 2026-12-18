@@ -53,7 +53,7 @@ fn f(n: Int) -> Str {
 // [when-union-subject] The subject form takes no `else` — it is exhaustive
 // over the union's arms. The diagnostic names the subject-less form instead
 // of reporting a missing `is`, which is what the reader actually needs.
-fn f(result: Ok Int | Err Str) -> Str {
+fn f(result: Result<Int, Str>) -> Str {
     //~ error[when-exhaustive:missing-arms]
     return when result {
         is Ok { "ok" }
@@ -143,9 +143,37 @@ fn f(s: Str?) -> Str {
 
 //--- a_union_is_binds_nothing
 // [is-union] A binding on a union `is` is refused…
+type Any3 = Int | Str | Bool
+
 fn f(x: Int | Str | Bool) {
     //~ error[is-union:binding]
     let _a = x is Int | Str v
+}
+
+//--- literal_tests_take_one_binder_after_the_last
+// [union-literal-binder] Literals of one base take a binder after the last test; a binder anywhere
+// else, or over other tests, is refused.
+type Speed = "fast" | "slow" | Num Int
+type StrOrInt = Str | Int
+
+fn f(m: Speed, s: Str, mixed: StrOrInt) [] -> Int {
+    if s is "a" | "b" t {
+        return size(t)
+    }
+    if !(s is "a" | "b") {
+        return 0
+    }
+    //~ error[is-union:binding]
+    let _a = m is "fast" v | "slow"
+    //~ error[is-union:binding]
+    let _d = mixed is Int v | Str
+    //~ error[is-union:binding]
+    let _e = mixed is "a" v | "b" | 3
+    //~ error[is-union:binding]
+    let _b = m is Num | "slow" w
+    //~ error[is-union:binding]
+    let _c = mixed is "a" | 3 w
+    return 0
 }
 
 //--- a_union_is_tests_a_place

@@ -76,6 +76,7 @@ pub fn number(module: &mut Module) {
                     vm::walk_effect_ref(n, e);
                 }
             }),
+            Item::OverParts(o) => run(&mut n, 0, &mut |n| over_parts(n, o)),
             Item::Effect(e) => {
                 let mut fns = std::mem::take(&mut e.fns);
                 run(&mut n, 0, &mut |n| effect_decl(n, e));
@@ -161,6 +162,7 @@ pub fn walk_module<V: MutVisitor>(v: &mut V, module: &mut Module) {
                     vm::walk_effect_ref(v, e);
                 }
             }
+            Item::OverParts(o) => over_parts(v, o),
             Item::Effect(e) => {
                 let mut fns = std::mem::take(&mut e.fns);
                 effect_decl(v, e);
@@ -313,6 +315,7 @@ fn fn_decl<V: MutVisitor>(n: &mut V, f: &mut FnDecl) {
         by,
         stamped,
         generics,
+        row: _,
         generic_canbe,
         generic_not_canbe,
         effect_generics,
@@ -414,10 +417,14 @@ fn struct_decl<V: MutVisitor>(n: &mut V, s: &mut StructDecl) {
         noremote: _,
         comptime: _,
         message_arm,
+        union_arm,
         span,
     } = s;
     n.visit_span(span);
     if let Some(e) = message_arm {
+        n.visit_ident(e);
+    }
+    if let Some(e) = union_arm {
         n.visit_ident(e);
     }
     for a in annotations {
@@ -459,6 +466,7 @@ fn type_decl<V: MutVisitor>(n: &mut V, t: &mut TypeDecl) {
         iterable: _,
         name,
         generics,
+        row: _,
         generic_canbe,
         generic_not_canbe,
         fn_slots,
@@ -492,7 +500,7 @@ fn type_decl<V: MutVisitor>(n: &mut V, t: &mut TypeDecl) {
 }
 
 fn effect_decl<V: MutVisitor>(n: &mut V, e: &mut EffectDecl) {
-    let EffectDecl { docs: _, exported: _, is_actor: _, name, generics, generic_not_canbe, prereqs, fns: _, span } = e;
+    let EffectDecl { docs: _, exported: _, is_actor: _, name, generics, row: _, generic_not_canbe, prereqs, fns: _, span } = e;
     n.visit_span(span);
     n.visit_ident(name);
     idents(n, generics);
@@ -688,7 +696,18 @@ fn namespace<V: MutVisitor>(n: &mut V, ns: &mut NamespaceDecl) {
                     vm::walk_effect_ref(n, e);
                 }
             }
+            Item::OverParts(o) => over_parts(n, o),
         }
+    }
+}
+
+/// [call-over] A named part list: its name, then each alternative.
+fn over_parts<V: MutVisitor>(n: &mut V, o: &mut OverPartsDecl) {
+    let OverPartsDecl { docs: _, exported: _, name, alts, span } = o;
+    n.visit_span(span);
+    n.visit_ident(name);
+    for alt in alts {
+        vm::walk_over_alt(n, alt);
     }
 }
 

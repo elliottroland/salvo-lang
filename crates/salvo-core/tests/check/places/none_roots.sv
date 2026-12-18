@@ -3,7 +3,8 @@
 // temporaries, a spread of such a value, and what is destructured from one. A field projecting a `None` root holds its value
 // owned (`T in None` is `T`), read as a place in the struct.
 struct Pair<A, B>(a, b) { first: A in a, second: B in b }
-struct Mixed(r) { elem: Str in r | Str }
+type Text(l) = View (Str in l) | Owned Str
+struct Mixed(r) { elem: Text(r) }
 struct Cursor(s) { str: Str in s, pos: Int }
 struct Maybe(r) { v: (Str in r)? }
 struct Holder(r) { elem: Str in r }
@@ -22,7 +23,7 @@ fn main() -> None {
     let _p = Pair { first: x, second: y }
     //~ type[Pair<Int, Int>(None, None)]
     type?(_p)
-    let _i = Mixed { elem: label(5) }
+    let _i = Mixed { elem: Owned label(5) }
     //~ type[Mixed(None)]
     type?(_i)
     let _n = Maybe { v: None }

@@ -25,14 +25,13 @@ comptime fn repeated(test: Test, times: Int = 2, runtime: Str = "threaded") [use
                 is Ok {
                     None
                 }
-                is Thrown {
-                    let why: Failure = outcome
+                is Err why {
                     copy@basic(why.message)
                 }
             }
         })
-        if failure is Str {
-            return Failed { message: "${test.name}, run ${i + 1}: ${failure}", detail: List<Str>() }
+        if failure is Str message {
+            return Failed { message: "${test.name}, run ${i + 1}: ${message}", detail: List<Str>() }
         }
         i = i + 1
     }

@@ -42,8 +42,8 @@ fn main() [use] -> None {
     use CyclicRandom(array_of(1, 2, 3, 4))
     let nums: Array<Int> = array_of(3, 4, 5)
     //~ emits: nums.size
-    //~ emits: nums.getOrNull(2)
-    //~ emits: nums.firstOrNull()
+    //~ emits: (salvo.someAt(nums, 2) as Int?)
+    //~ emits: (salvo.someFirst(nums) as Int?)
     println("size ${nums.size()} get ${nums.get(2) ?: unreachable!()} first ${nums.first() ?: unreachable!()}")
     //~ emits: = salvo.std.core.array.iter(nums)
     for n in nums.iter() {

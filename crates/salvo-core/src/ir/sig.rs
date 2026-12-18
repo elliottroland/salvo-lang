@@ -5,6 +5,7 @@
 //! slots into hidden parameters is its own business.
 
 use crate::types::{is_proj_name, link_roots, slots_over_vars, Ty};
+use crate::types::UnionForm;
 
 use super::nodes::{Field, FnDecl, Member, Param, StructDecl};
 
@@ -53,12 +54,12 @@ pub fn slot_over(sig: Sig<'_>, var: &str) -> bool {
 }
 
 fn has_rooted_var(t: &Ty, var: &str) -> bool {
-    match t {
-        Ty::RootedVar { name, .. } => name == var,
-        Ty::Qualified { quals, base } => has_rooted_var(base, var) || quals.iter().any(|q| q.args.iter().any(|a| has_rooted_var(a, var))),
-        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| has_rooted_var(a, var)),
-        Ty::Array(e) => has_rooted_var(e, var),
-        Ty::Fn { params, ret, .. } => params.iter().any(|p| has_rooted_var(p, var)) || has_rooted_var(ret, var),
+    match t.walk_form() {
+        UnionForm::One(Ty::RootedVar { name, .. }) => name == var,
+        UnionForm::One(Ty::Qualified { quals, base }) => has_rooted_var(base, var) || quals.iter().any(|q| q.args.iter().any(|a| has_rooted_var(a, var))),
+        UnionForm::One(Ty::Named { args, .. }) | UnionForm::Arms(args) | UnionForm::One(Ty::Tuple(args)) => args.iter().any(|a| has_rooted_var(a, var)),
+        UnionForm::One(Ty::Array(e)) => has_rooted_var(e, var),
+        UnionForm::One(Ty::Fn { params, ret, .. }) => params.iter().any(|p| has_rooted_var(p, var)) || has_rooted_var(ret, var),
         _ => false,
     }
 }
@@ -135,15 +136,15 @@ pub fn fn_ty_ret_roots(ret: &Ty) -> Vec<usize> {
 
 fn result_root_params(t: &Ty) -> Vec<usize> {
     fn walk(t: &Ty) -> Option<Vec<usize>> {
-        match t {
-            Ty::Qualified { quals, base } => match quals.iter().find(|q| is_proj_name(&q.name)) {
+        match t.walk_form() {
+            UnionForm::One(Ty::Qualified { quals, base }) => match quals.iter().find(|q| is_proj_name(&q.name)) {
                 Some(q) => Some(q.links.first().and_then(params_of).unwrap_or_default()),
                 None => walk(base),
             },
-            Ty::Named { roots, args, .. } if roots.is_empty() => args.iter().find_map(walk),
-            Ty::Named { roots, .. } => Some(roots.iter().map(params_of).collect::<Option<Vec<Vec<usize>>>>().map(|v| v.concat()).unwrap_or_default()),
-            Ty::Union(arms) if arms.len() == 2 && arms.iter().any(Ty::is_none_ty) => arms.iter().find(|a| !a.is_none_ty()).and_then(walk),
-            Ty::Array(e) => walk(e),
+            UnionForm::One(Ty::Named { roots, args, .. }) if roots.is_empty() => args.iter().find_map(walk),
+            UnionForm::One(Ty::Named { roots, .. }) => Some(roots.iter().map(params_of).collect::<Option<Vec<Vec<usize>>>>().map(|v| v.concat()).unwrap_or_default()),
+            UnionForm::Arms(arms) if arms.len() == 2 && arms.iter().any(Ty::is_none_ty) => arms.iter().find(|a| !a.is_none_ty()).and_then(walk),
+            UnionForm::One(Ty::Array(e)) => walk(e),
             _ => None,
         }
     }
@@ -187,8 +188,8 @@ fn field_root_names<'t>(t: &'t Ty, out: &mut Vec<&'t str>) {
             _ => None,
         }))
     };
-    match t {
-        Ty::Qualified { quals, base } => match quals.iter().find(|q| is_proj_name(&q.name)) {
+    match t.walk_form() {
+        UnionForm::One(Ty::Qualified { quals, base }) => match quals.iter().find(|q| is_proj_name(&q.name)) {
             Some(q) => {
                 if let Some(l) = q.links.first() {
                     places(l, out);
@@ -196,15 +197,15 @@ fn field_root_names<'t>(t: &'t Ty, out: &mut Vec<&'t str>) {
             }
             None => field_root_names(base, out),
         },
-        Ty::Named { roots, args, .. } => {
+        UnionForm::One(Ty::Named { roots, args, .. }) => {
             let before = out.len();
             roots.iter().for_each(|l| places(l, out));
             if out.len() == before {
                 args.iter().for_each(|a| field_root_names(a, out));
             }
         }
-        Ty::Union(arms) if arms.len() == 2 && arms.iter().any(Ty::is_none_ty) => arms.iter().for_each(|a| field_root_names(a, out)),
-        Ty::Array(e) => field_root_names(e, out),
+        UnionForm::Arms(arms) if arms.len() == 2 && arms.iter().any(Ty::is_none_ty) => arms.iter().for_each(|a| field_root_names(a, out)),
+        UnionForm::One(Ty::Array(e)) => field_root_names(e, out),
         _ => {}
     }
 }

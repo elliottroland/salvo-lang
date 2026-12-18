@@ -82,8 +82,8 @@ the claim:
 ```salvo
 // Does not know there's a surname, so it has to check the optional field.
 fn full_name(person: Person) -> Str => person {
-    if person.surname is Str {
-        return "${person.name} ${person.surname}"
+    if person.surname is Str s {
+        return "${person.name} ${s}"
     }
     // Returns are explicit, unlike in Rust.
     return person.name
@@ -522,36 +522,69 @@ function.
 
 ### Tagging union arms
 
-Constructors are also how union arms are tagged in practice: a generic
-constructor applies the tag, and the tagged value then coerces into the
-union.
+A qualifier never tags a union arm: a provenance qualifier leading an arm is a
+claim on that arm's type. `Good Int` in a union is the arm `Int`, carrying the
+claim `Good`. Arms are told apart by their types, claims included, so `Good Int
+| Bad Str` has two arms, and two arms of one type that differ only by a claim
+(`Good Int | Bad Int`) need tags of their own. Tags are declared with the
+union, as described in [Unions](Unions.md):
 
 ```salvo
-provenance qualifier Ok<T> for T
-provenance qualifier Err<T> for T
+type Age = Valid Int | Invalid Str
 
-fn ok<T>(value: T) -> +Ok T {
-    return value
-}
-
-fn err<T>(value: T) -> +Err T {
-    return value
-}
-
-fn parse_age(input: Int) -> Ok Int | Err Str {
+fn parse_age(input: Int) -> Age {
     if input >= 0 {
-        return ok(input)
+        return Valid(input)
     }
-    return err("negative age")
+    return Invalid("negative age")
 }
 ```
 
-These four declarations are
-[`std.core.result`](../../lib/std/core/result.sv), which is implicitly
-visible like the rest of `std.core`, so real code writes only the last
-function. They are shown here because there is nothing privileged about
-them: a domain-specific pair of tags is declared exactly the same way.
-(`provenance` is explained in [State and provenance](#state-and-provenance).)
+A set of claimed arms, like any written set, must be held by a union in scope:
+
+```salvo
+provenance qualifier Good<T> for T
+provenance qualifier Bad<T> for T
+
+fn good<T>(value: T) -> +Good T => !value {
+    return value
+}
+
+type Checked = Good Int | Bad Str
+
+fn check(input: Int) -> Good Int | Bad Str {
+    return good(input)
+}
+```
+
+Without the declaration of `Checked`, `Good Int | Bad Str` is refused, even though the arms are
+claims. (`provenance` is explained in [State and provenance](#state-and-provenance). The standard
+library's `Result`, with its `Ok` and `Err` arms, is a [named union](Unions.md)
+whose `Ok` and `Err` are tags, not qualifiers.)
+
+A claim written outside a tag moves inside it: `NonEmpty Branch List<Node>` is `Branch NonEmpty List<Node>`, so no
+type has a claim on an arm, and the qualifier's functions see the payload, not the arm. Claimed arms and tags may
+share a union. When a bare value fits both a claimed arm and the arm of a tag, it is ambiguous
+(`type-union:ambiguous-arm`) and says which:
+
+```salvo
+provenance qualifier Good<T> for T
+
+fn good<T>(value: T) -> +Good T => !value {
+    return value
+}
+
+type Picked = Lost Int | Str
+type Verdict = Good Int | Picked
+
+fn first(n: Int) -> Verdict {
+    return good(n)              // the claimed arm; `return n` would be ambiguous
+}
+
+fn second(n: Int) -> Verdict {
+    return Lost n               // the tag's arm
+}
+```
 
 Constructive qualifiers can also be handled entirely by a backend's
 implementation; see [Backends](Backends.md).
@@ -560,8 +593,8 @@ implementation; see [Backends](Backends.md).
 
 A qualifier cannot apply to a tuple, only to the types that make it up. In an
 un-parenthesized union type, a qualifier binds to the single arm it is
-written on, never to the union as a whole. That makes qualifiers a natural
-way to *tag* the arms of a union:
+written on, never to the union as a whole, so it claims something of that
+one arm (it is no tag: see [Tagging union arms](#tagging-union-arms)):
 
 ```salvo
 // Because the qualifier cannot apply to the union as a whole, there is no
@@ -569,25 +602,29 @@ way to *tag* the arms of a union:
 let p: Surname Person | None = check_surname(person)
 
 // It is known statically whether `is` is being applied to a qualifier or not
-if p is Surname {
-    // Type of `p` is `Surname Person`
+if p is Surname s {
+    // `s` is a `Surname Person`
 }
 ```
 
-The arms of a union can overlap, in which case a test narrows to every arm
-that matches, and an earlier test removes what it handled:
+Two arms of one type cannot differ by a claim alone: `Surname Person | Person` is refused (`union-set:claim-only`), and a
+union declares them with tags, `type Named = Known Surname Person | Anyone Person`. A test then narrows by the tag, and an
+earlier test removes what it handled:
 
 ```salvo
-let p: Surname Person | Person | None = check_surname2(person)
+qualifier Surname for Person
 
-if p is Person {
-    // Type of `p` is `Surname Person | Person` because both branches match the check
-}
+struct Person { name: Str }
 
-if p is Surname {
-    // Type of `p` is `Surname Person` because only one branch matches
-} elif p is Person {
-    // Type of `p` is `Person` because the `Surname Person` branch was already handled
+type Named = Known Surname Person | Anyone Person | Nobody
+
+fn label(p: Named) -> Str {
+    if p is Known {
+        return "known"      // `p` is its `Known` arm
+    } elif p is Anyone {
+        return "anyone"     // the `Known` arm was already handled
+    }
+    return "nobody"
 }
 ```
 
@@ -599,8 +636,8 @@ let p = (person, check_surname(person))
 ```
 
 A qualifier *can* apply to an explicitly parenthesized union group, which is
-how a qualifier nests over others: `Ok (Ok Str | Err Int)` is an `Ok` whose
-payload is itself an `Ok Str` or an `Err Int`. Such types are legal but rarely
+how a qualifier nests over others: `Good (Good Str | Bad Int)` is a `Good` whose
+payload is itself a `Good Str` or a `Bad Int`. Such types are legal but rarely
 what you want.
 
 ## Arguments and spacing
@@ -613,8 +650,8 @@ call's do; the type the qualifier applies to comes after a space. The
 space is what tells the two apart:
 
 ```salvo
-// `Ok` over the tuple type `(1, 2)`: a space, then the qualified type.
-fn pair(p: Ok (1, 2)) -> None {
+// `Good` over the tuple type `(1, 2)`: a space, then the qualified type.
+fn pair(p: Good (1, 2)) -> None {
 }
 
 // `InRange` given `0` and `100`, qualifying `Int`.
@@ -791,12 +828,14 @@ both:
 
 * **Authority**: `Authenticated Request`, an environment id. The value came
   through a checkpoint, and holding the tag *is* the proof.
-* **Protocol role**: the tags `Ok`, `Err`, `Thrown` and `Emitted` are
-  provenance qualifiers. `ok(x)` is where an `Ok` comes from, and nothing in
-  an `Int`'s bits could ever say which arm it is. That classification is what
-  you would want anyway: an `Ok Mut List<T>` stays `Ok` through an `add`
-  (mutating the payload cannot change which arm it came in), and a tag stacks
-  with any content claim: `Ok NonEmpty List<T>`.
+* **Protocol role**: a program's own `Good` and `Bad` above are provenance
+  qualifiers. `good(x)` is where a `Good` comes
+  from, and nothing in an `Int`'s bits could ever say which arm it is. (std's
+  [`Result`](../../lib/std/core/result.sv#type-result) tells its arms apart
+  by tags instead, `Ok` and `Err`, which no qualifier answers to.) That
+  classification is what you would want anyway: a `Good Mut List<T>` stays
+  `Good` through an `add` (mutating the payload cannot change which arm it
+  came in), and a tag stacks with any content claim: `Good NonEmpty List<T>`.
 
 What separates a provenance claim from a mint-only state claim is
 content-dependence, not the lack of a `qualifies`. `Sorted` is also mint-only,
