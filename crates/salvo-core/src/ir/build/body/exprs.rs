@@ -4035,7 +4035,15 @@ impl<'a, 'p> Lower<'a, 'p> {
             };
             self.push_scope();
             let mut stmts = Vec::new();
-            if let (Some(t), Some(place)) = (&test, place.clone()) {
+            // [when-bind-one-arm] A subject that is one arm (a one-arm subset) has nothing for a head to
+            // test: the head's binder is bound as the binder of a decided `is` test is [is-narrowing].
+            let decided_binder = match (&br.binding, &place) {
+                (Some(b), Some(place)) if br.hole.is_none() && !own_arm && !is_generated_binder(&b.name) && self.checked_ty(subject).is_some_and(|t| { let t = t.strip_quals(); t.is_one_arm_subset() && !t.is_option() && t.one_arm_payload_set().is_none() }) => Some((b.clone(), place.clone())),
+                _ => None,
+            };
+            if let Some((b, place)) = decided_binder {
+                stmts.extend(self.bind_decided_arm(&b, subject, place, br.span));
+            } else if let (Some(t), Some(place)) = (&test, place.clone()) {
                 if let Some(arm_ty) = self.narrowed_ty_of_test(&subj_ty, t).filter(|t| !t.is_none_ty()) {
                     // [option-arms] An arm of one tagged arm and `None` is held as its union's
                     // optional, as the checker reads it: the narrowing keeps the subject's form.

@@ -206,11 +206,6 @@ arm handled in another arm now passes the linear check and compiles on both back
   removal. Repro: `let vs = List(Bad("a" :: StrOrBool))` passed to `fn f(vs: List<Bad (Str | Bool)>)` over `type
   Verdict<T> = Bad T | Int`.
 
-**Left by NV (2026-12-17):**
-- **A `when` with an arm binder over a one-arm subset stops in the IR** (found by NV, older than it): `let b: V.Bad = Bad "x"; when b { is Bad s {
-  println(s) } }` over `type V = Good Int | Bad Str` (and `let e = Err "x"; when e { is Err m { … } }`) analyzes clean and `salvo run` stops with
-  `main.sv: 142: unresolved identifier `s``. `when e { is Err { … } }`, `if e is Err m` and `let Err m = e` work.
-
 **Left by N20 (2027-03):**
 - **A kept parameter's optional `Mut` field, held in a local and tested, writes through** (found by N24, older than it): with
   `fn f(t: Team) { let m = t.maybe; if m is Mut Player b { b.hp = 3 } }` (`maybe: (Mut Player)?` a field of the kept `t`) analyzes

@@ -168,6 +168,17 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-17 — A `when` binds its head's binder over a one-arm subset (NV2) ([when-bind-one-arm])
+
+The defect NV found: `when e { is Err m { … } }` over a one-arm subset (written `Result<Never, Str>.Err`, `V.Good`, or inferred
+`Err "a"`) passed the checker and stopped in the IR with `unresolved identifier`.
+
+- **Cause.** `when_expr` bound an arm's binder only where the checker recorded a test for the head; a subject that is one arm has
+  none, so the binder was never bound. The fix binds it with `bind_decided_arm`, the path an `is` binder on a decided test takes.
+  Narrowed `Option` and the own-arm `when` [when-own-arm] keep their paths (`own_arm`).
+- **Tests.** `check/named_unions/when_one_arm.sv` (one case), run data `run/named_unions/when_one_arm.sv` (four programs, both
+  backends: written and inferred result arms, a named-union and a struct-like arm, chain heads, a narrowed optional of an optional).
+
 ### 2026-12-17 — A tag with open arguments and nothing expected is a one-arm union over `Never` (NV) ([type-union-open-never])
 
 User decision 2026-12-17: `let e = Err "hello"` is `Result<Never, Str>.Err`, `let o = Ok 3` is `Result<Int>.Ok`, `Right "r"` over

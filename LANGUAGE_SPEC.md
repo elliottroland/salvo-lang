@@ -7499,6 +7499,12 @@ Conventions:
   `check/named_unions/narrow_payload.sv#prefix_chain_narrows_to_the_outer_arm`, run data
   `run/named_unions/nested_option.sv#a_narrowed_optional_when_names_its_own_arms`,
   `run/named_unions/when_own_arms.sv#a_when_over_a_narrowed_arm_names_the_arm`.
+* [when-bind-one-arm] **A `when` over a one-arm subset binds its head's binder to the arm's payload** (written
+  `V.Good`, `Result<Never, Str>.Err`, or inferred `Err "a"`): the subject is one arm, so the head tests nothing, and its
+  binder is bound as the binder of a decided `is` test is [is-narrowing] (`is Err m` is `if e is Err m`). The IR builder
+  (`when_expr`) binds it with `bind_decided_arm` where the arm has no test; before, the binder was never bound and the
+  IR stopped with `unresolved identifier`. A one-arm subset of `Option`, and one whose payload is a union, keep their own-arm
+  reading [when-own-arm]: their heads still test the payload. Tests: `check/named_unions/when_one_arm.sv`, run data `run/named_unions/when_one_arm.sv`.
 * [when-chain] **A `when` head may reach into an arm's payload union** (N24c): a head no arm of the subject takes
   that names a chain through one arm (`is Some None`, `is Some Some n` on an `Int??`; `is Good Bad`,
   `is Good Int i`, `is Outer Wrapped Bad` on a named union) or a type that arm's payload holds (`is Int n`) is
