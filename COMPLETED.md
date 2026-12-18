@@ -168,6 +168,36 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-17 — A tag with open arguments and nothing expected is a one-arm union over `Never` (NV) ([type-union-open-never])
+
+User decision 2026-12-17: `let e = Err "hello"` is `Result<Never, Str>.Err`, `let o = Ok 3` is `Result<Int>.Ok`, `Right "r"` over
+`Either<A, B>` is `Either<Never, Str>.Right`; the generic case is included (`takes<T>(r: Result<T, Str>)` with `takes(Err "x")` binds
+`T = Never`, and `or_else(Err "x", 3)` binds `T = Int` in either argument order); a local's type never widens, so `e = Ok 3` after
+`let e = Err "a"` is refused, naming the annotation. It replaces `union-tag-apply:no-expected` (the id and its message are gone).
+
+- **What it took.** `find_tag` no longer reports: with no expected type at all it records an `OpenTag` (the declaration, the arm, the
+  arm's declared payload) and `tag_applied` builds the subset (`open_tag_subset`: unify the declared payload with the payload's type,
+  `Never` for each parameter left unbound; a row parameter bound to nothing is the empty row, as `Result<Int>` already was
+  [union-row]). Nothing in unification changed: `unify` already binds a subset-argument of `Never` only where no other argument binds
+  the generic, which is the "bottom of a join" the decision asks for (verified with a written `Result<Never, Str>.Err`).
+- **A call returning a bare type parameter gives a tag argument no hint** (`returns_a_bare_generic`): `println(or_else(Ok 7, 3))`
+  was handed `Str` as the call's expected type (through `println`'s overloads), which bound `T = Str` and refused `Ok 7`.
+- **Rust**: a rebuild of a union whose source arm is `Never` (`Result<Never, Str>` into `Result<Int, Str>`, written or inferred)
+  emitted `Ok(__v_) => Ok(__v_)` with `__v_: ()` (E0308); that arm is now `unreachable!` (`convert_union_inner`). Kotlin needed nothing.
+- **The refusal** `var-no-widen:open-arm` (`joined_open_arms`) names the annotation (`let e: Result<Int, Str> = ..`).
+- **Tests.** `check/named_unions/open_never.sv` (nine cases), the three older check files (`tag_application`, `tag_scope`,
+  `union_and_option_unranked`) rewritten from the error to the type, `run/named_unions/open_never.sv` (six programs, both backends).
+- **Sweep.** No annotation in std, examples, modules/aws or test data existed only for the old error (annotated `let r: Result<..> = Ok(..)`
+  sites type the local as the whole union, which a one-arm local does not). `demo/json.sv`'s `Err(Empty :: JsonParseError)` is another
+  matter: `Empty` is a payload-less tag of `JsonParseError` and the `if` joins two `Err` payloads, `a union holds one payload type per tag`.
+- **Gates.** One warm `cargo nextest run --build-jobs 4 --test-threads 4`: 1068 tests, all passed, 436s (the new cases sit in
+  existing data tests); `modules/aws/check.sh` all checks passed (123s), `salvo analyze` in `lib/` clean, std's 175 tests green.
+  A review found three things, fixed before the run: the annotation hint for a same-arm mismatch, a regression test for generics that
+  return their parameter, and a misattached doc comment. Two different open arms in one generic's parameter (`pick(Ok 1, Err "x", true)`)
+  are `call-resolve:no-overload` with or without this rule (written one-arm subsets have no join there either).
+- **Found, not fixed** (ROADMAP): a `when` with an arm binder over any one-arm subset (`when e { is Err m { … } }`, written or inferred)
+  stops in the IR with `unresolved identifier`; `if e is Err m` and `let Err m = e` work.
+
 ### 2027-03 — A `when` names a narrowed subject's own arms, and its heads reach as deep as they are written (N24c) ([when-own-arm], [when-chain])
 
 The user's decision (2026-12-17, after N24b): a `when` over a name narrowed to one arm names the arms of the subject's **own**
@@ -3954,7 +3984,7 @@ row-generic call** (ROADMAP 0cz): both need a conversion at the call boundary (t
 caller's flat union or payload); binding the row to no types was tried, the checker accepted it and rustc and kotlinc refused the
 call. (3) **Derived functions per instance are written, not automatic**: the named-unions design record 6.2's "stamped per `Result` instance" needs the
 checker to stamp at the instances its calls need; owner N9a. (4) Found, not fixed: a `when` whose branch values are tag applications
-gets no expected type (`union-tag-apply:no-expected`, any union; ROADMAP 0cz). **Gotcha:** a test recorded against a value's stored type
+gets no expected type (then `union-tag-apply:no-expected`, any union; since 2026-12-17 the tag is typed alone, [type-union-open-never]). **Gotcha:** a test recorded against a value's stored type
 is wrong once the IR has copied a payload out of it (a reach-through narrowing): the checker's `repr_of` and the IR's `expr_subject` must
 answer the stored type the same way, which is why the rule is one helper.
 
@@ -4727,7 +4757,7 @@ tag is an arm of a union: `type Verdict<T> = Good T | Bad T`, `type Stops = Time
 - **Application** (`check_tag_application`, `find_tag`, `tag_value`): the tag is looked up among the unions in scope (`UnionTable::declared_tag`); several
   unions declaring one name are told apart by the expected type, the one holding every tagged arm of it with the same payload (non-generic) or tag
   (generic), and otherwise `union-tag-scope:ambiguous`. A generic union whose arguments the arm's payload does not fix, with nothing expected, is
-  `union-tag-apply:no-expected` (`let r = Fine 3` for `Outcome<T, E> = Fine T | Broke E`); `Good 3` for `Verdict<T>` needs nothing. A non-generic union's
+  the one-arm subset over `Never` ([type-union-open-never]; it was `union-tag-apply:no-expected`) (`let r = Fine 3` for `Outcome<T, E> = Fine T | Broke E`); `Good 3` for `Verdict<T>` needs nothing. A non-generic union's
   arm payload is the payload's expected type. `.Ok 3` is the same application (`tag-leading-dot:not-yet` removed).
 - **Qualified application** (the N2b leftover): `Result.Ok 3` and `Number.Int 3` parse as `Expr::Tag` with the dotted name (`at_qualified_tag_application`:
   no space on either side of the dot, a payload on the line); `Good .Ok 3` (a space) is `Good` over the leading-dot tag, and a dot touching the name before

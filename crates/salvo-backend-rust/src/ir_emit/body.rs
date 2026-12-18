@@ -4541,6 +4541,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 Some(m) => m[i],
                 None => land(&ta, a),
             };
+            // [type-union-open-never] An arm whose payload is `Never` holds no value: its
+            // rewrap is never run (Rust spells `Never` as `()`, which the target's arm refuses).
+            if matches!(a.strip_quals().untag(), Ty::Never) {
+                arms.push(format!("{lhs} => unreachable!(\"salvo: unreachable union arm\")"));
+                continue;
+            }
             match lands {
                 Some(j) => {
                     let payload = own_payload(a, "__v_");

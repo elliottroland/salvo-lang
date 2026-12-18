@@ -27,6 +27,10 @@ The type arguments are usually inferred from the values, as in the call to
 `swapped` above, and where the call's result has an expected type, from that
 type first ([The expected type binds first](#the-expected-type-binds-first)). Generic functions are covered with the rest of function
 declarations in [Generic functions](Functions.md#generic-functions).
+A tag applied with nothing expected is typed as its one arm over `Never` for the arguments its payload leaves open
+(`Err "x"` is `Result<Never, Str>.Err`), so a parameter `Result<T, Str>` binds `T` to `Never` for it, and `Never` gives
+way to any other type the call binds `T` to (`or_else(Err "x", 3)` has `T = Int`)
+([Using tags](Unions.md#using-tags)).
 
 A generic parameter is opaque: with no bounds, nothing about a `T` is known.
 Where generic code needs to do something with its values (compare them, add

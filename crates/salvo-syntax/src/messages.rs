@@ -5978,12 +5978,6 @@ messages! {
     literal_other_listed = "literal-other:listed" (lit: &dyn std::fmt::Display, want: &dyn std::fmt::Display) => format!(
         "`{lit}` is one of the values `{want}` lists, so a value of it is that listed arm and never `Other`: write `{lit}`"
     );
-    /// [union-tag-apply] A tag of a generic union applied where nothing fixes
-    /// the union's other arguments (`let r = Ok 3`).
-    union_tag_apply_no_expected = "union-tag-apply:no-expected" (tag: &str, union: &str) => format!(
-        "`{tag} ..` leaves the other arguments of `{union}` open and nothing here says which type is expected: \
-         write the type (`let r: {union}<..> = {tag} ..`)"
-    );
     /// [union-convert] An arm enters the arm of its tag, whose payload its own payload does
     /// not convert to.
     union_convert_payload = "union-convert:payload" (arm: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
@@ -6726,6 +6720,11 @@ messages! {
     /// An assignment of a value that does not fit the variable's type.
     var_no_widen_assign_mismatch = "var-no-widen:assign-mismatch" (value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display) => format!(
         "cannot assign `{value_ty}` to `{target_ty}` (a variable's type can never widen)"
+    );
+    /// [type-union-open-never] An assignment of one arm of a union to a local that holds another.
+    var_no_widen_open_arm = "var-no-widen:open-arm" (name: &str, value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, full: &str) => format!(
+        "cannot assign `{value_ty}` to `{name}`, which holds `{target_ty}` (a variable's type can never widen): \
+         write the type where `{name}` is declared to hold either arm (`let {name}: {full} = ..`)"
     );
     /// [let-arm] `let Neg child = x` binds the payload of the one arm `x` holds: `x`'s type must be
     /// that arm (or a subset of only it).

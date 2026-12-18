@@ -980,10 +980,37 @@ one arm `Json.Bool`. A call after a tag takes its type arguments from the arm's 
 
 A tag is its own type. `Good (Good Int)` is a different type from `Good Int`, `Good (Bad Int)` from `Bad (Good Int)`,
 and a union holds one payload type per tag (`Good Int | Good Str` is refused; `Good (Int | Str)` is one arm). Two tags
-over one payload type, `Good Int | Bad Int`, are two arms. With nothing expected, `Good 3` needs a union whose arguments
-the payload fixes: for `type Outcome<T, E> = Fine T | Broke E` the value `Fine 3` leaves `E` open, and `let r:
-Outcome<Int, Str> = Fine 3` says it. So does a parameter: `take(Broke "x")` for `fn take(r: Outcome<Int, Str>)`, when
-every overload of `take` the call could still mean takes that one type there.
+over one payload type, `Good Int | Bad Int`, are two arms. With nothing expected, `Good 3` is a `Good Int`; a union
+whose arguments the payload does not fix is typed as the one arm, with `Never` for each argument left open. For `type
+Outcome<T, E> = Fine T | Broke E` the value `Fine 3` is `Outcome<Int, Never>.Fine`, and `Broke "x"` is `Outcome<Never,
+Str>.Broke`. For std's `Result`, `Err "hello"` is `Result<Never, Str>.Err` and `Ok 3` is `Result<Int>.Ok` (a row of
+`Never` is the empty row). `Never` is below every type, so the value widens to the union wherever one is written:
+
+```salvo
+fn parse(s: Str) -> Result<Int, Str> {
+    let bad = Err "empty"               // Result<Never, Str>.Err
+    if s.size() == 0 {
+        return bad                      // the Err arm of a Result<Int, Str>
+    }
+    return Ok 1
+}
+
+fn or_else<T>(r: Result<T, Str>, fallback: T) -> T => r, !fallback {
+    return when r {
+        is Ok v { v }
+        is Err _ { fallback }
+    }
+}
+
+fn demo() -> Int {
+    return or_else(Err "x", 3)         // T is Int: Never joins with Int
+}
+```
+
+A name holds one arm for its life: `let e = Err "a"` then `e = Ok 3` is refused, and the message writes the annotation that holds
+either arm, `let e: Result<Int, Str> = Err "a"`. A type written where the value goes (`let r: Outcome<Int, Str> = Fine 3`, a
+parameter: `take(Broke "x")` for `fn take(r: Outcome<Int, Str>)`, when every overload of `take` the call could still mean takes
+that one type there) still decides the arguments, and the value is then of that union.
 
 A tag is transparent where a plain payload is wanted: a `Good (Bad 3)` passes to `f(Int)`, `Good x + 1` is `(Good x) + 1`
 and an `Int`, and a field read, a dot call or a `for` over a tagged value is the payload's. That holds of a value *built

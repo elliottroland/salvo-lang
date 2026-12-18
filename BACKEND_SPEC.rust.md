@@ -3224,6 +3224,9 @@ the blanket rule:
   * **A rebuild across ceilings** [union-convert] is `convert_union_by` over the core's
     map, by tag; where an arm's payload is rebuilt too (`Rewrap.inner`), the payload is
     converted in turn, one `match` down, inside the target arm (`convert_union_inner`).
+  * **A source arm whose payload is `Never` holds no value** [type-union-open-never]: its
+    `match` arm is `unreachable!`, whatever arm of the target it would enter (Rust spells `Never` as
+    `()`, which `Ok(__v_)` of an `i32` payload refuses). A `Result<Never, Str>` into a `Result<Int, Str>`.
   * **A re-wrap into a wider kept slot is built in place** (2026-11-29): a
     `Rewrap` handed to a kept union parameter (`fn pass(v: A | B) { take(v)
     }` with `take(v: A | B | C)`, `v: AB` alike) builds the slot's union of

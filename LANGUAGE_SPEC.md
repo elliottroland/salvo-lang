@@ -707,15 +707,16 @@ Conventions:
     (`.Fine 3`) is the same application written to be read against the
     expected type. A name no union in scope declares is
     `union-tag-apply:not-a-tag`.
-  * **A generic union's other arguments** come from the expected type: `let r =
-    Fine 3` where `type Outcome<T, E> = Fine T | Broke E` leaves `E` open and
-    is `union-tag-apply:no-expected`, asking for the type; a union whose
-    arguments the arm's payload fixes (`type Verdict<T> = Good T | Bad T`) or
-    that has none needs no expected type. The payload is checked against the arm's declared payload type
+  * **A generic union's other arguments** come from the expected type: `let r: Outcome<Int, Str> =
+    Fine 3` where `type Outcome<T, E> = Fine T | Broke E`. A union whose arguments the arm's
+    payload fixes (`type Verdict<T> = Good T | Bad T`) or that has none needs no expected type; with
+    **no expected type at all** and arguments the payload leaves open, see [type-union-open-never].
+    The payload is checked against the arm's declared payload type
     where the union has no parameters. **At a call argument** the expected
     type is the parameter's when every candidate still in the running takes
     the same concrete type there (N8d): `take(Err "x")` into `fn take(r:
-    Result<Int, Str>)`; candidates that disagree give none (`union-tag-apply:no-expected`).
+    Result<Int, Str>)`; candidates that disagree give none, and the tag is typed alone
+    [type-union-open-never]; so does a call that returns a bare type parameter (`println(or_else(Ok 7, 3))`).
     Tests: `check/named_unions/union_and_option_unranked.sv`.
   * **Transitional**: the tag of an arm that is no tag of its own and not an
     auto-tagged arm (the arm of a provenance qualifier such as `Ok`), and every tag of
@@ -758,6 +759,31 @@ Conventions:
     a payload that no union in scope declares (`Mut x`) is
     `union-tag-apply:not-a-tag`.
   * A tag takes no type arguments (`Good<Int> Int` is `union-tag-apply:arguments`).
+* [type-union-open-never] **A tag applied with no expected type, whose generic union has arguments the
+  payload does not fix, is the one-arm subset of the union with `Never` for each of them** (user decision
+  2026-12-17; before it, `union-tag-apply:no-expected`): `let e = Err "hello"` is `Result<Never, Str>.Err`,
+  `let o = Ok 3` is `Result<Int, Never>.Ok` (a row argument of `Never` is the empty row, [union-row]: the
+  type `Result<Int>.Ok`), and for `type Either<A, B> = Left A | Right B` the value `Right "r"` is
+  `Either<Never, Str>.Right`. The payload binds what the arm's declared payload mentions
+  (`Checker::open_tag_subset`, unifying the declared payload with the payload's type; a tuple, struct or
+  nested-tag payload binds as it would anywhere); an argument it does not bind is `Never`. A payload whose own
+  type is undetermined (`Full List()`) is that payload's error, not this rule's. A union whose arguments the
+  payload fixes is unchanged (`Good 3` is a `Good Int`), as is any application with an expected type.
+  * **It widens through the union conversion** ([union-convert]): `Result<Never, Str>.Err` into a `Result<Int,
+    Str>` at a return, an argument, an annotated `let` or an `if` join is the arm entering the same arm of the
+    wider instance, and a whole `Result<Never, Str>` the user writes converts the same way; the `Never` arm has no
+    value, so Rust's rewrap leaves it unreachable (`convert_union_inner`) and Kotlin has no such arm to move.
+  * **A generic parameter takes `Never` as the bottom of a join**: `takes<T>(r: Result<T, Str>)` with
+    `takes(Err "x")` binds `T = Never`; `or_else<T>(r: Result<T, Str>, d: T) -> T` with `or_else(Err "x", 3)`
+    binds `T = Int`, in either argument order, and `unwrap(Err "x")` is `Never`. This is the subset-argument
+    binding of `unify` (an argument of `Never` binds only a generic nothing else binds), as for a written
+    `Result<Never, Str>.Err`. A call that returns a bare type parameter takes no hint for a tag
+    argument from its own expected type (`returns_a_bare_generic`).
+  * **A local's type never widens** [var-no-widen]: `let e = Err "a"` then `e = Ok 3` is
+    `var-no-widen:open-arm`, whose message writes the annotation that holds either arm
+    (`let e: Result<Int, Str> = ..`, `joined_open_arms`).
+  Checker: `find_tag` (`OpenTag`), `tag_applied`; Rust: `convert_union_inner`. Tests:
+  `check/named_unions/open_never.sv`, `run/named_unions/open_never.sv`.
   * [union-tag-auto-apply] **A qualified auto-tagged arm applies to a value** (the
     named-unions plan's N17d): `Json.Bool true` is `true` read as the one-arm subset
     `Json.Bool`, as `true :: Json.Bool` is, and `Count.Int 3` likewise. Only through its

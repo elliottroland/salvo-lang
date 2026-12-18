@@ -23,8 +23,8 @@ fn main() -> None {
 type Either<T, E> = Left T | Right E
 
 fn main() -> None {
-    //~ error[union-tag-apply:no-expected]
     let _l = Left 3
+    type!(_l: Either<Int, Never>.Left)
 }
 
 //--- a_user_declaration_of_a_prelude_name_shadows_it
@@ -33,8 +33,8 @@ fn main() -> None {
 type Mine<T, E> = Ok T ?| Err E
 
 fn main() -> None {
-    //~ error[union-tag-apply:no-expected]
     let _v = Ok 3
+    type!(_v: Mine<Int, Never>.Ok)
 }
 
 //--- a_type_of_the_tags_name_wins_over_the_tag
@@ -51,8 +51,8 @@ fn main() -> None {
 type Mine<T, E> = Ok T ?| Err E
 
 fn main() -> None {
-    //~ error[union-tag-apply:no-expected]
     let _v = .Ok 3
+    type!(_v: Mine<Int, Never>.Ok)
 }
 
 //--- the_arms_of_an_old_declaration_are_not_tags
@@ -61,7 +61,7 @@ type Old1 = Result<Int, Str>
 type Old2 = Result<Str, Int>
 
 fn main() -> None {
-    // `Ok` is std's `Result`'s tag: nothing here says which `Result`.
-    //~ error[union-tag-apply:no-expected]
+    // `Ok` is std's `Result`'s tag, with no `Result` expected: its `Err` is empty.
     let _v = Ok 3
+    type!(_v: Result<Int>.Ok)
 }

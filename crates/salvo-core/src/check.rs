@@ -5103,6 +5103,10 @@ struct Checker<'p, 'r> {
     /// [union-nominal] The one-arm union whose tag `find_tag` found, taken by its caller
     /// at once, for `tag_applied` to type the application as that union, not as its tag.
     one_arm_tag: Option<(&'p ast::TypeDecl, String)>,
+    /// [type-union-open-never] The generic union whose tag `find_tag` found with an argument the
+    /// payload does not fix and no expected type to take it from: the declaration, its key, the
+    /// arm and the arm's declared payload. Taken by the caller at once, for `tag_applied`.
+    open_tag: Option<OpenTag<'p>>,
     /// [union-tag-auto-apply] The one-arm subset a qualified auto-tagged arm applied to a value is.
     auto_arm_subset: Option<Ty>,
     /// [union-join] The union whose tag `find_tag` found last, taken by its caller at once.
@@ -5903,6 +5907,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             unions: None,
             declaring_union: None,
             one_arm_tag: None,
+            open_tag: None,
             auto_arm_subset: None,
             found_tag_union: None,
             found_tag_info: None,
@@ -13465,6 +13470,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return;
             }
         }
+        // [type-union-open-never] A local that is one arm of a union (`let e = Err "a"`) is held
+        // at that arm: the annotation naming the whole union takes either arm.
+        if let Expr::Ident(id) = target {
+            if self.inferred_local(&id.name) {
+                if let Some(full) = joined_open_arms(value_ty, target_ty) {
+                    self.error(at, messages::var_no_widen_open_arm(&id.name, value_ty, target_ty, &full));
+                    return;
+                }
+            }
+        }
         self.error(at, messages::var_no_widen_assign_mismatch(value_ty, target_ty));
     }
 
@@ -13753,6 +13768,19 @@ impl<'p, 'r> Checker<'p, 'r> {
             Expr::Call { callee, .. } => matches!(&**callee, Expr::Ident(n) if self.symbols.union_tags.contains(n.name.as_str()) || n.name.rsplit_once('.').is_some_and(|(_, t)| self.symbols.union_tags.contains(t))),
             _ => false,
         }
+    }
+
+    /// [type-union-open-never] Whether every candidate of a call returns one of its own type
+    /// parameters, bare: the call's expected type then says nothing about its arguments.
+    fn returns_a_bare_generic(&mut self, candidates: &[CallCand<'p>]) -> bool {
+        !candidates.is_empty()
+            && candidates.iter().all(|cand| {
+                let CallCand::Fn(e) = cand else { return false };
+                let saved = self.enter_cand_generics(cand);
+                let ret = self.fn_return_ty(e.decl);
+                self.generics = saved;
+                matches!(ret.strip_quals(), Ty::Var(_))
+            })
     }
 
     /// [call-expected-binds] The type every candidate of a call takes at argument `i` once the
@@ -36660,6 +36688,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let found = self.find_tag(&tag.name, tag.span, expected);
         // Taken now: checking the payload may look up other tags.
         let one_arm = self.one_arm_tag.take();
+        let open = self.open_tag.take();
         let tag_union = self.found_tag_union.take();
         let tag_info = self.found_tag_info.take();
         let auto_arm = self.auto_arm_subset.take();
@@ -36752,7 +36781,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             Some(None) => Ty::Unknown,
             Some(Some((bare, _))) => {
-                let ty = self.tag_applied(&bare, payload_ty, one_arm, span);
+                let ty = self.tag_applied(&bare, payload_ty, one_arm, open, span);
                 if let (Ty::Tagged { .. }, Some(key)) = (&ty, tag_union) {
                     let at = self.key(span);
                     self.tag_app_unions.insert(at, key);
@@ -36781,6 +36810,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// declare the name, and says what a generic union's other arguments are.
     fn find_tag(&mut self, name: &str, at: Span, expected: Option<&Ty>) -> Option<Option<(String, Option<Ty>)>> {
         self.one_arm_tag = None;
+        self.open_tag = None;
         self.auto_arm_subset = None;
         self.found_arm_payload = None;
         let unions = self.unions?;
@@ -36854,8 +36884,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         // An expected type an earlier error left unknown says nothing more: one mistake, one
         // diagnostic [type-unknown-lenient].
         if info.params.iter().any(|p| !mentions_this_var(&arm_payload, p)) && expected.is_none_or(|e| e.is_unknown()) {
+            // [type-union-open-never] With no expected type at all, the application is the
+            // one-arm subset with `Never` for each argument the payload leaves open.
             if expected.is_none() {
-                self.error(at, messages::union_tag_apply_no_expected(&bare, &hit.visible));
+                self.open_tag = Some(OpenTag { decl: hit.declared.decl, key: hit.declared.key.to_string(), arm: hit.arm, payload: arm_payload.clone() });
+                return Some(Some((bare, None)));
             }
             return Some(None);
         }
@@ -36992,10 +37025,28 @@ impl<'p, 'r> Checker<'p, 'r> {
         payload
     }
 
+    /// [type-union-open-never] The type of a tag applied to `payload` where the union's arguments
+    /// the payload leaves open have nothing to come from: the one-arm subset of the union whose
+    /// arguments are what the payload binds in the arm's declared payload, and `Never` for the
+    /// rest (for a row parameter `Never` is the empty row [union-row]). `None` when the payload
+    /// does not meet the declaration's, where the application keeps its structural type and the
+    /// conversion into the union reports the mismatch.
+    fn open_tag_subset(&mut self, open: &OpenTag<'p>, payload: &Ty) -> Option<Ty> {
+        let declared = self.unions?.declared(open.decl)?;
+        let info = self.ceiling_info_for(open.decl, &open.key, 0)?;
+        let arm = ceiling_index(&declared.info, &info, open.arm);
+        let mut subst = HashMap::new();
+        if !unify(&open.payload, payload, &mut subst) {
+            return None;
+        }
+        let args: Vec<Ty> = info.params.iter().map(|p| subst.get(p).cloned().unwrap_or(Ty::Never)).collect();
+        Some(Ty::subset(crate::types::Ceiling::new(info, args), crate::types::ArmSet::of(vec![arm])))
+    }
+
     /// [union-tag-apply] The type of `tag` applied to a value of type
     /// `payload`: unknown when the payload is, and refused where it carries
     /// what a tag cannot hold yet [union-tag-payload].
-    fn tag_applied(&mut self, tag: &str, payload: Ty, one_arm: Option<(&'p ast::TypeDecl, String)>, span: Span) -> Ty {
+    fn tag_applied(&mut self, tag: &str, payload: Ty, one_arm: Option<(&'p ast::TypeDecl, String)>, open: Option<OpenTag<'p>>, span: Span) -> Ty {
         if payload.is_unknown() || matches!(payload, Ty::Never) {
             return payload;
         }
@@ -37009,9 +37060,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             return payload;
         }
-        let ty = Ty::tagged(tag.to_string(), payload);
+        let ty = Ty::tagged(tag.to_string(), payload.clone());
         if self.refuse_tag_problem(&ty, span) {
             return Ty::Unknown;
+        }
+        // [type-union-open-never] The one-arm subset of the generic union, `Never` for each
+        // argument the payload does not determine (`Err "x"` is `Result<Never, Str>.Err`).
+        if let Some(open) = open {
+            return self.open_tag_subset(&open, &payload).unwrap_or(ty);
         }
         // [union-nominal] `Count.Num 3` of a one-arm union is a `Count`: its tag is the union's
         // only arm, so the application names the union.
@@ -42875,6 +42931,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let found = self.find_tag(&base.name.name, base.name.span, expected);
         let one_arm = self.one_arm_tag.take();
+        let open = self.open_tag.take();
         let tag_union = self.found_tag_union.take();
         self.found_tag_info.take();
         self.auto_arm_subset.take();
@@ -42926,7 +42983,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         let struct_ty = self.check_struct_lit_typed(Some(payload), fields, None, span);
-        let ty = self.tag_applied(&bare, struct_ty, one_arm, span);
+        let ty = self.tag_applied(&bare, struct_ty, one_arm, open, span);
         if let (Ty::Tagged { .. }, Some(key)) = (&ty, tag_union) {
             let at = self.key(span);
             self.tag_app_unions.insert(at, key);
@@ -51293,6 +51350,35 @@ fn subset_spelling(info: &crate::types::UnionInfo, key: &str, known: &[Option<&T
     }
 }
 
+/// [type-union-open-never] The whole union two one-arm subsets of one ceiling hold between them,
+/// written with the arguments either one fixes (`Result<Int, Str>` for `Result<Never, Str>.Err`
+/// and `Result<Int, Never>.Ok`); `None` unless both are one-arm subsets of one generic union.
+fn joined_open_arms(value: &Ty, target: &Ty) -> Option<String> {
+    let Ty::Subset { ceiling: tc, arms: ta, .. } = target.strip_quals() else { return None };
+    if ta.len() != 1 || tc.args.is_empty() {
+        return None;
+    }
+    // The value's own arguments: its ceiling's, or what a tag over a payload binds (the
+    // arm's declared payload against the payload's type) where it was typed against the target.
+    // The value is another arm: the same arm with another payload is a mismatch an annotation
+    // does not mend.
+    let held = ta.iter().next()?;
+    let from_value: Vec<Ty> = match value.strip_quals() {
+        Ty::Subset { ceiling: vc, arms: va, .. } if vc.key == tc.key && va.len() == 1 && vc.args.len() == tc.args.len() && va.iter().next() != Some(held) => vc.args.clone(),
+        Ty::Tagged { tag, payload } if *tag != tc.info.arms[held].tag => {
+            let arm = tc.info.arms.iter().find(|a| a.tag == *tag)?;
+            let mut subst = HashMap::new();
+            if !unify(&arm.payload, payload, &mut subst) {
+                return None;
+            }
+            tc.info.params.iter().map(|p| subst.get(p).cloned().unwrap_or(Ty::Never)).collect()
+        }
+        _ => return None,
+    };
+    let known: Vec<Option<&Ty>> = tc.args.iter().zip(&from_value).map(|(t, v)| [t, v].into_iter().find(|a| !matches!(a, Ty::Never | Ty::Unknown))).collect();
+    Some(filled_full_type(&tc.key, &tc.info.params, &known))
+}
+
 /// [union-set] The full type of a generic union as the cannot-infer message writes it:
 /// the arguments the arms fixed, and the parameter's own name where they did not.
 fn filled_full_type(key: &str, params: &[String], known: &[Option<&Ty>]) -> String {
@@ -55162,8 +55248,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // One mistake, one diagnostic: a payload the parameter's union refuses is
                     // reported there, and the call does not report it again [type-unknown-lenient].
                     // [call-expected-binds] Else what the call's own expected type binds.
+                    // [type-union-open-never] A call that returns a bare type parameter takes nothing
+                    // for the tag from its expected type (`T` is what the arguments make it), and the
+                    // tag with no type to take is the one-arm union over `Never`.
                     let hint = match agreed {
                         Some(_) => None,
+                        None if self.returns_a_bare_generic(candidates) => None,
                         None => self.expected_arg_hint(candidates, i, args.len(), type_args, expected).filter(|t| t.is_union_like() || t.strip_quals().is_one_arm_subset()),
                     };
                     let agreed = agreed.or(hint.as_ref());
@@ -56129,6 +56219,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 } else if let Some(found) = self.find_tag(name, name_span, expected) {
                     let one_arm = self.one_arm_tag.take();
+                    let open = self.open_tag.take();
                     self.record_callee(self.key(span), Callee::Tag);
                     // [union-arm-reading] As `Ok r` reads `r`: its payload, where the tag's is wanted.
                     if let (Some((bare, want)), Some(a)) = (&found, args.first()) {
@@ -56136,7 +56227,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.note_tag_payload(a.span(), &arg_tys[0], &bare, want.as_ref());
                     }
                     return match found {
-                        Some((bare, _)) => self.tag_applied(&bare, Self::passed_straight_on(arg_tys[0].clone(), &bare, expected), one_arm, span),
+                        Some((bare, _)) => self.tag_applied(&bare, Self::passed_straight_on(arg_tys[0].clone(), &bare, expected), one_arm, open, span),
                         None => Ty::Unknown,
                     };
                 }
@@ -61568,6 +61659,15 @@ fn ceiling_index(declared: &crate::types::UnionInfo, ceiling: &crate::types::Uni
         Some(none) if ceiling.none_arm && i > none => i - 1,
         _ => i,
     }
+}
+
+/// [type-union-open-never] A tag of a generic union applied with no expected type, whose
+/// arguments the payload leaves open.
+struct OpenTag<'p> {
+    decl: &'p ast::TypeDecl,
+    key: String,
+    arm: usize,
+    payload: Ty,
 }
 
 /// [union-row] The position of a declaration's row parameter among its type
