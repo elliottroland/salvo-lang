@@ -324,3 +324,121 @@ fn main() [use] -> None {
 //= stdout
 //= SN SSN N SSS
 //= true true false
+
+//--- a_narrowed_optional_when_names_its_own_arms
+// [when-own-arm] [when-chain] A `when` over a name narrowed to `Some` names the arms of its own union: `is Some` is
+// the arm (its binder the payload), the payload's arms are the chain or a type it holds.
+fn whole(o: Int??) [] -> Str => o {
+    if o is None {
+        return "None"
+    }
+    return when o {
+        is Some s { "Some ${s ?: -1}" }
+    }
+}
+
+fn chains(o: Int??) [] -> Str => o {
+    if o is None {
+        return "None"
+    }
+    return when o {
+        is Some Some n { "Some (Some ${n})" }
+        is Some None { "Some None" }
+    }
+}
+
+fn a_type_head(o: Int??) [] -> Str => o {
+    if o is None {
+        return "None"
+    }
+    return when o {
+        is Int n { "Int ${n}" }
+        is Some None { "Some None" }
+    }
+}
+
+fn deeper(o: Int???) [] -> Str => o {
+    if o is None {
+        return "None"
+    }
+    return when o {
+        is Some Some Some n { "SSS ${n}" }
+        is Some Some None { "SSN" }
+        is Some None { "SN" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Int?? = None
+    let b: Int?? = Some None
+    let c: Int?? = Some(Some 3)
+    println("${whole(a)} | ${whole(b)} | ${whole(c)}")
+    println("${chains(a)} | ${chains(b)} | ${chains(c)}")
+    println("${a_type_head(a)} | ${a_type_head(b)} | ${a_type_head(c)}")
+    let n: Int??? = None
+    let sn: Int??? = Some None
+    let ssn: Int??? = Some(Some None)
+    let sss: Int??? = Some(Some(Some 4))
+    println("${deeper(n)} ${deeper(sn)} ${deeper(ssn)} ${deeper(sss)}")
+}
+//= stdout
+//= None | Some -1 | Some 3
+//= None | Some None | Some (Some 3)
+//= None | Some None | Int 3
+//= None SN SSN SSS 4
+
+//--- a_when_over_a_nested_optional_reaches_its_levels
+// [when-chain] A `when` over a nested optional names the chain of `Some`s to the depth it is written.
+fn two(x: Int??) [] -> Str => x {
+    return when x {
+        is Some Some n { "Some (Some ${n})" }
+        is Some None { "Some None" }
+        is None { "None" }
+    }
+}
+
+fn by_type(x: Int??) [] -> Str => x {
+    return when x {
+        is Int n { "Int ${n}" }
+        is Some None { "Some None" }
+        is None { "None" }
+    }
+}
+
+fn the_arm_whole(x: Int??) [] -> Str => x {
+    return when x {
+        is Some Some n { "deep ${n}" }
+        is Some { "Some" }
+        is None { "None" }
+    }
+}
+
+fn three(x: Int???) [] -> Str => x {
+    return when x {
+        is Some Some Some n { "SSS ${n}" }
+        is Some Some None { "SSN" }
+        is Some None { "SN" }
+        is None { "N" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Int?? = None
+    let b: Int?? = Some None
+    let c: Int?? = Some(Some 3)
+    println("${two(a)} | ${two(b)} | ${two(c)}")
+    println("${by_type(a)} | ${by_type(b)} | ${by_type(c)}")
+    println("${the_arm_whole(a)} | ${the_arm_whole(b)} | ${the_arm_whole(c)}")
+    let n: Int??? = None
+    let sn: Int??? = Some None
+    let ssn: Int??? = Some(Some None)
+    let sss: Int??? = Some(Some(Some 4))
+    println("${three(n)} ${three(sn)} ${three(ssn)} ${three(sss)}")
+}
+//= stdout
+//= None | Some None | Some (Some 3)
+//= None | Some None | Int 3
+//= None | Some | deep 3
+//= N SN SSN SSS 4

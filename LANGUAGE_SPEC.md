@@ -957,8 +957,8 @@ Conventions:
   that is a whole union (`is Good Bad` on a `Verdict<Verdict<Int>>`, `is Good Str`
   on a `Verdict<IntOrStr>`) it is a test of the outer arm, then of the payload's
   arm, at run time, as `is Some None` is, and narrows to that payload
-  (`Checker::reach_through`). A `when` arm does not reach into a tag's payload
-  yet (each such arm is `when-exhaustive:dead-branch`; ROADMAP §0ed). A tag test on a value that is
+  (`Checker::reach_through`). A `when` head reaches into a tag's payload
+  the same way [when-chain]. A tag test on a value that is
   no union is decided by its type: a value of one tag is never another
   (`is-union:no-arm-matches`, "this check can never succeed"). `is Int` on a
   `Good Int` arm still matches it, since a tag is transparent
@@ -1375,7 +1375,8 @@ Conventions:
   `!is`, and in a `when` head. A test that reaches into one arm's payload (`reach_through`, `is Int`
   on a `Good` of `Good BadOrInt`) is a test of the payload's arms and is not refused for the tag it does
   not name; a tag the name's own union has names its arm (`is Some` on a narrowed `Int??` is the
-  always-true test of the `Some` it holds, `is None` there is refused [option-arms]). A loop is judged on its last walk, over what its head knows after every turn's back
+  always-true test of the `Some` it holds, `is None` there is refused [option-arms]), and a `when` head is judged
+  the same way [when-own-arm]. A loop is judged on its last walk, over what its head knows after every turn's back
   edge, so a test impossible on the first turn but possible after the body widens the name is
   accepted. Tests: `check/flow/impossible_tests.sv`.
 * [union-narrow-arm] **A name narrowed to one arm is that arm, as a name written as the arm is**
@@ -1995,8 +1996,9 @@ Conventions:
     at run time) and `o is None` is `is-union:no-arm-matches`. The payload's own arms are the prefix chain, `o is Some
     None` / `o is Some Some` (`check::own_option_arm`: the rest of the chain tests the payload at the level the place
     stores it), a binder (`is Some inner`, `let Some inner = o`), `o.flat()`, or several `?:`. A test of a type the
-    payload holds (`o is Int`) reaches through as on the whole `Int??`. A `when` over `Option.Some U` still tests `U`'s
-    arms (the unwrap is recorded at the subject; ROADMAP has the asymmetry with a named union's known arm); a call
+    payload holds (`o is Int`) reaches through as on the whole `Int??`. A `when` over such a name names the same arms
+    [when-own-arm]; a `when` over `Option.Some U`, `U` a union that is no optional, still tests `U`'s arms (the unwrap is
+    recorded at the subject); a call
     through a fn value or an implicit whose arguments were typed before the callee was known reads a narrowed `Some`
     as its payload exactly as a declared call does. Tests: `check/named_unions/nested_option.sv#a_narrowed_optional_tests_its_own_arms`,
     `check/flow/impossible_tests.sv#a_payload_test_stays`, `check/flow/prefix_steps.sv#an_optional_local`,
@@ -2050,10 +2052,8 @@ Conventions:
     keeps the level (`flat_arms` keeps a nested optional one arm: `Int??` with `None`, `3`
     or an `Int?` is an `Int??`), paths over a nested optional join as its declared type
     (`join_types_on_paths`), and a copy of an optional of a borrow keeps it (`copy(xs.get(i))`
-    over a `List<Int?>` is an `Int??`). Not built: a `when` head reaches no inner level
-    (`is Some None` or `is Int` in a `when` over an `Int??` is
-    `when-exhaustive:dead-branch`; test with `is`, or `is Some` and a `when` over the
-    payload), and once a check took the outer `None` out the place reads as the payload, so
+    over a `List<Int?>` is an `Int??`). A `when` head reaches the inner levels as
+    a test does (`is Some None`, `is Int` in a `when` over an `Int??` [when-chain]), and once a check took the outer `None` out the place reads as the payload, so
     a later `is Some None` there is `is-union:no-arm-matches` (`is None` is the inner one,
     and narrows the place to `None`, which a lift back reads as the outer one; nothing is
     emitted, owner N13c). Paths whose types differ join as the declared type even when
@@ -7448,6 +7448,47 @@ Conventions:
     tree, which the lowering has not touched; an unlowered
     `?:`, `?.` or `?>` reaching the checker is `op-elvis:not-lowered` /
     `op-safe-nav:not-lowered` / `expr-safe-pipe:not-lowered`.
+* [when-own-arm] **A `when` over a name narrowed to one arm names the arms of the name's own union**
+  (user decision 2026-12-17, N24c; the rule of an `is` test since question 109 (c) [option-arms]): the
+  subject is a one-arm subset whose payload is a union (`Option.Some (Int?)` after `o is None { return … }` on an `Int??`;
+  `R.Good` of `Good BadOrInt | Fail Str` after `r is Fail { return … }`), the `when` reads that payload
+  (the unwrap is recorded at the subject, as an `is` test of the payload does [union-arm-reading]), and a head is read
+  as a test of the name:
+  * the arm's tag alone (`is Some s`, `is Good g`) is **the arm whole**: always taken, its binder the payload, the
+    arm's `Some`/`Good` every payload arm; the arms of the payload it leaves are dead for the heads after it;
+  * the arm's tag and more (`is Some None`, `is Some Some n`, `is Good Bad`, `is Good Int i`) tests the payload with
+    the rest of the head, at the level the place stores it [option-arms];
+  * a type or a qualifier the payload holds (`is Int n`) reaches through, as `o is Int` and `r is Int` do;
+  * the tag of another arm (`is None` on a name that holds `Some`, `is Bad` on `R.Good`) is a dead branch,
+    `when-exhaustive:dead-branch` where an `if` gets `is-union:no-arm-matches`; a missing payload arm is
+    `when-exhaustive:missing-arms`, named under the arm's tag (`Some None`, `Good Int`).
+  The name stays the arm in every branch (the IR narrows nothing: `Checked::own_whens` keys the `when`, so the IR
+  reads the arm's payload out of the subject's storage once, the binding form's included). A row arm's free union
+  keeps its own reach into members [free-union], and a borrowed element narrowed to one arm (a `for` element of a
+  `List<R>` after `r is Fail { continue }`) is still refused as no union (`when-union-subject:not-a-union`, ROADMAP). A lowered `?:`, `?.` or `?>` keeps its reading of
+  the payload. The rule is one for `if` and `when`, for `Option` and named unions: if it bites more often than it
+  helps, it is to be reconsidered for both at once, never for one alone. Tests:
+  `check/named_unions/nested_option.sv#a_narrowed_optional_when_names_its_own_arms`,
+  `check/named_unions/when_own_arms.sv#a_when_over_a_narrowed_arm_names_the_arm`,
+  `check/named_unions/narrow_payload.sv#prefix_chain_narrows_to_the_outer_arm`, run data
+  `run/named_unions/nested_option.sv#a_narrowed_optional_when_names_its_own_arms`,
+  `run/named_unions/when_own_arms.sv#a_when_over_a_narrowed_arm_names_the_arm`.
+* [when-chain] **A `when` head may reach into an arm's payload union** (N24c): a head no arm of the subject takes
+  that names a chain through one arm (`is Some None`, `is Some Some n` on an `Int??`; `is Good Bad`,
+  `is Good Int i`, `is Outer Wrapped Bad` on a named union) or a type that arm's payload holds (`is Int n`) is
+  a test of the arm and then of its payload, level by level, to the depth it is written. The `when` covers an arm
+  only when its heads cover every arm of its payload, to every depth (`Good Bad` and `Good Int` for a `Good BadOrInt`),
+  and `when-exhaustive:missing-arms` names what is left under the arm's tags (`Good Int`, `Some Some None`);
+  a head whose arms an earlier head took is dead (`when-exhaustive:dead-branch`), and an arm taken whole (`is Good g`)
+  takes its chains with it. Where a head matches a chain through two arms, it is `union-nominal:reach-ambiguous`.
+  The test is the arm's, then each level's (`UnionTest::reach`), so the IR lowers the `when` as a chain of tests
+  [free-union]. A head through a named union leaves the name its outer arm and its binder the payload the chain
+  names; a chain on an optional narrows the name as an `is` test does. A chain may be deeper than an `is` test through
+  named unions reads (`is Outer Wrapped Bad`, three tags). Tests:
+  `check/named_unions/nested_option.sv#a_when_over_a_nested_optional_reaches_its_levels`,
+  `check/named_unions/when_own_arms.sv`, `check/tags/selection.sv#a_when_over_a_union_of_unions_names_every_tag`, run data
+  `run/named_unions/nested_option.sv#a_when_over_a_nested_optional_reaches_its_levels`,
+  `run/named_unions/when_own_arms.sv` (both backends).
 * [when-exhaustive] `when` must be exhaustive over the subject's arms;
   arms are consumed sequentially (each branch matches what previous
   branches left), and a branch that can match nothing is an error. A

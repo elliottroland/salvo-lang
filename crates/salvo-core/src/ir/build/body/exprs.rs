@@ -3915,13 +3915,61 @@ impl<'a, 'p> Lower<'a, 'p> {
             self.require_unwrap(subject, "a `when` over the payload");
         }
         let s = self.expr_subject(subject);
+        // [when-own-arm] A `when` over a name that holds one arm tests the arm's payload and leaves
+        // the name the arm (the checker keys the arm by the `when`).
+        let own_arm = self.ctx.checked.own_whens.contains_key(&self.key(span));
         // [union-unwrap] A one-arm subset whose payload is a union is that union by value.
-        let subj_ty = s.ty.payload_union().unwrap_or_else(|| s.ty.clone());
+        let mut subj_ty = s.ty.payload_union().unwrap_or_else(|| s.ty.clone());
         let id = self.id();
         // [when-bind] `when name = subject { … }`: bind the subject once into
         // the named local and switch on it; the arms narrow from that place.
         // The plain form switches on the subject's own stored place.
         let (prelude, subject_read, place) = match binding {
+            // [when-own-arm] [when-bind] The binding is the subject, the arm it holds; the `when`
+            // switches on the arm's payload, read out of the binding once.
+            Some(name) if own_arm => {
+                let value = match s.kind {
+                    ExprKind::UnwrapArm { value, .. } => *value,
+                    _ => s,
+                };
+                let some = self.checked_ty(subject).is_some_and(|t| t.strip_quals().is_option_some());
+                let vty = value.ty.clone();
+                let mut prelude = Vec::new();
+                // A named union's arm is its union at run time, so the binding holds it; the `Some`
+                // of an optional is its payload, so the binding is bound to the payload read out of
+                // the subject's storage, as `let y = o` is.
+                let at = match (&value.kind, some) {
+                    (ExprKind::Read { place, .. }, true) => place.clone(),
+                    _ => {
+                        let local = if some { self.fresh("__subject") } else { self.bind(&name.name, vty.clone()) };
+                        let lid = self.id();
+                        if !some {
+                            self.note_bind(lid, name);
+                        }
+                        prelude.push(Stmt::Let { id: lid, local: local.clone(), ty: vty.clone(), value });
+                        Place { root: local, steps: Vec::new() }
+                    }
+                };
+                match self.own_payload_of(subject, at, vty) {
+                    Some((bind, payload_ty, payload)) => {
+                        prelude.push(bind);
+                        subj_ty = payload_ty.clone();
+                        let read = Expr { ty: payload_ty.clone(), span, kind: ExprKind::Read { place: Place { root: payload.clone(), steps: Vec::new() }, consume: false, moved: false } };
+                        if some {
+                            let local = self.bind(&name.name, payload_ty.clone());
+                            let lid = self.id();
+                            self.note_bind(lid, name);
+                            prelude.push(Stmt::Let { id: lid, local, ty: payload_ty, value: read.clone() });
+                        }
+                        (prelude, read, Some(Place { root: payload, steps: Vec::new() }))
+                    }
+                    None => {
+                        self.error(span, messages::union_arm_reading_unrecorded_read("a `when` over the arm a binding holds", &subj_ty.to_string()));
+                        let read = Expr { ty: subj_ty.clone(), span, kind: ExprKind::MakeNone };
+                        (prelude, read, None)
+                    }
+                }
+            }
             Some(name) => {
                 let local = self.bind(&name.name, subj_ty.clone());
                 let lid = self.id();
@@ -3929,6 +3977,28 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let bind = Stmt::Let { id: lid, local: local.clone(), ty: subj_ty.clone(), value: s };
                 let read = Expr { ty: subj_ty.clone(), span, kind: ExprKind::Read { place: Place { root: local.clone(), steps: Vec::new() }, consume: false, moved: false } };
                 (vec![bind], read, Some(Place { root: local, steps: Vec::new() }))
+            }
+            // [when-own-arm] The `Some` a name was narrowed to, holding an optional, is stored as the
+            // nested optional: its payload is that storage narrowed one level, read out once.
+            None if own_arm && self.checked_ty(subject).is_some_and(|t| t.strip_quals().is_option_some()) => {
+                let stored = self.stored_place_of(subject).map(|place| match self.storage.get(&place.root) {
+                    Some((root, _)) if place.steps.is_empty() && self.is_narrowing(&place.root) => Place { root: root.clone(), steps: Vec::new() },
+                    _ => place,
+                });
+                let from_ty = self.ctx.checked.flow_stored(self.key(subject.span())).map(|t| self.ctx.ir_ty(t)).unwrap_or_else(|| s.ty.clone());
+                match stored.and_then(|at| self.own_payload_of(subject, at, from_ty)) {
+                    Some((bind, payload_ty, local)) => {
+                        subj_ty = payload_ty.clone();
+                        let read = Expr { ty: payload_ty, span, kind: ExprKind::Read { place: Place { root: local.clone(), steps: Vec::new() }, consume: false, moved: false } };
+                        (vec![bind], read, Some(Place { root: local, steps: Vec::new() }))
+                    }
+                    // [backend-never-wrong] No storage to read the payload out of: refused, never
+                    // tested at the wrong level.
+                    None => {
+                        self.error(span, messages::union_arm_reading_unrecorded_read("a `when` over the `Some` a name holds", &subj_ty.to_string()));
+                        (Vec::new(), s, None)
+                    }
+                }
             }
             // [union-arm-reading] The payload of one arm held as its union is read out once, and
             // the arms narrow from it.
@@ -3948,7 +4018,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         // arm of one switch: the `when` is a chain of tests, in order.
         let reaches = branches.iter().any(|br| self.ctx.checked.tests.get(&self.key(br.span)).and_then(|t| t.arms()).is_some_and(|t| t.reach.is_some()));
         if let (true, Some(place)) = (reaches, place.clone()) {
-            let chain = self.when_chain(binding, subject, branches, subject_read, place, ty, span, value);
+            let chain = self.when_chain(binding, subject, branches, subject_read, place, ty, span, value, own_arm);
             return if prelude.is_empty() { chain } else { self.block_expr(prelude, chain, span) };
         }
         let mut arms = Vec::new();
@@ -3972,7 +4042,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     let arm_ty = self.held_optional_arm(subject, t).unwrap_or(arm_ty);
                     let name = br.binding.as_ref().map(|b| b.name.clone()).or_else(|| match subject {
                         // The binding form narrows its binding, not the expression it was bound from.
-                        AExpr::Ident(n) if binding.is_none() => Some(n.name.clone()),
+                        AExpr::Ident(n) if binding.is_none() && !own_arm => Some(n.name.clone()),
                         _ => None,
                     });
                     if let Some(name) = name {
@@ -4011,7 +4081,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     stmts.extend(self.bind_arm(local, subj_ty.clone(), place, subj_ty.clone(), None, Justification::Arm { switch: id, arm: i }, b));
                 }
             }
-            if let Some(b) = br.binding.as_ref().filter(|b| is_generated_binder(&b.name) && !binds_local(&stmts, &b.name)) {
+            if let Some(b) = br.binding.as_ref().filter(|b| (is_generated_binder(&b.name) || own_arm) && !binds_local(&stmts, &b.name)) {
                 self.bind_whole_subject(b, place.clone(), &subj_ty, Justification::Arm { switch: id, arm: i }, &mut stmts);
             }
             // [op-safe-nav] The kept arm of a lowered `?.` narrows its
@@ -4055,6 +4125,42 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
     }
 
+    /// [when-own-arm] The type the checker gave `subject`.
+    fn checked_ty(&self, subject: &AExpr) -> Option<Ty> {
+        self.ctx.checked.ty_of(self.file_idx, subject.span()).cloned()
+    }
+
+    /// [when-own-arm] The arm's payload a `when` over a name narrowed to one arm tests, read out of
+    /// `at` (where the subject's value is stored, at `from_ty`) once: the narrowing of an optional's
+    /// storage one level for the `Some` of a nested optional, as `let Some inner = o` makes one,
+    /// and the arm's unwrap for a named union's. `None` when the subject holds no such arm.
+    fn own_payload_of(&mut self, subject: &AExpr, at: Place, from_ty: Ty) -> Option<(Stmt, Ty, Local)> {
+        let subject_ty = self.checked_ty(subject)?;
+        let eff = crate::check::own_arm_when(&subject_ty)?.eff;
+        let ty = self.ctx.ir_ty(&eff);
+        let local = self.fresh("__payload");
+        let id = self.id();
+        if !subject_ty.strip_quals().is_option_some() {
+            let span = subject.span();
+            let read = Expr { ty: from_ty, span, kind: ExprKind::Read { place: at, consume: false, moved: false } };
+            let unwrap = crate::check::Convert { steps: vec![crate::check::ConvertStep::UnwrapArm { from: subject_ty.strip_quals().clone() }] };
+            let value = apply_convert(&unwrap, read, span);
+            return Some((Stmt::Let { id, local: local.clone(), ty: ty.clone(), value }, ty, local));
+        }
+        // A payload of several runtime arms is no one arm index: the narrowing is justified as a
+        // read of the narrowed name.
+        let because = if from_ty.strip_quals().value_arms().len() >= 2 {
+            match (self.current_test, self.last_branch) {
+                (Some(j), _) => j,
+                (None, Some(b)) => Justification::After { branch: b, arm: 0 },
+                (None, None) => return None,
+            }
+        } else {
+            Justification::Held { arm: 0, bound: true }
+        };
+        Some((Stmt::Narrow { id, local: local.clone(), ty: ty.clone(), from: at, from_ty, because }, ty, local))
+    }
+
     /// [pick-kept-binder] Binds a branch's binder that no arm narrowing bound (a head the checker
     /// decided, a set the subject already is) to the subject whole; with no stored subject to bind
     /// it from, refuses, rather than emit a read of nothing.
@@ -4071,7 +4177,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// tests over the subject stored at `place`, each branch narrowing it as its head does;
     /// an exhaustive one ends in an unreachable trap.
     #[allow(clippy::too_many_arguments)]
-    fn when_chain(&mut self, binding: Option<&ast::Ident>, subject: &AExpr, branches: &[ast::WhenBranch], subject_read: Expr, place: Place, ty: Ty, span: Span, value: bool) -> Expr {
+    fn when_chain(&mut self, binding: Option<&ast::Ident>, subject: &AExpr, branches: &[ast::WhenBranch], subject_read: Expr, place: Place, ty: Ty, span: Span, value: bool, own_arm: bool) -> Expr {
         let id = self.id();
         let mut arms = Vec::new();
         let mut otherwise = None;
@@ -4093,9 +4199,10 @@ impl<'a, 'p> Lower<'a, 'p> {
                 break;
             };
             let name = br.binding.as_ref().map(|b| b.name.clone()).or_else(|| match subject {
-                AExpr::Ident(n) if binding.is_none() => Some(n.name.clone()),
-                // [when-bind] The binding form narrows its binding, level by level.
-                _ => binding.map(|b| b.name.clone()),
+                AExpr::Ident(n) if binding.is_none() && !own_arm => Some(n.name.clone()),
+                // [when-bind] The binding form narrows its binding, level by level, unless the
+                // binding holds an arm whose payload the `when` tests [when-own-arm].
+                _ => binding.filter(|_| !own_arm).map(|b| b.name.clone()),
             });
             self.push_scope();
             let (cond, mut stmts) = self.reach_chain(subject_read.clone(), place.clone(), test, name.as_deref(), br.binding.as_ref(), br.span);

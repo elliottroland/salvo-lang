@@ -199,21 +199,16 @@ arm handled in another arm now passes the linear check and compiles on both back
   invariant) and needs the annotation; this already held for `List<Verdict<X>.Bad>`. Goes with the `Ty::Tagged`
   removal. Repro: `let vs = List(Bad("a" :: StrOrBool))` passed to `fn f(vs: List<Bad (Str | Bool)>)` over `type
   Verdict<T> = Bad T | Int`.
-- A `when` arm does not reach into a tag's payload (`is Good Bad` or `is Good Str` as an arm over `Verdict<Verdict<Int>>`
-  or `Verdict<IntOrStr>`: `when-exhaustive:dead-branch`), though the same `is` check does (`reach_through`); the `when`
-  side's reach (`when_reach_in`) covers rows of free unions only. Check data `tags/selection.sv` `nested_when` pins it.
 
 **Left by N20 (2027-03):**
 - **A kept parameter's optional `Mut` field, held in a local and tested, writes through** (found by N24, older than it): with
   `fn f(t: Team) { let m = t.maybe; if m is Mut Player b { b.hp = 3 } }` (`maybe: (Mut Player)?` a field of the kept `t`) analyzes
   clean, where `m.hp = 3` is `fate-derived-readonly:shares-fate`. The binder of a derived local's `Mut` arm writes without the
   derived-readonly check. `check/places/field_locals.sv` pins the refusal on the direct write only.
-- **A named union's known arm refuses a `when` over its payload union** (found by N24, older than it): with `type R = Good BadOrInt |
-  Fail Str`, after `if r is Fail { return … }`, `if r is Int { … }` reaches through `Good`'s payload, but `when r { is Bad { … } is Int
-  { … } }` is "matches no remaining union arm", and `when r { is Good g { … } }` passes the checker and stops in the IR builder ("a
-  `when` over the payload … recorded no unwrap"). `Option`'s `Some` reaches the payload's arms in a `when` (N24), though its `is`
-  tests name its own arms since N24b (question 109 (c): `is Some` always true, `is None` refused, `is Some None` the inner one): a
-  `when o { is Int … is None … }` on an `Int??` narrowed to `Some` still matches the inner `None`. Make the three agree.
+- **A `when` over a borrowed element narrowed to one arm is refused** (found by N24c, older than it): with `type R = Good BadOrInt |
+  Fail Str`, `for r in rs { if r is Fail { continue } when r { is Good Bad { … } is Good Int i { … } } }` over a `List<R>` is
+  `when-union-subject:not-a-union` ("found `Good ((BadOrInt) in rs)`"): the narrowed borrow is typed as the tag over a borrowed
+  payload, not as the one-arm subset `[when-own-arm]` reads. Loud. `if r is Good Bad` works there.
 - **`show(x) over T | None` with an implicit is accepted and does not compile** (found by N24, older than it): with `fn show<T>(x: T,
   ?show: (T) -> Str) -> Str`, `fn show(x: Int) -> Str`, `fn show(x: None) -> Str` and `fn pick<T>(x: T?, ?show: (T) -> Str) -> Str {
   return show(x) over T | None }`, `salvo analyze` is clean; Rust stops with "a value of type `?` reached rust code generation" and
@@ -1034,9 +1029,12 @@ The checker types nested optionals since N7c; Kotlin spells them since N14b ([kt
 into the payload is a test per level (`nested_option_test`), a value entering a nested optional is lifted one `WrapOption` per level
 (`lift_into_nested_option`, `option_levels`), and `Some` over a payload that may be `None` is a `Present` in the IR (`tagged`). What
 is left:
-- **A `when` over a nested optional reaches no inner level:** heads `is Some None`, `is Int` are `when-exhaustive:dead-branch`; `is None`
-  and `is Some` work. A three-level check after an inner one (`x is Int` on an `Int???` once `is Some Some None` was tested) is
+- **A three-level check after an inner one is refused:** `x is Int` on an `Int???` once `is Some Some None` was tested is
   `is-union:no-arm-matches`.
+- **An `is` test through three named-union tags is refused** (found by N24c): with `type Inner = Bad | Int`, `type Mid = Wrapped Inner |
+  Other Str`, `type Top = Outer Mid | Plain Str`, `t is Outer Wrapped Bad` is `is-union:no-arm-matches`, where `when t { is Outer
+  Wrapped Bad { … } … }` reaches all three levels (N24c's chain heads). `reach_through` (the `is` side) reaches one level of a named
+  union; `chain_find` (the `when` side) goes to any depth. Give the `is` test the same chain.
 - **`None?` (an `Option<None>`)**: `x is Some` and `x is Some None` on one are `is-union:no-arm-matches`; `x is None` works.
 - **`Some None` as an operand** (left by N14d): an operator's operands are typed with no expected type, so `t == Some None` for a `t: Int???` reads `Some None` as a `None?` and is refused (`type-widen:explicit`, `None?` widened to `Int???`). Loud; `let s: Int??? = Some None` then `t == s` works. Typing an operand against the other operand's type would give it its level.
 - **Fn values over nested optionals do not check**: passing `fn lift(x: Int?) -> Int??` where `(x: Int?) -> Int??` is expected is

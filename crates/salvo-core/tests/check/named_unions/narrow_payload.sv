@@ -193,9 +193,17 @@ fn chain(r: Verdict<Verdict<Int>>) [] -> Int {
     return 0
 }
 
+// [when-own-arm] A type head reaches into the payload, as an `is` test does; two of the payload's
+// arms hold an `Int`, so a binder has no one type (one diagnostic: the binder is then unknown).
 fn through_the_name(w: Wide.Good) [] -> Int {
+    when w {
+        is Int { return 1 }
+    }
+}
+
+fn through_the_name_bound(w: Wide.Good) [] -> Int {
     return when w {
-        //~ error[union-arm-reading:payload-read]
+        //~ error[when-bind:several-types]
         is Int i { i }
     }
 }

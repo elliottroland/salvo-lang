@@ -294,3 +294,220 @@ fn f(a: Int??, b: Int?, xs: List<Int?>) [] -> Int => a, b, xs {
     let _gone = absent(a) || absent(w)
     return 0
 }
+
+//--- a_narrowed_optional_when_names_its_own_arms
+// [when-own-arm] A `when` over a name narrowed to `Some` names the arms of the name's own union, as an `is`
+// test does: `is Some` is the arm (its binder the payload), `is None` is not an arm it holds, and the
+// payload's arms are the chain (`is Some None`, `is Some Some n`) or a type the payload holds
+// (`is Int n`, as `o is Int` reaches through).
+fn whole(o: Int??) [] -> Int => o {
+    if o is None {
+        return 0
+    }
+    return when o {
+        is Some s {
+            //~ type[Int?]
+            type?(s)
+            s ?: 1
+        }
+    }
+}
+
+fn own_arm_only(o: Int??) [] -> Int => o {
+    if o is None {
+        return 0
+    }
+    return when o {
+        is Some s { s ?: 1 }
+        //~ error[when-exhaustive:dead-branch]
+        is None { 2 }
+    }
+}
+
+fn payload_arms_are_not_the_arms(o: Int??) [] -> Int => o {
+    if o is None {
+        return 0
+    }
+    //~ error[when-exhaustive:missing-arms]
+    return when o {
+        is Int n { n }
+        //~ error[when-exhaustive:dead-branch]
+        is None { 2 }
+    }
+}
+
+fn chains(o: Int??) [] -> Int => o {
+    if o is None {
+        return 0
+    }
+    return when o {
+        is Some Some n {
+            //~ type[Int]
+            type?(n)
+            n
+        }
+        is Some None { 2 }
+    }
+}
+
+fn a_type_head(o: Int??) [] -> Int => o {
+    if o is None {
+        return 0
+    }
+    return when o {
+        is Int n { n }
+        is Some None { 2 }
+    }
+}
+
+fn the_name_stays_its_arm(o: Int??) [] -> Int => o {
+    if o is None {
+        return 0
+    }
+    return when o {
+        is Some Some _ {
+            //~ type[Option.Some (Int?)]
+            type?(o)
+            1
+        }
+        is Some None { 2 }
+    }
+}
+
+fn a_missing_chain(o: Int??) [] -> Int => o {
+    if o is None {
+        return 0
+    }
+    //~ error[when-exhaustive:missing-arms]
+    return when o {
+        is Some Some n { n }
+    }
+}
+
+fn the_chain_twice(o: Int??) [] -> Int => o {
+    if o is None {
+        return 0
+    }
+    return when o {
+        is Some Some n { n }
+        //~ error[when-exhaustive:dead-branch]
+        is Some Some m { m }
+        is Some None { 2 }
+    }
+}
+
+fn a_deeper_subject(o: Int???) [] -> Int => o {
+    if o is None {
+        return 0
+    }
+    return when o {
+        is Some Some n { n ?: 5 }
+        is Some None { 2 }
+    }
+}
+
+fn a_deeper_chain(o: Int???) [] -> Int => o {
+    if o is None {
+        return 0
+    }
+    return when o {
+        is Some Some Some n { n }
+        is Some Some None { 2 }
+        is Some None { 3 }
+    }
+}
+
+//--- a_when_over_a_nested_optional_reaches_its_levels
+// [when-chain] A `when` over a nested optional names the chain of `Some`s a test does, to the depth
+// it is written, and is exhaustive over the chained arms.
+fn two_levels(x: Int??) [] -> Int => x {
+    return when x {
+        is Some Some n {
+            //~ type[Int]
+            type?(n)
+            n
+        }
+        is Some None { 1 }
+        is None { 2 }
+    }
+}
+
+fn two_levels_by_binder(x: Int??) [] -> Int => x {
+    return when x {
+        is Some inner { inner ?: 1 }
+        is None { 2 }
+    }
+}
+
+fn a_type_reaches(x: Int??) [] -> Int => x {
+    return when x {
+        is Int n { n }
+        is Some None { 1 }
+        is None { 2 }
+    }
+}
+
+fn three_levels(x: Int???) [] -> Int => x {
+    return when x {
+        is Some Some Some n { n }
+        is Some Some None { 1 }
+        is Some None { 2 }
+        is None { 3 }
+    }
+}
+
+fn a_missing_inner_none(x: Int???) [] -> Int => x {
+    //~ error[when-exhaustive:missing-arms]
+    return when x {
+        is Some Some Some n { n }
+        is Some None { 2 }
+        is None { 3 }
+    }
+}
+
+fn a_missing_outer_none(x: Int??) [] -> Int => x {
+    //~ error[when-exhaustive:missing-arms]
+    return when x {
+        is Some Some n { n }
+        is Some None { 1 }
+    }
+}
+
+fn a_head_twice(x: Int??) [] -> Int => x {
+    return when x {
+        is Some None { 1 }
+        //~ error[when-exhaustive:dead-branch]
+        is Some None { 2 }
+        is Some Some n { n }
+        is None { 3 }
+    }
+}
+
+fn the_whole_arm_after_a_chain(x: Int??) [] -> Int => x {
+    return when x {
+        is Some Some n { n }
+        is Some { 1 }
+        is None { 2 }
+    }
+}
+
+fn the_arm_whole_covers_its_chains(x: Int??) [] -> Int => x {
+    return when x {
+        is Some { 1 }
+        //~ error[when-exhaustive:dead-branch]
+        is Some None { 2 }
+        is None { 3 }
+    }
+}
+
+fn a_branch_names_the_level_it_narrows_to(x: Int??) [] -> Int => x {
+    return when x {
+        is Some Some n { n }
+        is Some None {
+            //~ type[Int??]
+            type?(x)
+            1
+        }
+        is None { 2 }
+    }
+}

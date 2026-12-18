@@ -48,14 +48,12 @@ fn nested(r: Verdict<Verdict<Int>>) -> Int {
     return 0
 }
 
-// A `when` arm does not reach into a tag's payload yet (`is Good Bad`, `is Good Str`): each such
-// arm matches no arm of the subject.
+// [when-chain] A `when` head reaches into a tag's payload (`is Good Bad`, `is Bad Good`), and the
+// `when` is exhaustive over the chained arms: the ones no head names are the ones it is missing.
 fn nested_when(r: Verdict<Verdict<Int>>) -> Str {
     //~ error[when-exhaustive:missing-arms]
     return when r {
-        //~ error[when-exhaustive:dead-branch]
         is Good Bad { "good bad" }
-        //~ error[when-exhaustive:dead-branch]
         is Bad Good { "bad good" }
     }
 }

@@ -168,8 +168,25 @@ A tag works the same way: `v is Good` on a `Verdict` narrows `v` to its `Good` a
 when the tag alone would be ambiguous. What follows the tag tests the payload: on a `Verdict<Verdict<Int>>`, `v is Good Bad`
 is true when `v` is a `Good` whose payload is a `Bad`, and leaves `v` its `Good` arm, as `x is Some None` leaves `x` its `Some`;
 a binder after the chain, `v is Good Bad b`, binds the inner payload. `v is Good Str` on a `Verdict<IntOrStr>` tests the
-payload's arm in the same way. A `when` arm does not reach into a tag's payload: write the arm `is Good g` and a `when` over
-`g` inside it.
+payload's arm in the same way. A `when` head reaches into a tag's payload just as far as it is written, to any depth, and the
+`when` is exhaustive over the arms its chains name:
+
+```salvo
+type BadOrInt = Bad | Int
+type R = Good BadOrInt | Fail Str
+
+fn show(r: R) -> Str {
+    return when r {
+        is Good Bad { "bad" }
+        is Good Int i { "int ${i}" }      // `i` is the `Int`
+        is Fail f { "fail ${f}" }
+    }                                     // leave `is Good Int` out and `Good Int` is the arm missing
+}
+```
+
+`is Good g` beside chains is the arm whole (its binder is the payload, a `BadOrInt`), so a chain after it is dead, and a chain
+before it takes what it names out of it. The same holds on an optional of an optional: `is Some None`, `is Some Some n`, `is
+None` are the three arms of an `Int??`.
 
 **A name narrowed to one arm is that arm.** After `n is Int`, `n` is a `Number.Int`: a value of `Number` known to hold its
 `Int` arm, the same type a parameter written `n: Number.Int` has. It is passed whole wherever its union is wanted, ranks as its
@@ -197,6 +214,14 @@ A test the name may still pass stays accepted, a loop whose back edge widens the
 and a test that reaches into the arm's payload (`is Int` on a `Good` of `Good BadOrInt`, `is Good Bad` on a `Good`) is a
 test of the payload's arms. A tag of the name's own union names its arm: on an `Int??` narrowed to `Some`, a second `is
 Some` is always true and `is None` is refused; the inner optional is `is Some None` / `is Some Some`.
+
+A `when` over such a name reads the same way, one rule for `if` and `when`, for `Option` and named unions alike (rule to be
+reconsidered for both at once, never for one alone): the arm's tag is the arm, a head that follows it is a test of the payload,
+and the tag of another arm is a head no remaining arm can match. After `if r is Fail { return 0 }` on a `Good BadOrInt | Fail
+Str`, `is Good g` is the arm whole (`g` is the `BadOrInt`), `is Good Bad` and `is Good Int i` are its payload's arms, `is Int
+i` reaches through as `r is Int` does, and `is Bad` is a dead branch, as `r is Bad` is `is-union:no-arm-matches`. On an
+`Int??` narrowed to `Some`, `is Some s` is the arm (`s` is the `Int?`), `is Some None` and `is Some Some n` its payload's
+arms, and `is None` a dead branch; the name stays the arm in every branch.
 
 ```salvo
 type Json = Object Map<Str, Json> | Str | Null : ToStr<self> {
@@ -474,7 +499,9 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   a level off, turning both `None` and `Some None` into `None`. Once a test has narrowed `x` to its
   `Some`, `x` is that arm: `x is Some` again is always true and `x is None` is refused, as on any union's
   arm, so the inner optional is tested by the chain (`x is Some None`, `x is Some Some`), read by a binder
-  (`let Some inner = x`), by `x.flat()`, or by two `?:`.
+  (`let Some inner = x`), by `x.flat()`, or by two `?:`. A `when` names the same chains
+  (`when x { is Some Some n { … } is Some None { … } is None { … } }` is exhaustive), and over an `x` narrowed to
+  its `Some` it names the arms of that `Some`, as an `is` test does.
 
   ```salvo
   fn first_set(xs: List<Int?>) -> Int? {

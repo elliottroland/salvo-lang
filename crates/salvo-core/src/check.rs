@@ -1553,6 +1553,10 @@ pub struct Checked {
     /// what `#{kept}` and `#{last}` resolved to, which the typed dump
     /// writes in the hole (`#{kept: Int}`).
     pub hole_arms: KeyMap<Ty>,
+    /// [when-own-arm] For each `when` over a name that holds one arm whose payload is a union
+    /// (keyed by the `when`): that arm. The branches test the payload and leave the name the arm,
+    /// so the IR reads the payload out of the subject's storage once and narrows no name.
+    pub own_whens: KeyMap<Ty>,
     /// [call-over-cells] For each `over` call (keyed by the `Expr::Over`
     /// node): the leaves of its condition chain, as `desugar::over_when`
     /// builds them. Each leaf's call is keyed by its copy, each hole test by
@@ -36343,6 +36347,98 @@ struct WhenReach {
     arm_done: bool,
     test: UnionTest,
     narrowed: Ty,
+    /// [when-chain] What a binder of the head names, where that is not read off `narrowed` (a
+    /// chain through a named union leaves the subject its outer arm, and the binder the leaf's).
+    bind: Option<Ty>,
+}
+
+/// [when-chain] What a `when` has left to cover inside one arm that chain heads reached into
+/// (`is Some None`, `is Good Bad`): the arms of that arm's payload level by name, those still
+/// uncovered, and per arm some heads reached into again, what is left inside it.
+struct ChainLeft {
+    names: Vec<String>,
+    left: Vec<usize>,
+    sub: HashMap<usize, ChainLeft>,
+}
+
+impl ChainLeft {
+    fn new(level: &Ty) -> ChainLeft {
+        let names: Vec<String> = level.arms().iter().map(|a| chain_arm_name(level, a)).collect();
+        ChainLeft { left: (0..names.len()).collect(), names, sub: HashMap::new() }
+    }
+
+    /// Covers the arms `taken` of the level `path` reaches (`levels[0]` is this node's level, one
+    /// entry of `path` per level before the last); whether that covered something new.
+    fn cover(&mut self, levels: &[Ty], path: &[usize], taken: &[usize]) -> bool {
+        let Some((&k, rest)) = path.split_first() else {
+            let fresh = taken.iter().any(|t| self.left.contains(t));
+            self.left.retain(|t| !taken.contains(t));
+            return fresh;
+        };
+        if !self.left.contains(&k) {
+            return false;
+        }
+        let child = self.sub.entry(k).or_insert_with(|| ChainLeft::new(&levels[1]));
+        let fresh = child.cover(&levels[1..], rest, taken);
+        if child.left.is_empty() {
+            self.left.retain(|t| *t != k);
+        }
+        fresh
+    }
+
+    /// The arms still to cover, each spelled as the chain that names it.
+    fn texts(&self, prefix: &str) -> Vec<String> {
+        self.left
+            .iter()
+            .flat_map(|&k| {
+                let at = format!("{prefix} {}", self.names[k]);
+                match self.sub.get(&k) {
+                    Some(sub) => sub.texts(&at),
+                    None => vec![at],
+                }
+            })
+            .collect()
+    }
+}
+
+/// [when-chain] How a chain names the arm `arm` of the union `level`: an optional's value arm is
+/// `Some`, a tagged arm is its tag, any other arm is its type.
+fn chain_arm_name(level: &Ty, arm: &Ty) -> String {
+    if level.is_option() {
+        return if arm.is_none_ty() { "None".to_string() } else { known::SOME_TAG.to_string() };
+    }
+    match arm.strip_quals() {
+        Ty::Tagged { tag, .. } => tag.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// [when-chain] Where chain heads reach: the union type of each level (the subject's first, the
+/// leaf's last), the arm taken at every level but the last, the head at the leaf level and the
+/// arms of the leaf level it takes.
+struct ChainFound {
+    levels: Vec<Ty>,
+    path: Vec<usize>,
+    leaf: CheckPat,
+    taken: Vec<usize>,
+    named: bool,
+}
+
+/// [when-own-arm] A name narrowed to one arm holding a union (`Option.Some (Int?)`, `R.Good` of
+/// `Good BadOrInt`), whose `when` names the arm's own tag and tests the payload `eff` under it.
+pub(crate) struct OwnWhen {
+    pub(crate) eff: Ty,
+    pub(crate) tag: String,
+}
+
+/// [when-own-arm] What one `when` head is on an [`OwnWhen`] subject.
+enum OwnHead {
+    /// The head tests the payload (the rest of a chain, or a type the payload holds).
+    Pass(CheckPat),
+    /// The head names the arm itself: always taken, its binder the payload.
+    Whole,
+    /// The head names another arm of the union (`is None`, a tag the name does not hold).
+    Refused,
 }
 
 /// A parsed `is` check: qualifiers + optional base type (or `None`).
@@ -45936,11 +46032,26 @@ impl<'p, 'r> Checker<'p, 'r> {
         branches: &'p [WhenBranch],
         span: Span,
     ) -> Ty {
+        // [when-own-arm] A subject narrowed to one arm that holds a union is tested by the arms of
+        // its own union: the `when` reads its payload, and the arm's tag names the arm itself. The
+        // name stays the arm in every branch.
+        // A lowered `?:`, `?.` or `?>` (its heads are holes) keeps its reading of the payload.
+        let own_when = own_arm_when(subj_ty).filter(|_| branches.iter().all(|b| b.hole.is_none()));
+        let orig_subj = subj_ty;
+        let payload_subj: Ty;
+        let subj_ty: &Ty = match &own_when {
+            Some(own) => {
+                payload_subj = own.eff.clone();
+                &payload_subj
+            }
+            None => subj_ty,
+        };
         // For the binding form the subject reads at its declared type; for the
         // plain form `repr_of` recovers a narrowed variable's storage type.
-        let repr = match binding {
-            Some(_) => subj_ty.clone(),
-            None => self.repr_of(subject, subj_ty),
+        let repr = match (binding, &own_when) {
+            (_, Some(own)) => own.eff.clone(),
+            (Some(_), None) => subj_ty.clone(),
+            (None, None) => self.repr_of(subject, subj_ty),
         };
         // [when-proj-subject] A borrowed union (`(A | B) in _`, an `in list`
         // element of a `List<A | B>`) is matched arm by arm, and each arm
@@ -45952,7 +46063,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // arm alone, exhaustive with it.
         // [option-arms] [union-arm-reading] A `when` over `Option`'s `Some` whose payload is a union
         // tests the payload's arms, read out of the arm, as an `is` test of it does.
-        if subj_ty.strip_quals().is_option_some() && subj_ty.strip_quals().payload_union().is_some() {
+        if own_when.is_some() {
+            self.record_unwrap_arm_allowed(subject.span(), orig_subj);
+            self.out.own_whens.insert(self.key(span), orig_subj.clone());
+        } else if subj_ty.strip_quals().is_option_some() && subj_ty.strip_quals().payload_union().is_some() {
             self.record_unwrap_arm_allowed(subject.span(), subj_ty);
         }
         let zero_row_arm: Vec<Ty> = match subj_ty.strip_quals() {
@@ -46060,7 +46174,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [free-union] Per row arm a head reached into: the members still to cover, and per
         // member reached by its tags, the tags still to cover.
         let mut row_left: HashMap<usize, RowLeft> = HashMap::new();
+        // [when-chain] Per arm some chain heads reached into: what is left to cover inside it.
+        let mut chain_left: HashMap<usize, ChainLeft> = HashMap::new();
         for branch in branches {
+            // [when-own-arm] A head that names the whole arm the subject holds, and one that names
+            // another arm of its union.
+            let mut own_whole = false;
+            let mut own_refused = false;
             // [when-lowered] A hole is every arm of the subject but its last
             // [op-elvis-last], or the arm left.
             let pat = match branch.hole {
@@ -46082,10 +46202,23 @@ impl<'p, 'r> Checker<'p, 'r> {
                     };
                     CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(exact), roots: Vec::new(), some: false, tag_of: None }
                 }
-                None => option_some_test(self.parse_check(&branch.check, Some(&subj_ty)), subj_ty),
+                None => {
+                    let parsed = self.parse_check(&branch.check, Some(orig_subj));
+                    let (pat, head) = when_head_pat(own_when.as_ref(), orig_subj, subj_ty, all_arms, parsed);
+                    own_whole = matches!(head, Some(OwnHead::Whole));
+                    own_refused = matches!(head, Some(OwnHead::Refused));
+                    pat
+                }
             };
             // [when-union-head] `is A | B`: every alternative's arms.
-            let alts: Vec<CheckPat> = branch.or.iter().map(|c| option_some_test(self.parse_check(c, Some(&subj_ty)), subj_ty)).collect();
+            let alts: Vec<CheckPat> = branch
+                .or
+                .iter()
+                .map(|c| {
+                    let parsed = self.parse_check(c, Some(orig_subj));
+                    when_head_pat(own_when.as_ref(), orig_subj, subj_ty, all_arms, parsed).0
+                })
+                .collect();
             let all_refs: Vec<&Ty> = all_arms.iter().collect();
             let matched: Vec<Ty> = remaining
                 .iter()
@@ -46101,6 +46234,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             } else {
                 (None, false)
+            };
+            // [when-chain] A head that names no arm may reach through one arm's payload union.
+            let (reach, reach_refused) = if reach.is_none() && !reach_refused && matched.is_empty() && branch.hole.is_none() && !own_refused && !pat.unresolved && alts.is_empty() && borrow.is_empty() && spread.is_none() {
+                match self.when_chain_reach(subj_ty, &test_repr, all_arms, &remaining, &pat, &mut chain_left, branch.span) {
+                    Ok(r) => (r, false),
+                    Err(()) => (None, true),
+                }
+            } else {
+                (reach, reach_refused)
             };
             let matched = match &reach {
                 Some(r) if r.arm_done => vec![all_arms[r.arm].clone()],
@@ -46180,7 +46322,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [union-narrow-arm] One arm whose payload is a named union binds that payload.
                 // [pick-kept-binder] A pick's generated binder of several kept arms is their subset.
                 let literal_base = literal_binder_base(&narrow_ty);
-                if literal_base.is_none() && branch.hole.is_none() && strip_proj_union(&narrow_ty).is_union_like() && binding_payload(&narrow_ty).is_none() {
+                let several = literal_base.is_none() && branch.hole.is_none() && !own_whole && strip_proj_union(&narrow_ty).is_union_like() && binding_payload(&narrow_ty).is_none();
+                if several {
                     self.error(b.span, messages::when_bind_several_types());
                 }
                 // [union-narrow-arm] A binding names the payload of the one arm it matched.
@@ -46188,6 +46331,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // arm's payload), even when that is itself one arm of a named union.
                 let bty = match binding_payload(&narrow_ty) {
                     _ if literal_base.is_some() => literal_base.clone().unwrap_or(Ty::Unknown),
+                    // [when-own-arm] A head naming the arm itself binds its payload, whole.
+                    _ if own_whole => subj_ty.clone(),
+                    _ if own_refused => Ty::Unknown,
+                    // [when-chain] A chain through a named union binds what its last arm holds.
+                    _ if reach.as_ref().is_some_and(|r| r.bind.is_some()) => reach.as_ref().and_then(|r| r.bind.as_ref()).map_or(Ty::Unknown, |b| binding_payload(b).unwrap_or_else(|| b.clone())),
                     Some(_) if branch.hole.is_some() && strip_proj_union(subj_ty).is_option() => match narrow_ty.strip_quals().option_payload().filter(|_| narrow_ty.strip_quals().is_option_some()) {
                         Some(part) => if narrow_ty.quals().is_empty() { part.clone() } else { part.clone().qualify(narrow_ty.quals().to_vec()) },
                         None => narrow_ty.clone(),
@@ -46202,7 +46350,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     None => narrow_ty.clone(),
                 };
                 // [type-unknown-lenient] A head already refused reads no payload: one mistake, one diagnostic.
-                let bty = if through_the_arm { Ty::Unknown } else { bty };
+                // [type-unknown-lenient] So is a binder of several types.
+                let bty = if through_the_arm || several { Ty::Unknown } else { bty };
                 self.out.expr_ty.insert(self.key(b.span), bty.clone());
                 // The `when` binding aliases the subject [fate-link].
                 let links = self.links_for_value(subject, b.span);
@@ -46219,11 +46368,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             let narrow_ty_now = narrow_ty.clone();
-            let narrows = vec![Narrow {
-                place: subject_place.clone(),
-                narrowed: narrow_ty,
-                declared: repr.clone(),
-            }];
+            // [when-own-arm] The subject stays the arm it holds.
+            let narrows = if own_when.is_some() {
+                Vec::new()
+            } else {
+                vec![Narrow {
+                    place: subject_place.clone(),
+                    narrowed: narrow_ty,
+                    declared: repr.clone(),
+                }]
+            };
             // Isolate this branch's consumption effects; only
             // fall-through branches reach the code after the `when`
             // [deduce-consume].
@@ -46270,7 +46424,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [is-narrow-guard] After a `when` on a variable, the subject is one
         // of the arms whose branches fall through (user decision
         // 2026-10-30): a branch that leaves took its arms with it.
-        if some_exit && binding.is_none() && !through_arms.is_empty() && !unresolved_check {
+        if some_exit && binding.is_none() && own_when.is_none() && !through_arms.is_empty() && !unresolved_check {
             // [flow-join] In the subject's arm order.
             let through: Vec<&Ty> = through_arms.iter().collect();
             // [option-arms] Over an optional of a borrowed union, the arms of the union the branches
@@ -46308,9 +46462,18 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [free-union] A row arm some heads reached into is missing what they did not cover.
             let missing: Vec<String> = remaining
                 .iter()
-                .map(|a| match all_arms.iter().position(|x| x == a).and_then(|i| row_left.get(&i)) {
-                    Some(left) => left.missing_text(a),
-                    None => a.to_string(),
+                .flat_map(|a| {
+                    let at = all_arms.iter().position(|x| x == a);
+                    let texts = match (at.and_then(|i| row_left.get(&i)), at.and_then(|i| chain_left.get(&i))) {
+                        (Some(left), _) => vec![left.missing_text(a)],
+                        (None, Some(left)) => left.texts(&chain_arm_name(subj_ty, a)),
+                        (None, None) => vec![a.to_string()],
+                    };
+                    // [when-own-arm] An arm of the payload is written under the arm's own tag.
+                    texts.into_iter().map(|t| match &own_when {
+                        Some(own) => format!("{} {t}", own.tag),
+                        None => t,
+                    })
                 })
                 .collect();
             self.error(
@@ -46443,11 +46606,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         let outer = self.union_test_for(repr, &whole).ok_or(false)?;
         // A head that takes every arm of the member is a test of the member alone.
         if took.len() == member_arms.len() {
-            return Ok(WhenReach { arm: a, arm_done, test: outer, narrowed: member.clone() });
+            return Ok(WhenReach { arm: a, arm_done, test: outer, narrowed: member.clone(), bind: None });
         }
         let narrowed = Ty::subset(ceiling.clone(), crate::types::ArmSet::of(took.iter().filter_map(|&k| arms.iter().nth(k)).collect()));
         let test = UnionTest { reach: Some(Box::new(UnionTest { inner: true, ..inner })), ..outer };
-        Ok(WhenReach { arm: a, arm_done, test, narrowed })
+        Ok(WhenReach { arm: a, arm_done, test, narrowed, bind: None })
     }
 
     /// [`Self::when_reach`]'s work: `Err(true)` when it reported an ambiguity, `Err(false)` when it
@@ -46526,7 +46689,119 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         let arm_done = row_left.get(&a).is_some_and(|l| l.left.is_empty());
         let test = UnionTest { reach: Some(Box::new(UnionTest { inner: true, ..inner })), ..outer };
-        Ok(WhenReach { arm: a, arm_done, test, narrowed })
+        Ok(WhenReach { arm: a, arm_done, test, narrowed, bind: None })
+    }
+
+    /// [when-chain] Where the head `pat` reaches into `level`, a union: a chain through an
+    /// optional's `Some` (`is Some None`), or through a named union's tagged arm or auto-tagged
+    /// member (`is Good Bad`, a type its payload holds), as many levels down as it is written.
+    /// `Err` names the arms a head reaches through ambiguously.
+    fn chain_find(&self, level: &Ty, pat: &CheckPat, depth: usize) -> Result<Option<ChainFound>, String> {
+        if depth > 12 {
+            return Ok(None);
+        }
+        let arms: Vec<Ty> = level.arms().to_vec();
+        // Through an optional's `Some`, into the optional it holds.
+        let through_some = |s: &Self, pat: &CheckPat| -> Result<Option<ChainFound>, String> {
+            let (Some(payload), Some(arm)) = (level.option_payload().filter(|p| p.is_bare_option()), arms.iter().position(|a| !a.is_none_ty())) else { return Ok(None) };
+            let rest = if pat.some { chain_rest(pat, payload) } else { pat.clone() };
+            Ok(s.chain_find(payload, &rest, depth + 1)?.map(|mut f| {
+                f.levels.insert(0, level.clone());
+                f.path.insert(0, arm);
+                f
+            }))
+        };
+        if pat.some && level.is_option() {
+            return through_some(self, pat);
+        }
+        let refs: Vec<&Ty> = arms.iter().collect();
+        let taken: Vec<usize> = (0..arms.len()).filter(|&k| self.arm_matches_among(&arms[k], &refs, pat)).collect();
+        if !taken.is_empty() {
+            return Ok(Some(ChainFound { levels: vec![level.clone()], path: Vec::new(), leaf: pat.clone(), taken, named: false }));
+        }
+        // A type the payload of a nested optional holds (`is Int` on an `Int??`) reaches through
+        // its `Some`, as a test of it does.
+        if level.is_option() && !pat.is_none && pat.tags.is_empty() && !pat.some {
+            return through_some(self, pat);
+        }
+        let mut hits: Vec<(usize, ChainFound)> = Vec::new();
+        for (k, arm) in arms.iter().enumerate() {
+            let (inner, next) = match arm.strip_quals() {
+                Ty::Tagged { tag, payload } if matches!(&**payload, Ty::Subset { .. }) && !payload.is_option() => match pat.tags.split_first() {
+                    Some((t, rest)) if t == tag => (&**payload, CheckPat { tags: rest.to_vec(), ..pat.clone() }),
+                    Some(_) => continue,
+                    None => (&**payload, pat.clone()),
+                },
+                a @ Ty::Subset { .. } if !a.is_option() && pat.tags.is_empty() => (a, pat.clone()),
+                _ => continue,
+            };
+            if next.tags.is_empty() && next.base.is_none() && next.roots.is_empty() && !next.is_none && !next.some {
+                continue;
+            }
+            if let Some(mut f) = self.chain_find(inner, &next, depth + 1)? {
+                f.levels.insert(0, level.clone());
+                f.path.insert(0, k);
+                f.named = true;
+                hits.push((k, f));
+            }
+        }
+        match hits.len() {
+            0 => Ok(None),
+            1 => Ok(hits.pop().map(|(_, f)| f)),
+            _ => Err(hits.iter().map(|(k, _)| format!("`{}`", arms[*k])).collect::<Vec<_>>().join(", ")),
+        }
+    }
+
+    /// [when-chain] A `when` head no arm of `subj` takes that reaches into one arm's payload union
+    /// (`is Some None` on an `Int??`, `is Good Bad` on a `Good BadOrInt | Fail Str`): the test
+    /// (the arm, then each level down), what the head narrows the subject to, and what is left
+    /// to cover in that arm, in `left`. `Ok(None)` when it reaches nothing.
+    #[allow(clippy::too_many_arguments)]
+    fn when_chain_reach(&mut self, subj: &Ty, repr: &Ty, all_arms: &[Ty], remaining: &[Ty], pat: &CheckPat, left: &mut HashMap<usize, ChainLeft>, span: Span) -> Result<Option<WhenReach>, ()> {
+        if pat.exact.is_some() || !pat.quals.is_empty() || pat.unresolved || !(pat.some || !pat.tags.is_empty() || pat.base.is_some()) || subj.arms() != all_arms {
+            return Ok(None);
+        }
+        let found = match self.chain_find(subj, pat, 0) {
+            Ok(Some(f)) if !f.path.is_empty() => f,
+            Ok(_) => return Ok(None),
+            Err(names) => {
+                self.error(span, messages::union_nominal_reach_ambiguous(subj, &names));
+                return Err(());
+            }
+        };
+        let n = found.path.len();
+        let top = found.path[0];
+        if !remaining.contains(&all_arms[top]) {
+            self.error(span, messages::when_exhaustive_dead_branch());
+            return Err(());
+        }
+        let node = left.entry(top).or_insert_with(|| ChainLeft::new(&found.levels[1]));
+        let fresh = node.cover(&found.levels[1..], &found.path[1..], &found.taken);
+        let arm_done = node.left.is_empty();
+        if !fresh {
+            self.error(span, messages::when_exhaustive_dead_branch());
+        }
+        let leaf_ty = found.levels[n].clone();
+        let (narrowed, bind, leaf_matched) = if found.named {
+            let matched = self.split_set(&leaf_ty, &found.leaf, span).map(|(m, _)| m).unwrap_or_else(|| leaf_ty.clone());
+            let outer = match subj.strip_quals() {
+                Ty::Subset { ceiling, arms, .. } => arms.iter().nth(top).map(|i| Ty::subset(ceiling.clone(), crate::union_model::ArmSet::of(vec![i]))),
+                _ => None,
+            };
+            (outer.map_or_else(|| subj.clone(), |o| o.qualify(subj.quals().to_vec())), Some(matched.clone()), matched)
+        } else {
+            let (m, _) = self.split_option(subj, pat, span).ok_or(())?;
+            (m.clone(), None, m)
+        };
+        let mut test = self.union_test_for(&leaf_ty, &found.leaf).ok_or(())?;
+        test.set = matches!(leaf_matched, Ty::Subset { .. }) && !leaf_matched.is_one_arm_subset();
+        for i in (0..n).rev() {
+            let level_ty = if i == 0 { strip_proj_union(repr).clone() } else { found.levels[i].clone() };
+            let whole = CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(vec![found.levels[i].arms()[found.path[i]].clone()]), roots: Vec::new(), some: false, tag_of: None };
+            let outer = self.union_test_for(&level_ty, &whole).ok_or(())?;
+            test = UnionTest { reach: Some(Box::new(UnionTest { inner: found.named, ..test })), ..outer };
+        }
+        Ok(Some(WhenReach { arm: top, arm_done, test, narrowed, bind }))
     }
 
     /// [union-narrow] The subset of `subj`'s ceiling that holds the arms `taken` (each one of
@@ -61827,6 +62102,71 @@ fn own_option_arm(pat: &CheckPat, subj: &Ty) -> Option<OwnArm> {
         _ => payload.clone(),
     };
     Some(OwnArm::Payload(chain_rest(&rest, &at), at))
+}
+
+/// [when-own-arm] A `when` over a name narrowed to one arm that holds a union (the `Some` of a
+/// nested optional, a named union's arm over a union) names the arms of the subject's own union,
+/// as an `is` test does [option-arms]: the subject is read as its payload, and the arm's tag
+/// names the arm itself.
+pub(crate) fn own_arm_when(subj: &Ty) -> Option<OwnWhen> {
+    let bare = subj.strip_quals();
+    if bare.is_option_some() {
+        let payload = bare.option_payload().filter(|p| p.is_bare_option())?;
+        // A payload an earlier test narrowed to its `Some` is tested as the optional it is stored as.
+        let at = match payload.option_payload() {
+            Some(p) if payload.is_option_some() => Ty::optional(p.clone()),
+            _ => payload.clone(),
+        };
+        return Some(OwnWhen { eff: at.qualify(subj.quals().to_vec()), tag: known::SOME_TAG.to_string() });
+    }
+    if !arm_value(subj) || bare.is_option() {
+        return None;
+    }
+    // A row arm's free union keeps its own reach into members [free-union].
+    let payload = bare.payload_union().filter(|p| !matches!(p.strip_quals(), Ty::Free { .. }))?;
+    let tag = bare.view_ty().arm_tag()?.to_string();
+    Some(OwnWhen { eff: payload.qualify(subj.quals().to_vec()), tag })
+}
+
+/// [when-own-arm] A `when` head as it is matched against the arms of `subj` (the payload, in own
+/// mode): the pattern, and in own mode what the head is. A head naming the arm whole takes every
+/// arm, one naming another arm takes none.
+fn when_head_pat(own: Option<&OwnWhen>, orig: &Ty, subj: &Ty, all_arms: &[Ty], parsed: CheckPat) -> (CheckPat, Option<OwnHead>) {
+    let Some(own) = own else { return (option_some_test(parsed, subj), None) };
+    let exact = |arms: Vec<Ty>, p: CheckPat| CheckPat { exact: Some(arms), tags: Vec::new(), base: None, is_none: false, quals: Vec::new(), roots: Vec::new(), some: false, ..p };
+    match own_when_head(own, orig, parsed.clone()) {
+        OwnHead::Pass(p) => (p, None),
+        OwnHead::Whole => (exact(all_arms.to_vec(), parsed), Some(OwnHead::Whole)),
+        OwnHead::Refused => (exact(Vec::new(), parsed), Some(OwnHead::Refused)),
+    }
+}
+
+/// [when-own-arm] What the head `pat`, parsed against the subject `orig` (the arm it holds), is
+/// on its payload `own.eff`.
+fn own_when_head(own: &OwnWhen, orig: &Ty, pat: CheckPat) -> OwnHead {
+    if pat.exact.is_some() {
+        return OwnHead::Pass(pat);
+    }
+    if orig.strip_quals().is_option_some() {
+        return match own_option_arm(&pat, orig) {
+            Some(OwnArm::Payload(p, _)) => OwnHead::Pass(p),
+            Some(OwnArm::Decided) => OwnHead::Whole,
+            Some(OwnArm::Refused) => OwnHead::Refused,
+            None => OwnHead::Pass(option_some_test(pat, &own.eff)),
+        };
+    }
+    match pat.tags.split_first() {
+        Some((t, rest)) if *t == own.tag => {
+            let rest = CheckPat { tags: rest.to_vec(), ..pat.clone() };
+            if rest.tags.is_empty() && rest.base.is_none() && rest.quals.is_empty() && rest.roots.is_empty() && !rest.is_none {
+                OwnHead::Whole
+            } else {
+                OwnHead::Pass(option_some_test(rest, &own.eff))
+            }
+        }
+        Some(_) => OwnHead::Refused,
+        None => OwnHead::Pass(option_some_test(pat, &own.eff)),
+    }
 }
 
 /// [option-arms] The side of an `Option<payload>` that holds the flat arms `list` (some of

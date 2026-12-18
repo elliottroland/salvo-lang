@@ -168,6 +168,54 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-03 — A `when` names a narrowed subject's own arms, and its heads reach as deep as they are written (N24c) ([when-own-arm], [when-chain])
+
+The user's decision (2026-12-17, after N24b): a `when` over a name narrowed to one arm names the arms of the subject's **own**
+union, exactly as an `is` test does since question 109 (c), one rule for `if` and `when`, for `Option` and named unions alike. The
+user: "let's make it consistent with (a). We can then reconsider the rule (for both at once) later if it turns out to bite more
+often than help." The rule for `is` and `when` is to be reconsidered together, never one alone. With it, chain heads in a `when`
+(a known gap since the bare-tag build: `is Good Bad`, `is Some None` were dead branches) were built, for `Option` and named unions,
+to any depth.
+- **What a program now means.** On `o: Int??` after `if o is None { return … }` (`o: Option.Some (Int?)`): `when o { is Some s {
+  … } }` is exhaustive and `s` is the `Int?`; `is None` there is `when-exhaustive:dead-branch` (an `if` gets `is-union:no-arm-matches`);
+  `is Some Some n` / `is Some None` are the payload's arms; `is Int n` reaches through, as `o is Int` does (N24b kept type tests
+  reaching the payload; the `when` follows the `if`). On `R = Good BadOrInt | Fail Str` after `if r is Fail { return … }`: `is Good g`
+  is the arm whole (`g: BadOrInt`, which used to stop in the IR builder: "a `when` over the payload … recorded no unwrap"), `is Good
+  Bad` / `is Good Int i` its payload's arms, `is Int i` reaches through, and `is Bad` is a dead branch, as `r is Bad` is refused.
+  Exhaustiveness is over the chained leaves (a missing one is reported under the arm's tags: `Some Some None`, `Good Int`); an arm
+  taken whole takes its chains with it.
+- **Checker** (`check_when_body`). `own_arm_when` says whether the subject is such an arm and gives the payload it tests
+  (`OwnWhen`); `when_head_pat` / `own_when_head` read each head (`OwnHead::Whole`, `Pass`, `Refused`; the `Option` side reuses
+  N24b's `own_option_arm`). The unwrap is recorded at the subject and the `when` is keyed in the new `Checked::own_whens`; no
+  branch narrows the name. Chain heads: `chain_find` walks a head down the levels (an optional's `Some`, a named union's tagged
+  arm or auto-tagged member, a type an optional's payload holds), and `when_chain_reach` turns it into a `WhenReach` (the test
+  per level as a `UnionTest::reach` chain, what the head narrows to, what its binder binds) and a coverage tree, `ChainLeft`, per
+  arm. Excluded from own mode: a lowered `?:`/`?.`/`?>` (its holes keep the payload reading) and a row arm's free union (its own
+  member reach stands). A binder of several types now binds `?` (one mistake, one diagnostic: the extra `type-union:no-whole`
+  is gone).
+- **IR** (`when_expr`). In own mode the payload is read out of the subject's storage once (`own_payload_of`: the optional's
+  storage narrowed one level, as `let Some inner = o` does, or the arm's unwrap), for a plain name, a field place and the binding
+  form alike (the binding holds the arm); a head that needs it and has no storage is an error, never a test at the wrong level.
+  Chain heads lower through the existing `when_chain` / `reach_chain`.
+- **Sweep.** A `TEMPORARY` listing (a warning at every `when` `own_arm_when` read in own mode) over check, run and emit data (727
+  cases with a `when`, of 3760), the syntax corpus, std with its annexes and doc examples, the examples, `modules/aws` (module,
+  examples, demos) and a copy of `demo/` found no site outside the new tests but one; chain heads were dead branches before, so
+  no accepted program changed by them. Two test-data sites pinned the old behaviour and were rewritten (the listing was removed):
+  `check/named_unions/narrow_payload.sv#prefix_chain_narrows_to_the_outer_arm` (`is Int i` on a `Wide.Good`: a type head now
+  reaches, and two payload arms hold an `Int`, so the binder is `when-bind:several-types`) and
+  `check/tags/selection.sv#a_when_over_a_union_of_unions_names_every_tag` (`nested_when`: the chain heads are live, and the `when`
+  misses the arms no head names).
+- **Tests.** Check data `named_unions/nested_option.sv#a_narrowed_optional_when_names_its_own_arms` and
+  `#a_when_over_a_nested_optional_reaches_its_levels`, the new `named_unions/when_own_arms.sv` (three cases, three levels of
+  named unions); run data `named_unions/nested_option.sv` (two cases) and the new `named_unions/when_own_arms.sv` (four cases,
+  fields and the binding form), both backends.
+- **Fell out.** An `is` test reaches one level of named union (`reach_through`), a `when` head any depth (`t is Outer Wrapped
+  Bad` is refused where the `when` head works): ROADMAP. A `when` over a borrowed element narrowed to one arm is refused as no
+  union (older): ROADMAP.
+- **Gates.** One warm `cargo nextest run --build-jobs 4 --test-threads 4`: 1068 tests, 1067 passed in 556s wall (`run_data`
+  148s); the one failure was `the_wiki_is_current_when_present` before `salvo docs`, green after it. `salvo analyze` in `lib/`
+  clean, std's 175 tests (43s), `modules/aws/check.sh` all checks passed (144s).
+
 ### 2027-03 — A narrowed optional is tested by its own arms, not its payload's (question 109 (c), N24b) ([option-arms])
 
 The user's decision (question 109 (c), raised by N24's review): on a name already narrowed to one arm, a test names the arm of the
@@ -1151,7 +1199,7 @@ out over conversion defects of the explicit spelling; those were fixed first (th
   `&`).
 - **`is Good Bad` on `Verdict<Verdict<Int>>` tests the payload's arm at run time**, as `is Some None` does
   (`reach_through` takes the tags after the arm's own as the payload's), and narrows to that payload; `is Good Str` on a
-  `Verdict<IntOrStr>` was built already. A `when` arm does not reach into a tag's payload yet (ROADMAP §0ed).
+  `Verdict<IntOrStr>` was built already. A `when` arm reached into a tag's payload only from N24c (a `when` head names the chain, `[when-chain]`).
 - **What stays** (ROADMAP §0ed): a tag *applied* with no expected type keeps the old tag type, so `List(Bad x)` is no
   `List<Bad X>` without an annotation.
 
