@@ -185,8 +185,7 @@ fn main() -> None {
     let _s: Result<Int, Str> = pick(Ok 1, Err "x", false)
     let _t = id(Err "x")
     type!(_t: Result<Never, Str>.Err)
-    // Two different arms in one generic's parameter have no join without a written type,
-    // as two written one-arm subsets have none.
-    //~ error[call-resolve:no-overload]
+    // Two different arms in one generic's parameter join [type-union-join].
     let _u = pick(Ok 1, Err "x", true)
+    type!(_u: Result<Int, Str>)
 }

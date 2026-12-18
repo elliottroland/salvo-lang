@@ -199,6 +199,12 @@ arm handled in another arm now passes the linear check and compiles on both back
   unions only. The same shape written as nested `if x is Shop.Add | Shop.Clear { … } else { if x is Shop.Report r { … } }` is
   "`x` still owns a linear value" at the end, since two `is` tests are no exhaustiveness proof.
 
+**Left by NV2 (2026-12-17, [type-union-join]):**
+- **A type variable bound by two plain types is not joined in a declared union** (deliberate, for the user to decide): with
+  `type IntOrStr = Int | Str`, `if c { 1 } else { "s" }` is an `IntOrStr` ([union-join]), but `pick(1, "s", c)` for `fn pick<T>(a: T,
+  b: T, c: Bool) -> T` stays `call-resolve:no-overload`: the generic join is for sets and tag applications (`joins_as_arms` in
+  check.rs). Extending it would let a generic candidate apply where it did not, which can change which overload a call picks.
+
 **Left by the bare-tag build (2027-02, COMPLETED.md):**
 - A tag *applied* with no expected type (`let x = Bad y`, `List(Bad y)`) is still typed as the tag over its payload
   (`Ty::Tagged`: `find_tag`, `check_tag_application`, `tag_applied`), so `List(Bad x)` is no `List<Bad X>` (List is

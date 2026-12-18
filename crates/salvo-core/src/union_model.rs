@@ -453,3 +453,83 @@ pub fn bind_params(template: &Ty, actual: &Ty, params: &[String], bound: &mut [O
         _ => template == actual,
     }
 }
+
+/// [union-join] A declared union visible where values are joined: its name there, its ceiling, and
+/// whether it has a row (found only by an expected type, which says what the row holds).
+#[derive(Debug, Clone)]
+pub struct JoinCeiling {
+    pub name: String,
+    pub info: Arc<UnionInfo>,
+    pub row: bool,
+}
+
+/// [union-join] The subsets of the declared unions among `ceilings` that hold every value of
+/// `arms`, one per union: each value takes one arm (an arm that is a bare type variable last), and
+/// every type parameter is bound. `expected` is the key of the union written for the value, the one
+/// a row union is found by, and the one where several values may enter one arm that is a named union
+/// (`Int` and `Long` into the `Number` of `Text Str | Number | Null`).
+pub fn ceilings_holding(arms: &[Ty], ceilings: &[JoinCeiling], expected: Option<&str>) -> Vec<(String, Ty)> {
+    let mut found: Vec<(String, Ty)> = Vec::new();
+    for c in ceilings {
+        let info = &c.info;
+        let expects_it = expected == Some(info.key.as_str());
+        if c.row && !expects_it {
+            continue;
+        }
+        let vars: Vec<Ty> = info.params.iter().map(|p| Ty::Var(p.clone())).collect();
+        let mut bound: Vec<Option<Ty>> = vec![None; info.params.len()];
+        let mut used: Vec<usize> = Vec::new();
+        let arm_ty = |i: usize| unfold_self(&info.arm_ty(i, &vars), info);
+        let mut order: Vec<usize> = (0..info.arms.len()).collect();
+        order.sort_by_key(|&i| matches!(info.arm_ty(i, &vars).untag(), Ty::Var(_)));
+        let holds = arms.iter().all(|a| {
+            order.iter().copied().any(|i| {
+                let mut trial = bound.clone();
+                let nested = |arm: &Ty| expects_it && arm.is_set() && !crate::types::mentions_var(arm) && crate::types::converts_into(a, arm);
+                let fits = (!used.contains(&i) || (expects_it && arm_ty(i).is_set())) && (bind_params(&arm_ty(i), a, &info.params, &mut trial) || nested(&arm_ty(i)));
+                if fits {
+                    bound = trial;
+                    if !used.contains(&i) {
+                        used.push(i);
+                    }
+                }
+                fits
+            })
+        });
+        if !holds || bound.iter().any(Option::is_none) {
+            continue;
+        }
+        let args: Vec<Ty> = bound.into_iter().flatten().collect();
+        found.push((c.name.clone(), Ty::subset(Ceiling::new(info.clone(), args), ArmSet::of(used))));
+    }
+    found
+}
+
+thread_local! {
+    /// [type-union-join] The unions visible where the checker is unifying a call's arguments, so a
+    /// type variable bound by two values no union holds yet (`Good 1` and `Bad "x"`) joins to the
+    /// one that holds them, as an `if` over them does.
+    static JOIN_CEILINGS: std::cell::RefCell<Option<std::rc::Rc<Vec<JoinCeiling>>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// [type-union-join] Runs `f` with `ceilings` as the unions [`join_in_visible`] looks in.
+pub fn with_join_ceilings<R>(ceilings: std::rc::Rc<Vec<JoinCeiling>>, f: impl FnOnce() -> R) -> R {
+    let saved = JOIN_CEILINGS.with(|c| c.replace(Some(ceilings)));
+    struct Restore(Option<std::rc::Rc<Vec<JoinCeiling>>>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let saved = self.0.take();
+            JOIN_CEILINGS.with(|c| *c.borrow_mut() = saved);
+        }
+    }
+    let _restore = Restore(saved);
+    f()
+}
+
+/// [type-union-join] The one union of the visible ones ([`with_join_ceilings`]) that holds both
+/// values, or `None` (none, several, or none set).
+pub fn join_in_visible(a: &Ty, b: &Ty) -> Option<Ty> {
+    let ceilings = JOIN_CEILINGS.with(|c| c.borrow().clone())?;
+    let mut found = ceilings_holding(&[a.clone(), b.clone()], &ceilings, None);
+    (found.len() == 1).then(|| found.remove(0).1)
+}

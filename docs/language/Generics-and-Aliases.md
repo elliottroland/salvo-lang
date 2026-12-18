@@ -317,6 +317,14 @@ two must be the same subset: `grow(xs, 2.5)` with `xs: Mut List<Int | Long>` is
 refused, since a `Double` does not fit it. A written type argument
 (`same<Int | Long>(n)`) names the subset.
 
+Arms of one union join the same way, and so do their type arguments: for
+`fn pick<T>(a: T, b: T, first: Bool) -> T`, `pick(Ok 1, Err "x", true)` binds
+`T = Result<Int, Str>` (`Ok 1` is `Result<Int, Never>.Ok`, `Err "x"` is
+`Result<Never, Str>.Err`, and `Never` joins with anything to it), and `pick(Good 1,
+Bad "x", true)` over `type V = Good Int | Bad Str` binds `T = V`. The order of the
+arguments does not matter. Arguments with no common type (`pick(Ok 1, Ok "s", true)`,
+or arms of two different unions) are refused: `T` is never a union made up for them.
+
 A one-arm subset in a **parameter** names every argument of its union, written or
 declared: `fn spend<B>(l: Either<Lines, B>.Left)` takes the `Left` arm of any
 `Either<Lines, B>`, and each call infers `B` from its argument. Two overloads,

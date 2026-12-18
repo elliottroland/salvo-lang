@@ -2476,30 +2476,6 @@ impl Ty {
         self.one_arm_step().map(Ty::untag).filter(|p| p.is_union_like()).cloned()
     }
 
-    /// [union-generic] The smallest subset of one ceiling holding both `self` and `other`: two
-    /// subsets of it, or a subset and a plain value of one of its auto-tagged arms. `None`
-    /// when no one ceiling holds them both, or when one already fits the other.
-    pub fn subset_join(&self, other: &Ty) -> Option<Ty> {
-        let (Ty::Subset { ceiling, arms, .. }, rest) = (match (self, other) {
-            (Ty::Subset { .. }, _) => (self, other),
-            (_, Ty::Subset { .. }) => (other, self),
-            _ => return None,
-        }) else {
-            return None;
-        };
-        let mut held: Vec<usize> = arms.iter().collect();
-        match rest {
-            Ty::Subset { ceiling: c, arms: more, .. } if c == ceiling => held.extend(more.iter()),
-            Ty::Subset { .. } => return None,
-            plain if !matches!(plain, Ty::Qualified { .. } | Ty::Tagged { .. } | Ty::Free { .. }) && !plain.is_union_like() => {
-                let i = (0..ceiling.info.arms.len()).find(|&i| ceiling.info.arms[i].auto_tagged && ceiling.arm_ty(i) == *plain)?;
-                held.push(i);
-            }
-            _ => return None,
-        }
-        Some(Ty::subset(ceiling.clone(), crate::union_model::ArmSet::of(held)))
-    }
-
     /// [union-model] Whether this is a named union or a subset of one, or a free union.
     ///
     /// [option-arms] An `Option` is not one here: it is read, converted and erased as the flat
@@ -4084,6 +4060,154 @@ thread_local! {
     /// [union-subtype-arms] Set while [`converts_into`] asks the question: a bare value may then
     /// enter an arm of a named union (the implicit wrap), at any depth the relation reaches.
     static ENTERS_ARMS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// [type-union-join] Whether `a`, one arm of a union that is its payload at run time
+/// (`Result<Never, Empty>.Err`), fits the same arm of another instance (`Result<Never, E>.Err`) by
+/// its payload: the conversion is the payload's (`Checker::coerce_repr`, `payload_held_pair`).
+fn payload_held_fits(a: &Ty, b: &Ty) -> bool {
+    let held = |t: &Ty| t.is_one_arm_subset() && t.tagged_arm().is_none() && !t.is_option() && !t.is_lit_set();
+    match (a, b) {
+        (Ty::Subset { ceiling: x, arms: p, .. }, Ty::Subset { ceiling: y, arms: q, .. }) if x.key == y.key && p == q && held(a) && held(b) => {
+            p.iter().next().is_some_and(|i| converts_into(&x.arm_payload(i), &y.arm_payload(i)))
+        }
+        _ => false,
+    }
+}
+
+/// [union-join-rows] The join of two rows: either when one holds the other; arms of one union by
+/// [`join_types`] (two subsets of it, or tag applications, which `resolve` finds the one union in
+/// scope of: `Err(Empty)` with `Err(Bad { pos: 1 })` is `Result<Never, E>.Err`); else the free union
+/// of both's members (flattened and ordered by `Ty::free_of`, so it does not depend on their order).
+/// Two declared types are two members, never the union some declaration of both would be.
+fn join_row(a: &Ty, b: &Ty, resolve: &mut dyn FnMut(&Ty, &Ty) -> Option<Ty>) -> Option<Ty> {
+    if a == b || matches!(b, Ty::Never) {
+        return Some(a.clone());
+    }
+    if matches!(a, Ty::Never) {
+        return Some(b.clone());
+    }
+    if a.is_unknown() || b.is_unknown() || mentions_var(a) || mentions_var(b) {
+        return None;
+    }
+    if is_subtype(a, b) {
+        return Some(b.clone());
+    }
+    if is_subtype(b, a) {
+        return Some(a.clone());
+    }
+    let key = |t: &Ty| match t {
+        Ty::Subset { ceiling, .. } if t.is_set() => Some(Some(ceiling.key.clone())),
+        Ty::Tagged { .. } => Some(None),
+        _ => None,
+    };
+    let one_union = match (key(a), key(b)) {
+        (Some(Some(x)), Some(Some(y))) => x == y,
+        (Some(_), Some(_)) => true,
+        _ => false,
+    };
+    if one_union {
+        if let Some(joined) = join_types(a, b, None, resolve) {
+            return Some(joined);
+        }
+    }
+    Some(Ty::free_of(vec![a.clone(), b.clone()]))
+}
+
+/// [type-union-join] The **join** of two values' types by the subtype order, the one machinery every
+/// place values meet one type uses (a type variable bound by several arguments, the branches of an
+/// `if`, a `when` or a `?:`, a list's elements, an inferred return type):
+/// * the same type, or `Never` (the bottom) and the other, is the other;
+/// * one that converts into the other joins to the larger (`Empty` and `E`: `E`);
+/// * subsets of one union join to the smallest subset holding both, each type argument the join of
+///   the two (`Result<Int, Never>.Ok` and `Result<Never, Str>.Err`: `Result<Int, Str>`); a subset
+///   and a value of one of its arms (an auto-tagged arm's payload, or the tag itself) add that arm;
+/// * for the declaration's row argument (`row`, the position among the arguments), two rows join to
+///   the free union of their members [union-join-rows];
+/// * two values no union holds yet (`E.Empty` and `E.Bad` written as their tags) are what `resolve`
+///   finds: the checker's lookup of the one declared union in scope holding them [union-join].
+///
+/// `None` when no common supertype exists (`Int` and `Str` under one tag): no free union is formed.
+pub fn join_types(a: &Ty, b: &Ty, row: Option<usize>, resolve: &mut dyn FnMut(&Ty, &Ty) -> Option<Ty>) -> Option<Ty> {
+    if a == b || matches!(b, Ty::Never) {
+        return Some(a.clone());
+    }
+    if matches!(a, Ty::Never) {
+        return Some(b.clone());
+    }
+    if a.is_unknown() || b.is_unknown() || mentions_var(a) || mentions_var(b) {
+        return None;
+    }
+    if converts_into(a, b) {
+        return Some(b.clone());
+    }
+    if converts_into(b, a) {
+        return Some(a.clone());
+    }
+    let (set, rest) = match (a, b) {
+        (Ty::Subset { .. }, _) => (a, b),
+        (_, Ty::Subset { .. }) => (b, a),
+        _ => return resolve(a, b),
+    };
+    let Ty::Subset { ceiling, arms, .. } = set else { return None };
+    if ceiling.info.is_option() || set.is_lit_set() {
+        return None;
+    }
+    let mut held: Vec<usize> = arms.iter().collect();
+    let mut ceiling = ceiling.clone();
+    match rest {
+        Ty::Subset { ceiling: c, arms: more, .. } => {
+            if c.key != ceiling.key || c.args.len() != ceiling.args.len() || !c.narrowed.is_empty() || !ceiling.narrowed.is_empty() || rest.is_lit_set() {
+                return None;
+            }
+            let mut args = Vec::with_capacity(c.args.len());
+            for (i, (x, y)) in ceiling.args.iter().zip(&c.args).enumerate() {
+                args.push(if row == Some(i) { join_row(x, y, resolve)? } else { join_types(x, y, None, resolve)? });
+            }
+            ceiling = ceiling.with_args(args);
+            held.extend(more.iter());
+        }
+        Ty::Tagged { tag, payload } => {
+            let i = (0..ceiling.info.arms.len()).find(|&i| !ceiling.info.arms[i].auto_tagged && ceiling.info.arms[i].tag == *tag)?;
+            // A tag over a type parameter's payload joins that argument with the payload
+            // (`Err Empty` beside `Result<Never, E>.Err`: `E`).
+            let param = match &ceiling.info.arms[i].payload {
+                Ty::Var(v) => ceiling.info.params.iter().position(|p| p == v),
+                _ => None,
+            };
+            match param {
+                Some(k) if ceiling.narrowed.is_empty() => {
+                    let joined = if row == Some(k) { join_row(&ceiling.args[k], payload, resolve)? } else { join_types(&ceiling.args[k], payload, None, resolve)? };
+                    let mut args = ceiling.args.clone();
+                    args[k] = joined;
+                    ceiling = ceiling.with_args(args);
+                }
+                _ if converts_into(rest, &ceiling.arm_ty(i)) => {}
+                _ => return None,
+            }
+            held.push(i);
+        }
+        plain if !matches!(plain, Ty::Qualified { .. } | Ty::Free { .. }) && !plain.is_union_like() => {
+            held.push((0..ceiling.info.arms.len()).find(|&i| ceiling.info.arms[i].auto_tagged && ceiling.arm_ty(i) == *plain)?);
+        }
+        _ => return None,
+    }
+    // The join is an upper bound in the subtype order, or none: a union's variance (an argument
+    // under `Mut`, [union-variance]) refuses what reads as a join argument by argument.
+    // A row widens by a rebuild, not by subtyping [free-widen]: it is compared as the join's.
+    let joined = Ty::subset(ceiling, crate::union_model::ArmSet::of(held));
+    let fits = |t: &Ty| {
+        let t = match (t, row, &joined) {
+            (Ty::Subset { ceiling: c, arms, .. }, Some(k), Ty::Subset { ceiling: j, .. }) if c.key == j.key && k < c.args.len() => {
+                let mut args = c.args.clone();
+                args[k] = j.args[k].clone();
+                Ty::subset(c.with_args(args), arms.clone())
+            }
+            _ => t.clone(),
+        };
+        converts_into(&t, &joined) || payload_held_fits(&t, &joined)
+    };
+    (fits(a) && fits(b)).then_some(joined)
 }
 
 /// [union-subtype-arms] [union-lift] Whether a value of `a` is taken where `b` is wanted, by

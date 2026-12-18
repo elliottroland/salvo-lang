@@ -778,7 +778,8 @@ Conventions:
     binds `T = Int`, in either argument order, and `unwrap(Err "x")` is `Never`. This is the subset-argument
     binding of `unify` (an argument of `Never` binds only a generic nothing else binds), as for a written
     `Result<Never, Str>.Err`. A call that returns a bare type parameter takes no hint for a tag
-    argument from its own expected type (`returns_a_bare_generic`).
+    argument from its own expected type (`returns_a_bare_generic`). Two different arms in one generic's
+    parameter (`pick(Ok 1, Err "x", c)`) join [type-union-join].
   * **A local's type never widens** [var-no-widen]: `let e = Err "a"` then `e = Ok 3` is
     `var-no-widen:open-arm`, whose message writes the annotation that holds either arm
     (`let e: Result<Int, Str> = ..`, `joined_open_arms`).
@@ -1919,6 +1920,45 @@ Conventions:
   the `Int??`'s `None` (`t is Some None`, Rust's `Some(None)`) and `Some (Some None)` is one
   level deeper; with no expected type `Some None` is an `Option<None>` and lifts bottom-up.
 
+* [type-union-join] **Values that meet one type join by the subtype order** (user decisions 2026-12-17, NV2):
+  wherever several values meet one type (a type variable bound by several arguments, the branches of an
+  `if` or a `when`, `?:` with a tag on the right, a list's elements), they join to the least type both fit,
+  recursively, using a supertype only where one already exists:
+  * **arm subsets of one union** join to the smallest subset holding both, each type argument the join of
+    the two, `Never` the bottom: `Result<Int, Never>.Ok` with `Result<Never, Str>.Err` is `Result<Int, Str>`,
+    so `pick(Ok 1, Err "x", c)` for `fn pick<T>(a: T, b: T, c: Bool) -> T`, `if c { Ok 1 } else { Err "x" }`
+    and `List(Ok 1, Err "x")`'s element are all `Result<Int, Str>`; `V.Good` with `V.Bad` of `type V = Good
+    Int | Bad Str | Ugly` is `V.(Good | Bad)`; a subset with the whole union is the whole union. A tag
+    application beside a subset of its union adds its arm (`pick(Good 1, Bad "x", c)` is `V.(Good | Bad)`,
+    the union looked up as a join's is [union-join]);
+  * **inside one arm**, payloads join to the larger when one fits the other: `Empty` (a payload-less tag of
+    `type E = Empty | Bad { pos: Int }`) with `E` is `E`, so `if c { Err(Empty) } else { res(s) }` with
+    `res(s): Result<Int, E>` is `Result<Int, E>`; `Never` with `T` is `T`; two tags of one union are the
+    union that holds them (`Err(Empty)` with `Err(Bad { pos: 1 })` is `Result<Never, E>.Err`), applied
+    recursively; the declaration's row argument joins to the larger of two rows, arms of one union (two
+    subsets of it, or tag applications of it: `Err(Empty)` with `Err(Bad { pos: 1 })`) to their join, and
+    any other two to the free union of their members, never to a declared union that happens to hold two
+    declared types [union-join-rows];
+  * **the join is an upper bound**: both values convert into it (one arm that is its payload at run time by
+    its payload), so a union's variance [union-variance] refuses what reads as a join argument by argument;
+  * **no common supertype stays refused**, and no free union is formed implicitly: `Ok 1` with `Ok "s"` is
+    `call-resolve:no-overload` through a generic and `type-union:tag-payload-conflict` in an `if`; subsets
+    of two different named unions are `union-join:none` (an `if`) or `call-resolve:no-overload` (a generic).
+  The result does not depend on argument order (`pick3(u, b, g, c)` and `pick3(g, u, b, c)` are both `V`).
+  **With an expected type each branch is checked against it**, as a direct initializer is: `let r:
+  Result<Int, E> = if s.size() == 0 { Err(Empty) } else { try { inner(s) } }` is accepted, the tag entering
+  the expected union (`lift_tails_into_expected`). A local still never widens: `e = Ok 3` after `let e = Err
+  "a"` is an assignment, `var-no-widen:open-arm` [type-union-open-never]. A type variable bound by two plain
+  types (`pick(1, "s")`) is not looked up in the declared unions as an `if` over them is: the generic join is
+  for sets and tag applications (`joins_as_arms`). A fn's return type and a block lambda's are written, never
+  joined from its `return`s; an expression lambda's is its expression's type, a join when that is an `if`.
+  At run time the joined type is an ordinary instance or subset: a value of one arm that is its payload at
+  run time (`Result<Never, Empty>.Err`) converts into another instance's same arm as its payload does
+  (`payload_held_pair`). Code: `types::join_types` (the one join), `union_model::ceilings_holding` (the
+  lookup of the union holding two values, shared with `join_arms_in_ceiling`, and set for the unifier by
+  `with_join_ceilings` in `check_call`, a nested call setting its own), `Checker::join_rows`/`join_values`, `unify_inner`. Tests:
+  `check/named_unions/join_by_subtype.sv`, `check/named_unions/open_never.sv#a_generic_that_returns_its_parameter`,
+  `run/named_unions/join_by_subtype.sv`.
 * [union-join-rows] **Two instances of one union whose rows differ join to the instance whose row
   is the union of the rows** (the named-unions design record sixtieth batch (1); built by N17e): `if c { parse(1) } else {
   read(1) }` over `Result<Int, ParseError>` and `Result<Int, IoError>` is `Result<Int, IoError | ParseError>`,
@@ -4303,7 +4343,7 @@ Conventions:
   once and emitted once per ceiling.
   * **When the uses of `T` disagree**, `T` is the smallest subset of the ceiling that every value
     flowing into it fits (`two(a, b)` with `a: Int | Long` and `b: Double` binds `T = Int | Long |
-    Double`; `Ty::subset_join`), and it must fit every position `T` flows out to (the result, a
+    Double`; `types::join_types` [type-union-join]), and it must fit every position `T` flows out to (the result, a
     callback's parameter): `apply(x, f)` with `x: Int | Long` and `f: (Number) -> Number` binds `T =
     Number`, whose result then does not fit an `Int | Long` result. Where `T` is held invariant
     (`Mut List<T>`) the argument and the other uses must be the same subset: `grow(xs, 2.5)` with

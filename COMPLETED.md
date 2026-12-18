@@ -168,6 +168,51 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-17 — Arm subsets of one union join into their union (NV2) ([type-union-join])
+
+User decisions 2026-12-17: wherever values meet one type they join by the subtype order, recursively, using a supertype only where
+one exists. Arm subsets of one union join to the smallest subset holding both, each type argument the join of the arguments'
+(`Never` the bottom): `pick(Ok 1, Err "x", c)` is `Result<Int, Str>`, `V.Good` with `V.Bad` is `V.(Good | Bad)`. Inside one arm the
+larger payload wins (`Empty` with `E` is `E`). No common supertype stays refused, with no free union made up, and subsets of two
+named unions stay refused. The result does not depend on argument order. With an expected type each branch is checked against
+it. Locals never widen.
+
+- **The join sites and how each joined before.** A type variable bound twice (`unify_inner`) used `Ty::subset_join`: two subsets of
+  one *equal* ceiling, or a subset and an auto-tagged arm's payload, so `Result<Int, Never>.Ok` with `Result<Never, Str>.Err` (two
+  ceilings by their arguments) was `call-resolve:no-overload`, as was `pick(Good 1, Bad "x")` (two tags). `if`/`when`/`?:` joined in
+  `join_branches`: `join_rows` for instances that differ only in their row, else the tag merge and the lookup of the one declared
+  union holding the values (`join_union`, `join_arms_in_ceiling`), so `if c { Ok 1 } else { Err "x" }` was `union-join:none` and
+  `Err(Empty)` beside a `Result<Int, E>` was `type-union:tag-payload-conflict`. `List(...)` is a variadic call, so its elements
+  joined as a type variable does. A tag argument after an argument that bound `T` to one arm took that arm as its expected type
+  (`Err "x"` checked against `Result<Int, Never>.Ok`), which refused it.
+- **What it took.** One join, `types::join_types` (same type, `Never`, the larger of two that convert, subsets of one union by their
+  arguments recursively, a tag beside a subset of its union, a row's free union, else the caller's lookup), checked to be an upper
+  bound (both values convert into it), so variance refuses what reads as a join argument by argument. The unifier calls it
+  for sets and tag applications (`joins_as_arms`), with the lookup of the visible unions (`union_model::ceilings_holding`, now the
+  loop `join_arms_in_ceiling` runs too) set by `check_call` through a thread-local (`with_join_ceilings`); `join_rows` is the
+  general case for one union's instances (`Checker::join_values`, the lookup `join_arms_in_ceiling`'s). A tag argument no longer
+  takes a bare type parameter's earlier one-arm binding as its expected type. `lift_tails_into_expected` answers the expected
+  union when a tag application stands beside values of it (before, only when every branch was a tag). A value of one arm held
+  as its payload at run time (`Result<Never, Empty>.Err`) converting into the same arm of another instance (`Result<Never,
+  E>.Err`, what `if c { Err(Empty) } else { Err(Bad { pos: 1 }) }` is) converts as its payload does (`payload_held_pair` in
+  `coerce_repr`); before, no conversion was recorded, and rustc refused the result (`E_Empty_` where `E`) while Kotlin met an
+  unspellable `Empty | E.Bad`, also for a written `let b: Result<Never, E>.Err = a`.
+- **Sites with no join to make.** A fn's and a block lambda's return types are written, never inferred from their `return`s; an
+  expression lambda's is its expression's, a join when that is an `if`.
+- **Left, deliberately** (ROADMAP): a type variable bound by two plain types (`pick(1, "s")`) is not joined in a declared union as
+  an `if` is.
+- **demo/json.sv** (analyzed as a copy under `tmp/`): both TODOs at its `parse_json` go, `Err(Empty)` needs no `::` and the
+  `let result` no annotation; its tests pass.
+- **Tests.** Check data `named_unions/join_by_subtype.sv` (six cases: arm subsets through a generic, an `if`, `?:`, a `when`, a
+  list and three arguments in both orders; payload joins; an expected type into branches; the refusals; locals never widen;
+  three rows in two orders, a multi-arm payload widening, a concrete overload beside a generic one),
+  `named_unions/open_never.sv#a_generic_that_returns_its_parameter` (the `pick` it refused now joins); run data
+  `run/named_unions/join_by_subtype.sv` (three programs, both backends).
+- **Gates.** One warm `cargo nextest run --build-jobs 4 --test-threads 4`: 1068 tests, all passed, 452s (run data 127s);
+  `modules/aws/check.sh` all checks passed (135s), `salvo analyze` in `lib/` clean, std's 175 tests green. Two reviews: the
+  first found misplaced docs, joins that were no upper bound (variance, a wrap in a type argument), a row joined in a declared
+  union and missing tests; all fixed before the run.
+
 ### 2026-12-17 — A `when` binds its head's binder over a one-arm subset (NV2) ([when-bind-one-arm])
 
 The defect NV found: `when e { is Err m { … } }` over a one-arm subset (written `Result<Never, Str>.Err`, `V.Good`, or inferred
@@ -176,7 +221,7 @@ The defect NV found: `when e { is Err m { … } }` over a one-arm subset (writte
 - **Cause.** `when_expr` bound an arm's binder only where the checker recorded a test for the head; a subject that is one arm has
   none, so the binder was never bound. The fix binds it with `bind_decided_arm`, the path an `is` binder on a decided test takes.
   Narrowed `Option` and the own-arm `when` [when-own-arm] keep their paths (`own_arm`).
-- **Tests.** `check/named_unions/when_one_arm.sv` (one case), run data `run/named_unions/when_one_arm.sv` (four programs, both
+- **Tests.** `check/named_unions/when_one_arm.sv` (two cases: the binders, and a head of another arm as a dead branch), run data `run/named_unions/when_one_arm.sv` (four programs, both
   backends: written and inferred result arms, a named-union and a struct-like arm, chain heads, a narrowed optional of an optional).
 
 ### 2026-12-17 — A tag with open arguments and nothing expected is a one-arm union over `Never` (NV) ([type-union-open-never])

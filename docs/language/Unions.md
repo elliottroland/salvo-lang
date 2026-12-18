@@ -476,6 +476,30 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   row holds both: with `parse` answering a `Result<Int, ParseError>` and `read` a `Result<Int, IoError>`,
   `if c { parse(n) } else { read(n) }` is a `Result<Int, IoError | ParseError>`, each value widened into it
   as a free union widens.
+- **Joining arms of one union.** Values that are arms of one union join to the smallest subset that
+  holds them, each type argument the join of theirs, `Never` below everything: `if c { Ok 1 } else { Err
+  "x" }` is a `Result<Int, Str>`, and with `g: V.Good`, `b: V.Bad` of `type V = Good Int | Bad Str | Ugly`,
+  `if c { g } else { b }` is a `V.(Good | Bad)`. Inside an arm, a payload joins to the larger of two where
+  one holds the other: with `type E = Empty | Bad { pos: Int }` and `res(s)` a `Result<Int, E>`, `if c {
+  Err(Empty) } else { res(s) }` is a `Result<Int, E>`. Two payloads that have no common type already
+  (`Ok 1` and `Ok "s"`) are refused; no union is made up for them. A generic's type parameter, a `?:` and
+  a list's elements join the same way ([A generic binds the subset](Generics-and-Aliases.md#a-generic-binds-the-subset)).
+  With a type written for the value, each branch is checked against that type, as a single value would be:
+
+  ```salvo
+  import std.throw
+
+  type ParseError = Empty | Bad { pos: Int }
+
+  fn inner(s: Str) [Throw<ParseError>] -> Int {
+      return s.size()
+  }
+
+  fn parse(s: Str) -> Result<Int, ParseError> {
+      let r = if s.size() == 0 { Err(Empty) } else { try { inner(s) } }   // Result<Int, ParseError>
+      return r
+  }
+  ```
 - **Arms with their own tag.** A narrowed arm whose tag the outer union also carries enters the arm its tag names:
   with `e: Result<Int, Str>.Err`, `return Ok e` for `-> Result<Result<Int, Str>, Int>` is that `Ok`, and `Err e` is
   refused. A tag belongs to its union and does not change meaning with the payload's type.
