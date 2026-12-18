@@ -527,9 +527,19 @@ import env.types.Environment      // the whole namespace: Environment.Id, .Name,
 import env.types.Environment as Env   // aliased: Env.Id, Env.Name …
 ```
 
+<!-- removed by naming P8a -->
 A whole-namespace import brings the members under the namespace's prefix (or
 the alias's). It does *not* flood your scope with their bare names the way a
 whole-*module* import does.
+<!-- end removed by naming P8a -->
+
+A whole-namespace import brings the members under the namespace's prefix (or
+the alias's). For *functions* it also brings the bare name as a candidate
+(`import env.types.Environment` lets `tag("x")` reach `Environment.tag`, ranked
+by the arguments like any overload). Types, tags and qualifiers need
+`Environment.Thing`. Every function of one base name, flat or namespaced, may be
+imported at once by that name (`import env.types.tag`); see
+[Reaching a function](Names-and-Modules.md#reaching-a-function).
 
 ### How the backends spell them
 

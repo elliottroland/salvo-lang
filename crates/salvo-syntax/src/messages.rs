@@ -2350,6 +2350,14 @@ messages! {
          part in choosing an overload"
     );
 
+    // [ns-claim]
+    /// A function of a qualifier's body and one of a namespace of that name.
+    ns_claim_body_and_namespace = "ns-claim:body-and-namespace" (name: &str, qualifier: &str) => format!(
+        "`{name}` is declared in the namespace `{qualifier}` and in the body of the qualifier \
+         `{qualifier}`, which are one namespace: a name is declared once in it. Keep one, or \
+         give the other another name"
+    );
+
     // [fn-overload-same-union]
     /// A second overload on a union instance an earlier one already takes.
     fn_overload_same_union = "fn-overload:same-union" (name: &str, params: &str, first: &str) => format!(

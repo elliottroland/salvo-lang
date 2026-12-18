@@ -19,6 +19,8 @@ A design-space document, not a decision. It asks whether Salvo should give every
 
 ## 1. Summary
 
+> **Superseded in part by section 1a, decision 1 (user, 2027-02): no backticks.** Backtick quoting, the two-pool resolution and the "backticks are rare" rule in this section's text are replaced by `/` between modules and `.` within a module. Q1 is decided: D.** The analysis below is kept as the record of the options; it is not the plan.
+
 **The problem.** A Salvo function is named by a bare word, and several functions may share the word. Which one a use means is decided by the types at the use (an argument list, an expected function type, an implicit's type). Where the types cannot decide, the program has to say which one it means, and the language gives it several unrelated spellings:
 
 - `size@core.list(xs)` names the **module** of an overload (`@` followed by a lowercase module path, any unambiguous suffix of it).
@@ -46,6 +48,8 @@ What these have in common is that each is a partial answer to "name this declara
 
 These were settled in conversation after the review rounds; the sections below still describe the options as they were weighed, and the questions they settle are marked in section 7.
 
+0. **Q1: design D (user, 2026-12-17).** No function is overloaded on its fully qualified name: every function has a unique full name (module path, optional namespace, base name), a call may write any trailing part of it, and the argument types choose among the functions that share what was written (section 4.4). The decisions below are written against it.
+
 1. **Modules are qualified with `/`, everything inside a module with `.`.** `/` crosses files and folders, `.` stays inside one file (fields, namespaces, type members, tags, effect members). Imports and qualified names use the same spelling:
 
    ```salvo
@@ -69,19 +73,38 @@ These were settled in conversation after the review rounds; the sections below s
    ```salvo
    fn List.empty<T canbe linear>() [] -> List<T>
    fn List.new<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty List<T>
-   fn List.mut_empty<T canbe linear>() [] -> Mut List<T>
-   fn List.mut<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty Mut List<T>
+   fn List.mut<T canbe linear>(...elems: Array<T>) [] -> Mut List<T>
 
    let xs = List.new(1, 2, 3)
    let ys = List.mut(1, 2)
    ```
 
-   The names are to be finalized. This settles Q15 and Q16 by removing their subject: no function name has a space or a type's qualifiers, so `Mut List.empty()` has nothing to mean. It reverses [fn-type-named] (user decision 2026-10-12) and the capitalized-callee rule in [name-casing]. **Measured in std:** 13 type-named functions, all constructors: `List` ×2 and `Mut List` ×2 (`core/list.sv`), `Map` and `Mut Map` (`core/map.sv`), `Set` and `Mut Set` (`core/set.sv`), `SortedSet`, `Mut SortedSet`, `SortedMap`, `Mut SortedMap` (`core/sorted.sv`), `Mut Str` (`core/string.sv`); several are `platform fn`s. No provenance type-function (`fn Good<T>(t: T) -> +Good T`) is declared in std; test data has them.
+   The names are those of decision 5 below (which dropped `mut_empty` and the non-empty mutable constructor). This settles Q15 and Q16 by removing their subject: no function name has a space or a type's qualifiers, so `Mut List.empty()` has nothing to mean. It reverses [fn-type-named] (user decision 2026-10-12) and the capitalized-callee rule in [name-casing]. **Measured in std:** 13 type-named functions, all constructors: `List` ×2 and `Mut List` ×2 (`core/list.sv`), `Map` and `Mut Map` (`core/map.sv`), `Set` and `Mut Set` (`core/set.sv`), `SortedSet`, `Mut SortedSet`, `SortedMap`, `Mut SortedMap` (`core/sorted.sv`), `Mut Str` (`core/string.sv`); several are `platform fn`s. No provenance type-function (`fn Good<T>(t: T) -> +Good T`) is declared in std; test data has them.
 
 5. **Q22: three constructors per collection, to start.** `new` builds a non-empty immutable collection (`List.new(1, 2) -> NonEmpty List<T>`, at least one element); `empty` an immutable empty one (`List.empty()`); `mut` a mutable one that may be empty (`List.mut(...elems) -> Mut List<T>`, its only parameter `...elems: Array<T>`). There is no `mut_empty` and no non-empty mutable constructor: the bet is that a mutable collection is usually built in order to add to it, and once something is added it is known non-empty anyway (`add` establishes the claim). `List.mut()` with no elements needs its element type from the expected type or written (`let xs: Mut List<Int> = List.mut()`, `List.mut<Int>()`), as `Mut List<Int>()` does today; `List.mut(1, 2)` gives a `Mut List<Int>` without the `NonEmpty` claim. The same three names serve `Map`, `Set`, `SortedSet`, `SortedMap` (`Map.new("a": 1)`, `Map.mut()`), and `Str`'s mutable builder (`Str.mut()`). Rejected: `of`/`mut_of`/`of_mut` (too much to write), a fourth `mut_empty` (the bet above).
 6. **Q23: provenance qualifiers get bespoke functions that attach them.** No general rule; they are less common since named unions. Test data writes `Good.new(t)` (the qualifier as the namespace).
 7. **Q24: no general rule yet for qualifiers on a constructor's result.** Each type chooses: `Heap.new(…)` (non-empty) and `Heap.empty()` both return a `Mut List`, so `Heap` needs no `mut` variants.
 8. **A claim-refined overload lives in its claim's namespace (2026-12-17).** The checked and precise pair keep one base name: `List.get(list, index: Int) -> (T in list)?` beside `Idx.get(list, index: Idx(list) Int) -> T in list`, and `List.first` beside `NonEmpty.first`. A bare `xs.get(i)` still ranks across both (D's rule 5), so call sites do not change; the full name forces one. Where one module holds several receivers that need the same refined name, the claim namespace nests under the type's: `core/buffer.sv` stays one file with `IntBuffer.Idx.get` and `LongBuffer.Idx.get` (and `IntBuffer.Idx.replace`, `LongBuffer.Idx.replace`). Rejected: renaming one of each pair (it loses the one-name idiom), a `refn` that narrows the result to `Some` (it loses the precise path and widens `refn`), and a return type conditional on a claim (a new kind of signature). Measured in std: the claim-refined sets are `get` in list, deque, map and buffer; `first`, `swap` in list; `min`, `max`, `first_key`, `last_key` in sorted; `char_at` in string; `peek`, `pop`, `heapify` in heap; `replace` in buffer; one `gen` in test/random. Only buffer has two receivers sharing a refined name today; sorted (`SortedSet`, `SortedMap`) would on the first overlap.
+
+9. **The plan's questions (NAMING_PLAN.md section 0), answered (user, 2026-12-17).**
+   - **Q-A, Q-C, Q-D, Q-F, Q-G, Q-H, and N2 to N4 of Q-I: as recommended.** A function in a namespace is declared with a dotted head, `fn Idx.get(…)` (a block stays for namespaces holding types); a bare name reaches every function in scope under its full name, and an import of a base name brings every function of that name in the module, flat and namespaced; `rename fn` is removed; the build is additive until P8a (the user's exception to the no-dual-grammar rule, for this build only); std's classes are approved in bulk; effect members overloaded inside one effect are renamed (`read_to_bytes`, `read_to_str`, `in_position`, `out_position`); a silent overload pick is an ambiguity error; a qualifier body and a same-named namespace in one module are one namespace; a bare `refn` target matches namespaced functions too.
+   - **Q-B: a qualified function after a receiver dot is parenthesized:** `h.(Net.close)()` means `Net.close(h)`, `xs.(List.get)(i)` means `List.get(xs, i)`, and a module path works inside too (`h.(net/close)()`). `h.Net.close()` is not a call form. It shares `.(…)` with the field-tuple sugar `p.(a, b)` (`(p.a, p.b)`); casing and `/` tell them apart, since a field is lowercase and has no `/`, so an uppercase head or a module path inside `.( … )` followed by an argument list is the qualified call.
+   - **Q-E: dumps spell a function the way source does**, as its full name with its module path: `std/core/basic/Int.to_str`, `std/core/list/List.get`, not `to_str(Int)@std.core.basic`. With uniqueness (P8b) the full name identifies the function, so the parameter list is dropped; an undecided candidate set prints full names (`describe#{main/describe, shapes/Shape.describe}`).
+   - **N1, with a shorthand:** bare reach is accepted (`let f = cmp` with `cmp(Int, Int)` and `Person.cmp` in scope is an ambiguity error), and **a leading `/` names this module's own top level**: `/cmp` is the top-level `cmp` of the current module, `/Person.cmp` its `Person.cmp`, the short form of writing the module's own path (`main/cmp`). It is a value or a callee like any full name: `let f = /cmp`, `sort(xs, cmp = /cmp)`, `/cmp(a, b)`. Spacing still decides: a `/` where an operand starts is this prefix; after an operand, `/` is division with spaces on both sides (`a / b`), and `a /b` is an error. Confirmed (user, 2026-12-17): `/` alone means nothing, and the prefix is relative to the file's own module, not the source root.
+
+10. **Hard stop 1 questions (target/wt-naming/NAMING_DOCS_CUT.md section 4), answered (user, 2026-12-17).**
+   - **Q-J (b):** effects are namespaces of their members, so a handler for two effects that share a member name writes each method in its effect's namespace: `fn A.close(s: Int)` and `fn B.close(s: Str)` in one handler.
+   - **Q-K:** `Streams.close` becomes `in_close` / `out_close` (beside `in_position` / `out_position`), in `Streams`, `MemFs` and `DefaultStreams`.
+   - **Q-L:** the qualifier is the namespace, the general rule: `Mut.slice(list: Mut List<T>, …)` beside `List.slice`; the whole-range `slice(list)` becomes `slice_all`. Same for `range_step` and the `Mut` `gen`.
+   - **Q-M:** the table's renames as proposed, except `range`: `range(end)` is dropped (callers write `range(0, end)`), and `range(start, end)` and `range(start, end, step)` collapse into one `fn range(start: Int, end: Int, step: Int = 1)` ([fn-param-default]); no `range_from` or `range_stepped`.
+   - **Q-N:** `Deque.new`, `Deque.empty`, `Deque.mut` replace `deque_of` and `mut_deque_of`.
+   - **Q-O:** after a receiver dot, only the parenthesized form: `xs.(core/list/size)()`; decision 1's `xs.core/list/size()` is not a form.
+   - **Q-P:** `p.(f)(3)` (one lowercase name inside `.( … )` before an argument list) is an error; `p.(a, b)` stays the field tuple.
+   - **Q-Q:** tuple namespaces `Tuple2` to `Tuple6`.
+   - **Hard stop 1 passed (user, 2026-12-17):** the docs draft (`docs/language/Names-and-Modules.md` and the pages it touches, the LANGUAGE_SPEC "Names" section) and the std table on `wip/naming-docs` are approved.
+   - **`Option.gen`** (the last table pick): the property-test generator of a `T?` lives in `Option`, since `T?` is the std union `Option<T>`.
+   - **Q-S:** `Heap.heapify` (and `NonEmpty.heapify`): an author-chosen namespace, since it establishes a `Heap`.
+   - **Q-R (A):** decision 3's mark applies in imports: without a trailing `/` the last segment names the member, with one it names the module. `import shop/list` is the function `list` of module `shop` when `shop` declares one, and the module `shop/list` otherwise; `import shop/list/` is always the module. A function added later changes what an unmarked import means, and every use of the module then fails loudly (a function is never followed by `/`), so the change is never silent. This replaces the error-on-clash recommendation.
 
 **Open questions these decisions raise** (added to section 7 as Q22–Q27):
 
@@ -90,7 +113,7 @@ These were settled in conversation after the review rounds; the sections below s
 - **Q24. Type qualifiers on a constructor's result.** `Mut` is a type qualifier, so `List.mut(…)` encodes it in the name. Is that the pattern for every qualifier a constructor can produce (`Heap`, `NonEmpty`), or does a qualifier ever apply from outside a call?
 - **Q25. Calling a type-namespaced function through a module.** `std/core/list/List.new(…)` (module path, then the namespace) — confirm the lexer rule (identifier `/` … `/` identifier with no spaces, then `.` members) and that nothing needs a space.
 - **Q26. Refinements under unique full names.** *Decided in part (user, 2026-12-17):* a refinement is a matcher over functions, so it stays one-to-many ([qual-refn-match], 2026-10-12): it may match several functions if its author wants that. Its target is written as a call writes a name, any suffix of a full name, and a namespace in it only narrows the functions it considers: `refn replace(…)` considers every visible function whose full name ends in `replace` that passes its gate, `refn Deque.replace(…)` only those in `Deque`, `refn IntBuffer.Idx.replace(…)` one. `@module` on a refn goes with the other module selectors. No one-to-one pairing is needed, and [qual-refn-docs] merges a refinement's doc into each function it matches, as today. *Uniqueness, decided (user, 2026-12-17):* refinements need no uniqueness rule and have no full name of their own. Uniqueness exists for functions because a name is how one is referred to (a value, an argument, an implicit override); a refinement is never referred to: it is not a value, it is not called, it is opted into through its qualifier ([qual-refn-scope]), all matching refinements apply in no order, and a `+Q`/`-Q` contradiction is already refused at the declaration. Same-name refinements in one owner (the four `refn replace` in `Idx`'s body, `core/index.sv` lines 78–95; `Str`'s two `refn append`, `core/string.sv` lines 91–92) stay as written, told apart by their parameter gates. A refinement would get a name only if a way to refer to one arrives (excluding one on import, a doc link to one, an override). Kept as a lint, like [fn-overload-duplicate]: an owner declaring the same refinement twice (same target, parameters and entries) is an error.
-- **Q27. Where a claim namespace sits.** *Decided (user, 2026-12-17):* the language does not fix it. A type namespace and a claim namespace may each be top level, and either may nest in the other (`IntBuffer.Idx.get` or `Idx.IntBuffer.get`); which one is used is std's convention, and user code may choose differently. std's convention is decision 8's: the claim namespace at the top level of a module with one receiver (`NonEmpty.first`, `Idx.get`), nested under the type where a module holds several (`IntBuffer.Idx.get`, `LongBuffer.Idx.get`). Still to verify in the plan: that a namespace may be named `Idx` or `NonEmpty` in a module where the qualifier of that name is visible, which a top-level claim namespace needs.
+- **Q27. Where a claim namespace sits.** *Decided (user, 2026-12-17):* the language does not fix it. A type namespace and a claim namespace may each be top level, and either may nest in the other (`IntBuffer.Idx.get` or `Idx.IntBuffer.get`); which one is used is std's convention, and user code may choose differently. std's convention is decision 8's: the claim namespace at the top level of a module with one receiver (`NonEmpty.first`, `Idx.get`), nested under the type where a module holds several (`IntBuffer.Idx.get`, `LongBuffer.Idx.get`). Still to verify in the plan: that a namespace may be named `Idx` or `NonEmpty` in a module where the qualifier of that name is visible, which a top-level claim namespace needs. *Verified (2026-12-17, NAMING_PLAN.md V1, V2, V6): yes, in the same module and across modules, and either nesting order declares and calls.*
 
 ## 2. Salvo today
 
@@ -131,7 +154,7 @@ Every row is a way a name is written or qualified today. "Suffix rule" says whet
 | 21 | Subset of a union | `Number.(Int \| Long)`, `Tri<Int, Str, Bool>.X`, `Result<Int, Str>.Ok`, `Result.Ok Int` | `.` then arm or `.(…)` | a written subset of a named union's arms | no | spec | |
 | 22 | Message arm | `Inventory.Reserve { … }`, `.Reserve`, `message[Inventory]` | `.` | the struct generated for a `send fn` member; they live in a namespace named after the effect | yes (row 17) | spec | A generated declaration modelled as a namespace member, on purpose (repo notes). |
 | 23 | Type-named fn | `List(1, 2)`, `Mut List(…)`, `Map("a": 1)` | none | a function whose name is a type; key `Mut_List` [fn-type-named] | no | spec | A capitalized callee is a type-fn lookup. `Ok(value)` is a tag application when `Ok` is a union tag (row 18) and a type-named call when `Ok` is a provenance qualifier (`Ok<T>`, key `Ok`, [fn-type-named]); which one is decided by what `Ok` declares. |
-| 24 | Import | `import shop.list.size`, `import std.time` (whole module), `import env.types.Environment as Env` | `.` | one name (all its overloads), a whole module, a namespace [mod-import] [name-dot-import] | **partly**: the spec says an import writes the whole path [mod-suffix], and also that "import prefixes match module paths exactly or as a leading path" (`import std.core.Str` finds `std.core.string`) [mod-import]; I did not test how far that goes | run (ambiguity), spec | An import names a *name*, with no parameter list, so `as` renames all overloads of it together (inferred from the grammar, not run). |
+| 24 | Import | `import shop.list.size`, `import std.time` (whole module), `import env.types.Environment as Env` | `.` | one name (all its overloads), a whole module, a namespace [mod-import] [name-dot-import] | **partly**: the spec says an import writes the whole path [mod-suffix], and also that "import prefixes match module paths exactly or as a leading path" (`import std.core.Str` finds `std.core.string`) [mod-import]; I did not test how far that goes | run (ambiguity), spec | An import names a *name*, with no parameter list, so `as` renames all overloads of it together (inferred from the grammar, not run). **Run (2026-12-17): an import cannot name a function inside a namespace**: `import shop.NonEmpty.first2` is "no module matching `shop.NonEmpty` declares `first2`"; decision 1's `import shop/Person.cmp` needs new work. |
 | 25 | `by` clause | `by auto`, `by @auto`, `by auto@mymod`, `by hash@auto`, `by eq@auto` | none, `@` | a module of comptime fns, or one comptime fn [obligation-by] [fn-by] | yes (module part) | spec | A name that is both a module and a comptime fn is refused; the remedies are `@auto` (module) and `auto@mymod` (fn). |
 | 26 | Implicit override | `sort(xs, cmp = cmp@main)`, `to_str = to_str@Fmt` | `=` | the value filling one implicit, by the call's own selection [implicit-override] | as the value form | run | The one place a unique name would be most useful. |
 | 27 | Fn value by name | `apply(tag, "x")`, `let g: (Int) -> Str = tag` | none | selected by the expected function type [fn-value-select] | n/a | run | `let f = tag` is an error (**run**): annotate, or `rename`. |
@@ -557,6 +580,8 @@ Stops.Cancelled    Cancelled@errors    by @auto    by auto@mymod
 
 ### 4.4 Option D: no overloading on a fully qualified name
 
+> **Superseded in part by section 1a, decision 1 (user, 2027-02): D is chosen, and its backtick spelling is dropped.** The full-name rules below stand; every backticked name in this section (and the "New token" row of 4.5) is written with `/` instead, and a lowercase head with `.` is always a value.** The analysis below is kept as the record of the options; it is not the plan.
+
 **The idea (the user's, restated and checked).** Every function has one unique **full name**: module path, then an optional **namespace**, then the base name. Two functions of one module that have the same base name must differ by namespace. A use may write any trailing part of the full name down to the bare base name; the argument types (or the expected type) choose among the functions that share what was written, which is today's overload ranking applied across namespaces. A name written so that it matches one function never overloads, so a function value, an implicit override and a slot identity each get an exact spelling. Inside backticks a dot qualifies; outside backticks the rules of section 5.3 decide.
 
 **What exists already (verified).** `namespace X { … }` blocks, capitalized, nestable, with functions in them called by path (`Shapes.area(s)`, **run**); functions declared in a struct or union body, hoisted and attached to the type [fn-attached]; one ranking for calls, values and implicits [call-one] [fn-value]; effect members, which already live under their effect's name. What does not exist: a bare call, dot call or implicit reaching a namespaced function (G8), a namespaced function as a value (G3), and any uniqueness rule (today two same-module functions with one name are ordinary overloads).
@@ -652,6 +677,8 @@ json.eq(b)                          // dot call on the local: `eq(json, b)` fits
 **Assessment.** A gives every declaration a unique *name the author chose* and makes `.` and `@` uniform, at the price of a sweep and a glyph decision. B improves the spelling of what is attached to a type and changes nothing for free functions, which is where the clashes are. C closes G1 and G3 (G2 only with the Q8 (a) return tail; G4 untouched) and leaves the spelling disconnect, with the reason written down (section 5). D has A's reach (every declaration has a unique, writable name) without a new separator, because casing carries the qualification for type members and the remaining ambiguity (any lowercase head: a module against a value) has a rule. Its distinctive cost is that it forbids what Salvo allows today, two same-name functions in one module and namespace, which is the price of "a name written in full never overloads". If the priority is a unique name with no sweep, C. If it is one name for every use and the user accepts renaming 43 std functions, D.
 
 ## 5. The separator question
+
+> **Superseded in part by section 1a, decision 1 (user, 2027-02): this whole section is the record of a path not taken.** Decision 1 chose `/` for module paths, so the backtick (5.2), the unquoted-dotted-name rule and its two pools (5.3) and the comparison with other languages (5.4) do not apply. Only the lexer facts of 5.1 (what `/` and the backtick do today) are still evidence.** The analysis below is kept as the record of the options; it is not the plan.
 
 ### 5.1 The candidate characters
 
@@ -791,6 +818,8 @@ D's position is Gleam's (lowercase modules written with `.`) with Roc's and OCam
 
 ## 6. Interaction with other decisions
 
+> **Superseded in part by section 1a, decision 1 (user, 2027-02): where this section writes a backtick or the section 5.3 rule, read the `/` spelling.** The interactions themselves (tags, struct-like arms, implicits, one overload per union instance) are unaffected.** The analysis below is kept as the record of the options; it is not the plan.
+
 ### 6.1 The tag-or-type rule (seventy-seventh and seventy-eighth batches)
 
 Today: a bare name that is both a declared tag and a type in scope is decided by the expected type (when it is the tag's union the name is the tag; when it is the type, a union holding the type, `Any` or a type variable, the type); elsewhere it is `union-tag-scope:type-or-tag`, asking for `Stops.Cancelled` (tag, always) or `Cancelled@errors` (type, never a tag) [union-tag-type-or-tag] [union-decl-self-qualified]. An `is` head or `when` arm is decided by its subject (78th batch, question 104 (a)).
@@ -838,9 +867,11 @@ The user's rule is that implicits are lambdas which are automatically selected: 
 
 ## 7. Questions for the user
 
+> **Status (2026-12-17).** Q1 is decided: D. Decision 1 of section 1a settles **Q5, Q6, Q13 (parts 1, 3, 4 moot; part 2, the uppercase qualifier after a receiver dot, stays open as Q-B of NAMING_PLAN.md), Q17 (module, type, effect forms), Q21 and Q11's spelling** (`by auto/`, decision 3). Decisions 4 to 8 settle Q14 to Q16 and Q22 to Q27. Open, and asked in NAMING_PLAN.md section 0: Q19, Q20, Q18 (confirm), Q12, and `rename fn` from Q17. Backtick options in the questions below are superseded by decision 1.
+
 Numbers are stable; add new questions at the end. Each has lettered options, a Salvo example (sketch unless marked), and a recommendation. Q1 is the central question.
 
-**Q1. Which model of naming?** (Central.)
+**Q1. Which model of naming?** (Central.) *Decided (user, 2026-12-17): D*, no overloading on a fully qualified name (section 4.4).
 
 - (a) **A, Koka-like**: every declaration has a unique full name (module path, qualifiers, base name); any unambiguous trailing part may be written; one separator. Example: `show(shop/list/size)`, `Fs/close(h)`, `errors/Cancelled`.
 - (b) **B, Lean-like**: the qualifier of a function is its type's namespace; `.` everywhere. Example: `sort(xs, cmp = Person.cmp)`, `Fs.close(h)`; `size(Str)` in two modules stays `size@shop.list(s)`.
@@ -962,7 +993,7 @@ Numbers are stable; add new questions at the end. Each has lettered options, a S
 
 **G4 and the questions (revised).** Under D, G4 (`main.tag(1)` read as `tag(main, 1)`) is decided by Q13 part 1 (a), not left to a silent reading: with the types-choose rule the dot call does not fit and the module call does, so it resolves to the module function.
 
-**Q13. When are backticks required?** The user's direction is that they should be rare. Four things are asked.
+**Q13. When are backticks required?** *Superseded by decision 1: no backticks. Part 2 survives as Q-B of NAMING_PLAN.md.* The user's direction is that they should be rare. Four things are asked.
 
 *Q13 part 1: both readings, a value `list` and a module suffix `list` that declares the called function* (the rule is section 5.3; the common instance is a local named after its type next to a std.core module).
 
@@ -1052,7 +1083,7 @@ Is ``` list.`scale`(2) ``` valid? Yes: a quoted single segment is an ordinary na
 
 *Recommendation: (a).* It is what "a call may write any suffix, down to the bare base name" means, and namespaced functions already compete with top-level ones by type once visible. It reverses the statement in Modules.md that a whole-namespace import does not flood the scope with bare names, for functions only.
 
-**Q20. How is an explicit namespace written?**
+**Q20. How is an explicit namespace written?** *Open; asked as Q-A in NAMING_PLAN.md.* Decisions 4 and 8 write the dotted head (`fn List.get`), but the recommendation below (a), the block, was written before them and [name-dot] still forbids the head, so the user has not yet decided it.
 
 - (a) **The existing block:** `namespace List { export fn map(…) … }`. No new syntax; within a block the members are written `X.Thing` today and, with Q19 (a), bare too.
 - (b) **A dotted head:** `export fn List.map(…)` (Lean's `def Nat.half`). Less nesting for the 187 std declarations; reverses [name-dot] (2026-10-31: a declaration's own name is one segment) and the 2026-09-26 decision that replaced `fn cmp@Person(…)`; also needs `Mut List.empty` handled (Q16).
@@ -1060,9 +1091,9 @@ Is ``` list.`scale`(2) ``` valid? Yes: a quoted single segment is an ordinary na
 
 *Recommendation: (a).* It uses what exists and reverses nothing; with about 45 blocks for std's 187 functions the noise is moderate. Revisit (b) if the user finds the blocks heavy.
 
-**The recommended package, for Q1 (e):** Q13 part 1 (a) with the plain-call fix, part 2 (a), part 3 (b); Q14 (a); Q15 (b) (fallback (a) for the two `List` sets); Q16 (a); Q17 (b); Q18 (a); Q19 (a); Q20 (a). If the user wants no new token and no sweep, Q1 (c) with Q2 (a), Q3 (a), Q4 (a), Q5 (e), Q8 (d) and none of Q13 to Q20.
+*Superseded: Q1 is decided (D), and decision 1 removed the backtick parts.* **The recommended package, for Q1 (e):** Q13 part 1 (a) with the plain-call fix, part 2 (a), part 3 (b); Q14 (a); Q15 (b) (fallback (a) for the two `List` sets); Q16 (a); Q17 (b); Q18 (a); Q19 (a); Q20 (a). If the user wants no new token and no sweep, Q1 (c) with Q2 (a), Q3 (a), Q4 (a), Q5 (e), Q8 (d) and none of Q13 to Q20.
 
-**Q21. If D is chosen, is the qualified-path spelling backticks or a separator such as Koka's `/`?** (Added in chat, 2027-02. The question assumes the D renaming is accepted, so every function has a unique writable name either way.)
+**Q21. If D is chosen, is the qualified-path spelling backticks or a separator such as Koka's `/`?** *Decided (decision 1): `/`.* (Added in chat, 2027-02. The question assumes the D renaming is accepted, so every function has a unique writable name either way.)
 
 - (a) **`/`**: qualification has its own operator everywhere: `seq/map(xs, f)`, `xs.seq/map(f)`, `errors/Cancelled`, and (for one spelling of everything) `Json/eq`, `List/map`. *Gains:* no ambiguity rule of any kind; `a.b` is always a value or member and `a/b` always a qualified name. *Costs:* `/` is division, so Koka's spacing rule (`total/count` against `total / count`) would join [syntax-space] and `salvo fmt` would have to enforce it; keeping `.` for type members (`Json.eq`) brings back a two-operator split; the common call gets noisier; it is unfamiliar to readers of Rust, Kotlin and TypeScript, where `.` is the path separator.
 - (b) **Backticks with Q13 (e)**: `.` keeps one meaning (a member, or a path below an uppercase head); a module path is written `` `seq.map` `` and is rare, because D's namespaces carry the qualifier. *Gains:* the common case reads as in most languages; no new operator and no spacing rule; and, with (e), no ambiguity rule either, which was `/`'s main advantage. *Costs:* a new token (lexer, TextMate grammar, LSP spans); double-backtick spans for inline code in Markdown docs and doc comments.
@@ -1070,9 +1101,11 @@ Is ``` list.`scale`(2) ``` valid? Yes: a quoted single segment is an ordinary na
 
 *Recommendation: (b).* With Q13 (e) the backtick scheme has no resolution rule, so it keeps what makes `/` attractive and avoids the spacing rule and the second operator.
 
-**Q22–Q25** are stated in section 1a (raised by the user's decisions of 2027-02).
+**Q22–Q27** are stated in section 1a (raised by the user's decisions of 2027-02); Q22, Q23, Q24, Q26 and Q27 are decided there, Q25 is settled by the lexical rule written in NAMING_PLAN.md section 4.
 
 ## 8. Not verified
+
+> **Verified since (2026-12-17, `target/debug/salvo analyze` on scratch programs; NAMING_PLAN.md section 3):** V1 a namespace named `Idx` or `NonEmpty` beside the visible qualifier is accepted; V2 the same beside a qualifier of the same module; V6 `Pt.Idx.get` and `Idx.Pt2.get` both declare and call; V7 `List.empty<Int>()`, `List.mut<Int>()`, `List.mut(1, 2)`, `Str.mut()` all parse and check (so the `Mut List.empty<Int>()` item below is moot). Still unverified: `Fs.close(h)` and `h.Net.close()` (V13).
 
 - **Koka:** read from the library and release notes this session (section 3.1); not verified: whether the compiler *requires* a qualifier for a second same-name declaration in one module; the semantics of "locally qualified names" in v3.0.1 and v3.2.0 beyond the release notes; the content of the implicits technical report (PDF); whether `xs.list/size()` is accepted; that `x/y` with no spaces is a qualified name in the compiler (read from the lexical grammar, Koka not run).
 - **Lean:** how the elaborator resolves an ambiguous name reachable through two `open`s (I believe it elaborates each alternative and errors when several succeed); whether Lean resolves a local before a namespace in `a.b.c` (I believe a local wins); both believed, not checked.

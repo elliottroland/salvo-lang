@@ -156,9 +156,51 @@ pub struct ModuleScope<'p> {
     /// [lsp-definition]. Non-fn declarations and effect members; fns are
     /// resolved through the checker's `fn_refs` (overload-precise).
     pub def_sites: HashMap<&'p str, DefSite>,
+    /// [fn-reach] The namespaced fns of `fns` by every trailing part of
+    /// their full name short of all of it (`A.B.get` under `B.get` and
+    /// `get`), built on first use from `fns`, which is final by then.
+    pub(crate) reach_tails: std::sync::OnceLock<HashMap<String, Vec<String>>>,
 }
 
 impl<'p> ModuleScope<'p> {
+    /// [fn-reach] The fns a written name reaches: those declared under that
+    /// full name, then the namespaced ones whose full name ends in it at a
+    /// segment boundary (`get` reaches `Idx.get` and `List.get`; `Idx.get`
+    /// reaches `IntBuffer.Idx.get`). One filter for a call, a dot call, an
+    /// implicit and a by-name value. Candidates come in the order of their
+    /// full names, so the order does not depend on hashing.
+    pub fn reach(&self, name: &str) -> Vec<FnEntry<'p>> {
+        let mut out: Vec<FnEntry<'p>> = self.fns.get(name).cloned().unwrap_or_default();
+        if let Some(keys) = self.reach_tails().get(name) {
+            for key in keys {
+                out.extend(self.fns[key.as_str()].iter().copied());
+            }
+        }
+        out
+    }
+
+    /// [fn-reach] Whether `reach(name)` is empty.
+    pub fn reaches(&self, name: &str) -> bool {
+        self.fns.contains_key(name) || self.reach_tails().contains_key(name)
+    }
+
+    fn reach_tails(&self) -> &HashMap<String, Vec<String>> {
+        self.reach_tails.get_or_init(|| {
+            let mut tails: HashMap<String, Vec<String>> = HashMap::new();
+            for key in self.fns.keys().copied() {
+                let mut rest = key;
+                while let Some(dot) = rest.find('.') {
+                    rest = &rest[dot + 1..];
+                    tails.entry(rest.to_string()).or_default().push(key.to_string());
+                }
+            }
+            for keys in tails.values_mut() {
+                keys.sort_unstable();
+            }
+            tails
+        })
+    }
+
     /// Whether `name` refers to a declared qualifier.
     pub fn is_qualifier(&self, name: &str) -> bool {
         self.qualifiers.contains_key(name)
@@ -429,9 +471,31 @@ struct ModuleItems<'p> {
     namespaces: Vec<&'p str>,
 }
 
+/// [fn-reach] Whether `full` is a namespaced fn name that `base` (one
+/// lowercase segment) is the base name of: `Heap.peek` for `peek`.
+fn is_namespaced_base(full: &str, base: &str) -> bool {
+    base.starts_with(|c: char| c.is_lowercase())
+        && !base.contains('.')
+        && full.len() > base.len()
+        && full.ends_with(base)
+        && full.as_bytes()[full.len() - base.len() - 1] == b'.'
+}
+
 impl<'p> ModuleItems<'p> {
     fn has_name(&self, name: &str) -> bool {
         self.name_ref(name).is_some()
+    }
+
+    /// [mod-import] Whether this module declares `name`, or a namespaced fn
+    /// whose base name is `name` ([fn-reach]).
+    fn has_name_or_base(&self, name: &str) -> bool {
+        self.has_name(name) || self.fns.iter().any(|(_, _, f)| is_namespaced_base(&f.name.name, name))
+    }
+
+    /// [mod-import] [mod-export] Whether this module exports `name`, or a
+    /// namespaced fn whose base name is `name` ([fn-reach]).
+    fn exports_name_or_base(&self, name: &str) -> bool {
+        self.exports_name(name) || self.fns.iter().any(|(_, _, f)| f.exported && is_namespaced_base(&f.name.name, name))
     }
 
     /// [mod-export] Whether this module declares `name` **and** lets it out.
@@ -1014,6 +1078,17 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                 continue;
             }
             let items = &by_module[*module];
+            // [ns-claim] A qualifier's body and a namespace of its name are one
+            // namespace: a function of the body and one of the namespace under
+            // one name is declared twice, whatever their parameters.
+            for (_, q) in &items.qualifiers {
+                for body_fn in &q.fns {
+                    let full = format!("{}.{}", q.name.name, body_fn.name.name);
+                    for (_, key_file, f) in items.fns.iter().filter(|(_, _, f)| f.name.name == full) {
+                        errors.push(FileDiagnostic::error(*key_file, f.name.span, messages::ns_claim_body_and_namespace(&full, &q.name.name)));
+                    }
+                }
+            }
             // The span it was first declared at, and whether that one was
             // *generated* [obligation-by].
             let mut seen: HashMap<(&str, Vec<String>, String), (Span, bool)> = HashMap::new();
@@ -1867,13 +1942,20 @@ fn add_items<'p>(
             .as_ref()
             .map(|t| t.name.as_str())
             .or_else(|| ctx.attached.get(key).map(|t| t.as_str()));
-        let via_type = target.is_some_and(|t| !want(&f.name.name) && want(t));
-        if want(&f.name.name) || via_type {
+        // [fn-reach] An import of a base name brings every fn of it, the flat
+        // ones and the namespaced ones (`peek` and `Heap.peek`) alike.
+        let wanted = want(&f.name.name) || filter.is_some_and(|(n, _)| is_namespaced_base(&f.name.name, n));
+        let via_type = target.is_some_and(|t| !wanted && want(t));
+        if wanted || via_type {
             if !visible(f.exported) {
                 continue;
             }
             let name = if via_type {
                 f.name.name.as_str()
+            } else if let Some((n, alias)) = filter.filter(|(n, _)| is_namespaced_base(&f.name.name, n)) {
+                // The namespaced fn keeps its full name unless an alias names
+                // the whole set, as it names the flat fn.
+                if alias == n { f.name.name.as_str() } else { alias }
             } else {
                 visible_as(&f.name.name)
             };
@@ -2286,7 +2368,7 @@ fn resolve_import<'p>(
             && path.0.iter().zip(&prefix).all(|(a, b)| a == b);
         let prefixed = path.0.len() > prefix.len()
             && path.0.iter().zip(&prefix).all(|(a, b)| a == b);
-        if (exact || prefixed) && items.has_name(item_name) {
+        if (exact || prefixed) && items.has_name_or_base(item_name) {
             matches.push(by_module.get_key_value(path).unwrap().0);
         }
     }
@@ -2298,7 +2380,7 @@ fn resolve_import<'p>(
     let exported: Vec<&&'p ModulePath> = matches
         .iter()
         .copied()
-        .filter(|m| by_module[*m].exports_name(item_name))
+        .filter(|m| by_module[*m].exports_name_or_base(item_name))
         .collect();
     if exported.is_empty() && !matches.is_empty() {
         let mut names: Vec<String> = matches.iter().map(|m| m.to_string()).collect();
@@ -2319,7 +2401,7 @@ fn resolve_import<'p>(
             // suggested: importing one is the error just above.
             let mut suggestions: Vec<String> = by_module
                 .iter()
-                .filter(|(_, items)| items.exports_name(item_name))
+                .filter(|(_, items)| items.exports_name_or_base(item_name))
                 .map(|(path, _)| format!("{path}.{item_name}"))
                 .collect();
             suggestions.sort();
@@ -2338,7 +2420,15 @@ fn resolve_import<'p>(
             let items = &by_module[module];
             // Exchange the (possibly synthesized) dotted key for the
             // declaration's own long-lived name [name-dot].
-            let item_name: &'p str = match items.name_ref(item_name) {
+            // [fn-reach] A base name no fn is declared under is still a name
+            // here: the tail of a namespaced fn's own name.
+            let item_name: &'p str = match items.name_ref(item_name).or_else(|| {
+                items
+                    .fns
+                    .iter()
+                    .find(|(_, _, f)| is_namespaced_base(&f.name.name, item_name))
+                    .map(|(_, _, f)| &f.name.name[f.name.name.len() - item_name.len()..])
+            }) {
                 Some(n) => n,
                 None => return,
             };

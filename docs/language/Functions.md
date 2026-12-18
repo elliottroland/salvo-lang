@@ -386,7 +386,9 @@ overloads whose parameters are identical
 argument, such as `mix<T>(a: T, b: Int)` against `mix<T>(a: Int, b: T)`
 called as `mix(1, 2)`, rank neither way, and neither do two that differ only
 in *which* qualifier they demand. The call is an error naming both
-candidates, never a coin flip. Two declarations with the same parameter
+candidates by full name, never a coin flip. A free type variable is no
+exception: when two functions fit it equally well, the use is ambiguous and the
+error says to write the full name or annotate. Two declarations with the same parameter
 *types* and the same return type are a duplicate rather than an overload
 set, reported where the second one is written.
 
@@ -407,7 +409,17 @@ Number.Int)` is an overload set (a plain `Int` takes the first, a written
 
 ### Saying which one you meant
 
-There are two ways, both compile-time only and both erased from the output.
+**Write more of the name.** A written name is a filter over the full names in
+scope ([Names and modules](Names-and-Modules.md#reaching-a-function)), and each
+segment written narrows it:
+
+```salvo
+size(xs)                 // every visible function ending in `size`
+List.size(xs)            // only those in a namespace ending in `List`
+```
+
+Beside that there are two ways, both compile-time only and both erased from the
+output.
 
 **`@module` names the module whose overload you mean.** It overrides scope
 precedence and reaches past a local of the same name:
@@ -483,6 +495,21 @@ fn apply(f: (Str) -> Str, s: Str) -> Str => f, s { return f(s) }
 apply(tag, "x")      // the `Str` overload: it is what `(Str) -> Str` needs
 let f = tag          // ERROR: nothing here says which `tag`; annotate, or rename
 ```
+
+Functions in namespaces compete the same way, under their base name, and a full
+name written as a value is one function:
+
+```salvo
+namespace Int { fn kind(v: Int) -> Str => v { return "int" } }
+namespace Str { fn kind(v: Str) -> Str => v { return "str" } }
+
+apply(kind, "x")     // `Str.kind`: it is what `(Str) -> Str` needs
+let g = kind         // ERROR: `Int.kind` and `Str.kind` both fit; write one, or annotate
+let h = Str.kind     // fine: one function, so no annotation
+```
+
+Where the position leaves a type variable free (`fn apply_any<T>(f: (T) -> Str)`
+called as `apply_any(kind)`), the same two fit and the use is the same error.
 
 So an imported `tag(v: Int)` beside a `tag<T>(v: T)` of your own wins by
 name exactly as `tag(1)` picks it, and a `tag(v: Int)` of your own beside

@@ -334,6 +334,24 @@ impl<'a, 'p> Lower<'a, 'p> {
         Expr { ty: self.ty_of(span), span, kind }
     }
 
+    /// A fn or an effect's member named as a value, at `name`'s span: a closure
+    /// over the instance for a member (R10 D3), else the fn the checker
+    /// resolved the name to.
+    fn named_value(&mut self, name: &salvo_syntax::ast::Ident, span: Span) -> Expr {
+        // [effect-member-overload] An effect's member as a value (R10 D3).
+        if let Some(FnValue::Member(ImplicitArg::Member { interface, index, instance, nested, want, .. })) = self.ctx.checked.fn_values.get(&self.key(name.span)).cloned() {
+            return self.member_value(interface, index, &instance, &nested, &want, span);
+        }
+        // A fn named through a selector, as a value.
+        match self.ctx.checked.fn_refs.get(&self.key(name.span)).copied() {
+            Some(k) => self.fn_value(k, name.span, span),
+            None => {
+                self.error(span, messages::fn_value_lower_scoped_reference());
+                unsupported(self.ty_of(span), span, "scoped reference")
+            }
+        }
+    }
+
     fn expr_raw(&mut self, e: &AExpr) -> Expr {
         let span = e.span();
         // [call-over-cells] An `over` call is the condition chain its plan
@@ -391,21 +409,16 @@ impl<'a, 'p> Lower<'a, 'p> {
             {
                 Expr { ty: self.ty_of(span), span, kind: ExprKind::Construct { fields: Vec::new() } }
             }
-            AExpr::Field { .. } | AExpr::TupleIndex { .. } | AExpr::Index { .. } => self.read(e),
-            AExpr::Scoped { name, .. } | AExpr::EffectScoped { name, .. } => {
-                // [effect-member-overload] An effect's member as a value (R10 D3).
-                if let Some(FnValue::Member(ImplicitArg::Member { interface, index, instance, nested, want, .. })) = self.ctx.checked.fn_values.get(&self.key(name.span)).cloned() {
-                    return self.member_value(interface, index, &instance, &nested, &want, span);
-                }
-                // A fn named through a selector, as a value.
-                match self.ctx.checked.fn_refs.get(&self.key(name.span)).copied() {
-                    Some(k) => self.fn_value(k, name.span, span),
-                    None => {
-                        self.error(span, messages::fn_value_lower_scoped_reference());
-                        unsupported(self.ty_of(span), span, "scoped reference")
-                    }
-                }
+            // [fn-reach] A namespaced fn or an effect's member written in full
+            // (`Idx.get`, `Net.close`) as a value: the checker recorded what it
+            // names at the member's span, as it does for a selector's name.
+            AExpr::Field { field, .. }
+                if self.ctx.checked.fn_refs.contains_key(&self.key(field.span)) || self.ctx.checked.fn_values.contains_key(&self.key(field.span)) =>
+            {
+                self.named_value(field, span)
             }
+            AExpr::Field { .. } | AExpr::TupleIndex { .. } | AExpr::Index { .. } => self.read(e),
+            AExpr::Scoped { name, .. } | AExpr::EffectScoped { name, .. } => self.named_value(name, span),
             AExpr::Call { callee, type_args: _, args, named, .. } => self.call(callee, args, named, span),
             AExpr::Tuple { elems, .. } => {
                 let mut es: Vec<Expr> = elems.iter().map(|x| self.expr(x)).collect();

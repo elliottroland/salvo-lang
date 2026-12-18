@@ -574,7 +574,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `tag`: its first explicit parameter is written as the tag (`n: Null`) or as the arm
     /// through its union (`n: Json.Null`).
     fn declared_for_tag(&self, name: &str, tag: &str) -> bool {
-        let Some(entries) = self.scope.fns.get(name) else { return false };
+        let entries = self.scope.reach(name);
         entries.iter().any(|e| {
             e.decl.params.iter().find(|p| !p.implicit).is_some_and(|p| match &p.ty {
                 ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() => {

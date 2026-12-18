@@ -168,6 +168,39 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-17 — Namespaced functions are candidates for their base name (naming P2) ([fn-reach], [ns-claim], [fn-overload-ambiguous])
+
+User decisions 2026-12-17 (NAMING.md 1a, decisions 0 to 10; NAMING_PLAN.md Q-C (a), Q-I N1 to N3): a function in a namespace is
+reached by its base name wherever a fn is named, and the design record (NAMING.md, NAMING_PLAN.md, `tools/naming-table.py`,
+`NAMING_STD_TABLE.md`) lands with it. The build is additive until P8a (Q-F); old spellings stay accepted.
+
+- **The one filter.** `ModuleScope::reach(name)` returns the fns declared under `name` and the namespaced ones whose flat name ends in it at a segment
+  boundary (`get` reaches `List.get` and `Idx.get`; `Idx.get` reaches `IntBuffer.Idx.get`), through a lazy tail index. `overloads_of`,
+  `overloads_in`, `has_callable`, the lends lookups, group-member obligations, `home_next`, `declared_for_tag` and the by-name argument
+  pre-checks read it, so a bare call, a dot call, an implicit and a by-name value reach a namespaced fn, and an `@module` selector finds it
+  by module suffix, then namespace, then base name. `module_overloads` (a declaration's own identity) stays exact.
+- **Values and effects.** `Idx.get`, `Pt.make`, `Person.cmp` are fn values (G1, G3) and an implicit's override (`cmp = Person.rank`, identity
+  = the full name); an effect is the namespace of its members for a call (`Fs.close(h)`, V13) and a value (`Net.close`), with
+  `effect-at:no-member` for a name it lacks. The IR builder lowers a `Field` that carries a fn ref or a member value
+  (`named_value`, shared with `Scoped`/`EffectScoped`).
+- **Imports.** An import of a base name takes every fn of the module with it, flat and namespaced (`has_name_or_base`,
+  `exports_name_or_base`); under an alias the set answers to the alias.
+- **G5 and N2.** A fn written as a value at a position with a free type variable and two fitting candidates is
+  `fn-value-select:ambiguous` (`select_fn_value_by_name`); an implicit at a type not yet inferred keeps the leniency (four existing
+  tests showed that cascade: an inference error is already reported there). Ambiguity messages name candidates by full name and say
+  to write it.
+- **N3.** A qualifier body and a namespace of one name in one module are one namespace: `ns-claim:body-and-namespace` at the
+  namespace's fn. V15 showed the body's fn won silently.
+- **Not built, by plan.** `h.(Net.close)()`, `/cmp`, `Heap<Person>(Person.cmp)` as a type slot (parser: P3); a refn target or `rename` selector
+  by tail and `import shop.Person.cmp` (P4); `[fn-attached]`'s `Person.cmp` sentence waits for canonicals in namespaces (P6/P7).
+- **Docs.** `Names-and-Modules.md` (first cut: reach, claim namespaces, effect members), `Functions.md`, `Implicit-Parameters.md`, `Modules.md`;
+  LANGUAGE_SPEC "Names" section with [fn-reach], [ns-claim], and [fn-overload-ambiguous], [fn-value-select], [mod-suffix], [mod-import]
+  edited, old text marked `removed by naming P8a`.
+- **Tests.** Check data `names/{namespace_reach,ambiguous_by_name,namespace_values,claim_namespaces,effect_namespace,selector_trailing}.sv`,
+  `module_imports/import_base_name.sv`; run data `functions/namespaced_reach.sv` (V14: `List.pick` and `Idx.pick` stay two fns on both
+  backends). No existing expectation changed.
+- **Gates.** One warm `cargo nextest run --build-jobs 4 --test-threads 4`: 1068 tests, all passed, 404.7s (run data 121s); `salvo docs --check`, `salvo analyze` in `lib/` clean, std's 175 tests green, `modules/aws/check.sh` all checks passed (106s). One review (0 blocking, four non-blocking, two suggestions, two nitpicks, all taken: a flat-plus-namespaced remedy, the candidate struct in place of string parsing, comptime's two readers classified, the redundant `Some`, effect-member strictness and the alias, private and mixed ambiguity cases tested). The survey run before G5 was narrowed showed four implicit fills at an uninferred type that the strict reading would have double-reported.
+
 ### 2026-12-17 — A type variable joins its arguments as branches join (NV3) ([type-union-join])
 
 User decision 2026-12-17, "make pick agree with if": a type variable bound by several arguments joins them with the same

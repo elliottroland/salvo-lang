@@ -1923,7 +1923,7 @@ enum ImplicitMiss {
     NearMiss(String),
     /// Several fit and none is more specific [fn-overload-ambiguous]: the
     /// candidates, as shown in the diagnostic.
-    Ambiguous(Vec<(String, String)>),
+    Ambiguous(Vec<AmbiguousCand>),
     /// [implicit-recursive] One was chosen, and its own implicits cannot be
     /// filled: the chain down to the position that failed, and why.
     Unfilled(Unfilled),
@@ -1950,12 +1950,24 @@ struct Unfilled {
     why: UnfilledWhy,
 }
 
+/// [fn-overload-ambiguous] A candidate an implicit position could not choose
+/// among, as a diagnostic shows it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct AmbiguousCand {
+    /// `` `Int.tag(Int)` from `main` ``.
+    shown: String,
+    /// The declaring module.
+    origin: String,
+    /// The candidate's full name, namespace included (`Int.tag`).
+    full: String,
+}
+
 enum UnfilledWhy {
     /// Nothing fits the last position: no fn of the name (`None`), or the
     /// best near miss.
     NoFit(Option<String>),
     /// Several fit the last position and none is more specific.
-    Ambiguous(Vec<(String, String)>),
+    Ambiguous(Vec<AmbiguousCand>),
     /// The last position's candidate needs implicits of its own past the
     /// depth cap: the candidate's name.
     Depth(String),
@@ -8336,8 +8348,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     _ => (false, false),
                 };
                 let mut found = false;
-                if let Some(entries) = scope.fns.get(member.name.name.as_str()) {
-                    for e in entries {
+                let reached = scope.reach(member.name.name.as_str());
+                if !reached.is_empty() {
+                    for e in &reached {
                         // [fn-rename] A renamed overload answers to its new
                         // name only, here as at a call (B1 census D9).
                         if self.renamed_away(&member.name.name, e.key) {
@@ -11720,6 +11733,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         let Some(file) = self.files.iter().position(|f| f.module.to_string() == module) else {
             return Vec::new();
         };
+        // The module's own declaration under exactly this full name: an
+        // identity is a declaration's own name, so no tail of another's is its
+        // candidate (and a leading `/` names a module's top level the same way).
         self.resolution.scopes[file]
             .fns
             .get(name)
@@ -11816,6 +11832,31 @@ impl<'p, 'r> Checker<'p, 'r> {
         name: &str,
         entries: Vec<ValueCand<'p>>,
         want: &Ty,
+    ) -> Result<(ValueCand<'p>, FnFit), ImplicitMiss> {
+        self.select_fn_value_in(name, entries, want, false)
+    }
+
+    /// [fn-overload-ambiguous] [fn-value-select] The selection for a fn written
+    /// as a value (`apply_any(tag)`): where the position leaves a type
+    /// variable free, two candidates that fit and none more specific are the
+    /// ambiguity, not a pick. An implicit (`select_fn_value`) at a type not yet
+    /// inferred leaves that to the inference's own diagnostic
+    /// [type-unknown-lenient].
+    fn select_fn_value_by_name(
+        &mut self,
+        name: &str,
+        entries: Vec<ValueCand<'p>>,
+        want: &Ty,
+    ) -> Result<(ValueCand<'p>, FnFit), ImplicitMiss> {
+        self.select_fn_value_in(name, entries, want, true)
+    }
+
+    fn select_fn_value_in(
+        &mut self,
+        name: &str,
+        entries: Vec<ValueCand<'p>>,
+        want: &Ty,
+        by_name: bool,
     ) -> Result<(ValueCand<'p>, FnFit), ImplicitMiss> {
         // The best explanation of a candidate that did not fit, for the
         // diagnostic when nothing does. Ranked, because the *interesting*
@@ -11985,8 +12026,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             Some(ci) if classes[ci].1.len() == 1 => classes[ci].1[0],
             Some(ci) => return Err(ImplicitMiss::Ambiguous(self.shown_candidates(name, &hits, &classes[ci].1))),
             None => {
-                // [type-unknown-lenient] One mistake, one diagnostic.
-                if ty_mentions_unknown(want) && !self.strict_select {
+                // [type-unknown-lenient] One mistake, one diagnostic: an implicit
+                // at a type not yet inferred is the inference's to report. A fn
+                // written as a value is not: no single most specific candidate
+                // is an error [fn-overload-ambiguous], a free type variable in
+                // the position included.
+                if ty_mentions_unknown(want) && !self.strict_select && !by_name {
                     0
                 } else {
                     let all: Vec<usize> = (0..hits.len()).collect();
@@ -12005,14 +12050,21 @@ impl<'p, 'r> Checker<'p, 'r> {
         name: &str,
         hits: &[(ValueCand<'p>, FnFit)],
         which: &[usize],
-    ) -> Vec<(String, String)> {
-        let mut shown: Vec<(String, String)> = which
+    ) -> Vec<AmbiguousCand> {
+        let mut shown: Vec<AmbiguousCand> = which
             .iter()
             .map(|&i| {
                 let (cand, fit) = &hits[i];
                 let ps: Vec<String> = fit.patterns.iter().map(|p| p.to_string()).collect();
                 let origin = cand.origin();
-                (format!("`{name}({})` from `{origin}`", ps.join(", ")), origin)
+                // [fn-overload-ambiguous] A candidate is named by its full
+                // name, namespace included: `Int.tag`, not the `tag` that
+                // reached it.
+                let full = match cand {
+                    ValueCand::Fn(e) => e.decl.name.name.as_str(),
+                    ValueCand::Member(_) => name,
+                };
+                AmbiguousCand { shown: format!("`{full}({})` from `{origin}`", ps.join(", ")), origin, full: full.to_string() }
             })
             .collect();
         shown.sort();
@@ -12025,11 +12077,25 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// implicit has — the written override naming the place (`name =
     /// name@module`, where the position can be written: `site_override`), or
     /// `rename fn`.
-    fn implicit_ambiguity(name: &str, cands: &[(String, String)], site_override: Option<&str>) -> String {
-        let shown: Vec<&str> = cands.iter().map(|(s, _)| s.as_str()).collect();
-        let mut modules: Vec<&str> = cands.iter().map(|(_, m)| m.as_str()).collect();
+    fn implicit_ambiguity(name: &str, cands: &[AmbiguousCand], site_override: Option<&str>) -> String {
+        let shown: Vec<&str> = cands.iter().map(|c| c.shown.as_str()).collect();
+        let mut modules: Vec<&str> = cands.iter().map(|c| c.origin.as_str()).collect();
         modules.sort();
         modules.dedup();
+        // [fn-overload-ambiguous] When a candidate is in a namespace the full
+        // names tell them apart, so they are the first thing to write.
+        let mut fulls: Vec<&str> = cands.iter().map(|c| c.full.as_str()).collect();
+        fulls.sort();
+        fulls.dedup();
+        let namespaced: Vec<&str> = fulls.iter().copied().filter(|f| f.contains('.')).collect();
+        if fulls.len() > 1 && !namespaced.is_empty() {
+            let one = if namespaced.len() == fulls.len() { "the one you mean" } else { "a namespaced one" };
+            return format!(
+                "{} all fit and none is more specific. Write the full name of {one} — {} — or annotate the position with the fn type you mean",
+                shown.join(", "),
+                namespaced.iter().map(|f| format!("`{f}`")).collect::<Vec<_>>().join(" or "),
+            );
+        }
         let pick = match site_override {
             Some(form) if modules.len() > 1 => {
                 let forms: Vec<String> = modules.iter().map(|m| form.replace("{m}", m)).collect();
@@ -12077,6 +12143,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 module: None,
                 qualify: false,
             })),
+            // [fn-reach] A namespaced fn written in full (`Person.rank`).
+            Expr::Field { base, field, grouped, .. } if self.namespaced_fn_path(base, field, *grouped).is_some() => {
+                let flat = self.namespaced_fn_path(base, field, *grouped)?;
+                Some(resolved(self, field.span).unwrap_or_else(|| FnId::named(flat)))
+            }
             Expr::EffectScoped {
                 base: None,
                 name,
@@ -12135,6 +12206,116 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         self.out.fn_values.insert(self.key(name_span), FnValue::Member(arg));
         fit.ty
+    }
+
+    /// [fn-reach] The effect `e` names when `e.field` is a call or value of
+    /// one of its members: an effect is the namespace of its members.
+    fn effect_namespace(&self, e: &Ident, field: &Ident) -> Option<&'p EffectDecl> {
+        self.effect_of_path(e, field).filter(|decl| !crate::effect_members_named(decl, &field.name).is_empty())
+    }
+
+    /// [fn-reach] The effect `e` names when `e.field` has the shape of one of
+    /// its members: a lowercase name after an effect that is no local's.
+    fn effect_of_path(&self, e: &Ident, field: &Ident) -> Option<&'p EffectDecl> {
+        if !field.name.starts_with(|c: char| c.is_lowercase()) || self.lookup(&e.name).is_some() {
+            return None;
+        }
+        self.scope.effects.get(e.name.as_str()).copied()
+    }
+
+    /// [fn-reach] The full name of the namespaced fn `base.field` writes as a
+    /// value: a path of capitalized segments and a lowercase last one, no
+    /// local in the way, and a fn in scope whose full name ends in it.
+    fn namespaced_fn_path(&self, base: &Expr, field: &Ident, grouped: bool) -> Option<String> {
+        if grouped || !field.name.starts_with(|c: char| c.is_lowercase()) {
+            return None;
+        }
+        let ns = namespace_path_of(base)?;
+        let root = ns.split('.').next().unwrap_or(&ns);
+        if self.lookup(root).is_some() {
+            return None;
+        }
+        let flat = format!("{ns}.{}", field.name);
+        self.scope.reaches(&flat).then_some(flat)
+    }
+
+    /// [fn-reach] `Idx.get`, `Person.cmp`, `Net.close` written as a value.
+    fn namespace_member_value(&mut self, base: &'p Expr, field: &'p Ident, grouped: bool, expected: Option<&Ty>) -> Option<Ty> {
+        if let (Expr::Ident(e), false) = (base, grouped) {
+            if let Some(decl) = self.effect_namespace(e, field) {
+                self.record_def_ref(e.span, &e.name);
+                return Some(self.effect_member_value(field, &decl.name.name, false, expected));
+            }
+        }
+        let flat = self.namespaced_fn_path(base, field, grouped)?;
+        self.written_fns = None;
+        Some(self.fn_value_by_name(&flat, field.span, None, expected))
+    }
+
+    /// [effect-at] [fn-value] An effect's member written as a value
+    /// (`close@Net`, `Net.close`): at a fn-typed position, the members of that
+    /// name of the effect's instances in scope, selected by the call's rule at
+    /// the position's type and passed as a closure over the instance. Detached
+    /// from a position there is no instance to close over.
+    fn effect_member_value(&mut self, name: &'p Ident, effect: &str, receiver_written: bool, expected: Option<&Ty>) -> Ty {
+        if !receiver_written {
+            if let Some(want) = expected.filter(|t| matches!(t.strip_quals(), Ty::Fn { .. })) {
+                let cands: Vec<ValueCand<'p>> = self
+                    .available_members(&name.name)
+                    .into_iter()
+                    .filter(|m| m.effect.name.name == effect)
+                    .map(ValueCand::Member)
+                    .collect();
+                if !cands.is_empty() {
+                    self.record_def_ref(name.span, &name.name);
+                    let want = want.clone();
+                    match self.select_fn_value_by_name(&name.name, cands, &want) {
+                        Ok((ValueCand::Member(m), fit)) => {
+                            return self.member_as_value(&name.name, name.span, m, fit, &want);
+                        }
+                        Ok(_) => {}
+                        Err(ImplicitMiss::Ambiguous(c)) => {
+                            let text = Self::implicit_ambiguity(&name.name, &c, None);
+                            self.error(
+                                name.span,
+                                messages::effect_at_value_ambiguous(
+                                    &name.name,
+                                    &effect,
+                                    &want,
+                                    &text,
+                                ),
+                            );
+                            return Ty::Unknown;
+                        }
+                        Err(ImplicitMiss::NearMiss(reason)) => {
+                            self.error(
+                                name.span,
+                                messages::effect_at_value_near_miss(
+                                    &name.name,
+                                    &effect,
+                                    &want,
+                                    &reason,
+                                ),
+                            );
+                            return Ty::Unknown;
+                        }
+                        Err(_) => {
+                            self.error(
+                                name.span,
+                                messages::effect_at_value_no_fit(
+                                    &name.name,
+                                    &effect,
+                                    &want,
+                                ),
+                            );
+                            return Ty::Unknown;
+                        }
+                    }
+                }
+            }
+        }
+        self.error(name.span, messages::effect_at_value_not_expected(&name.name, &effect));
+        Ty::Unknown
     }
 
     /// [fn-value-select] A function passed **by name** (`apply(describe, x)`),
@@ -12266,7 +12447,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .map(ValueCand::Fn)
                 .chain(members.iter().cloned().map(ValueCand::Member))
                 .collect();
-            match self.select_fn_value(name, cands, w) {
+            match self.select_fn_value_by_name(name, cands, w) {
                 Ok((ValueCand::Member(m), fit)) => return self.member_as_value(name, name_span, m, fit, w),
                 // The fn won: the rest is a fn's, below.
                 Ok((ValueCand::Fn(entry), _)) => pool = vec![entry],
@@ -12523,12 +12704,20 @@ impl<'p, 'r> Checker<'p, 'r> {
             return Ok(pool[0]);
         }
         let Some(want) = expected.filter(|t| matches!(t.strip_quals(), Ty::Fn { .. })) else {
-            let mut shown: Vec<String> = pool.iter().map(|e| format!("`{}`", self.fn_value_ty(e.key, e.decl))).collect();
+            // [fn-overload-ambiguous] Named by full name, so two candidates
+            // of one type are told apart.
+            let mut shown: Vec<String> = pool
+                .iter()
+                .map(|e| match e.decl.name.name.contains('.') || pool.iter().any(|o| o.decl.name.name.contains('.')) {
+                    true => format!("`{}`: `{}`", e.decl.name.name, self.fn_value_ty(e.key, e.decl)),
+                    false => format!("`{}`", self.fn_value_ty(e.key, e.decl)),
+                })
+                .collect();
             shown.sort();
             shown.dedup();
             return Err(messages::fn_value_select_overloaded(&name, &shown.join(", ")));
         };
-        match self.select_fn_value(name, pool.iter().copied().map(ValueCand::Fn).collect(), want) {
+        match self.select_fn_value_by_name(name, pool.iter().copied().map(ValueCand::Fn).collect(), want) {
             Ok((ValueCand::Fn(entry), _)) => Ok(entry),
             // Only fns are passed here.
             Ok((ValueCand::Member(_), _)) => unreachable!("choose_by_name is given fns only"),
@@ -12661,24 +12850,18 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(entry) = self.renamed(name) {
             return vec![entry];
         }
-        self.scope
-            .fns
-            .get(name)
-            .map(|entries| {
-                entries
-                    .iter()
-                    .copied()
-                    .filter(|e| !self.renamed_away(name, e.key))
-                    .collect()
-            })
-            .unwrap_or_default()
+        // [fn-reach] The fns the written name reaches: the ones declared
+        // under it and the namespaced ones it is a trailing part of.
+        let mut reached = self.scope.reach(name);
+        reached.retain(|e| !self.renamed_away(name, e.key));
+        reached
     }
 
     /// [comptime-hygiene] The overloads of `name` in `scope` — a template's
     /// file, for a name of the template's own text — or, with none, here.
     fn overloads_in(&self, scope: Option<&ModuleScope<'p>>, name: &str) -> Vec<crate::resolve::FnEntry<'p>> {
         match scope {
-            Some(s) => s.fns.get(name).cloned().unwrap_or_default(),
+            Some(s) => s.reach(name),
             None => self.overloads_of(name),
         }
     }
@@ -13053,7 +13236,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .map(|&i| {
                 format!(
                     "{} from `{}`",
-                    Self::render_signature(name, &viable[i]),
+                    Self::render_signature(&viable[i].decl.name.name, &viable[i]),
                     viable[i].module
                 )
             })
@@ -13070,7 +13253,19 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [effect-member-overload] A member has no `rename fn`: the selector
         // naming its effect is the way to it.
         let member = pool.iter().any(|&i| viable[i].effect.is_some());
-        let remedy = if places.len() > 1 {
+        // [fn-overload-ambiguous] Candidates in namespaces: the full name is
+        // the first thing to write.
+        let mut fulls: Vec<&str> = pool.iter().map(|&i| viable[i].decl.name.name.as_str()).collect();
+        fulls.sort();
+        fulls.dedup();
+        let namespaced: Vec<&str> = fulls.iter().copied().filter(|n| n.contains('.')).collect();
+        let remedy = if fulls.len() > 1 && !namespaced.is_empty() && !member {
+            let one = if namespaced.len() == fulls.len() { "the one you mean" } else { "a namespaced one" };
+            format!(
+                "Write the full name of {one} — {} — or narrow an argument",
+                namespaced.iter().map(|f| format!("`{f}`")).collect::<Vec<_>>().join(" or ")
+            )
+        } else if places.len() > 1 {
             let forms: Vec<String> = places
                 .iter()
                 .map(|m| format!("`{name}@{m}(...)`"))
@@ -14977,13 +15172,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// signature's (`fn_interface`).
     fn check_written_lends_against_body(&mut self, f: &'p FnDecl, body: &'p Block) {
         let Some(declared) = crate::lends::declared_lends(f) else { return };
-        let scope_fns = &self.scope.fns;
-        let lookup = |name: &str| -> Vec<&'p FnDecl> {
-            scope_fns
-                .get(name)
-                .map(|v| v.iter().map(|e| e.decl).collect())
-                .unwrap_or_default()
-        };
+        let scope_fns = self.scope;
+        let lookup = |name: &str| -> Vec<&'p FnDecl> { scope_fns.reach(name).iter().map(|e| e.decl).collect() };
         let mut env = crate::lends::LendsEnv {
             structs: &self.scope.structs,
             fns: &lookup,
@@ -20902,13 +21092,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// declared (`[p: proj]`), inferred from its body, or every kept
     /// parameter when there is no body. Memoised per declaration.
     fn infer_lends(&mut self, decl: &'p FnDecl) -> Vec<usize> {
-        let scope_fns = &self.scope.fns;
-        let lookup = |name: &str| -> Vec<&'p FnDecl> {
-            scope_fns
-                .get(name)
-                .map(|v| v.iter().map(|e| e.decl).collect())
-                .unwrap_or_default()
-        };
+        let scope_fns = self.scope;
+        let lookup = |name: &str| -> Vec<&'p FnDecl> { scope_fns.reach(name).iter().map(|e| e.decl).collect() };
         let mut env = crate::lends::LendsEnv {
             structs: &self.scope.structs,
             fns: &lookup,
@@ -25587,7 +25772,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// scope ladder, so the rung reported is the one that would have won had
     /// the function been declared `send`.
     fn free_plain_fn(&self, member: &Ident) -> Option<&'p FnDecl> {
-        let entries = self.scope.fns.get(member.name.as_str())?;
+        let entries = self.scope.reach(member.name.as_str());
         let best = entries.iter().map(|e| e.rung).max()?;
         entries
             .iter()
@@ -25992,10 +26177,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // members** — which is where a `Reply<T>` parameter actually lives,
             // since `total@Counter(out)` names an `actor effect`'s member
             // [actor-effect] rather than a free fn.
-            let mut decls: Vec<&'p ast::FnDecl> = match self.scope.fns.get(name) {
-                Some(entries) => entries.iter().map(|e| e.decl).collect(),
-                None => Vec::new(),
-            };
+            let mut decls: Vec<&'p ast::FnDecl> = self.scope.reach(name).iter().map(|e| e.decl).collect();
             for effect in self.scope.effects.values() {
                 for m in &effect.fns {
                     if m.name.name == name {
@@ -33176,10 +33358,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             seen.push(&field.name.name);
             let arm_ty = format!("{}.{tag}", union.name);
-            let clash = self.scope.fns.get(field.name.name.as_str()).is_some_and(|entries| {
-                entries.iter().any(|e| {
-                    e.decl.params.iter().find(|p| !p.implicit).is_some_and(|p| matches!(&p.ty, ast::Type::Named { base, .. } if base.name.name == union.name || base.name.name == arm_ty))
-                })
+            let clash = self.scope.reach(field.name.name.as_str()).iter().any(|e| {
+                e.decl.params.iter().find(|p| !p.implicit).is_some_and(|p| matches!(&p.ty, ast::Type::Named { base, .. } if base.name.name == union.name || base.name.name == arm_ty))
             });
             if clash {
                 self.error(field.name.span, messages::union_struct_arm_field_fn_collision(&tag, &field.name.name, &union.name));
@@ -39594,67 +39774,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // at the position's type, passed as a closure over the
                 // instance. This is the remedy an ambiguous implicit names
                 // (`to_str = to_str@Fmt`).
-                if base.is_none() {
-                    if let Some(want) = expected.filter(|t| matches!(t.strip_quals(), Ty::Fn { .. })) {
-                        let cands: Vec<ValueCand<'p>> = self
-                            .available_members(&name.name)
-                            .into_iter()
-                            .filter(|m| m.effect.name.name == effect.name)
-                            .map(ValueCand::Member)
-                            .collect();
-                        if !cands.is_empty() {
-                            self.record_def_ref(name.span, &name.name);
-                            let want = want.clone();
-                            match self.select_fn_value(&name.name, cands, &want) {
-                                Ok((ValueCand::Member(m), fit)) => {
-                                    return self.member_as_value(&name.name, name.span, m, fit, &want);
-                                }
-                                Ok(_) => {}
-                                Err(ImplicitMiss::Ambiguous(c)) => {
-                                    let text = Self::implicit_ambiguity(&name.name, &c, None);
-                                    self.error(
-                                        name.span,
-                                        messages::effect_at_value_ambiguous(
-                                            &name.name,
-                                            &effect.name,
-                                            &want,
-                                            &text,
-                                        ),
-                                    );
-                                    return Ty::Unknown;
-                                }
-                                Err(ImplicitMiss::NearMiss(reason)) => {
-                                    self.error(
-                                        name.span,
-                                        messages::effect_at_value_near_miss(
-                                            &name.name,
-                                            &effect.name,
-                                            &want,
-                                            &reason,
-                                        ),
-                                    );
-                                    return Ty::Unknown;
-                                }
-                                Err(_) => {
-                                    self.error(
-                                        name.span,
-                                        messages::effect_at_value_no_fit(
-                                            &name.name,
-                                            &effect.name,
-                                            &want,
-                                        ),
-                                    );
-                                    return Ty::Unknown;
-                                }
-                            }
-                        }
-                    }
-                }
-                self.error(
-                    name.span,
-                    messages::effect_at_value_not_expected(&name.name, &effect.name),
-                );
-                Ty::Unknown
+                self.effect_member_value(name, &effect.name, base.is_some(), expected)
             }
             // [fn-overload-at] [fn-value-select] A scope-selected fn *value*
             // (`describe@main` passed to a higher-order function). As a
@@ -39705,7 +39825,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.written_fns = written;
                 self.fn_value_by_name(&name.name, name.span, Some(Selector::Module(module)), expected)
             }
-            Expr::Field { base, field, span, .. } => {
+            Expr::Field { base, field, span, grouped } => {
+                // [fn-reach] `Idx.get`, `Person.cmp`, `Net.close`: a function
+                // of a namespace, written in full, as a value.
+                if let Some(ty) = self.namespace_member_value(base, field, *grouped, expected) {
+                    return ty;
+                }
                 // [union-tag-scope] `Json.Null`: a payload-less tag written with its union is a
                 // value, as the bare `Null` is.
                 if let Some(ty) = self.qualified_tag_value(base, field, *span, expected) {
@@ -42151,7 +42276,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn home_next(&mut self, decl: &'p StructDecl) -> Option<usize> {
         let file = self.resolution.decls.file_of(decl.name.span)?;
         let scope = self.resolution.scopes.get(file)?;
-        let entries: Vec<crate::resolve::FnEntry<'p>> = scope.fns.get("next").cloned().unwrap_or_default();
+        let entries: Vec<crate::resolve::FnEntry<'p>> = scope.reach("next");
         let key = self.symbols.key_or(decl, &decl.name.name).to_string();
         let saved_scope = self.scope;
         let saved_joins = crate::union_model::take_join_ceilings();
@@ -52701,6 +52826,32 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
             }
+            // [fn-reach] `Fs.close(h)`: an effect is the namespace of its
+            // members, so `Effect.member(args)` is `member@Effect(args)`.
+            if let (Expr::Ident(e), false) = (&**base, *grouped) {
+                if let Some(decl) = self.effect_of_path(e, field) {
+                    self.record_def_ref(e.span, &e.name);
+                    if crate::effect_members_named(decl, &field.name).is_empty() {
+                        for a in args {
+                            self.check_expr(a, None);
+                        }
+                        self.error(field.span, messages::effect_at_no_member(&e.name, &field.name));
+                        return Ty::Unknown;
+                    }
+                    self.record_def_ref(field.span, &field.name);
+                    let arg_refs: Vec<&'p Expr> = args.iter().collect();
+                    return self.resolve_named_call(
+                        &field.name,
+                        field.span,
+                        type_args,
+                        &arg_refs,
+                        named,
+                        expected,
+                        Some(Selector::Effect(decl)),
+                        span,
+                    );
+                }
+            }
             // [mod-namespace] A namespaced free-fn call `Outer.Inner.make(x)`: a
             // `Field` chain of uppercase namespace segments ending in a
             // lowercase fn name. It resolves to the flat key `Outer.Inner.make`
@@ -55028,10 +55179,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         let by_name: Vec<bool> = args
             .iter()
             .map(|a| match a {
-                Expr::Ident(id) => self.lookup(&id.name).is_none() && (self.scope.fns.contains_key(id.name.as_str()) || !self.available_members(&id.name).is_empty()),
-                Expr::Scoped { base: None, name, .. } => self.scope.fns.contains_key(name.name.as_str()),
+                Expr::Ident(id) => self.lookup(&id.name).is_none() && (self.scope.reaches(id.name.as_str()) || !self.available_members(&id.name).is_empty()),
+                Expr::Scoped { base: None, name, .. } => self.scope.reaches(name.name.as_str()),
+                Expr::Field { base, field, grouped, .. } => self.namespaced_fn_path(base, field, *grouped).is_some() || matches!(&**base, Expr::Ident(e) if self.effect_namespace(e, field).is_some()),
                 Expr::EffectScoped { base: None, name, effect, .. } => {
-                    (self.names_a_type(&effect.name) && self.scope.fns.contains_key(name.name.as_str())) || self.scope.effects.contains_key(effect.name.as_str())
+                    (self.names_a_type(&effect.name) && self.scope.reaches(name.name.as_str())) || self.scope.effects.contains_key(effect.name.as_str())
                 }
                 _ => false,
             })
@@ -55288,7 +55440,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // member passed by name (R10 D3, the pipeline record B3.6).
                 Expr::Ident(id)
                     if self.lookup(&id.name).is_none()
-                        && (self.scope.fns.contains_key(id.name.as_str())
+                        && (self.scope.reaches(id.name.as_str())
                             || !self.available_members(&id.name).is_empty()) =>
                 {
                     self.check_expr(a, exp.as_ref())
@@ -55297,11 +55449,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // with `@` (`apply(tag@main, 1)`): without the expected type a
                 // generic `tag<T>` stayed `(T) -> Str` and the call found no
                 // overload (found 2026-10-14).
-                Expr::Scoped { base: None, name, .. } if self.scope.fns.contains_key(name.name.as_str()) => {
+                Expr::Scoped { base: None, name, .. } if self.scope.reaches(name.name.as_str()) => {
+                    self.check_expr(a, exp.as_ref())
+                }
+                // [fn-reach] …and so does a namespaced fn written in full
+                // (`sort(xs, cmp = Person.cmp)`, `apply(Idx.get, xs)`).
+                Expr::Field { base, field, grouped, .. }
+                    if self.namespaced_fn_path(base, field, *grouped).is_some()
+                        || matches!(&**base, Expr::Ident(e) if self.effect_namespace(e, field).is_some()) =>
+                {
                     self.check_expr(a, exp.as_ref())
                 }
                 Expr::EffectScoped { base: None, name, effect, .. }
-                    if (self.names_a_type(&effect.name) && self.scope.fns.contains_key(name.name.as_str()))
+                    if (self.names_a_type(&effect.name) && self.scope.reaches(name.name.as_str()))
                         || self.scope.effects.contains_key(effect.name.as_str()) =>
                 {
                     // [effect-at] `m@E` passed as an argument is a member

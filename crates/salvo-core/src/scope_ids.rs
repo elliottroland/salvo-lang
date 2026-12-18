@@ -249,6 +249,7 @@ impl ScopeIds {
             name_origins: self.name_origins.iter().map(|(k, ms)| (*k as &'p str, ms.iter().map(|m| *m as &'p ModulePath).collect())).collect(),
             modules: self.modules.iter().map(|m| *m as &'p ModulePath).collect(),
             def_sites: self.def_sites.iter().map(|(k, id)| (*k as &'p str, decls.def_site(*id))).collect(),
+            reach_tails: Default::default(),
         }
     }
 }

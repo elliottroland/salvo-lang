@@ -202,8 +202,12 @@ effects and ignores them.
   the implicit's type competes, wherever it was declared, and the most
   specific signature wins: `cmp(Int, Int)` over a generic `cmp<T>`, as in a
   call ([Overload resolution](Functions.md#overload-resolution)). Two that no
-  rule separates make the call ambiguous, an error naming both and the
-  remedies: pass the one you mean (`cmp = cmp@main`), or `rename` one.
+  rule separates make the call ambiguous, an error naming both by full name
+  and the remedies: pass the one you mean (`cmp = cmp@main`, or `cmp =
+  Person.cmp` for one in a namespace), or `rename` one. A function in a
+  namespace is a candidate under its base name, so an implicit `cmp` is filled
+  by `Person.cmp` as by a top-level `cmp`
+  ([Names and modules](Names-and-Modules.md#reaching-a-function)).
 - **Then the chosen function's own implicits are filled**, by the same rule.
   If they cannot be, that is the error, and no other candidate is tried
   instead. The error names the position you wrote and the one that failed,
@@ -367,7 +371,8 @@ function says "whatever this value carries". A bare name means what an
 implicit of that name would resolve to at the slot's type; if two functions
 fit and neither is more specific (this module's `by_len` and an imported
 one), the type is ambiguous and the error says to write `by_len@main` or
-`by_len@lib`.
+`by_len@lib`. A function of a namespace is written in full where a call
+overrides an implicit (`empty_heap<Person>(cmp = Person.rank)`).
 
 Three consequences follow, and they are the point:
 

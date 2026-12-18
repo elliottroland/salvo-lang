@@ -185,6 +185,7 @@ Start at the top; each page stands on its own, so jumping in is fine too.
 | Page | What it covers |
 |---|---|
 | [Modules](Modules.md) | files as modules, `export`, `import`, namespaces, and documentation comments |
+| [Names and modules](Names-and-Modules.md) | full names (`shop.Person.cmp`), namespaces, reaching a function by any trailing part of its name, claim namespaces |
 | [The Manifest](Manifest.md) | `salvo.toml`: projects, build settings, dependencies, host libraries, and every valid option |
 | [Formatting](Formatting.md) | `salvo fmt` and the editor's formatting: the layout, what is kept as written, and the import order |
 | [Testing](Testing.md) | `test` declarations, where they live, assertions, actor tests, and checking a type when compiling with `type!` |

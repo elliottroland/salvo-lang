@@ -7843,6 +7843,59 @@ Conventions:
     none, so it reaches neither). An enclosing `?iter`/`?next` or a member that
     takes it is called instead.
 
+## Names (the naming build)
+
+<!-- naming: each rule in this section lands with the package that builds it (NAMING_PLAN.md); the rest of the section arrives with its package -->
+
+* [fn-reach] **A written name is a filter over full names** (user decision 2026-12-17, design D rules 5 and 6; Q-C
+  (a)). A function's **full name** is its module path, its namespace path and its name (`shop.Person.cmp`; the
+  checker's flat name for it is the namespace path and the name, `Person.cmp`, the module being the fn's own
+  `FnEntry::module`). A written name (`cmp`, `Person.cmp`) denotes the in-scope functions whose flat name is it or
+  ends in it at a segment boundary: `get` reaches `List.get` and `Idx.get`, `Idx.get` reaches `IntBuffer.Idx.get`
+  (`ModuleScope::reach`). One function is exact; several are ranked by [fn-overload-rank] on the arguments, or by the
+  expected type for a value [fn-value-select]; no single winner is an error naming the candidates **by full name**
+  and suggesting the full name or an annotation [fn-overload-ambiguous].
+  * **One filter for every way a function is named**: a call, a dot call [fn-uniform], an implicit and its override
+    (`cmp = Person.cmp`) [implicit-resolve], a function passed by name [fn-value-select], the lends and iterator
+    lookups that read a callee by name, and a `@module` selector [mod-suffix]. The checker's `overloads_of`,
+    `has_callable`, `implicit_candidates`, `select_fn_value` and the resolver's imports all read it, and no string
+    test on a name stands in for the namespace structure.
+  * **A bare name reaches every function in scope under its full name**: declared in this module, or imported with its
+    module, its namespace or its name. So `xs.get(i)` ranks `List.get` and `Idx.get` with no import in user code
+    (decision 8). Types, tags and qualifiers need `X.Thing`.
+  * **Imports**: an import of a base name brings every function of the module with that base name, flat and namespaced
+    alike (`import m.eq` brings a flat `eq<T>` and `Int.eq` together), each a bare and a qualified candidate; an
+    error only when none exists or none is exported [mod-import]. Under an alias the whole set answers to the alias.
+    A whole-namespace import (`import shop.Person`) brings the namespace's functions under `Person.` and as bare
+    candidates.
+  * **N1 (user decision 2026-12-17)**: with a top-level `cmp` and a `Person.cmp` in scope, `let f = cmp` is an
+    ambiguity error naming both (`fn-value-select:overloaded`); `let f = Person.cmp` is not.
+  * **A namespaced fn written in full is a value** (closes G1, G3): `let f = Idx.get`, `let h = Pt.make`, `sort(xs,
+    cmp = Person.cmp)`; the expected type selects among several, and one function needs none. A path whose root is
+    a local, or whose last segment is not a lowercase fn name in scope, is no function value. As the override of
+    an implicit that a type carries (`empty_heap<Person>(cmp = Person.rank)`) its identity is the declaration's full
+    name.
+  * **An effect is the namespace of its members**: `Fs.close(h)` is `close@Fs(h)` and `Net.close` as a value is
+    `close@Net` [effect-at]; the argument types still choose among the overloads inside one effect
+    [effect-member-overload]. A name the effect has no member of is `effect-at:no-member`.
+  * The identity a result type carries and a leading `/` (`/cmp`, the file's own module top level) are not built yet:
+    an identity names the declaration's own full name, and the declaration's own module's candidates for it are the
+    exact ones (`module_overloads`).
+
+* [ns-claim] **A claim-refined overload lives in its claim's namespace** (user decision 2026-12-17, decision 8): the
+  checked and the precise pair keep one base name, `List.get(list, index: Int) -> (T in list)?` beside
+  `Idx.get(list, index: Idx(list) Int) -> T in list`, and `List.first` beside `NonEmpty.first`. A bare or dot call
+  ranks across both [fn-reach], so one call site serves either; the full name forces one.
+  * **Where the namespace sits is not fixed by the language** (Q27, user decision 2026-12-17): a type namespace and a
+    claim namespace may each be top level and either may nest in the other (`IntBuffer.Idx.get` or
+    `Idx.IntBuffer.get`); which is used is std's convention, and user code may choose differently.
+  * A namespace may be named like a qualifier in scope (`Idx`, `NonEmpty`); position tells them apart (`Idx(xs) Int`
+    is the qualifier, `Idx.get` the namespace). Verified (NAMING_PLAN.md V1 to V6) and pinned by
+    `check/names/claim_namespaces.sv`.
+  * **A qualifier body and a namespace of one name in one module are one namespace** (N3, user decision 2026-12-17):
+    a same-named function in both is the declaration error `ns-claim:body-and-namespace`, not a silent shadow (the
+    body's function won a call and the namespace's was unreachable).
+
 ## Functions
 
 * [fn-type-named] **A function may be named after a type** (user decision
@@ -8183,11 +8236,25 @@ Conventions:
   whose implicit asks a *different* type (`hash<T>(List<T>)` at
   `List<List<Int>>`) is untouched: that is recursion, not a cycle, and the
   depth cap and cycle report of [implicit-recursive] still guard it.
+<!-- removed by naming P8a: the `rename fn` remedy -->
 * [fn-overload-ambiguous] **No single most specific candidate is an error**,
   never a pick. The diagnostic names the candidates and the remedies:
   narrowing an argument, or `rename fn <new> = f(...)`.
   * [type-unknown-lenient] An un-inferred argument fits every candidate, so
     it suppresses the ambiguity: one mistake, one diagnostic. The winner in
+    that state is unspecified.
+<!-- naming P2: ambiguity by full name; also fixes G5 (a free type variable no longer picks silently) -->
+* [fn-overload-ambiguous] **No single most specific candidate is an error**,
+  never a pick. The diagnostic names the candidates, each by **full name**
+  (`Int.tag`, `Str.tag`), and the remedies: narrowing an argument, writing the
+  full name, or an annotation.
+  * **A free type variable is no exception** (user decision 2026-12-17, N2; closes G5): `apply_any(tag)` with
+    `fn apply_any<T>(f: (T) -> Str)` and a `tag` for `Int` and one for `Str` is `fn-value-select:ambiguous`, where it
+    picked one silently. The fn written as a value is judged at the position's type with the variable free
+    (`select_fn_value_by_name`).
+  * [type-unknown-lenient] An un-inferred *argument* fits every candidate, so
+    it suppresses the ambiguity at a call, and an *implicit* wanted at a type not yet inferred leaves the choice to
+    the inference's own diagnostic: one mistake, one diagnostic. The winner in
     that state is unspecified.
 * [fn-overload-at] **`f@module(args)`** names the module whose overload is
   meant, overriding scope precedence: `size@core.list(xs)`,
@@ -8328,8 +8395,10 @@ Conventions:
   competes, whatever rung brought it into scope, each fitted by the type
   (parameters contravariant, result covariant, contract included) without its
   own implicits filled; the most specific signature wins [fn-overload-rank],
-  and no single winner is an error naming the candidates and the remedies —
-  `tag@module` for each module, or `rename` [fn-overload-ambiguous]. It is
+  and no single winner is an error naming the candidates by full name and the
+  remedies — the full name, `tag@module` for each module, or `rename`
+  [fn-overload-ambiguous]. A namespaced fn is a candidate under its base name and
+  is one function written in full (`Idx.get`) [fn-reach]. It is
   the implicit resolver's selection (`Checker::select_fn_value`), shared. With
   no expectation a single candidate is taken and an overloaded name is an
   error naming both remedies (annotate the position, or `rename`). When
@@ -19432,10 +19501,23 @@ between endpoints and delivers what arrives into the scheduler.
     internal helpers (`earliest_due`, `mem_*`, `fs_resolve`,
     `MemRead`/`MemWrite`) are now genuinely unreachable instead of merely
     undocumented.
+<!-- naming P2: base-name import; P3 respells the path -->
 * [mod-import] `import path.Name` / `import path.Name as Alias`; aliasing
-  resolves ambiguity. Unresolved/ambiguous imports are errors.
+  resolves ambiguity. Unresolved/ambiguous imports are errors. A lowercase last
+  segment that no function of the module is declared under names every function
+  of the module with that **base name**, namespaced ones included (`import
+  shop.peek` brings `Heap.peek` and `Deque.peek`) [fn-reach]; where a flat
+  function of the name exists too, the flat and the namespaced ones are imported
+  together.
   * Import prefixes match module paths exactly or as a leading path
     (`import std.core.Str` finds `std.core.string`).
+<!-- naming P2 (module suffix, namespace, base name), P3 (the `/` spelling) -->
+* [mod-suffix] **A module selector names a module by any unambiguous suffix of its path; the name it selects is
+  filtered by trailing parts** (user decision 2026-09-29 and 2026-12-17). `f@m(x)` looks in the modules whose path
+  ends in `m`, then in any namespace of them, then by base name [fn-reach]: `size@core.list(xs)` finds `List.size` as
+  it finds a flat `size`, and `size@List(xs)` does not take `List` for a module (a capitalized selector is a type
+  [fn-attached]). A module `mm` is not `m`.
+<!-- removed by naming P8a: the selector spelling `f@module` -->
 * [mod-suffix] **A module *selector* names a module by any unambiguous suffix
   of its path** (user decision 2026-09-29), and the rule is the same for every
   selector: `size@list` for `size@core.list` [fn-overload-at], `by auto` for

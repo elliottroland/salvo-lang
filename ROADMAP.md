@@ -63,6 +63,11 @@ Decided in part (NAMING.md §1a): `/` separates module paths and `.` reaches wit
 `mut`, and the type-named functions are retired. Plan and build next: NAMING.md is the design document, and the first step is its
 plan (AGENTS.md "Large changes: plan, review, then build"), with the user's DECISIONs in it answered before code.
 
+**Progress** (NAMING_PLAN.md is the plan; hard stop 1 passed 2026-12-17): P0 and P1 (the docs draft and the std table) are on the local branch
+`wip/naming-docs`; P1's script and table landed with P2. **P2 landed** (checker: a namespaced function is a candidate for its base name in a
+call, a dot call, an implicit, a by-name value, an `@module` selector and an import of a base name; `Fs.close(h)`; G5 and N3 made errors).
+Next P3 (`/` module paths, `h.(Net.close)()`, the leading `/`, a type slot's `Heap<Person>(Person.cmp)`), then P4, P5 and the stop after it.
+
 ### Then: error traces (ERROR_TRACES.md)
 
 A survey; its questions (Q1–Q8, with Q2 split into Q2a–Q2c) are open. Recommendation: record the error path and show it in
