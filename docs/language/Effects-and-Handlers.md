@@ -711,7 +711,12 @@ effects that it fits. A `send fn` member of an `actor effect` is written the
 same way, and a handler that holds `send fn` members, an actor's or a mixed
 handler's, may write any of its methods in an effect's namespace. The head must
 agree with the member's kind: `fn Counter.bump` for a `send` member and
-`send fn Plain.total` for a plain one are errors. Callers still pick the face
+`send fn Plain.total` for a plain one are errors, and a flat `fn bump` does not
+answer a `send fn bump` of an effect either: a `send` member is answered by a
+`send fn`, flat or in the namespace. A `replyto` or a self-send that must pick
+between two methods of one base name names the effect, `replyto Counter.bump(…)`
+and `Counter.bump@self(…)`; one method of the base name keeps the short form
+(see [Concurrency](Concurrency.md)). Callers still pick the face
 with `@` where two effects in scope declare the name, exactly as in
 [Two effects, one member name](#two-effects-one-member-name).
 

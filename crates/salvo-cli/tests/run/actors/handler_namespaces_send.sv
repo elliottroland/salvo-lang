@@ -222,6 +222,55 @@ fn main() [use, spawn] {
 //= ask got row 7
 //= peek got row 8
 
+//--- replyto_and_a_self_send_name_the_effect_of_two_dotted_send_methods
+actor effect Db {
+    send fn lookup(id: Int, out: Reply<Str>) => !out
+}
+
+actor effect Ask {
+    send fn fetch(id: Int, out: Reply<Str>) => !out
+    send fn echo(out: Reply<Str>) => !out
+    send fn arrived(out: Reply<Str>, text: Str) => !out, !text
+}
+
+actor effect Peek {
+    send fn peek(id: Int, out: Reply<Str>) => !out
+    send fn echo2(out: Reply<Str>) => !out
+    send fn arrived(out: Reply<Str>, text: Str) => !out, !text
+}
+
+handler Rows() for Ordered Db {
+    mailbox { capacity: 4 }
+    send fn lookup(id: Int, out: Reply<Str>) { out.send("row ${id}") }
+}
+
+handler Fetching() [Db] for Ordered Ask, Peek {
+    mailbox { capacity: 8 }
+    send fn fetch(id: Int, out: Reply<Str>) { lookup(id, replyto Ask.arrived(out)) }
+    send fn peek(id: Int, out: Reply<Str>) { lookup(id, replyto Peek.arrived(out)) }
+    send fn echo(out: Reply<Str>) { Ask.arrived@self(out, "ask self") }
+    send fn echo2(out: Reply<Str>) { Peek.arrived@self(out, "peek self") }
+    send fn Ask.arrived(out: Reply<Str>, text: Str) { out.send("ask got ${text}") }
+    send fn Peek.arrived(out: Reply<Str>, text: Str) { out.send("peek got ${text}") }
+}
+
+fn main() [use, spawn] {
+    use StdConsole()
+    let p = pool(2)
+    let rows = spawn Rows() on p
+    let f = spawn Fetching() with rows on p
+    use f
+    println(waitfor out: Reply<Str> { fetch@Ask(7, out) })
+    println(waitfor out: Reply<Str> { peek@Peek(8, out) })
+    println(waitfor out: Reply<Str> { echo@Ask(out) })
+    println(waitfor out: Reply<Str> { echo2@Peek(out) })
+}
+//= stdout
+//= ask got row 7
+//= peek got row 8
+//= ask got ask self
+//= peek got peek self
+
 //--- timer_like_effects_sharing_after_and_a_ctl_member
 import std.time
 

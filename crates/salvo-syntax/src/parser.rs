@@ -8957,6 +8957,19 @@ impl<'s> Parser<'s> {
                         let span = expr.span().to(first.span);
                         expr = match expr {
                             Expr::Ident(name) => Expr::SelfScoped { name, span },
+                            // [handler-member-ns] `Ask.arrived@self(…)`: the
+                            // method written in an effect's namespace, named
+                            // as its head is written.
+                            Expr::Field { base, field, grouped: false, .. }
+                                if matches!(&*base, Expr::Ident(e) if e.name.starts_with(|c: char| c.is_uppercase())) =>
+                            {
+                                let Expr::Ident(effect) = *base else { unreachable!() };
+                                let name = Ident {
+                                    name: format!("{}.{}", effect.name, field.name),
+                                    span: effect.span.to(field.span),
+                                };
+                                Expr::SelfScoped { name, span }
+                            }
                             other => {
                                 self.error(messages::actor_self_send_misplaced_selector(), at);
                                 other
@@ -10826,7 +10839,20 @@ impl<'s> Parser<'s> {
             let (member, module) = self.path_name_parts()?;
             (member, Some(module))
         } else {
-            (self.ident()?, None)
+            let first = self.ident()?;
+            // [handler-member-ns] `replyto Ask.arrived(…)`: a method written in
+            // an effect's namespace, named as its head is written.
+            if first.name.starts_with(|c: char| c.is_uppercase())
+                && self.at(&TokenKind::Dot)
+                && self.same_line()
+                && matches!(self.peek_at(1).kind, TokenKind::Ident(_))
+            {
+                self.bump();
+                let base = self.ident()?;
+                (Ident { name: format!("{}.{}", first.name, base.name), span: first.span.to(base.span) }, None)
+            } else {
+                (first, None)
+            }
         };
         // [task-mint] [fn-overload-at] `replyto k@module(…)`: the module whose
         // `send fn` is meant. A mint names a function, so only a module

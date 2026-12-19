@@ -10703,7 +10703,14 @@ Conventions:
     namespace has its member's written signature, parameters and result as lowered types
     (`handler-member-ns:signature`; not compared for a generic effect or member); two methods for one member where one
     is written in a namespace are `handler-member-ns:duplicate`. The kind must agree: a plain method in an effect's
-    namespace for a `send` member, or a `send fn` for a plain one, is `handler-member-ns:send`.
+    namespace for a `send` member, or a `send fn` for a plain one, is `handler-member-ns:send`; so is a flat plain
+    method that would serve a `send` member (decision 15).
+  * **`replyto` and a self-send name the effect when the base name is shared** (decision 15): `replyto Ask.arrived(out)`
+    and `Ask.arrived@self(…)` name the method written `send fn Ask.arrived` (a flat method serving `Ask`'s member when
+    none is written so). The parser reads the dotted target and callee and keeps the written head as the member's name,
+    so the checker records the same written name a short form records and the backends' keying is unchanged. A base name
+    with one method keeps `replyto arrived(out)` and `arrived@self(…)`; with several it is `actor-send-fn:overloaded-own`,
+    whose message names the qualified forms.
   * **A `send fn` is written in its effect's namespace too** [actor-send-fn] (`send fn Counter.bump`), in an actor
     and in a mixed handler: two actor effects sharing a send member's name are answered by one handler. A message is
     its effect's (`Counter.Bump`, `Logger.Bump`), and the handler's own enums key a member by its written name

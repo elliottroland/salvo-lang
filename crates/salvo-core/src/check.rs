@@ -3223,7 +3223,7 @@ fn syntactic_parking_handlers(program: &Program, symbols: &Symbols<'_>) -> HashS
     impl Visitor for Find<'_> {
         fn visit_expr(&mut self, e: &Expr) {
             match e {
-                Expr::ReplyTo { member, .. } if self.h.fns.iter().any(|f| f.name.name == member.name) => {
+                Expr::ReplyTo { member, .. } if !own_member_targets(self.h, &member.name, &|_, _| true).is_empty() || self.h.fns.iter().any(|f| f.name.name == member.name) => {
                     self.parks = true;
                 }
                 Expr::SelfAddr { face, .. }
@@ -23884,6 +23884,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .collect();
                 // [handler-member-ns] A flat and a dotted method for one
                 // member are two answers.
+                // [handler-member-ns] A flat plain method does not serve a
+                // `send` member: that is written `send fn`.
+                if member.is_send {
+                    for f in implementors.iter().filter(|f| !f.is_send && !f.name.name.contains('.')) {
+                        self.error(f.name.span, messages::handler_member_ns_send(&f.name.name, &effect.name.name, false));
+                    }
+                }
                 if let [first, second, ..] = implementors.as_slice() {
                     if implementors.iter().any(|f| f.name.name.contains('.')) {
                         self.error(
@@ -24059,6 +24066,16 @@ impl<'p, 'r> Checker<'p, 'r> {
         let a = result(self, &h.generics, f);
         let b = result(self, &effect.generics, member);
         a == b
+    }
+
+    /// [handler-member-ns] The methods of `h` a self-send or a `replyto`
+    /// naming `name` means; a qualified name must be an effect of the handler
+    /// that declares the member.
+    fn own_targets(&self, h: &'p ast::HandlerDecl, name: &str) -> Vec<&'p FnDecl> {
+        let faces = self.handler_faces(h);
+        own_member_targets(h, name, &|effect, base| {
+            faces.iter().any(|e| e.name.name == effect && !crate::effect_members_named(e, base).is_empty())
+        })
     }
 
     /// [effect-handler-multi] The effects a handler implements, as declarations
@@ -24836,7 +24853,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(span, messages::actor_self_send_outside_member(&member.name, &detail));
             return Ty::Unknown;
         };
-        let targets: Vec<&'p FnDecl> = h.fns.iter().filter(|f| crate::handler_method_head(&f.name.name).1 == member.name).collect();
+        let targets = self.own_targets(h, &member.name);
         let Some(first) = targets.first().copied() else {
             for a in args {
                 self.check_expr(a, None);
@@ -26081,7 +26098,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         // decision 2026-09-17, FC-2). Resolved *after* the enclosing handler's
         // members, which keeps the existing rule exactly as it was.
         let member_of_own = module.is_none()
-            && self.own_handler.is_some_and(|h| h.fns.iter().any(|f| f.name.name == member.name));
+            && self.own_handler.is_some_and(|h| {
+                if member.name.contains('.') {
+                    !self.own_targets(h, &member.name).is_empty()
+                } else {
+                    h.fns.iter().any(|f| f.name.name == member.name)
+                }
+            });
         if !member_of_own {
             match self.free_send_target(member, module, captures, expected, form) {
                 Ok(Some((entry, typed))) => {
@@ -26116,7 +26139,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return Ty::Unknown;
         };
         // [handler-member-ns] A method in an effect's namespace is named by its base name here.
-        let targets: Vec<&'p FnDecl> = h.fns.iter().filter(|f| crate::handler_method_head(&f.name.name).1 == member.name).collect();
+        let targets = self.own_targets(h, &member.name);
         // [actor-sent] Nor can a reply be continued at `sent`.
         if targets.iter().any(|f| is_sent_shape(f)) {
             for c in captures {
@@ -63173,4 +63196,22 @@ fn same_form(a: &FnDecl, b: &FnDecl) -> bool {
     let (ga, gb): (Vec<&str>, Vec<&str>) = (ga.iter().map(String::as_str).collect(), gb.iter().map(String::as_str).collect());
     crate::refine::param_type_signature(&a.params, &ga) == crate::refine::param_type_signature(&b.params, &gb)
         && crate::refine::return_type_signature(a.return_type.as_ref(), &ga) == crate::refine::return_type_signature(b.return_type.as_ref(), &gb)
+}
+
+/// [handler-member-ns] The methods of `h` a self-send or a `replyto` names:
+/// an unqualified `arrived` is every method of that base name, and
+/// `Ask.arrived` the method written so, else the flat ones that serve `Ask`'s
+/// member.
+fn own_member_targets<'p>(h: &'p ast::HandlerDecl, name: &str, serves: &dyn Fn(&str, &str) -> bool) -> Vec<&'p FnDecl> {
+    match crate::handler_method_head(name) {
+        (Some(effect), base) => {
+            let written: Vec<&FnDecl> = h.fns.iter().filter(|f| f.name.name == name).collect();
+            if written.is_empty() {
+                h.fns.iter().filter(|f| serves(effect, base) && crate::handler_method_serves(&f.name.name, effect, base)).collect()
+            } else {
+                written
+            }
+        }
+        (None, base) => h.fns.iter().filter(|f| crate::handler_method_head(&f.name.name).1 == base).collect(),
+    }
 }

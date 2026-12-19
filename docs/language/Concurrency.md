@@ -139,7 +139,23 @@ of plain effects does: `send fn Counter.bump(n: Int)` and `send fn
 Logger.bump(msg: Str)` are the methods for `Counter`'s and `Logger`'s `bump`
 ([Effects and handlers](Effects-and-Handlers.md#two-effects-one-member-name)).
 A continuation minted with `replyto k(…)` or a sibling send `k@self(…)` names
-the member by its base name, which must name one method of the handler.
+the member by its base name while that name is one method of the handler. When
+two methods share a base name, the effect is named as a call names it,
+`replyto Ask.arrived(out)` and `Ask.arrived@self(out, "x")`; the bare
+`arrived` is then ambiguous and refused, with the qualified forms named in the
+message.
+
+```salvo
+actor effect Ask  { send fn arrived(out: Reply<Str>, text: Str) => !out, !text }
+actor effect Peek { send fn arrived(out: Reply<Str>, text: Str) => !out, !text }
+
+handler Fetching() [Db] for Ordered Ask, Peek {
+    mailbox { capacity: 8 }
+    send fn fetch(id: Int, out: Reply<Str>) { lookup(id, replyto Ask.arrived(out)) }
+    send fn Ask.arrived(out: Reply<Str>, text: Str) { out.send("ask ${text}") }
+    send fn Peek.arrived(out: Reply<Str>, text: Str) { out.send("peek ${text}") }
+}
+```
 
 **Private members.** Inside an actor, `replyto` more often targets one of the
 actor's **own** members, usually a private one. A `send fn` that no face

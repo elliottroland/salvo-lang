@@ -165,6 +165,182 @@ handler Wrong() for Plain {
     send fn Plain.total() {}
 }
 
+//--- two_dotted_methods_of_one_base_name_are_named_by_their_effect_in_a_self_send
+actor effect Counter {
+    send fn bump(n: Int)
+}
+
+actor effect Logger {
+    send fn bump(n: Int)
+}
+
+actor effect Poke {
+    send fn poke()
+}
+
+handler Both() for Ordered Counter, Logger, Poke {
+    mailbox { capacity: 4 }
+    send fn Counter.bump(n: Int) {}
+    send fn Logger.bump(n: Int) {}
+    send fn poke() {
+        Counter.bump@self(1)
+        Logger.bump@self(2)
+    }
+}
+
+//--- a_self_send_names_an_effect_the_handler_has_no_method_for
+actor effect Counter {
+    send fn bump(n: Int)
+}
+
+actor effect Poke {
+    send fn poke()
+}
+
+handler Both() for Ordered Counter, Poke {
+    mailbox { capacity: 4 }
+    send fn Counter.bump(n: Int) {}
+    send fn poke() {
+        //~ error[actor-self-send:no-member]
+        Poke.bump@self(1)
+    }
+}
+
+//--- a_flat_send_method_is_named_by_either_effect_it_serves
+actor effect Counter {
+    send fn bump(n: Int)
+}
+
+actor effect Meter {
+    send fn bump(n: Int)
+}
+
+actor effect Poke {
+    send fn poke()
+}
+
+handler Both() for Ordered Counter, Meter, Poke {
+    mailbox { capacity: 4 }
+    send fn bump(n: Int) {}
+    send fn poke() {
+        Counter.bump@self(1)
+        Meter.bump@self(2)
+    }
+}
+
+//--- a_qualified_self_send_names_an_effect_that_has_the_member
+actor effect Counter {
+    send fn bump(n: Int)
+}
+
+actor effect Poke {
+    send fn poke()
+}
+
+actor effect Elsewhere {
+    send fn other()
+}
+
+handler Both() for Ordered Counter, Poke {
+    mailbox { capacity: 4 }
+    send fn bump(n: Int) {}
+    send fn poke() {
+        //~ error[actor-self-send:no-member]
+        Poke.bump@self(1)
+        //~ error[actor-self-send:no-member]
+        Nope.bump@self(2)
+        //~ error[actor-self-send:no-member]
+        Elsewhere.bump@self(3)
+    }
+}
+
+//--- a_qualified_replyto_names_an_effect_that_has_the_member
+actor effect Counter {
+    send fn bump(out: Reply<Int>, n: Int) => !out
+}
+
+actor effect Db {
+    send fn get(out: Reply<Int>) => !out
+}
+
+handler Rows() for Ordered Db {
+    mailbox { capacity: 4 }
+    send fn get(out: Reply<Int>) { out.send(1) }
+}
+
+handler Both() [Db] for Ordered Counter {
+    mailbox { capacity: 4 }
+    send fn bump(out: Reply<Int>, n: Int) { out.send(n) }
+    send fn run(out: Reply<Int>) => !out {
+        get(replyto Counter.bump(out))
+    }
+    send fn run2(out: Reply<Int>) => !out {
+        //~ error[actor-replyto:unknown-member]
+        get(replyto Nope.bump(out))
+    }
+}
+
+//--- two_dotted_methods_of_one_base_name_are_named_by_their_effect_in_a_replyto
+actor effect Counter {
+    send fn bump(out: Reply<Int>, n: Int) => !out
+}
+
+actor effect Logger {
+    send fn bump(out: Reply<Int>, n: Int) => !out
+}
+
+actor effect Db {
+    send fn get(out: Reply<Int>) => !out
+}
+
+handler Rows() for Ordered Db {
+    mailbox { capacity: 4 }
+    send fn get(out: Reply<Int>) { out.send(1) }
+}
+
+handler Both() [Db] for Ordered Counter, Logger {
+    mailbox { capacity: 4 }
+    send fn Counter.bump(out: Reply<Int>, n: Int) { out.send(n) }
+    send fn Logger.bump(out: Reply<Int>, n: Int) { out.send(n) }
+    send fn run(out: Reply<Int>) => !out {
+        get(replyto Counter.bump(out))
+    }
+}
+
+//--- an_unqualified_replyto_of_two_dotted_methods_is_ambiguous
+actor effect Counter {
+    send fn bump(out: Reply<Int>, n: Int) => !out
+}
+
+actor effect Logger {
+    send fn bump(out: Reply<Int>, n: Int) => !out
+}
+
+actor effect Db {
+    send fn get(out: Reply<Int>) => !out
+}
+
+handler Both() [Db] for Ordered Counter, Logger {
+    mailbox { capacity: 4 }
+    send fn Counter.bump(out: Reply<Int>, n: Int) { out.send(n) }
+    send fn Logger.bump(out: Reply<Int>, n: Int) { out.send(n) }
+    send fn run(out: Reply<Int>) => !out {
+        //~ error[actor-send-fn:overloaded-own]
+        get(replyto bump(out))
+    }
+}
+
+//--- a_flat_plain_method_for_a_send_member_is_refused
+actor effect Counter {
+    send fn bump(n: Int)
+}
+
+handler Wrong() for Counter {
+    mailbox { capacity: 4 }
+    //~ error[handler-member-ns:send]
+    fn bump(n: Int) {}
+}
+
 //--- two_dotted_methods_of_one_base_name_cannot_be_named_by_a_sibling_send
 actor effect Counter {
     send fn bump(n: Int)

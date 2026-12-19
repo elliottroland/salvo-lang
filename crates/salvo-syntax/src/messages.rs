@@ -4630,7 +4630,8 @@ messages! {
     actor_send_fn_overloaded_own = "actor-send-fn:overloaded-own" (name: &dyn std::fmt::Display, handler: &dyn std::fmt::Display) => format!(
         "`{name}` names several members of `{handler}`: a send to this actor or a mint \
          names its member, which cannot say which overload yet; send through an addr \
-         (`addr.{name}(…)`) or give the overloads names of their own"
+         (`addr.{name}(…)`) or give the overloads names of their own. Members of different \
+         effects are named by their effect: `Effect.{name}@self(…)`, `replyto Effect.{name}(…)`"
     );
     /// An effect's member named as a value where no function type is expected.
     fn_value_select_member_not_expected = "fn-value-select:member-not-expected" (name: &dyn std::fmt::Display, effect: &dyn std::fmt::Display) => format!(

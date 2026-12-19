@@ -203,6 +203,23 @@ run data `named_unions/generic_arm_tags.sv` (2 programs, both backends).
 *Gotcha:* a first attempt that widened `parse_let` to read a full type through `is`'s parser made the std check fail ("the
 standard library does not check with this program") because `Option`'s `Some` arm is its payload at run time; it was reverted.
 
+### 2026-12-22 — `replyto` and self-sends name a send method's effect (naming P4d2) ([handler-member-ns] [actor-self-send] [actor-replyto])
+
+User decision 2026-12-17 (NAMING.md decision 15), answering P4d's two questions.
+
+- **Syntax.** `replyto Ask.arrived(out)` and `Ask.arrived@self(…)`. The parser reads an upper-case name, a dot and a name as one member name `Ask.arrived`
+  (the same string a handler method's dotted head is stored under), in the `replyto` target and in the `k@self` callee. No new AST field.
+- **Checker.** `own_member_targets` (check.rs) is the one lookup for a self-send and a `replyto`: a dotted name finds the method written so, else the
+  flat methods serving that effect's member; a plain name is every method of the base name, so two dotted methods of one base name stay
+  `actor-send-fn:overloaded-own` (its message now names the qualified forms). The recorded `Callee::OwnSend` / `ReplyTarget::Member` carry the method's
+  written name as P4d's short forms do, so neither backend changed (verified: no emitter edit; the P4d wire-name pins stay green).
+- **Flat plain `fn` for a `send` member** is `handler-member-ns:send`, raised in the conformance loop over the member's implementors. No check, run or
+  example data relied on the acceptance.
+- **Tests.** Check data `effects/handler_namespaces_send.sv` (accepted self-send and `replyto` by effect; unknown effect; unqualified `replyto` ambiguous; flat
+  plain method refused); run data `actors/handler_namespaces_send.sv` `replyto_and_a_self_send_name_the_effect_of_two_dotted_send_methods` (both backends).
+- **Not changed.** Two *flat* overloads across two effects (`send fn put(Int)`, `send fn put(Str)`) stay ambiguous for `put@self`, qualified or not: a qualified
+  name picks among dotted methods. `salvo-core`'s `print_tests::every_file_prints_to_its_own_tree` is red on `tools/naming-migrate/fixtures/members` (comment count; not this package).
+
 ### 2026-12-21 — `send fn` methods in an effect's namespace (naming P4d) ([handler-member-ns] [actor-send-fn] [rs-handler-faces] [kt-handler-faces])
 
 User decision 2026-12-17 (NAMING.md decision 13). `handler-member-ns:send` (any dotted method in a handler with a `send fn`) is gone; the id now means a kind
