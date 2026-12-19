@@ -134,7 +134,8 @@ pub fn run_data_file(path: &Path, rel: &str, text: &str, opts: &Options, warm: &
         }
     }
     if opts.recheck {
-        recheck(&cases, text, &edits, &mut notes, warm, &scratch);
+        let allowed: Vec<Edit> = edits.iter().filter(|e| opts.groups.allows(e.kind)).cloned().collect();
+        recheck(&cases, text, &allowed, &mut notes, warm, &scratch);
     }
     let mut res = FileResult {
         rel: rel.to_string(),
@@ -183,6 +184,11 @@ fn recheck(cases: &[Case], text: &str, edits: &[Edit], notes: &mut Vec<Note>, wa
         let errors = |overlay: &HashMap<PathBuf, String>| -> Option<usize> {
             let mut cache = warm.clone();
             let a = salvo_cli::analysis::analyze_for_document_cached(&scratch.join("main.sv"), scratch, overlay, &mut cache).ok()?;
+            if std::env::var_os("NAMING_MIGRATE_DEBUG").is_some() {
+                for d in a.diagnostics.iter().filter(|d| d.is_error()) {
+                    eprintln!("recheck {}: {}", a.program.files.get(d.file).map_or("?", |f| f.name.as_str()), d.message);
+                }
+            }
             Some(a.diagnostics.iter().filter(|d| d.is_error() && a.program.files.get(d.file).is_some_and(|f| f.doc_example.is_none())).count())
         };
         if let (Some(b), Some(a)) = (errors(&before), errors(&after)) {

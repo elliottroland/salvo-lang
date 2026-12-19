@@ -3,6 +3,7 @@
 pub mod cases;
 pub mod driver;
 pub mod edit;
+pub mod members;
 pub mod snippet;
 pub mod syntax;
 pub mod table;

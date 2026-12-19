@@ -53,6 +53,10 @@ pub struct View<'a> {
     pub renames: bool,
     /// Give std declarations their namespaces (and let an alias use take the full name).
     pub namespaces: bool,
+    /// The rule groups in force: the members group moves text other groups' edits sit in.
+    pub groups: crate::driver::Groups,
+    /// The text is a fragment (a fence, a string) the checker never sees: the members group moves what it can parse.
+    pub fragment: bool,
     /// Every old base name the table renames, in any module.
     pub renamed_bases: &'a std::collections::BTreeSet<String>,
 }
@@ -77,6 +81,8 @@ pub fn rewrite(view: &View, module: &mut Module, out: &mut Out) {
     pass.items(&module.items);
     node_id::walk_module(&mut pass, module);
     pass.post_renames();
+    drop(pass);
+    crate::members::rewrite(view, module, out);
 }
 
 struct Pass<'v, 'o> {

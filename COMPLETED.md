@@ -168,6 +168,26 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-22 — The migration tool moves members out of bodies (naming P5c)
+
+Decision 14's rewrite, tool-only (`tools/naming-migrate/`; no compiler change). A `members` group (`src/members.rs`) cuts every `fn` and `refn` out of a struct,
+named-union, opaque-type or qualifier body (`qualifies` stays) with its doc comment, and writes it after the declaration: `fn T.f` with the type's `export` and the
+type's generics it mentions (V28: the hoist gave both), a `refn` unowned with its generics by name (P4f's trust rule decides the owner), `by auto` becomes
+`by auto/f`, and an emptied body goes (a struct keeps `{}`). A `namespace X { … }` beside a type `X` becomes `fn X.f` in place (P4f2). Edits of other groups
+inside a moved member travel with it; doc examples are rewritten inside their comment, prefixes included. Reported and left: a program that does not check,
+a duplicate `fn T.f`, a member on its declaration's own line, a `by` naming a bare comptime fn or module, a block holding types, a block a program annotates
+`name-kind:block`, and Rust tests of the refusal itself. A dissolved block's doc comment stays above its first function. `--recheck` now rechecks only the edits of the groups that ran.
+
+- **Dry run** (`notes/NM-P5c-dryrun/`): 122 members moved (lib 28, examples 1, crates 85, docs 8); 104 members in 78 bodies of programs that do not check
+  are left for P7b. A rewritten `lib/` copy analyzes clean with `SALVO_REFUSE_BODY_MEMBERS=1` (0 of P4f's 27) and its tests pass; the examples run on both
+  backends.
+- **Fixtures:** `members` (struct, generic struct, union, qualifier, struct refn, emptied struct), `members_md` (opaque types, qualifier refn, union, generic
+  fn, a duplicate left), `members_block`, `members_data` (test data; an unchecking program and an annotated block left), `members_by`, `members_docex`,
+  `members_compose` (with `paths` and `selectors`); the tool's own tests are 7 unit tests and the 2 fixture tests over 15 fixtures.
+
+*Gotcha:* the `members` group must run with `selectors`: a moved fn is no longer `scoped_to` its type, so a `cmp@Mark` selector stops resolving until it is
+`Mark.cmp`. The default group set (`all`) has both.
+
 ### 2026-12-22 — A generic bare-type arm is named by its tag ([union-generic-arm-tag] [let-arm])
 
 Defect, found writing `let Map<Str, Json> m = json`: in `type U = List<Int> | Map<Str, Int> | Str` the arms are tagged

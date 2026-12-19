@@ -40,6 +40,12 @@ pub enum Kind {
     DeclDrop,
     /// A declaration that changes in a way no other kind names (`range`'s default step).
     DeclEdit,
+    /// A member (`fn`, `refn`) cut out of a type's or qualifier's body.
+    BodyMemberOut,
+    /// The members of one body written after its declaration.
+    BodyMemberIn,
+    /// A `namespace X { .. }` block beside a type `X`, dissolved into `fn X.f`.
+    BlockMember,
 }
 
 impl Kind {
@@ -60,6 +66,9 @@ impl Kind {
             Kind::CallRename => "caller of a renamed std function",
             Kind::DeclDrop => "dropped declaration",
             Kind::DeclEdit => "declaration edited",
+            Kind::BodyMemberOut => "member cut out of a body",
+            Kind::BodyMemberIn => "body members written after their type (one per body)",
+            Kind::BlockMember => "namespace block beside its type dissolved",
         }
     }
 }

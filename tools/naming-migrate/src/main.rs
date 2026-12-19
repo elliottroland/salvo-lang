@@ -15,7 +15,7 @@ PATH is a project directory (one with a salvo.toml), a directory of files, or on
 .sv (a program, or test data with `//---` cases), .md (fenced salvo blocks), .rs with --rust.
 
   --table FILE    the std table (python3 tools/naming-table.py --json FILE); without it no std rename applies
-  --only LIST     rule groups: paths, selectors, ctors, renames, namespaces, all (default all)
+  --only LIST     rule groups: paths, selectors, ctors, renames, namespaces, members, all (default all)
   --write         rewrite the files in place
   --out DIR       write the rewritten files under DIR, leave the tree alone
   --check         exit 1 when any file would change

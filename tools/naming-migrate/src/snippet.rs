@@ -23,6 +23,9 @@ pub struct Snippet {
 fn run(text: &str, groups: Groups) -> Option<Out> {
     let (mut module, diags) = salvo_syntax::parse_module(text);
     if diags.iter().any(|d| d.is_error()) {
+        if std::env::var_os("NAMING_MIGRATE_DEBUG").is_some() {
+            eprintln!("snippet does not parse: {}", diags.iter().find(|d| d.is_error()).map(|d| d.message.clone()).unwrap_or_default());
+        }
         return None;
     }
     let bases = BTreeSet::new();
@@ -36,6 +39,8 @@ fn run(text: &str, groups: Groups) -> Option<Out> {
         ctors: groups.ctors,
         renames: false,
         namespaces: false,
+        groups,
+        fragment: true,
         renamed_bases: &bases,
     };
     let mut out = Out::default();
@@ -64,7 +69,11 @@ pub fn rewrite_snippet(text: &str, groups: Groups) -> Snippet {
 }
 
 /// Whether a snippet may hold anything the syntax rules rewrite.
-fn might_need(text: &str) -> bool {
+fn might_need(text: &str, groups: Groups) -> bool {
+    // a body that may hold members: a type or qualifier with a `{`
+    if groups.members && ["struct ", "type ", "qualifier ", "namespace "].iter().any(|t| text.contains(t)) && text.contains("fn ") | text.contains("refn ") {
+        return true;
+    }
     ["import ", "@", "List(", "List<", "Map(", "Map<", "Set(", "Set<", "SortedSet", "SortedMap", "Mut ", "Str(", " by ", "replyto", "refn "].iter().any(|t| text.contains(t))
 }
 
@@ -105,7 +114,7 @@ pub fn markdown(text: &str, groups: Groups) -> Found {
                 if t.starts_with(marker.as_str()) && t.trim_start_matches('`').is_empty() {
                     if *salvo {
                         let content = &text[*start..offset];
-                        if might_need(content) {
+                        if might_need(content, groups) {
                             found.snippets += 1;
                             let s = rewrite_snippet(content, groups);
                             if !s.parsed {
@@ -307,10 +316,16 @@ fn escape_into(text: &str, raw: bool) -> Option<String> {
 pub fn rust_source(src: &str, groups: Groups) -> Found {
     let mut found = Found { edits: Vec::new(), notes: Vec::new(), unparsed: Vec::new(), snippets: 0 };
     for lit in rust_literals(src) {
-        if !might_need(&lit.decoded) || !looks_like_salvo(&lit.decoded) {
+        if !might_need(&lit.decoded, groups) || !looks_like_salvo(&lit.decoded) {
             continue;
         }
         found.snippets += 1;
+        // A Rust test of the body-member refusal itself keeps its body members.
+        let at = lit.map[0];
+        let fn_start = src[..at].rfind("\nfn ").unwrap_or(0);
+        let fn_end = src[at..].find("\nfn ").map_or(src.len(), |i| at + i);
+        let tests_refusal = groups.members && src[fn_start..fn_end].contains("body_member");
+        let groups = if tests_refusal { Groups { members: false, ..groups } } else { groups };
         let s = rewrite_snippet(&lit.decoded, groups);
         if !s.parsed {
             found.unparsed.push(lit.map[0]);
@@ -338,6 +353,15 @@ mod tests {
         let lits = rust_literals(src);
         assert_eq!(lits.len(), 1);
         assert_eq!(lits[0].decoded, "List(1)");
+    }
+
+    #[test]
+    fn a_test_of_the_body_member_refusal_keeps_its_members() {
+        let src = "#[test]\nfn refused() {\n    let r = body_member_ids(\"struct J {\\n    n: Int\\n    fn f(j: J) -> Int {\\n        return j.n\\n    }\\n}\\n\");\n}\n#[test]\nfn moved() {\n    let s = \"struct J {\\n    n: Int\\n    fn f(j: J) -> Int {\\n        return j.n\\n    }\\n}\\n\";\n}\n";
+        let found = rust_source(src, Groups::parse("members").unwrap());
+        let applied = crate::edit::apply(src, &found.edits).unwrap();
+        assert!(applied.contains("body_member_ids(\"struct J {\\n    n: Int\\n    fn f(j: J)"), "the refusal's test is left: {applied}");
+        assert!(applied.contains("fn J.f(j: J)"), "another test's body member moves: {applied}");
     }
 
     #[test]

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The dry run of the naming migration tool over the repository (nothing is applied).
 
-    python3 tools/naming-migrate/dryrun.py WORKDIR
+    python3 tools/naming-migrate/dryrun.py WORKDIR [AREAS [GROUPS]]
 
 Runs the tool with `--out` per area into WORKDIR/<area>/ (the rewritten files only), keeps
 each run's report in WORKDIR/<area>.txt, and writes one unified diff per area into
@@ -30,7 +30,8 @@ def main():
     os.makedirs(os.path.join(work, "diffs"), exist_ok=True)
     table = os.path.join(work, "table.json")
     subprocess.run([sys.executable, os.path.join(ROOT, "tools", "naming-table.py"), "--json", table], check=True)
-    only = sys.argv[2].split(",") if len(sys.argv) > 2 else None
+    only = sys.argv[2].split(",") if len(sys.argv) > 2 and sys.argv[2] != "-" else None
+    groups = ["--only", sys.argv[3]] if len(sys.argv) > 3 else []
     for name, paths, extra in AREAS:
         if only and name not in only:
             continue
@@ -44,7 +45,7 @@ def main():
                 out = os.path.join(work, name, p.replace("/", "_"))
                 report.write("== %s\n" % p)
                 report.flush()
-                subprocess.run([TOOL, "--table", table, "--out", out] + extra + [src], cwd=ROOT, stdout=report, stderr=subprocess.STDOUT)
+                subprocess.run([TOOL, "--table", table, "--out", out] + groups + extra + [src], cwd=ROOT, stdout=report, stderr=subprocess.STDOUT)
                 for dirpath, _, files in os.walk(out):
                     for f in sorted(files):
                         new = os.path.join(dirpath, f)

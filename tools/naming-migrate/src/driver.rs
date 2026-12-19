@@ -26,15 +26,17 @@ pub struct Groups {
     pub renames: bool,
     /// The std namespaces of the table (a dotted head for each declaration).
     pub namespaces: bool,
+    /// Functions and refinements leave the bodies of types, and a block beside its type becomes dotted heads.
+    pub members: bool,
 }
 
 impl Groups {
     pub fn all() -> Groups {
-        Groups { paths: true, selectors: true, ctors: true, renames: true, namespaces: true }
+        Groups { paths: true, selectors: true, ctors: true, renames: true, namespaces: true, members: true }
     }
 
     pub fn parse(list: &str) -> Result<Groups, String> {
-        let mut g = Groups { paths: false, selectors: false, ctors: false, renames: false, namespaces: false };
+        let mut g = Groups { paths: false, selectors: false, ctors: false, renames: false, namespaces: false, members: false };
         for word in list.split(',').map(str::trim).filter(|w| !w.is_empty()) {
             match word {
                 "paths" => g.paths = true,
@@ -42,8 +44,9 @@ impl Groups {
                 "ctors" => g.ctors = true,
                 "renames" => g.renames = true,
                 "namespaces" => g.namespaces = true,
+                "members" => g.members = true,
                 "all" => g = Groups::all(),
-                other => return Err(format!("unknown rule group `{other}` (paths, selectors, ctors, renames, namespaces, all)")),
+                other => return Err(format!("unknown rule group `{other}` (paths, selectors, ctors, renames, namespaces, members, all)")),
             }
         }
         Ok(g)
@@ -55,6 +58,7 @@ impl Groups {
             Kind::ModuleSelector | Kind::TypeSelector | Kind::ModuleType => self.selectors,
             Kind::TypeHead => self.ctors,
             Kind::DeclNamespace => self.namespaces,
+            Kind::BodyMemberOut | Kind::BodyMemberIn | Kind::BlockMember => self.members,
             Kind::RangeEnd | Kind::DeclRename | Kind::CallRename | Kind::CtorCaller | Kind::DeclDrop | Kind::DeclEdit => self.renames,
         }
     }
@@ -268,6 +272,8 @@ impl<'a> Prepared<'a> {
             ctors: self.opts.groups.ctors,
             renames: self.opts.groups.renames,
             namespaces: self.opts.groups.namespaces,
+            groups: self.opts.groups,
+            fragment: false,
             renamed_bases: &self.renamed_bases,
         }
     }
@@ -293,8 +299,59 @@ impl<'a> Prepared<'a> {
             }
             let echecks = !self.example_failed.contains(&e);
             let mut eout = Out::default();
-            syntax::rewrite(&self.view(e, &ef.content, echecks, false, Vec::new()), &mut emod, &mut eout);
-            for ed in eout.edits {
+            let view = self.view(e, &ef.content, echecks, false, Vec::new());
+            syntax::rewrite(&view, &mut emod, &mut eout);
+            // The members group's edits span lines: all of an example's or none, each mapped by its two ends, with the comment's
+            // prefix written on every line it adds.
+            let (member_edits, other): (Vec<Edit>, Vec<Edit>) = eout.edits.into_iter().partition(|e| matches!(e.kind, Kind::BodyMemberOut | Kind::BodyMemberIn | Kind::BlockMember));
+            let mut placed: Vec<Edit> = Vec::new();
+            let mut failed = false;
+            for ed in &member_edits {
+                let (mut s, mut t) = (doc.host_offset(&ef.content, ed.start as u32) as usize, doc.host_offset(&ef.content, ed.end as u32) as usize);
+                if t < s || s == doc.fence as usize || t == doc.fence as usize {
+                    failed = true;
+                    break;
+                }
+                // a range of whole lines of the example is whole lines of the comment, prefixes included
+                let at_line_start = |off: usize| off == 0 || ef.content.as_bytes().get(off - 1) == Some(&b'\n');
+                if ed.kind != Kind::BodyMemberIn && ed.start < ed.end {
+                    if at_line_start(ed.start) {
+                        s = f.content[..s].rfind('\n').map_or(0, |i| i + 1);
+                    }
+                    if at_line_start(ed.end) && ed.end < ef.content.len() {
+                        t = f.content[..t].rfind('\n').map_or(0, |i| i + 1);
+                    }
+                }
+                let ls = f.content[..s].rfind('\n').map_or(0, |i| i + 1);
+                // the comment's prefix on that line: the host text before the example's code starts
+                let line = ef.content[..ed.start.min(ef.content.len())].matches('\n').count();
+                let base = doc.lines.get(line).copied().filter(|b| *b != u32::MAX).map_or(ls, |b| b as usize);
+                let prefix = &f.content[ls..base.max(ls).min(s)];
+                let lead = prefix.trim_end_matches(' ');
+                let mut text = String::new();
+                for (k, line) in ed.text.split('\n').enumerate() {
+                    if k > 0 {
+                        text.push('\n');
+                        text.push_str(if line.trim().is_empty() { lead } else { prefix });
+                    }
+                    text.push_str(line);
+                }
+                placed.push(Edit { start: s, end: t, text, ..ed.clone() });
+            }
+            let other = if failed {
+                out.notes.push(Note { kind: "example-edit", offset: doc.fence as usize, msg: "the members of a doc example could not be moved into its comment: move them by hand".to_string() });
+                // the other groups' edits the move had taken along are made where they stand
+                let mut view = self.view(e, &ef.content, echecks, false, Vec::new());
+                view.groups.members = false;
+                let (mut again, _) = salvo_syntax::parse_module(&ef.content);
+                let mut plain = Out::default();
+                syntax::rewrite(&view, &mut again, &mut plain);
+                plain.edits
+            } else {
+                out.edits.extend(placed);
+                other
+            };
+            for ed in other {
                 let (s, t) = (doc.host_offset(&ef.content, ed.start as u32) as usize, doc.host_offset(&ef.content, ed.end as u32) as usize);
                 let same_text = f.content.get(s..t) == ef.content.get(ed.start..ed.end);
                 if t < s || !same_text || s == doc.fence as usize {

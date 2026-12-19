@@ -2,7 +2,7 @@
 """Acceptance runs of the naming migration tool, on copies (never on the tree).
 
     python3 tools/naming-migrate/accept.py lib WORKDIR [GROUPS]
-        copy lib/, run the tool over the copy, `salvo analyze` the copy
+        copy lib/, run the tool over the copy, `salvo analyze` the copy (with SALVO_REFUSE_BODY_MEMBERS=1 when GROUPS has `members`)
     python3 tools/naming-migrate/accept.py examples WORKDIR [GROUPS]
         copy examples/, run the tool, compile and run every example on both
         backends and compare with expected.txt
@@ -19,8 +19,8 @@ TOOL = os.path.join(ROOT, "target", "debug", "naming-migrate")
 SALVO = os.path.join(ROOT, "target", "debug", "salvo")
 
 
-def run(cmd, cwd=None, out=None, merge=True):
-    p = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT if merge else subprocess.PIPE, text=True)
+def run(cmd, cwd=None, out=None, merge=True, env=None):
+    p = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT if merge else subprocess.PIPE, text=True, env=env)
     if out:
         with open(out, "w") as fh:
             fh.write(p.stdout)
@@ -75,7 +75,9 @@ def lib(work, groups):
     print(summary(out))
     if "renames" in groups or groups == "all":
         shim(os.path.join(work, "lib"))
-    rc, out = run([SALVO, "analyze"], cwd=os.path.join(work, "lib"))
+    # the members group is proved with the body-member refusal on: no member is left in a body
+    env = dict(os.environ, SALVO_REFUSE_BODY_MEMBERS="1") if "members" in groups or groups == "all" else None
+    rc, out = run([SALVO, "analyze"], cwd=os.path.join(work, "lib"), env=env)
     print(out[-3000:])
     print("analyze exit", rc)
     return rc
