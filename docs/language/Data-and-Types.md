@@ -549,6 +549,36 @@ let age = 36
 let person = Person {name, age}     // Person {name: name, age: age}
 ```
 
+### Functions about a struct
+
+A struct's body is its fields. A function about a struct is written at the top
+level with the struct's name as its head, in the module that declares the struct:
+
+```salvo
+struct Person {
+    name: Str,
+    age: Int
+}
+
+fn Person.label(p: Person) [] -> Str {
+    return "${p.name} (${p.age})"
+}
+
+fn demo(p: Person) [] -> Str {
+    return p.label() + Person.label(p)   // by dot notation, or by its full name
+}
+```
+
+The function is an ordinary one: it overloads, ranks and is called as any
+function is, and it comes with the struct when the struct is imported
+([Names and modules](Names-and-Modules.md#namespaces)).
+
+<!-- removed by naming P8a -->
+A function may also be written inside the struct's body; it is hoisted to the
+module level and takes the struct's visibility. A body on a struct is refused once the
+old spelling goes.
+<!-- end removed by naming P8a -->
+
 ### Default field values
 
 By default, every field of a struct must be given. To make one optional, give

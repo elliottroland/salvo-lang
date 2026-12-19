@@ -21,6 +21,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "clauses",
                     span: 254..261,

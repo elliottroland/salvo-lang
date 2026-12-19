@@ -34,6 +34,7 @@ Module {
                         iter_state_name: None,
                         is_send: false,
                         is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "next_random",
                             span: 26..37,
@@ -106,6 +107,7 @@ Module {
                         iter_state_name: None,
                         is_send: false,
                         is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "println",
                             span: 72..79,
@@ -415,6 +417,7 @@ Module {
                         iter_state_name: None,
                         is_send: false,
                         is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "next_random",
                             span: 332..343,
@@ -596,6 +599,7 @@ Module {
                         iter_state_name: None,
                         is_send: false,
                         is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "println",
                             span: 463..470,
@@ -691,6 +695,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "main",
                     span: 507..511,
@@ -851,6 +856,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "age_prediction",
                     span: 607..621,
@@ -1165,6 +1171,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "parse_length",
                     span: 957..969,
@@ -1398,6 +1405,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "describe_length",
                     span: 1196..1211,
@@ -1697,6 +1705,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "each",
                     span: 1627..1631,
@@ -1957,6 +1966,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "later",
                     span: 1730..1735,
@@ -2304,6 +2314,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "fire",
                     span: 1960..1964,

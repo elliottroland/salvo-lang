@@ -897,6 +897,11 @@ fn inverse(x: NonZero Int) -> Int => x { return 100 / x }
 fn half(x: Positive Int) -> Int => x { return inverse(x) }   // a Positive is NonZero
 ```
 
+A function about a qualifier takes the qualifier's name as its head, at the top
+level, in the qualifier's namespace: `fn Positive.half(x: Positive Int) -> Int`
+is called `Positive.half(n)`, `n.half()` or `half(n)`. The qualifier's body holds
+`qualifies` only.
+
 - **Writing the short form is enough.** `Positive Int` means `Positive
   NonZero Int`, transitively; hover shows the whole set.
 - **The test proves the implied qualifiers.** `x is Positive` tests
@@ -939,17 +944,17 @@ though appending to a list can never empty it. The function is not the party
 that can fix this: it has never heard of `NonEmpty`.
 
 The party that can is the qualifier. A **refinement** is a statement about a
-function you do not own, written by the qualifier whose claim it is about:
+function you do not own, written beside the qualifier whose claim it is about:
 
 ```salvo
 qualifier NonEmpty<T> for List<T> {
     fn qualifies(list: List<T>) -> Bool {
         return list.size() > 0
     }
-
-    // Adding an element makes the list non-empty.
-    refn add(list: Mut List<T>, elem: T) => list: +NonEmpty
 }
+
+// Adding an element makes the list non-empty.
+refn add<T>(list: Mut List<T>, elem: T) => list: +NonEmpty
 ```
 
 At a call site the refinement has the last word. `add`'s own `=> list: Mut`
@@ -995,8 +1000,11 @@ when every argument is a subtype of the corresponding refinement parameter.
 parameters the arguments fit applies, and their effects compose:
 
 ```salvo
-qualifier Q1<T> for List<T> { ... refn something(list: List<T>, *) => list: +Q1 }
-qualifier Q2<T> for List<T> { ... refn something(list: List<T>, *) => list: +Q2 }
+qualifier Q1<T> for List<T> { ... }
+refn something<T>(list: List<T>, *) => list: +Q1
+
+qualifier Q2<T> for List<T> { ... }
+refn something<T>(list: List<T>, *) => list: +Q2
 ```
 
 Both `Q1` and `Q2` are established, since qualifiers compose freely.
@@ -1047,32 +1055,45 @@ a list non-empty.
 
 ### Where refinements live
 
-**Refinements travel with their qualifier.** A refinement declared inside
+**Refinements travel with their qualifier.** A refinement written for
 `NonEmpty` applies wherever `NonEmpty` is in scope, and nowhere else: you opt
-into the refinements by opting into the qualifier.
+into the refinements by opting into the qualifier. Importing the function it
+refines does not bring it.
 
-**A refinement lives in the qualifier whose claim it is about, or in the type
-it refines.** There is no top-level form. A qualifier is entitled to say what
-happens to its claim; and for a claim generic over its subject, like std's
-`NonEmpty`, the type's own author is the one who knows what its functions do.
-So a struct's body, a named union's, or an opaque type's `{ … }` body, may
-hold refinements about that type:
+**A refinement is a top-level `refn` in the file that declares what it states:
+the qualifier whose claim it names, or the type it refines.** A qualifier is
+entitled to say what happens to its claim; and for a claim generic over its
+subject, like std's `NonEmpty`, the type's own author is the one who knows what
+its functions do. No owner is written: the file's declarations say whose it is.
+A qualifier's body holds its `qualifies` and nothing else, a struct's body its
+fields, a named union its arms and obligations, and an opaque type has no body:
 
 ```salvo
-export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIter<T>(self), T in self> {
-    // Adding an element makes the list non-empty.
-    refn add(list: Mut List<T>, elem: T) => list: +NonEmpty
+struct Bag<T> canbe Mut {
+    items: Mut List<T>
 }
+
+// Adding an element makes the bag non-empty.
+refn add<T>(bag: Mut Bag<T>, elem: T) => bag: +NonEmpty
 ```
 
 Such a refinement speaks only about its own type's values, and only about a
 claim its author is trusted with: a generic one, or one declared in the same
-file. It applies wherever that claim is in scope. This is where std's real
-`NonEmpty` refinements are: in the declarations of
+file. A file that declares neither the type of the parameter a `refn` states
+something about nor the qualifier whose claim it names cannot hold it, and the
+error says where it goes. It applies wherever that claim is in scope. This is
+where std's real `NonEmpty` refinements are: beside the declarations of
 [`List`](../../lib/std/core/list.sv#type-list), `Set`, `Map`, `Deque` and
 `Str`.
 
-A *constructive* qualifier can hold refinements too, without a `qualifies`:
+<!-- removed by naming P8a -->
+A refinement may also be written inside a qualifier's body, a struct's, a named
+union's, or an opaque type's `{ … }` body, where its owner is the declaration
+around it; the trust is the same. A *constructive* qualifier can hold
+refinements without a `qualifies`.
+<!-- end removed by naming P8a -->
+
+A *constructive* qualifier can have refinements without a `qualifies`:
 `Sorted` cannot be tested at run time and still has something to say about an
 insert that keeps it.
 

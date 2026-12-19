@@ -52,6 +52,30 @@ fn ids_are_shown_only_under_verbose() {
     assert!(!json.contains("\"id\""), "{json}");
 }
 
+/// [body-member] A member left in a type's body is accepted unless the test-only
+/// switch `SALVO_REFUSE_BODY_MEMBERS` is set, which turns the refusal on through
+/// `expand_file`, for a body inside a `namespace` block too.
+#[test]
+fn the_body_member_switch_refuses_members_in_type_bodies() {
+    let dir = src_dir("body_member_switch");
+    fs::write(
+        dir.join("main.sv"),
+        "struct Json {\n    text: Str\n\n    fn to_str(json: Json) -> Str {\n        return json.text\n    }\n}\n\nnamespace Shapes {\n    struct Pool {\n        n: Int\n\n        fn size(p: Shapes.Pool) -> Int {\n            return p.n\n        }\n    }\n}\n",
+    )
+    .unwrap();
+    let src = dir.to_str().unwrap();
+    let off = String::from_utf8_lossy(&salvo(&["analyze", "--src", src]).stderr).to_string();
+    assert!(off.contains("no errors"), "{off}");
+    let on = Command::new(env!("CARGO_BIN_EXE_salvo"))
+        .env("SALVO_CACHE_DIR", concat!(env!("CARGO_TARGET_TMPDIR"), "/salvo-cache"))
+        .env("SALVO_REFUSE_BODY_MEMBERS", "1")
+        .args(["-v", "analyze", "--src", src])
+        .output()
+        .expect("failed to run salvo");
+    let on = String::from_utf8_lossy(&on.stderr).to_string();
+    assert!(on.contains("error[body-member:fn]") && on.contains("fn Json.to_str(…)") && on.contains("fn Pool.size(…)"), "{on}");
+}
+
 #[test]
 fn type_errors_render_with_location_and_exit_nonzero() {
     let dir = src_dir("type_error");

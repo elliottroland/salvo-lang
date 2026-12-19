@@ -71,6 +71,10 @@ fn main() [use] -> None {
 //= 109
 
 //--- a_refinement_aimed_at_one_namespace_holds_after_that_namespace_s_call
+struct Sack {
+    n: Int
+}
+
 export struct Bag canbe Mut {
     n: Int
 }
@@ -109,6 +113,10 @@ fn main() [use] -> None {
 
 //--- a_member_is_imported_by_its_full_name
 // FILE: shop.sv
+export struct Person {
+    n: Int
+}
+
 export fn Person.rank(a: Int, b: Int) -> Int {
     return a - b
 }

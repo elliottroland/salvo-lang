@@ -8,6 +8,14 @@ export struct Bag canbe Mut {
     n: Int
 }
 
+struct Sack {
+    n: Int
+}
+
+struct Outer {
+    n: Int
+}
+
 fn Bag.push(b: Mut Bag, n: Int) [] -> None => b: Mut {
     b.n = n
 }
@@ -64,6 +72,14 @@ export struct Bag canbe Mut {
     n: Int
 }
 
+struct Sack {
+    n: Int
+}
+
+struct Outer {
+    n: Int
+}
+
 fn Bag.push(b: Mut Bag, n: Int) [] -> None => b: Mut {
     b.n = n
 }
@@ -110,6 +126,14 @@ fn not_reached(b: Mut Bag) [] -> Int {
 
 //--- a bare target matches every function of the name, namespaced or not
 export struct Bag canbe Mut {
+    n: Int
+}
+
+struct Sack {
+    n: Int
+}
+
+struct Outer {
     n: Int
 }
 
@@ -166,6 +190,14 @@ export struct Bag canbe Mut {
     n: Int
 }
 
+struct Sack {
+    n: Int
+}
+
+struct Outer {
+    n: Int
+}
+
 fn Bag.push(b: Mut Bag, n: Int) [] -> None => b: Mut {
     b.n = n
 }
@@ -196,6 +228,14 @@ export struct Bag canbe Mut {
     n: Int
 }
 
+struct Sack {
+    n: Int
+}
+
+struct Outer {
+    n: Int
+}
+
 fn Bag.push(b: Mut Bag, n: Int) [] -> None => b: Mut {
     b.n = n
 }
@@ -223,6 +263,14 @@ qualifier Full for Bag {
 
 //--- the same refinement twice in one owner is an error, one that differs is not
 export struct Bag canbe Mut {
+    n: Int
+}
+
+struct Sack {
+    n: Int
+}
+
+struct Outer {
     n: Int
 }
 
@@ -260,6 +308,14 @@ export struct Bag canbe Mut {
     n: Int
 }
 
+struct Sack {
+    n: Int
+}
+
+struct Outer {
+    n: Int
+}
+
 export fn Bag.push(b: Mut Bag, n: Int) [] -> None => b: Mut {
     b.n = n
 }
@@ -287,6 +343,14 @@ fn run(b: Mut Bag) [] -> Int {
 //--- a module that holds no such function matches nothing
 // FILE: shop.sv
 export struct Bag canbe Mut {
+    n: Int
+}
+
+struct Sack {
+    n: Int
+}
+
+struct Outer {
     n: Int
 }
 

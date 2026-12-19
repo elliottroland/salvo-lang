@@ -105,6 +105,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "copy",
                     span: 275..279,
@@ -212,6 +213,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "chars",
                     span: 314..319,
@@ -363,6 +365,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "complicated_func",
                     span: 391..407,

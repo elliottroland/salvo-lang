@@ -110,6 +110,11 @@ pub struct Module {
     /// namespace may share its name with a type, so it is not enough to look
     /// for a declaration [mod-namespace].
     pub namespaces: Vec<String>,
+    /// [mod-namespace] The dotted paths of the `namespace` *blocks* of this
+    /// file, a subset of `namespaces` (which also holds the namespaces dotted
+    /// heads declare). A dotted head's first segment never names one
+    /// [fn-dotted-head].
+    pub blocks: Vec<String>,
     /// [node-id] Every declaration's run of node ordinals, in numbering
     /// order (`node_id::number`): the file's own nodes (its imports,
     /// renames, refinements and module-level `use`s) first, then each
@@ -159,6 +164,7 @@ impl Default for Module {
             items: Vec::new(),
             uses: Vec::new(),
             namespaces: Vec::new(),
+            blocks: Vec::new(),
             node_ranges: Vec::new(),
             file_tag: crate::span::NO_FILE,
             trivia: Default::default(),
@@ -172,7 +178,7 @@ impl Default for Module {
 /// The tree, without the numbering (`node_ranges`): what the parser made.
 impl fmt::Debug for Module {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Module { docs, items, uses, namespaces, node_ranges: _, file_tag: _, trivia: _, written_sigs: _, refused_slots: _, dropped: _ } = self;
+        let Module { docs, items, uses, namespaces, blocks: _, node_ranges: _, file_tag: _, trivia: _, written_sigs: _, refused_slots: _, dropped: _ } = self;
         f.debug_struct("Module").field("docs", docs).field("items", items).field("uses", uses).field("namespaces", namespaces).finish()
     }
 }
@@ -1467,6 +1473,13 @@ pub struct FnDecl {
     /// head is a dotted head (`T.Q1.….Qn.name`); the checker holds a
     /// constructor to the rules of `[ctor-fn]`.
     pub is_constructor: bool,
+    /// [fn-dotted-head] The `namespace` block the declaration was written in,
+    /// as a dotted path (`Shapes`, `A.B`), empty at the top of a module: set
+    /// when the blocks are flattened. A dotted head is read relative to it
+    /// (`Pool.new` in `namespace Shapes` has the block `Shapes` and the written
+    /// head `Pool.new`), so its first segment is resolved from the block
+    /// outward.
+    pub block: String,
     pub name: Ident,
     /// [fn-type-named] When this fn is **named after a type**
     /// (`fn Mut List<T>(...)`, `fn Ok<T>(...)`), the type as written. `name`

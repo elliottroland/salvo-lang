@@ -684,46 +684,53 @@ fn f(words: List<Str>) [] -> Int {
 
 ## Named unions and written sets
 
-A union with a name, `type Shape = Circle | Square`, can declare functions in a body after the alias,
-exactly as a struct does in its body:
+A union with a name, `type Shape = Circle | Square`, is its arms and its obligations. Its functions are
+written at the top level with the union's name as their head, as a struct's are:
 
 ```salvo
 struct Circle { radius: Int }
 struct Square { side: Int }
 
-type Shape = Circle | Square : ToStr<self> {
-    fn to_str(shape: Shape) -> Str {
-        return when shape {
-            is Circle c { "a circle of ${c.radius}" }
-            is Square q { "a square of ${q.side}" }
-        }
-    }
+type Shape = Circle | Square : ToStr<self>
 
-    fn area(shape: Shape) -> Int {
-        return when shape {
-            is Circle c { 3 * c.radius * c.radius }
-            is Square q { q.side * q.side }
-        }
+fn Shape.to_str(shape: Shape) -> Str {
+    return when shape {
+        is Circle c { "a circle of ${c.radius}" }
+        is Square q { "a square of ${q.side}" }
+    }
+}
+
+fn Shape.area(shape: Shape) -> Int {
+    return when shape {
+        is Circle c { 3 * c.radius * c.radius }
+        is Square q { q.side * q.side }
     }
 }
 ```
 
-Each one is an ordinary function, called bare or with dot notation (`area(s)`, `s.area()`), that is
-**declared on the union**: it travels with the type wherever it is imported, takes the type's
-visibility (an exported union's functions are exported, and writing `export` on one is an error), and
-`area@Shape` names it at a call or as a value. The obligation clause, when there is one, stands between
-the alias and the body, and the body is one way of meeting it, as for a struct ([Comparison and
+Each one is an ordinary function, called bare, with dot notation (`area(s)`, `s.area()`) or by its full
+name (`Shape.area(s)`), that is **declared on the union**: it travels with the type wherever it is
+imported (importing `Shape` brings its namespace), and an exported union's functions are written
+`export fn Shape.area`. The obligation clause, when there is one, stands after the arms, and a function
+of the union's namespace is one way of meeting it, as for a struct ([Comparison and
 hashing](Comparison-and-Hashing.md#declaring-them-on-your-own-type)). A function on an arm's own type
 is a separate overload: above, a `Circle` passed to `to_str` would still reach `Circle`'s own `to_str`
 if it had one, and a `Shape` reaches the union's.
 
-An operator in the body (`to_str` above, `eq`, `cmp`, …) is the union's own: a named union is
+An operator of the union (`to_str` above, `eq`, `cmp`, …) is the union's own: a named union is
 declared in its file, so that file may declare its operators, whatever files its arms come from
 ([Writing an operator for a union](#writing-an-operator-for-a-union)).
 
-The body holds functions and [refinements](Qualifiers.md#where-refinements-live) only, since a union's
-data is in its arms. Only a union has one: an alias that names one type (`type Id = Int`) is another
-name for that type, with no functions of its own, and a body on it is an error.
+A union's [refinements](Qualifiers.md#where-refinements-live) are top-level `refn`s in its file, since a
+union's data is in its arms. Only a union has these: an alias that names one type (`type Id = Int`) is
+another name for that type, with no functions of its own.
+
+<!-- removed by naming P8a -->
+A named union may also declare its functions and refinements in a body after the alias and the
+obligation clause (`type Shape = Circle | Square { fn area(shape: Shape) -> Int { … } }`), hoisted to
+the module level as a struct's body fns are, with the union's visibility. A body on an alias of one
+type is an error, and so is anything but a `fn` or a `refn` in it.
+<!-- end removed by naming P8a -->
 
 A union may not share its name with a namespace of its module (`union-decl:namespace-name`): `namespace Json { struct
 Num { … } }` beside `type Json = Json.Num | Str` is refused, and the arms are written as tags instead (`type Json = Num

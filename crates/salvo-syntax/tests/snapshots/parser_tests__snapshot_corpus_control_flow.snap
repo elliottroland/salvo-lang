@@ -16,6 +16,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "full_name",
                     span: 3..12,
@@ -245,6 +246,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "union_moves",
                     span: 166..177,
@@ -652,6 +654,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "describe",
                     span: 432..440,
@@ -917,6 +920,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "precise_checks",
                     span: 680..694,
@@ -1175,6 +1179,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "classify",
                     span: 1080..1088,
@@ -1370,6 +1375,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "describe",
                     span: 1350..1358,
@@ -1628,6 +1634,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "last_number",
                     span: 1508..1519,
@@ -1848,6 +1855,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "count",
                     span: 1679..1684,
@@ -2064,6 +2072,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "full_name_expr",
                     span: 1827..1841,
@@ -2296,6 +2305,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "read_config",
                     span: 2221..2232,
@@ -2644,6 +2654,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "area",
                     span: 2673..2677,
@@ -2904,6 +2915,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "digits",
                     span: 3006..3012,
@@ -3135,6 +3147,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "scan",
                     span: 3328..3332,
@@ -3488,6 +3501,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "alias_is_a_name",
                     span: 3575..3590,

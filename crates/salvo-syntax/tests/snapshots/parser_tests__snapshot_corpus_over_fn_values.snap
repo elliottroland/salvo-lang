@@ -20,6 +20,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "implicit",
                     span: 216..224,
@@ -309,6 +310,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "positional",
                     span: 337..347,
@@ -518,6 +520,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "callees",
                     span: 420..427,

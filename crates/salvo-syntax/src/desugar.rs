@@ -467,6 +467,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         is_iter: false,
         is_send: false,
         is_constructor: false,
+        block: f.block.clone(),
         iter_state: vec![],
         iter_state_name: Some(pass_name.clone()),
         name: Ident {
@@ -603,6 +604,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         is_iter: false,
         is_send: false,
         is_constructor: false,
+        block: f.block.clone(),
         iter_state: vec![],
         iter_state_name: Some(pass_name.clone()),
         name: Ident {
@@ -807,6 +809,7 @@ pub fn test_body_fn(test: &TestDecl, fn_name: String, effects: Vec<EffectRef>) -
         iter_state_name: None,
         is_send: false,
         is_constructor: false,
+        block: String::new(),
         name: Ident {
             name: fn_name,
             span,
@@ -1746,11 +1749,13 @@ pub fn flatten_namespaces(module: &mut Module) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
     let mut out = Vec::with_capacity(module.items.len());
     let mut namespaces = Vec::new();
+    let mut blocks = Vec::new();
     for item in std::mem::take(&mut module.items) {
-        flatten_item(item, "", false, &mut out, &mut namespaces, &mut diags);
+        flatten_item(item, "", false, &mut out, &mut namespaces, &mut blocks, &mut diags);
     }
     module.items = out;
     module.namespaces = namespaces;
+    module.blocks = blocks;
     diags
 }
 
@@ -1762,6 +1767,7 @@ fn flatten_item(
     force_export: bool,
     out: &mut Vec<Item>,
     namespaces: &mut Vec<String>,
+    blocks: &mut Vec<String>,
     diags: &mut Vec<Diagnostic>,
 ) {
     // A name under the current prefix: `X.` + the declaration's own name.
@@ -1780,8 +1786,9 @@ fn flatten_item(
             let inner_prefix = under(&ns.name.name);
             let inner_export = force_export || ns.exported;
             namespaces.push(inner_prefix.clone());
+            blocks.push(inner_prefix.clone());
             for inner in ns.items {
-                flatten_item(inner, &inner_prefix, inner_export, out, namespaces, diags);
+                flatten_item(inner, &inner_prefix, inner_export, out, namespaces, blocks, diags);
             }
         }
         other => {
@@ -1864,6 +1871,7 @@ fn prefix_item_name(
         }
         Item::Fn(mut f) => {
             f.name.name = under(&f.name.name);
+            f.block = prefix.to_string();
             f.exported = f.exported || force_export;
             Some(Item::Fn(f))
         }
@@ -1919,6 +1927,43 @@ pub fn hoist_body_fns(module: &mut Module) {
         }
     }
     module.items.extend(generated);
+}
+
+/// [body-member] The refusal of member bodies on types: a `fn` or `refn`
+/// in a struct body, a named union's or a qualifier's (`qualifies` excepted),
+/// and any `fn` or `refn` in an opaque type's `{ … }` body, each reported at the
+/// member with the top-level form that replaces it. A struct holds its
+/// fields, a named union its arms and obligations, a qualifier its
+/// `qualifies`; effect and handler bodies are not types' and are untouched.
+///
+/// Reads the module as parsed, before [`hoist_body_fns`] moves the members
+/// out of their bodies. The parser does not call it yet: the body members are
+/// still accepted, and `salvo_core::expand` calls it only when the test-only
+/// switch is set, so the repository can prove none is left.
+pub fn body_member_refusals(module: &Module) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    let members = |container: &str, owner: &str, fns: &[FnDecl], refns: &[RefnDecl], out: &mut Vec<Diagnostic>| {
+        for f in fns.iter().filter(|f| f.name.name != "qualifies") {
+            out.push(Diagnostic::error(messages::body_member_fn(container, owner, &f.name.name), f.name.span));
+        }
+        for r in refns {
+            out.push(Diagnostic::error(messages::body_member_refn(container, owner, &r.name.name), r.name.span));
+        }
+    };
+    fn walk(items: &[Item], members: &dyn Fn(&str, &str, &[FnDecl], &[RefnDecl], &mut Vec<Diagnostic>), out: &mut Vec<Diagnostic>) {
+        for item in items {
+            match item {
+                Item::Struct(s) => members("a struct holds its fields only", &s.name.name, &s.fns, &s.refns, out),
+                Item::Type(t) if t.alias.is_none() => members("an opaque type has no body", &t.name.name, &t.fns, &t.refns, out),
+                Item::Type(t) => members("a named union holds its arms and obligations only", &t.name.name, &t.fns, &t.refns, out),
+                Item::Qualifier(q) => members("a qualifier's body holds `qualifies` only", &q.name.name, &q.fns, &q.refns, out),
+                Item::Namespace(ns) => walk(&ns.items, members, out),
+                _ => {}
+            }
+        }
+    }
+    walk(&module.items, &members, &mut out);
+    out
 }
 
 /// [syntax-lowered] Lowers the surface sugar the parser keeps as written

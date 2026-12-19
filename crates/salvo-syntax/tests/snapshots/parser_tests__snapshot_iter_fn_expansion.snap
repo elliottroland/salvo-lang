@@ -279,6 +279,7 @@ Module {
                 ),
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "iter",
                     span: 41..209,
@@ -528,6 +529,7 @@ Module {
                 ),
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "next",
                     span: 44..48,

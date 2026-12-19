@@ -187,22 +187,54 @@ export fn IntBuffer.Idx.get(buf: IntBuffer, index: Idx(buf) Int) [] -> Int => bu
 ```
 
 The head `fn Circle.area` is the function `area` in the namespace `Circle`. The
-first segment is a namespace, so the declaration needs no block around it. A
-`namespace X { ... }` block is the way to put types, qualifiers, effects
-and further namespaces together under a name
+declaration needs no block around it. A `namespace X { ... }` block is the way
+to put types, qualifiers, effects and further namespaces together under a name
 ([Modules](Modules.md#namespaces)); a function written inside one has the same
-full name as one with the dotted head, and a dotted head inside a block adds its
-segments to the block's (`fn Inner.make` in `namespace Outer` is `Outer.Inner.make`).
+full name as one with the dotted head, and a dotted head inside a block is
+relative to it (`fn Inner.make` in `namespace Outer` is `Outer.Inner.make`).
 The head is for a function at the top of a module or in a `namespace` block; a
-type, qualifier, effect or `fns` body takes plain names. A handler's method may
-carry one too: `fn A.close` in a handler of `A` is the method for `A`'s member
-`close` ([Effect members](#effect-members)).
+struct, union, opaque type, qualifier, effect or `fns` body takes plain names
+and holds no head. A handler's method may carry one too: `fn A.close` in a
+handler of `A` is the method for `A`'s member `close`
+([Effect members](#effect-members)).
 
-**A type is a namespace, and so can be anything else you name.** There is no
-connection to enforce between a namespace and the type it is named after: the
-functions of `Circle` are the functions whose full name has a `Circle` segment. By
-convention a function on one type goes in the namespace of that type, named
-after the type of its first parameter:
+**The first segment of a head names a type, a qualifier or an effect.** It is
+resolved where the head is written, from the block it is in outward and then in
+the module's scope, so a type from another module counts (`fn List.get_or(…)`
+for std's `List`), and it is never a namespace block and never nothing:
+
+```salvo
+struct Person { age: Int }
+fn Person.cmp(a: Person, b: Person) [] -> Int { … }        // a type
+fn Idx.get(list: List<Int>, i: Idx(list) Int) [] -> Int { … }   // a qualifier
+fn Fs.close(h: Handle) [Fs] -> None { … }                  // an effect
+
+namespace Shapes { fn area(n: Int) -> Int { return n } }
+fn Shapes.perimeter(n: Int) -> Int { … }                   // error: a block defines its members inside it
+fn Nothing.f(n: Int) -> Int { … }                          // error: no type, qualifier or effect `Nothing`
+```
+
+A block's members are written in the block, and a block's own types are read
+first by a head in it:
+
+```salvo
+namespace Shapes {
+    struct Pool { n: Int }
+    fn Pool.area(p: Shapes.Pool) -> Int { return p.n }     // Shapes.Pool.area
+}
+let a = Shapes.Pool.area(p)                                // dotted in from outside
+```
+
+**A struct, a union, an opaque type, an effect, a qualifier and a type alias of
+one name cannot share a module or a block**: each is a namespace, and two of
+them would be one namespace with colliding members (`struct Pool` beside `effect
+Pool { fn go() }` and `fn Pool.go()`). A `namespace` block is not one of these
+and may share a type's name.
+
+**A type, a qualifier and an effect are namespaces.** The functions of `Circle`
+are the functions whose full name has a `Circle` segment. A function about one
+type goes in the namespace of that type, named after the type of its first
+parameter, and a type's body holds its fields only:
 
 | Function | Written | Full name |
 |---|---|---|
@@ -212,12 +244,16 @@ after the type of its first parameter:
 | an effect's member | `close` in `effect Fs` | `Fs.close` |
 
 A function on a bare type variable or one with no parameter has no type to name:
-it takes a namespace of its author's choosing, or stays at the top level.
+it takes a `namespace` block of its author's choosing, or stays at the top level.
 
 **An import names a namespace member by its full name.** `import shop/Person.cmp`
 brings the function `cmp` of the namespace `Person` of the module `shop`;
 `import shop/Person` brings the namespace, and `import shop/Outer.Inner.make` a
-member of a nested one. See [Modules](Modules.md#namespaces).
+member of a nested one. Importing a type brings everything in its namespaces,
+the nested ones included: `import buf/IntBuffer` brings `IntBuffer.size` and
+`IntBuffer.Idx.get`, and `import lib/List` brings `List.Mut.new`. The claim's
+side of the pair, `Idx.IntBuffer.get`, is in `Idx`'s namespace and comes with
+`Idx`. See [Modules](Modules.md#namespaces).
 
 ## Constructors
 
@@ -278,6 +314,25 @@ a type's constructors is complete wherever the type is visible. At the top of a
 module or in a `namespace` block, with a dotted head (`constructor fn Pool.new`,
 or `constructor fn new` inside `namespace Pool`); a head without a type, and a
 constructor inside a struct, qualifier or effect body, are errors.
+
+**A type in a namespace block has its constructors in the block.** The head is
+relative to the block, so the owner is the block's type:
+
+```salvo
+namespace Shapes {
+    struct Pool canbe Mut { n: Int }
+
+    constructor fn Pool.new(n: Int) [] -> Shapes.Pool { return Shapes.Pool { n: n } }
+    constructor fn Pool.Mut.new(n: Int) [] -> Mut Shapes.Pool { return Mut Shapes.Pool { n: n } }
+}
+
+let a = Shapes.Pool(1)         // Shapes.Pool.new
+let b = Mut Shapes.Pool(2)     // Shapes.Pool.Mut.new
+```
+
+Written outside the block, `constructor fn Shapes.Pool.new` is an error that
+names the block form, since a dotted head never names a block. The call dots in
+from outside, and `import geo/Shapes.Pool` brings the type with its constructors.
 
 **The path is a set.** The qualifiers after the type are read as a set, in
 either order: `Mut Sealed Pool(…)` and `Sealed Mut Pool(…)` are one call, and

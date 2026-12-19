@@ -389,6 +389,7 @@ Module {
                         iter_state_name: None,
                         is_send: false,
                         is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "to_str",
                             span: 486..492,
@@ -484,6 +485,7 @@ Module {
                         iter_state_name: None,
                         is_send: false,
                         is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "area",
                             span: 530..534,
@@ -754,6 +756,7 @@ Module {
                         iter_state_name: None,
                         is_send: false,
                         is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "grow",
                             span: 829..833,
@@ -940,6 +943,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "result_ok",
                     span: 961..970,
@@ -1085,6 +1089,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "result_ok_int",
                     span: 1021..1034,
@@ -1246,6 +1251,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "result_both",
                     span: 1089..1100,
@@ -1457,6 +1463,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "declared_generic",
                     span: 1159..1175,
@@ -1709,6 +1716,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "rooted",
                     span: 1234..1240,
@@ -1884,6 +1892,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "main",
                     span: 1302..1306,

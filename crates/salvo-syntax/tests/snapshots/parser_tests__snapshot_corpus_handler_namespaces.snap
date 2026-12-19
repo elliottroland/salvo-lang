@@ -32,6 +32,7 @@ Module {
                         iter_state_name: None,
                         is_send: false,
                         is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "close",
                             span: 133..138,
@@ -116,6 +117,7 @@ Module {
                         iter_state_name: None,
                         is_send: false,
                         is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "open",
                             span: 161..165,
@@ -218,6 +220,7 @@ Module {
                         iter_state_name: None,
                         is_send: false,
                         is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "close",
                             span: 205..210,
@@ -437,6 +440,7 @@ Module {
                         iter_state_name: None,
                         is_send: false,
                         is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "A.close",
                             span: 316..321,
@@ -551,6 +555,7 @@ Module {
                         iter_state_name: None,
                         is_send: false,
                         is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "B.close",
                             span: 379..384,
@@ -658,6 +663,7 @@ Module {
                         iter_state_name: None,
                         is_send: false,
                         is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "open",
                             span: 440..444,

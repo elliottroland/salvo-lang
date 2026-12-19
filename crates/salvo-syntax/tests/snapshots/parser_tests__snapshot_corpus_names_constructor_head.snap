@@ -96,6 +96,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: true,
+                block: "",
                 name: Ident {
                     name: "Pool.new",
                     span: 242..245,
@@ -238,6 +239,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: true,
+                block: "",
                 name: Ident {
                     name: "Pool.Mut.new_empty",
                     span: 322..331,
@@ -382,6 +384,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: true,
+                block: "",
                 name: Ident {
                     name: "Pool.Mut.sized",
                     span: 426..431,
@@ -495,6 +498,7 @@ Module {
                             iter_state_name: None,
                             is_send: false,
                             is_constructor: true,
+                            block: "",
                             name: Ident {
                                 name: "Circle.new",
                                 span: 508..511,
@@ -654,6 +658,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: true,
+                block: "",
                 name: Ident {
                     name: "Good.new",
                     span: 614..617,
@@ -797,6 +802,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "calls",
                     span: 668..673,

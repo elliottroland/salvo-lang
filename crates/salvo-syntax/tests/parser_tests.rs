@@ -1547,21 +1547,88 @@ fn a_refinement_parses_in_a_qualifier_body() {
     );
 }
 
-/// [qual-refn-scope] A top-level `refn` is an item of its own — the form
-/// that reconciles two qualifiers' conflicting refinements in one's own
-/// [qual-refn-scope] A refinement belongs to the qualifier whose claim it is
-/// about, so the **top-level** form is refused, naming the move (user decision
-/// 2026-09-26). The declaration still parses — the diagnostic names it — so one
-/// misplaced refinement produces one error rather than a cascade.
+/// [qual-refn-scope] A top-level `refn` is an item of its own, legal in the
+/// file that declares what it states: the parser reads it whole and leaves
+/// the file's declarations to say whether it is.
 #[test]
-fn a_top_level_refinement_is_refused() {
+fn a_top_level_refinement_parses() {
     let source = "refn add<T>(list: Mut List<T>, elem: T) => list: +NonEmpty\n";
     let (module, _) = salvo_syntax::parse_module(source);
-    assert_eq!(ids_of(source), ["qual-refn-scope:top-level-refn"], "one misplaced refinement, one error");
+    assert!(ids_of(source).is_empty(), "the parser has nothing to refuse");
     let salvo_syntax::ast::Item::Refn(r) = &module.items[0] else {
         panic!("expected a refn item");
     };
     assert_eq!(r.name.name, "add");
+}
+
+// ===== [body-member] the refusal of member bodies on types =====
+
+fn body_member_ids(source: &str) -> Vec<(&'static str, String)> {
+    let (module, diagnostics) = salvo_syntax::parse_module(source);
+    assert!(diagnostics.iter().all(|d| !d.is_error()), "the source parses: {diagnostics:?}");
+    salvo_syntax::desugar::body_member_refusals(&module)
+        .into_iter()
+        .map(|d| (d.id.unwrap_or(""), d.message.clone()))
+        .collect()
+}
+
+/// [body-member] A `fn` in a struct body, a named union's and a
+/// qualifier's is refused, each message naming the dotted form.
+#[test]
+fn fns_in_type_bodies_are_refused_naming_the_dotted_form() {
+    let refused = body_member_ids("struct Json {\n    text: Str\n    fn to_str(json: Json) -> Str {\n        return json.text\n    }\n}\n");
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0].0, "body-member:fn");
+    assert!(refused[0].1.contains("a struct holds its fields only") && refused[0].1.contains("fn Json.to_str(…)"), "{}", refused[0].1);
+
+    let refused = body_member_ids("struct Dot {}\nstruct Line {}\ntype Mark = Dot | Line {\n    fn see(m: Mark) [] -> None => m {}\n}\n");
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0].0, "body-member:fn");
+    assert!(refused[0].1.contains("a named union holds its arms and obligations only") && refused[0].1.contains("fn Mark.see(…)"), "{}", refused[0].1);
+
+    let refused = body_member_ids("qualifier Positive for Int {\n    fn qualifies(n: Int) -> Bool {\n        return n > 0\n    }\n    fn half(n: Int) -> Int {\n        return n / 2\n    }\n}\n");
+    assert_eq!(refused.len(), 1, "`qualifies` stays");
+    assert!(refused[0].1.contains("`qualifies` only") && refused[0].1.contains("fn Positive.half(…)"), "{}", refused[0].1);
+}
+
+/// [body-member] A `refn` in a struct, a named union's and an opaque
+/// type's body is refused, naming the top-level form.
+#[test]
+fn refns_in_type_bodies_are_refused_naming_the_top_level_form() {
+    let refused = body_member_ids("struct Bag<T> canbe Mut {\n    items: Mut List<T>\n    refn add(bag: Mut Bag<T>, elem: T) => bag: +NonEmpty\n}\n");
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0].0, "body-member:refn");
+    assert!(refused[0].1.contains("refn add(…)") && refused[0].1.contains("declares `Bag`"), "{}", refused[0].1);
+
+    let refused = body_member_ids("struct Dot {}\nstruct Line {}\ntype Mark = Dot | Line {\n    refn see(m: Mark) => m: +NonEmpty\n}\n");
+    assert_eq!(refused.iter().map(|r| r.0).collect::<Vec<_>>(), ["body-member:refn"]);
+
+    let refused = body_member_ids("platform type Cell<T> {\n    refn put(c: Mut Cell<T>, v: T) => c: +NonEmpty\n}\n");
+    assert_eq!(refused.len(), 1);
+    assert!(refused[0].1.contains("an opaque type has no body"), "{}", refused[0].1);
+}
+
+/// [body-member] A body inside a `namespace` block is refused as one at the top is.
+#[test]
+fn bodies_inside_a_namespace_block_are_refused() {
+    let refused = body_member_ids(
+        "namespace Shapes {\n    struct Pool {\n        n: Int\n        fn size(p: Pool) -> Int {\n            return p.n\n        }\n    }\n    qualifier Big for Int {\n        fn qualifies(n: Int) -> Bool {\n            return n > 9\n        }\n        fn half(n: Int) -> Int {\n            return n / 2\n        }\n    }\n}\n",
+    );
+    assert_eq!(refused.iter().map(|r| r.0).collect::<Vec<_>>(), ["body-member:fn", "body-member:fn"]);
+}
+
+/// [body-member] Fields, `qualifies`, obligations, effect bodies and
+/// handler bodies are not refused, and neither is the top-level form.
+#[test]
+fn what_a_type_body_may_hold_is_not_refused() {
+    let source = "struct Person : Ordered<self> by auto {\n    name: Str\n}\n\
+        fn Person.older(a: Person, b: Person) [] -> Bool => a, b {\n    return true\n}\n\
+        refn add<T>(bag: Mut List<T>, elem: T) => bag: +NonEmpty\n\
+        qualifier Positive for Int {\n    fn qualifies(n: Int) -> Bool {\n        return n > 0\n    }\n}\n\
+        effect Net {\n    fn send(n: Int) -> Int\n}\n\
+        handler Fake() for Net {\n    fn send(n: Int) -> Int {\n        return n\n    }\n}\n\
+        namespace Shapes {\n    constructor fn Pool.new(n: Int) -> Int {\n        return n\n    }\n}\n";
+    assert_eq!(body_member_ids(source), []);
 }
 
 // ===== [fn-overload-at] the scope selector, [fn-rename] the rename =====

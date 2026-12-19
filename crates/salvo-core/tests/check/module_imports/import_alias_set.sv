@@ -4,6 +4,10 @@
 
 //--- the whole set under one alias
 // FILE: m.sv
+struct Heap {
+    n: Int
+}
+
 export fn peek(n: Int) -> Int {
     return n
 }
@@ -24,6 +28,10 @@ fn run() [] -> Int {
 
 //--- the same through the module path of the new spelling
 // FILE: m.sv
+struct Heap {
+    n: Int
+}
+
 export fn peek(n: Int) -> Int {
     return n
 }

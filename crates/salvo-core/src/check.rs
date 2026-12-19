@@ -35849,17 +35849,23 @@ impl<'p, 'r> Checker<'p, 'r> {
             _ => None,
         }) {
             let full = f.name.name.as_str();
-            let segs: Vec<&str> = full.split('.').collect();
-            if segs.len() < 2 {
+            // [ctor-fn] The head is read relative to the `namespace` block it is
+            // written in (`Pool.new` inside `namespace Shapes` constructs
+            // `Shapes.Pool`).
+            let Some((owner, quals)) = crate::resolve::ctor_split(f, &|n| owners.contains(n)) else {
                 self.error(f.name.span, messages::ctor_fn_head(&full));
                 continue;
-            }
-            let (owner, base) = (segs[0], segs[segs.len() - 1]);
-            let quals: Vec<&str> = segs[1..segs.len() - 1].to_vec();
-            if !owners.contains(owner) {
+            };
+            let Some(owner) = owners.get(owner.as_str()).copied() else {
+                // A block named where the owner belongs is reported by
+                // resolution (`ctor-fn:namespace-head`).
+                if module.blocks.iter().any(|b| *b == owner) {
+                    continue;
+                }
                 self.error(f.name.span, messages::ctor_fn_foreign_type(&full, &owner));
                 continue;
-            }
+            };
+            let base = full.rsplit('.').next().unwrap_or(full);
             let mut sound = true;
             for (i, q) in quals.iter().enumerate() {
                 if *q == owner || quals[..i].contains(q) {
@@ -35989,8 +35995,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .zip(&pb)
                 .map(|(x, y)| if crate::types::spec_cmp(y, x) == Some(std::cmp::Ordering::Greater) { y.to_string() } else { x.to_string() })
                 .collect();
-            let owner = a.name.name.split('.').next().unwrap_or_default();
-            let path: String = a.name.name.split('.').skip(1).collect::<Vec<_>>().iter().rev().skip(1).rev().map(|q| format!("{q} ")).collect();
+            let (owner, path) = crate::resolve::ctor_split(a, &|n| self.scope.names_type(n)).unwrap_or_default();
+            let path: String = path.iter().map(|q| format!("{q} ")).collect();
             return Some(format!("{path}{owner}({})", shown.join(", ")));
         }
         None

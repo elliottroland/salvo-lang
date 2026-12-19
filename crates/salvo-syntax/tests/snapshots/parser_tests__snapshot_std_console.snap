@@ -68,6 +68,7 @@ Module {
                         iter_state_name: None,
                         is_send: false,
                         is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "print",
                             span: 1533..1538,
@@ -168,6 +169,7 @@ Module {
                         iter_state_name: None,
                         is_send: false,
                         is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "printerr",
                             span: 1639..1647,
@@ -271,6 +273,7 @@ Module {
                         iter_state_name: None,
                         is_send: false,
                         is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "readln",
                             span: 1958..1964,
@@ -395,6 +398,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "println",
                     span: 2563..2570,
@@ -605,6 +609,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "println",
                     span: 4183..4190,

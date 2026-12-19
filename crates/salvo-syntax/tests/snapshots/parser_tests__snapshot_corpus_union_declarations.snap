@@ -1151,6 +1151,7 @@ Module {
                         iter_state_name: None,
                         is_send: false,
                         is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "throw",
                             span: 795..800,
@@ -1257,6 +1258,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "parse",
                     span: 843..848,
@@ -1449,6 +1451,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "load",
                     span: 920..924,
@@ -1655,6 +1658,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "quiet",
                     span: 1008..1013,
@@ -1778,6 +1782,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "pick",
                     span: 1065..1069,
@@ -1950,6 +1955,7 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "mark",
                     span: 1162..1166,

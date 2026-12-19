@@ -1246,6 +1246,7 @@ fn func<V: Visitor>(c: &mut V, f: &ast::FnDecl) {
         iter_state_name: _,
         is_send: _,
         is_constructor: _,
+        block: _,
         name: _,
         type_name,
         scoped_to: _,

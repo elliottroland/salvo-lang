@@ -6,6 +6,10 @@
 
 //--- a member by its full name, as a qualified and a bare call
 // FILE: shop.sv
+export struct Person {
+    n: Int
+}
+
 export fn Person.rank(a: Int, b: Int) -> Int {
     return a - b
 }
@@ -28,6 +32,10 @@ fn only_that_member() [] -> Int {
 
 //--- a namespace as a whole
 // FILE: shop.sv
+export struct Person {
+    n: Int
+}
+
 export fn Person.rank(a: Int, b: Int) -> Int {
     return a - b
 }
@@ -44,6 +52,10 @@ fn run() [] -> Int {
 
 //--- a nested namespace member, and the nested namespace
 // FILE: shop.sv
+export struct Outer {
+    n: Int
+}
+
 export fn Outer.Inner.make(n: Int) -> Int {
     return n
 }
@@ -75,6 +87,10 @@ fn run() [] -> Int {
 
 //--- a member the namespace does not hold is not found
 // FILE: shop.sv
+export struct Person {
+    n: Int
+}
+
 export fn Person.rank(a: Int, b: Int) -> Int {
     return a - b
 }
@@ -88,6 +104,10 @@ fn run() [] -> Int {
 
 //--- a private member is not exported
 // FILE: shop.sv
+export struct Person {
+    n: Int
+}
+
 fn Person.rank(a: Int, b: Int) -> Int {
     return a - b
 }
@@ -101,6 +121,10 @@ fn run() [] -> Int {
 
 //--- a suffix of a member's full name is not an import
 // FILE: shop.sv
+export struct IntBuffer {
+    n: Int
+}
+
 export fn IntBuffer.Idx.get(a: Int) -> Int {
     return a
 }

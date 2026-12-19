@@ -65,6 +65,13 @@ optional.
 The name may carry a namespace: `fn List.get(list: List<T>, i: Int) …` is the
 function `get` in the namespace `List`, and `fn IntBuffer.Idx.get(…)` the one in
 `Idx` inside `IntBuffer` ([Names and modules](Names-and-Modules.md#namespaces)).
+The first segment is a type, a qualifier or an effect: a function about a type
+is written at the top of the module with the type's name as its head
+(`fn Json.to_str(json: Json) -> Str`), never inside the type's body, which holds
+a struct's fields, a named union's arms and obligations, and a qualifier's
+`qualifies`. It is an ordinary function, called bare, by dot notation
+(`json.to_str()`) or by its full name, and it travels with the type when the
+type is imported.
 
 The parameter list touches the function's name (or its generics' `>`), and
 a call's arguments touch what is called, as in most languages: `fn

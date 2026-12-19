@@ -168,6 +168,45 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-20 — No member bodies on types, top-level refinements, blocks that define their own names (naming P4f) ([body-member] [fn-dotted-head] [ctor-fn] [name-kind] [qual-refn-scope] [fn-attached])
+
+User decision 2026-12-17 (NAMING.md decision 14). Body members are still accepted (T12); the rest is on.
+
+- **The refusal, off.** `desugar::body_member_refusals(&Module)` reports `body-member:fn` / `body-member:refn` at each `fn` or `refn` in a struct, a named-union or a
+  qualifier body (`qualifies` excepted) and each `refn` in an opaque type's body, naming the top-level form. It reads the module as parsed, before the hoist.
+  `expand::refuse_body_members()` (the environment variable `SALVO_REFUSE_BODY_MEMBERS`) calls it from `expand_file`; the parser does not (P8a). With the switch on,
+  `salvo analyze` in `lib/` reports 27 errors: the 25 `refn`s of std's bodies (Idx 11, `Deque` 2, `List` 3, `Sorted`, `Map`, `KeyOf`, `Set`, `SortedSet`, `SortedMap`,
+  `Str` 3) and `Number`'s `to_str` and `eq`: what P6a empties.
+- **The first segment.** `FnDecl.block` (the block a fn was written in) and `Module.blocks` (block paths only) come from `flatten_namespaces`; resolve's
+  `check_dotted_heads` resolves a head's first segment from the block outward in the file's scope (types, qualifiers, effects; the comptime kinds are builtin):
+  `fn-dotted-head:namespace-block`, `fn-dotted-head:unresolved`. Compiler dotted names (a test body) and type-named heads are skipped. On by default.
+- **Constructors in a block.** `resolve::ctor_split` reads a constructor's owner and path relative to its block (`Pool.new` in `namespace Shapes` is owner
+  `Shapes.Pool`); `ModuleScope::ctor_owners`, `constructors`, `constructor_paths` and `check_constructors` use it. `ctor-fn:namespace-head` for the outside form.
+  A block named for its type keeps P4c's reading (`new` in `namespace Pool` is `Pool.new`): where the block-relative owner names no type and the block does, the block is the owner.
+- **One name, one kind.** `name-kind:collision` in resolve's collision pass: a struct, union or alias, opaque type, effect and qualifier of one flat name in one module
+  (a block's names are flat dotted names, so a block and a module are one rule). Answers V25's question.
+- **Top-level `refn`.** The parser no longer refuses it; `refine::resolve_top_level_refn` tries each type (struct, union, opaque) then each qualifier the file declares
+  through `resolve_refn`'s predicates and takes the first that accepts it whole; none accepting reports the first one's refusal; a file with no candidate reports
+  `qual-refn-scope:top-level-refn` (reworded) and resolves as before. Visibility is the owner's. The parser's unsigned-qualifier loop now stops at a line end, because a
+  `refn` followed by `namespace` read the keyword as a qualifier.
+- **V26.** `lib/`, `examples/`, `modules/aws`: no dotted head existed. Check data that wrote a head for a name nothing declares: `refinements/namespace_targets.sv`,
+  `module_imports/import_alias_set.sv`, `module_imports/import_namespace_member.sv`, `names/dotted_heads.sv` (`Mixed` became the namespace-block case), run data
+  `qualifiers/claim_namespace.sv`: each declares the type the head is about. A `refn` in a block is `mod-namespace:not-a-declaration` as before.
+- **V27.** What `hoist_body_fns` moves is `fn`s of any shape (a `by` fn, a concrete `comptime fn`, an `iter fn`); each has a dotted spelling that parses and checks. No language question.
+- **V28.** Of `scoped_to`'s readers a dotted head lacks: the type's `export` (written on the head), the struct's generics in a projection, and the `@Type` selector's
+  `attached_to` (selectors go at P8a). A dotted head `T.member` now fulfils the obligation `: G<self>` as the bare one does and so meets the private-fulfilment rule;
+  import travel is the namespace import. A body fn and a dotted head of one name are two candidates; one signature is `fn-overload-return:ambiguous` at the call.
+- **Tests.** Parser: `fns_in_type_bodies_are_refused_naming_the_dotted_form`, `refns_in_type_bodies_are_refused_naming_the_top_level_form`, `what_a_type_body_may_hold_is_not_refused`,
+  `a_top_level_refinement_parses`; corpus `names_dotted_members`; print fixture `canonical/dotted_member_heads`; check data `names/{constructors_namespaced,one_kind,
+  dotted_head_first_segment,qualifier_dotted_member,dotted_attach}`, `refinements/top_level_trust`, `module_imports/type_import_nested_namespace`; run data `names/dotted_members`
+  (both backends). Snapshots: only `block: ""` lines were added.
+- **Spec and docs.** LANGUAGE_SPEC [fn-attached], [type-union-body], [qual-refn-scope], [qual-refn-type], [fn-dotted-head], [ctor-fn], [ctor-import], [mod-namespace], new
+  [body-member] and [name-kind], body text marked `removed by naming P8a`; `Data-and-Types`, `Unions`, `Qualifiers`, `Functions`, `Names-and-Modules`.
+- **Gates.** Targeted, by the user's override (no full nextest until after P6b): `cargo test -p salvo-core` 473 tests and `-p salvo-syntax` (parser tests 171, snapshots
+  reviewed) and `-p salvo-cli` run data (all areas, both backends) and docs tests green; `salvo analyze` in `lib/`, the examples and `modules/aws/salvo` clean.
+  One review before commit (two blocking taken: bodies inside a `namespace` block were not refused, and the switch's wording; a top-level response clause is held to the trust rule).
+- **Left.** The body forms and `hoist_body_fns`, `check_qual_member_call`, `ns-claim:body-and-namespace` go at P8a with the refusal switched on.
+
 ### 2026-12-19 — The structured type-call key and `new_empty` (naming P4e) ([ctor-sugar] [ctor-fn])
 
 User decision 2026-12-17 (NAMING.md decision 13), scoped by decision 14: type, union and struct bodies hold no members and a namespace block's members are

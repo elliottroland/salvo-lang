@@ -309,6 +309,7 @@ fn fn_decl<V: MutVisitor>(n: &mut V, f: &mut FnDecl) {
         iter_state_name,
         is_send: _,
         is_constructor: _,
+        block: _,
         name,
         type_name,
         scoped_to,

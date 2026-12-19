@@ -163,7 +163,9 @@ impl Refinements {
 /// Whose body a refinement is written in [qual-refn-scope].
 #[derive(Clone, Copy)]
 enum Owner<'p> {
-    /// A top-level `refn` (refused by the parser, kept for its diagnostics).
+    /// A top-level `refn` in a file that declares nothing it could be about
+    /// (refused, kept for its diagnostics); a legal one is read as the type
+    /// or qualifier it is about [qual-refn-scope].
     Top,
     /// A qualifier's body: the refinement states that qualifier's claim.
     Qualifier(&'p QualifierDecl),
@@ -229,9 +231,7 @@ pub fn collect<'p>(program: &'p Program, resolution: &Resolution<'p>) -> Refinem
         for item in &ast.items {
             match item {
                 Item::Refn(r) => {
-                    if let Some(res) =
-                        resolve_refn(program, resolution, file_idx, r, Owner::Top, &mut errors)
-                    {
+                    if let Some(res) = resolve_top_level_refn(program, resolution, file_idx, ast, r, &mut errors) {
                         resolved.push(res);
                     }
                 }
@@ -390,6 +390,111 @@ pub fn collect<'p>(program: &'p Program, resolution: &Resolution<'p>) -> Refinem
     groups.retain(|_, v| !v.is_empty());
 
     Refinements { groups, responses: response_index, errors }
+}
+
+/// [qual-refn-scope] [qual-refn-type] A top-level `refn` has no written
+/// owner; its owner is read from the file's declarations. It is legal when
+/// the file declares the type of the parameter it states something about, or
+/// the qualifier whose claim it states, and it then goes through the very
+/// predicates a refinement written in that declaration's body does, so a
+/// refinement keeps its meaning wherever it is written. Each type or
+/// qualifier the file declares is tried in turn and the first that accepts the
+/// refinement whole owns it; where none does, the first one's refusal is
+/// reported, and a file that declares neither reports
+/// `qual-refn-scope:top-level-refn`.
+fn resolve_top_level_refn<'p>(
+    program: &'p Program,
+    resolution: &Resolution<'p>,
+    file_idx: usize,
+    ast: &'p salvo_syntax::ast::Module,
+    decl: &'p RefnDecl,
+    errors: &mut Vec<FileDiagnostic>,
+) -> Option<Resolved<'p>> {
+    let mut candidates: Vec<Owner<'p>> = Vec::new();
+    for item in &ast.items {
+        match item {
+            Item::Struct(sd) => candidates.push(Owner::Type { name: &sd.name, generics: &sd.generics }),
+            Item::Type(td) if td.alias.is_none() || salvo_syntax::ast::TypeDecl::alias_is_union(td.alias.as_ref()) => {
+                candidates.push(Owner::Type { name: &td.name, generics: &td.generics })
+            }
+            _ => {}
+        }
+    }
+    for item in &ast.items {
+        if let Item::Qualifier(q) = item {
+            candidates.push(Owner::Qualifier(q));
+        }
+    }
+    let mut first_refusal: Option<Vec<FileDiagnostic>> = None;
+    for owner in candidates {
+        let mut tried = Vec::new();
+        let accepted = resolve_refn(program, resolution, file_idx, decl, owner, &mut tried);
+        if accepted.is_some() {
+            response_trust(program, resolution, file_idx, decl, owner, &mut tried);
+        }
+        match accepted {
+            Some(res) if tried.is_empty() => return Some(res),
+            _ => {
+                first_refusal.get_or_insert(tried);
+            }
+        }
+    }
+    match first_refusal {
+        Some(refusal) => {
+            errors.extend(refusal);
+            None
+        }
+        None => {
+            errors.push(FileDiagnostic::error(file_idx, decl.name.span, messages::qual_refn_scope_top_level_refn(&decl.name.name)));
+            resolve_refn(program, resolution, file_idx, decl, Owner::Top, errors)
+        }
+    }
+}
+
+/// [qual-refn-type] A refinement's response clause (`-> list is NonEmpty`)
+/// states a claim about a parameter as an entry does, so a top-level one goes
+/// through the same trust: its subject is of the owner's type, or the claim is
+/// the owner qualifier's own, and a type's author states only a claim that is
+/// generic or declared in the file.
+fn response_trust<'p>(
+    program: &'p Program,
+    resolution: &Resolution<'p>,
+    file_idx: usize,
+    decl: &'p RefnDecl,
+    owner: Owner<'p>,
+    errors: &mut Vec<FileDiagnostic>,
+) {
+    let scope = &resolution.scopes[file_idx];
+    for r in decl.response.iter().flatten() {
+        let Some(p) = decl.params.iter().find(|p| p.name.name == r.subject.name) else { continue };
+        let q = r.qual.name.name.as_str();
+        match owner {
+            Owner::Type { name, .. } => {
+                if param_base(strip_all_quals(&p.ty)).as_deref() != Some(name.name.as_str()) {
+                    errors.push(FileDiagnostic::error(
+                        file_idx,
+                        r.span,
+                        messages::qual_refn_type_other_subject(&name.name, &p.name.name, &p.ty),
+                    ));
+                    continue;
+                }
+                let declared_here = |d: &QualifierDecl| program.modules[file_idx].items.iter().any(|i| matches!(i, Item::Qualifier(x) if std::ptr::eq(x, d)));
+                let foreign = scope
+                    .qualifiers
+                    .get(q)
+                    .is_some_and(|ds| ds.iter().all(|d| !declared_here(d) && of_base(&d.of, &d.generics).is_some()));
+                if foreign {
+                    errors.push(FileDiagnostic::error(file_idx, r.span, messages::qual_refn_type_foreign_qualifier(&name.name, "state", q)));
+                }
+            }
+            Owner::Qualifier(owned) => {
+                if q != owned.name.name {
+                    errors.push(FileDiagnostic::error(file_idx, r.span, messages::qual_refn_foreign_qualifier(&owned.name.name, "state", q)));
+                }
+            }
+            Owner::Top => {}
+        }
+    }
 }
 
 /// [qual-refn-match] A refinement as its text says it: target (module

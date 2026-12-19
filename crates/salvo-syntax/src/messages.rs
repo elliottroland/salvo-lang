@@ -903,7 +903,26 @@ messages! {
          body is not: write the head at the top of the module or inside a `namespace` block"
     );
 
+    // [fn-dotted-head]
+    /// A dotted head whose first segment names a `namespace` block.
+    fn_dotted_head_namespace_block = "fn-dotted-head:namespace-block" (name: &str, block: &str, inside: &str) => format!(
+        "`fn {name}` names the namespace block `{block}`, which a dotted head does not: a \
+         head's first segment is a type, qualifier or effect, and a block defines its \
+         members inside it, so write `namespace {block} {{ fn {inside} }}`"
+    );
+    /// A dotted head whose first segment names nothing.
+    fn_dotted_head_unresolved = "fn-dotted-head:unresolved" (name: &str, first: &str) => format!(
+        "`fn {name}` is declared in the namespace of `{first}`, which is no type, \
+         qualifier or effect visible here: a dotted head's first segment names one \
+         (`fn Person.cmp` for `struct Person`)"
+    );
+
     // [ctor-fn]
+    /// A constructor of a type in a `namespace` block, written outside it.
+    ctor_fn_namespace_head = "ctor-fn:namespace-head" (name: &str, block: &str, inside: &str) => format!(
+        "`constructor fn {name}` names the namespace block `{block}`: a block defines its \
+         members inside it, so write `namespace {block} {{ constructor fn {inside} }}`"
+    );
     /// `constructor comptime fn`.
     ctor_fn_comptime = "ctor-fn:comptime" () =>
         "a `comptime fn` is not a constructor: a constructor is an ordinary function \
@@ -1474,8 +1493,9 @@ messages! {
     // [qual-refn-scope]
     /// A `refn` outside the qualifier it refines.
     qual_refn_scope_top_level_refn = "qual-refn-scope:top-level-refn" (name: &str) => format!(
-        "a refinement belongs to the qualifier whose claim it is about, or to the type \
-         it refines: move `refn {name}` into that qualifier's or that type's body"
+        "a top-level `refn` is written in the file that declares what it states: the type of the \
+         parameter it refines, or the qualifier whose claim it names, and this file declares \
+         neither for `refn {name}`: write it beside that declaration"
     );
 
     // [qual-refn-type]
@@ -2464,6 +2484,24 @@ messages! {
         "internal: this `iter fn` reached resolution unexpanded — the driver that parsed \
          it skipped the `iter fn` expansion (`expand_iter_fns`); this is a \
          compiler-integration bug, not a mistake in this program";
+
+    // [name-kind]
+    /// Two declarations of different kinds with one name in a module or block.
+    name_kind_collision = "name-kind:collision" (name: &str, kind: &str, other: &str, module: &dyn std::fmt::Display) => format!(
+        "`{name}` is declared as {other} and as {kind} in module `{module}`: a struct, union, \
+         opaque type, effect, qualifier and type alias each own the namespace of their name, \
+         so one name is one of them"
+    );
+
+    // [body-member]
+    /// A `fn` in a struct, named-union or qualifier body.
+    body_member_fn = "body-member:fn" (container: &str, owner: &str, name: &str) => format!(
+        "{container}: write `fn {owner}.{name}(…)` at the top level"
+    );
+    /// A `refn` in a struct, named-union, qualifier or opaque-type body.
+    body_member_refn = "body-member:refn" (container: &str, owner: &str, name: &str) => format!(
+        "{container}: write `refn {name}(…)` at the top level, in the file that declares `{owner}`"
+    );
 
     // [mod-collision]
     /// Two declarations of one kind and name in a module.

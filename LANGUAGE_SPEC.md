@@ -4634,8 +4634,14 @@ Conventions:
   * Aliases expand *structurally* at use sites (with generic
     substitution), in both the checker (`lower_base_ref`) and the
     emitters; no nominal identity.
-* [type-union-body] **A named union may have a body of `fn`s and `refn`s**
-  (user decision 2026-11-10): `type Json = Json.Object | Json.Array : ToStr<self>
+* [type-union-body] **A named union's declaration is its arms and its
+  obligations** (`: Eq<self> by auto` stays): its functions are top-level
+  functions with a dotted head (`fn Json.to_str(json: Json) -> Str`) and its
+  refinements top-level `refn`s in its file (naming decision 14,
+  [body-member]). A body of `fn`s and `refn`s is still accepted until the
+  refusal is turned on [body-member].
+<!-- removed by naming P8a: a named union's body of `fn`s and `refn`s -->
+  * **The body form** (user decision 2026-11-10): `type Json = Json.Object | Json.Array : ToStr<self>
   { fn to_str(json: Json) -> Str { … } }`. The body comes after the alias and
   the obligation clause, and is the struct body's in every respect that
   applies to a union [fn-attached]:
@@ -6211,24 +6217,50 @@ Conventions:
   * What a signature *reads* as, and what the deduction pass uses for an
     unconditional promise, is the precondition-free group — so a reader is never
     told a conditional fact as though it always held [qual-refn-docs].
-* [qual-refn-scope] **A refinement lives in the qualifier whose claim it is
-  about** (user decision 2026-09-26), **or in the body of the type it
-  refines** [qual-refn-type] (user decision 2026-10-30). It applies wherever
+* [qual-refn-scope] **A refinement lives with the declaration whose claim it
+  states** (user decision 2026-09-26): the qualifier, or the type it refines
+  [qual-refn-type] (user decision 2026-10-30), as a top-level `refn` in the
+  file that declares it (user decision 2026-12-17, naming decision 14), or in
+  the qualifier's body. It applies wherever
   that qualifier is in scope and nowhere else: the user opts into the
   refinements by opting into the qualifier (user decision 2026-09-06).
-  * A **top-level** `refn` is refused, with a diagnostic naming the move. It
-    existed to *reconcile* two qualifiers that disagreed, and disagreement is
-    now impossible to express (a `+Q`/`-Q` contradiction is a declaration
-    error, and every other pair simply composes [qual-no-with]) — so the form
-    had no job left.
+  * A **top-level** `refn` is legal in the file that declares what it states
+    (naming P4f): the type of a parameter it states something about
+    [qual-refn-type] or the qualifier whose claim it names. No owner is
+    written; it is read from the file's declarations. Each type or qualifier
+    the file declares is tried in turn through the predicates a refinement in
+    that declaration's body goes through (`qual-refn-type:other-subject`,
+    `qual-refn-type:foreign-qualifier`, a qualifier's own claim only), and the
+    first that accepts the refinement whole owns it, so a refinement keeps its
+    meaning wherever it is written. Where some candidate exists and none
+    accepts, the first one's refusal is reported; a file that declares neither
+    a type nor a qualifier it could be about reports
+    `qual-refn-scope:top-level-refn`, naming where it goes. A dotted target
+    (`refn Deque.replace(…)`) narrows the functions matched [qual-refn-match]
+    and is not an owner. The refinement applies wherever its qualifier is in
+    scope, as a body refinement does, and importing the function it refines
+    does not bring it.
   * A **constructive** qualifier may therefore have a body: what makes a
     qualifier *predicate* is holding a `qualifies` [qual-predicate], not holding
     braces. A body of refinements alone is the mint-only shape — `Sorted`'s
     insert is the case that forced it: the claim cannot be tested, and still has
     something to say about a function that keeps it.
-* [qual-refn-type] **A type's body may hold refinements** (user decision
-  2026-10-30): its author states what the type's own functions do to a claim,
+* [qual-refn-type] **A type's author may state a refinement** (user decision
+  2026-10-30; written as a top-level `refn` in the type's file since naming
+  decision 14): its author states what the type's own functions do to a claim,
   for a claim that belongs to no one subject.
+
+  ```
+  struct Bag<T> canbe Mut { items: Mut List<T> }
+  refn add<T>(bag: Mut Bag<T>, elem: T) => bag: +NonEmpty
+  ```
+
+  A struct holds its fields, a named union its arms and obligations, and an
+  opaque (`platform`/`intrinsic`) type has no body: each of their refinements
+  is a top-level `refn` in the file that declares the type [body-member].
+  The two checks below are the same for it as for the body form it replaces
+  (a top-level `refn` goes through them [qual-refn-scope]).
+<!-- removed by naming P8a: the body example and the first bullet below, accepted until bodies are refused [body-member] -->
 
   ```
   export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIter<T>, T> {
@@ -6256,7 +6288,9 @@ Conventions:
     elsewhere still has its refinements in its own body.
   * **Visible wherever every qualifier it names is**, the same declaration —
     which for std's `NonEmpty` is everywhere. Trusted like any refinement.
-  * Refinements inside a qualifier's body stay (`Idx`'s `preserve`s).
+  * Refinements inside a qualifier's body stay while qualifier bodies are
+    accepted (`Idx`'s `preserve`s); a qualifier's body holds `qualifies`
+    only [body-member].
 * [qual-refn-infer] Refinements reach a fn's **written** deductions, so the
   fact survives one frame outward: a written list promising the qualifier
   back (`=> list: NonEmpty Mut`) validates against the body's refined
@@ -7998,9 +8032,15 @@ Conventions:
   each touching its `.`. The head is sugar for the `namespace` block: `desugar::flatten_namespaces` flattens it to
   the same dotted name a block gives [name-dot] [mod-namespace], so the checker sees one thing, and the namespaces
   of the head are declared as a block would declare them, so a whole-namespace import finds them [mod-import].
-  Inside a `namespace X` block the head's segments follow the block's (`fn Inner.make` in `namespace Outer` is
-  `Outer.Inner.make`). A dotted head works in a module that declares the claim or type of its first segment and in
-  one that does not.
+  Inside a `namespace X` block the head is relative to the block (`fn Inner.make` in `namespace Outer` is
+  `Outer.Inner.make`).
+  * **The first segment names a type, a qualifier or an effect** (naming decision 14), resolved where the head is
+    written: from the `namespace` block it is in outward, then the module's scope, a type of another module and the
+    comptime kinds (`Struct`, `Union`) included. `fn Person.cmp` for a struct, `fn Idx.get` for a qualifier,
+    `fn Fs.close` for an effect. It is never a namespace block: `fn Shapes.area` beside `namespace Shapes { … }` is
+    `fn-dotted-head:namespace-block` and is written `namespace Shapes { fn area(…) }` (a block that is also a type
+    resolves as the type). A first segment that names nothing is `fn-dotted-head:unresolved`. A `constructor fn` takes
+    the same rule with its own diagnostic [ctor-fn].
   * Types, qualifiers, effects and handlers take the block (`struct Environment.Id` is a parse error). The head is
     for a function at the top of a module or in a block: in a struct's, union's, qualifier's, effect's, handler's or
     `fns` group's body it is `fn-dotted-head:in-body`, and the fn is read under its last segment, so the one mistake
@@ -8058,6 +8098,13 @@ Conventions:
   head is a dotted head [fn-dotted-head], `T.name` or `T.Q1.….Qn.name`, and inside `namespace T { … }` the head
   `Q1.name` is `T.Q1.name`. A constructor is an ordinary function otherwise (full name, ranking, imports, by-name
   value); the rules below are what the marker adds.
+  * **A type in a `namespace` block has its constructors in the block** (naming decision 14, replacing decision 13's
+    longest-prefix owner): `namespace Shapes { struct Pool { n: Int }  constructor fn Pool.new(n: Int) -> Shapes.Pool
+    { … } }`, where the head is relative to the block, so the owner is `Shapes.Pool` and the path is the qualifiers
+    after it. Written outside the block, `constructor fn Shapes.Pool.new` is `ctor-fn:namespace-head`, naming the
+    block form; the owner must still be a type the module declares (`ctor-fn:foreign-type`). A block named for its
+    type (`namespace Pool` beside `struct Pool`) is that type's namespace too, so `new` in it is `Pool.new`. The call
+    is unchanged and dots in from outside: `Shapes.Pool(1)`, `Mut Shapes.Pool(1)`, `import geo/Shapes.Pool`.
   * **Where it is written.** Only at the top of a module or in a `namespace` block: a flat head
     (`constructor fn make`) is `ctor-fn:head`, a constructor in a struct, type, qualifier, effect, handler or `fns`
     body is `ctor-fn:in-body`, and `constructor comptime fn` is `ctor-fn:comptime`. `constructor` is an identifier
@@ -8104,7 +8151,10 @@ Conventions:
   `import shop/Person` brings `Person.new`, `Person.rank` and the rest, qualified and as candidates for their base
   names. A constructor is a function like any in the namespace (decision 12, Q-U (a)): with `fn new_empty() -> Bool` in
   scope, `new_empty()` ranks against `Person.new_empty` and every other `new_empty` in scope, and an ambiguity is an error naming
-  them (`fn-overload-ambiguous:call`), written apart by the full name (`Person.new_empty()`). A type declared in
+  them (`fn-overload-ambiguous:call`), written apart by the full name (`Person.new_empty()`). **The nested
+  namespaces come with it** (naming decision 14): `import lib/List` brings `List.Mut.new`, `import buf/IntBuffer`
+  brings `IntBuffer.Idx.get`. The other nesting, `Idx.IntBuffer.get`, is in `Idx`'s namespace and comes with `Idx`;
+  the language does not fix which of the two names comes first. A type declared in
   `std/core` (everything of `std/core` is visible without an import) has its namespace visible the same way.
 * [col-pairs] **Key-value pair arguments** (user decision 2026-10-12): a
   `k: v` argument at a call site is sugar for the 2-tuple `(k, v)`, so
@@ -11254,25 +11304,38 @@ Conventions:
     `a < b` is `cmp(a, b) < 0` and `a == b` is `eq(a, b)`, so a group's
     `cmp`/`eq` in a signature is what makes them legal at a `T`.
 * [fn-attached] **A function is declared *on* a type by being declared with
-  it** (user decision 2026-09-26, replacing the `fn cmp@Person(…)` spelling).
-  Two routes, and they are the same idea — the two ways to write something down
-  on a struct:
-  1. **inside the struct's body**: `struct Person { name: Str, fn cmp(a: Person,
+  it** (user decision 2026-09-26, replacing the `fn cmp@Person(…)` spelling;
+  the body route replaced by the dotted head, naming decision 14). Two routes,
+  and they are the same idea — the two ways to write something down about a
+  type:
+  1. **a dotted head in the type's namespace**: `fn Person.cmp(a: Person, b:
+     Person) -> Int { … }`, at the top of the module that declares `Person`
+     [fn-dotted-head]. It is an ordinary function (it overloads, it is called
+     bare, by dot notation or by its full name `Person.cmp(a, b)`, it takes
+     part in ranking), and a struct's body holds its fields only
+     [body-member];
+<!-- removed by naming P8a: the body route, accepted until bodies are refused -->
+  1b. **inside the struct's body**: `struct Person { name: Str, fn cmp(a: Person,
      b: Person) -> Int { … } }`. The fn is hoisted to module level and is
      ordinary in every other respect (it overloads, it is called bare or with
      dot notation, it takes part in ranking). A named union's body is the
-     same route [type-union-body];
+     same route [type-union-body]; a body fn and a dotted head of one name are
+     two candidates beside each other, and two of one signature are an
+     ambiguity at the call [fn-overload-return], never a silent pick;
   2. **the file's fulfilment of one of the type's obligations**
      [group-obligation]: `struct Person : Ordered<self>` plus a `cmp(Person,
-     Person)` in the same file. Nothing moves; the obligation is what declares
-     the capability, and the function that answers it is on the type.
+     Person)` in the same file, or `fn Person.cmp`. Nothing moves; the
+     obligation is what declares the capability, and the function that answers
+     it is on the type. A dotted head `Person.cmp` fulfils the member `cmp` as
+     the bare one does.
 
   The rule this produces is the one worth remembering: **everything declared on
   a struct is imported with it**. The shape is the one actors and qualifiers
   already use — a declaration's members live in its body — and it is why the
   `@` on a declaration is gone: a selector said the same thing in a second way.
   * **It travels with the type.** Importing `Person` imports every fn declared
-    on it, so an attached fn is in scope wherever the type is usable. That is
+    on it (a dotted head is in `Person`'s namespace, which the import brings,
+    nested namespaces included [ctor-import]), so an attached fn is in scope wherever the type is usable. That is
     what closes [implicit-resolve]'s per-call-site visibility hole: a module
     importing `Person` but not its file's `cmp` could otherwise resolve `?cmp`
     to some *other* visible `cmp(Person, Person)`, or to nothing. The fn keeps
@@ -11313,6 +11376,18 @@ Conventions:
     and a carried identity prints so, `Sorted<Int>(cmp@Int)`); `std.core.*` is
     implicitly visible everywhere anyway. (Until 2026-10-27 the canonicals were
     in `std.core.compare`, so neither route was available.)
+* [body-member] **A type's declaration holds no member bodies** (user decision 2026-12-17, naming decision 14): a
+  struct's body is its fields, a named union's declaration is its arms and obligations (`: Eq<self> by auto` stays), an
+  opaque (`platform`/`intrinsic`) type has no body, and a qualifier's body holds only `qualifies`. Every other function
+  about the type is a top-level function with a dotted head (`fn Json.to_str(json: Json) -> Str`, `fn
+  Positive.half(n: Positive Int) -> Int` [fn-attached] [fn-dotted-head]) and every refinement a top-level `refn` in the
+  file that declares the type or the qualifier [qual-refn-scope] [qual-refn-type]. Effect and handler bodies keep
+  their bodies. `salvo_syntax::desugar::body_member_refusals` reports each member left in a body, at the member, as
+  `body-member:fn` or `body-member:refn`, naming the form that replaces it.
+  * **The refusal is built and off** (a transitional state, until the old spelling is removed): the members are still
+    accepted, hoisted to module level as before [fn-attached], and `salvo_core::expand::refuse_body_members` (the
+    environment variable `SALVO_REFUSE_BODY_MEMBERS`, read by `expand_file`) turns the refusal on for any run that sets it
+    (`cargo test`, `salvo analyze`), to prove a tree has none left; it reaches bodies inside `namespace` blocks too.
 * [op-unique-shape] **A function of a unique shape on a type is declared in the
   type's own file** (user decision O1-D, 2026-10-27; the operator record
   "D's details", D-1 to D-7). An operator is the call it names (O1-B: `a == b`
@@ -20166,12 +20241,22 @@ between endpoints and delivers what arrives into the scheduler.
     `std.core.*`, and imports — not just the declaring file. No encoding
     escapes this: Rust identifiers are `[A-Za-z0-9_]`, so every encoding
     is also a legal name.
+  * **One name, one declaration kind** [name-kind]: a struct, a union, an opaque type, an effect and a qualifier of
+    one name are refused.
   * The name is carried as *one dotted string*, so scope keys, checker
     types, and `ty_base_name` / `type_base_name` agree by construction.
     Backends translate at the point
     a Salvo name becomes target syntax: Kotlin renders a *type* verbatim (a
     valid nested reference) and flattens a *fn* name to underscores
     (`Outer_Inner_make`); Rust flattens every dotted name.
+* [name-kind] **One name, one declaration kind** (user decision 2026-12-17, naming decision 14): a struct, a named
+  union or type alias, an opaque type, an effect and a qualifier of one name in one module, or in one `namespace` block,
+  are refused (`name-kind:collision`, reported at the second declaration). Each is a namespace, so two would be one
+  namespace with colliding members (`struct Pool` beside `effect Pool { fn go() }` and `fn Pool.go()`). The rule reads
+  the flat name, so a block's `Shapes.Pool` and a top-level one are two names, and two blocks of one name are one.
+  Declarations of one kind keep their own rules: a duplicate is `mod-collision:duplicate`, and a qualifier over several
+  subject types is one kind [qual-overload]. A `namespace` block is no declaration of these kinds and may share a
+  type's name.
 * [mod-namespace] A **`namespace X { … }`** groups any top-level declarations —
   functions, types, structs, qualifiers, effects, handlers, and nested
   namespaces — under a capitalized name (user decision 2026-10-16). `namespace`
@@ -20191,6 +20276,11 @@ between endpoints and delivers what arrives into the scheduler.
     — but not with a union [union-decl-namespace-name]. Two namespaces of one
     name at one level, or any other kind-vs-namespace clash, is a collision
     [mod-collision].
+  * **A block is the only body that defines names, and only inside it** (naming decision 14): a dotted head
+    names a type, a qualifier or an effect, never a block [fn-dotted-head], so a block's members are written in
+    the block (`namespace Shapes { constructor fn Pool.new(…) }`) and referred to by dotting in from outside
+    (`Shapes.Pool { n: 1 }`, `Mut Shapes.Pool(3)`, `import geo/Shapes.Pool`). Struct, union, opaque-type and
+    qualifier bodies define no names [body-member].
   * **`export namespace X`** exports every member (a shorthand); a member may
     also carry its own `export`, and an outer `export namespace` distributes
     to the whole body. A namespace is not itself an exportable entity — its

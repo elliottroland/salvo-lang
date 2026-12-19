@@ -956,7 +956,7 @@ impl<'s> Parser<'s> {
             }
         }
         let trivia = self.trivia();
-        Module { docs, items, uses, namespaces: Vec::new(), node_ranges: Vec::new(), file_tag: crate::span::NO_FILE, trivia, written_sigs: Default::default(), refused_slots: Default::default(), dropped: std::mem::take(&mut self.dropped) }
+        Module { docs, items, uses, namespaces: Vec::new(), blocks: Vec::new(), node_ranges: Vec::new(), file_tag: crate::span::NO_FILE, trivia, written_sigs: Default::default(), refused_slots: Default::default(), dropped: std::mem::take(&mut self.dropped) }
     }
 
     /// [diag-parse-scope] Records the declaration the parser gave up on, from
@@ -1609,17 +1609,11 @@ impl<'s> Parser<'s> {
                 self.parse_effect_kinded(true).map(Item::Effect)
             }
             TokenKind::KwHandler => self.parse_handler(false).map(Item::Handler),
-            // [qual-refn-scope] A refinement lives in the qualifier whose claim
-            // it is about — always (user decision 2026-09-26). The top-level
-            // form existed to *reconcile* two qualifiers that disagreed, and
-            // disagreement can no longer be expressed [qual-no-with], so the
-            // form has no job left.
-            TokenKind::KwRefn => {
-                let sp = self.peek().span;
-                let decl = self.parse_refn()?;
-                self.error(messages::qual_refn_scope_top_level_refn(&decl.name.name), sp);
-                Some(Item::Refn(decl))
-            }
+            // [qual-refn-scope] A top-level refinement is legal in the file
+            // that declares what it states; resolution reads its owner from
+            // the file's declarations and refuses one that is about nothing
+            // the file declares.
+            TokenKind::KwRefn => self.parse_refn().map(Item::Refn),
             // [fn-rename] A module-scoped name for one overload.
             TokenKind::KwRename => self.parse_rename().map(Item::Rename),
             TokenKind::KwFns => self.parse_fns_group().map(Item::Fns),
@@ -3008,7 +3002,8 @@ impl<'s> Parser<'s> {
                 let plus = self.at(&TokenKind::Plus);
                 let minus = self.at(&TokenKind::Minus);
                 if !plus && !minus {
-                    if self.at_ident() {
+                    // On the same line: the next declaration of a file begins one.
+                    if self.at_ident() && self.same_line() {
                         // A plain name would be the exhaustive form, which
                         // decides keptness — not a refinement's business.
                         let r = self.parse_type_ref()?;
@@ -3312,6 +3307,7 @@ impl<'s> Parser<'s> {
                         iter_state_name: None,
                         is_send: true,
                         is_constructor: false,
+                        block: String::new(),
                         name,
                         type_name: None,
                         scoped_to: None,
@@ -3822,6 +3818,7 @@ impl<'s> Parser<'s> {
             is_iter,
             is_send,
             is_constructor: false,
+            block: String::new(),
             iter_state,
             iter_state_name,
             name,

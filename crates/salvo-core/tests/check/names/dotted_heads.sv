@@ -60,8 +60,13 @@ fn short_tail(p: Pt2, i: Idx(p) Int) [] -> Int {
     return Pt2.at(p, i)
 }
 
-// A dotted head inside a namespace block composes with the block's name.
+// A dotted head inside a namespace block is relative to the block: `Inner` is
+// read in `Outer` first.
 namespace Outer {
+    struct Inner {
+        n: Int
+    }
+
     fn Inner.make(n: Int) -> Int {
         return n
     }
@@ -72,6 +77,10 @@ fn composed(n: Int) [] -> Int {
 }
 
 // A head with parameters, written as any function.
+struct Box {
+    n: Int
+}
+
 fn Box.wrap(value: Int) -> Int {
     return value
 }
@@ -80,19 +89,22 @@ fn wrapped() [] -> Int {
     return Box.wrap(3)
 }
 
-// A head beside the block form of the same namespace.
+//--- a dotted head never names a namespace block
 namespace Mixed {
     fn one(n: Int) -> Int {
         return n
     }
 }
 
+//~ error[fn-dotted-head:namespace-block]
 fn Mixed.two(n: Int) -> Int {
     return n + 2
 }
 
-fn both(n: Int) [] -> Int {
-    return Mixed.one(n) + Mixed.two(n)
+//--- a head whose first segment names nothing is refused
+//~ error[fn-dotted-head:unresolved]
+fn Nothing.f(n: Int) -> Int {
+    return n
 }
 
 //--- a dotted head is not for a body

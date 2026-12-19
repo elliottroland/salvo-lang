@@ -85,12 +85,31 @@ pub struct DefSite {
     pub span: Span,
 }
 
-/// [ctor-fn] The qualifiers between the type and the base name of a
-/// constructor's flat name: `["Mut"]` for `List.Mut.new`.
-pub fn ctor_path(flat: &str) -> Option<Vec<&str>> {
-    let mut parts: Vec<&str> = flat.split('.').collect();
-    parts.pop()?;
-    (!parts.is_empty()).then(|| parts.split_off(1))
+/// [ctor-fn] A constructor's owner and the qualifiers between the owner and
+/// the base name, read from its head relative to the `namespace` block it is
+/// written in: `List.Mut.new` has owner `List` and path `["Mut"]`, and
+/// `Pool.new` inside `namespace Shapes` has owner `Shapes.Pool` and an empty
+/// path. `names` says which names are declared types or qualifiers: a block
+/// named for the type is also its namespace, so where the block-relative owner
+/// names none and the block itself does, the head is read as the block's
+/// (`Mut.new` inside `namespace Pool` is `Pool.Mut.new`, `new` is `Pool.new`).
+/// With neither, the block-relative reading, which the checks then refuse.
+/// `None` for a head with no type in it, at the top of a module.
+pub fn ctor_split<'a>(f: &'a FnDecl, names: &dyn Fn(&str) -> bool) -> Option<(String, Vec<&'a str>)> {
+    let name = f.name.name.as_str();
+    let written = if f.block.is_empty() { name } else { name.strip_prefix(f.block.as_str())?.strip_prefix('.')? };
+    let mut segs: Vec<&str> = written.split('.').collect();
+    segs.pop()?;
+    let in_block = (!f.block.is_empty()).then(|| (f.block.clone(), segs.clone()));
+    let relative = segs.first().map(|first| {
+        let owner = if f.block.is_empty() { first.to_string() } else { format!("{}.{first}", f.block) };
+        (owner, segs[1..].to_vec())
+    });
+    match (relative, in_block) {
+        (Some(r), Some(b)) => Some(if names(&r.0) || !names(&b.0) { r } else { b }),
+        (Some(r), None) => Some(r),
+        (None, b) => b,
+    }
 }
 
 /// [ctor-fn] Whether two paths are the same set of qualifiers.
@@ -202,11 +221,19 @@ impl<'p> ModuleScope<'p> {
     pub fn constructors(&self, owner: &str, quals: &[&str]) -> Vec<FnEntry<'p>> {
         let mut out = Vec::new();
         for key in self.ctor_owners().get(owner).into_iter().flatten() {
-            if ctor_path(key).is_some_and(|path| same_set(&path, quals)) {
-                out.extend(self.fns[key.as_str()].iter().filter(|e| e.decl.is_constructor).copied());
-            }
+            out.extend(self.fns[key.as_str()].iter().filter(|e| {
+                e.decl.is_constructor && ctor_split(e.decl, &|n| self.names_type(n)).is_some_and(|(o, path)| o == owner && same_set(&path, quals))
+            }).copied());
         }
         out
+    }
+
+    /// [ctor-fn] Whether `name` is a struct, union, opaque type or qualifier visible here.
+    pub(crate) fn names_type(&self, name: &str) -> bool {
+        self.structs.contains_key(name)
+            || self.type_aliases.contains_key(name)
+            || self.opaque_types.contains_key(name)
+            || self.qualifiers.contains_key(name)
     }
 
     /// [ctor-sugar] Whether `owner` has any constructor in scope.
@@ -219,9 +246,11 @@ impl<'p> ModuleScope<'p> {
     pub fn constructor_paths(&self, owner: &str) -> Vec<Vec<String>> {
         let mut out: Vec<Vec<String>> = Vec::new();
         for key in self.ctor_owners().get(owner).into_iter().flatten() {
-            if let Some(path) = ctor_path(key) {
-                if !out.iter().any(|p| same_set(p, &path)) {
-                    out.push(path.iter().map(|q| q.to_string()).collect());
+            for e in self.fns[key.as_str()].iter().filter(|e| e.decl.is_constructor) {
+                if let Some((o, path)) = ctor_split(e.decl, &|n| self.names_type(n)) {
+                    if o == owner && !out.iter().any(|p| same_set(p, &path)) {
+                        out.push(path.iter().map(|q| q.to_string()).collect());
+                    }
                 }
             }
         }
@@ -232,9 +261,12 @@ impl<'p> ModuleScope<'p> {
         self.ctor_owners.get_or_init(|| {
             let mut owners: HashMap<String, Vec<String>> = HashMap::new();
             for (key, entries) in &self.fns {
-                if entries.iter().any(|e| e.decl.is_constructor) {
-                    if let Some((owner, _)) = key.split_once('.') {
-                        owners.entry(owner.to_string()).or_default().push(key.to_string());
+                for e in entries.iter().filter(|e| e.decl.is_constructor) {
+                    if let Some((owner, _)) = ctor_split(e.decl, &|n| self.names_type(n)) {
+                        let keys = owners.entry(owner).or_default();
+                        if !keys.iter().any(|k| k == key) {
+                            keys.push(key.to_string());
+                        }
                     }
                 }
             }
@@ -550,6 +582,14 @@ fn is_namespaced_base(full: &str, base: &str) -> bool {
 impl<'p> ModuleItems<'p> {
     fn has_name(&self, name: &str) -> bool {
         self.name_ref(name).is_some()
+    }
+
+    /// [ctor-fn] Whether this module declares a struct, union, opaque type or
+    /// qualifier `name`.
+    fn is_type_name(&self, name: &str) -> bool {
+        self.structs.iter().any(|(_, s)| s.name.name == name)
+            || self.type_aliases.iter().chain(&self.opaque_types).any(|(_, t)| t.name.name == name)
+            || self.qualifiers.iter().any(|(_, q)| q.name.name == name)
     }
 
     /// [mod-import] Whether this module declares `name`, or a namespaced fn
@@ -1085,8 +1125,25 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
         for module in sorted_modules {
             let items = &by_module[*module];
             let mut module_seen: HashMap<(NameKind, &str, Option<String>), Span> = HashMap::new();
+            // [name-kind] One name, one declaration kind: each of a struct, a
+            // union or type alias, an opaque type, an effect and a qualifier is
+            // a namespace, so two of one name are one namespace. A name's block
+            // is part of it (`Shapes.Pool`), so a module and a block are one rule.
+            let mut kind_of: HashMap<&str, NameKind> = HashMap::new();
             let is_core = module.is_std_core();
             for (kind, name, subject, file, span) in items.non_fn_names() {
+                if matches!(kind, NameKind::Struct | NameKind::Effect | NameKind::Qualifier | NameKind::TypeAlias | NameKind::OpaqueType) {
+                    match kind_of.get(name) {
+                        Some(other) if *other != kind => {
+                            errors.push(FileDiagnostic::error(file, span, messages::name_kind_collision(name, &kind.describe(), &other.describe(), module)));
+                            continue;
+                        }
+                        Some(_) => {}
+                        None => {
+                            kind_of.insert(name, kind);
+                        }
+                    }
+                }
                 if let Some(_first) = module_seen.get(&(kind, name, subject.clone())) {
                     let mut message = messages::mod_collision_duplicate(&kind.describe(), name, module);
                     // [union-struct-arm] The flat name is the one a struct is written with, so the
@@ -1184,8 +1241,8 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                 generics.dedup();
                 let sig = crate::refine::param_type_signature(&f.params, &generics);
                 for (_, _, c) in items.fns.iter().filter(|(_, _, c)| c.is_constructor) {
-                    let Some(path) = ctor_path(&c.name.name) else { continue };
-                    if c.name.name.split('.').next() != Some(base.name.name.as_str()) || !same_set(&path, &head_quals) {
+                    let Some((owner, path)) = ctor_split(c, &|n| items.is_type_name(n)) else { continue };
+                    if owner != base.name.name || !same_set(&path, &head_quals) {
                         continue;
                     }
                     let mut cgenerics: Vec<&str> = c.generics.iter().map(|g| g.name.as_str()).collect();
@@ -1330,9 +1387,12 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                         .map(|g| g.name.as_str());
                     let by_params = self_param
                         .is_none_or(|g| member.params.iter().any(|p| mentions_type(&p.ty, g)));
+                    // [fn-attached] A fn in the type's own namespace (`fn
+                    // Person.cmp`) fulfils the member as the bare one does.
+                    let dotted = format!("{type_name}.{}", member.name.name);
                     for (key, key_file, f) in &items.fns {
                         if *key_file != file_idx
-                            || f.name.name != member.name.name
+                            || (f.name.name != member.name.name && f.name.name != dotted)
                             || f.scoped_to.is_some()
                         {
                             continue;
@@ -1593,6 +1653,7 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
         // [name-dot] Dot-name rules, checked against everything visible
         // here (own module, core, imports).
         check_dot_names(&scope, ast, file, file_idx, &mut errors);
+        check_dotted_heads(&scope, ast, file_idx, &mut errors);
         scopes.push(scope);
         scope_errors.push(std::sync::Arc::new(errors[errors_before..].to_vec()));
     }
@@ -1978,6 +2039,90 @@ fn check_dot_names(
             errors.push(FileDiagnostic::error(file_idx, Span::default(), messages::name_reserved_trailing_underscore(seg)));
         }
     }
+}
+
+/// [fn-dotted-head] The first segment of a dotted head names a type, a
+/// qualifier or an effect, resolved where the head is written: from the
+/// `namespace` block it sits in outward, then the module's scope. A name that
+/// is only a block is refused (a block defines its members inside it), and so
+/// is one that names nothing.
+fn check_dotted_heads(
+    scope: &ModuleScope<'_>,
+    ast: &salvo_syntax::ast::Module,
+    file_idx: usize,
+    errors: &mut Vec<FileDiagnostic>,
+) {
+    let names_one = |key: &str| {
+        scope.structs.contains_key(key)
+            || scope.qualifiers.contains_key(key)
+            || scope.effects.contains_key(key)
+            || scope.type_aliases.contains_key(key)
+            || scope.opaque_types.contains_key(key)
+            || (!key.contains('.') && is_builtin_head(key))
+    };
+    for item in &ast.items {
+        let Item::Fn(f) = item else { continue };
+        // An old type-named head carries its flat key (`Mut_Shapes.Pool`) as its name.
+        if f.type_name.is_some() {
+            continue;
+        }
+        let name = f.name.name.as_str();
+        let written = if f.block.is_empty() { Some(name) } else { name.strip_prefix(f.block.as_str()).and_then(|r| r.strip_prefix('.')) };
+        let Some(written) = written else { continue };
+        let Some((first, inside)) = written.split_once('.') else { continue };
+        // The compiler's own dotted names (a test's body) are not written heads.
+        if !first.starts_with(|c: char| c.is_uppercase()) {
+            continue;
+        }
+        let mut at = f.block.as_str();
+        let resolved = loop {
+            let key = if at.is_empty() { first.to_string() } else { format!("{at}.{first}") };
+            if names_one(&key) {
+                break true;
+            }
+            if at.is_empty() {
+                break false;
+            }
+            at = at.rsplit_once('.').map_or("", |(parent, _)| parent);
+        };
+        if resolved {
+            continue;
+        }
+        let block_path = if f.block.is_empty() { first.to_string() } else { format!("{}.{first}", f.block) };
+        let message = if ast.blocks.iter().any(|b| *b == block_path) {
+            let shown = block_path.rsplit('.').next().unwrap_or(first);
+            if f.is_constructor {
+                messages::ctor_fn_namespace_head(written, shown, inside)
+            } else {
+                messages::fn_dotted_head_namespace_block(written, shown, inside)
+            }
+        } else if f.is_constructor {
+            // [ctor-fn] A constructor's owner is a type or qualifier its own
+            // module declares: `ctor-fn:foreign-type` says so.
+            continue;
+        } else {
+            messages::fn_dotted_head_unresolved(written, first)
+        };
+        errors.push(FileDiagnostic::error(file_idx, f.name.span, message));
+    }
+}
+
+/// [fn-dotted-head] The names a head may start with that no declaration of a
+/// program spells: the comptime kinds (`comptime fn Struct.count`).
+fn is_builtin_head(name: &str) -> bool {
+    use salvo_syntax::known;
+    [
+        known::COMPTIME_STRUCT,
+        known::COMPTIME_UNION,
+        known::COMPTIME_TUPLE,
+        known::COMPTIME_FN_TYPE,
+        known::COMPTIME_BASIC,
+        known::COMPTIME_GENERIC,
+        known::COMPTIME_OPAQUE,
+        known::COMPTIME_KIND,
+        known::COMPTIME_TYPE,
+    ]
+    .contains(&name)
 }
 
 /// [test-run] The module `salvo test` synthesizes its harness into
