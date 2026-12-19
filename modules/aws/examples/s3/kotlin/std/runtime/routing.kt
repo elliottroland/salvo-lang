@@ -484,7 +484,7 @@ class __Mon_RouteTable_(
 }
 
 fun versionIn(versions: salvo.platform.std.core.map.Map<Int, Long>, group: Int): Long {
-    val v: Long? = salvo.std.core.map.getPlatform_(versions, group, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    val v: Long? = salvo.std.core.map.Map_get_platform_(versions, group, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     if ((v != null)) {
         val n: Long = v!!
         return n
@@ -501,7 +501,7 @@ fun bumpIn(versions: salvo.platform.std.core.map.MutMap<Int, Long>, waiters: sal
         }
         if ((kotlin.run {
             val __proj__1_: ViewWaiter = kotlin.run {
-                val __pick1_: ViewWaiter? = salvo.std.core.list.getPlatform_(waiters, i)
+                val __pick1_: ViewWaiter? = salvo.std.core.list.List_get_platform_(waiters, i)
                 when {
                     (__pick1_ != null) -> {
                         val __kept1_: ViewWaiter = __pick1_!!
@@ -541,26 +541,26 @@ data class ViewWaiter(
 
 class Routes : RouteTable {
     var nodeId: Long = 0L
-    var hosted: salvo.platform.std.core.set.MutSet<Long> = salvo.std.core.set.Mut_Set_platform_(mutableListOf<Long>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    var poolNode: salvo.platform.std.core.map.MutMap<Int, Long> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<Int, Long>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    var bits: salvo.platform.std.core.map.MutMap<Int, Long> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<Int, Long>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    var remote: salvo.platform.std.core.map.MutMap<Int, RemoteRef> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<Int, RemoteRef>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    var proxies: salvo.platform.std.core.map.MutMap<RemoteRef, Int> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<RemoteRef, Int>>(), { __a0_ -> salvo.std.runtime.routing.hash__RemoteRef_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__RemoteRef_RemoteRef_(__a0_, __a1_) })
-    var credits: salvo.platform.std.core.map.MutMap<Int, Int> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<Int, Int>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    var heldN: salvo.platform.std.core.map.MutMap<Int, Int> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<Int, Int>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    var routes: salvo.platform.std.core.map.MutMap<Long, salvo.platform.std.core.bytes.Bytes> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<Long, salvo.platform.std.core.bytes.Bytes>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    var outbound: salvo.platform.std.core.set.MutSet<Long> = salvo.std.core.set.Mut_Set_platform_(mutableListOf<Long>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var hosted: salvo.platform.std.core.set.MutSet<Long> = salvo.std.core.set.Set_Mut_new_platform_(mutableListOf<Long>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var poolNode: salvo.platform.std.core.map.MutMap<Int, Long> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<Int, Long>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var bits: salvo.platform.std.core.map.MutMap<Int, Long> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<Int, Long>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var remote: salvo.platform.std.core.map.MutMap<Int, RemoteRef> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<Int, RemoteRef>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var proxies: salvo.platform.std.core.map.MutMap<RemoteRef, Int> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<RemoteRef, Int>>(), { __a0_ -> salvo.std.runtime.routing.hash__RemoteRef_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__RemoteRef_RemoteRef_(__a0_, __a1_) })
+    var credits: salvo.platform.std.core.map.MutMap<Int, Int> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<Int, Int>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var heldN: salvo.platform.std.core.map.MutMap<Int, Int> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<Int, Int>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var routes: salvo.platform.std.core.map.MutMap<Long, salvo.platform.std.core.bytes.Bytes> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<Long, salvo.platform.std.core.bytes.Bytes>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var outbound: salvo.platform.std.core.set.MutSet<Long> = salvo.std.core.set.Set_Mut_new_platform_(mutableListOf<Long>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     var parked: salvo.platform.std.core.list.MutList<Parked> = mutableListOf<Parked>()
     var outbox: salvo.platform.std.core.list.MutList<Staged> = mutableListOf<Staged>()
     var taskKeys: salvo.platform.std.core.list.MutList<Long> = mutableListOf<Long>()
     var tasks: salvo.platform.std.core.list.MutList<ExportedTask> = mutableListOf<ExportedTask>()
-    var controls: salvo.platform.std.core.map.MutMap<ControlKey, Int> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<ControlKey, Int>>(), { __a0_ -> salvo.std.runtime.routing.hash__ControlKey_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__ControlKey_ControlKey_(__a0_, __a1_) })
-    var local: List<kotlin.Pair<String, String>> = salvo.std.core.list.List()
-    var peers: salvo.platform.std.core.map.MutMap<Long, List<kotlin.Pair<String, String>>> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<Long, List<kotlin.Pair<String, String>>>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var controls: salvo.platform.std.core.map.MutMap<ControlKey, Int> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<ControlKey, Int>>(), { __a0_ -> salvo.std.runtime.routing.hash__ControlKey_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__ControlKey_ControlKey_(__a0_, __a1_) })
+    var local: List<kotlin.Pair<String, String>> = salvo.std.core.list.List_new_empty()
+    var peers: salvo.platform.std.core.map.MutMap<Long, List<kotlin.Pair<String, String>>> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<Long, List<kotlin.Pair<String, String>>>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     var deadEntry: Int = (-1)
     var creditWaiters: salvo.platform.std.core.list.MutList<salvo.platform.std.runtime.Parker> = mutableListOf<salvo.platform.std.runtime.Parker>()
-    var views: salvo.platform.std.core.map.MutMap<Int, List<Int>> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<Int, List<Int>>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    var versions: salvo.platform.std.core.map.MutMap<Int, Long> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<Int, Long>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var views: salvo.platform.std.core.map.MutMap<Int, List<Int>> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<Int, List<Int>>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var versions: salvo.platform.std.core.map.MutMap<Int, Long> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<Int, Long>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     var viewWaiters: salvo.platform.std.core.list.MutList<ViewWaiter> = mutableListOf<ViewWaiter>()
     var nextWaiter: Long = 0L
     init {
@@ -588,7 +588,7 @@ class Routes : RouteTable {
     override fun findImport(r: RemoteRef, here: Long): Import {
         if ((r.node == here)) {
             val idx: Int = (r.actor).toInt()
-            val b: Long? = salvo.std.core.map.getPlatform_(bits, idx, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+            val b: Long? = salvo.std.core.map.Map_get_platform_(bits, idx, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
             if ((if ((!(salvo.std.core.map.containsKeyPlatform_(remote, idx, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })) && (b != null))) {
                 val known: Long = b!!
                 (known == r.bits)
@@ -603,7 +603,7 @@ class Routes : RouteTable {
             }
             return Import.MakeDead(MakeDead())
         }
-        val p: Int? = salvo.std.core.map.getPlatform_(proxies, r, { __a0_ -> salvo.std.runtime.routing.hash__RemoteRef_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__RemoteRef_RemoteRef_(__a0_, __a1_) })
+        val p: Int? = salvo.std.core.map.Map_get_platform_(proxies, r, { __a0_ -> salvo.std.runtime.routing.hash__RemoteRef_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__RemoteRef_RemoteRef_(__a0_, __a1_) })
         if ((p != null)) {
             val idx: Int = p!!
             return Import.Found(Found(idx = idx))
@@ -611,7 +611,7 @@ class Routes : RouteTable {
         return Import.MakeProxy(MakeProxy())
     }
     override fun registerProxy(r: RemoteRef, idx: Int, here: Long): Int {
-        val existing: Int? = salvo.std.core.map.getPlatform_(proxies, r, { __a0_ -> salvo.std.runtime.routing.hash__RemoteRef_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__RemoteRef_RemoteRef_(__a0_, __a1_) })
+        val existing: Int? = salvo.std.core.map.Map_get_platform_(proxies, r, { __a0_ -> salvo.std.runtime.routing.hash__RemoteRef_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__RemoteRef_RemoteRef_(__a0_, __a1_) })
         if ((existing != null)) {
             val e: Int = existing!!
             return e
@@ -634,7 +634,7 @@ class Routes : RouteTable {
         return salvo.std.core.map.containsKeyPlatform_(remote, addr, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     }
     override fun proxyRef(addr: Int): RemoteRef? {
-        val r: RemoteRef? = salvo.std.core.map.getPlatform_(remote, addr, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+        val r: RemoteRef? = salvo.std.core.map.Map_get_platform_(remote, addr, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         if ((r != null)) {
             val found: RemoteRef = r!!
             return found
@@ -642,7 +642,7 @@ class Routes : RouteTable {
         return null
     }
     override fun takeCredit(addr: Int, me: salvo.platform.std.runtime.Parker): Int {
-        val c: Int? = salvo.std.core.map.getPlatform_(credits, addr, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+        val c: Int? = salvo.std.core.map.Map_get_platform_(credits, addr, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         if ((c != null)) {
             val n: Int = c!!
             if ((n > 0)) {
@@ -701,7 +701,7 @@ class Routes : RouteTable {
             return false
         }
         val idx: Int = (actor).toInt()
-        val b: Long? = salvo.std.core.map.getPlatform_(bits, idx, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+        val b: Long? = salvo.std.core.map.Map_get_platform_(bits, idx, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         if ((if ((!(salvo.std.core.map.containsKeyPlatform_(remote, idx, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })) && (b != null))) {
             val known: Long = b!!
             (known == claimed)
@@ -723,11 +723,11 @@ class Routes : RouteTable {
         if (!(salvo.std.core.set.containsPlatform_(hosted, to, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }))) {
             return false
         }
-        val p: Int? = salvo.std.core.map.getPlatform_(proxies, r, { __a0_ -> salvo.std.runtime.routing.hash__RemoteRef_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__RemoteRef_RemoteRef_(__a0_, __a1_) })
+        val p: Int? = salvo.std.core.map.Map_get_platform_(proxies, r, { __a0_ -> salvo.std.runtime.routing.hash__RemoteRef_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__RemoteRef_RemoteRef_(__a0_, __a1_) })
         if ((p != null)) {
             val idx: Int = p!!
             val i: Int = idx
-            val c: Int? = salvo.std.core.map.getPlatform_(credits, i, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+            val c: Int? = salvo.std.core.map.Map_get_platform_(credits, i, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
             var now: Int = 0
             if ((c != null)) {
                 val have: Int = c!!
@@ -758,7 +758,7 @@ class Routes : RouteTable {
                 break
             }
             if ((kotlin.run {
-                val __pick4_: Long? = salvo.std.core.list.getPlatform_(taskKeys, i)
+                val __pick4_: Long? = salvo.std.core.list.List_get_platform_(taskKeys, i)
                 when {
                     (__pick4_ != null) -> {
                         val __kept4_: Long = __pick4_!!
@@ -780,7 +780,7 @@ class Routes : RouteTable {
         salvo.std.core.map.putPlatform_(controls, ControlKey(node = node, channel = channel), sink, { __a0_ -> salvo.std.runtime.routing.hash__ControlKey_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__ControlKey_ControlKey_(__a0_, __a1_) })
     }
     override fun channelSink(node: Long, channel: String): Int {
-        val s: Int? = salvo.std.core.map.getPlatform_(controls, ControlKey(node = node, channel = channel), { __a0_ -> salvo.std.runtime.routing.hash__ControlKey_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__ControlKey_ControlKey_(__a0_, __a1_) })
+        val s: Int? = salvo.std.core.map.Map_get_platform_(controls, ControlKey(node = node, channel = channel), { __a0_ -> salvo.std.runtime.routing.hash__ControlKey_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__ControlKey_ControlKey_(__a0_, __a1_) })
         if ((s != null)) {
             val sink: Int = s!!
             return sink
@@ -797,7 +797,7 @@ class Routes : RouteTable {
         salvo.std.core.map.putPlatform_(peers, node, table, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     }
     override fun peerHash(node: Long, protocol: String): String? {
-        val t: List<kotlin.Pair<String, String>>? = salvo.std.core.map.getPlatform_(peers, node, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+        val t: List<kotlin.Pair<String, String>>? = salvo.std.core.map.Map_get_platform_(peers, node, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         if ((t != null)) {
             val table: List<kotlin.Pair<String, String>> = t!!
             for (entry in salvo.platform.std.core.list.each(table)) {
@@ -817,12 +817,12 @@ class Routes : RouteTable {
         val gone: salvo.platform.std.core.list.MutList<Int> = mutableListOf<Int>()
         val __pass__1_: salvo.std.core.map.MapKeyIter<Int> = salvo.std.core.map.keys(remote)
         while (true) {
-            val __step__2_: Int? = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
+            val __step__2_: Int? = salvo.std.core.map.MapKeyIter_next(__pass__1_)
             when {
                 (__step__2_ != null) -> {
                     val __emitted__3_: Int = __step__2_!!
                     val idx: Int = __emitted__3_
-                    val r: RemoteRef? = salvo.std.core.map.getPlatform_(remote, idx, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+                    val r: RemoteRef? = salvo.std.core.map.Map_get_platform_(remote, idx, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
                     if ((r != null)) {
                         val found: RemoteRef = r!!
                         if ((found.node == node)) {
@@ -843,12 +843,12 @@ class Routes : RouteTable {
         salvo.std.runtime.routing.bumpIn(versions, viewWaiters, group)
     }
     override fun viewOf(group: Int): List<Int> {
-        val v: List<Int>? = salvo.std.core.map.getPlatform_(views, group, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+        val v: List<Int>? = salvo.std.core.map.Map_get_platform_(views, group, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         if ((v != null)) {
             val found: List<Int> = v!!
             return found
         }
-        return salvo.std.core.list.List()
+        return salvo.std.core.list.List_new_empty()
     }
     override fun versionOf(group: Int): Long {
         return salvo.std.runtime.routing.versionIn(versions, group)
@@ -872,7 +872,7 @@ class Routes : RouteTable {
             }
             if ((kotlin.run {
                 val __proj__1_: ViewWaiter = kotlin.run {
-                    val __pick5_: ViewWaiter? = salvo.std.core.list.getPlatform_(viewWaiters, i)
+                    val __pick5_: ViewWaiter? = salvo.std.core.list.List_get_platform_(viewWaiters, i)
                     when {
                         (__pick5_ != null) -> {
                             val __kept5_: ViewWaiter = __pick5_!!
@@ -892,7 +892,7 @@ class Routes : RouteTable {
         }
     }
     override fun creditsOf(addr: Int): Int? {
-        val c: Int? = salvo.std.core.map.getPlatform_(credits, addr, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+        val c: Int? = salvo.std.core.map.Map_get_platform_(credits, addr, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         if ((c != null)) {
             val n: Int = c!!
             return n
@@ -902,7 +902,7 @@ class Routes : RouteTable {
 }
 
 fun nodeIn(poolNode: salvo.platform.std.core.map.Map<Int, Long>, nodeId: Long, pool: Int): Long {
-    val n: Long? = salvo.std.core.map.getPlatform_(poolNode, pool, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    val n: Long? = salvo.std.core.map.Map_get_platform_(poolNode, pool, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     if ((n != null)) {
         val v: Long = n!!
         return v
@@ -911,7 +911,7 @@ fun nodeIn(poolNode: salvo.platform.std.core.map.Map<Int, Long>, nodeId: Long, p
 }
 
 fun heldIn(heldN: salvo.platform.std.core.map.Map<Int, Int>, idx: Int): Int {
-    val h: Int? = salvo.std.core.map.getPlatform_(heldN, idx, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    val h: Int? = salvo.std.core.map.Map_get_platform_(heldN, idx, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     if ((h != null)) {
         val n: Int = h!!
         return n
@@ -920,13 +920,13 @@ fun heldIn(heldN: salvo.platform.std.core.map.Map<Int, Int>, idx: Int): Int {
 }
 
 fun identityIn(remote: salvo.platform.std.core.map.Map<Int, RemoteRef>, bits: salvo.platform.std.core.map.MutMap<Int, Long>, poolNode: salvo.platform.std.core.map.Map<Int, Long>, nodeId: Long, addr: Int, pool: Int): RemoteRef {
-    val r: RemoteRef? = salvo.std.core.map.getPlatform_(remote, addr, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    val r: RemoteRef? = salvo.std.core.map.Map_get_platform_(remote, addr, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     if ((r != null)) {
         val found: RemoteRef = r!!
         return found
     }
     val n: Long = salvo.std.runtime.routing.nodeIn(poolNode, nodeId, pool)
-    val b: Long? = salvo.std.core.map.getPlatform_(bits, addr, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    val b: Long? = salvo.std.core.map.Map_get_platform_(bits, addr, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     if ((b != null)) {
         val known: Long = b!!
         return RemoteRef(node = n, actor = (addr).toLong(), bits = known)
@@ -957,7 +957,7 @@ fun wakeSenders(waiters: salvo.platform.std.core.list.MutList<salvo.platform.std
 }
 
 fun stageIn(routes: salvo.platform.std.core.map.Map<Long, salvo.platform.std.core.bytes.Bytes>, outbound: salvo.platform.std.core.set.Set<Long>, outbox: salvo.platform.std.core.list.MutList<Staged>, parked: salvo.platform.std.core.list.MutList<Parked>, from: Long, to: Long, frame: salvo.platform.std.core.bytes.Bytes) {
-    val ep: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.map.getPlatform_(routes, to, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    val ep: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.map.Map_get_platform_(routes, to, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     if ((ep != null)) {
         val at: salvo.platform.std.core.bytes.Bytes = ep!!
         if (salvo.std.core.set.containsPlatform_(outbound, from, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })) {
@@ -1312,7 +1312,7 @@ fun viewMembers(group: Int): List<Int> {
                 break
             }
             if (salvo.std.runtime.routing.before(salvo.std.runtime.routing.identity(kotlin.run {
-                val __pick8_: Int? = salvo.std.core.list.getPlatform_(left, i)
+                val __pick8_: Int? = salvo.std.core.list.List_get_platform_(left, i)
                 when {
                     (__pick8_ != null) -> {
                         val __kept8_: Int = __pick8_!!
@@ -1323,7 +1323,7 @@ fun viewMembers(group: Int): List<Int> {
                     }
                 }
             }), salvo.std.runtime.routing.identity(kotlin.run {
-                val __pick9_: Int? = salvo.std.core.list.getPlatform_(left, best)
+                val __pick9_: Int? = salvo.std.core.list.List_get_platform_(left, best)
                 when {
                     (__pick9_ != null) -> {
                         val __kept9_: Int = __pick9_!!

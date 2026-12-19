@@ -37,7 +37,7 @@ pub mod platform_std_core_list;
 pub mod platform_std_core_string;
 
 use crate::aws::ProfileCredentials;
-use crate::std_core_console::println__Str_;
+use crate::std_core_console::Str_println;
 use crate::aws::to_str;
 
 
@@ -45,8 +45,8 @@ pub fn main() {
     let mut __use__1_: crate::std_core_console::__Platform_StdConsole_ = crate::std_core_console::__Platform_StdConsole_::new();
     let __handle__2_ = crate::std_core_console::Console::shared(__use__1_);
     let mut creds: crate::aws::ProfileCredentials = crate::aws::ProfileCredentials { profile: String::from("default"), path: String::from("~/.aws/credentials") };
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("profile: {}", creds.profile));
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("path:    {}", creds.path));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("profile: {}", creds.profile));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("path:    {}", creds.path));
     let mut staging: crate::aws::ProfileCredentials = crate::aws::ProfileCredentials { profile: String::from("staging"), path: String::from("/etc/aws/credentials") };
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("{}", crate::aws::to_str(&staging)));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("{}", crate::aws::to_str(&staging)));
 }

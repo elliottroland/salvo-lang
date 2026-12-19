@@ -3,6 +3,8 @@ use crate::std_core_checked::Checked;
 use crate::std_stream::Chunks;
 use crate::std_stream::InStream;
 use crate::std_stream::Lines;
+use crate::std_stream::Lines_close;
+use crate::std_stream::Lines_next;
 use crate::std_stream::OutStream;
 use crate::std_fs_path::Path;
 use crate::std_stream::StreamError;
@@ -10,14 +12,12 @@ use crate::std_stream::Streams;
 use crate::std_core_list::add_platform_;
 use crate::std_core_checked::checked;
 use crate::std_stream::chunks;
-use crate::std_stream::close__Lines_;
 use crate::std_stream::copy_stream;
 use crate::std_core_checked::detach;
 use crate::std_stream::fill_from;
 use crate::std_core_checked::ignore;
 use crate::std_stream::lines;
 use crate::std_core_bytes::mut_bytes;
-use crate::std_stream::next__Lines_;
 
 
 #[derive(Clone, Debug, PartialEq)]
@@ -472,7 +472,7 @@ pub fn read_to_str(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Stream
         let mut content: crate::std_core_result::Result<String, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.read_all(&s);
         if matches!(content, crate::std_core_result::Result::Err(_)) {
             let mut content_err = match content { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.close__InStream_(s);
+            let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.in_close(s);
             if matches!(closed, crate::std_core_result::Result::Err(_)) {
                 let mut closed_err = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
                 crate::std_core_checked::ignore::<crate::std_stream::StreamError>(closed_err);
@@ -480,7 +480,7 @@ pub fn read_to_str(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Stream
             return crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(content_err));
         } else if matches!(content, crate::std_core_result::Result::Ok(_)) {
             let mut content_ok = match content { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-            let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.close__InStream_(s);
+            let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.in_close(s);
             if matches!(closed, crate::std_core_result::Result::Err(_)) {
                 let mut closed_err2 = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
                 return crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(closed_err2));
@@ -504,7 +504,7 @@ pub fn read_lines(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams
         let mut p: crate::std_stream::Lines = crate::std_stream::lines(opened_ok4);
         let mut out: Vec<String> = vec![];
         loop {
-            let mut __step__3_: Option<String> = crate::std_stream::next__Lines_(streams_, &mut p);
+            let mut __step__3_: Option<String> = crate::std_stream::Lines_next(streams_, &mut p);
             if __step__3_.is_some() {
                 let mut __emitted__4_ = __step__3_.unwrap();
                 let mut line: String = __emitted__4_;
@@ -513,7 +513,7 @@ pub fn read_lines(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams
                 break;
             };
         }
-        let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = crate::std_stream::close__Lines_(streams_, p);
+        let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = crate::std_stream::Lines_close(streams_, p);
         if matches!(closed, crate::std_core_result::Result::Err(_)) {
             let mut closed_err3 = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(closed_err3));
@@ -534,7 +534,7 @@ pub fn write_str(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams,
         let mut opened_ok5 = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut s: crate::std_stream::OutStream = opened_ok5;
         let mut written: i64 = streams_.write(&s, content);
-        let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.close__OutStream_(s);
+        let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.out_close(s);
         if matches!(closed, crate::std_core_result::Result::Err(_)) {
             let mut closed_err4 = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(closed_err4));
@@ -557,14 +557,14 @@ pub fn read_to_bytes(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Stre
         let mut filling: crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = crate::std_stream::fill_from(streams_, &s, &mut buf);
         if matches!(filling, crate::std_core_result::Result::Err(_)) {
             let mut filling_err = match filling { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.close__InStream_(s);
+            let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.in_close(s);
             if matches!(closed, crate::std_core_result::Result::Err(_)) {
                 let mut closed_err5 = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
                 crate::std_core_checked::ignore::<crate::std_stream::StreamError>(closed_err5);
             };
             return crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(filling_err));
         };
-        let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.close__InStream_(s);
+        let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.in_close(s);
         if matches!(closed, crate::std_core_result::Result::Err(_)) {
             let mut closed_err6 = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(closed_err6));
@@ -585,7 +585,7 @@ pub fn write_bytes_to(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Str
         let mut opened_ok7 = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut s: crate::std_stream::OutStream = opened_ok7;
         let mut written: i64 = streams_.write_bytes(&s, data);
-        let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.close__OutStream_(s);
+        let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.out_close(s);
         if matches!(closed, crate::std_core_result::Result::Err(_)) {
             let mut closed_err7 = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(closed_err7));
@@ -607,7 +607,7 @@ pub fn copy_file(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams,
         let mut created: crate::std_core_result::Result<crate::std_stream::OutStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> = fs_.open_write(to);
         if matches!(created, crate::std_core_result::Result::Err(_)) {
             let mut created__2_ = match created { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.close__InStream_(s);
+            let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.in_close(s);
             if matches!(closed, crate::std_core_result::Result::Err(_)) {
                 let mut closed_err8 = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
                 crate::std_core_checked::ignore::<crate::std_stream::StreamError>(closed_err8);
@@ -617,8 +617,8 @@ pub fn copy_file(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams,
             let mut created_ok = match created { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             let mut w: crate::std_stream::OutStream = created_ok;
             let mut moved: crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = crate::std_stream::copy_stream(streams_, &s, &w);
-            let mut shut_w: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.close__OutStream_(w);
-            let mut shut_s: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.close__InStream_(s);
+            let mut shut_w: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.out_close(w);
+            let mut shut_s: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.in_close(s);
             if matches!(moved, crate::std_core_result::Result::Err(_)) {
                 let mut moved_err = match moved { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
                 if matches!(shut_w, crate::std_core_result::Result::Err(_)) {

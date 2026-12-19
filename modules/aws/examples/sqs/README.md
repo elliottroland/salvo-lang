@@ -1,6 +1,6 @@
 # aws example: sqs
 
-Amazon SQS from Salvo, with no AWS anywhere. `aws.sqs` is **generated** from
+Amazon SQS from Salvo, with no AWS anywhere. `aws/sqs` is **generated** from
 the service's Smithy model by `modules/aws/codegen`; this program is written
 against its `Sqs` effect and runs against two handlers that need no SDK.
 
@@ -17,7 +17,7 @@ cargo run -q --manifest-path ../../../../Cargo.toml -- run
 reply)` hands the request and a continuation to whatever handles `Sqs`; the
 answer arrives on the reply. Here the program waits for each (`waitfor`); a
 real service would be driven the same way or with `replyto` continuations. The
-host implementation (`aws.sqs.host`'s `HostSqs`) answers from the SDK's own
+host implementation (`aws/sqs/host`'s `HostSqs`) answers from the SDK's own
 async machinery — coroutines on the JVM, tokio on Rust — so no Salvo worker
 waits on the network.
 
@@ -35,7 +35,7 @@ wherever the output allows one. `MemSqs`, written in this file, is what a test
 writes when it needs real answers — the generated effect is the contract, so
 any handler of it will do.
 
-**No SDK in the build.** Nothing imports `aws.sqs.host`, so no host glue is
+**No SDK in the build.** Nothing imports `aws/sqs/host`, so no host glue is
 reached — and a dependency's host libraries (`[rust] crates`, `[kotlin] libs`
 in `modules/aws/salvo.toml`) join a build only when its platform code is. The
 checked-in `rust/` has no `Cargo.toml` for that reason. The same program against

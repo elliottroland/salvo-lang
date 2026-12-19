@@ -268,7 +268,7 @@ class Streams : StreamTable {
             }
             if ((kotlin.run {
                 val __proj__1_: Pending = kotlin.run {
-                    val __pick3_: Pending? = salvo.std.core.list.getPlatform_(pending, i)
+                    val __pick3_: Pending? = salvo.std.core.list.List_get_platform_(pending, i)
                     when {
                         (__pick3_ != null) -> {
                             val __kept3_: Pending = __pick3_!!
@@ -296,7 +296,7 @@ fun indexIn(keys: List<Long>, handle: Long): Int {
             break
         }
         if ((kotlin.run {
-            val __pick4_: Long? = salvo.std.core.list.getPlatform_(keys, i)
+            val __pick4_: Long? = salvo.std.core.list.List_get_platform_(keys, i)
             when {
                 (__pick4_ != null) -> {
                     val __kept4_: Long = __pick4_!!

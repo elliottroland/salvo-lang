@@ -8,11 +8,11 @@
 // text. The comments for the reader below are kept apart from them by a
 // blank line, which ends a doc comment.
 
-import std.args
-import std.process
+import std/args/
+import std/process/
 
 // A toy file server.
-struct Tool : FromArgs<self> by args {
+struct Tool : FromArgs<self> by args/ {
     // Print more.
     Short('v') verbose: Bool
 
@@ -23,7 +23,7 @@ struct Tool : FromArgs<self> by args {
 }
 
 // Serve files over HTTP.
-struct Serve : FromArgs<self> by args {
+struct Serve : FromArgs<self> by args/ {
     // A struct-typed field is a group: `Net`'s options are `serve`'s own,
     // shown under `Net`'s doc comment.
 
@@ -50,14 +50,14 @@ struct Serve : FromArgs<self> by args {
 }
 
 // Network options.
-struct Net : FromArgs<self> by args {
+struct Net : FromArgs<self> by args/ {
     // Address to bind.
     host: Str = "127.0.0.1"
     // Connections served at once.
     workers: Int?
 }
 
-struct Tls : FromArgs<self> by args {
+struct Tls : FromArgs<self> by args/ {
     // Certificate file.
     cert: Str
     // Private key file.
@@ -65,7 +65,7 @@ struct Tls : FromArgs<self> by args {
 }
 
 // Fetch a document.
-struct Fetch : FromArgs<self> by args {
+struct Fetch : FromArgs<self> by args/ {
     // A union of structs is exclusive: exactly one arm, chosen by which of
     // its options appear.
 
@@ -75,20 +75,20 @@ struct Fetch : FromArgs<self> by args {
     header: List<Str>
 }
 
-struct FromUrl : FromArgs<self> by args {
+struct FromUrl : FromArgs<self> by args/ {
     // Where to fetch from.
     url: Str
     // Seconds to wait.
     timeout: Int = 30
 }
 
-struct FromFile : FromArgs<self> by args {
+struct FromFile : FromArgs<self> by args/ {
     // A file to read instead.
     file: Str
 }
 
 // Read standard input.
-struct FromStdin : FromArgs<self> by args {}
+struct FromStdin : FromArgs<self> by args/ {}
 
 // What a parsed command line says, in one line.
 fn describe(t: Tool) [] -> Str => t {

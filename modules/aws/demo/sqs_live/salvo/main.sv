@@ -1,13 +1,13 @@
 // Amazon SQS for real: creates a queue, sends a message, receives it, deletes
-// it and the queue — through `aws.sqs.host`'s `HostSqs`, the platform's SDK.
+// it and the queue — through `aws/sqs/host`'s `HostSqs`, the platform's SDK.
 //
 // Not part of the test suite: it needs the SDKs and a service to talk to. It
 // points at `http://localhost:4566` — `local_sqs.py` beside it, or LocalStack;
 // see ../../README.md.
 
-import aws
-import aws.sqs
-import aws.sqs.host
+import aws/
+import aws/sqs/
+import aws/sqs/host/
 
 fn say(what: Str, e: SqsFailure) [Console] -> None => what, e {
     when e {

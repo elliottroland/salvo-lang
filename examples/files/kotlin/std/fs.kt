@@ -276,7 +276,7 @@ fun readToStr(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
             when {
                 (content is salvo.std.core.result.Result.Err<*, *>) -> {
                     val contentErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((content as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                    val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
+                    val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.inClose(s)
                     if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
                         val closedErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
                         salvo.std.core.checked.ignore(closedErr)
@@ -285,7 +285,7 @@ fun readToStr(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
                 }
                 (content is salvo.std.core.result.Result.Ok<*, *>) -> {
                     val contentOk: String = ((content as salvo.std.core.result.Result.Ok<*, *>).value as String)
-                    val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
+                    val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.inClose(s)
                     if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
                         val closedErr2: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
                         return salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr2))
@@ -316,7 +316,7 @@ fun readLines(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
             val p: salvo.std.stream.Lines = salvo.std.stream.lines(openedOk4)
             val out: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
             while (true) {
-                val __step__3_: String? = salvo.std.stream.next__Lines_(streams_, p)
+                val __step__3_: String? = salvo.std.stream.Lines_next(streams_, p)
                 when {
                     (__step__3_ != null) -> {
                         val __emitted__4_: String = __step__3_!!
@@ -328,7 +328,7 @@ fun readLines(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
                     }
                 }
             }
-            val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.stream.close__Lines_(streams_, p)
+            val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.stream.Lines_close(streams_, p)
             if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
                 val closedErr3: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
                 return salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr3))
@@ -354,7 +354,7 @@ fun writeStr(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pat
             val openedOk5: salvo.std.stream.OutStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.OutStream)
             val s: salvo.std.stream.OutStream = openedOk5
             val written: Long = streams_.write(s, content)
-            val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__OutStream_(s)
+            val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.outClose(s)
             if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
                 val closedErr4: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
                 return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr4))
@@ -382,14 +382,14 @@ fun readToBytes(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.
             val filling: salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.stream.fillFrom(streams_, s, buf)
             if ((filling is salvo.std.core.result.Result.Err<*, *>)) {
                 val fillingErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((filling as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
+                val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.inClose(s)
                 if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
                     val closedErr5: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
                     salvo.std.core.checked.ignore(closedErr5)
                 }
                 return salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(fillingErr))
             }
-            val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
+            val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.inClose(s)
             if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
                 val closedErr6: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
                 return salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr6))
@@ -415,7 +415,7 @@ fun writeBytesTo(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs
             val openedOk7: salvo.std.stream.OutStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.OutStream)
             val s: salvo.std.stream.OutStream = openedOk7
             val written: Long = streams_.writeBytes(s, data)
-            val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__OutStream_(s)
+            val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.outClose(s)
             if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
                 val closedErr7: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
                 return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr7))
@@ -443,7 +443,7 @@ fun copyFile(fs_: Fs, streams_: salvo.std.stream.Streams, from: salvo.std.fs.pat
             when {
                 (created is salvo.std.core.result.Result.Err<*, *>) -> {
                     val created__2_: salvo.std.core.checked.Checked<FsError> = ((created as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-                    val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
+                    val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.inClose(s)
                     if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
                         val closedErr8: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
                         salvo.std.core.checked.ignore(closedErr8)
@@ -454,8 +454,8 @@ fun copyFile(fs_: Fs, streams_: salvo.std.stream.Streams, from: salvo.std.fs.pat
                     val createdOk: salvo.std.stream.OutStream = ((created as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.OutStream)
                     val w: salvo.std.stream.OutStream = createdOk
                     val moved: salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.stream.copyStream(streams_, s, w)
-                    val shutW: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__OutStream_(w)
-                    val shutS: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
+                    val shutW: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.outClose(w)
+                    val shutS: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.inClose(s)
                     when {
                         (moved is salvo.std.core.result.Result.Err<*, *>) -> {
                             val movedErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((moved as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)

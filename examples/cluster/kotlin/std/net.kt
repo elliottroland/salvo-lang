@@ -13,7 +13,7 @@ object __Codec_NodeEndpoint_ : salvo.WireCodec<NodeEndpoint> {
     override fun dec(inp: salvo.WireIn): NodeEndpoint = NodeEndpoint(salvo.StrCodec.dec(inp), salvo.IntCodec.dec(inp))
 }
 
-fun toStr__NodeEndpoint_(e: NodeEndpoint): String {
+fun NodeEndpoint_to_str(e: NodeEndpoint): String {
     return "${e.host}:${e.port}"
 }
 
@@ -55,15 +55,15 @@ object NetErrors {
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun toStr__NetError_(e: NetError): String {
+fun NetError_to_str(e: NetError): String {
     return when {
         (e is NetError.Unreachable) -> {
             val eUnreachable: Unreachable = ((e as NetError.Unreachable).value as Unreachable)
-            return "unreachable: ${salvo.std.net.toStr__NodeEndpoint_(eUnreachable.to)}"
+            return "unreachable: ${salvo.std.net.NodeEndpoint_to_str(eUnreachable.to)}"
         }
         (e is NetError.WireFailed) -> {
             val eWirefailed: WireFailed = ((e as NetError.WireFailed).value as WireFailed)
-            return "wire failed to ${salvo.std.net.toStr__NodeEndpoint_(eWirefailed.to)}: ${eWirefailed.reason}"
+            return "wire failed to ${salvo.std.net.NodeEndpoint_to_str(eWirefailed.to)}: ${eWirefailed.reason}"
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.net:191:5"))
@@ -334,11 +334,11 @@ fun connected(): Boolean {
     return salvo.std.runtime.routing.connected()
 }
 
-fun connect__NodeEndpoint_(transport_: Transport, me: NodeEndpoint): Boolean {
-    return salvo.std.net.connect__NodeEndpoint_Pool_(transport_, me, salvo.std.core.actor.pool(1))
+fun NodeEndpoint_connect(transport_: Transport, me: NodeEndpoint): Boolean {
+    return salvo.std.net.NodeEndpoint_connect_on(transport_, me, salvo.std.core.actor.pool(1))
 }
 
-fun connect__NodeEndpoint_Pool_(transport_: Transport, me: NodeEndpoint, on: Int): Boolean {
+fun NodeEndpoint_connect_on(transport_: Transport, me: NodeEndpoint, on: Int): Boolean {
     if (salvo.std.net.connected()) {
         return false
     }
@@ -626,7 +626,7 @@ fun introduce(node: NodeId, peers: List<NodeEndpoint>) {
 fun leaveGroup(known: salvo.platform.std.core.map.Map<NodeId, Node>) {
     val __pass__1_: salvo.std.core.map.MapKeyIter<NodeId> = salvo.std.core.map.keys(known)
     while (true) {
-        val __step__2_: NodeId? = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
+        val __step__2_: NodeId? = salvo.std.core.map.MapKeyIter_next(__pass__1_)
         when {
             (__step__2_ != null) -> {
                 val __emitted__3_: NodeId = __step__2_!!
@@ -645,11 +645,11 @@ class StaticNodeGroup(private val name: String, private val all: List<NodeEndpoi
     val __mailboxCapacity_: Int = 64
     var __addr_: Int? = null
     val __parked_: MutableMap<Long, __Cont_StaticNodeGroup_> = kotlin.collections.mutableMapOf()
-    var known: salvo.platform.std.core.map.MutMap<NodeId, Node> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<NodeId, Node>>(), { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+    var known: salvo.platform.std.core.map.MutMap<NodeId, Node> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<NodeId, Node>>(), { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
     var watchers: salvo.platform.std.core.list.MutList<Int> = mutableListOf<Int>()
     fun init() {
         val me: NodeEndpoint = __dep0_.localEndpoint()
-        val _connected: Boolean = salvo.std.net.connect__NodeEndpoint_(__dep0_, me)
+        val _connected: Boolean = salvo.std.net.NodeEndpoint_connect(__dep0_, me)
         salvo.SalvoSched.watchControl("", __addr_!!) { __n_, __d_ -> __Priv_StaticNodeGroup_.Control(NodeId(__n_), salvo.SalvoBytes(__d_)) }
         for (e in salvo.platform.std.core.list.each(all)) {
             if (!(salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(e, me))) {
@@ -663,12 +663,12 @@ class StaticNodeGroup(private val name: String, private val all: List<NodeEndpoi
     override fun subscribe(w: Int) {
         val __pass__1_: salvo.std.core.map.MapKeyIter<NodeId> = salvo.std.core.map.keys(known)
         while (true) {
-            val __step__2_: NodeId? = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
+            val __step__2_: NodeId? = salvo.std.core.map.MapKeyIter_next(__pass__1_)
             when {
                 (__step__2_ != null) -> {
                     val __emitted__3_: NodeId = __step__2_!!
                     val id: NodeId = __emitted__3_
-                    val n: Node? = salvo.std.core.map.getPlatform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+                    val n: Node? = salvo.std.core.map.Map_get_platform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
                     if (!((n == null))) {
                         val nSome: Node = n!!
                         salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Joined(nSome), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
@@ -767,12 +767,12 @@ fun knownNodes(known: salvo.platform.std.core.map.Map<NodeId, Node>): List<Node>
     val allKnown: salvo.platform.std.core.list.MutList<Node> = mutableListOf<Node>()
     val __pass__1_: salvo.std.core.map.MapKeyIter<NodeId> = salvo.std.core.map.keys(known)
     while (true) {
-        val __step__2_: NodeId? = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
+        val __step__2_: NodeId? = salvo.std.core.map.MapKeyIter_next(__pass__1_)
         when {
             (__step__2_ != null) -> {
                 val __emitted__3_: NodeId = __step__2_!!
                 val id: NodeId = __emitted__3_
-                val n: Node? = salvo.std.core.map.getPlatform_(known, id, ::hash__NodeId_, ::eq__NodeId_NodeId_)
+                val n: Node? = salvo.std.core.map.Map_get_platform_(known, id, ::hash__NodeId_, ::eq__NodeId_NodeId_)
                 if (!((n == null))) {
                     val nSome3: Node = n!!
                     salvo.std.core.list.addPlatform_(allKnown, nSome3)
@@ -790,12 +790,12 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
     val __mailboxCapacity_: Int = 64
     var __addr_: Int? = null
     val __parked_: MutableMap<Long, __Cont_GossipNodeGroup_> = kotlin.collections.mutableMapOf()
-    var known: salvo.platform.std.core.map.MutMap<NodeId, Node> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<NodeId, Node>>(), { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
-    var dialed: salvo.platform.std.core.set.MutSet<String> = salvo.std.core.set.Mut_Set_platform_(mutableListOf<String>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var known: salvo.platform.std.core.map.MutMap<NodeId, Node> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<NodeId, Node>>(), { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+    var dialed: salvo.platform.std.core.set.MutSet<String> = salvo.std.core.set.Set_Mut_new_platform_(mutableListOf<String>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     var watchers: salvo.platform.std.core.list.MutList<Int> = mutableListOf<Int>()
     fun init() {
         val me: NodeEndpoint = __dep0_.localEndpoint()
-        val _connected: Boolean = salvo.std.net.connect__NodeEndpoint_(__dep0_, me)
+        val _connected: Boolean = salvo.std.net.NodeEndpoint_connect(__dep0_, me)
         salvo.SalvoSched.watchControl("", __addr_!!) { __n_, __d_ -> __Priv_GossipNodeGroup_.Control(NodeId(__n_), salvo.SalvoBytes(__d_)) }
         for (e in salvo.platform.std.core.list.each(seeds)) {
             salvo.std.net.dial(__dep0_, dialed, name, e)
@@ -807,12 +807,12 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
     override fun subscribe(w: Int) {
         val __pass__1_: salvo.std.core.map.MapKeyIter<NodeId> = salvo.std.core.map.keys(known)
         while (true) {
-            val __step__2_: NodeId? = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
+            val __step__2_: NodeId? = salvo.std.core.map.MapKeyIter_next(__pass__1_)
             when {
                 (__step__2_ != null) -> {
                     val __emitted__3_: NodeId = __step__2_!!
                     val id: NodeId = __emitted__3_
-                    val n: Node? = salvo.std.core.map.getPlatform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+                    val n: Node? = salvo.std.core.map.Map_get_platform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
                     if (!((n == null))) {
                         val nSome4: Node = n!!
                         salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Joined(nSome4), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
@@ -840,17 +840,17 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
                 val others: salvo.platform.std.core.list.MutList<NodeEndpoint> = mutableListOf<NodeEndpoint>()
                 val __pass__1_: salvo.std.core.map.MapKeyIter<NodeId> = salvo.std.core.map.keys(known)
                 while (true) {
-                    val __step__2_: NodeId? = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
+                    val __step__2_: NodeId? = salvo.std.core.map.MapKeyIter_next(__pass__1_)
                     when {
                         (__step__2_ != null) -> {
                             val __emitted__3_: NodeId = __step__2_!!
                             val id: NodeId = __emitted__3_
-                            val n: Node? = salvo.std.core.map.getPlatform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+                            val n: Node? = salvo.std.core.map.Map_get_platform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
                             if (!((n == null))) {
                                 val nSome5: Node = n!!
                                 salvo.std.core.list.addPlatform_(others, nSome5.at)
                             }
-                            salvo.std.net.introduce(id, salvo.std.core.list.List__T_TArray_(eventPeerhello2.at, mutableListOf<NodeEndpoint>()))
+                            salvo.std.net.introduce(id, salvo.std.core.list.List_new(eventPeerhello2.at, mutableListOf<NodeEndpoint>()))
                         }
                         else -> {
                             break
@@ -858,7 +858,7 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
                     }
                 }
                 salvo.std.net.introduce(eventPeerhello2.node, others)
-                salvo.std.core.set.addPlatform_(dialed, salvo.std.net.toStr__NodeEndpoint_(eventPeerhello2.at), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+                salvo.std.core.set.addPlatform_(dialed, salvo.std.net.NodeEndpoint_to_str(eventPeerhello2.at), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
                 val n: Node = Node(id = eventPeerhello2.node, at = eventPeerhello2.at)
                 salvo.std.core.map.putPlatform_(known, eventPeerhello2.node, n, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
                 for (w in salvo.platform.std.core.list.each(watchers)) {
@@ -934,14 +934,14 @@ class __Actor_GossipNodeGroup_(private val handler: GossipNodeGroup) : salvo.Sal
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun dial(transport_: Transport, dialed: salvo.platform.std.core.set.MutSet<String>, group: String, e: NodeEndpoint) {
-    if ((salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(e, transport_.localEndpoint()) || salvo.std.core.set.containsPlatform_(dialed, salvo.std.net.toStr__NodeEndpoint_(e), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }))) {
+    if ((salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(e, transport_.localEndpoint()) || salvo.std.core.set.containsPlatform_(dialed, salvo.std.net.NodeEndpoint_to_str(e), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }))) {
         return
     }
-    salvo.std.core.set.addPlatform_(dialed, salvo.std.net.toStr__NodeEndpoint_(e), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    salvo.std.core.set.addPlatform_(dialed, salvo.std.net.NodeEndpoint_to_str(e), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     val sent: salvo.std.core.result.Result<Unit, NetError> = transport_.deliver(e, salvo.std.net.helloFrame(transport_, group))
     if ((sent is salvo.std.core.result.Result.Err<*, *>)) {
         val sent__1_: NetError = ((sent as salvo.std.core.result.Result.Err<*, *>).value as NetError)
-        val _forgot: Boolean = salvo.std.core.set.removePlatform_(dialed, salvo.std.net.toStr__NodeEndpoint_(e), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+        val _forgot: Boolean = salvo.std.core.set.removePlatform_(dialed, salvo.std.net.NodeEndpoint_to_str(e), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     }
 }
 
@@ -1026,13 +1026,13 @@ fun pending(a: Int): Int {
     return salvo.std.runtime.routing.pending((a))
 }
 
-fun actorGroup__Eff_(nodes: Int, protocol: () -> Protocol): Int {
+fun actorGroup(nodes: Int, protocol: () -> Protocol): Int {
     val proto: Protocol = protocol()
     val name: String = proto.name
-    return salvo.std.net.actorGroup__Str_Eff_(name, nodes, protocol)
+    return salvo.std.net.Str_actor_group(name, nodes, protocol)
 }
 
-fun actorGroup__Str_Eff_(name: String, nodes: Int, protocol: () -> Protocol): Int {
+fun Str_actor_group(name: String, nodes: Int, protocol: () -> Protocol): Int {
     val __destructured__1_: kotlin.Pair<Int, Int> = kotlin.run { val __h_ = ActorGrouping(name = name, proto = protocol()); val __a_ = salvo.SalvoSched.spawn(salvo.std.core.actor.pool(1), __h_.__mailboxCapacity_, __Actor_ActorGrouping_(__h_), __Actor_ActorGrouping_.__DECODE_); salvo.SalvoSched.send(__a_, __Priv_ActorGrouping_.Init); kotlin.Pair(__a_, __a_) }
     val group: Int = __destructured__1_.first
     val watcher: Int = __destructured__1_.second
@@ -1063,7 +1063,7 @@ class ActorGrouping(private val name: String, private val proto: Protocol) : Act
             salvo.SalvoSched.sendWire(w, __Msg_ActorGroupWatcher_.Joined(member), __PROTO_ActorGroupWatcher_, __Codec___Msg_ActorGroupWatcher__)
         }
         for (p in salvo.platform.std.core.list.each(peers)) {
-            salvo.std.net.shareMembers(name, proto.hash, p, salvo.std.core.list.List__T_TArray_(member, mutableListOf<Int>()))
+            salvo.std.net.shareMembers(name, proto.hash, p, salvo.std.core.list.List_new(member, mutableListOf<Int>()))
         }
     }
     override fun leave(member: Int) {
@@ -1537,9 +1537,9 @@ class MemNetwork : MemNet {
     val __mailboxCapacity_: Int = 64
     var __addr_: Int? = null
     val __parked_: MutableMap<Long, __Cont_MemNetwork_> = kotlin.collections.mutableMapOf()
-    var listeners: salvo.platform.std.core.map.MutMap<NodeEndpoint, Int> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<NodeEndpoint, Int>>(), { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
-    var cuts: salvo.platform.std.core.set.MutSet<String> = salvo.std.core.set.Mut_Set_platform_(mutableListOf<String>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    var dead: salvo.platform.std.core.set.MutSet<NodeEndpoint> = salvo.std.core.set.Mut_Set_platform_(mutableListOf<NodeEndpoint>(), { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
+    var listeners: salvo.platform.std.core.map.MutMap<NodeEndpoint, Int> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<NodeEndpoint, Int>>(), { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
+    var cuts: salvo.platform.std.core.set.MutSet<String> = salvo.std.core.set.Set_Mut_new_platform_(mutableListOf<String>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var dead: salvo.platform.std.core.set.MutSet<NodeEndpoint> = salvo.std.core.set.Set_Mut_new_platform_(mutableListOf<NodeEndpoint>(), { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
     var count: Int = 0
     override fun attach(at: NodeEndpoint, sink: Int) {
         salvo.std.core.set.removePlatform_(dead, at, { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
@@ -1553,7 +1553,7 @@ class MemNetwork : MemNet {
             salvo.SalvoSched.replyWire(out, null, salvo.OptCodec(salvo.EffCodec))
             return
         }
-        val sink: Int? = salvo.std.core.map.getPlatform_(listeners, to, { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
+        val sink: Int? = salvo.std.core.map.Map_get_platform_(listeners, to, { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
         if ((sink == null)) {
             salvo.SalvoSched.replyWire(out, null, salvo.OptCodec(salvo.EffCodec))
             return
@@ -1653,7 +1653,7 @@ class MemTransport(private val me: NodeEndpoint, private val net: Int) : Transpo
 }
 
 fun cutKey(a: NodeEndpoint, b: NodeEndpoint): String {
-    return "${salvo.std.net.toStr__NodeEndpoint_(a)}>${salvo.std.net.toStr__NodeEndpoint_(b)}"
+    return "${salvo.std.net.NodeEndpoint_to_str(a)}>${salvo.std.net.NodeEndpoint_to_str(b)}"
 }
 
 

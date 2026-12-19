@@ -3,13 +3,13 @@ use crate::std_fs::FileInfo;
 use crate::std_fs::Fs;
 use crate::std_fs::FsError;
 use crate::std_stream::InStream;
+use crate::std_core_list::List_get_platform_;
 use crate::std_stream::OutStream;
 use crate::std_fs_path::Path;
 use crate::std_fs::PathEscapes;
 use crate::std_stream::Streams;
 use crate::std_core_list::add_platform_;
 use crate::std_core_checked::checked;
-use crate::std_core_list::get_platform_;
 use crate::std_core_string::join_platform_;
 use crate::std_core_string::split_platform_;
 use crate::std_core_string::starts_with_platform_;
@@ -29,7 +29,7 @@ pub fn fs_resolve(root: &str, path: &str) -> Option<String> {
             break;
         };
         let mut seg: &str = {
-            let mut __pick1_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&segs, i) { Some(__l1__) => Some(&segs[__l1__]), None => None } };
+            let mut __pick1_: Option<&str> = { match crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&segs, i) { Some(__l1__) => Some(&segs[__l1__]), None => None } };
             if __pick1_.is_some() {
                 let mut __kept1_ = __pick1_.unwrap();
                 __kept1_
@@ -61,7 +61,7 @@ pub fn fs_resolve(root: &str, path: &str) -> Option<String> {
             break;
         };
         crate::std_core_list::add_platform_::<String>(&mut parts, {
-            let mut __pick2_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&kept, j) { Some(__l2__) => Some(&kept[__l2__]), None => None } };
+            let mut __pick2_: Option<&str> = { match crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&kept, j) { Some(__l2__) => Some(&kept[__l2__]), None => None } };
             if __pick2_.is_some() {
                 let mut __kept2_ = __pick2_.unwrap();
                 (__kept2_).to_string()

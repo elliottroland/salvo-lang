@@ -19,11 +19,11 @@ cargo run -- run --backend kotlin --src examples/qualifiers/salvo
    which is the body an `is` check runs. `head(list: NonEmpty List<Int>)` needs
    the claim, so it can return an `Int` rather than an `Int?` and has nothing to
    check.
-2. **Where a claim comes from — three ways.** A **refinement** (`refn add(list:
-   Mut List<T>, elem: T) -> [list: +NonEmpty]`) is the qualifier saying what
-   someone else's function does to its claim: `add` has never heard of
-   `NonEmpty`, but appending cannot leave a list empty, and the qualifier is the
-   party that knows it. An **`is` check** establishes the claim at run time,
+2. **Where a claim comes from — three ways.** A **refinement** (`refn add<T>(list:
+   Mut List<T>, elem: T) => list: +NonEmpty`, written beside the qualifier)
+   says what someone else's function does to its claim: `add` has never heard
+   of `NonEmpty`, but appending cannot leave a list empty, and the file that
+   declares the qualifier is the party that knows it. An **`is` check** establishes the claim at run time,
    which is how a list from elsewhere earns it. A **constructor function**
    (`fn celsius(degrees: Int) -> [] Int as Celsius`) asserts one outright, which
    is the only way to get a constructive qualifier — one with no predicate to

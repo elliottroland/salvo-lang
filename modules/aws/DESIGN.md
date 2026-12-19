@@ -3,8 +3,8 @@
 How AWS services become Salvo: generated from the public Smithy models, wrapping
 the host SDKs each backend already has, non-blocking, with streaming bodies as
 ordinary Salvo streams. Decided with the user on 2026-09-29 (the decision log in
-the repository's COMPLETED.md has the entry). Built: the generator, `aws.sqs`
-and `aws.s3` (§8 steps 3–5; the "Built" sections below).
+the repository's COMPLETED.md has the entry). Built: the generator, `aws/sqs`
+and `aws/s3` (§8 steps 3–5; the "Built" sections below).
 
 The module is a **user of Salvo**, not part of the compiler: it lives in
 `modules/aws/`, is consumed through `[dependencies]` like any other project
@@ -20,7 +20,7 @@ roadmap steps — §7 lists them.
 | D1 | How services are implemented | **Wrap the host SDKs** (aws-sdk-kotlin, aws-sdk-rust) through generated platform handlers — the `smithy-dafny` pattern | implementing SigV4 and the AWS protocols in Salvo over an HTTP effect; left open as a later replacement, since the generated effect is the contract and who implements it is a `use` |
 | D2 | Where the generator lives | **`modules/aws/codegen/`, a `smithy-build` plugin on the JVM** (`salvo-client-codegen`), its own build, no dependency on the compiler | a Rust tool over the JSON AST; a `salvo` subcommand (refused: the module must not extend the CLI) |
 | D3 | The Salvo shape of a service | A **plain effect** whose members take a `Reply<…>` and return at once — non-blocking without an actor kind the host cannot honour | an `actor effect` per service with a platform handler (needs a host-side mailbox); a blocking `platform effect` (wastes a worker per call) |
-| D4 | Streaming bodies | `std.stream`: **`ByteSource`**, one plain effect in scope that reads any stream asynchronously, threading the linear stream token through the reply; **`InStream` reused** as the stream type, moved to `std.stream` | an `Eff<ByteSource>` actor per body; a separate `ByteStream` type |
+| D4 | Streaming bodies | `std/stream`: **`ByteSource`**, one plain effect in scope that reads any stream asynchronously, threading the linear stream token through the reply; **`InStream` reused** as the stream type, moved to `std/stream` | an `Eff<ByteSource>` actor per body; a separate `ByteStream` type |
 | D5 | The mint | **Folded into `ByteSource`** (`from_bytes`) | a separate `ByteStreamMint` face — a distinction with no customer yet |
 | D6 | Enums | union of unit tags (`when` exhaustively) — **superseded 2026-09-30** by a union of string literals with `Other Str` ([type-literal]) | a qualifier-carrying `Str` |
 | D7 | First services | **SQS** (small, `awsJson`, no streaming) to prove the pipeline, then **S3** `GetObject`/`PutObject` for the stream | DynamoDB first |
@@ -42,7 +42,7 @@ put to the user; all as recommended):
 | 9 | `StreamError` | `Err Checked<StreamError>`, linear like `FsError` |
 | 10 | A handle from the wrong provider | **trap** with a message (a program bug, not a condition) — and a roadmap item to make it a *compile-time* error, §9 |
 | 11 | Stream table | process-global from day one, shared by `HostRawFs` and `HostByteSource` |
-| 12 | The `InStream` move | both `InStream` and `OutStream` move; `import std.stream.InStream` beside `import std.fs` is accepted (no re-export) |
+| 12 | The `InStream` move | both `InStream` and `OutStream` move; `import std/stream/InStream` beside `import std/fs/` is accepted (no re-export) |
 | 13 | Fakes for streams | `MemByteSource` alone now; `MemHost for Fs, ByteSource` when a test needs a `MemFs` stream read asynchronously (the mem pair does not share a table, deliberately) |
 | 14 | smithy-rs codegen is **not published** to Maven | depend on `smithy-kotlin-codegen`; reimplement the Rust naming rules (snake-casing, reserved words) — small, and the correction to D2's rationale |
 | 15 | Handler constructor | one `AwsConfig { credentials: Credentials, region: Region, endpoint: Str? }`, `Credentials = ProfileCredentials \| EnvironmentCredentials \| DefaultChain`; `endpoint` is what LocalStack needs |
@@ -80,7 +80,7 @@ layering, not a rule change, and it **replaces decisions 11–13 and the
 
 | # | Decision | Chosen |
 |---|---|---|
-| 20 | Who owns streams | **`std.stream`**: `InStream`, `OutStream` and **one effect `Streams`** with every stream operation — the synchronous reads and writes moved out of `Fs`, the non-blocking `receive`, `close`, `from_bytes`, the `Lines`/`Chunks` iterators and `copy_stream`. `fs` keeps paths and *mints* into the `Streams` in scope; S3 mints bodies the same way. All-host and all-mem are each consistent; mixing traps |
+| 20 | Who owns streams | **`std/stream`**: `InStream`, `OutStream` and **one effect `Streams`** with every stream operation — the synchronous reads and writes moved out of `Fs`, the non-blocking `receive`, `close`, `from_bytes`, the `Lines`/`Chunks` iterators and `copy_stream`. `fs` keeps paths and *mints* into the `Streams` in scope; S3 mints bodies the same way. All-host and all-mem are each consistent; mixing traps |
 | 21 | The same-file rule | **kept** — the terminal stays with the type; the layering puts every consuming member beside it |
 | 22 | Handles | **one process-wide counter** for every stream table, host and mem, so a foreign handle is unknown, never a collision |
 | 23 | `[Fs, Streams]` everywhere | **effect prerequisites**: `effect Fs [Streams]` — wherever `Fs` is, `Streams` is too (transitively); every `Fs` handler has `Streams` as an implicit dependency; binding an `Fs` handler requires a `Streams` already bound. A *prerequisite*, not inheritance: inheritance would give each producer its own stream table |
@@ -97,7 +97,7 @@ layering, not a rule change, and it **replaces decisions 11–13 and the
 ### Built: the generator and SQS (2026-09-29)
 
 §8 steps 3 and 4 are built: `codegen/` (a `smithy-build` plugin plus a driver,
-Gradle wrapper checked in), `aws.sqs` for six operations (CreateQueue,
+Gradle wrapper checked in), `aws/sqs` for six operations (CreateQueue,
 GetQueueUrl, SendMessage, ReceiveMessage, DeleteMessage, DeleteQueue),
 `examples/sqs` in the suite (the generated fake and a hand-written
 in-memory double), and `demo/sqs_live` run by hand against the real SDKs and
@@ -105,7 +105,7 @@ the stand-in `local_sqs.py`, printing the same on both backends. Choices made
 while building, within the decisions above — worth a second look:
 
 - **Errors are `Err Checked<SqsFailure>`**, service-wide rather than per
-  operation: `Checked` for consistency with `std.fs`/`std.stream`, one type so
+  operation: `Checked` for consistency with `std/fs`/`std/stream`, one type so
   a caller's error handling is one function. (Rebuilt 2026-09-30 — see "Enums
   and errors as data" below.)
 - **An `operations` allowlist** in `smithy-build.json` rather than the whole
@@ -126,7 +126,7 @@ while building, within the decisions above — worth a second look:
 
 ### Built: S3 and streaming bodies (2026-09-30)
 
-§8 step 5: `aws.s3` for `PutObject` and `GetObject`, `examples/s3` in the
+§8 step 5: `aws/s3` for `PutObject` and `GetObject`, `examples/s3` in the
 suite (the generated fake and a hand-written `MemS3` over `MemFs`), and
 `demo/s3_live` with `local_s3.py`, run by hand through both SDKs with
 identical output — a file put and got back, a 3 MiB binary round trip
@@ -189,7 +189,7 @@ the decisions — worth a second look:
 
 ### Built: DynamoDB and its `AttributeValue` union (2026-10-17; a tagged union since 2026-12-31)
 
-`aws.ddb` for six operations — `GetItem`, `PutItem`, `DeleteItem`, `Query`,
+`aws/ddb` for six operations — `GetItem`, `PutItem`, `DeleteItem`, `Query`,
 `CreateTable`, `DeleteTable` — with `examples/ddb` in the suite (the
 generated fake and a hand-written `MemDdb`, identical output on both backends).
 This is the service D7 deferred ("DynamoDB first" was declined in favour of SQS
@@ -354,7 +354,7 @@ generator reads a model and writes text.
 | list / map | `List<T>` / `Map<Str, V>` | Smithy maps are string-keyed |
 | blob | `Bytes` | |
 | `@streaming` blob | `InStream` (D4) | §5 |
-| timestamp | `time.Instant` | `import std.time` in generated files |
+| timestamp | `time.Instant` | `import std/time/` in generated files |
 | document | **refused** | no `Document` type in Salvo yet; an operation using one is omitted with a note in the generated file |
 | event streams | **refused** | later |
 
@@ -366,13 +366,13 @@ Documentation traits become `//` doc comments on the struct, field or member
 A service is a **plain effect**. Each operation takes its input and a
 `Reply<Result<Output, …>>` and **returns immediately**; the host starts the
 SDK's coroutine or future and, on completion, discharges the reply through the
-runtime, exactly as `fire_after(wait, done: Reply<Fired>)` in `std.time` does
+runtime, exactly as `fire_after(wait, done: Reply<Fired>)` in `std/time` does
 today. No Salvo worker waits. This is D3: asynchrony lives in the `Reply`, not
 in the effect's kind, so the host needs no mailbox and every member is an
 ordinary `fn`.
 
 ```
-// generated, module aws.sqs
+// generated, module aws/sqs
 export effect Sqs {
     fn send_message(input: SendMessageInput, reply: Reply<Result<SendMessageOutput, Checked<SqsFailure>>>) -> None
         => !input, !reply
@@ -398,7 +398,7 @@ union of `ProfileCredentials` (already there; maps onto both SDKs' profile
 providers), `EnvironmentCredentials` and `DefaultChain` — plus `region` and an
 optional `endpoint` override, which is what running against LocalStack needs.
 
-## 5. Streaming: `std.stream` and `Streams`
+## 5. Streaming: `std/stream` and `Streams`
 
 S3 bodies are `@streaming blob` in both directions, and the host SDKs expose
 them as asynchronous byte streams. The general piece is a std module with
@@ -406,7 +406,7 @@ nothing AWS in it, and it is where *every* stream lives — files included
 (decisions 20–27).
 
 ```
-// std.stream
+// std/stream
 export noremote linear struct InStream { handle: Long }
 export noremote linear struct OutStream { handle: Long }
 
@@ -481,7 +481,7 @@ types without them.
    `fire_after` uses privately — on both backends, with the exactly-once
    contract stated in the generated skeleton. No language change: a plain
    effect member taking a `Reply` is already legal.
-3. **`std.stream`** (third sitting): effect prerequisites (`effect Fs
+3. **`std/stream`** (third sitting): effect prerequisites (`effect Fs
    [Streams]`), one handle counter, the `fs`/`stream` split with `Streams`,
    `HostStreams`/`MemStreams`, then `receive`, `from_bytes` and `pipe`;
    `Reply<T canbe linear>`.

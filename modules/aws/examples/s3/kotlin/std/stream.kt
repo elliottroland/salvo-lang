@@ -87,28 +87,28 @@ sealed interface Read<out T, out E> {
     data class Err<T, E>(override val value: E) : Read<T, E>
 }
 
-fun close__Packet_(streams_: Streams, p: Packet): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> {
+fun Packet_close(streams_: Streams, p: Packet): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> {
     val __destructured__1_: Packet = p
     val bytes: salvo.platform.std.core.bytes.Bytes = __destructured__1_.bytes
     val stream: InStream = __destructured__1_.stream
-    return streams_.close__InStream_(stream)
+    return streams_.inClose(stream)
 }
 
 interface Streams {
     fun readLine(s: InStream): String?
     fun readAll(s: InStream): salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<StreamError>>
     fun readBytes(s: InStream, max: Int): salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<StreamError>>
-    fun readTo__InStream_Bytes_Int_(s: InStream, buf: salvo.platform.std.core.bytes.MutBytes, max: Int): salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<StreamError>>
-    fun readTo__InStream_Str_(s: InStream, buf: salvo.platform.std.core.string.MutStr): salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<StreamError>>
+    fun readToBytes(s: InStream, buf: salvo.platform.std.core.bytes.MutBytes, max: Int): salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<StreamError>>
+    fun readToStr(s: InStream, buf: salvo.platform.std.core.string.MutStr): salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<StreamError>>
     fun readLineTo(s: InStream, buf: salvo.platform.std.core.string.MutStr): Boolean
-    fun position__InStream_(s: InStream): Long
-    fun close__InStream_(s: InStream): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>>
+    fun inPosition(s: InStream): Long
+    fun inClose(s: InStream): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>>
     fun write(s: OutStream, text: String): Long
     fun writeLine(s: OutStream, text: String): Long
     fun writeBytes(s: OutStream, data: salvo.platform.std.core.bytes.Bytes): Long
-    fun position__OutStream_(s: OutStream): Long
+    fun outPosition(s: OutStream): Long
     fun flush(s: OutStream): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>>
-    fun close__OutStream_(s: OutStream): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>>
+    fun outClose(s: OutStream): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>>
     fun receive(s: InStream, reply: salvo.SalvoReply)
     fun fromBytes(data: salvo.platform.std.core.bytes.Bytes): InStream
 }
@@ -132,30 +132,30 @@ class __Mon_Streams_(
         lock.lock()
         try { return inner.readBytes(s, max) } finally { lock.unlock() }
     }
-    override fun readTo__InStream_Bytes_Int_(s: InStream, buf: salvo.platform.std.core.bytes.MutBytes, max: Int): salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<StreamError>> {
+    override fun readToBytes(s: InStream, buf: salvo.platform.std.core.bytes.MutBytes, max: Int): salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<StreamError>> {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
         lock.lock()
-        try { return inner.readTo__InStream_Bytes_Int_(s, buf, max) } finally { lock.unlock() }
+        try { return inner.readToBytes(s, buf, max) } finally { lock.unlock() }
     }
-    override fun readTo__InStream_Str_(s: InStream, buf: salvo.platform.std.core.string.MutStr): salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<StreamError>> {
+    override fun readToStr(s: InStream, buf: salvo.platform.std.core.string.MutStr): salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<StreamError>> {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
         lock.lock()
-        try { return inner.readTo__InStream_Str_(s, buf) } finally { lock.unlock() }
+        try { return inner.readToStr(s, buf) } finally { lock.unlock() }
     }
     override fun readLineTo(s: InStream, buf: salvo.platform.std.core.string.MutStr): Boolean {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
         lock.lock()
         try { return inner.readLineTo(s, buf) } finally { lock.unlock() }
     }
-    override fun position__InStream_(s: InStream): Long {
+    override fun inPosition(s: InStream): Long {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
         lock.lock()
-        try { return inner.position__InStream_(s) } finally { lock.unlock() }
+        try { return inner.inPosition(s) } finally { lock.unlock() }
     }
-    override fun close__InStream_(s: InStream): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> {
+    override fun inClose(s: InStream): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
         lock.lock()
-        try { return inner.close__InStream_(s) } finally { lock.unlock() }
+        try { return inner.inClose(s) } finally { lock.unlock() }
     }
     override fun write(s: OutStream, text: String): Long {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
@@ -172,20 +172,20 @@ class __Mon_Streams_(
         lock.lock()
         try { return inner.writeBytes(s, data) } finally { lock.unlock() }
     }
-    override fun position__OutStream_(s: OutStream): Long {
+    override fun outPosition(s: OutStream): Long {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
         lock.lock()
-        try { return inner.position__OutStream_(s) } finally { lock.unlock() }
+        try { return inner.outPosition(s) } finally { lock.unlock() }
     }
     override fun flush(s: OutStream): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
         lock.lock()
         try { return inner.flush(s) } finally { lock.unlock() }
     }
-    override fun close__OutStream_(s: OutStream): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> {
+    override fun outClose(s: OutStream): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
         lock.lock()
-        try { return inner.close__OutStream_(s) } finally { lock.unlock() }
+        try { return inner.outClose(s) } finally { lock.unlock() }
     }
     override fun receive(s: InStream, reply: salvo.SalvoReply) {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
@@ -217,7 +217,7 @@ fun pipeStep(streams_: Streams, to: OutStream, done: salvo.SalvoReply, moved: Lo
         }
         (got is Read.End<*, *>) -> {
             val got__2_: Read_End_ = ((got as Read.End<*, *>).value as Read_End_)
-            val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> = streams_.close__OutStream_(to)
+            val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> = streams_.outClose(to)
             when {
                 (closed is salvo.std.core.result.Result.Ok<*, *>) -> {
                     val closed__3_: Unit = ((closed as salvo.std.core.result.Result.Ok<*, *>).value as Unit)
@@ -234,7 +234,7 @@ fun pipeStep(streams_: Streams, to: OutStream, done: salvo.SalvoReply, moved: Lo
         }
         (got is Read.Err<*, *>) -> {
             val got__5_: salvo.std.core.checked.Checked<StreamError> = ((got as Read.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
-            val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> = streams_.close__OutStream_(to)
+            val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> = streams_.outClose(to)
             when {
                 (closed is salvo.std.core.result.Result.Ok<*, *>) -> {
                     val closed__6_: Unit = ((closed as salvo.std.core.result.Result.Ok<*, *>).value as Unit)
@@ -263,7 +263,7 @@ fun lines(s: InStream): Lines {
     return Lines(s = s)
 }
 
-fun next__Lines_(streams_: Streams, p: Lines): String? {
+fun Lines_next(streams_: Streams, p: Lines): String? {
     val line: String? = streams_.readLine(p.s)
     return when {
         (line != null) -> {
@@ -279,8 +279,8 @@ fun next__Lines_(streams_: Streams, p: Lines): String? {
     }
 }
 
-fun close__Lines_(streams_: Streams, p: Lines): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> {
-    return streams_.close__InStream_(p.s)
+fun Lines_close(streams_: Streams, p: Lines): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> {
+    return streams_.inClose(p.s)
 }
 
 data class Chunks(
@@ -293,7 +293,7 @@ fun chunks(s: InStream, size: Int): Chunks {
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun next__Chunks_(streams_: Streams, p: Chunks): salvo.platform.std.core.bytes.Bytes? {
+fun Chunks_next(streams_: Streams, p: Chunks): salvo.platform.std.core.bytes.Bytes? {
     val got: salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<StreamError>> = streams_.readBytes(p.s, p.size)
     return when {
         (got is salvo.std.core.result.Result.Err<*, *>) -> {
@@ -315,8 +315,8 @@ fun next__Chunks_(streams_: Streams, p: Chunks): salvo.platform.std.core.bytes.B
     }
 }
 
-fun close__Chunks_(streams_: Streams, p: Chunks): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> {
-    return streams_.close__InStream_(p.s)
+fun Chunks_close(streams_: Streams, p: Chunks): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<StreamError>> {
+    return streams_.inClose(p.s)
 }
 
 fun streamChunkSize(): Int {
@@ -331,7 +331,7 @@ fun fillFrom(streams_: Streams, s: InStream, buf: salvo.platform.std.core.bytes.
         if (!(reading)) {
             break
         }
-        val got: salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<StreamError>> = streams_.readTo__InStream_Bytes_Int_(s, buf, salvo.std.stream.streamChunkSize())
+        val got: salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<StreamError>> = streams_.readToBytes(s, buf, salvo.std.stream.streamChunkSize())
         when {
             (got is salvo.std.core.result.Result.Err<*, *>) -> {
                 val got__1_: salvo.std.core.checked.Checked<StreamError> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
@@ -363,7 +363,7 @@ fun copyStream(streams_: Streams, s: InStream, w: OutStream): salvo.std.core.res
             break
         }
         salvo.std.core.bytes.clearPlatform_(buf)
-        val got: salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<StreamError>> = streams_.readTo__InStream_Bytes_Int_(s, buf, salvo.std.stream.streamChunkSize())
+        val got: salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<StreamError>> = streams_.readToBytes(s, buf, salvo.std.stream.streamChunkSize())
         when {
             (got is salvo.std.core.result.Result.Err<*, *>) -> {
                 val got__1_: salvo.std.core.checked.Checked<StreamError> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)

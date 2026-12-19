@@ -103,7 +103,7 @@ fun canonicalCompare(a: Any?, b: Any?): Int {
 
 /** [platform-value-type] For host code: a sorted set under the canonical ordering. */
 fun <T> canonicalSortedSet(elems: Iterable<T>): SalvoSortedSet<T> =
-    Mut_SortedSet(elems.toList(), ::canonicalCompare)
+    SortedSet_Mut_new(elems.toList(), ::canonicalCompare)
 
 /** [platform-value-type] For host code: a sorted map under the canonical ordering. */
 fun <K, V> canonicalSortedMap(entries: Iterable<Pair<K, V>>): SalvoSortedMap<K, V> {
@@ -115,10 +115,10 @@ fun <K, V> canonicalSortedMap(entries: Iterable<Pair<K, V>>): SalvoSortedMap<K, 
 // [platform-iterable] The host's loop over a set's elements, in order.
 fun <T> each(set: SortedSet<T>): Iterable<T> = set
 
-inline fun <T> SortedSet(elems: List<T>, cmp: (T, T) -> Int): SortedSet<T> = Mut_SortedSet(elems, cmp)
+inline fun <T> SortedSet_new(elems: List<T>, cmp: (T, T) -> Int): SortedSet<T> = SortedSet_Mut_new(elems, cmp)
 
 // A repeated member: the last wins, in the place they share.
-inline fun <T> Mut_SortedSet(elems: List<T>, cmp: (T, T) -> Int): MutSortedSet<T> {
+inline fun <T> SortedSet_Mut_new(elems: List<T>, cmp: (T, T) -> Int): MutSortedSet<T> {
     val s = SalvoSortedSet(ArrayList<T>(elems.size))
     for (e in elems) {
         val i = bisect(s.items, e, cmp)
@@ -148,16 +148,16 @@ fun <T> setSize(set: SortedSet<T>): Int = set.items.size
 // [kt-option-box] A generic `T?` is built with `salvo.some`: an element that is itself `None`
 // is a box, so it stays apart from the absent one.
 @Suppress("UNCHECKED_CAST")
-fun <T> min(set: SortedSet<T>): T? = if (set.items.isEmpty()) null else salvo.some(set.items.first()) as T?
+fun <T> SortedSet_min(set: SortedSet<T>): T? = if (set.items.isEmpty()) null else salvo.some(set.items.first()) as T?
 
 @Suppress("UNCHECKED_CAST")
-fun <T> max(set: SortedSet<T>): T? = if (set.items.isEmpty()) null else salvo.some(set.items.last()) as T?
+fun <T> SortedSet_max(set: SortedSet<T>): T? = if (set.items.isEmpty()) null else salvo.some(set.items.last()) as T?
 
 fun <T> toList(set: SortedSet<T>): MutableList<T> = ArrayList(set.items)
 
-inline fun <K, V> SortedMap(entries: List<Pair<K, V>>, cmp: (K, K) -> Int): SortedMap<K, V> = Mut_SortedMap(entries, cmp)
+inline fun <K, V> SortedMap_new(entries: List<Pair<K, V>>, cmp: (K, K) -> Int): SortedMap<K, V> = SortedMap_Mut_new(entries, cmp)
 
-inline fun <K, V> Mut_SortedMap(entries: List<Pair<K, V>>, cmp: (K, K) -> Int): MutSortedMap<K, V> {
+inline fun <K, V> SortedMap_Mut_new(entries: List<Pair<K, V>>, cmp: (K, K) -> Int): MutSortedMap<K, V> {
     val m = SalvoSortedMap(ArrayList<K>(entries.size), ArrayList<V>(entries.size))
     for ((k, v) in entries) m.store(k, v, cmp)
     return m
@@ -186,10 +186,10 @@ inline fun <K, V> containsKey(map: SortedMap<K, V>, key: K, cmp: (K, K) -> Int):
 fun <K, V> mapSize(map: SortedMap<K, V>): Int = map.keys.size
 
 @Suppress("UNCHECKED_CAST")
-fun <K, V> firstKey(map: SortedMap<K, V>): K? = if (map.keys.isEmpty()) null else salvo.some(map.keys.first()) as K?
+fun <K, V> SortedMap_first_key(map: SortedMap<K, V>): K? = if (map.keys.isEmpty()) null else salvo.some(map.keys.first()) as K?
 
 @Suppress("UNCHECKED_CAST")
-fun <K, V> lastKey(map: SortedMap<K, V>): K? = if (map.keys.isEmpty()) null else salvo.some(map.keys.last()) as K?
+fun <K, V> SortedMap_last_key(map: SortedMap<K, V>): K? = if (map.keys.isEmpty()) null else salvo.some(map.keys.last()) as K?
 
 fun <K, V> keyList(map: SortedMap<K, V>): MutableList<K> = ArrayList(map.keys)
 

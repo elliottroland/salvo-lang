@@ -53,7 +53,7 @@ fun showItem(item: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.Attribu
     val names: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
     val __pass__1_: salvo.std.core.map.MapKeyIter<String> = salvo.std.core.map.keys(item)
     while (true) {
-        val __step__2_: String? = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
+        val __step__2_: String? = salvo.std.core.map.MapKeyIter_next(__pass__1_)
         when {
             (__step__2_ != null) -> {
                 val __emitted__3_: String = __step__2_!!
@@ -68,7 +68,7 @@ fun showItem(item: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.Attribu
     val ks: List<String> = names
     val parts: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
     for (k in salvo.platform.std.core.list.each(salvo.std.core.list.sort(ks, { __a0_, __a1_ -> salvo.__salvoCompare_(__a0_, __a1_) }))) {
-        val v: salvo.aws.ddb.AttributeValue? = salvo.std.core.map.getPlatform_(item, k, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+        val v: salvo.aws.ddb.AttributeValue? = salvo.std.core.map.Map_get_platform_(item, k, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         if ((v == null)) {
             continue
         }
@@ -80,10 +80,10 @@ fun showItem(item: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.Attribu
 }
 
 fun rebuild(item: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue>): salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue> {
-    val out: salvo.platform.std.core.map.MutMap<String, salvo.aws.ddb.AttributeValue> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<String, salvo.aws.ddb.AttributeValue>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    val out: salvo.platform.std.core.map.MutMap<String, salvo.aws.ddb.AttributeValue> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<String, salvo.aws.ddb.AttributeValue>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     val __pass__1_: salvo.std.core.map.MapEntriesIter<String, salvo.aws.ddb.AttributeValue> = salvo.std.core.map.iter(item)
     while (true) {
-        val __step__2_: salvo.std.core.map.MapEntry<String, salvo.aws.ddb.AttributeValue>? = salvo.std.core.map.next__MapEntriesIter_(__pass__1_)
+        val __step__2_: salvo.std.core.map.MapEntry<String, salvo.aws.ddb.AttributeValue>? = salvo.std.core.map.MapEntriesIter_next(__pass__1_)
         when {
             (__step__2_ != null) -> {
                 val __emitted__3_: salvo.std.core.map.MapEntry<String, salvo.aws.ddb.AttributeValue> = __step__2_!!
@@ -122,24 +122,24 @@ fun roundTrip(ddb_: salvo.aws.ddb.Ddb, console_: salvo.std.core.console.Console,
     val made: salvo.std.core.result.Result<salvo.aws.ddb.CreateTableOutput, salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>> = kotlin.run {
         val (r, __wid_) = salvo.SalvoSched.waiter()
         salvo.SalvoSched.waiterDecoder(__wid_, { _: ByteArray -> kotlin.Pair(false, null) })
-        ddb_.createTable(salvo.aws.ddb.CreateTableInput(attributeDefinitions = salvo.std.core.list.List__T_TArray_(salvo.aws.ddb.AttributeDefinition(attributeName = "id", attributeType = "S"), mutableListOf<salvo.aws.ddb.AttributeDefinition>()), tableName = table, keySchema = salvo.std.core.list.List__T_TArray_(salvo.aws.ddb.KeySchemaElement(attributeName = "id", keyType = "HASH"), mutableListOf<salvo.aws.ddb.KeySchemaElement>()), localSecondaryIndexes = null, globalSecondaryIndexes = null, billingMode = null, provisionedThroughput = null, streamSpecification = null, sseSpecification = null, tags = null, tableClass = null, deletionProtectionEnabled = null, warmThroughput = null, resourcePolicy = null, onDemandThroughput = null, globalTableSourceArn = null, globalTableSettingsReplicationMode = null, vectorIndexes = null), r)
+        ddb_.createTable(salvo.aws.ddb.CreateTableInput(attributeDefinitions = salvo.std.core.list.List_new(salvo.aws.ddb.AttributeDefinition(attributeName = "id", attributeType = "S"), mutableListOf<salvo.aws.ddb.AttributeDefinition>()), tableName = table, keySchema = salvo.std.core.list.List_new(salvo.aws.ddb.KeySchemaElement(attributeName = "id", keyType = "HASH"), mutableListOf<salvo.aws.ddb.KeySchemaElement>()), localSecondaryIndexes = null, globalSecondaryIndexes = null, billingMode = null, provisionedThroughput = null, streamSpecification = null, sseSpecification = null, tags = null, tableClass = null, deletionProtectionEnabled = null, warmThroughput = null, resourcePolicy = null, onDemandThroughput = null, globalTableSourceArn = null, globalTableSettingsReplicationMode = null, vectorIndexes = null), r)
         salvo.SalvoSched.awaitReply(__wid_) as salvo.std.core.result.Result<salvo.aws.ddb.CreateTableOutput, salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>>
     }
     when {
         (made is salvo.std.core.result.Result.Ok<*, *>) -> {
             val made__1_: salvo.aws.ddb.CreateTableOutput = ((made as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.ddb.CreateTableOutput)
-            salvo.std.core.console.println__Str_(console_, "created table ${table}")
+            salvo.std.core.console.Str_println(console_, "created table ${table}")
         }
         (made is salvo.std.core.result.Result.Err<*, *>) -> {
             val madeErr: salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure> = ((made as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>)
-            salvo.std.core.console.println__Str_(console_, "create_table: ${salvo.main.describe(salvo.std.core.checked.detach(madeErr))}")
+            salvo.std.core.console.Str_println(console_, "create_table: ${salvo.main.describe(salvo.std.core.checked.detach(madeErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:122:5"))
         }
     }
-    val item: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue> = salvo.std.core.map.Map_platform_(mutableListOf<kotlin.Pair<String, salvo.aws.ddb.AttributeValue>>(kotlin.Pair("id", salvo.main.s("user-42")), kotlin.Pair("name", salvo.main.s("Ada")), kotlin.Pair("age", salvo.main.n("37")), kotlin.Pair("active", salvo.main.boolean(true))), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    salvo.std.core.console.println__Str_(console_, "put ${salvo.main.showItem(item)}")
+    val item: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue> = salvo.std.core.map.Map_new_platform_(mutableListOf<kotlin.Pair<String, salvo.aws.ddb.AttributeValue>>(kotlin.Pair("id", salvo.main.s("user-42")), kotlin.Pair("name", salvo.main.s("Ada")), kotlin.Pair("age", salvo.main.n("37")), kotlin.Pair("active", salvo.main.boolean(true))), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    salvo.std.core.console.Str_println(console_, "put ${salvo.main.showItem(item)}")
     val put: salvo.std.core.result.Result<salvo.aws.ddb.PutItemOutput, salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>> = kotlin.run {
         val (r, __wid_) = salvo.SalvoSched.waiter()
         salvo.SalvoSched.waiterDecoder(__wid_, { _: ByteArray -> kotlin.Pair(false, null) })
@@ -152,7 +152,7 @@ fun roundTrip(ddb_: salvo.aws.ddb.Ddb, console_: salvo.std.core.console.Console,
         }
         (put is salvo.std.core.result.Result.Err<*, *>) -> {
             val putErr: salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure> = ((put as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>)
-            salvo.std.core.console.println__Str_(console_, "put_item: ${salvo.main.describe(salvo.std.core.checked.detach(putErr))}")
+            salvo.std.core.console.Str_println(console_, "put_item: ${salvo.main.describe(salvo.std.core.checked.detach(putErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:143:5"))
@@ -161,7 +161,7 @@ fun roundTrip(ddb_: salvo.aws.ddb.Ddb, console_: salvo.std.core.console.Console,
     val got: salvo.std.core.result.Result<salvo.aws.ddb.GetItemOutput, salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>> = kotlin.run {
         val (r, __wid_) = salvo.SalvoSched.waiter()
         salvo.SalvoSched.waiterDecoder(__wid_, { _: ByteArray -> kotlin.Pair(false, null) })
-        ddb_.getItem(salvo.aws.ddb.GetItemInput(tableName = table, key = salvo.std.core.map.Map_platform_(mutableListOf<kotlin.Pair<String, salvo.aws.ddb.AttributeValue>>(kotlin.Pair("id", salvo.main.s("user-42"))), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }), attributesToGet = null, consistentRead = null, returnConsumedCapacity = null, projectionExpression = null, expressionAttributeNames = null), r)
+        ddb_.getItem(salvo.aws.ddb.GetItemInput(tableName = table, key = salvo.std.core.map.Map_new_platform_(mutableListOf<kotlin.Pair<String, salvo.aws.ddb.AttributeValue>>(kotlin.Pair("id", salvo.main.s("user-42"))), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }), attributesToGet = null, consistentRead = null, returnConsumedCapacity = null, projectionExpression = null, expressionAttributeNames = null), r)
         salvo.SalvoSched.awaitReply(__wid_) as salvo.std.core.result.Result<salvo.aws.ddb.GetItemOutput, salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>>
     }
     when {
@@ -169,15 +169,15 @@ fun roundTrip(ddb_: salvo.aws.ddb.Ddb, console_: salvo.std.core.console.Console,
             val gotOk: salvo.aws.ddb.GetItemOutput = ((got as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.ddb.GetItemOutput)
             val found: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue>? = gotOk.item
             if ((found == null)) {
-                salvo.std.core.console.println__Str_(console_, "got nothing")
+                salvo.std.core.console.Str_println(console_, "got nothing")
             } else {
                 val foundSome: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue> = found!!
-                salvo.std.core.console.println__Str_(console_, "got ${salvo.main.showItem(foundSome)}")
+                salvo.std.core.console.Str_println(console_, "got ${salvo.main.showItem(foundSome)}")
             }
         }
         (got is salvo.std.core.result.Result.Err<*, *>) -> {
             val gotErr: salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>)
-            salvo.std.core.console.println__Str_(console_, "get_item: ${salvo.main.describe(salvo.std.core.checked.detach(gotErr))}")
+            salvo.std.core.console.Str_println(console_, "get_item: ${salvo.main.describe(salvo.std.core.checked.detach(gotErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:154:5"))
@@ -186,17 +186,17 @@ fun roundTrip(ddb_: salvo.aws.ddb.Ddb, console_: salvo.std.core.console.Console,
     val gone: salvo.std.core.result.Result<salvo.aws.ddb.DeleteItemOutput, salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>> = kotlin.run {
         val (r, __wid_) = salvo.SalvoSched.waiter()
         salvo.SalvoSched.waiterDecoder(__wid_, { _: ByteArray -> kotlin.Pair(false, null) })
-        ddb_.deleteItem(salvo.aws.ddb.DeleteItemInput(tableName = table, key = salvo.std.core.map.Map_platform_(mutableListOf<kotlin.Pair<String, salvo.aws.ddb.AttributeValue>>(kotlin.Pair("id", salvo.main.s("user-42"))), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }), expected = null, conditionalOperator = null, returnValues = null, returnConsumedCapacity = null, returnItemCollectionMetrics = null, conditionExpression = null, expressionAttributeNames = null, expressionAttributeValues = null, returnValuesOnConditionCheckFailure = null), r)
+        ddb_.deleteItem(salvo.aws.ddb.DeleteItemInput(tableName = table, key = salvo.std.core.map.Map_new_platform_(mutableListOf<kotlin.Pair<String, salvo.aws.ddb.AttributeValue>>(kotlin.Pair("id", salvo.main.s("user-42"))), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }), expected = null, conditionalOperator = null, returnValues = null, returnConsumedCapacity = null, returnItemCollectionMetrics = null, conditionExpression = null, expressionAttributeNames = null, expressionAttributeValues = null, returnValuesOnConditionCheckFailure = null), r)
         salvo.SalvoSched.awaitReply(__wid_) as salvo.std.core.result.Result<salvo.aws.ddb.DeleteItemOutput, salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>>
     }
     when {
         (gone is salvo.std.core.result.Result.Ok<*, *>) -> {
             val gone__3_: salvo.aws.ddb.DeleteItemOutput = ((gone as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.ddb.DeleteItemOutput)
-            salvo.std.core.console.println__Str_(console_, "deleted user-42")
+            salvo.std.core.console.Str_println(console_, "deleted user-42")
         }
         (gone is salvo.std.core.result.Result.Err<*, *>) -> {
             val goneErr: salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure> = ((gone as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>)
-            salvo.std.core.console.println__Str_(console_, "delete_item: ${salvo.main.describe(salvo.std.core.checked.detach(goneErr))}")
+            salvo.std.core.console.Str_println(console_, "delete_item: ${salvo.main.describe(salvo.std.core.checked.detach(goneErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:173:5"))
@@ -225,8 +225,8 @@ fun describe(e: salvo.aws.ddb.DdbFailure): String {
 }
 
 class MemDdb : salvo.aws.ddb.Ddb {
-    var rows: salvo.platform.std.core.map.MutMap<String, salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue>> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<String, salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue>>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    var tables: salvo.platform.std.core.set.MutSet<String> = salvo.std.core.set.Mut_Set_platform_(mutableListOf<String>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var rows: salvo.platform.std.core.map.MutMap<String, salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue>> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<String, salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue>>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var tables: salvo.platform.std.core.set.MutSet<String> = salvo.std.core.set.Set_Mut_new_platform_(mutableListOf<String>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     override fun createTable(input: salvo.aws.ddb.CreateTableInput, reply: salvo.SalvoReply) {
         salvo.std.core.set.addPlatform_(tables, input.tableName, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         reply.send(salvo.std.core.result.Result.Ok<salvo.aws.ddb.CreateTableOutput, salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>>(salvo.aws.ddb.CreateTableOutput(tableDescription = null)))
@@ -257,7 +257,7 @@ class MemDdb : salvo.aws.ddb.Ddb {
             return
         }
         val rowKey: String = "${input.tableName}\t${salvo.main.keyText(input.key, "id")}"
-        val row: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue>? = salvo.std.core.map.getPlatform_(rows, rowKey, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+        val row: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue>? = salvo.std.core.map.Map_get_platform_(rows, rowKey, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         if ((row == null)) {
             reply.send(salvo.std.core.result.Result.Ok<salvo.aws.ddb.GetItemOutput, salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>>(salvo.aws.ddb.GetItemOutput(item = null, consumedCapacity = null)))
             null
@@ -285,7 +285,7 @@ class MemDdb : salvo.aws.ddb.Ddb {
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun keyText(item: salvo.platform.std.core.map.Map<String, salvo.aws.ddb.AttributeValue>, name: String): String {
-    val found: salvo.aws.ddb.AttributeValue? = salvo.std.core.map.getPlatform_(item, name, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    val found: salvo.aws.ddb.AttributeValue? = salvo.std.core.map.Map_get_platform_(item, name, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     if ((found == null)) {
         return ""
     }
@@ -343,16 +343,16 @@ fun main() {
     salvo.SalvoSched.setProtocols(kotlin.collections.listOf(kotlin.Pair("Faults", salvo.std.core.actor.__PROTO_Faults_), kotlin.Pair("Timer", salvo.std.time.__PROTO_Timer_), kotlin.Pair("TimerCtl", salvo.std.time.__PROTO_TimerCtl_), kotlin.Pair("Wheel", salvo.std.runtime.timers.__PROTO_Wheel_)))
     val __use__1_: salvo.std.core.console.__Platform_StdConsole_ = salvo.std.core.console.__Platform_StdConsole_()
     val __handle__2_: salvo.std.core.console.Console = __use__1_
-    salvo.std.core.console.println__Str_(__handle__2_, "-- FakeDdb --")
+    salvo.std.core.console.Str_println(__handle__2_, "-- FakeDdb --")
     kotlin.run {
         val __use__3_: salvo.aws.ddb.FakeDdb = salvo.aws.ddb.FakeDdb()
         val __lock___use__3__ = java.util.concurrent.locks.ReentrantLock()
         val __handle__4_: salvo.aws.ddb.Ddb = salvo.aws.ddb.__Mon_Ddb_(__use__3_, __lock___use__3__)
         val __handle__5_: salvo.aws.ddb.DdbCalls = salvo.aws.ddb.__Mon_DdbCalls_(__use__3_, __lock___use__3__)
         salvo.main.roundTrip(__handle__4_, __handle__2_, "users")
-        salvo.std.core.console.println__Str_(__handle__2_, "calls: ${salvo.std.core.list.toStr(__handle__5_.calls(), { __a0_ -> __a0_ })}")
+        salvo.std.core.console.Str_println(__handle__2_, "calls: ${salvo.std.core.list.toStr(__handle__5_.calls(), { __a0_ -> __a0_ })}")
     }
-    salvo.std.core.console.println__Str_(__handle__2_, "-- MemDdb --")
+    salvo.std.core.console.Str_println(__handle__2_, "-- MemDdb --")
     kotlin.run {
         val __use__6_: MemDdb = MemDdb()
         val __lock___use__6__ = java.util.concurrent.locks.ReentrantLock()
@@ -361,17 +361,17 @@ fun main() {
         val missing: salvo.std.core.result.Result<salvo.aws.ddb.GetItemOutput, salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>> = kotlin.run {
             val (r, __wid_) = salvo.SalvoSched.waiter()
             salvo.SalvoSched.waiterDecoder(__wid_, { _: ByteArray -> kotlin.Pair(false, null) })
-            __handle__7_.getItem(salvo.aws.ddb.GetItemInput(tableName = "nowhere", key = salvo.std.core.map.Map_platform_(mutableListOf<kotlin.Pair<String, salvo.aws.ddb.AttributeValue>>(kotlin.Pair("id", salvo.main.s("x"))), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }), attributesToGet = null, consistentRead = null, returnConsumedCapacity = null, projectionExpression = null, expressionAttributeNames = null), r)
+            __handle__7_.getItem(salvo.aws.ddb.GetItemInput(tableName = "nowhere", key = salvo.std.core.map.Map_new_platform_(mutableListOf<kotlin.Pair<String, salvo.aws.ddb.AttributeValue>>(kotlin.Pair("id", salvo.main.s("x"))), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }), attributesToGet = null, consistentRead = null, returnConsumedCapacity = null, projectionExpression = null, expressionAttributeNames = null), r)
             salvo.SalvoSched.awaitReply(__wid_) as salvo.std.core.result.Result<salvo.aws.ddb.GetItemOutput, salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>>
         }
         when {
             (missing is salvo.std.core.result.Result.Ok<*, *>) -> {
                 val missing__8_: salvo.aws.ddb.GetItemOutput = ((missing as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.ddb.GetItemOutput)
-                salvo.std.core.console.println__Str_(__handle__2_, "unexpected ok")
+                salvo.std.core.console.Str_println(__handle__2_, "unexpected ok")
             }
             (missing is salvo.std.core.result.Result.Err<*, *>) -> {
                 val missingErr: salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure> = ((missing as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.ddb.DdbFailure>)
-                salvo.std.core.console.println__Str_(__handle__2_, "get_item: ${salvo.main.describe(salvo.std.core.checked.detach(missingErr))}")
+                salvo.std.core.console.Str_println(__handle__2_, "get_item: ${salvo.main.describe(salvo.std.core.checked.detach(missingErr))}")
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:335:9"))

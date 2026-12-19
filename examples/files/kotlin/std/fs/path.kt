@@ -23,7 +23,7 @@ fun isAbsolute(p: Path): Boolean {
     return salvo.std.core.string.startsWithPlatform_(p.value, "/")
 }
 
-fun join__Path_Str_(p: Path, child: String): Path {
+fun Path_join(p: Path, child: String): Path {
     if ((salvo.std.core.string.startsWithPlatform_(child, "/") || salvo.std.core.string.isEmpty(p.value))) {
         return salvo.std.fs.path.path(child)
     }
@@ -33,8 +33,8 @@ fun join__Path_Str_(p: Path, child: String): Path {
     return salvo.std.fs.path.path("${p.value}/${child}")
 }
 
-fun join__Path_Path_(p: Path, child: Path): Path {
-    return salvo.std.fs.path.join__Path_Str_(p, child.value)
+fun Path_join_path(p: Path, child: Path): Path {
+    return salvo.std.fs.path.Path_join(p, child.value)
 }
 
 fun parent(p: Path): Path? {
@@ -127,7 +127,7 @@ fun withExtension(p: Path, ext: String): Path {
         val up: Path? = salvo.std.fs.path.parent(p)
         if ((up != null)) {
             val dir: Path = up!!
-            return salvo.std.fs.path.join__Path_Str_(dir, name)
+            return salvo.std.fs.path.Path_join(dir, name)
         }
         return salvo.std.fs.path.path(name)
     }

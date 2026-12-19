@@ -1,10 +1,12 @@
 use crate::std_core_bytes::Bytes;
+use crate::std_core_list::List_get_platform_;
 use crate::std_runtime::Parker;
 use crate::std_core_list::add_platform_;
 use crate::std_core_bytes::append_platform_;
 use crate::std_core_bytes::bytes_of;
 use crate::std_runtime::external_begin;
 use crate::std_runtime::external_end;
+use crate::std_core_bytes::get_platform_;
 use crate::std_core_bytes::index_of_platform_;
 use crate::std_core_bytes::mut_bytes;
 use crate::std_runtime::park_platform_;
@@ -443,7 +445,7 @@ impl crate::std_runtime_streams::__Stateful_StreamTable_ for Streams {
             };
             if ({
                 let mut __proj__1_: &crate::std_runtime_streams::Pending = {
-                    let mut __pick3_: Option<&crate::std_runtime_streams::Pending> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.pending, i) { Some(__l1__) => Some(&self.pending[__l1__]), None => None } };
+                    let mut __pick3_: Option<&crate::std_runtime_streams::Pending> = { match crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&self.pending, i) { Some(__l1__) => Some(&self.pending[__l1__]), None => None } };
                     if __pick3_.is_some() {
                         let mut __kept3_ = __pick3_.unwrap();
                         __kept3_
@@ -468,7 +470,7 @@ pub fn index_in(keys: &Vec<i64>, mut handle: i64) -> i32 {
             break;
         };
         if ({
-            let mut __pick4_: Option<i64> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(keys, i);
+            let mut __pick4_: Option<i64> = crate::std_core_list::List_get_platform_::<_, crate::seq::Stored>(keys, i);
             if __pick4_.is_some() {
                 let mut __kept4_ = __pick4_.unwrap();
                 __kept4_

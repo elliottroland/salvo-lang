@@ -164,7 +164,8 @@ fn scoping() [Logger, use] -> None {
 //
 // `record` on two effects is the natural spelling, not a collision. A bare
 // call resolves through whichever effect actually has a handler here; where
-// both do, `@` picks — the same selector that picks a module's overload.
+// both do, `Audit.record(what)` names the effect, the spelling that names
+// any namespace's function.
 effect Audit {
     fn record(what: Str) -> None => what
 }
@@ -192,8 +193,8 @@ fn audit_only(what: Str) [Audit] -> None => what {
 
 // Both are, so both calls say which.
 fn audit_and_measure(what: Str) [Audit, Metrics] -> None => what {
-    record@Audit(what)
-    record@Metrics(what)
+    Audit.record(what)
+    Metrics.record(what)
 }
 
 // ===== 7. two instances of one generic effect =====

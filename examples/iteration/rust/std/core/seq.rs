@@ -1,7 +1,7 @@
 use crate::std_core_list::add_platform_;
 
 
-pub fn map__It_Fn_<'i_, It: crate::lent::Lent + crate::lent::LentMut + 'i_, T: crate::lent::Own + 'i_, U: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, mut it: crate::lent::Mut<'_, It>, f: &'i_ mut dyn FnMut(&E, crate::lent::Ref<'_, T>) -> U, next: &'i_ mut dyn FnMut(&E, crate::lent::Mut<'_, It>) -> Option<T>) -> Vec<U> {
+pub fn map<'i_, It: crate::lent::Lent + crate::lent::LentMut + 'i_, T: crate::lent::Own + 'i_, U: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, mut it: crate::lent::Mut<'_, It>, f: &'i_ mut dyn FnMut(&E, crate::lent::Ref<'_, T>) -> U, next: &'i_ mut dyn FnMut(&E, crate::lent::Mut<'_, It>) -> Option<T>) -> Vec<U> {
     let mut out: Vec<U> = vec![];
     loop {
         let mut __step__2_: Option<T> = next(e_, <It as crate::lent::LentMut>::reborrow(&mut it));
@@ -16,7 +16,7 @@ pub fn map__It_Fn_<'i_, It: crate::lent::Lent + crate::lent::LentMut + 'i_, T: c
     return out;
 }
 
-pub fn filter__It_Fn_<'i_, It: crate::lent::Lent + crate::lent::LentMut + 'i_, T: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, mut it: crate::lent::Mut<'_, It>, keep: &'i_ mut dyn FnMut(&E, crate::lent::Ref<'_, T>) -> bool, next: &'i_ mut dyn FnMut(&E, crate::lent::Mut<'_, It>) -> Option<T>) -> Vec<T> {
+pub fn filter<'i_, It: crate::lent::Lent + crate::lent::LentMut + 'i_, T: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, mut it: crate::lent::Mut<'_, It>, keep: &'i_ mut dyn FnMut(&E, crate::lent::Ref<'_, T>) -> bool, next: &'i_ mut dyn FnMut(&E, crate::lent::Mut<'_, It>) -> Option<T>) -> Vec<T> {
     let mut out: Vec<T> = vec![];
     loop {
         let mut __step__2_: Option<T> = next(e_, <It as crate::lent::LentMut>::reborrow(&mut it));
@@ -33,7 +33,7 @@ pub fn filter__It_Fn_<'i_, It: crate::lent::Lent + crate::lent::LentMut + 'i_, T
     return out;
 }
 
-pub fn reduce__It_A_Fn_<'i_, It: crate::lent::Lent + crate::lent::LentMut + 'i_, T: crate::lent::Own + 'i_, A: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, mut it: crate::lent::Mut<'_, It>, mut init: crate::lent::Ref<'_, A>, f: &'i_ mut dyn FnMut(&E, crate::lent::Ref<'_, A>, crate::lent::Ref<'_, T>) -> A, next: &'i_ mut dyn FnMut(&E, crate::lent::Mut<'_, It>) -> Option<T>) -> A {
+pub fn reduce<'i_, It: crate::lent::Lent + crate::lent::LentMut + 'i_, T: crate::lent::Own + 'i_, A: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, mut it: crate::lent::Mut<'_, It>, mut init: crate::lent::Ref<'_, A>, f: &'i_ mut dyn FnMut(&E, crate::lent::Ref<'_, A>, crate::lent::Ref<'_, T>) -> A, next: &'i_ mut dyn FnMut(&E, crate::lent::Mut<'_, It>) -> Option<T>) -> A {
     let mut acc: A = <A as crate::lent::Own>::own(init);
     loop {
         let mut __step__2_: Option<T> = next(e_, <It as crate::lent::LentMut>::reborrow(&mut it));
@@ -48,7 +48,7 @@ pub fn reduce__It_A_Fn_<'i_, It: crate::lent::Lent + crate::lent::LentMut + 'i_,
     return acc;
 }
 
-pub fn map__List_Fn_<'i_, T: crate::lent::Own + 'i_, U: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, list: &Vec<T>, f: &'i_ mut dyn FnMut(&E, crate::lent::Ref<'_, T>) -> U) -> Vec<U> {
+pub fn List_map<'i_, T: crate::lent::Own + 'i_, U: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, list: &Vec<T>, f: &'i_ mut dyn FnMut(&E, crate::lent::Ref<'_, T>) -> U) -> Vec<U> {
     let mut out: Vec<U> = vec![];
     for mut x in list.iter() {
         crate::std_core_list::add_platform_::<U>(&mut out, f(e_, crate::lent::LentAt::lend(crate::lent::Peel::<'_, T>::peel(x))));
@@ -56,7 +56,7 @@ pub fn map__List_Fn_<'i_, T: crate::lent::Own + 'i_, U: crate::lent::Own + 'i_, 
     return out;
 }
 
-pub fn filter__List_Fn_<'i_, 'a_, T: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, list: &'a_ Vec<T>, keep: &'i_ mut dyn FnMut(&E, crate::lent::Ref<'_, T>) -> bool) -> Vec<&'a_ T> {
+pub fn List_filter<'i_, 'a_, T: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, list: &'a_ Vec<T>, keep: &'i_ mut dyn FnMut(&E, crate::lent::Ref<'_, T>) -> bool) -> Vec<&'a_ T> {
     let mut out: Vec<&T> = vec![];
     for mut x in list.iter() {
         if keep(e_, crate::lent::LentAt::lend(crate::lent::Peel::<'_, T>::peel(x))) {
@@ -66,7 +66,7 @@ pub fn filter__List_Fn_<'i_, 'a_, T: crate::lent::Own + 'i_, E: crate::lent::Own
     return out;
 }
 
-pub fn reduce__List_A_Fn_<'i_, T: crate::lent::Own + 'i_, A: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, list: &Vec<T>, mut init: A, f: &'i_ mut dyn FnMut(&E, crate::lent::Ref<'_, A>, crate::lent::Ref<'_, T>) -> A) -> A {
+pub fn List_reduce<'i_, T: crate::lent::Own + 'i_, A: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, list: &Vec<T>, mut init: A, f: &'i_ mut dyn FnMut(&E, crate::lent::Ref<'_, A>, crate::lent::Ref<'_, T>) -> A) -> A {
     let mut acc: A = init.clone();
     for mut x in list.iter() {
         acc = f(e_, crate::lent::LentAt::lend(&*&acc), crate::lent::LentAt::lend(crate::lent::Peel::<'_, T>::peel(x)));
@@ -125,7 +125,7 @@ impl<It: std::fmt::Debug, T: std::fmt::Debug, U: std::fmt::Debug, E: std::fmt::D
     }
 }
 
-pub fn next__Mapping_<It: crate::lent::Lent, T: crate::lent::Own, U: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, m: &mut crate::std_core_seq::Mapping<It, T, U, E, __R0_>, __r0_: &__R0_) -> Option<U> {
+pub fn Mapping_next<It: crate::lent::Lent, T: crate::lent::Own, U: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, m: &mut crate::std_core_seq::Mapping<It, T, U, E, __R0_>, __r0_: &__R0_) -> Option<U> {
     let mut step = m.step.clone();
     let mut x: Option<T> = step(e_, &mut m.src, &*__r0_);
     if x.is_none() {
@@ -141,7 +141,7 @@ pub fn mapping<It: crate::lent::Lent, T: crate::lent::Own, U: crate::lent::Own, 
     return crate::std_core_seq::Mapping { src: it, step: std::sync::Arc::new(next), f: std::sync::Arc::new(f) };
 }
 
-pub fn detach__Mapping_<It: crate::lent::Lent, T: crate::lent::Own, U: crate::lent::Own, E: crate::lent::Own, __R0_>(mut it: crate::std_core_seq::Mapping<It, T, U, E, __R0_>, __r0_: &__R0_) -> It {
+pub fn Mapping_detach<It: crate::lent::Lent, T: crate::lent::Own, U: crate::lent::Own, E: crate::lent::Own, __R0_>(mut it: crate::std_core_seq::Mapping<It, T, U, E, __R0_>, __r0_: &__R0_) -> It {
     return it.src;
 }
 
@@ -163,7 +163,7 @@ impl<It: std::fmt::Debug, T: std::fmt::Debug, E: std::fmt::Debug, __R0_> std::fm
     }
 }
 
-pub fn next__Filtering_<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, t: &mut crate::std_core_seq::Filtering<It, T, E, __R0_>, __r0_: &__R0_) -> Option<T> {
+pub fn Filtering_next<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, t: &mut crate::std_core_seq::Filtering<It, T, E, __R0_>, __r0_: &__R0_) -> Option<T> {
     let mut step = t.step.clone();
     let mut keep = t.keep.clone();
     loop {
@@ -185,7 +185,7 @@ pub fn filtering<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own
     return crate::std_core_seq::Filtering { src: it, step: std::sync::Arc::new(next), keep: std::sync::Arc::new(keep) };
 }
 
-pub fn detach__Filtering_<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(mut it: crate::std_core_seq::Filtering<It, T, E, __R0_>, __r0_: &__R0_) -> It {
+pub fn Filtering_detach<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(mut it: crate::std_core_seq::Filtering<It, T, E, __R0_>, __r0_: &__R0_) -> It {
     return it.src;
 }
 
@@ -207,7 +207,7 @@ impl<It: std::fmt::Debug, T: std::fmt::Debug, E: std::fmt::Debug, __R0_> std::fm
     }
 }
 
-pub fn next__Taking_<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, t: &mut crate::std_core_seq::Taking<It, T, E, __R0_>, __r0_: &__R0_) -> Option<T> {
+pub fn Taking_next<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, t: &mut crate::std_core_seq::Taking<It, T, E, __R0_>, __r0_: &__R0_) -> Option<T> {
     if (t.left <= 0i32) {
         return None;
     };
@@ -220,7 +220,7 @@ pub fn taking<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, _
     return crate::std_core_seq::Taking { src: it, step: std::sync::Arc::new(next), left: n };
 }
 
-pub fn detach__Taking_<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(mut it: crate::std_core_seq::Taking<It, T, E, __R0_>, __r0_: &__R0_) -> It {
+pub fn Taking_detach<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(mut it: crate::std_core_seq::Taking<It, T, E, __R0_>, __r0_: &__R0_) -> It {
     return it.src;
 }
 
@@ -244,7 +244,7 @@ impl<It: std::fmt::Debug, T: std::fmt::Debug, E: std::fmt::Debug, __R0_> std::fm
     }
 }
 
-pub fn next__TakingWhile_<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, t: &mut crate::std_core_seq::TakingWhile<It, T, E, __R0_>, __r0_: &__R0_) -> Option<T> {
+pub fn TakingWhile_next<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, t: &mut crate::std_core_seq::TakingWhile<It, T, E, __R0_>, __r0_: &__R0_) -> Option<T> {
     if t.done {
         return None;
     };
@@ -268,7 +268,7 @@ pub fn taking_while<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::
     return crate::std_core_seq::TakingWhile { src: it, step: std::sync::Arc::new(next), keep: std::sync::Arc::new(keep), done: false };
 }
 
-pub fn detach__TakingWhile_<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(mut it: crate::std_core_seq::TakingWhile<It, T, E, __R0_>, __r0_: &__R0_) -> It {
+pub fn TakingWhile_detach<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(mut it: crate::std_core_seq::TakingWhile<It, T, E, __R0_>, __r0_: &__R0_) -> It {
     return it.src;
 }
 
@@ -290,7 +290,7 @@ impl<It: std::fmt::Debug, T: std::fmt::Debug, E: std::fmt::Debug, __R0_> std::fm
     }
 }
 
-pub fn next__Skipping_<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, t: &mut crate::std_core_seq::Skipping<It, T, E, __R0_>, __r0_: &__R0_) -> Option<T> {
+pub fn Skipping_next<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, t: &mut crate::std_core_seq::Skipping<It, T, E, __R0_>, __r0_: &__R0_) -> Option<T> {
     let mut step = t.step.clone();
     loop {
         if !((t.left > 0i32)) {
@@ -309,7 +309,7 @@ pub fn skipping<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own,
     return crate::std_core_seq::Skipping { src: it, step: std::sync::Arc::new(next), left: n };
 }
 
-pub fn detach__Skipping_<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(mut it: crate::std_core_seq::Skipping<It, T, E, __R0_>, __r0_: &__R0_) -> It {
+pub fn Skipping_detach<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(mut it: crate::std_core_seq::Skipping<It, T, E, __R0_>, __r0_: &__R0_) -> It {
     return it.src;
 }
 
@@ -333,7 +333,7 @@ impl<It: std::fmt::Debug, T: std::fmt::Debug, E: std::fmt::Debug, __R0_> std::fm
     }
 }
 
-pub fn next__SkippingWhile_<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, t: &mut crate::std_core_seq::SkippingWhile<It, T, E, __R0_>, __r0_: &__R0_) -> Option<T> {
+pub fn SkippingWhile_next<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, t: &mut crate::std_core_seq::SkippingWhile<It, T, E, __R0_>, __r0_: &__R0_) -> Option<T> {
     let mut step = t.step.clone();
     if t.started {
         return step(e_, &mut t.src, &*__r0_);
@@ -359,7 +359,7 @@ pub fn skipping_while<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent
     return crate::std_core_seq::SkippingWhile { src: it, step: std::sync::Arc::new(next), skip: std::sync::Arc::new(skip), started: false };
 }
 
-pub fn detach__SkippingWhile_<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(mut it: crate::std_core_seq::SkippingWhile<It, T, E, __R0_>, __r0_: &__R0_) -> It {
+pub fn SkippingWhile_detach<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(mut it: crate::std_core_seq::SkippingWhile<It, T, E, __R0_>, __r0_: &__R0_) -> It {
     return it.src;
 }
 

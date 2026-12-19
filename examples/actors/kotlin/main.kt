@@ -247,7 +247,7 @@ class Desking(private val room: Int) : Desk {
     val __mailboxCapacity_: Int = room
     var __addr_: Int? = null
     val __parked_: MutableMap<Long, __Cont_Desking_> = kotlin.collections.mutableMapOf()
-    var waiting: salvo.platform.std.core.deque.MutDeque<salvo.SalvoReply> = salvo.std.core.deque.mutDequeOf()
+    var waiting: salvo.platform.std.core.deque.MutDeque<salvo.SalvoReply> = salvo.std.core.deque.Deque_Mut_new_empty()
     override fun ticket(out: salvo.SalvoReply) {
         salvo.std.core.deque.addLastPlatform_(waiting, out)
     }
@@ -269,7 +269,7 @@ class Desking(private val room: Int) : Desk {
         salvo.std.core.deque.drain(Unit, waiting, fun(__leff0_: Unit, r: salvo.SalvoReply) {
             return salvo.SalvoSched.replyWire(r, "closed: ${reason}", salvo.StrCodec)
         })
-        waiting = salvo.std.core.deque.mutDequeOf()
+        waiting = salvo.std.core.deque.Deque_Mut_new_empty()
     }
 }
 
@@ -338,9 +338,9 @@ class Breaking : Fragile {
     var __addr_: Int? = null
     val __parked_: MutableMap<Long, __Cont_Breaking_> = kotlin.collections.mutableMapOf()
     override fun crash() {
-        val empty: List<Int> = salvo.std.core.list.List()
+        val empty: List<Int> = salvo.std.core.list.List_new_empty()
         val boom: Int = kotlin.run {
-            val __pick1_: Int? = salvo.std.core.list.getPlatform_(empty, 7)
+            val __pick1_: Int? = salvo.std.core.list.List_get_platform_(empty, 7)
             when {
                 (__pick1_ != null) -> {
                     val __kept1_: Int = __pick1_!!
@@ -410,7 +410,7 @@ fun main() {
         salvo.SalvoSched.sendWire(counter, __Msg_Counter_.Total(out), __PROTO_Counter_, __Codec___Msg_Counter__)
         salvo.SalvoSched.awaitReply(__wid_) as Int
     }
-    salvo.std.core.console.println__Str_(__handle__2_, "1. counter total is ${sum}")
+    salvo.std.core.console.Str_println(__handle__2_, "1. counter total is ${sum}")
     val ledger: Int = kotlin.run { val __h_ = Bookkeeping(__Stub_Counter_(counter)); val __a_ = salvo.SalvoSched.spawn(workers, __h_.__mailboxCapacity_, __Actor_Bookkeeping_(__h_), __Actor_Bookkeeping_.__DECODE_); __a_ }
     val line: String = kotlin.run {
         val (out, __wid_) = salvo.SalvoSched.waiter()
@@ -418,7 +418,7 @@ fun main() {
         salvo.SalvoSched.sendWire(ledger, __Msg_Ledger_.Report("counter", out), __PROTO_Ledger_, __Codec___Msg_Ledger__)
         salvo.SalvoSched.awaitReply(__wid_) as String
     }
-    salvo.std.core.console.println__Str_(__handle__2_, "3. ledger says ${line}")
+    salvo.std.core.console.Str_println(__handle__2_, "3. ledger says ${line}")
     val desk: Int = kotlin.run { val __h_ = Desking(room = 8); val __a_ = salvo.SalvoSched.spawn(workers, __h_.__mailboxCapacity_, __Actor_Desking_(__h_), __Actor_Desking_.__DECODE_); __a_ }
     val first: String = kotlin.run {
         val (a, __wid_) = salvo.SalvoSched.waiter()
@@ -432,10 +432,10 @@ fun main() {
             salvo.SalvoSched.sendWire(desk, __Msg_Desk_.CloseUp("end of day"), __PROTO_Desk_, __Codec___Msg_Desk__)
             salvo.SalvoSched.awaitReply(__wid_) as String
         }
-        salvo.std.core.console.println__Str_(__handle__2_, "4. second waiter got: ${second}")
+        salvo.std.core.console.Str_println(__handle__2_, "4. second waiter got: ${second}")
         salvo.SalvoSched.awaitReply(__wid_) as String
     }
-    salvo.std.core.console.println__Str_(__handle__2_, "4. first waiter got: ${first}")
+    salvo.std.core.console.Str_println(__handle__2_, "4. first waiter got: ${first}")
     val fragile: Int = kotlin.run { val __h_ = Breaking(); val __a_ = salvo.SalvoSched.spawn(workers, __h_.__mailboxCapacity_, __Actor_Breaking_(__h_), __Actor_Breaking_.__DECODE_); __a_ }
     val exit: salvo.std.core.actor.Exit = kotlin.run {
         val (gone, __wid_) = salvo.SalvoSched.waiter()
@@ -444,7 +444,7 @@ fun main() {
         salvo.SalvoSched.sendWire(fragile, __Msg_Fragile_.Crash(), __PROTO_Fragile_, __Codec___Msg_Fragile__)
         salvo.SalvoSched.awaitReply(__wid_) as salvo.std.core.actor.Exit
     }
-    salvo.std.core.console.println__Str_(__handle__2_, "5. it died with a reason: ${(salvo.std.core.string.sizePlatform_(exit.reason) > 0)}")
+    salvo.std.core.console.Str_println(__handle__2_, "5. it died with a reason: ${(salvo.std.core.string.sizePlatform_(exit.reason) > 0)}")
     salvo.SalvoSched.sendWire(fragile, __Msg_Fragile_.Crash(), __PROTO_Fragile_, __Codec___Msg_Fragile__)
     val __use__3_: Counting = Counting()
     val __lock___use__3__ = java.util.concurrent.locks.ReentrantLock()
@@ -457,7 +457,7 @@ fun main() {
         __handle__4_.total(out)
         salvo.SalvoSched.awaitReply(__wid_) as Int
     }
-    salvo.std.core.console.println__Str_(__handle__2_, "6. inline total is ${inline}")
+    salvo.std.core.console.Str_println(__handle__2_, "6. inline total is ${inline}")
     val solo: Int = salvo.std.core.actor.pool(1)
     val mine: Int = kotlin.run { val __h_ = Counting(); val __a_ = salvo.SalvoSched.spawn(solo, __h_.__mailboxCapacity_, __Actor_Counting_(__h_), __Actor_Counting_.__DECODE_); __a_ }
     salvo.SalvoSched.sendWire(mine, __Msg_Counter_.Bump(6), __PROTO_Counter_, __Codec___Msg_Counter__)
@@ -467,15 +467,15 @@ fun main() {
         salvo.SalvoSched.sendWire(mine, __Msg_Counter_.Total(out), __PROTO_Counter_, __Codec___Msg_Counter__)
         salvo.SalvoSched.awaitReply(__wid_) as Int
     }
-    salvo.std.core.console.println__Str_(__handle__2_, "7. the solo pool's own actor totalled ${local}")
+    salvo.std.core.console.Str_println(__handle__2_, "7. the solo pool's own actor totalled ${local}")
     val line8: String = kotlin.run {
         val (out, __wid_) = salvo.SalvoSched.waiter()
         salvo.SalvoSched.waiterDecoder(__wid_, { __b_: ByteArray -> salvo.salvoDecodeChecked(salvo.SalvoBytes(__b_), salvo.StrCodec) })
         salvo.main.reportLine(mine, "the counter", out)
         salvo.SalvoSched.awaitReply(__wid_) as String
     }
-    salvo.std.core.console.println__Str_(__handle__2_, "8. ${line8}")
-    salvo.std.core.console.println__Str_(__handle__2_, "done")
+    salvo.std.core.console.Str_println(__handle__2_, "8. ${line8}")
+    salvo.std.core.console.Str_println(__handle__2_, "done")
 }
 
 

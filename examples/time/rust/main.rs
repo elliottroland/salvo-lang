@@ -17,8 +17,6 @@ pub mod wire;
 pub mod std_core_actor;
 #[path = "std/core/basic.rs"]
 pub mod std_core_basic;
-#[path = "std/core/buffer.rs"]
-pub mod std_core_buffer;
 #[path = "std/core/bytes.rs"]
 pub mod std_core_bytes;
 #[path = "std/core/checked.rs"]
@@ -37,8 +35,6 @@ pub mod std_core_list;
 pub mod std_core_map;
 #[path = "std/core/nonempty.rs"]
 pub mod std_core_nonempty;
-#[path = "std/core/range.rs"]
-pub mod std_core_range;
 #[path = "std/core/set.rs"]
 pub mod std_core_set;
 #[path = "std/core/string.rs"]
@@ -51,8 +47,6 @@ pub mod std_runtime_routing;
 pub mod std_runtime_timers;
 #[path = "std/time.rs"]
 pub mod std_time;
-#[path = "platform/std/core/buffer.rs"]
-pub mod platform_std_core_buffer;
 #[path = "platform/std/core/bytes.rs"]
 pub mod platform_std_core_bytes;
 #[path = "platform/std/core/console.rs"]
@@ -77,25 +71,25 @@ pub mod platform_std_time;
 use crate::std_time::DefaultClock;
 use crate::std_time::DefaultTicker;
 use crate::std_time::Duration;
+use crate::std_time::Duration_minus;
+use crate::std_time::Duration_plus;
 use crate::std_time::Fired;
 use crate::std_core_actor::Idle;
 use crate::std_time::Instant;
+use crate::std_time::Instant_plus;
+use crate::std_core_console::Str_println;
 use crate::std_time::Tick;
+use crate::std_time::Tick_between;
 use crate::std_time::Ticker;
 use crate::std_time::Timer;
-use crate::std_time::between__Tick_Tick_;
 use crate::std_time::cmp__Duration_Duration_;
 use crate::std_time::elapsed;
 use crate::std_time::epoch_milli;
 use crate::std_time::millis;
-use crate::std_time::minus__Duration_Duration_;
 use crate::std_time::minutes;
 use crate::std_time::nanos;
 use crate::std_core_actor::on_idle;
-use crate::std_time::plus__Duration_Duration_;
-use crate::std_time::plus__Instant_Duration_;
 use crate::std_core_actor::pool;
-use crate::std_core_console::println__Str_;
 use crate::std_time::seconds;
 use crate::std_time::times;
 use crate::std_time::to_epoch_second;
@@ -104,11 +98,11 @@ use crate::std_time::to_str;
 
 
 pub fn verdict(started: &crate::std_time::Tick, at: &crate::std_time::Tick, budget: &crate::std_time::Duration) -> String {
-    let mut took: crate::std_time::Duration = crate::std_time::between__Tick_Tick_(started, at);
+    let mut took: crate::std_time::Duration = crate::std_time::Tick_between(started, at);
     if (crate::std_time::cmp__Duration_Duration_(&took, budget) > 0i32) {
-        return format!("late by {}", crate::std_time::to_str(&crate::std_time::minus__Duration_Duration_(&took, budget)));
+        return format!("late by {}", crate::std_time::to_str(&crate::std_time::Duration_minus(&took, budget)));
     };
-    return format!("in time, {} to spare", crate::std_time::to_str(&crate::std_time::minus__Duration_Duration_(budget, &took)));
+    return format!("in time, {} to spare", crate::std_time::to_str(&crate::std_time::Duration_minus(budget, &took)));
 }
 
 pub fn overdue(ticker_: &crate::std_time::Ticker, started: &crate::std_time::Tick, budget: &crate::std_time::Duration) -> bool {
@@ -214,7 +208,7 @@ impl Sessions {
 
 impl crate::__Stateful_Session_ for Sessions {
     fn open(&mut self, started: crate::std_time::Tick, budget: crate::std_time::Duration, out: crate::scheduler::SalvoReply) {
-        self.__dep0_.after(crate::std_time::plus__Duration_Duration_(&budget, &crate::std_time::seconds(1i64)), { let (__r_, __s_) = crate::scheduler::salvo_mint(self.__addr_.expect("a parking handler runs as an actor")); self.__parked_.insert(__s_, __Cont_Sessions_::Expire(started, budget, out)); __r_ });
+        self.__dep0_.after(crate::std_time::Duration_plus(&budget, &crate::std_time::seconds(1i64)), { let (__r_, __s_) = crate::scheduler::salvo_mint(self.__addr_.expect("a parking handler runs as an actor")); self.__parked_.insert(__s_, __Cont_Sessions_::Expire(started, budget, out)); __r_ });
     }
     fn expire(&mut self, started: crate::std_time::Tick, budget: crate::std_time::Duration, out: crate::scheduler::SalvoReply, f: crate::std_time::Fired) {
         crate::scheduler::salvo_reply_wire::<String>(out, crate::verdict(&started, &f.at, &budget));
@@ -426,21 +420,21 @@ pub fn main() {
     let mut __use__1_: crate::std_core_console::__Platform_StdConsole_ = crate::std_core_console::__Platform_StdConsole_::new();
     let __handle__2_ = crate::std_core_console::Console::shared(__use__1_);
     let mut budget: crate::std_time::Duration = crate::std_time::millis(1500i64);
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("budget {}, doubled {}, in millis {}", crate::std_time::to_str(&budget), crate::std_time::to_str(&crate::std_time::times(&budget, 2i64)), crate::std_time::to_millis(&budget)));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("budget {}, doubled {}, in millis {}", crate::std_time::to_str(&budget), crate::std_time::to_str(&crate::std_time::times(&budget, 2i64)), crate::std_time::to_millis(&budget)));
     let mut stamp: crate::std_time::Instant = crate::std_time::epoch_milli(1700000000000i64);
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("stamp {}s, a minute later {}s", crate::std_time::to_epoch_second(&stamp), crate::std_time::to_epoch_second(&crate::std_time::plus__Instant_Duration_(&stamp, &crate::std_time::minutes(1i64)))));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("stamp {}s, a minute later {}s", crate::std_time::to_epoch_second(&stamp), crate::std_time::to_epoch_second(&crate::std_time::Instant_plus(&stamp, &crate::std_time::minutes(1i64)))));
     let mut __use__3_: crate::std_time::DefaultClock = crate::std_time::DefaultClock::new();
     let __handle__4_ = crate::std_time::Clock::locked(__use__3_);
     let mut __use__5_: crate::std_time::DefaultTicker = crate::std_time::DefaultTicker::new();
     let __handle__6_ = crate::std_time::Ticker::shared(__use__5_);
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("wall clock is set: {}", (crate::std_time::to_epoch_second(&__handle__4_.now()) > 1600000000i64)));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("wall clock is set: {}", (crate::std_time::to_epoch_second(&__handle__4_.now()) > 1600000000i64)));
     let mut __use__7_: crate::SteppingTicker = crate::SteppingTicker::new(crate::std_time::millis(500i64));
     let __handle__8_ = crate::std_time::Ticker::locked(__use__7_);
     let mut started: crate::std_time::Tick = __handle__8_.tick();
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("overdue after one more read: {}", crate::overdue(&__handle__8_, &started, &budget)));
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("overdue after three: {} {} {}", crate::overdue(&__handle__8_, &started, &budget), crate::overdue(&__handle__8_, &started, &budget), crate::overdue(&__handle__8_, &started, &budget)));
-    crate::std_core_console::println__Str_(&__handle__2_, &crate::verdict(&crate::std_time::Tick { nanos: 0i64 }, &crate::std_time::Tick { nanos: 1000000000i64 }, &budget));
-    crate::std_core_console::println__Str_(&__handle__2_, &crate::verdict(&crate::std_time::Tick { nanos: 0i64 }, &crate::std_time::Tick { nanos: 2000000000i64 }, &budget));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("overdue after one more read: {}", crate::overdue(&__handle__8_, &started, &budget)));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("overdue after three: {} {} {}", crate::overdue(&__handle__8_, &started, &budget), crate::overdue(&__handle__8_, &started, &budget), crate::overdue(&__handle__8_, &started, &budget)));
+    crate::std_core_console::Str_println(&__handle__2_, &crate::verdict(&crate::std_time::Tick { nanos: 0i64 }, &crate::std_time::Tick { nanos: 1000000000i64 }, &budget));
+    crate::std_core_console::Str_println(&__handle__2_, &crate::verdict(&crate::std_time::Tick { nanos: 0i64 }, &crate::std_time::Tick { nanos: 2000000000i64 }, &budget));
     let mut p: usize = crate::std_core_actor::pool(1i32);
     let mut __destructured__9_: (usize, usize) = ({ let __h_ = crate::std_time::ManualTime::new(); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(p, __cap_ as usize, std::boxed::Box::new(crate::std_time::__Actor_ManualTime_::new(__h_)), crate::std_time::__DECODE_ManualTime_); (__a_, __a_) });
     let mut timer: usize = __destructured__9_.0;
@@ -459,7 +453,7 @@ pub fn main() {
         crate::scheduler::salvo_send_wire(ctl, crate::std_time::__Msg_TimerCtl_::Advance(crate::std_time::millis(2500i64)), crate::std_time::__PROTO_TimerCtl_);
         *crate::scheduler::salvo_wait(__wid_).downcast::<String>().expect("the awaited answer")
     };
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("session: {}", outcome));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("session: {}", outcome));
     let mut sleeper: usize = ({ let __h_ = crate::Napping::new(crate::std_time::Timer::shared(crate::std_time::__Stub_Timer_::new(timer)), crate::std_time::Ticker::shared(crate::TestTicker::new(timer))); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(crate::scheduler::salvo_thread(), __cap_ as usize, std::boxed::Box::new(crate::__Actor_Napping_::new(__h_)), crate::__DECODE_Napping_); __a_ });
     let mut napped: String = {
         let (mut answer, __wid_) = crate::scheduler::salvo_waiter();
@@ -474,17 +468,17 @@ pub fn main() {
         crate::scheduler::salvo_send_wire(ctl, crate::std_time::__Msg_TimerCtl_::Advance(crate::std_time::seconds(2i64)), crate::std_time::__PROTO_TimerCtl_);
         *crate::scheduler::salvo_wait(__wid_).downcast::<String>().expect("the awaited answer")
     };
-    crate::std_core_console::println__Str_(&__handle__2_, &napped);
+    crate::std_core_console::Str_println(&__handle__2_, &napped);
 }
 
-pub struct SessionOpen {
+pub struct Session_Open {
     pub started: crate::std_time::Tick,
     pub budget: crate::std_time::Duration,
     pub out: crate::scheduler::SalvoReply,
 }
-crate::lent::lent_by_ref!([] SessionOpen);
+crate::lent::lent_by_ref!([] Session_Open);
 
-impl std::fmt::Debug for SessionOpen {
+impl std::fmt::Debug for Session_Open {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Session.Open")
             .field("started", &self.started)
@@ -494,7 +488,7 @@ impl std::fmt::Debug for SessionOpen {
     }
 }
 
-impl crate::wire::__Wire_ for SessionOpen {
+impl crate::wire::__Wire_ for Session_Open {
     fn __name_() -> String {
         "Session.Open§main".to_string()
     }
@@ -512,15 +506,15 @@ impl crate::wire::__Wire_ for SessionOpen {
     }
 }
 
-pub struct SessionExpire {
+pub struct Session_Expire {
     pub started: crate::std_time::Tick,
     pub budget: crate::std_time::Duration,
     pub out: crate::scheduler::SalvoReply,
     pub f: crate::std_time::Fired,
 }
-crate::lent::lent_by_ref!([] SessionExpire);
+crate::lent::lent_by_ref!([] Session_Expire);
 
-impl std::fmt::Debug for SessionExpire {
+impl std::fmt::Debug for Session_Expire {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Session.Expire")
             .field("started", &self.started)
@@ -531,7 +525,7 @@ impl std::fmt::Debug for SessionExpire {
     }
 }
 
-impl crate::wire::__Wire_ for SessionExpire {
+impl crate::wire::__Wire_ for Session_Expire {
     fn __name_() -> String {
         "Session.Expire§main".to_string()
     }
@@ -551,13 +545,13 @@ impl crate::wire::__Wire_ for SessionExpire {
     }
 }
 
-pub struct SleeperNap {
+pub struct Sleeper_Nap {
     pub wait: crate::std_time::Duration,
     pub out: crate::scheduler::SalvoReply,
 }
-crate::lent::lent_by_ref!([] SleeperNap);
+crate::lent::lent_by_ref!([] Sleeper_Nap);
 
-impl std::fmt::Debug for SleeperNap {
+impl std::fmt::Debug for Sleeper_Nap {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Sleeper.Nap")
             .field("wait", &self.wait)
@@ -566,7 +560,7 @@ impl std::fmt::Debug for SleeperNap {
     }
 }
 
-impl crate::wire::__Wire_ for SleeperNap {
+impl crate::wire::__Wire_ for Sleeper_Nap {
     fn __name_() -> String {
         "Sleeper.Nap§main".to_string()
     }
@@ -582,14 +576,14 @@ impl crate::wire::__Wire_ for SleeperNap {
     }
 }
 
-pub struct SleeperWoke {
+pub struct Sleeper_Woke {
     pub started: crate::std_time::Tick,
     pub out: crate::scheduler::SalvoReply,
     pub f: crate::std_time::Fired,
 }
-crate::lent::lent_by_ref!([] SleeperWoke);
+crate::lent::lent_by_ref!([] Sleeper_Woke);
 
-impl std::fmt::Debug for SleeperWoke {
+impl std::fmt::Debug for Sleeper_Woke {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Sleeper.Woke")
             .field("started", &self.started)
@@ -599,7 +593,7 @@ impl std::fmt::Debug for SleeperWoke {
     }
 }
 
-impl crate::wire::__Wire_ for SleeperWoke {
+impl crate::wire::__Wire_ for Sleeper_Woke {
     fn __name_() -> String {
         "Sleeper.Woke§main".to_string()
     }

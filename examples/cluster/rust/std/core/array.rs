@@ -1,4 +1,6 @@
-use crate::std_core_string::Mut_Str;
+use crate::std_core_string::Str_Mut_new;
+use crate::std_core_string::Str_append_platform_;
+use crate::std_core_list::append_platform_;
 
 
 pub fn iter<T: crate::lent::Own>(array: &[T]) -> crate::std_core_array::ArrayIter<'_, T> {
@@ -28,19 +30,19 @@ pub fn drain<T: crate::lent::Lent, E: crate::lent::Own>(e_: &E, mut items: crate
     crate::std_core_list::drain::<T, E>(e_, list, &mut *each);
 }
 
-pub fn slice__TArray_Int_Int_<T: crate::lent::Own>(array: &[T], mut from: i32, mut to: i32) -> &[T] {
+pub fn Array_slice<T: crate::lent::Own>(array: &[T], mut from: i32, mut to: i32) -> &[T] {
     return { let __r_ = crate::index::salvo_range(from, to, (array).len(), "std.core.array:197:12"); &(array)[__r_.0..__r_.1] };
 }
 
-pub fn slice__MutTArray_Int_Int_<T: crate::lent::Own>(array: &[T], mut from: i32, mut to: i32) -> (usize, usize) {
+pub fn Mut_slice<T: crate::lent::Own>(array: &[T], mut from: i32, mut to: i32) -> (usize, usize) {
     return crate::index::salvo_range(from, to, (array).len(), "std.core.array:202:12");
 }
 
-pub fn slice__TArray_<T: crate::lent::Own>(array: &[T]) -> &[T] {
+pub fn Array_slice_all<T: crate::lent::Own>(array: &[T]) -> &[T] {
     return { let __r_ = crate::index::salvo_range(0i32, (array.len() as i32), (array).len(), "std.core.array:208:12"); &(array)[__r_.0..__r_.1] };
 }
 
-pub fn slice__MutTArray_<T: crate::lent::Own>(array: &[T]) -> (usize, usize) {
+pub fn Mut_slice_all<T: crate::lent::Own>(array: &[T]) -> (usize, usize) {
     return crate::index::salvo_range(0i32, (array.len() as i32), (array).len(), "std.core.array:213:12");
 }
 
@@ -95,15 +97,15 @@ pub fn split_at<T: crate::lent::Own>(xs: &mut [T], mut at: i32) -> crate::std_co
 }
 
 pub fn to_str<'i_, T: crate::lent::Own + 'i_>(array: &[T], to_str: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> String) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("[")]));
+    let mut out: String = crate::std_core_string::Str_Mut_new(crate::lent::SalvoArray(vec![String::from("[")]));
     let mut i: i32 = 0i32;
     for mut x in array.iter().cloned() {
         if (i > 0i32) {
-            crate::std_core_string::append_platform_(&mut out, &String::from(", "));
+            crate::std_core_string::Str_append_platform_(&mut out, &String::from(", "));
         };
-        crate::std_core_string::append_platform_(&mut out, &to_str(crate::lent::LentAt::lend(&*&x)));
+        crate::std_core_string::Str_append_platform_(&mut out, &to_str(crate::lent::LentAt::lend(&*&x)));
         i = i32::wrapping_add(i, 1i32);
     }
-    crate::std_core_string::append_platform_(&mut out, &String::from("]"));
+    crate::std_core_string::Str_append_platform_(&mut out, &String::from("]"));
     return out;
 }

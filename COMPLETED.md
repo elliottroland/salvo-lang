@@ -168,6 +168,24 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-26 — The examples and the AWS module are written in the new naming (naming P7a)
+
+NAMING_PLAN.md P7a. `examples/**` and `modules/aws` went through the migration tool (`--only all`, with the std table; 28 files, 0 skipped, 0 not checking), then by hand
+where the tool does not read: prose and comments.
+- **What the tool rewrote**: `import a.b` to `import a/b/` for a module (trailing `/`) and `import aws.ProfileCredentials` to `import aws/ProfileCredentials` for a type (none), `by auto` to `by auto/` where `auto` is std's module
+  (`ProfileCredentials`), and the one body member in the examples: `qualifiers`' `NonEmpty` keeps only `qualifies`, its `refn add` is a top-level `refn add<T>` after the qualifier. The
+  examples held no other body member, no `@` selector and no type-named head.
+- **By hand**: module names in the READMEs, `DESIGN.md` and comments (`aws.sqs.host` is now `aws/sqs/host`, `std.stream` is `std/stream`); `examples/effects` and `examples/collections`
+  say `Audit.record(what)` and `Point.cmp` where they said `record@Audit` and `cmp@Point`.
+- **The generator** (`modules/aws/codegen`, `Generator.java`) prints `import aws/`, `import std/stream/`, `import std/time/Instant`, the host's `import <module path>/`, and
+  `in_close(value.body)` (P6b had edited the generated files by hand, so the generator and the checked-in output disagreed; the generator is what `./gradlew generate` runs).
+  Its prose comments name modules with `/`.
+- **Regenerated**: every example's `rust/` and `kotlin/` tree (`salvo compile`; the compiler removed the stale `buffer` and `range` files), and the host project under
+  `modules/aws/salvo/platform/` (`salvo platform generate --backend '*'`). `expected.txt` is unchanged and identical on both backends.
+- **Proof**: every example and `modules/aws` (and its examples and demos) analyze with `SALVO_REFUSE_BODY_MEMBERS=1 SALVO_REFUSE_UNMARKED_MODULE_IMPORT=all`; the `examples` run data
+  passes fresh on both backends; `every_examples_checked_in_rust_is_current` and `..._kotlin_is_current` pass; `bash modules/aws/check.sh` passes all checks.
+  This closes batch-1 groups A and A2 (`notes/NM-batch1.md`).
+
 ### 2026-12-25 — std's base-name renames, with every caller; the lowercase constructor functions go (naming P6b) ([fn-reach] [ctor-names] [op-pow] [actor-pool-fault-sink] [str-char] [str-search] [fs-read-to])
 
 NAMING_PLAN.md P6b, decision 12's answers: each declaration and every caller change together, by the migration tool's rename mode

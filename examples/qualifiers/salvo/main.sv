@@ -15,13 +15,14 @@ qualifier NonEmpty<T> for List<T> {
     fn qualifies(list: List<T>) -> Bool {
         return size(list) > 0
     }
-
-    // A refinement: what a function the qualifier does not own does to its
-    // claim. `add` has never heard of `NonEmpty` — appending an element
-    // nevertheless cannot leave a list empty, and the qualifier is the party
-    // that knows it, so it says so here [qual-refn].
-    refn add(list: Mut List<T>, elem: T) => list: +NonEmpty
 }
+
+// A refinement: what a function the qualifier does not own does to its
+// claim. `add` has never heard of `NonEmpty` — appending an element
+// nevertheless cannot leave a list empty, and the file that declares the
+// qualifier is the party that knows it, so it says so here, at top level
+// beside the qualifier [qual-refn].
+refn add<T>(list: Mut List<T>, elem: T) => list: +NonEmpty
 
 // Only callable while the compiler still believes the list is non-empty, so
 // there is no `None` in the result and no check in the body.

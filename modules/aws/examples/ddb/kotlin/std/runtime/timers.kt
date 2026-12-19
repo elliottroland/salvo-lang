@@ -93,7 +93,7 @@ class Deadlines : DeadlineTable {
                 break
             }
             if ((kotlin.run {
-                val __pick1_: Long? = salvo.std.core.list.getPlatform_(ats, i)
+                val __pick1_: Long? = salvo.std.core.list.List_get_platform_(ats, i)
                 when {
                     (__pick1_ != null) -> {
                         val __kept1_: Long = __pick1_!!

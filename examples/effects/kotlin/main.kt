@@ -29,7 +29,7 @@ fun stamp(clock_: Clock, console_: salvo.std.core.console.Console, label: String
 }
 
 fun banner(console_: salvo.std.core.console.Console, text: String) {
-    salvo.std.core.console.println__Str_(console_, "   ${text}")
+    salvo.std.core.console.Str_println(console_, "   ${text}")
 }
 
 interface Logger {
@@ -49,7 +49,7 @@ class __Mon_Logger_(
 
 class PlainLogger(private val __dep0_: salvo.std.core.console.Console) : Logger {
     override fun log(message: String) {
-        salvo.std.core.console.println__Str_(__dep0_, "   ${message}")
+        salvo.std.core.console.Str_println(__dep0_, "   ${message}")
     }
 }
 
@@ -132,13 +132,13 @@ class __Mon_Metrics_(
 
 class ConsoleAudit(private val __dep0_: salvo.std.core.console.Console) : Audit {
     override fun record(what: String) {
-        salvo.std.core.console.println__Str_(__dep0_, "   audit: ${what}")
+        salvo.std.core.console.Str_println(__dep0_, "   audit: ${what}")
     }
 }
 
 class ConsoleMetrics(private val __dep0_: salvo.std.core.console.Console) : Metrics {
     override fun record(what: String) {
-        salvo.std.core.console.println__Str_(__dep0_, "   metric: ${what}")
+        salvo.std.core.console.Str_println(__dep0_, "   metric: ${what}")
     }
 }
 
@@ -175,7 +175,7 @@ class Fixed<T>(private val value: T) : Setting<T> {
 fun settings(setting_: Setting<Int>, setting_1_: Setting<String>, console_: salvo.std.core.console.Console) {
     val retries: Int = setting_.setting({ __a0_ -> __a0_ })
     val region: String = setting_1_.setting({ __a0_ -> __a0_ })
-    salvo.std.core.console.println__Str_(console_, "   retries=${retries} region=${region}")
+    salvo.std.core.console.Str_println(console_, "   retries=${retries} region=${region}")
 }
 
 fun main() {
@@ -184,19 +184,19 @@ fun main() {
     val __use__3_: TickingClock = TickingClock()
     val __lock___use__3__ = java.util.concurrent.locks.ReentrantLock()
     val __handle__4_: Clock = __Mon_Clock_(__use__3_, __lock___use__3__)
-    salvo.std.core.console.println__Str_(__handle__2_, "1. the clock reads ${__handle__4_.now()}, then ${__handle__4_.now()}")
-    salvo.std.core.console.println__Str_(__handle__2_, "2. two effects in one signature:")
+    salvo.std.core.console.Str_println(__handle__2_, "1. the clock reads ${__handle__4_.now()}, then ${__handle__4_.now()}")
+    salvo.std.core.console.Str_println(__handle__2_, "2. two effects in one signature:")
     salvo.main.stamp(__handle__4_, __handle__2_, "2. a labelled moment")
-    salvo.std.core.console.println__Str_(__handle__2_, "3. a logger whose handler needs the console:")
+    salvo.std.core.console.Str_println(__handle__2_, "3. a logger whose handler needs the console:")
     val __use__5_: PlainLogger = PlainLogger(__handle__2_)
     val __lock___use__5__ = java.util.concurrent.locks.ReentrantLock()
     val __handle__6_: Logger = __Mon_Logger_(__use__5_, __lock___use__5__)
     salvo.main.work(__handle__6_, "3. logged through the console")
-    salvo.std.core.console.println__Str_(__handle__2_, "4. interception — each `use` wraps the one before it:")
+    salvo.std.core.console.Str_println(__handle__2_, "4. interception — each `use` wraps the one before it:")
     salvo.main.interception(__handle__6_, __handle__4_)
-    salvo.std.core.console.println__Str_(__handle__2_, "5. shadowing is not wrapping:")
+    salvo.std.core.console.Str_println(__handle__2_, "5. shadowing is not wrapping:")
     salvo.main.scoping(__handle__6_)
-    salvo.std.core.console.println__Str_(__handle__2_, "6. two effects, one member name:")
+    salvo.std.core.console.Str_println(__handle__2_, "6. two effects, one member name:")
     val __use__7_: ConsoleAudit = ConsoleAudit(__handle__2_)
     val __lock___use__7__ = java.util.concurrent.locks.ReentrantLock()
     val __handle__8_: Audit = __Mon_Audit_(__use__7_, __lock___use__7__)
@@ -205,7 +205,7 @@ fun main() {
     val __lock___use__9__ = java.util.concurrent.locks.ReentrantLock()
     val __handle__10_: Metrics = __Mon_Metrics_(__use__9_, __lock___use__9__)
     salvo.main.auditAndMeasure(__handle__8_, __handle__10_, "6. audited and measured")
-    salvo.std.core.console.println__Str_(__handle__2_, "7. two instances of one generic effect:")
+    salvo.std.core.console.Str_println(__handle__2_, "7. two instances of one generic effect:")
     val __use__11_: Fixed<Int> = Fixed<Int>(value = 3)
     val __lock___use__11__ = java.util.concurrent.locks.ReentrantLock()
     val __handle__12_: Setting<Int> = __Mon_Setting_<Int>(__use__11_, __lock___use__11__)

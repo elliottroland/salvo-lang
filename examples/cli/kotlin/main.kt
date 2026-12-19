@@ -159,7 +159,7 @@ fun describe(t: Tool): String {
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun show(console_: salvo.std.core.console.Console, line: List<String>) {
-    salvo.std.core.console.println__Str_(console_, "\$ tool ${salvo.std.core.string.joinPlatform_(line, " ")}")
+    salvo.std.core.console.Str_println(console_, "\$ tool ${salvo.std.core.string.joinPlatform_(line, " ")}")
     val r: salvo.std.core.result.Result<Tool, List<salvo.std.args.ArgError>> = salvo.std.args.parseArgs(line, ::argSpec__SpecTool_, ::fromFound__Found_ResultToolNonEmptyListArgError_)
     when {
         (r is salvo.std.core.result.Result.Ok<*, *>) -> {
@@ -169,7 +169,7 @@ fun show(console_: salvo.std.core.console.Console, line: List<String>) {
             } else {
                 ""
             })
-            salvo.std.core.console.println__Str_(console_, "  ${salvo.main.describe(rOk)}${loud}")
+            salvo.std.core.console.Str_println(console_, "  ${salvo.main.describe(rOk)}${loud}")
         }
         (r is salvo.std.core.result.Result.Err<*, *>) -> {
             val rErr: List<salvo.std.args.ArgError> = ((r as salvo.std.core.result.Result.Err<*, *>).value as List<salvo.std.args.ArgError>)
@@ -179,7 +179,7 @@ fun show(console_: salvo.std.core.console.Console, line: List<String>) {
                     val oneHelprequested: salvo.std.args.HelpRequested = ((one as salvo.std.args.ArgError.HelpRequested).value as salvo.std.args.HelpRequested)
                     console_.print(oneHelprequested.text)
                 } else {
-                    salvo.std.core.console.println__Str_(console_, "  error: ${salvo.std.args.message(one)}")
+                    salvo.std.core.console.Str_println(console_, "  error: ${salvo.std.args.message(one)}")
                 }
             }
         }
@@ -197,17 +197,17 @@ fun main(args: Array<String>) {
     val __handle__4_: salvo.std.args.Args = __use__3_
     val __use__5_: salvo.std.process.__Platform_HostProcess_ = salvo.std.process.__Platform_HostProcess_()
     val __handle__6_: salvo.std.process.Process = __use__5_
-    salvo.main.show(__handle__2_, salvo.std.core.list.List__T_TArray_("serve", mutableListOf<String>("-p", "80", "index.html", "app.js")))
-    salvo.main.show(__handle__2_, salvo.std.core.list.List__T_TArray_("-v", mutableListOf<String>("serve", "--host=0.0.0.0", "--workers", "4", "--cert", "c.pem", "--key", "k.pem", "--output", "json", "site")))
-    salvo.main.show(__handle__2_, salvo.std.core.list.List__T_TArray_("fetch", mutableListOf<String>("--url", "https://example.com", "--header", "Accept: text/html", "--header", "X-Id: 7")))
-    salvo.main.show(__handle__2_, salvo.std.core.list.List__T_TArray_("fetch", mutableListOf<String>("--from-stdin")))
-    salvo.main.show(__handle__2_, salvo.std.core.list.List__T_TArray_("serve", mutableListOf<String>("-p", "0", "--output", "xml", "--cert", "c.pem")))
-    salvo.main.show(__handle__2_, salvo.std.core.list.List__T_TArray_("fetch", mutableListOf<String>("--url", "u", "--file", "f")))
-    salvo.main.show(__handle__2_, salvo.std.core.list.List__T_TArray_("deploy", mutableListOf<String>()))
-    salvo.main.show(__handle__2_, salvo.std.core.list.List__T_TArray_("--help", mutableListOf<String>()))
-    salvo.main.show(__handle__2_, salvo.std.core.list.List__T_TArray_("serve", mutableListOf<String>("--help")))
+    salvo.main.show(__handle__2_, salvo.std.core.list.List_new("serve", mutableListOf<String>("-p", "80", "index.html", "app.js")))
+    salvo.main.show(__handle__2_, salvo.std.core.list.List_new("-v", mutableListOf<String>("serve", "--host=0.0.0.0", "--workers", "4", "--cert", "c.pem", "--key", "k.pem", "--output", "json", "site")))
+    salvo.main.show(__handle__2_, salvo.std.core.list.List_new("fetch", mutableListOf<String>("--url", "https://example.com", "--header", "Accept: text/html", "--header", "X-Id: 7")))
+    salvo.main.show(__handle__2_, salvo.std.core.list.List_new("fetch", mutableListOf<String>("--from-stdin")))
+    salvo.main.show(__handle__2_, salvo.std.core.list.List_new("serve", mutableListOf<String>("-p", "0", "--output", "xml", "--cert", "c.pem")))
+    salvo.main.show(__handle__2_, salvo.std.core.list.List_new("fetch", mutableListOf<String>("--url", "u", "--file", "f")))
+    salvo.main.show(__handle__2_, salvo.std.core.list.List_new("deploy", mutableListOf<String>()))
+    salvo.main.show(__handle__2_, salvo.std.core.list.List_new("--help", mutableListOf<String>()))
+    salvo.main.show(__handle__2_, salvo.std.core.list.List_new("serve", mutableListOf<String>("--help")))
     val tool: Tool = salvo.std.args.argsOrExit(__handle__2_, __handle__6_, __handle__4_.args(), ::argSpec__SpecTool_, ::fromFound__Found_ResultToolNonEmptyListArgError_)
-    salvo.std.core.console.println__Str_(__handle__2_, "argv: ${salvo.main.describe(tool)}")
+    salvo.std.core.console.Str_println(__handle__2_, "argv: ${salvo.main.describe(tool)}")
 }
 
 
@@ -381,7 +381,7 @@ fun fromFound__Found_ResultServeNonEmptyListArgError_(found: salvo.std.args.Foun
         } else {
             null
         })
-    }, { __a0_ -> salvo.std.core.string.fromStr__Str_IntOpt_(__a0_) })
+    }, { __a0_ -> salvo.std.core.string.Int_from_str(__a0_) })
     val s: salvo.std.args.Spec = salvo.main.argSpec__SpecTls_()
     if (salvo.std.args.anyGiven(found, s)) {
         val r: salvo.std.core.result.Result<Tls, List<salvo.std.args.ArgError>> = salvo.main.fromFound__Found_ResultTlsNonEmptyListArgError_(found)
@@ -393,7 +393,7 @@ fun fromFound__Found_ResultServeNonEmptyListArgError_(found: salvo.std.args.Foun
     val what__3_: String = "a valid value"
     salvo.std.args.checkValue(errors, found, "files", shown__2_, what__3_, fun(_v: String): String? {
         return null
-    }, { __a0_ -> salvo.std.core.string.fromStr__Str_StrOpt_(__a0_) })
+    }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
         return salvo.std.core.result.Result.Err<Serve, List<salvo.std.args.ArgError>>(errors)
     }
@@ -410,7 +410,7 @@ fun fromFound__Found_ResultServeNonEmptyListArgError_(found: salvo.std.args.Foun
             } else {
                 null
             })
-        }, { __a0_ -> salvo.std.core.string.fromStr__Str_IntOpt_(__a0_) })
+        }, { __a0_ -> salvo.std.core.string.Int_from_str(__a0_) })
     }), output = salvo.std.args.eval(fun(): String {
         val v: String? = salvo.std.args.valueOf(found, "output")
         if (!((v == null))) {
@@ -431,7 +431,7 @@ fun fromFound__Found_ResultServeNonEmptyListArgError_(found: salvo.std.args.Foun
         }
         return null
     }), files = salvo.std.args.eval(fun(): List<String> {
-        val all: List<String> = salvo.std.args.readAll(found, "files", { __a0_ -> salvo.std.core.string.fromStr__Str_StrOpt_(__a0_) })
+        val all: List<String> = salvo.std.args.readAll(found, "files", { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
         if (salvo.std.core.nonempty.NonEmpty_qualifies_(all, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
             return all
         }
@@ -490,14 +490,14 @@ fun fromFound__Found_ResultNetNonEmptyListArgError_(found: salvo.std.args.Found)
     val what: String = "a valid value"
     salvo.std.args.checkValue(errors, found, "host", shown, what, fun(v: String): String? {
         return null
-    }, { __a0_ -> salvo.std.core.string.fromStr__Str_StrOpt_(__a0_) })
+    }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
     val positional__1_: Boolean = false
     val shown__2_: String = salvo.std.args.shownName("workers", positional__1_)
     var what__3_: String = "a valid value"
     what__3_ = "an integer"
     salvo.std.args.checkValue(errors, found, "workers", shown__2_, what__3_, fun(_v: Int): String? {
         return null
-    }, { __a0_ -> salvo.std.core.string.fromStr__Str_IntOpt_(__a0_) })
+    }, { __a0_ -> salvo.std.core.string.Int_from_str(__a0_) })
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
         return salvo.std.core.result.Result.Err<Net, List<salvo.std.args.ArgError>>(errors)
     }
@@ -508,9 +508,9 @@ fun fromFound__Found_ResultNetNonEmptyListArgError_(found: salvo.std.args.Found)
             } else {
                 null
             })
-        }, { __a0_ -> salvo.std.core.string.fromStr__Str_StrOpt_(__a0_) })
+        }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
     }), workers = salvo.std.args.eval(fun(): Int? {
-        return salvo.std.args.readOptional(found, "workers", { __a0_ -> salvo.std.core.string.fromStr__Str_IntOpt_(__a0_) })
+        return salvo.std.args.readOptional(found, "workers", { __a0_ -> salvo.std.core.string.Int_from_str(__a0_) })
     })))
 }
 
@@ -565,13 +565,13 @@ fun fromFound__Found_ResultTlsNonEmptyListArgError_(found: salvo.std.args.Found)
     val what: String = "a valid value"
     salvo.std.args.checkValue(errors, found, "cert", shown, what, fun(v: String): String? {
         return null
-    }, { __a0_ -> salvo.std.core.string.fromStr__Str_StrOpt_(__a0_) })
+    }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
     val positional__1_: Boolean = false
     val shown__2_: String = salvo.std.args.shownName("key", positional__1_)
     val what__3_: String = "a valid value"
     salvo.std.args.checkValue(errors, found, "key", shown__2_, what__3_, fun(v: String): String? {
         return null
-    }, { __a0_ -> salvo.std.core.string.fromStr__Str_StrOpt_(__a0_) })
+    }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
         return salvo.std.core.result.Result.Err<Tls, List<salvo.std.args.ArgError>>(errors)
     }
@@ -582,7 +582,7 @@ fun fromFound__Found_ResultTlsNonEmptyListArgError_(found: salvo.std.args.Found)
             } else {
                 null
             })
-        }, { __a0_ -> salvo.std.core.string.fromStr__Str_StrOpt_(__a0_) })
+        }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
     }), key = salvo.std.args.eval(fun(): String {
         return salvo.std.args.readValue(found, "key", null, fun(v: String): String? {
             return (if (true) {
@@ -590,7 +590,7 @@ fun fromFound__Found_ResultTlsNonEmptyListArgError_(found: salvo.std.args.Found)
             } else {
                 null
             })
-        }, { __a0_ -> salvo.std.core.string.fromStr__Str_StrOpt_(__a0_) })
+        }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
     })))
 }
 
@@ -670,7 +670,7 @@ fun fromFound__Found_ResultFetchNonEmptyListArgError_(found: salvo.std.args.Foun
     val what: String = "a valid value"
     salvo.std.args.checkValue(errors, found, "header", shown, what, fun(_v: String): String? {
         return null
-    }, { __a0_ -> salvo.std.core.string.fromStr__Str_StrOpt_(__a0_) })
+    }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
         return salvo.std.core.result.Result.Err<Fetch, List<salvo.std.args.ArgError>>(errors)
     }
@@ -692,7 +692,7 @@ fun fromFound__Found_ResultFetchNonEmptyListArgError_(found: salvo.std.args.Foun
         }
         return throw AssertionError(("salvo: " + ("`source` was checked as required") + " at main:73:5"))
     }), header = salvo.std.args.eval(fun(): List<String> {
-        val all: List<String> = salvo.std.args.readAll(found, "header", { __a0_ -> salvo.std.core.string.fromStr__Str_StrOpt_(__a0_) })
+        val all: List<String> = salvo.std.args.readAll(found, "header", { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
         kotlin.run {
             return all
         }
@@ -752,14 +752,14 @@ fun fromFound__Found_ResultFromUrlNonEmptyListArgError_(found: salvo.std.args.Fo
     val what: String = "a valid value"
     salvo.std.args.checkValue(errors, found, "url", shown, what, fun(v: String): String? {
         return null
-    }, { __a0_ -> salvo.std.core.string.fromStr__Str_StrOpt_(__a0_) })
+    }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
     val positional__1_: Boolean = false
     val shown__2_: String = salvo.std.args.shownName("timeout", positional__1_)
     var what__3_: String = "a valid value"
     what__3_ = "an integer"
     salvo.std.args.checkValue(errors, found, "timeout", shown__2_, what__3_, fun(v: Int): String? {
         return null
-    }, { __a0_ -> salvo.std.core.string.fromStr__Str_IntOpt_(__a0_) })
+    }, { __a0_ -> salvo.std.core.string.Int_from_str(__a0_) })
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
         return salvo.std.core.result.Result.Err<FromUrl, List<salvo.std.args.ArgError>>(errors)
     }
@@ -770,7 +770,7 @@ fun fromFound__Found_ResultFromUrlNonEmptyListArgError_(found: salvo.std.args.Fo
             } else {
                 null
             })
-        }, { __a0_ -> salvo.std.core.string.fromStr__Str_StrOpt_(__a0_) })
+        }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
     }), timeout = salvo.std.args.eval(fun(): Int {
         return salvo.std.args.readValue(found, "timeout", 30, fun(v: Int): Int? {
             return (if (true) {
@@ -778,7 +778,7 @@ fun fromFound__Found_ResultFromUrlNonEmptyListArgError_(found: salvo.std.args.Fo
             } else {
                 null
             })
-        }, { __a0_ -> salvo.std.core.string.fromStr__Str_IntOpt_(__a0_) })
+        }, { __a0_ -> salvo.std.core.string.Int_from_str(__a0_) })
     })))
 }
 
@@ -818,7 +818,7 @@ fun fromFound__Found_ResultFromFileNonEmptyListArgError_(found: salvo.std.args.F
     val what: String = "a valid value"
     salvo.std.args.checkValue(errors, found, "file", shown, what, fun(v: String): String? {
         return null
-    }, { __a0_ -> salvo.std.core.string.fromStr__Str_StrOpt_(__a0_) })
+    }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
         return salvo.std.core.result.Result.Err<FromFile, List<salvo.std.args.ArgError>>(errors)
     }
@@ -829,7 +829,7 @@ fun fromFound__Found_ResultFromFileNonEmptyListArgError_(found: salvo.std.args.F
             } else {
                 null
             })
-        }, { __a0_ -> salvo.std.core.string.fromStr__Str_StrOpt_(__a0_) })
+        }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
     })))
 }
 

@@ -7,10 +7,10 @@ pub use crate::platform_std_core_string::Str;
 const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + Clone + crate::lent::Own + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract_::<Str>(); };
 const _: fn() = || { fn __each_(x: &Str) -> impl Iterator<Item = char> + '_ { crate::platform_std_core_string::each(x).map(|e| e.clone()) } let _ = __each_; };
 
-pub fn Mut_Str(mut parts: crate::lent::SalvoArray<String>) -> String {
+pub fn Str_Mut_new(mut parts: crate::lent::SalvoArray<String>) -> String {
     let mut out: String = crate::std_core_string::empty_str_platform_();
     for mut part in parts.iter().cloned() {
-        crate::std_core_string::append_platform_(&mut out, &part);
+        crate::std_core_string::Str_append_platform_(&mut out, &part);
     }
     return out;
 }
@@ -27,13 +27,13 @@ pub fn byte_size_platform_(str: &str) -> i64 {
     crate::platform_std_core_string::byte_size(str)
 }
 
-pub fn char_at_platform_(str: &str, mut index: i32) -> Option<char> {
-    crate::platform_std_core_string::char_at(str, index)
+pub fn Str_char_at_platform_(str: &str, mut index: i32) -> Option<char> {
+    crate::platform_std_core_string::Str_char_at(str, index)
 }
 
-pub fn char_at(str: &str, mut index: i32) -> char {
-    let mut char: Option<char> = crate::std_core_string::char_at_platform_(str, index);
-    if !(char.is_some()) { panic!("salvo: assertion failed at std.core.string:167:5") };
+pub fn Idx_char_at(str: &str, mut index: i32) -> char {
+    let mut char: Option<char> = crate::std_core_string::Str_char_at_platform_(str, index);
+    if !(char.is_some()) { panic!("salvo: assertion failed at std.core.string:170:5") };
     let mut char_some = char.unwrap();
     return char_some;
 }
@@ -50,7 +50,7 @@ pub struct StrIter<'s_> {
 crate::lent::lent_by_clone!(['s_] StrIter<'s_>);
 
 pub fn next(p: &mut crate::std_core_string::StrIter<'_>) -> Option<char> {
-    let mut chr: Option<char> = crate::std_core_string::char_at_platform_(p.text, p.at);
+    let mut chr: Option<char> = crate::std_core_string::Str_char_at_platform_(p.text, p.at);
     if chr.is_none() {
         return None;
     };
@@ -63,16 +63,12 @@ pub fn split_platform_(str: &str, sep: &str) -> Vec<String> {
     crate::platform_std_core_string::split(str, sep)
 }
 
-pub fn index_of_platform_(str: &str, needle: &str) -> Option<i32> {
-    crate::platform_std_core_string::index_of(str, needle)
+pub fn Str_index_of_platform_(str: &str, needle: &str) -> Option<i32> {
+    crate::platform_std_core_string::Str_index_of(str, needle)
 }
 
-pub fn index_of(str: &str, needle: &str, mut from: i32) -> Option<i32> {
-    return crate::std_core_string::index_of_from_platform_(str, needle, from);
-}
-
-pub fn index_of_from_platform_(str: &str, needle: &str, mut from: i32) -> Option<i32> {
-    crate::platform_std_core_string::index_of_from(str, needle, from)
+pub fn Str_index_of_from_platform_(str: &str, needle: &str, mut from: i32) -> Option<i32> {
+    crate::platform_std_core_string::Str_index_of_from(str, needle, from)
 }
 
 pub fn last_index_of_platform_(str: &str, needle: &str) -> Option<i32> {
@@ -115,8 +111,8 @@ pub fn trim_suffix_platform_(str: &str, suffix: &str) -> String {
     crate::platform_std_core_string::trim_suffix(str, suffix)
 }
 
-pub fn substr_platform_(str: &str, mut start: i32, mut end: i32) -> Option<&str> {
-    crate::platform_std_core_string::substr(str, start, end)
+pub fn Str_substr_platform_(str: &str, mut start: i32, mut end: i32) -> Option<&str> {
+    crate::platform_std_core_string::Str_substr(str, start, end)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -146,14 +142,14 @@ pub fn SpanOf__Span_qualifies_(span: &crate::std_core_string::Span, str: &str) -
     return (((span.start >= 0i32) && (span.start <= span.end)) && (span.end <= crate::std_core_string::size_platform_(str)));
 }
 
-pub fn substr<'a_>(str: &'a_ str, at: &crate::std_core_string::Span) -> &'a_ str {
+pub fn SpanOf_substr<'a_>(str: &'a_ str, at: &crate::std_core_string::Span) -> &'a_ str {
     return {
-        let mut __pick1_: Option<&str> = crate::std_core_string::substr_platform_(str, at.start, at.end);
+        let mut __pick1_: Option<&str> = crate::std_core_string::Str_substr_platform_(str, at.start, at.end);
         if __pick1_.is_some() {
             let mut __kept1_ = __pick1_.unwrap();
             __kept1_
         } else {
-            panic!("salvo: unreachable at std.core.string:363:45")
+            panic!("salvo: unreachable at std.core.string:362:45")
         }
     };
 }
@@ -192,36 +188,32 @@ pub fn parse_bool(str: &str) -> Option<bool> {
     return None;
 }
 
-pub fn from_str__Str_StrOpt_(s: &str) -> Option<String> {
+pub fn Str_from_str(s: &str) -> Option<String> {
     return Some((s).to_string());
 }
 
-pub fn from_str__Str_IntOpt_(s: &str) -> Option<i32> {
+pub fn Int_from_str(s: &str) -> Option<i32> {
     return crate::std_core_string::parse_int_platform_(s);
 }
 
-pub fn from_str__Str_LongOpt_(s: &str) -> Option<i64> {
+pub fn Long_from_str(s: &str) -> Option<i64> {
     return crate::std_core_string::parse_long_platform_(s);
 }
 
-pub fn from_str__Str_DoubleOpt_(s: &str) -> Option<f64> {
+pub fn Double_from_str(s: &str) -> Option<f64> {
     return crate::std_core_string::parse_double_platform_(s);
 }
 
-pub fn from_str__Str_BoolOpt_(s: &str) -> Option<bool> {
+pub fn Bool_from_str(s: &str) -> Option<bool> {
     return crate::std_core_string::parse_bool(s);
 }
 
-pub fn append_platform_(str: &mut String, text: &str) {
-    crate::platform_std_core_string::append(str, text)
+pub fn Str_append_platform_(str: &mut String, text: &str) {
+    crate::platform_std_core_string::Str_append(str, text)
 }
 
-pub fn append(str: &mut String, mut char: char) {
-    crate::std_core_string::append_char_platform_(&mut *str, char);
-}
-
-pub fn append_char_platform_(str: &mut String, mut char: char) {
-    crate::platform_std_core_string::append_char(str, char)
+pub fn Str_append_char_platform_(str: &mut String, mut char: char) {
+    crate::platform_std_core_string::Str_append_char(str, char)
 }
 
 pub fn set_platform_(str: &mut String, mut index: i32, mut chr: char) -> bool {
@@ -237,13 +229,13 @@ pub fn is_empty(str: &str) -> bool {
 }
 
 pub fn repeat(str: &str, mut n: i32) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![]));
+    let mut out: String = crate::std_core_string::Str_Mut_new(crate::lent::SalvoArray(vec![]));
     let mut i: i32 = 0i32;
     loop {
         if !((i < n)) {
             break;
         };
-        crate::std_core_string::append_platform_(&mut out, str);
+        crate::std_core_string::Str_append_platform_(&mut out, str);
         i = i32::wrapping_add(i, 1i32);
     }
     return out;
@@ -262,11 +254,11 @@ pub fn lines(str: &str) -> Vec<String> {
 }
 
 pub fn split_once(str: &str, sep: &str) -> Option<(String, String)> {
-    let mut at: Option<i32> = crate::std_core_string::index_of_platform_(str, sep);
+    let mut at: Option<i32> = crate::std_core_string::Str_index_of_platform_(str, sep);
     if at.is_some() {
         let mut i = at.unwrap();
         let mut before: String = {
-            let mut __pick2_: Option<&str> = crate::std_core_string::substr_platform_(str, 0i32, i);
+            let mut __pick2_: Option<&str> = crate::std_core_string::Str_substr_platform_(str, 0i32, i);
             if __pick2_.is_some() {
                 let mut __kept2_ = __pick2_.unwrap();
                 (__kept2_).to_string()
@@ -275,7 +267,7 @@ pub fn split_once(str: &str, sep: &str) -> Option<(String, String)> {
             }
         };
         let mut after: String = {
-            let mut __pick3_: Option<&str> = crate::std_core_string::substr_platform_(str, i32::wrapping_add(i, crate::std_core_string::size_platform_(sep)), crate::std_core_string::size_platform_(str));
+            let mut __pick3_: Option<&str> = crate::std_core_string::Str_substr_platform_(str, i32::wrapping_add(i, crate::std_core_string::size_platform_(sep)), crate::std_core_string::size_platform_(str));
             if __pick3_.is_some() {
                 let mut __kept3_ = __pick3_.unwrap();
                 (__kept3_).to_string()
@@ -293,7 +285,7 @@ pub fn split_last(str: &str, sep: &str) -> Option<(String, String)> {
     if at.is_some() {
         let mut i = at.unwrap();
         let mut before: String = {
-            let mut __pick4_: Option<&str> = crate::std_core_string::substr_platform_(str, 0i32, i);
+            let mut __pick4_: Option<&str> = crate::std_core_string::Str_substr_platform_(str, 0i32, i);
             if __pick4_.is_some() {
                 let mut __kept4_ = __pick4_.unwrap();
                 (__kept4_).to_string()
@@ -302,7 +294,7 @@ pub fn split_last(str: &str, sep: &str) -> Option<(String, String)> {
             }
         };
         let mut after: String = {
-            let mut __pick5_: Option<&str> = crate::std_core_string::substr_platform_(str, i32::wrapping_add(i, crate::std_core_string::size_platform_(sep)), crate::std_core_string::size_platform_(str));
+            let mut __pick5_: Option<&str> = crate::std_core_string::Str_substr_platform_(str, i32::wrapping_add(i, crate::std_core_string::size_platform_(sep)), crate::std_core_string::size_platform_(str));
             if __pick5_.is_some() {
                 let mut __kept5_ = __pick5_.unwrap();
                 (__kept5_).to_string()

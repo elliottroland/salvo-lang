@@ -1,11 +1,11 @@
 package salvo.main
 
 fun verdict(started: salvo.std.time.Tick, at: salvo.std.time.Tick, budget: salvo.std.time.Duration): String {
-    val took: salvo.std.time.Duration = salvo.std.time.between__Tick_Tick_(started, at)
+    val took: salvo.std.time.Duration = salvo.std.time.Tick_between(started, at)
     if ((salvo.std.time.cmp__Duration_Duration_(took, budget) > 0)) {
-        return "late by ${salvo.std.time.toStr(salvo.std.time.minus__Duration_Duration_(took, budget))}"
+        return "late by ${salvo.std.time.toStr(salvo.std.time.Duration_minus(took, budget))}"
     }
-    return "in time, ${salvo.std.time.toStr(salvo.std.time.minus__Duration_Duration_(budget, took))} to spare"
+    return "in time, ${salvo.std.time.toStr(salvo.std.time.Duration_minus(budget, took))} to spare"
 }
 
 fun overdue(ticker_: salvo.std.time.Ticker, started: salvo.std.time.Tick, budget: salvo.std.time.Duration): Boolean {
@@ -77,7 +77,7 @@ class Sessions(private val __dep0_: salvo.std.time.Timer) : Session {
     var __addr_: Int? = null
     val __parked_: MutableMap<Long, __Cont_Sessions_> = kotlin.collections.mutableMapOf()
     override fun open(started: salvo.std.time.Tick, budget: salvo.std.time.Duration, out: salvo.SalvoReply) {
-        __dep0_.after(salvo.std.time.plus__Duration_Duration_(budget, salvo.std.time.seconds(1L)), kotlin.run { val (__r_, __s_) = salvo.SalvoSched.mint(__addr_!!); __parked_[__s_] = __Cont_Sessions_.Expire(started, budget, out); __r_ })
+        __dep0_.after(salvo.std.time.Duration_plus(budget, salvo.std.time.seconds(1L)), kotlin.run { val (__r_, __s_) = salvo.SalvoSched.mint(__addr_!!); __parked_[__s_] = __Cont_Sessions_.Expire(started, budget, out); __r_ })
     }
     override fun expire(started: salvo.std.time.Tick, budget: salvo.std.time.Duration, out: salvo.SalvoReply, f: salvo.std.time.Fired) {
         salvo.SalvoSched.replyWire(out, salvo.main.verdict(started, f.at, budget), salvo.StrCodec)
@@ -233,24 +233,24 @@ fun main() {
     val __use__1_: salvo.std.core.console.__Platform_StdConsole_ = salvo.std.core.console.__Platform_StdConsole_()
     val __handle__2_: salvo.std.core.console.Console = __use__1_
     val budget: salvo.std.time.Duration = salvo.std.time.millis(1500L)
-    salvo.std.core.console.println__Str_(__handle__2_, "budget ${salvo.std.time.toStr(budget)}, doubled ${salvo.std.time.toStr(salvo.std.time.times(budget, 2L))}, in millis ${salvo.std.time.toMillis(budget)}")
+    salvo.std.core.console.Str_println(__handle__2_, "budget ${salvo.std.time.toStr(budget)}, doubled ${salvo.std.time.toStr(salvo.std.time.times(budget, 2L))}, in millis ${salvo.std.time.toMillis(budget)}")
     val stamp: salvo.std.time.Instant = salvo.std.time.epochMilli(1700000000000L)
-    salvo.std.core.console.println__Str_(__handle__2_, "stamp ${salvo.std.time.toEpochSecond(stamp)}s, a minute later ${salvo.std.time.toEpochSecond(salvo.std.time.plus__Instant_Duration_(stamp, salvo.std.time.minutes(1L)))}s")
+    salvo.std.core.console.Str_println(__handle__2_, "stamp ${salvo.std.time.toEpochSecond(stamp)}s, a minute later ${salvo.std.time.toEpochSecond(salvo.std.time.Instant_plus(stamp, salvo.std.time.minutes(1L)))}s")
     val __use__3_: salvo.std.time.DefaultClock = salvo.std.time.DefaultClock()
     val __lock___use__3__ = java.util.concurrent.locks.ReentrantLock()
     val __handle__4_: salvo.std.time.Clock = salvo.std.time.__Mon_Clock_(__use__3_, __lock___use__3__)
     val __use__5_: salvo.std.time.DefaultTicker = salvo.std.time.DefaultTicker()
     val __lock___use__5__ = java.util.concurrent.locks.ReentrantLock()
     val __handle__6_: salvo.std.time.Ticker = salvo.std.time.__Mon_Ticker_(__use__5_, __lock___use__5__)
-    salvo.std.core.console.println__Str_(__handle__2_, "wall clock is set: ${(salvo.std.time.toEpochSecond(__handle__4_.now()) > 1600000000L)}")
+    salvo.std.core.console.Str_println(__handle__2_, "wall clock is set: ${(salvo.std.time.toEpochSecond(__handle__4_.now()) > 1600000000L)}")
     val __use__7_: SteppingTicker = SteppingTicker(step = salvo.std.time.millis(500L))
     val __lock___use__7__ = java.util.concurrent.locks.ReentrantLock()
     val __handle__8_: salvo.std.time.Ticker = salvo.std.time.__Mon_Ticker_(__use__7_, __lock___use__7__)
     val started: salvo.std.time.Tick = __handle__8_.tick()
-    salvo.std.core.console.println__Str_(__handle__2_, "overdue after one more read: ${salvo.main.overdue(__handle__8_, started, budget)}")
-    salvo.std.core.console.println__Str_(__handle__2_, "overdue after three: ${salvo.main.overdue(__handle__8_, started, budget)} ${salvo.main.overdue(__handle__8_, started, budget)} ${salvo.main.overdue(__handle__8_, started, budget)}")
-    salvo.std.core.console.println__Str_(__handle__2_, salvo.main.verdict(salvo.std.time.Tick(nanos = 0L), salvo.std.time.Tick(nanos = 1000000000L), budget))
-    salvo.std.core.console.println__Str_(__handle__2_, salvo.main.verdict(salvo.std.time.Tick(nanos = 0L), salvo.std.time.Tick(nanos = 2000000000L), budget))
+    salvo.std.core.console.Str_println(__handle__2_, "overdue after one more read: ${salvo.main.overdue(__handle__8_, started, budget)}")
+    salvo.std.core.console.Str_println(__handle__2_, "overdue after three: ${salvo.main.overdue(__handle__8_, started, budget)} ${salvo.main.overdue(__handle__8_, started, budget)} ${salvo.main.overdue(__handle__8_, started, budget)}")
+    salvo.std.core.console.Str_println(__handle__2_, salvo.main.verdict(salvo.std.time.Tick(nanos = 0L), salvo.std.time.Tick(nanos = 1000000000L), budget))
+    salvo.std.core.console.Str_println(__handle__2_, salvo.main.verdict(salvo.std.time.Tick(nanos = 0L), salvo.std.time.Tick(nanos = 2000000000L), budget))
     val p: Int = salvo.std.core.actor.pool(1)
     val __destructured__9_: kotlin.Pair<Int, Int> = kotlin.run { val __h_ = salvo.std.time.ManualTime(); val __a_ = salvo.SalvoSched.spawn(p, __h_.__mailboxCapacity_, salvo.std.time.__Actor_ManualTime_(__h_), salvo.std.time.__Actor_ManualTime_.__DECODE_); kotlin.Pair(__a_, __a_) }
     val timer: Int = __destructured__9_.first
@@ -269,7 +269,7 @@ fun main() {
         salvo.SalvoSched.sendWire(ctl, salvo.std.time.__Msg_TimerCtl_.Advance(salvo.std.time.millis(2500L)), salvo.std.time.__PROTO_TimerCtl_, salvo.std.time.__Codec___Msg_TimerCtl__)
         salvo.SalvoSched.awaitReply(__wid_) as String
     }
-    salvo.std.core.console.println__Str_(__handle__2_, "session: ${outcome}")
+    salvo.std.core.console.Str_println(__handle__2_, "session: ${outcome}")
     val sleeper: Int = kotlin.run { val __h_ = Napping(salvo.std.time.__Stub_Timer_(timer), salvo.std.time.__Mon_Ticker_(TestTicker(timer = timer))); val __a_ = salvo.SalvoSched.spawn(salvo.SalvoSched.thread(), __h_.__mailboxCapacity_, __Actor_Napping_(__h_), __Actor_Napping_.__DECODE_); __a_ }
     val napped: String = kotlin.run {
         val (answer, __wid_) = salvo.SalvoSched.waiter()
@@ -284,7 +284,7 @@ fun main() {
         salvo.SalvoSched.sendWire(ctl, salvo.std.time.__Msg_TimerCtl_.Advance(salvo.std.time.seconds(2L)), salvo.std.time.__PROTO_TimerCtl_, salvo.std.time.__Codec___Msg_TimerCtl__)
         salvo.SalvoSched.awaitReply(__wid_) as String
     }
-    salvo.std.core.console.println__Str_(__handle__2_, napped)
+    salvo.std.core.console.Str_println(__handle__2_, napped)
 }
 
 

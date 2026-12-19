@@ -39,10 +39,10 @@ pub mod platform_std_core_list;
 pub mod platform_std_core_string;
 
 use crate::std_core_console::Console;
+use crate::std_core_deque::Deque_Mut_new_empty;
+use crate::std_core_console::Str_println;
 use crate::std_core_deque::add_last_platform_;
 use crate::std_core_deque::drain;
-use crate::std_core_deque::mut_deque_of;
-use crate::std_core_console::println__Str_;
 use crate::std_core_deque::remove_first_platform_;
 use crate::std_core_deque::size_platform_;
 
@@ -71,22 +71,22 @@ impl crate::wire::__Wire_ for Ticket {
 }
 
 pub fn issue(console_: &crate::std_core_console::Console, mut id: i32, mut seat: String) -> crate::Ticket {
-    crate::std_core_console::println__Str_(console_, &format!("1. issued #{} for {}", id, seat));
+    crate::std_core_console::Str_println(console_, &format!("1. issued #{} for {}", id, seat));
     return crate::Ticket { id: id, seat: seat };
 }
 
 pub fn redeem(console_: &crate::std_core_console::Console, mut ticket: crate::Ticket) {
-    crate::std_core_console::println__Str_(console_, &format!("1. redeemed #{}", ticket.id));
+    crate::std_core_console::Str_println(console_, &format!("1. redeemed #{}", ticket.id));
 }
 
 pub fn one_use(console_: &crate::std_core_console::Console) {
     let mut ticket: crate::Ticket = crate::issue(console_, 1i32, String::from("12A"));
     crate::redeem(console_, ticket);
-    crate::std_core_console::println__Str_(console_, &String::from("2. gone after one use"));
+    crate::std_core_console::Str_println(console_, &String::from("2. gone after one use"));
 }
 
 pub fn describe(console_: &crate::std_core_console::Console, ticket: &crate::Ticket) {
-    crate::std_core_console::println__Str_(console_, &format!("3. still holding #{} ({})", ticket.id, ticket.seat));
+    crate::std_core_console::Str_println(console_, &format!("3. still holding #{} ({})", ticket.id, ticket.seat));
 }
 
 pub fn borrow_then_use(console_: &crate::std_core_console::Console) {
@@ -99,7 +99,7 @@ pub fn borrow_then_use(console_: &crate::std_core_console::Console) {
 pub fn read_a_field(console_: &crate::std_core_console::Console) {
     let mut ticket: crate::Ticket = crate::issue(console_, 3i32, String::from("1A"));
     let mut seat = &ticket.seat;
-    crate::std_core_console::println__Str_(console_, &format!("4. read {}, and #{} is still owed", seat, ticket.id));
+    crate::std_core_console::Str_println(console_, &format!("4. read {}, and #{} is still owed", seat, ticket.id));
     crate::redeem(console_, ticket);
 }
 
@@ -118,10 +118,10 @@ pub fn scrap(mut ticket: crate::Ticket) {
 }
 
 pub fn a_queue_of_tickets(console_: &crate::std_core_console::Console) {
-    let mut queue: std::collections::VecDeque<crate::Ticket> = crate::std_core_deque::mut_deque_of::<crate::Ticket>();
+    let mut queue: std::collections::VecDeque<crate::Ticket> = crate::std_core_deque::Deque_Mut_new_empty::<crate::Ticket>();
     crate::std_core_deque::add_last_platform_::<crate::Ticket>(&mut queue, crate::issue(console_, 5i32, String::from("2B")));
     crate::std_core_deque::add_last_platform_::<crate::Ticket>(&mut queue, crate::issue(console_, 6i32, String::from("2C")));
-    crate::std_core_console::println__Str_(console_, &format!("6. queued {}", crate::std_core_deque::size_platform_::<crate::Ticket>(&queue)));
+    crate::std_core_console::Str_println(console_, &format!("6. queued {}", crate::std_core_deque::size_platform_::<crate::Ticket>(&queue)));
     let mut first: Option<crate::Ticket> = crate::std_core_deque::remove_first_platform_::<crate::Ticket>(&mut queue);
     if first.is_some() {
         let mut first_ticket = first.unwrap();
@@ -141,7 +141,7 @@ pub fn a_queue_of_tickets(console_: &crate::std_core_console::Console) {
     crate::std_core_deque::drain::<crate::Ticket, ()>(&(), queue, &mut |mut __fx0_, mut __a0_| {
         crate::scrap(__a0_)
     });
-    crate::std_core_console::println__Str_(console_, &String::from("6. queue drained"));
+    crate::std_core_console::Str_println(console_, &String::from("6. queue drained"));
 }
 
 pub fn main() {

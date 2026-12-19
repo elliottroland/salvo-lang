@@ -55,10 +55,13 @@ use crate::std_core_console::Console;
 use crate::std_args::Found;
 use crate::std_args::GroupSpec;
 use crate::std_core_range::InRange__Int_qualifies_;
-use crate::std_core_list::List__T_TArray_;
+use crate::std_core_string::Int_from_str;
+use crate::std_core_list::List_new;
 use crate::std_core_nonempty::NonEmpty_qualifies_;
 use crate::std_args::OptSpec;
 use crate::std_args::Spec;
+use crate::std_core_string::Str_from_str;
+use crate::std_core_console::Str_println;
 use crate::std_args::add_one;
 use crate::std_core_list::add_platform_;
 use crate::std_args::any_given;
@@ -67,8 +70,6 @@ use crate::std_args::built;
 use crate::std_args::check_value;
 use crate::std_args::command_name;
 use crate::std_args::eval;
-use crate::std_core_string::from_str__Str_IntOpt_;
-use crate::std_core_string::from_str__Str_StrOpt_;
 use crate::std_args::given;
 use crate::std_args::group_errors;
 use crate::std_args::is_command;
@@ -79,7 +80,6 @@ use crate::std_args::merge_group;
 use crate::std_args::message;
 use crate::std_args::parse_args;
 use crate::std_args::parse_named;
-use crate::std_core_console::println__Str_;
 use crate::std_args::read_all;
 use crate::std_args::read_optional;
 use crate::std_args::read_value;
@@ -313,7 +313,7 @@ pub fn describe(t: &crate::Tool) -> String {
 }
 
 pub fn show(console_: &crate::std_core_console::Console, line: &Vec<String>) {
-    crate::std_core_console::println__Str_(console_, &format!("$ tool {}", crate::std_core_string::join_platform_(line, &String::from(" "))));
+    crate::std_core_console::Str_println(console_, &format!("$ tool {}", crate::std_core_string::join_platform_(line, &String::from(" "))));
     let mut r: crate::std_core_result::Result<crate::Tool, Vec<crate::std_args::ArgError>> = crate::std_args::parse_args::<crate::Tool>(line, &mut || crate::arg_spec__SpecTool_(), &mut |__a0_: &crate::std_args::Found| crate::from_found__Found_ResultToolNonEmptyListArgError_(__a0_));
     if matches!(r, crate::std_core_result::Result::Ok(_)) {
         let mut r_ok = match &r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
@@ -322,7 +322,7 @@ pub fn show(console_: &crate::std_core_console::Console, line: &Vec<String>) {
         } else {
             String::from("")
         };
-        crate::std_core_console::println__Str_(console_, &format!("  {}{}", crate::describe(r_ok), loud));
+        crate::std_core_console::Str_println(console_, &format!("  {}{}", crate::describe(r_ok), loud));
     } else if matches!(r, crate::std_core_result::Result::Err(_)) {
         let mut r_err = match &r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
         for mut e in r_err.iter() {
@@ -331,7 +331,7 @@ pub fn show(console_: &crate::std_core_console::Console, line: &Vec<String>) {
                 let mut one_helprequested = match &one { crate::std_args::ArgError::HelpRequested(__v_) => __v_, _ => unreachable!() };
                 console_.print(&one_helprequested.text);
             } else {
-                crate::std_core_console::println__Str_(console_, &format!("  error: {}", crate::std_args::message(&one)));
+                crate::std_core_console::Str_println(console_, &format!("  error: {}", crate::std_args::message(&one)));
             };
         }
     } else {
@@ -346,17 +346,17 @@ pub fn main() {
     let __handle__4_ = crate::std_args::Args::shared(__use__3_);
     let mut __use__5_: crate::std_process::__Platform_HostProcess_ = crate::std_process::__Platform_HostProcess_::new();
     let __handle__6_ = crate::std_process::Process::shared(__use__5_);
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("serve"), crate::lent::SalvoArray(vec![String::from("-p"), String::from("80"), String::from("index.html"), String::from("app.js")])));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("-v"), crate::lent::SalvoArray(vec![String::from("serve"), String::from("--host=0.0.0.0"), String::from("--workers"), String::from("4"), String::from("--cert"), String::from("c.pem"), String::from("--key"), String::from("k.pem"), String::from("--output"), String::from("json"), String::from("site")])));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("fetch"), crate::lent::SalvoArray(vec![String::from("--url"), String::from("https://example.com"), String::from("--header"), String::from("Accept: text/html"), String::from("--header"), String::from("X-Id: 7")])));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("fetch"), crate::lent::SalvoArray(vec![String::from("--from-stdin")])));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("serve"), crate::lent::SalvoArray(vec![String::from("-p"), String::from("0"), String::from("--output"), String::from("xml"), String::from("--cert"), String::from("c.pem")])));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("fetch"), crate::lent::SalvoArray(vec![String::from("--url"), String::from("u"), String::from("--file"), String::from("f")])));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("deploy"), crate::lent::SalvoArray(vec![])));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("--help"), crate::lent::SalvoArray(vec![])));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("serve"), crate::lent::SalvoArray(vec![String::from("--help")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List_new::<String>(String::from("serve"), crate::lent::SalvoArray(vec![String::from("-p"), String::from("80"), String::from("index.html"), String::from("app.js")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List_new::<String>(String::from("-v"), crate::lent::SalvoArray(vec![String::from("serve"), String::from("--host=0.0.0.0"), String::from("--workers"), String::from("4"), String::from("--cert"), String::from("c.pem"), String::from("--key"), String::from("k.pem"), String::from("--output"), String::from("json"), String::from("site")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List_new::<String>(String::from("fetch"), crate::lent::SalvoArray(vec![String::from("--url"), String::from("https://example.com"), String::from("--header"), String::from("Accept: text/html"), String::from("--header"), String::from("X-Id: 7")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List_new::<String>(String::from("fetch"), crate::lent::SalvoArray(vec![String::from("--from-stdin")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List_new::<String>(String::from("serve"), crate::lent::SalvoArray(vec![String::from("-p"), String::from("0"), String::from("--output"), String::from("xml"), String::from("--cert"), String::from("c.pem")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List_new::<String>(String::from("fetch"), crate::lent::SalvoArray(vec![String::from("--url"), String::from("u"), String::from("--file"), String::from("f")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List_new::<String>(String::from("deploy"), crate::lent::SalvoArray(vec![])));
+    crate::show(&__handle__2_, &crate::std_core_list::List_new::<String>(String::from("--help"), crate::lent::SalvoArray(vec![])));
+    crate::show(&__handle__2_, &crate::std_core_list::List_new::<String>(String::from("serve"), crate::lent::SalvoArray(vec![String::from("--help")])));
     let mut tool: crate::Tool = crate::std_args::args_or_exit::<crate::Tool>(&__handle__2_, &__handle__6_, &__handle__4_.args(), &mut || crate::arg_spec__SpecTool_(), &mut |__a0_: &crate::std_args::Found| crate::from_found__Found_ResultToolNonEmptyListArgError_(__a0_));
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("argv: {}", crate::describe(&tool)));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("argv: {}", crate::describe(&tool)));
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -597,7 +597,7 @@ pub fn from_found__Found_ResultServeNonEmptyListArgError_(found: &crate::std_arg
         } else {
             None
         }
-    }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_IntOpt_(__a0_));
+    }, &mut |__a0_: &str| crate::std_core_string::Int_from_str(__a0_));
     let mut s: crate::std_args::Spec = crate::arg_spec__SpecTls_();
     if crate::std_args::any_given(found, &s) {
         let mut r: crate::std_core_result::Result<crate::Tls, Vec<crate::std_args::ArgError>> = crate::from_found__Found_ResultTlsNonEmptyListArgError_(found);
@@ -609,7 +609,7 @@ pub fn from_found__Found_ResultServeNonEmptyListArgError_(found: &crate::std_arg
     let mut what__3_: String = String::from("a valid value");
     crate::std_args::check_value::<String>(&mut errors, found, &String::from("files"), &shown__2_, &what__3_, &mut |mut _v| -> Option<String> {
         None
-    }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_StrOpt_(__a0_));
+    }, &mut |__a0_: &str| crate::std_core_string::Str_from_str(__a0_));
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::std_args::ArgError>>(&errors, &mut |__a0_: &Vec<crate::std_args::ArgError>| crate::std_core_list::size_platform_(__a0_)) {
         return crate::std_core_result::Result::Err(errors);
     };
@@ -626,7 +626,7 @@ pub fn from_found__Found_ResultServeNonEmptyListArgError_(found: &crate::std_arg
             } else {
                 None
             }
-        }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_IntOpt_(__a0_));
+        }, &mut |__a0_: &str| crate::std_core_string::Int_from_str(__a0_));
     } }), output: crate::std_args::eval({ let mut found = found.clone(); move || -> String {
         let mut v: Option<String> = crate::std_args::value_of(&found, &String::from("output"));
         if !(v.is_none()) {
@@ -647,7 +647,7 @@ pub fn from_found__Found_ResultServeNonEmptyListArgError_(found: &crate::std_arg
         };
         return None;
     } }), files: crate::std_args::eval({ let mut found = found.clone(); move || -> Vec<String> {
-        let mut all: Vec<String> = crate::std_args::read_all::<String>(&found, &String::from("files"), &mut |__a0_: &str| crate::std_core_string::from_str__Str_StrOpt_(__a0_));
+        let mut all: Vec<String> = crate::std_args::read_all::<String>(&found, &String::from("files"), &mut |__a0_: &str| crate::std_core_string::Str_from_str(__a0_));
         if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<String>>(&all, &mut |__a0_: &Vec<String>| crate::std_core_list::size_platform_(__a0_)) {
             return all;
         };
@@ -706,14 +706,14 @@ pub fn from_found__Found_ResultNetNonEmptyListArgError_(found: &crate::std_args:
     let mut what: String = String::from("a valid value");
     crate::std_args::check_value::<String>(&mut errors, found, &String::from("host"), &shown, &what, &mut |mut v| -> Option<String> {
         None
-    }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_StrOpt_(__a0_));
+    }, &mut |__a0_: &str| crate::std_core_string::Str_from_str(__a0_));
     let mut positional__1_: bool = false;
     let mut shown__2_: String = crate::std_args::shown_name(&String::from("workers"), positional__1_);
     let mut what__3_: String = String::from("a valid value");
     what__3_ = String::from("an integer");
     crate::std_args::check_value::<i32>(&mut errors, found, &String::from("workers"), &shown__2_, &what__3_, &mut |mut _v| -> Option<String> {
         None
-    }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_IntOpt_(__a0_));
+    }, &mut |__a0_: &str| crate::std_core_string::Int_from_str(__a0_));
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::std_args::ArgError>>(&errors, &mut |__a0_: &Vec<crate::std_args::ArgError>| crate::std_core_list::size_platform_(__a0_)) {
         return crate::std_core_result::Result::Err(errors);
     };
@@ -724,9 +724,9 @@ pub fn from_found__Found_ResultNetNonEmptyListArgError_(found: &crate::std_args:
             } else {
                 None
             }
-        }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_StrOpt_(__a0_));
+        }, &mut |__a0_: &str| crate::std_core_string::Str_from_str(__a0_));
     } }), workers: crate::std_args::eval({ let mut found = found.clone(); move || -> Option<i32> {
-        return crate::std_args::read_optional::<i32>(&found, &String::from("workers"), &mut |__a0_: &str| crate::std_core_string::from_str__Str_IntOpt_(__a0_));
+        return crate::std_args::read_optional::<i32>(&found, &String::from("workers"), &mut |__a0_: &str| crate::std_core_string::Int_from_str(__a0_));
     } }) });
 }
 
@@ -781,13 +781,13 @@ pub fn from_found__Found_ResultTlsNonEmptyListArgError_(found: &crate::std_args:
     let mut what: String = String::from("a valid value");
     crate::std_args::check_value::<String>(&mut errors, found, &String::from("cert"), &shown, &what, &mut |mut v| -> Option<String> {
         None
-    }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_StrOpt_(__a0_));
+    }, &mut |__a0_: &str| crate::std_core_string::Str_from_str(__a0_));
     let mut positional__1_: bool = false;
     let mut shown__2_: String = crate::std_args::shown_name(&String::from("key"), positional__1_);
     let mut what__3_: String = String::from("a valid value");
     crate::std_args::check_value::<String>(&mut errors, found, &String::from("key"), &shown__2_, &what__3_, &mut |mut v| -> Option<String> {
         None
-    }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_StrOpt_(__a0_));
+    }, &mut |__a0_: &str| crate::std_core_string::Str_from_str(__a0_));
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::std_args::ArgError>>(&errors, &mut |__a0_: &Vec<crate::std_args::ArgError>| crate::std_core_list::size_platform_(__a0_)) {
         return crate::std_core_result::Result::Err(errors);
     };
@@ -798,7 +798,7 @@ pub fn from_found__Found_ResultTlsNonEmptyListArgError_(found: &crate::std_args:
             } else {
                 None
             }
-        }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_StrOpt_(__a0_));
+        }, &mut |__a0_: &str| crate::std_core_string::Str_from_str(__a0_));
     } }), key: crate::std_args::eval({ let mut found = found.clone(); move || -> String {
         return crate::std_args::read_value::<String, String>(&found, &String::from("key"), None, &mut |mut v| -> Option<String> {
             if true {
@@ -806,7 +806,7 @@ pub fn from_found__Found_ResultTlsNonEmptyListArgError_(found: &crate::std_args:
             } else {
                 None
             }
-        }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_StrOpt_(__a0_));
+        }, &mut |__a0_: &str| crate::std_core_string::Str_from_str(__a0_));
     } }) });
 }
 
@@ -885,7 +885,7 @@ pub fn from_found__Found_ResultFetchNonEmptyListArgError_(found: &crate::std_arg
     let mut what: String = String::from("a valid value");
     crate::std_args::check_value::<String>(&mut errors, found, &String::from("header"), &shown, &what, &mut |mut _v| -> Option<String> {
         None
-    }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_StrOpt_(__a0_));
+    }, &mut |__a0_: &str| crate::std_core_string::Str_from_str(__a0_));
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::std_args::ArgError>>(&errors, &mut |__a0_: &Vec<crate::std_args::ArgError>| crate::std_core_list::size_platform_(__a0_)) {
         return crate::std_core_result::Result::Err(errors);
     };
@@ -907,7 +907,7 @@ pub fn from_found__Found_ResultFetchNonEmptyListArgError_(found: &crate::std_arg
         };
         panic!("salvo: `source` was checked as required at main:73:5")
     } }), header: crate::std_args::eval({ let mut found = found.clone(); move || -> Vec<String> {
-        let mut all: Vec<String> = crate::std_args::read_all::<String>(&found, &String::from("header"), &mut |__a0_: &str| crate::std_core_string::from_str__Str_StrOpt_(__a0_));
+        let mut all: Vec<String> = crate::std_args::read_all::<String>(&found, &String::from("header"), &mut |__a0_: &str| crate::std_core_string::Str_from_str(__a0_));
         {
             return all;
         };
@@ -967,14 +967,14 @@ pub fn from_found__Found_ResultFromUrlNonEmptyListArgError_(found: &crate::std_a
     let mut what: String = String::from("a valid value");
     crate::std_args::check_value::<String>(&mut errors, found, &String::from("url"), &shown, &what, &mut |mut v| -> Option<String> {
         None
-    }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_StrOpt_(__a0_));
+    }, &mut |__a0_: &str| crate::std_core_string::Str_from_str(__a0_));
     let mut positional__1_: bool = false;
     let mut shown__2_: String = crate::std_args::shown_name(&String::from("timeout"), positional__1_);
     let mut what__3_: String = String::from("a valid value");
     what__3_ = String::from("an integer");
     crate::std_args::check_value::<i32>(&mut errors, found, &String::from("timeout"), &shown__2_, &what__3_, &mut |mut v| -> Option<String> {
         None
-    }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_IntOpt_(__a0_));
+    }, &mut |__a0_: &str| crate::std_core_string::Int_from_str(__a0_));
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::std_args::ArgError>>(&errors, &mut |__a0_: &Vec<crate::std_args::ArgError>| crate::std_core_list::size_platform_(__a0_)) {
         return crate::std_core_result::Result::Err(errors);
     };
@@ -985,7 +985,7 @@ pub fn from_found__Found_ResultFromUrlNonEmptyListArgError_(found: &crate::std_a
             } else {
                 None
             }
-        }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_StrOpt_(__a0_));
+        }, &mut |__a0_: &str| crate::std_core_string::Str_from_str(__a0_));
     } }), timeout: crate::std_args::eval({ let mut found = found.clone(); move || -> i32 {
         return crate::std_args::read_value::<i32, i32>(&found, &String::from("timeout"), Some(30i32), &mut |mut v| -> Option<i32> {
             if true {
@@ -993,7 +993,7 @@ pub fn from_found__Found_ResultFromUrlNonEmptyListArgError_(found: &crate::std_a
             } else {
                 None
             }
-        }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_IntOpt_(__a0_));
+        }, &mut |__a0_: &str| crate::std_core_string::Int_from_str(__a0_));
     } }) });
 }
 
@@ -1033,7 +1033,7 @@ pub fn from_found__Found_ResultFromFileNonEmptyListArgError_(found: &crate::std_
     let mut what: String = String::from("a valid value");
     crate::std_args::check_value::<String>(&mut errors, found, &String::from("file"), &shown, &what, &mut |mut v| -> Option<String> {
         None
-    }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_StrOpt_(__a0_));
+    }, &mut |__a0_: &str| crate::std_core_string::Str_from_str(__a0_));
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::std_args::ArgError>>(&errors, &mut |__a0_: &Vec<crate::std_args::ArgError>| crate::std_core_list::size_platform_(__a0_)) {
         return crate::std_core_result::Result::Err(errors);
     };
@@ -1044,7 +1044,7 @@ pub fn from_found__Found_ResultFromFileNonEmptyListArgError_(found: &crate::std_
             } else {
                 None
             }
-        }, &mut |__a0_: &str| crate::std_core_string::from_str__Str_StrOpt_(__a0_));
+        }, &mut |__a0_: &str| crate::std_core_string::Str_from_str(__a0_));
     } }) });
 }
 

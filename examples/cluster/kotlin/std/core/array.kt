@@ -26,19 +26,19 @@ fun<T, E> drain(e_: E, items: MutableList<T>, each: (E, T) -> Unit) {
     salvo.std.core.list.drain(e_, list, each)
 }
 
-fun<T> slice__TArray_Int_Int_(array: MutableList<T>, from: Int, to: Int): MutableList<T> {
+fun<T> Array_slice(array: MutableList<T>, from: Int, to: Int): MutableList<T> {
     return salvo.salvoSlice(array, from, to, "std.core.array:197:12")
 }
 
-fun<T> slice__MutTArray_Int_Int_(array: MutableList<T>, from: Int, to: Int): MutableList<T> {
+fun<T> Mut_slice(array: MutableList<T>, from: Int, to: Int): MutableList<T> {
     return salvo.salvoSlice(array, from, to, "std.core.array:202:12")
 }
 
-fun<T> slice__TArray_(array: MutableList<T>): MutableList<T> {
+fun<T> Array_slice_all(array: MutableList<T>): MutableList<T> {
     return salvo.salvoSlice(array, 0, array.size, "std.core.array:208:12")
 }
 
-fun<T> slice__MutTArray_(array: MutableList<T>): MutableList<T> {
+fun<T> Mut_slice_all(array: MutableList<T>): MutableList<T> {
     return salvo.salvoSlice(array, 0, array.size, "std.core.array:213:12")
 }
 
@@ -90,16 +90,16 @@ fun<T> splitAt(xs: MutableList<T>, at: Int): Split<T> {
 }
 
 fun<T> toStr(array: MutableList<T>, toStr: (T) -> String): String {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>("["))
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Str_Mut_new(mutableListOf<String>("["))
     var i: Int = 0
     for (x in array) {
         if ((i > 0)) {
-            salvo.std.core.string.appendPlatform_(out, ", ")
+            salvo.std.core.string.Str_append_platform_(out, ", ")
         }
-        salvo.std.core.string.appendPlatform_(out, toStr(x))
+        salvo.std.core.string.Str_append_platform_(out, toStr(x))
         i = (i + 1)
     }
-    salvo.std.core.string.appendPlatform_(out, "]")
+    salvo.std.core.string.Str_append_platform_(out, "]")
     return out.toString()
 }
 

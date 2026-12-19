@@ -1,6 +1,6 @@
 # aws example: s3
 
-Amazon S3 from Salvo, with no AWS anywhere, and objects as **streams**. `aws.s3`
+Amazon S3 from Salvo, with no AWS anywhere, and objects as **streams**. `aws/s3`
 is **generated** from the service's Smithy model by `modules/aws/codegen`
 (`PutObject` and `GetObject`); this program is written against its `S3` effect
 and runs against two handlers that need no SDK, over the in-memory filesystem.
@@ -36,5 +36,5 @@ what it is given — reading the body through `Streams` as the host glue reads
 one out of the host's table — and answers a missing key with an `S3Error` whose
 code is the model's `"NoSuchKey"`.
 
-**No SDK in the build.** Nothing imports `aws.s3.host`, so no host glue is
+**No SDK in the build.** Nothing imports `aws/s3/host`, so no host glue is
 reached and neither SDK joins the build.

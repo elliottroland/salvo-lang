@@ -36,11 +36,11 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
     when {
         (wrote is salvo.std.core.result.Result.Ok<*, *>) -> {
             val wroteOk: Long = ((wrote as salvo.std.core.result.Result.Ok<*, *>).value as Long)
-            salvo.std.core.console.println__Str_(console_, "wrote ${wroteOk} bytes")
+            salvo.std.core.console.Str_println(console_, "wrote ${wroteOk} bytes")
         }
         (wrote is salvo.std.core.result.Result.Err<*, *>) -> {
             val wroteErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((wrote as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-            salvo.std.core.console.println__Str_(console_, "write failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(wroteErr))}")
+            salvo.std.core.console.Str_println(console_, "write failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(wroteErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:70:5"))
@@ -50,11 +50,11 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
     when {
         (text is salvo.std.core.result.Result.Ok<*, *>) -> {
             val textOk: String = ((text as salvo.std.core.result.Result.Ok<*, *>).value as String)
-            salvo.std.core.console.println__Str_(console_, "read back ${salvo.std.core.string.byteSizePlatform_(textOk)} bytes")
+            salvo.std.core.console.Str_println(console_, "read back ${salvo.std.core.string.byteSizePlatform_(textOk)} bytes")
         }
         (text is salvo.std.core.result.Result.Err<*, *>) -> {
             val textErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((text as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-            salvo.std.core.console.println__Str_(console_, "read failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(textErr))}")
+            salvo.std.core.console.Str_println(console_, "read failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(textErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:79:5"))
@@ -66,27 +66,27 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
             val openedOk: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
             val p: salvo.std.stream.Lines = salvo.std.stream.lines(openedOk)
             while (true) {
-                val __step__2_: String? = salvo.std.stream.next__Lines_(streams_, p)
+                val __step__2_: String? = salvo.std.stream.Lines_next(streams_, p)
                 when {
                     (__step__2_ != null) -> {
                         val __emitted__3_: String = __step__2_!!
                         val line: String = __emitted__3_
-                        salvo.std.core.console.println__Str_(console_, "line: ${line}")
+                        salvo.std.core.console.Str_println(console_, "line: ${line}")
                     }
                     else -> {
                         break
                     }
                 }
             }
-            val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.stream.close__Lines_(streams_, p)
+            val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.stream.Lines_close(streams_, p)
             if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
                 val closedErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                salvo.std.core.console.println__Str_(console_, "close failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(closedErr))}")
+                salvo.std.core.console.Str_println(console_, "close failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(closedErr))}")
             }
         }
         (opened is salvo.std.core.result.Result.Err<*, *>) -> {
             val openedErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-            salvo.std.core.console.println__Str_(console_, "open failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(openedErr))}")
+            salvo.std.core.console.Str_println(console_, "open failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(openedErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:92:5"))
@@ -97,13 +97,13 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
         (out is salvo.std.core.result.Result.Ok<*, *>) -> {
             val outOk: salvo.std.stream.OutStream = ((out as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.OutStream)
             val w: salvo.std.stream.OutStream = outOk
-            val at: Long = streams_.position__OutStream_(w)
+            val at: Long = streams_.outPosition(w)
             val n: Long = streams_.writeLine(w, "delta")
-            salvo.std.core.console.println__Str_(console_, "appended ${n} bytes at offset ${at}")
-            val shut: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__OutStream_(w)
+            salvo.std.core.console.Str_println(console_, "appended ${n} bytes at offset ${at}")
+            val shut: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.outClose(w)
             if ((shut is salvo.std.core.result.Result.Err<*, *>)) {
                 val shutErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((shut as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                salvo.std.core.console.println__Str_(console_, "close failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(shutErr))}")
+                salvo.std.core.console.Str_println(console_, "close failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(shutErr))}")
             }
             val resumed: salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> = fs_.openReadAt(salvo.std.fs.path.path("notes.txt"), at)
             when {
@@ -114,24 +114,24 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
                     when {
                         (line != null) -> {
                             val lineStr: String = line!!
-                            salvo.std.core.console.println__Str_(console_, "at ${at}: ${lineStr}")
+                            salvo.std.core.console.Str_println(console_, "at ${at}: ${lineStr}")
                         }
                         (line == null) -> {
-                            salvo.std.core.console.println__Str_(console_, "at ${at}: end of file")
+                            salvo.std.core.console.Str_println(console_, "at ${at}: end of file")
                         }
                         else -> {
                             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:133:21"))
                         }
                     }
-                    val done: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
+                    val done: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.inClose(s)
                     if ((done is salvo.std.core.result.Result.Err<*, *>)) {
                         val doneErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((done as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                        salvo.std.core.console.println__Str_(console_, "close failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(doneErr))}")
+                        salvo.std.core.console.Str_println(console_, "close failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(doneErr))}")
                     }
                 }
                 (resumed is salvo.std.core.result.Result.Err<*, *>) -> {
                     val resumedErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((resumed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-                    salvo.std.core.console.println__Str_(console_, "reopen failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(resumedErr))}")
+                    salvo.std.core.console.Str_println(console_, "reopen failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(resumedErr))}")
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:129:13"))
@@ -140,7 +140,7 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
         }
         (out is salvo.std.core.result.Result.Err<*, *>) -> {
             val outErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((out as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-            salvo.std.core.console.println__Str_(console_, "append failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(outErr))}")
+            salvo.std.core.console.Str_println(console_, "append failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(outErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:112:5"))
@@ -154,16 +154,16 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
             val data: salvo.platform.std.core.bytes.Bytes = salvo.std.core.bytes.bytesOf(mutableListOf<UByte>((0).toUByte(), (255).toUByte(), (200).toUByte()))
             val n: Long = streams_.writeBytes(w, data)
             val m: Long = streams_.write(w, "hé")
-            salvo.std.core.console.println__Str_(console_, "wrote ${n} raw bytes and ${m} encoded")
-            val shut: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__OutStream_(w)
+            salvo.std.core.console.Str_println(console_, "wrote ${n} raw bytes and ${m} encoded")
+            val shut: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.outClose(w)
             if ((shut is salvo.std.core.result.Result.Err<*, *>)) {
                 val shutErr2: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((shut as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                salvo.std.core.console.println__Str_(console_, "close failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(shutErr2))}")
+                salvo.std.core.console.Str_println(console_, "close failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(shutErr2))}")
             }
         }
         (bin is salvo.std.core.result.Result.Err<*, *>) -> {
             val binErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((bin as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-            salvo.std.core.console.println__Str_(console_, "raw open failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(binErr))}")
+            salvo.std.core.console.Str_println(console_, "raw open failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(binErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:161:5"))
@@ -178,11 +178,11 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
             when {
                 (head is salvo.std.core.result.Result.Ok<*, *>) -> {
                     val headOk: salvo.platform.std.core.bytes.Bytes = ((head as salvo.std.core.result.Result.Ok<*, *>).value as salvo.platform.std.core.bytes.Bytes)
-                    salvo.std.core.console.println__Str_(console_, "first three: ${salvo.std.core.bytes.toStrPlatform_(headOk)} = ${salvo.std.core.bytes.toHexPlatform_(headOk)}")
+                    salvo.std.core.console.Str_println(console_, "first three: ${salvo.std.core.bytes.toStrPlatform_(headOk)} = ${salvo.std.core.bytes.toHexPlatform_(headOk)}")
                 }
                 (head is salvo.std.core.result.Result.Err<*, *>) -> {
                     val headErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((head as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                    salvo.std.core.console.println__Str_(console_, "byte read failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(headErr))}")
+                    salvo.std.core.console.Str_println(console_, "byte read failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(headErr))}")
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:184:13"))
@@ -192,25 +192,25 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
             when {
                 (tail is salvo.std.core.result.Result.Ok<*, *>) -> {
                     val tailOk: String = ((tail as salvo.std.core.result.Result.Ok<*, *>).value as String)
-                    salvo.std.core.console.println__Str_(console_, "the rest, as text: ${tailOk}")
+                    salvo.std.core.console.Str_println(console_, "the rest, as text: ${tailOk}")
                 }
                 (tail is salvo.std.core.result.Result.Err<*, *>) -> {
                     val tailErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((tail as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                    salvo.std.core.console.println__Str_(console_, "decode failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(tailErr))}")
+                    salvo.std.core.console.Str_println(console_, "decode failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(tailErr))}")
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:195:13"))
                 }
             }
-            val done: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
+            val done: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.inClose(s)
             if ((done is salvo.std.core.result.Result.Err<*, *>)) {
                 val doneErr2: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((done as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                salvo.std.core.console.println__Str_(console_, "close failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(doneErr2))}")
+                salvo.std.core.console.Str_println(console_, "close failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(doneErr2))}")
             }
         }
         (raw is salvo.std.core.result.Result.Err<*, *>) -> {
             val rawErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((raw as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-            salvo.std.core.console.println__Str_(console_, "raw read failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(rawErr))}")
+            salvo.std.core.console.Str_println(console_, "raw read failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(rawErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:180:5"))
@@ -225,25 +225,25 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
             when {
                 (broken is salvo.std.core.result.Result.Ok<*, *>) -> {
                     val brokenOk: String = ((broken as salvo.std.core.result.Result.Ok<*, *>).value as String)
-                    salvo.std.core.console.println__Str_(console_, "unexpected: ${brokenOk} decoded")
+                    salvo.std.core.console.Str_println(console_, "unexpected: ${brokenOk} decoded")
                 }
                 (broken is salvo.std.core.result.Result.Err<*, *>) -> {
                     val brokenErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((broken as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                    salvo.std.core.console.println__Str_(console_, "mid-character: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(brokenErr))}")
+                    salvo.std.core.console.Str_println(console_, "mid-character: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(brokenErr))}")
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:221:13"))
                 }
             }
-            val done: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
+            val done: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.inClose(s)
             when {
                 (done is salvo.std.core.result.Result.Ok<*, *>) -> {
                     val done__4_: Unit = ((done as salvo.std.core.result.Result.Ok<*, *>).value as Unit)
-                    salvo.std.core.console.println__Str_(console_, "unexpected: the failure was not recorded")
+                    salvo.std.core.console.Str_println(console_, "unexpected: the failure was not recorded")
                 }
                 (done is salvo.std.core.result.Result.Err<*, *>) -> {
                     val doneErr3: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((done as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                    salvo.std.core.console.println__Str_(console_, "and again at close: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(doneErr3))}")
+                    salvo.std.core.console.Str_println(console_, "and again at close: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(doneErr3))}")
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:230:13"))
@@ -252,7 +252,7 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
         }
         (split is salvo.std.core.result.Result.Err<*, *>) -> {
             val splitErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((split as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-            salvo.std.core.console.println__Str_(console_, "split open failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(splitErr))}")
+            salvo.std.core.console.Str_println(console_, "split open failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(splitErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:217:5"))
@@ -272,7 +272,7 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
                     break
                 }
                 salvo.std.core.bytes.clearPlatform_(buf)
-                val got: salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.readTo__InStream_Bytes_Int_(s, buf, 4)
+                val got: salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.readToBytes(s, buf, 4)
                 when {
                     (got is salvo.std.core.result.Result.Ok<*, *>) -> {
                         val gotOk: Int = ((got as salvo.std.core.result.Result.Ok<*, *>).value as Int)
@@ -286,7 +286,7 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
                     }
                     (got is salvo.std.core.result.Result.Err<*, *>) -> {
                         val gotErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                        salvo.std.core.console.println__Str_(console_, "fill failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(gotErr))}")
+                        salvo.std.core.console.Str_println(console_, "fill failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(gotErr))}")
                         reading = false
                     }
                     else -> {
@@ -294,16 +294,16 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
                     }
                 }
             }
-            salvo.std.core.console.println__Str_(console_, "filled ${moved} bytes in ${steps} reads, one buffer")
-            val done: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
+            salvo.std.core.console.Str_println(console_, "filled ${moved} bytes in ${steps} reads, one buffer")
+            val done: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.inClose(s)
             if ((done is salvo.std.core.result.Result.Err<*, *>)) {
                 val doneErr4: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((done as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                salvo.std.core.console.println__Str_(console_, "close failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(doneErr4))}")
+                salvo.std.core.console.Str_println(console_, "close failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(doneErr4))}")
             }
         }
         (held is salvo.std.core.result.Result.Err<*, *>) -> {
             val heldErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((held as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-            salvo.std.core.console.println__Str_(console_, "fill open failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(heldErr))}")
+            salvo.std.core.console.Str_println(console_, "fill open failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(heldErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:249:5"))
@@ -314,7 +314,7 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
         (lined is salvo.std.core.result.Result.Ok<*, *>) -> {
             val linedOk: salvo.std.stream.InStream = ((lined as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
             val s: salvo.std.stream.InStream = linedOk
-            val line: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>())
+            val line: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Str_Mut_new(mutableListOf<String>())
             var longest: Int = 0
             var reading: Boolean = true
             while (true) {
@@ -330,16 +330,16 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
                     reading = false
                 }
             }
-            salvo.std.core.console.println__Str_(console_, "longest line: ${longest} characters")
-            val done: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(s)
+            salvo.std.core.console.Str_println(console_, "longest line: ${longest} characters")
+            val done: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.inClose(s)
             if ((done is salvo.std.core.result.Result.Err<*, *>)) {
                 val doneErr5: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((done as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                salvo.std.core.console.println__Str_(console_, "close failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(doneErr5))}")
+                salvo.std.core.console.Str_println(console_, "close failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(doneErr5))}")
             }
         }
         (lined is salvo.std.core.result.Result.Err<*, *>) -> {
             val linedErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((lined as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-            salvo.std.core.console.println__Str_(console_, "lines open failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(linedErr))}")
+            salvo.std.core.console.Str_println(console_, "lines open failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(linedErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:288:5"))
@@ -352,7 +352,7 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
             val p: salvo.std.stream.Chunks = chOk
             var seen: Int = 0
             while (true) {
-                val __step__6_: salvo.platform.std.core.bytes.Bytes? = salvo.std.stream.next__Chunks_(streams_, p)
+                val __step__6_: salvo.platform.std.core.bytes.Bytes? = salvo.std.stream.Chunks_next(streams_, p)
                 when {
                     (__step__6_ != null) -> {
                         val __emitted__7_: salvo.platform.std.core.bytes.Bytes = __step__6_!!
@@ -364,16 +364,16 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
                     }
                 }
             }
-            salvo.std.core.console.println__Str_(console_, "chunks saw ${seen} bytes")
-            val done: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.stream.close__Chunks_(streams_, p)
+            salvo.std.core.console.Str_println(console_, "chunks saw ${seen} bytes")
+            val done: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.stream.Chunks_close(streams_, p)
             if ((done is salvo.std.core.result.Result.Err<*, *>)) {
                 val doneErr6: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((done as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                salvo.std.core.console.println__Str_(console_, "close failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(doneErr6))}")
+                salvo.std.core.console.Str_println(console_, "close failed: ${salvo.main.kindName__StreamError_(salvo.std.core.checked.detach(doneErr6))}")
             }
         }
         (ch is salvo.std.core.result.Result.Err<*, *>) -> {
             val chErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((ch as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-            salvo.std.core.console.println__Str_(console_, "chunks failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(chErr))}")
+            salvo.std.core.console.Str_println(console_, "chunks failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(chErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:319:5"))
@@ -383,11 +383,11 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
     when {
         (copied is salvo.std.core.result.Result.Ok<*, *>) -> {
             val copiedOk: Long = ((copied as salvo.std.core.result.Result.Ok<*, *>).value as Long)
-            salvo.std.core.console.println__Str_(console_, "copied ${copiedOk} bytes")
+            salvo.std.core.console.Str_println(console_, "copied ${copiedOk} bytes")
         }
         (copied is salvo.std.core.result.Result.Err<*, *>) -> {
             val copiedErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((copied as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-            salvo.std.core.console.println__Str_(console_, "copy failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(copiedErr))}")
+            salvo.std.core.console.Str_println(console_, "copy failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(copiedErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:341:5"))
@@ -397,11 +397,11 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
     when {
         (whole is salvo.std.core.result.Result.Ok<*, *>) -> {
             val wholeOk: salvo.platform.std.core.bytes.Bytes = ((whole as salvo.std.core.result.Result.Ok<*, *>).value as salvo.platform.std.core.bytes.Bytes)
-            salvo.std.core.console.println__Str_(console_, "raw.bin is ${salvo.std.core.bytes.sizePlatform_(wholeOk)} bytes: ${salvo.std.core.bytes.toHexPlatform_(wholeOk)}")
+            salvo.std.core.console.Str_println(console_, "raw.bin is ${salvo.std.core.bytes.sizePlatform_(wholeOk)} bytes: ${salvo.std.core.bytes.toHexPlatform_(wholeOk)}")
         }
         (whole is salvo.std.core.result.Result.Err<*, *>) -> {
             val wholeErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((whole as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-            salvo.std.core.console.println__Str_(console_, "byte read failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(wholeErr))}")
+            salvo.std.core.console.Str_println(console_, "byte read failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(wholeErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:350:5"))
@@ -412,7 +412,7 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
     when {
         (missing is salvo.std.core.result.Result.Ok<*, *>) -> {
             val missingOk: String = ((missing as salvo.std.core.result.Result.Ok<*, *>).value as String)
-            salvo.std.core.console.println__Str_(console_, "unexpected: ${missingOk}")
+            salvo.std.core.console.Str_println(console_, "unexpected: ${missingOk}")
         }
         (missing is salvo.std.core.result.Result.Err<*, *>) -> {
             val missingErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((missing as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
@@ -426,7 +426,7 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
     when {
         (notADir is salvo.std.core.result.Result.Ok<*, *>) -> {
             val notADirOk: List<String> = ((notADir as salvo.std.core.result.Result.Ok<*, *>).value as List<String>)
-            salvo.std.core.console.println__Str_(console_, "unexpected: ${salvo.std.core.list.toStr(notADirOk, { __a0_ -> __a0_ })}")
+            salvo.std.core.console.Str_println(console_, "unexpected: ${salvo.std.core.list.toStr(notADirOk, { __a0_ -> __a0_ })}")
         }
         (notADir is salvo.std.core.result.Result.Err<*, *>) -> {
             val notADirErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((notADir as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
@@ -436,18 +436,18 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:373:5"))
         }
     }
-    salvo.std.core.console.println__Str_(console_, "failures: ${salvo.std.core.list.sizePlatform_(failures)}")
+    salvo.std.core.console.Str_println(console_, "failures: ${salvo.std.core.list.sizePlatform_(failures)}")
     for (kind in salvo.platform.std.core.list.each(failures)) {
-        salvo.std.core.console.println__Str_(console_, "  ${salvo.main.kindName__FsError_(kind)}")
+        salvo.std.core.console.Str_println(console_, "  ${salvo.main.kindName__FsError_(kind)}")
     }
-    for (name in salvo.platform.std.core.list.each(salvo.std.core.list.List__T_TArray_("notes.txt", mutableListOf<String>("notes-copy.txt", "raw.bin")))) {
+    for (name in salvo.platform.std.core.list.each(salvo.std.core.list.List_new("notes.txt", mutableListOf<String>("notes-copy.txt", "raw.bin")))) {
         val gone: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> = fs_.delete(salvo.std.fs.path.path(name))
         if ((gone is salvo.std.core.result.Result.Err<*, *>)) {
             val goneErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((gone as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-            salvo.std.core.console.println__Str_(console_, "delete failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(goneErr))}")
+            salvo.std.core.console.Str_println(console_, "delete failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(goneErr))}")
         }
     }
-    salvo.std.core.console.println__Str_(console_, "cleaned up")
+    salvo.std.core.console.Str_println(console_, "cleaned up")
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
@@ -456,11 +456,11 @@ fun sandboxEdges(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console,
     when {
         (inside is salvo.std.core.result.Result.Ok<*, *>) -> {
             val insideOk: Long = ((inside as salvo.std.core.result.Result.Ok<*, *>).value as Long)
-            salvo.std.core.console.println__Str_(console_, "through `..`: wrote ${insideOk} bytes")
+            salvo.std.core.console.Str_println(console_, "through `..`: wrote ${insideOk} bytes")
         }
         (inside is salvo.std.core.result.Result.Err<*, *>) -> {
             val insideErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((inside as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-            salvo.std.core.console.println__Str_(console_, "through `..`: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(insideErr))}")
+            salvo.std.core.console.Str_println(console_, "through `..`: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(insideErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:402:5"))
@@ -470,11 +470,11 @@ fun sandboxEdges(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console,
     when {
         (up is salvo.std.core.result.Result.Ok<*, *>) -> {
             val up__1_: String = ((up as salvo.std.core.result.Result.Ok<*, *>).value as String)
-            salvo.std.core.console.println__Str_(console_, "unexpected: read outside the sandbox")
+            salvo.std.core.console.Str_println(console_, "unexpected: read outside the sandbox")
         }
         (up is salvo.std.core.result.Result.Err<*, *>) -> {
             val upErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((up as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-            salvo.std.core.console.println__Str_(console_, "climbing out: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(upErr))}")
+            salvo.std.core.console.Str_println(console_, "climbing out: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(upErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:411:5"))
@@ -484,22 +484,22 @@ fun sandboxEdges(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console,
     when {
         (absolute is salvo.std.core.result.Result.Ok<*, *>) -> {
             val absolute__2_: String = ((absolute as salvo.std.core.result.Result.Ok<*, *>).value as String)
-            salvo.std.core.console.println__Str_(console_, "unexpected: an absolute path resolved")
+            salvo.std.core.console.Str_println(console_, "unexpected: an absolute path resolved")
         }
         (absolute is salvo.std.core.result.Result.Err<*, *>) -> {
             val absoluteErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((absolute as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-            salvo.std.core.console.println__Str_(console_, "absolute path: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(absoluteErr))}")
+            salvo.std.core.console.Str_println(console_, "absolute path: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(absoluteErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:420:5"))
         }
     }
     val probe: salvo.std.fs.path.Path = salvo.std.fs.path.path("probe.txt")
-    salvo.std.core.console.println__Str_(console_, "probe still there: ${fs_.exists(probe)}")
+    salvo.std.core.console.Str_println(console_, "probe still there: ${fs_.exists(probe)}")
     val gone: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> = fs_.delete(probe)
     if ((gone is salvo.std.core.result.Result.Err<*, *>)) {
         val goneErr2: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((gone as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-        salvo.std.core.console.println__Str_(console_, "delete failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(goneErr2))}")
+        salvo.std.core.console.Str_println(console_, "delete failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(goneErr2))}")
     }
 }
 
@@ -524,11 +524,11 @@ fun main() {
     val made: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> = __handle__10_.createDirs(root)
     if ((made is salvo.std.core.result.Result.Err<*, *>)) {
         val madeErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((made as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-        salvo.std.core.console.println__Str_(__handle__2_, "cannot create the working directory: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(madeErr))}")
+        salvo.std.core.console.Str_println(__handle__2_, "cannot create the working directory: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(madeErr))}")
         null
         return
     }
-    salvo.std.core.console.println__Str_(__handle__2_, "-- the real filesystem, scoped to one directory --")
+    salvo.std.core.console.Str_println(__handle__2_, "-- the real filesystem, scoped to one directory --")
     kotlin.run {
         val __use__11_: salvo.std.fs.restricted.RestrictedFs = salvo.std.fs.restricted.RestrictedFs(root = root, __handle__10_, __handle__6_)
         val __lock___use__11__ = java.util.concurrent.locks.ReentrantLock()
@@ -539,9 +539,9 @@ fun main() {
     val gone: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> = __handle__10_.delete(root)
     if ((gone is salvo.std.core.result.Result.Err<*, *>)) {
         val goneErr3: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((gone as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-        salvo.std.core.console.println__Str_(__handle__2_, "cleanup failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(goneErr3))}")
+        salvo.std.core.console.Str_println(__handle__2_, "cleanup failed: ${salvo.main.kindName__FsError_(salvo.std.core.checked.detach(goneErr3))}")
     }
-    salvo.std.core.console.println__Str_(__handle__2_, "-- the same code, with no disk at all --")
+    salvo.std.core.console.Str_println(__handle__2_, "-- the same code, with no disk at all --")
     kotlin.run {
         val __use__13_: salvo.std.fs.mem.MemFs = salvo.std.fs.mem.MemFs()
         val __lock___use__13__ = java.util.concurrent.locks.ReentrantLock()

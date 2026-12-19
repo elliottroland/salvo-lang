@@ -1,6 +1,6 @@
 // Amazon S3 for real, with the bodies as streams: puts a file, gets it back
 // into another file, and asks for a key that is not there — through
-// `aws.s3.host`'s `HostS3`, the platform's SDK.
+// `aws/s3/host`'s `HostS3`, the platform's SDK.
 //
 // Both bodies go through the host's one stream table [stream-table]: the file
 // `open_read` minted is the request body the glue reads, and the response body
@@ -11,14 +11,14 @@
 // points at `http://localhost:4566` — `local_s3.py` beside it, or LocalStack;
 // see ../../README.md. It writes under `out/`.
 
-import aws
-import aws.s3
-import aws.s3.host
-import std.fs
-import std.fs.host
-import std.fs.path
-import std.stream
-import std.stream.host
+import aws/
+import aws/s3/
+import aws/s3/host/
+import std/fs/
+import std/fs/host/
+import std/fs/path/
+import std/stream/
+import std/stream/host/
 
 fn describe(e: S3Failure) [] -> Str => e {
     when e {

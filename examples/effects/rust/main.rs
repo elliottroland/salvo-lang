@@ -35,7 +35,7 @@ pub mod platform_std_core_list;
 pub mod platform_std_core_string;
 
 use crate::std_core_console::Console;
-use crate::std_core_console::println__Str_;
+use crate::std_core_console::Str_println;
 
 
 pub trait __Stateless_Clock_: Send + Sync {
@@ -112,7 +112,7 @@ pub fn stamp(clock_: &crate::Clock, console_: &crate::std_core_console::Console,
 }
 
 pub fn banner(console_: &crate::std_core_console::Console, text: &str) {
-    crate::std_core_console::println__Str_(console_, &format!("   {}", text));
+    crate::std_core_console::Str_println(console_, &format!("   {}", text));
 }
 
 pub trait __Stateless_Logger_: Send + Sync {
@@ -179,7 +179,7 @@ impl PlainLogger {
 
 impl crate::__Stateless_Logger_ for PlainLogger {
     fn log(&self, message: &str) {
-        crate::std_core_console::println__Str_(&self.__dep0_, &format!("   {}", message));
+        crate::std_core_console::Str_println(&self.__dep0_, &format!("   {}", message));
     }
 }
 
@@ -382,7 +382,7 @@ impl ConsoleAudit {
 
 impl crate::__Stateless_Audit_ for ConsoleAudit {
     fn record(&self, what: &str) {
-        crate::std_core_console::println__Str_(&self.__dep0_, &format!("   audit: {}", what));
+        crate::std_core_console::Str_println(&self.__dep0_, &format!("   audit: {}", what));
     }
 }
 
@@ -402,7 +402,7 @@ impl ConsoleMetrics {
 
 impl crate::__Stateless_Metrics_ for ConsoleMetrics {
     fn record(&self, what: &str) {
-        crate::std_core_console::println__Str_(&self.__dep0_, &format!("   metric: {}", what));
+        crate::std_core_console::Str_println(&self.__dep0_, &format!("   metric: {}", what));
     }
 }
 
@@ -486,7 +486,7 @@ impl<T: crate::lent::Own + Send + Sync + 'static> crate::__Stateless_Setting_<T>
 pub fn settings(setting_: &crate::Setting<i32>, setting_1_: &crate::Setting<String>, console_: &crate::std_core_console::Console) {
     let mut retries: i32 = setting_.setting(&mut |__a0_: i32| __a0_);
     let mut region: String = setting_1_.setting(&mut |__a0_: &str| (__a0_).to_string());
-    crate::std_core_console::println__Str_(console_, &format!("   retries={} region={}", retries, region));
+    crate::std_core_console::Str_println(console_, &format!("   retries={} region={}", retries, region));
 }
 
 pub fn main() {
@@ -494,25 +494,25 @@ pub fn main() {
     let __handle__2_ = crate::std_core_console::Console::shared(__use__1_);
     let mut __use__3_: crate::TickingClock = crate::TickingClock::new();
     let __handle__4_ = crate::Clock::locked(__use__3_);
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("1. the clock reads {}, then {}", __handle__4_.now(), __handle__4_.now()));
-    crate::std_core_console::println__Str_(&__handle__2_, &String::from("2. two effects in one signature:"));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("1. the clock reads {}, then {}", __handle__4_.now(), __handle__4_.now()));
+    crate::std_core_console::Str_println(&__handle__2_, &String::from("2. two effects in one signature:"));
     crate::stamp(&__handle__4_, &__handle__2_, &String::from("2. a labelled moment"));
-    crate::std_core_console::println__Str_(&__handle__2_, &String::from("3. a logger whose handler needs the console:"));
+    crate::std_core_console::Str_println(&__handle__2_, &String::from("3. a logger whose handler needs the console:"));
     let mut __use__5_: crate::PlainLogger = crate::PlainLogger::new(__handle__2_.clone());
     let __handle__6_ = crate::Logger::shared(__use__5_);
     crate::work(&__handle__6_, &String::from("3. logged through the console"));
-    crate::std_core_console::println__Str_(&__handle__2_, &String::from("4. interception — each `use` wraps the one before it:"));
+    crate::std_core_console::Str_println(&__handle__2_, &String::from("4. interception — each `use` wraps the one before it:"));
     crate::interception(&__handle__6_, &__handle__4_);
-    crate::std_core_console::println__Str_(&__handle__2_, &String::from("5. shadowing is not wrapping:"));
+    crate::std_core_console::Str_println(&__handle__2_, &String::from("5. shadowing is not wrapping:"));
     crate::scoping(&__handle__6_);
-    crate::std_core_console::println__Str_(&__handle__2_, &String::from("6. two effects, one member name:"));
+    crate::std_core_console::Str_println(&__handle__2_, &String::from("6. two effects, one member name:"));
     let mut __use__7_: crate::ConsoleAudit = crate::ConsoleAudit::new(__handle__2_.clone());
     let __handle__8_ = crate::Audit::shared(__use__7_);
     crate::audit_only(&__handle__8_, &String::from("6. audited only"));
     let mut __use__9_: crate::ConsoleMetrics = crate::ConsoleMetrics::new(__handle__2_.clone());
     let __handle__10_ = crate::Metrics::shared(__use__9_);
     crate::audit_and_measure(&__handle__8_, &__handle__10_, &String::from("6. audited and measured"));
-    crate::std_core_console::println__Str_(&__handle__2_, &String::from("7. two instances of one generic effect:"));
+    crate::std_core_console::Str_println(&__handle__2_, &String::from("7. two instances of one generic effect:"));
     let mut __use__11_: crate::Fixed<i32> = crate::Fixed::new(3i32);
     let __handle__12_ = crate::Setting::shared(__use__11_);
     let mut __use__13_: crate::Fixed<String> = crate::Fixed::new(String::from("eu-west-1"));

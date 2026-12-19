@@ -1,9 +1,9 @@
 package salvo.std.core.string
 
-fun Mut_Str(parts: MutableList<String>): salvo.platform.std.core.string.MutStr {
+fun Str_Mut_new(parts: MutableList<String>): salvo.platform.std.core.string.MutStr {
     val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.emptyStrPlatform_()
     for (part in parts) {
-        salvo.std.core.string.appendPlatform_(out, part)
+        salvo.std.core.string.Str_append_platform_(out, part)
     }
     return out
 }
@@ -14,11 +14,11 @@ fun sizePlatform_(str: String): Int = salvo.platform.std.core.string.size(str)
 
 fun byteSizePlatform_(str: String): Long = salvo.platform.std.core.string.byteSize(str)
 
-fun charAtPlatform_(str: String, index: Int): Char? = salvo.platform.std.core.string.charAt(str, index)
+fun Str_char_at_platform_(str: String, index: Int): Char? = salvo.platform.std.core.string.Str_char_at(str, index)
 
-fun charAt(str: String, index: Int): Char {
-    val char: Char? = salvo.std.core.string.charAtPlatform_(str, index)
-    (if (!((char != null))) throw AssertionError("salvo: assertion failed at std.core.string:167:5") else Unit)
+fun Idx_char_at(str: String, index: Int): Char {
+    val char: Char? = salvo.std.core.string.Str_char_at_platform_(str, index)
+    (if (!((char != null))) throw AssertionError("salvo: assertion failed at std.core.string:170:5") else Unit)
     val charSome: Char = char!!
     return charSome
 }
@@ -33,7 +33,7 @@ data class StrIter(
 )
 
 fun next(p: StrIter): Char? {
-    val chr: Char? = salvo.std.core.string.charAtPlatform_(p.text, p.at)
+    val chr: Char? = salvo.std.core.string.Str_char_at_platform_(p.text, p.at)
     if ((chr == null)) {
         return null
     }
@@ -44,13 +44,9 @@ fun next(p: StrIter): Char? {
 
 fun splitPlatform_(str: String, sep: String): salvo.platform.std.core.list.MutList<String> = salvo.platform.std.core.string.split(str, sep)
 
-fun indexOfPlatform_(str: String, needle: String): Int? = salvo.platform.std.core.string.indexOf(str, needle)
+fun Str_index_of_platform_(str: String, needle: String): Int? = salvo.platform.std.core.string.Str_index_of(str, needle)
 
-fun indexOf(str: String, needle: String, from: Int): Int? {
-    return salvo.std.core.string.indexOfFromPlatform_(str, needle, from)
-}
-
-fun indexOfFromPlatform_(str: String, needle: String, from: Int): Int? = salvo.platform.std.core.string.indexOfFrom(str, needle, from)
+fun Str_index_of_from_platform_(str: String, needle: String, from: Int): Int? = salvo.platform.std.core.string.Str_index_of_from(str, needle, from)
 
 fun lastIndexOfPlatform_(str: String, needle: String): Int? = salvo.platform.std.core.string.lastIndexOf(str, needle)
 
@@ -72,7 +68,7 @@ fun trimPrefixPlatform_(str: String, prefix: String): String = salvo.platform.st
 
 fun trimSuffixPlatform_(str: String, suffix: String): String = salvo.platform.std.core.string.trimSuffix(str, suffix)
 
-fun substrPlatform_(str: String, start: Int, end: Int): String? = salvo.platform.std.core.string.substr(str, start, end)
+fun Str_substr_platform_(str: String, start: Int, end: Int): String? = salvo.platform.std.core.string.Str_substr(str, start, end)
 
 data class Span(
     val start: Int,
@@ -91,16 +87,16 @@ fun SpanOf_qualifies_(span: Span, str: String): Boolean {
     return (((span.start >= 0) && (span.start <= span.end)) && (span.end <= salvo.std.core.string.sizePlatform_(str)))
 }
 
-fun substr(str: String, at: Span): String {
+fun SpanOf_substr(str: String, at: Span): String {
     return kotlin.run {
-        val __pick1_: String? = salvo.std.core.string.substrPlatform_(str, at.start, at.end)
+        val __pick1_: String? = salvo.std.core.string.Str_substr_platform_(str, at.start, at.end)
         when {
             (__pick1_ != null) -> {
                 val __kept1_: String = __pick1_!!
                 __kept1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.string:363:45")
+                throw AssertionError("salvo: unreachable at std.core.string:362:45")
             }
         }
     }
@@ -128,33 +124,29 @@ fun parseBool(str: String): Boolean? {
     return null
 }
 
-fun fromStr__Str_StrOpt_(s: String): String? {
+fun Str_from_str(s: String): String? {
     return s
 }
 
-fun fromStr__Str_IntOpt_(s: String): Int? {
+fun Int_from_str(s: String): Int? {
     return salvo.std.core.string.parseIntPlatform_(s)
 }
 
-fun fromStr__Str_LongOpt_(s: String): Long? {
+fun Long_from_str(s: String): Long? {
     return salvo.std.core.string.parseLongPlatform_(s)
 }
 
-fun fromStr__Str_DoubleOpt_(s: String): Double? {
+fun Double_from_str(s: String): Double? {
     return salvo.std.core.string.parseDoublePlatform_(s)
 }
 
-fun fromStr__Str_BoolOpt_(s: String): Boolean? {
+fun Bool_from_str(s: String): Boolean? {
     return salvo.std.core.string.parseBool(s)
 }
 
-fun appendPlatform_(str: salvo.platform.std.core.string.MutStr, text: String) = salvo.platform.std.core.string.append(str, text)
+fun Str_append_platform_(str: salvo.platform.std.core.string.MutStr, text: String) = salvo.platform.std.core.string.Str_append(str, text)
 
-fun append(str: salvo.platform.std.core.string.MutStr, char: Char) {
-    salvo.std.core.string.appendCharPlatform_(str, char)
-}
-
-fun appendCharPlatform_(str: salvo.platform.std.core.string.MutStr, char: Char) = salvo.platform.std.core.string.appendChar(str, char)
+fun Str_append_char_platform_(str: salvo.platform.std.core.string.MutStr, char: Char) = salvo.platform.std.core.string.Str_append_char(str, char)
 
 fun setPlatform_(str: salvo.platform.std.core.string.MutStr, index: Int, chr: Char): Boolean = salvo.platform.std.core.string.set(str, index, chr)
 
@@ -165,13 +157,13 @@ fun isEmpty(str: String): Boolean {
 }
 
 fun repeat(str: String, n: Int): String {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>())
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Str_Mut_new(mutableListOf<String>())
     var i: Int = 0
     while (true) {
         if (!((i < n))) {
             break
         }
-        salvo.std.core.string.appendPlatform_(out, str)
+        salvo.std.core.string.Str_append_platform_(out, str)
         i = (i + 1)
     }
     return out.toString()
@@ -190,11 +182,11 @@ fun lines(str: String): salvo.platform.std.core.list.MutList<String> {
 }
 
 fun splitOnce(str: String, sep: String): kotlin.Pair<String, String>? {
-    val at: Int? = salvo.std.core.string.indexOfPlatform_(str, sep)
+    val at: Int? = salvo.std.core.string.Str_index_of_platform_(str, sep)
     if ((at != null)) {
         val i: Int = at!!
         val before: String = kotlin.run {
-            val __pick2_: String? = salvo.std.core.string.substrPlatform_(str, 0, i)
+            val __pick2_: String? = salvo.std.core.string.Str_substr_platform_(str, 0, i)
             when {
                 (__pick2_ != null) -> {
                     val __kept2_: String = __pick2_!!
@@ -206,7 +198,7 @@ fun splitOnce(str: String, sep: String): kotlin.Pair<String, String>? {
             }
         }
         val after: String = kotlin.run {
-            val __pick3_: String? = salvo.std.core.string.substrPlatform_(str, (i + salvo.std.core.string.sizePlatform_(sep)), salvo.std.core.string.sizePlatform_(str))
+            val __pick3_: String? = salvo.std.core.string.Str_substr_platform_(str, (i + salvo.std.core.string.sizePlatform_(sep)), salvo.std.core.string.sizePlatform_(str))
             when {
                 (__pick3_ != null) -> {
                     val __kept3_: String = __pick3_!!
@@ -227,7 +219,7 @@ fun splitLast(str: String, sep: String): kotlin.Pair<String, String>? {
     if ((at != null)) {
         val i: Int = at!!
         val before: String = kotlin.run {
-            val __pick4_: String? = salvo.std.core.string.substrPlatform_(str, 0, i)
+            val __pick4_: String? = salvo.std.core.string.Str_substr_platform_(str, 0, i)
             when {
                 (__pick4_ != null) -> {
                     val __kept4_: String = __pick4_!!
@@ -239,7 +231,7 @@ fun splitLast(str: String, sep: String): kotlin.Pair<String, String>? {
             }
         }
         val after: String = kotlin.run {
-            val __pick5_: String? = salvo.std.core.string.substrPlatform_(str, (i + salvo.std.core.string.sizePlatform_(sep)), salvo.std.core.string.sizePlatform_(str))
+            val __pick5_: String? = salvo.std.core.string.Str_substr_platform_(str, (i + salvo.std.core.string.sizePlatform_(sep)), salvo.std.core.string.sizePlatform_(str))
             when {
                 (__pick5_ != null) -> {
                     val __kept5_: String = __pick5_!!

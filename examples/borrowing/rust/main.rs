@@ -40,16 +40,16 @@ pub mod platform_std_core_string;
 
 use crate::std_core_ref::Disjoint_qualifies_;
 use crate::std_core_index::Idx__Int_qualifies_;
+use crate::std_core_list::Idx_get;
 use crate::std_core_list::ListIter;
-use crate::std_core_list::List__T_TArray_;
-use crate::std_core_list::Mut_List;
+use crate::std_core_list::ListIter_next;
+use crate::std_core_list::List_Mut_new;
+use crate::std_core_list::List_get_platform_;
+use crate::std_core_list::List_new;
+use crate::std_core_console::Str_println;
 use crate::std_core_list::add_platform_;
-use crate::std_core_seq::filter__It_Fn_;
-use crate::std_core_list::get;
-use crate::std_core_list::get_platform_;
+use crate::std_core_seq::filter;
 use crate::std_core_list::iter;
-use crate::std_core_list::next__ListIter_;
-use crate::std_core_console::println__Str_;
 use crate::std_core_list::size_platform_;
 use crate::std_core_list::to_str;
 use crate::std_core_list::update;
@@ -102,7 +102,7 @@ pub fn window(roster: &Vec<crate::Fighter>) -> crate::Window<'_> {
 }
 
 pub fn peek<'a_>(w: &crate::Window<'a_>) -> Option<&'a_ crate::Fighter> {
-    return { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(w.roster, w.at) { Some(__l1__) => Some(&w.roster[__l1__]), None => None } };
+    return { match crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(w.roster, w.at) { Some(__l1__) => Some(&w.roster[__l1__]), None => None } };
 }
 
 pub fn heal(f: &mut crate::Fighter) {
@@ -211,7 +211,7 @@ pub fn main() {
     let mut __tmp1__;
     let mut __use__1_: crate::std_core_console::__Platform_StdConsole_ = crate::std_core_console::__Platform_StdConsole_::new();
     let __handle__2_ = crate::std_core_console::Console::shared(__use__1_);
-    let mut roster: Vec<crate::Fighter> = crate::std_core_list::List__T_TArray_::<crate::Fighter>(crate::Fighter { name: String::from("Ada"), hp: 30i32, energy: 4i32 }, crate::lent::SalvoArray(vec![crate::Fighter { name: String::from("Bo"), hp: 8i32, energy: 9i32 }]));
+    let mut roster: Vec<crate::Fighter> = crate::std_core_list::List_new::<crate::Fighter>(crate::Fighter { name: String::from("Ada"), hp: 30i32, energy: 4i32 }, crate::lent::SalvoArray(vec![crate::Fighter { name: String::from("Bo"), hp: 8i32, energy: 9i32 }]));
     let mut ada: &crate::Fighter = {
         __tmp1__ = String::from("Ada");
         let mut __pick2_: Option<&crate::Fighter> = crate::named(&roster, &__tmp1__);
@@ -222,13 +222,13 @@ pub fn main() {
             panic!("salvo: unreachable at main:192:39")
         }
     };
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("1. found {}, hp {}", ada.name, ada.hp));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("1. found {}, hp {}", ada.name, ada.hp));
     let mut names: Vec<String> = vec![];
     crate::std_core_list::add_platform_::<String>(&mut names, (ada.name).to_string());
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("1. copied out {}", crate::std_core_list::to_str::<String>(&names, &mut |__a0_: &str| format!("{}", __a0_))));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("1. copied out {}", crate::std_core_list::to_str::<String>(&names, &mut |__a0_: &str| format!("{}", __a0_))));
     let mut w: crate::Window<'_> = crate::window(&roster);
     w.at = 1i32;
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("1. window at {}: {}", w.at, {
+    crate::std_core_console::Str_println(&__handle__2_, &format!("1. window at {}: {}", w.at, {
         let mut __proj__3_: &crate::Fighter = {
             let mut __pick3_: Option<&crate::Fighter> = crate::peek(&w);
             if __pick3_.is_some() {
@@ -242,17 +242,17 @@ pub fn main() {
     }));
     let mut pass: crate::std_core_list::ListIter<'_, crate::Fighter> = crate::std_core_list::iter::<crate::Fighter>(&roster);
     let mut __tmp2__ = ();
-    let mut standing: Vec<&crate::Fighter> = crate::std_core_seq::filter__It_Fn_::<crate::std_core_list::ListIter<'_, crate::Fighter>, &crate::Fighter, ()>(&__tmp2__, &mut pass, &mut |mut __leff0_, mut f| -> bool {
+    let mut standing: Vec<&crate::Fighter> = crate::std_core_seq::filter::<crate::std_core_list::ListIter<'_, crate::Fighter>, &crate::Fighter, ()>(&__tmp2__, &mut pass, &mut |mut __leff0_, mut f| -> bool {
         return (f.hp > 10i32);
     }, &mut |mut __fx0_, mut __a0_| -> Option<&crate::Fighter> {
-        crate::std_core_list::next__ListIter_(&mut *__a0_)
+        crate::std_core_list::ListIter_next(&mut *__a0_)
     });
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("1. {} of {} still standing", crate::std_core_list::size_platform_(&standing), crate::std_core_list::size_platform_::<crate::Fighter>(&roster)));
-    let mut bench: Vec<crate::Fighter> = crate::std_core_list::Mut_List::<crate::Fighter>(crate::Fighter { name: String::from("Cy"), hp: 12i32, energy: 2i32 }, crate::lent::SalvoArray(vec![]));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("1. {} of {} still standing", crate::std_core_list::size_platform_(&standing), crate::std_core_list::size_platform_::<crate::Fighter>(&roster)));
+    let mut bench: Vec<crate::Fighter> = crate::std_core_list::List_Mut_new::<crate::Fighter>(crate::Fighter { name: String::from("Cy"), hp: 12i32, energy: 2i32 }, crate::lent::SalvoArray(vec![]));
     crate::std_core_list::add_platform_::<crate::Fighter>(&mut bench, crate::Fighter { name: String::from("Dee"), hp: 6i32, energy: 7i32 });
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("2. bench {}, front {} (a reading, not a handle)", crate::std_core_list::size_platform_::<crate::Fighter>(&bench), {
+    crate::std_core_console::Str_println(&__handle__2_, &format!("2. bench {}, front {} (a reading, not a handle)", crate::std_core_list::size_platform_::<crate::Fighter>(&bench), {
         let mut __proj__4_: &crate::Fighter = {
-            let mut __pick4_: Option<&crate::Fighter> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&bench, 0i32) { Some(__l3__) => Some(&bench[__l3__]), None => None } };
+            let mut __pick4_: Option<&crate::Fighter> = { match crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&bench, 0i32) { Some(__l3__) => Some(&bench[__l3__]), None => None } };
             if __pick4_.is_some() {
                 let mut __kept4_ = __pick4_.unwrap();
                 __kept4_
@@ -262,16 +262,16 @@ pub fn main() {
         };
         __proj__4_.name.clone()
     }));
-    let mut squad: Vec<crate::Fighter> = crate::std_core_list::List__T_TArray_::<crate::Fighter>(crate::Fighter { name: String::from("Ada"), hp: 30i32, energy: 4i32 }, crate::lent::SalvoArray(vec![crate::Fighter { name: String::from("Bo"), hp: 8i32, energy: 9i32 }]));
-    let __h4__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&squad, 0i32).expect("salvo: value is absent at main:235:33");
+    let mut squad: Vec<crate::Fighter> = crate::std_core_list::List_new::<crate::Fighter>(crate::Fighter { name: String::from("Ada"), hp: 30i32, energy: 4i32 }, crate::lent::SalvoArray(vec![crate::Fighter { name: String::from("Bo"), hp: 8i32, energy: 9i32 }]));
+    let __h4__: usize = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&squad, 0i32).expect("salvo: value is absent at main:235:33");
     squad[__h4__].hp = i32::wrapping_add(squad[__h4__].hp, 1i32);
     let mut n: i32 = crate::std_core_list::size_platform_::<crate::Fighter>(&squad);
     squad[__h4__].hp = i32::wrapping_add(squad[__h4__].hp, n);
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("2. {} at {} after a read in the middle", {
-        let __h5__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&squad, 0i32).expect("salvo: value is absent at main:239:37");
+    crate::std_core_console::Str_println(&__handle__2_, &format!("2. {} at {} after a read in the middle", {
+        let __h5__: usize = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&squad, 0i32).expect("salvo: value is absent at main:239:37");
         squad[__h5__].name.clone()
     }, {
-        let __h6__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&squad, 0i32).expect("salvo: value is absent at main:239:82");
+        let __h6__: usize = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&squad, 0i32).expect("salvo: value is absent at main:239:82");
         squad[__h6__].hp
     }));
     crate::heal({
@@ -283,18 +283,18 @@ pub fn main() {
             panic!("salvo: unreachable at main:242:28")
         }
     });
-    crate::rally_at::<i32>(&mut squad, &1i32, &mut |__a0_: &Vec<crate::Fighter>, __a1_: &i32| crate::std_core_list::get_platform_::<_, crate::seq::Owned>(__a0_, *__a1_));
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("2. after the searches: {} {}", {
-        let __h9__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&squad, 0i32).expect("salvo: value is absent at main:247:57");
+    crate::rally_at::<i32>(&mut squad, &1i32, &mut |__a0_: &Vec<crate::Fighter>, __a1_: &i32| crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(__a0_, *__a1_));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("2. after the searches: {} {}", {
+        let __h9__: usize = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&squad, 0i32).expect("salvo: value is absent at main:247:57");
         squad[__h9__].hp
     }, {
-        let __h10__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&squad, 1i32).expect("salvo: value is absent at main:247:97");
+        let __h10__: usize = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&squad, 1i32).expect("salvo: value is absent at main:247:97");
         squad[__h10__].hp
     }));
     let mut i: i32 = 0i32;
     let mut j: i32 = 1i32;
-    let __h11__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&squad, i).expect("salvo: value is absent at main:263:30");
-    let __h12__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&squad, j).expect("salvo: value is absent at main:264:30");
+    let __h11__: usize = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&squad, i).expect("salvo: value is absent at main:263:30");
+    let __h12__: usize = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&squad, j).expect("salvo: value is absent at main:264:30");
     if crate::std_core_ref::Disjoint_qualifies_::<crate::Fighter>(&squad[__h12__], &squad[__h11__], &mut |__a0_: &crate::Fighter, __a1_: &crate::Fighter| !std::ptr::eq(__a0_, __a1_)) {
         squad[__h11__].hp = i32::wrapping_add(squad[__h11__].hp, 1i32);
         squad[__h12__].hp = i32::wrapping_add(squad[__h12__].hp, 1i32);
@@ -307,36 +307,36 @@ pub fn main() {
             crate::std_core_list::update::<crate::Fighter, ()>(&(), &mut squad, i, &mut |mut __leff0_, mut f| {
                 f.energy = i32::wrapping_add(f.energy, 1i32);
             });
-            crate::std_core_console::println__Str_(&__handle__2_, &format!("3. {} {} (total reads: `Idx` survived)", {
-                let __h17__: usize = crate::std_core_list::get::<_, crate::seq::Owned>(&squad, i);
+            crate::std_core_console::Str_println(&__handle__2_, &format!("3. {} {} (total reads: `Idx` survived)", {
+                let __h17__: usize = crate::std_core_list::Idx_get::<_, crate::seq::Owned>(&squad, i);
                 squad[__h17__].energy
             }, {
-                let __h18__: usize = crate::std_core_list::get::<_, crate::seq::Owned>(&squad, j);
+                let __h18__: usize = crate::std_core_list::Idx_get::<_, crate::seq::Owned>(&squad, j);
                 squad[__h18__].energy
             }));
         };
     };
-    { let __q19__ = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&squad, i).expect("salvo: value is absent at main:288:36"); let __c20__ = __q19__; let __q21__ = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&squad, j).expect("salvo: value is absent at main:288:69"); let __c22__ = __q21__; crate::strike(&mut squad, __c20__, __c22__) };
-    { let __q23__ = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&squad, i).expect("salvo: value is absent at main:291:36"); let __c24__ = __q23__; let __q25__ = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&squad, i).expect("salvo: value is absent at main:291:69"); let __c26__ = __q25__; crate::strike(&mut squad, __c24__, __c26__) };
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("4. {} hp / {} energy after striking itself", {
-        let __h27__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&squad, 0i32).expect("salvo: value is absent at main:292:37");
+    { let __q19__ = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&squad, i).expect("salvo: value is absent at main:288:36"); let __c20__ = __q19__; let __q21__ = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&squad, j).expect("salvo: value is absent at main:288:69"); let __c22__ = __q21__; crate::strike(&mut squad, __c20__, __c22__) };
+    { let __q23__ = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&squad, i).expect("salvo: value is absent at main:291:36"); let __c24__ = __q23__; let __q25__ = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&squad, i).expect("salvo: value is absent at main:291:69"); let __c26__ = __q25__; crate::strike(&mut squad, __c24__, __c26__) };
+    crate::std_core_console::Str_println(&__handle__2_, &format!("4. {} hp / {} energy after striking itself", {
+        let __h27__: usize = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&squad, 0i32).expect("salvo: value is absent at main:292:37");
         squad[__h27__].hp
     }, {
-        let __h28__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&squad, 0i32).expect("salvo: value is absent at main:292:82");
+        let __h28__: usize = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&squad, 0i32).expect("salvo: value is absent at main:292:82");
         squad[__h28__].energy
     }));
-    let mut team: crate::Squad = crate::Squad { banner: String::from("Red"), members: crate::std_core_list::List__T_TArray_::<crate::Fighter>(crate::Fighter { name: String::from("Cy"), hp: 12i32, energy: 2i32 }, crate::lent::SalvoArray(vec![crate::Fighter { name: String::from("Dee"), hp: 6i32, energy: 7i32 }])) };
-    { let __q29__ = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&team.members, i).expect("salvo: value is absent at main:300:50"); let __c30__ = __q29__; let __q31__ = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&team.members, j).expect("salvo: value is absent at main:300:90"); let __c32__ = __q31__; crate::rotate(&mut team.members, __c30__, __c32__) };
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("4. {}: {} {}", team.banner, {
-        let __h33__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&team.members, 0i32).expect("salvo: value is absent at main:301:60");
+    let mut team: crate::Squad = crate::Squad { banner: String::from("Red"), members: crate::std_core_list::List_new::<crate::Fighter>(crate::Fighter { name: String::from("Cy"), hp: 12i32, energy: 2i32 }, crate::lent::SalvoArray(vec![crate::Fighter { name: String::from("Dee"), hp: 6i32, energy: 7i32 }])) };
+    { let __q29__ = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&team.members, i).expect("salvo: value is absent at main:300:50"); let __c30__ = __q29__; let __q31__ = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&team.members, j).expect("salvo: value is absent at main:300:90"); let __c32__ = __q31__; crate::rotate(&mut team.members, __c30__, __c32__) };
+    crate::std_core_console::Str_println(&__handle__2_, &format!("4. {}: {} {}", team.banner, {
+        let __h33__: usize = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&team.members, 0i32).expect("salvo: value is absent at main:301:60");
         team.members[__h33__].energy
     }, {
-        let __h34__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&team.members, 1i32).expect("salvo: value is absent at main:301:111");
+        let __h34__: usize = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&team.members, 1i32).expect("salvo: value is absent at main:301:111");
         team.members[__h34__].energy
     }));
-    let mut camp: crate::Camp = crate::Camp { supplies: 10i32, banners: crate::std_core_list::Mut_List::<String>(String::from("red"), crate::lent::SalvoArray(vec![])) };
+    let mut camp: crate::Camp = crate::Camp { supplies: 10i32, banners: crate::std_core_list::List_Mut_new::<String>(String::from("red"), crate::lent::SalvoArray(vec![])) };
     crate::spend(&mut camp, 3i32);
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("5. supplies {}, banners {}", camp.supplies, crate::std_core_list::to_str::<String>(&camp.banners, &mut |__a0_: &str| format!("{}", __a0_))));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("5. supplies {}, banners {}", camp.supplies, crate::std_core_list::to_str::<String>(&camp.banners, &mut |__a0_: &str| format!("{}", __a0_))));
     crate::hoist(&mut camp, String::from("blue"));
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("5. banners {}", crate::std_core_list::to_str::<String>(&camp.banners, &mut |__a0_: &str| format!("{}", __a0_))));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("5. banners {}", crate::std_core_list::to_str::<String>(&camp.banners, &mut |__a0_: &str| format!("{}", __a0_))));
 }

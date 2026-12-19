@@ -42,12 +42,12 @@ open class __Platform_Console_(private val impl: ConsolePlatform) : Console {
 
 class __Platform_StdConsole_() : __Platform_Console_(salvo.platform.std.core.console.StdConsole())
 
-fun println__Str_(console_: Console, message: String) {
+fun Str_println(console_: Console, message: String) {
     console_.print(message)
     console_.print("\n")
 }
 
-fun<T> println__T_(console_: Console, value: T, toStr: (T) -> String) {
-    salvo.std.core.console.println__Str_(console_, toStr(value))
+fun<T> println(console_: Console, value: T, toStr: (T) -> String) {
+    salvo.std.core.console.Str_println(console_, toStr(value))
 }
 

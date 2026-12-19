@@ -7,9 +7,9 @@
 // each in its own file under `aws/`, with design notes of their own.
 //
 // Arrives by being declared: `aws = "0.1.0"` under `[dependencies]`, then
-// `import aws.ProfileCredentials` or `import aws`. The design — generation from
+// `import aws/ProfileCredentials` or `import aws/`. The design — generation from
 // the Smithy models, host SDKs wrapped, non-blocking through `Reply`, bodies as
-// `std.stream` — is `DESIGN.md` beside this module's manifest.
+// `std/stream` — is `DESIGN.md` beside this module's manifest.
 
 // Where a **named profile's** credentials are read from: the profile's name
 // and the credentials file that holds it, in the layout the AWS CLI writes
@@ -20,7 +20,7 @@
 // exist and nothing happens until something asks. [path] is used exactly as
 // written — `~` is not expanded here; the host that opens the file decides
 // what a home directory is.
-export struct ProfileCredentials : ToStr<self> by auto {
+export struct ProfileCredentials : ToStr<self> by auto/ {
     // The profile's section name in the credentials file.
     profile: Str = "default"
     // The credentials file, as a path the host filesystem understands.

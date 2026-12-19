@@ -1,5 +1,5 @@
+use crate::std_core_string::Str_char_at_platform_;
 use crate::std_core_list::add_platform_;
-use crate::std_core_string::char_at_platform_;
 use crate::std_core_string::split_once;
 use crate::std_core_string::starts_with_platform_;
 use crate::std_core_string::trim_prefix_platform_;
@@ -169,7 +169,7 @@ pub fn lex(args: &Vec<String>) -> Vec<crate::std_args_lex::Token> {
 }
 
 pub fn is_number(a: &str) -> bool {
-    let mut first: Option<char> = crate::std_core_string::char_at_platform_(a, 1i32);
+    let mut first: Option<char> = crate::std_core_string::Str_char_at_platform_(a, 1i32);
     if first.is_none() {
         return false;
     };
@@ -177,7 +177,7 @@ pub fn is_number(a: &str) -> bool {
     if crate::std_args_lex::is_digit(first_some) {
         return true;
     };
-    let mut second: Option<char> = crate::std_core_string::char_at_platform_(a, 2i32);
+    let mut second: Option<char> = crate::std_core_string::Str_char_at_platform_(a, 2i32);
     if ((first_some == '.') && second.is_some()) {
         let mut second_some = second.unwrap();
         return crate::std_args_lex::is_digit(second_some);

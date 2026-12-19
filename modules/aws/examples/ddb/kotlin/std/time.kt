@@ -73,11 +73,11 @@ fun toSeconds(d: Duration): Long {
     return (d.nanos / 1000000000L)
 }
 
-fun plus__Duration_Duration_(d1: Duration, d2: Duration): Duration {
+fun Duration_plus(d1: Duration, d2: Duration): Duration {
     return Duration(nanos = (d1.nanos + d2.nanos))
 }
 
-fun minus__Duration_Duration_(d1: Duration, d2: Duration): Duration {
+fun Duration_minus(d1: Duration, d2: Duration): Duration {
     return Duration(nanos = (d1.nanos - d2.nanos))
 }
 
@@ -136,27 +136,27 @@ fun toEpochSecond(at: Instant): Long {
     return (at.nanos / 1000000000L)
 }
 
-fun between__Instant_Instant_(start: Instant, end: Instant): Duration {
+fun Instant_between(start: Instant, end: Instant): Duration {
     return Duration(nanos = (end.nanos - start.nanos))
 }
 
-fun between__Tick_Tick_(start: Tick, end: Tick): Duration {
+fun Tick_between(start: Tick, end: Tick): Duration {
     return Duration(nanos = (end.nanos - start.nanos))
 }
 
-fun plus__Instant_Duration_(at: Instant, d: Duration): Instant {
+fun Instant_plus(at: Instant, d: Duration): Instant {
     return Instant(nanos = (at.nanos + d.nanos))
 }
 
-fun minus__Instant_Duration_(at: Instant, d: Duration): Instant {
+fun Instant_minus(at: Instant, d: Duration): Instant {
     return Instant(nanos = (at.nanos - d.nanos))
 }
 
-fun plus__Tick_Duration_(at: Tick, d: Duration): Tick {
+fun Tick_plus(at: Tick, d: Duration): Tick {
     return Tick(nanos = (at.nanos + d.nanos))
 }
 
-fun minus__Tick_Duration_(at: Tick, d: Duration): Tick {
+fun Tick_minus(at: Tick, d: Duration): Tick {
     return Tick(nanos = (at.nanos - d.nanos))
 }
 
@@ -203,7 +203,7 @@ class __Mon_Clock_(
 }
 
 fun elapsed(ticker_: Ticker, since: Tick): Duration {
-    return salvo.std.time.between__Tick_Tick_(since, ticker_.tick())
+    return salvo.std.time.Tick_between(since, ticker_.tick())
 }
 
 class DefaultTicker : Ticker {
@@ -363,7 +363,7 @@ class ManualTime : Timer, TimerCtl {
             }
             val at: Int = __subject__1_!!
             val deadline: Long = kotlin.run {
-                val __pick1_: Long? = salvo.std.core.list.getPlatform_(deadlines, at)
+                val __pick1_: Long? = salvo.std.core.list.List_get_platform_(deadlines, at)
                 when {
                     (__pick1_ != null) -> {
                         val __kept1_: Long = __pick1_!!
@@ -435,7 +435,7 @@ fun earliestDue(deadlines: List<Long>, target: Long): Int? {
             break
         }
         val at: Long = kotlin.run {
-            val __pick2_: Long? = salvo.std.core.list.getPlatform_(deadlines, i)
+            val __pick2_: Long? = salvo.std.core.list.List_get_platform_(deadlines, i)
             when {
                 (__pick2_ != null) -> {
                     val __kept2_: Long = __pick2_!!

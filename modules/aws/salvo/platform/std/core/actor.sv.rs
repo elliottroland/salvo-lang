@@ -166,12 +166,12 @@ pub fn on_idle(mut p: usize, mut notify: crate::scheduler::SalvoReply) {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct FaultsFaulted {
+pub struct Faults_Faulted {
     pub fault: crate::std_core_actor::Fault,
 }
-crate::lent::lent_by_clone!([] FaultsFaulted);
+crate::lent::lent_by_clone!([] Faults_Faulted);
 
-impl crate::wire::__Wire_ for FaultsFaulted {
+impl crate::wire::__Wire_ for Faults_Faulted {
     fn __name_() -> String {
         "Faults.Faulted".to_string()
     }

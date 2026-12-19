@@ -52,7 +52,7 @@ data class PutObjectInput(
 )
 
 fun close__PutObjectInput_(streams_: salvo.std.stream.Streams, value: PutObjectInput): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> {
-    return streams_.close__InStream_(value.body)
+    return streams_.inClose(value.body)
 }
 
 data class PutObjectOutput(
@@ -208,7 +208,7 @@ data class GetObjectOutput(
 )
 
 fun close__GetObjectOutput_(streams_: salvo.std.stream.Streams, value: GetObjectOutput): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> {
-    return streams_.close__InStream_(value.body)
+    return streams_.inClose(value.body)
 }
 
 data class S3Error(

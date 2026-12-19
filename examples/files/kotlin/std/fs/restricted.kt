@@ -13,7 +13,7 @@ fun fsResolve(root: String, path: String): String? {
             break
         }
         val seg: String = kotlin.run {
-            val __pick1_: String? = salvo.std.core.list.getPlatform_(segs, i)
+            val __pick1_: String? = salvo.std.core.list.List_get_platform_(segs, i)
             when {
                 (__pick1_ != null) -> {
                     val __kept1_: String = __pick1_!!
@@ -48,7 +48,7 @@ fun fsResolve(root: String, path: String): String? {
             break
         }
         salvo.std.core.list.addPlatform_(parts, kotlin.run {
-            val __pick2_: String? = salvo.std.core.list.getPlatform_(kept, j)
+            val __pick2_: String? = salvo.std.core.list.List_get_platform_(kept, j)
             when {
                 (__pick2_ != null) -> {
                     val __kept2_: String = __pick2_!!

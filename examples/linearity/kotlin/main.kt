@@ -14,22 +14,22 @@ object __Codec_Ticket_ : salvo.WireCodec<Ticket> {
 }
 
 fun issue(console_: salvo.std.core.console.Console, id: Int, seat: String): Ticket {
-    salvo.std.core.console.println__Str_(console_, "1. issued #${id} for ${seat}")
+    salvo.std.core.console.Str_println(console_, "1. issued #${id} for ${seat}")
     return Ticket(id = id, seat = seat)
 }
 
 fun redeem(console_: salvo.std.core.console.Console, ticket: Ticket) {
-    salvo.std.core.console.println__Str_(console_, "1. redeemed #${ticket.id}")
+    salvo.std.core.console.Str_println(console_, "1. redeemed #${ticket.id}")
 }
 
 fun oneUse(console_: salvo.std.core.console.Console) {
     val ticket: Ticket = salvo.main.issue(console_, 1, "12A")
     salvo.main.redeem(console_, ticket)
-    salvo.std.core.console.println__Str_(console_, "2. gone after one use")
+    salvo.std.core.console.Str_println(console_, "2. gone after one use")
 }
 
 fun describe(console_: salvo.std.core.console.Console, ticket: Ticket) {
-    salvo.std.core.console.println__Str_(console_, "3. still holding #${ticket.id} (${ticket.seat})")
+    salvo.std.core.console.Str_println(console_, "3. still holding #${ticket.id} (${ticket.seat})")
 }
 
 fun borrowThenUse(console_: salvo.std.core.console.Console) {
@@ -42,7 +42,7 @@ fun borrowThenUse(console_: salvo.std.core.console.Console) {
 fun readAField(console_: salvo.std.core.console.Console) {
     val ticket: Ticket = salvo.main.issue(console_, 3, "1A")
     val seat: String = ticket.seat
-    salvo.std.core.console.println__Str_(console_, "4. read ${seat}, and #${ticket.id} is still owed")
+    salvo.std.core.console.Str_println(console_, "4. read ${seat}, and #${ticket.id} is still owed")
     salvo.main.redeem(console_, ticket)
 }
 
@@ -61,10 +61,10 @@ fun scrap(ticket: Ticket) {
 }
 
 fun aQueueOfTickets(console_: salvo.std.core.console.Console) {
-    val queue: salvo.platform.std.core.deque.MutDeque<Ticket> = salvo.std.core.deque.mutDequeOf()
+    val queue: salvo.platform.std.core.deque.MutDeque<Ticket> = salvo.std.core.deque.Deque_Mut_new_empty()
     salvo.std.core.deque.addLastPlatform_(queue, salvo.main.issue(console_, 5, "2B"))
     salvo.std.core.deque.addLastPlatform_(queue, salvo.main.issue(console_, 6, "2C"))
-    salvo.std.core.console.println__Str_(console_, "6. queued ${salvo.std.core.deque.sizePlatform_(queue)}")
+    salvo.std.core.console.Str_println(console_, "6. queued ${salvo.std.core.deque.sizePlatform_(queue)}")
     val first: Ticket? = salvo.std.core.deque.removeFirstPlatform_(queue)
     when {
         (first != null) -> {
@@ -88,7 +88,7 @@ fun aQueueOfTickets(console_: salvo.std.core.console.Console) {
     salvo.std.core.deque.drain(Unit, queue, fun(__fx0_: Unit, __a0_: Ticket) {
         return salvo.main.scrap(__a0_)
     })
-    salvo.std.core.console.println__Str_(console_, "6. queue drained")
+    salvo.std.core.console.Str_println(console_, "6. queue drained")
 }
 
 fun main() {
