@@ -612,8 +612,8 @@ P0, P1 (parallel) ──> hard stop 1 ──> P2 ─┐
 | P2 | done | c8fb9e4e7 | notes/NM-P2.md; items for P3/P4 there |
 | P3 | done | a99c58138 | notes/NM-P3.md |
 | P4 | done | 1ccb1be88 | notes/NM-P4.md; handler methods in effect namespaces not built (question to the user) |
-| P4b | not started | | decision 12; before P6b; notes/NM-P4b.md |
-| P4c | not started | | decisions 11 and 12; entry: Q-U answered |
+| P4b | done | 2c7a059e4 | notes/NM-P4b.md; send-fn dotted heads refused (question to the user) |
+| P4c | running | | Q-U answered (a), NAMING.md decision 12 |
 | P5 | done; hard stop 2 passed (decision 12) | f88d65a48 | notes/NM-P5.md; dry run notes/NM-P5-dryrun/ approved |
 | P5b | not started | | the tool after decisions 11 and 12; second dry run reported |
 | P6a | not started | | |
