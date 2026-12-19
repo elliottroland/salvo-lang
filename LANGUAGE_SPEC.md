@@ -10715,7 +10715,15 @@ Conventions:
     none is written so). The parser reads the dotted target and callee and keeps the written head as the member's name,
     so the checker records the same written name a short form records and the backends' keying is unchanged. A base name
     with one method keeps `replyto arrived(out)` and `arrived@self(…)`; with several it is `actor-send-fn:overloaded-own`,
-    whose message names the qualified forms.
+    whose message names the qualified forms. A qualified name over **flat** methods picks the one that serves that effect's
+    member (`handler_method_serves`, then `handler_member_faces` by written parameter types): with `send fn put(n: Int)`
+    serving `A.put` and `send fn put(s: Str)` serving `B.put`, `A.put@self(3)` and `replyto A.put(…)` reach the first. Such
+    a method goes by its member's qualified name once checked (`handler_method_key`: a flat `send fn` that shares its base
+    name with another method and serves one face's member is `A.put`): the checker records that name for the send or the
+    mint and the IR builder names the method so, so both backends key its continuation and its dispatch as they key a
+    method written `send fn A.put`. A flat method serving two faces' members beside another method of its base name keeps
+    its written name and cannot be named by a self-send or `replyto` (`actor-send-fn:overloaded-own`), since that name would
+    not be its own downstream.
   * **A `send fn` is written in its effect's namespace too** [actor-send-fn] (`send fn Counter.bump`), in an actor
     and in a mixed handler: two actor effects sharing a send member's name are answered by one handler. A message is
     its effect's (`Counter.Bump`, `Logger.Bump`), and the handler's own enums key a member by its written name

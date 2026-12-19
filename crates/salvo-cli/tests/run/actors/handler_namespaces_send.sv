@@ -317,3 +317,54 @@ fn main() [use, spawn] {
 //= beeper 3
 //= alarm rang 1
 //= beeper rang 11
+
+//--- qualified_self_sends_and_replytos_pick_the_flat_method_of_their_effect
+actor effect Db {
+    send fn lookup(id: Int, out: Reply<Str>) => !out
+    send fn count(id: Int, out: Reply<Int>) => !out
+}
+
+actor effect A {
+    send fn put(n: Int, out: Reply<Str>) => !out
+    send fn put_via(id: Int, out: Reply<Str>) => !out
+    send fn arrived(out: Reply<Str>, text: Str) => !out, !text
+}
+
+actor effect B {
+    send fn put(s: Str, out: Reply<Str>) => !s, !out
+    send fn put_via(id: Int, out: Reply<Str>) => !out
+    send fn arrived(out: Reply<Str>, n: Int) => !out
+}
+
+handler Rows() for Ordered Db {
+    mailbox { capacity: 4 }
+    send fn lookup(id: Int, out: Reply<Str>) { out.send("row ${id}") }
+    send fn count(id: Int, out: Reply<Int>) { out.send(id * 2) }
+}
+
+handler Both() [Db] for Ordered A, B {
+    mailbox { capacity: 8 }
+    send fn put(n: Int, out: Reply<Str>) { A.arrived@self(out, "self ${n}") }
+    send fn put(s: Str, out: Reply<Str>) { B.arrived@self(out, s.size()) }
+    send fn A.put_via(id: Int, out: Reply<Str>) { lookup(id, replyto A.arrived(out)) }
+    send fn B.put_via(id: Int, out: Reply<Str>) { count(id, replyto B.arrived(out)) }
+    send fn arrived(out: Reply<Str>, text: Str) { out.send("A got ${text}") }
+    send fn arrived(out: Reply<Str>, n: Int) { out.send("B got ${n}") }
+}
+
+fn main() [use, spawn] {
+    use StdConsole()
+    let p = pool(2)
+    let rows = spawn Rows() on p
+    let both = spawn Both() with rows on p
+    use both
+    println(waitfor out: Reply<Str> { put@A(3, out) })
+    println(waitfor out: Reply<Str> { put@B("four", out) })
+    println(waitfor out: Reply<Str> { put_via@A(7, out) })
+    println(waitfor out: Reply<Str> { put_via@B(8, out) })
+}
+//= stdout
+//= A got self 3
+//= B got 4
+//= A got row 7
+//= B got 16

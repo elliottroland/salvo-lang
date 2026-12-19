@@ -363,3 +363,150 @@ handler Both() for Ordered Counter, Logger, Poke {
         bump@self(1)
     }
 }
+
+//--- a_qualified_self_send_picks_the_flat_method_that_serves_its_effect
+actor effect A {
+    send fn put(n: Int)
+}
+
+actor effect B {
+    send fn put(s: Str) => !s
+}
+
+actor effect Poke {
+    send fn poke()
+}
+
+handler Both() for Ordered A, B, Poke {
+    mailbox { capacity: 4 }
+    send fn put(n: Int) {}
+    send fn put(s: Str) {}
+    send fn poke() {
+        A.put@self(3)
+        B.put@self("x")
+    }
+}
+
+//--- a_qualified_self_send_checks_its_arguments_against_the_member_of_its_effect
+actor effect A {
+    send fn put(n: Int)
+}
+
+actor effect B {
+    send fn put(s: Str) => !s
+}
+
+actor effect Poke {
+    send fn poke()
+}
+
+handler Both() for Ordered A, B, Poke {
+    mailbox { capacity: 4 }
+    send fn put(n: Int) {}
+    send fn put(s: Str) {}
+    send fn poke() {
+        //~ error[call-resolve:no-overload]
+        A.put@self("x")
+    }
+}
+
+//--- an_unqualified_self_send_of_two_flat_methods_serving_two_effects_is_ambiguous
+actor effect A {
+    send fn put(n: Int)
+}
+
+actor effect B {
+    send fn put(s: Str) => !s
+}
+
+actor effect Poke {
+    send fn poke()
+}
+
+handler Both() for Ordered A, B, Poke {
+    mailbox { capacity: 4 }
+    send fn put(n: Int) {}
+    send fn put(s: Str) {}
+    send fn poke() {
+        //~ error[actor-send-fn:overloaded-own]
+        put@self(3)
+    }
+}
+
+//--- a_qualified_replyto_picks_the_flat_method_that_serves_its_effect
+actor effect Db {
+    send fn get(out: Reply<Int>) => !out
+}
+
+actor effect A {
+    send fn put(out: Reply<Int>, n: Int) => !out
+}
+
+actor effect B {
+    send fn put(out: Reply<Int>, s: Str) => !out, !s
+}
+
+handler Rows() for Ordered Db {
+    mailbox { capacity: 4 }
+    send fn get(out: Reply<Int>) { out.send(1) }
+}
+
+handler Both() [Db] for Ordered A, B {
+    mailbox { capacity: 4 }
+    send fn put(out: Reply<Int>, n: Int) { out.send(n) }
+    send fn put(out: Reply<Int>, s: Str) { out.send(0) }
+    send fn run(out: Reply<Int>) => !out {
+        get(replyto A.put(out))
+    }
+}
+
+//--- an_unqualified_replyto_of_two_flat_methods_serving_two_effects_is_ambiguous
+actor effect Db {
+    send fn get(out: Reply<Int>) => !out
+}
+
+actor effect A {
+    send fn put(out: Reply<Int>, n: Int) => !out
+}
+
+actor effect B {
+    send fn put(out: Reply<Int>, s: Str) => !out, !s
+}
+
+handler Both() [Db] for Ordered A, B {
+    mailbox { capacity: 4 }
+    send fn put(out: Reply<Int>, n: Int) { out.send(n) }
+    send fn put(out: Reply<Int>, s: Str) { out.send(0) }
+    send fn run(out: Reply<Int>) => !out {
+        //~ error[actor-send-fn:overloaded-own]
+        get(replyto put(out))
+    }
+}
+
+//--- a_qualified_self_send_of_a_flat_method_serving_two_faces_beside_another_of_its_name
+actor effect A {
+    send fn put(n: Int)
+}
+
+actor effect B {
+    send fn put(n: Int)
+}
+
+actor effect C {
+    send fn put(s: Str) => !s
+}
+
+actor effect Poke {
+    send fn poke()
+}
+
+handler Three() for Ordered A, B, C, Poke {
+    mailbox { capacity: 4 }
+    send fn put(n: Int) {}
+    send fn put(s: Str) {}
+    send fn poke() {
+        //~ error[actor-send-fn:overloaded-own]
+        A.put@self(1)
+        C.put@self("x")
+    }
+}

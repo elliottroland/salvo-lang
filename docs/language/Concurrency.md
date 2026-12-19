@@ -143,7 +143,13 @@ the member by its base name while that name is one method of the handler. When
 two methods share a base name, the effect is named as a call names it,
 `replyto Ask.arrived(out)` and `Ask.arrived@self(out, "x")`; the bare
 `arrived` is then ambiguous and refused, with the qualified forms named in the
-message.
+message. The same holds when the two methods are written flat and tell the
+members apart by their parameters, `send fn put(n: Int)` for `A`'s `put` and
+`send fn put(s: Str)` for `B`'s: `A.put@self(3)` and `replyto A.put(…)` name
+the method that serves `A`'s member, and a bare `put` is refused. A flat method
+that serves the member of two effects beside another method of its name has no
+qualified form of its own, so a self-send or `replyto` cannot name it; write it
+in one effect's namespace, or give each effect its own method.
 
 ```salvo
 actor effect Ask  { send fn arrived(out: Reply<Str>, text: Str) => !out, !text }

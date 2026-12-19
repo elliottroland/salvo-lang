@@ -3223,7 +3223,7 @@ fn syntactic_parking_handlers(program: &Program, symbols: &Symbols<'_>) -> HashS
     impl Visitor for Find<'_> {
         fn visit_expr(&mut self, e: &Expr) {
             match e {
-                Expr::ReplyTo { member, .. } if !own_member_targets(self.h, &member.name, &|_, _| true).is_empty() || self.h.fns.iter().any(|f| f.name.name == member.name) => {
+                Expr::ReplyTo { member, .. } if !own_member_targets(self.h, &member.name, &|_, _, _| true).is_empty() || self.h.fns.iter().any(|f| f.name.name == member.name) => {
                     self.parks = true;
                 }
                 Expr::SelfAddr { face, .. }
@@ -24073,9 +24073,22 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// that declares the member.
     fn own_targets(&self, h: &'p ast::HandlerDecl, name: &str) -> Vec<&'p FnDecl> {
         let faces = self.handler_faces(h);
-        own_member_targets(h, name, &|effect, base| {
+        own_member_targets(h, name, &|effect, base, method| {
             faces.iter().any(|e| e.name.name == effect && !crate::effect_members_named(e, base).is_empty())
+                && crate::handler_member_faces(&faces, method).iter().any(|(e, _)| e.name.name == effect)
         })
+    }
+
+    /// [handler-member-ns] The name a self-send or `replyto` records for its
+    /// target (`handler_method_key`); `None` when that name is not the
+    /// target's alone (a flat method serving two faces' members beside
+    /// another method of its base name), which the caller refuses as
+    /// overloaded.
+    fn own_target_key(&self, h: &'p ast::HandlerDecl, target: &'p FnDecl) -> Option<String> {
+        let key = crate::handler_method_key(&h.fns, &self.handler_faces(h), target);
+        let base = crate::handler_method_head(&key).1;
+        let alone = key.contains('.') || !crate::effects::handler_base_shared(&h.fns, target, base);
+        alone.then_some(key)
     }
 
     /// [effect-handler-multi] The effects a handler implements, as declarations
@@ -24877,13 +24890,17 @@ impl<'p, 'r> Checker<'p, 'r> {
         let Some(target) = self.own_send_target(h, &member.name, &targets, &arg_refs, &[], span) else {
             return Ty::none();
         };
+        let Some(key) = self.own_target_key(h, target) else {
+            self.error(span, messages::actor_send_fn_overloaded_own(&member.name, &h.name.name));
+            return Ty::none();
+        };
         self.record_def_ref(member.span, &member.name);
         // [actor-mixed-handler] Inside a mixed handler's **sync** member the
         // explicit spelling means what the bare call means — a send to the
         // servant through the façade value's addr — so it is the same
         // `Callee::OwnSend` and lowering (user decision 2026-09-19: `@self`
         // is the disambiguator, in both member kinds).
-        self.record_callee(self.key(span), Callee::OwnSend { member: target.name.name.clone() });
+        self.record_callee(self.key(span), Callee::OwnSend { member: key });
         // [actor-send-fn] A send answers nothing.
         Ty::none()
     }
@@ -26219,6 +26236,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(member.span, messages::actor_replyto_not_send(&member.name, &form));
             return Ty::Unknown;
         }
+        let Some(key) = self.own_target_key(h, target) else {
+            for c in captures {
+                self.check_expr(c, None);
+            }
+            self.error(span, messages::actor_send_fn_overloaded_own(&member.name, &h.name.name));
+            return Ty::Unknown;
+        };
         let params: Vec<&Param> = target.params.iter().filter(|p| !p.implicit).collect();
         if params.is_empty() {
             for c in captures {
@@ -26263,7 +26287,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         self.out
             .replyto_targets
-            .insert(self.key(span), ReplyTarget::Member(target.name.name.clone()));
+            .insert(self.key(span), ReplyTarget::Member(key));
         // [actor-replyto] This handler parks, so it may only be spawned: the
         // continuation needs a mailbox to arrive on and a dispatcher to run
         // it, and a synchronously bound instance has neither. Refused at the
@@ -63201,13 +63225,14 @@ fn same_form(a: &FnDecl, b: &FnDecl) -> bool {
 /// [handler-member-ns] The methods of `h` a self-send or a `replyto` names:
 /// an unqualified `arrived` is every method of that base name, and
 /// `Ask.arrived` the method written so, else the flat ones that serve `Ask`'s
-/// member.
-fn own_member_targets<'p>(h: &'p ast::HandlerDecl, name: &str, serves: &dyn Fn(&str, &str) -> bool) -> Vec<&'p FnDecl> {
+/// member (`serves` says whether a flat method does, by the effect, the base
+/// name and the method).
+fn own_member_targets<'p>(h: &'p ast::HandlerDecl, name: &str, serves: &dyn Fn(&str, &str, &FnDecl) -> bool) -> Vec<&'p FnDecl> {
     match crate::handler_method_head(name) {
         (Some(effect), base) => {
             let written: Vec<&FnDecl> = h.fns.iter().filter(|f| f.name.name == name).collect();
             if written.is_empty() {
-                h.fns.iter().filter(|f| serves(effect, base) && crate::handler_method_serves(&f.name.name, effect, base)).collect()
+                h.fns.iter().filter(|f| serves(effect, base, f) && crate::handler_method_serves(&f.name.name, effect, base)).collect()
             } else {
                 written
             }

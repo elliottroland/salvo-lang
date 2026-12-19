@@ -168,6 +168,26 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-23 — A qualified self-send or `replyto` picks a flat send method by its effect (naming P4d3) ([handler-member-ns] [actor-self-send] [actor-replyto])
+
+NAMING.md decision 15, the gap P4d2 left: with `send fn put(n: Int)` serving `A.put` and `send fn put(s: Str)` serving `B.put`, `A.put@self(3)` and
+`replyto A.put(…)` were `actor-send-fn:overloaded-own`.
+
+- **Checker.** `own_targets` (check.rs) passes the method to `own_member_targets`' `serves`, which keeps a flat method only when `handler_member_faces`
+  puts it on the named effect (written parameter types), so the qualified name has one target. The unqualified `put` stays ambiguous.
+- **What it found.** Accepting the qualified form alone would have emitted wrong code: the recorded name `put` is both methods' name, and the
+  IR builder's parking and both emitters' self-send look a handler method up by name and take the first. A first build sent `B.arrived@self(…)` to
+  `A`'s trait method (rustc refused the argument type) and parked `replyto B.arrived(…)` as `A`'s continuation (accepted by rustc: wrong code).
+- **One name downstream.** `effects::handler_method_key`: a flat `send fn` that shares its base name with another method of the handler and serves
+  one face's member goes by that member's qualified name (`A.put`). The checker records it (`Callee::OwnSend`, `ReplyTarget::Member`) and
+  `ir/build/decls.rs` `impl_decl` names the IR method so, so the builder and both backends treat it as a method written `send fn A.put` (P4d's keying);
+  no emitter changed. A flat method serving two faces' members beside another of its base name keeps its written name, which is not its own
+  downstream, so a self-send or `replyto` naming it is `actor-send-fn:overloaded-own` (check data case; not a language change, it was refused before).
+- **Tests.** Check data `effects/handler_namespaces_send.sv` (6 cases: qualified self-send and `replyto` accepted, argument checked against the named
+  effect's member, unqualified self-send and `replyto` ambiguous, the two-face flat method refused); run data `actors/handler_namespaces_send.sv`
+  `qualified_self_sends_and_replytos_pick_the_flat_method_of_their_effect` (both backends: self-sends and parked continuations per effect). P4d's
+  wire-name pins stay green.
+
 ### 2026-12-22 — A module named on its own ends with `/` (naming P4g) ([path-slash] [mod-import-module])
 
 User decision 2026-12-17 (NAMING.md 1a decision 16; revises Q-R, decision 12's clash rule; NAMING_PLAN.md P4g).

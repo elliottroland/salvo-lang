@@ -94,6 +94,27 @@ pub fn handler_method_serves(method: &str, effect: &str, member: &str) -> bool {
     base == member && pin.is_none_or(|p| p == effect)
 }
 
+/// [handler-member-ns] The name a handler method goes by once checked: its
+/// written name, except a flat `send fn` that shares its base name with
+/// another of the handler's methods and serves one face's member, which is
+/// that member's qualified name (`A.put`). A qualified self-send or `replyto`
+/// names it so, and the IR keys it so, as it keys a method written `A.put`.
+pub fn handler_method_key(methods: &[FnDecl], faces: &[&EffectDecl], method: &FnDecl) -> String {
+    let (pin, base) = handler_method_head(&method.name.name);
+    if method.is_send && pin.is_none() && handler_base_shared(methods, method, base) {
+        if let [(face, _)] = handler_member_faces(faces, method).as_slice() {
+            return format!("{}.{base}", face.name.name);
+        }
+    }
+    method.name.name.clone()
+}
+
+/// [handler-member-ns] Whether another of the handler's methods has the base
+/// name `base`.
+pub fn handler_base_shared(methods: &[FnDecl], method: &FnDecl, base: &str) -> bool {
+    methods.iter().any(|o| !std::ptr::eq(o, method) && handler_method_head(&o.name.name).1 == base)
+}
+
 /// [effect-member-overload] Where `member` sits in `effect`'s declaration
 /// order. Identity first (a member *of* this effect), then — for a
 /// declaration that only mirrors one, like a handler's implementing fn or a

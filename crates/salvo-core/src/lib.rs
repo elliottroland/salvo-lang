@@ -64,7 +64,7 @@ pub use comptime::{CompHover, CompWhenArms};
 pub use expand::{expand, Expansion, TestCase};
 pub use effects::{
     effect_member_index, effect_member_name, effect_members_named, handler_is_stateful,
-    handler_member_faces, handler_method_head, handler_method_serves, effect_only_args,
+    handler_member_faces, handler_method_head, handler_method_key, handler_method_serves, effect_only_args,
 };
 pub use diag::{FileDiagnostic, TypeAnnotation, TypeAnnotations, TypeVerdict};
 pub use lock::{reconcile as reconcile_lock, Lock, LockOutcome};
