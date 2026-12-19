@@ -1,4 +1,4 @@
-import std/fs
+import std/fs/
 
 fn main() [Console, Fs] {
     let n = core/list/size(xs)
@@ -23,4 +23,4 @@ qualifier Even for Int {
 fn generate(a: Int) -> Int by auto/
 fn derive(a: Int) -> Int by auto/eq
 fn already(a: Int) -> Int by auto/
-fn plain(a: Int) -> Int by auto
+fn plain(a: Int) -> Int by auto/

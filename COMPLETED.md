@@ -168,6 +168,31 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-22 — A module named on its own ends with `/` (naming P4g) ([path-slash] [mod-import-module])
+
+User decision 2026-12-17 (NAMING.md 1a decision 16; revises Q-R, decision 12's clash rule; NAMING_PLAN.md P4g).
+
+- **Rule.** An unmarked last segment of an import is always a member of the module before it (`import shop/list` is the function, type or
+  namespace `list` of `shop`); a module named on its own (an import, a `by` clause, a doc link) ends with `/` (`import shop/list/`, `by auto/`,
+  `[std/json/]`). `mod-fn-clash:module-name` and `[mod-fn-clash]` are gone: a module may declare a function `k` beside a sub-module `m/k`.
+- **What it took.** `resolve_import` already tried the member first (P3's Q-R branch), so the resolver change is the removal of the clash check and
+  the new transitional switch. The old whole-module import (an unmarked path that names a module and no member of its parent, `import std.json`,
+  `import shop/util`) stays accepted: `SALVO_REFUSE_UNMARKED_MODULE_IMPORT` set turns it into `mod-import-module:unmarked`, which names the `/` form,
+  for the modules outside std (`=all` includes std's own imports). The switch is read once per process (`resolve::refuse_unmarked_module_imports`) and is
+  what the P8a package flips to an unconditional error. `salvo docs` links `[std/json/]` (`Links::resolve`); the language server offers a module
+  as `seg/` (`import_completions`, which now reads `/` as well as `.`). `salvo fmt` is syntactic: it keeps a written mark and cannot add one (it does
+  not know which unmarked paths are modules), so the tool is what adds it.
+- **The tool** (`tools/naming-migrate`, group `modules`, part of `all`): an unmarked, alias-free, all-lowercase import path that names a module and
+  no member of its parent gains the `/` (a dotted path is respelled with it); a `by` name that fits a module and no comptime fn (`by auto`, `by
+  std.json`) gains it; a doc link `[std.core.seq]` to a module becomes `[std/core/seq/]` (two or more segments: a single name may be a parameter's).
+  Module facts are read from the analysis (`syntax::ModuleInfo`, a thread-local the run sets; fences and Rust strings are read against the last
+  project's, or std's when a walk has none). A `by` name counts as a module only when the file can see one (std/core, its own, one it imports whole) and no
+  comptime fn of that name exists; proof: the `lib/` copy the tool rewrites analyzes with no error and no warning under `SALVO_REFUSE_UNMARKED_MODULE_IMPORT=all`. A `by auto` moved as `by auto/f` by the members group is not marked twice. Dry run: `notes/NM-P4g-dryrun/`.
+- **Tests.** Check data `module_imports/trailing_slash.sv` (7 cases; replaces `module_and_function.sv`), `analyze_tests::the_unmarked_module_import_switch_names_the_slash_form`,
+  `site::tests::a_module_link_ends_with_a_slash`, the LSP completion test now expecting `mem/` and `time/`, the tool fixture `modules` (and the `paths`, `selectors`,
+  `data_cases`, `markdown`, `rust_strings`, `rename` afters re-proposed). The red `print_tests::every_file_prints_to_its_own_tree` on `tools/naming-migrate/fixtures/members/{before,after}/members.sv`
+  was a doc comment above a one-line type whose member took the same docs: the comment now stands apart from the type by a blank line.
+
 ### 2026-12-22 — The migration tool moves members out of bodies (naming P5c)
 
 Decision 14's rewrite, tool-only (`tools/naming-migrate/`; no compiler change). A `members` group (`src/members.rs`) cuts every `fn` and `refn` out of a struct,

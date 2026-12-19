@@ -113,16 +113,17 @@ An import is always written in full: it says where a name comes from. A use
 site is different: `list/size`, `time/between` and `by auto/` name a module by
 any unambiguous suffix of its path ([Names and modules](Names-and-Modules.md#writing-a-name)).
 
-An import may name a module (`import std/time`), a declaration of one
+An import may name a module (`import std/time/`), a declaration of one
 (`import shop/shapes/Square`), a namespace (`import shop/Person`), a function of
 a namespace (`import shop/Person.cmp`), or a function by its bare name
 (`import shop/cmp`, which brings every function of that name in the module,
 flat and namespaced alike, so an import reads the same whichever way the module
-arranges its functions). A trailing `/` says that a module is meant:
-`import shop/list/` is always the module. A module and a function of one name
-are never both declared: a module `shop` that has a sub-module `shop/list` and a
-function `list` of its own is an error at the function, so `import shop/list` never
-means both a module and a function.
+arranges its functions). **A module named on its own ends with `/`**, and an
+unmarked last segment is always a member: `import shop/list` is the function
+`list` of `shop`, and `import shop/list/` is the module `shop/list`. A module
+`shop` may therefore declare a function `list` beside a sub-module `shop/list`;
+the two imports are told apart by how they are written, and so are `by auto`
+(the comptime function) and `by auto/` (the module).
 
 `import shop/peek as look` gives one name to everything the import brings, so
 `look` is every function `peek` of `shop`, the flat one and the namespaced ones
@@ -134,10 +135,9 @@ of the namespace `Person`, qualified and as candidates for their bare names, and
 the type-call `Person(…)` calls the constructors among them
 ([Names and modules](Names-and-Modules.md#constructors)).
 <!-- removed by naming P8a -->
-A trailing `/` says that a module is meant: without it, the last segment names a
-member when the module before it has one of that name, and a module otherwise.
-`import shop/list` is the function `list` of `shop` when `shop` declares one, and
-the module `shop/list` otherwise; `import shop/list/` is always the module.
+An unmarked path that names a module and no member of the module before it
+(`import shop/util`, `import std/json`) is still read as that module; it is the
+old whole-module spelling and becomes an error naming the `/` form.
 <!-- end removed by naming P8a -->
 
 ### The `std` root

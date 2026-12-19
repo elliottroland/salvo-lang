@@ -657,6 +657,11 @@ impl Links<'_> {
     /// The link for `name` from `page`, or `None` when it names nothing
     /// documented (or several things, none of them on this page).
     fn resolve(&self, name: &str, page: &str) -> Option<String> {
+        // [path-slash] A module on its own ends with `/`: `[std/json/]`.
+        // The dotted spelling without it is the old one, read until it goes.
+        if let Some(module) = name.strip_suffix('/') {
+            return self.modules.get(&module.replace('/', ".")).cloned();
+        }
         if let Some(target) = self.modules.get(name) {
             return Some(target.clone());
         }
@@ -782,7 +787,8 @@ fn link_refs(line: &str, locals: &[String], page: &str, links: &Links) -> String
             if let Some(len) = chars[i + 1..].iter().position(|c| *c == ']') {
                 let name: String = chars[i + 1..i + 1 + len].iter().collect();
                 let after = chars.get(i + 2 + len).copied();
-                let is_name = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.') && name.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_');
+                let module_link = name.ends_with('/');
+                let is_name = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.' || (module_link && c == '/')) && name.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_');
                 if is_name && after != Some('(') && after != Some('[') {
                     if locals.iter().any(|l| *l == name) {
                         out.push_str(&format!("`{name}`"));
@@ -1030,5 +1036,16 @@ mod tests {
         let links = Links { targets: &targets, modules: &modules };
         assert_eq!(link_refs("a [List] of [n] and [x](y) or `[q]`", &["n".to_string()], "std-core-seq", &links), "a [`List`](std-core-list#type-list) of `n` and [x](y) or `[q]`");
         assert_eq!(link_refs("[List] here", &[], "std-core-list", &links), "[`List`](#type-list) here");
+    }
+
+    /// [path-slash] A module on its own ends with `/` in a doc link: `[std/json/]`
+    /// links the module's page, and the slash form is no name without the mark.
+    #[test]
+    fn a_module_link_ends_with_a_slash() {
+        let targets = HashMap::new();
+        let mut modules = HashMap::new();
+        modules.insert("std.json".to_string(), "std-json".to_string());
+        let links = Links { targets: &targets, modules: &modules };
+        assert_eq!(link_refs("see [std/json/] and [std/nope/] and [std/json]", &[], "x", &links), "see [`std/json/`](std-json) and `std/nope/` and [std/json]");
     }
 }

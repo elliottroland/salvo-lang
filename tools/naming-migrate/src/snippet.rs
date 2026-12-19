@@ -42,9 +42,10 @@ fn run(text: &str, groups: Groups) -> Option<Out> {
         groups,
         fragment: true,
         renamed_bases: &bases,
+        module: Vec::new(),
     };
     let mut out = Out::default();
-    syntax::rewrite(&view, &mut module, &mut out);
+    syntax::with_fragment_info(|| syntax::rewrite(&view, &mut module, &mut out));
     Some(out)
 }
 
@@ -72,6 +73,9 @@ pub fn rewrite_snippet(text: &str, groups: Groups) -> Snippet {
 fn might_need(text: &str, groups: Groups) -> bool {
     // a body that may hold members: a type or qualifier with a `{`
     if groups.members && ["struct ", "type ", "qualifier ", "namespace "].iter().any(|t| text.contains(t)) && text.contains("fn ") | text.contains("refn ") {
+        return true;
+    }
+    if groups.modules && ["import ", " by ", "//"].iter().any(|t| text.contains(t)) {
         return true;
     }
     ["import ", "@", "List(", "List<", "Map(", "Map<", "Set(", "Set<", "SortedSet", "SortedMap", "Mut ", "Str(", " by ", "replyto", "refn "].iter().any(|t| text.contains(t))

@@ -2793,6 +2793,7 @@ fn take(p: Po) -> Int {
 fn show() [Console] {
     
 }
+import std/ti
 ";
     std::fs::write(root.join("main.sv"), source).unwrap();
     let mut lsp = start(&root);
@@ -2830,9 +2831,13 @@ fn show() [Console] {
     let items = complete(&mut lsp, 2, 0, 14);
     rank(&items, "mem");
     rank(&items, "read_to_str");
-    // `import std.ti`: the modules under `std`.
+    // `import std.ti`: the modules under `std`, as the dotted spelling writes them.
     let items = complete(&mut lsp, 3, 1, 13);
     rank(&items, "time");
+    // [path-slash] `import std/ti`: the modules under `std`, each offered with
+    // the `/` a module on its own ends with.
+    let items = complete(&mut lsp, 7, 19, 13);
+    rank(&items, "time/");
     // `p.`: the fields first.
     let items = complete(&mut lsp, 4, 9, 13);
     assert!(rank(&items, "x") < rank(&items, "copy"), "{items:?}");

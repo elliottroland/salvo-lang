@@ -76,6 +76,37 @@ fn the_body_member_switch_refuses_members_in_type_bodies() {
     assert!(on.contains("error[body-member:fn]") && on.contains("fn Json.to_str(…)") && on.contains("fn Pool.size(…)"), "{on}");
 }
 
+/// [path-slash] A module named on its own without the trailing `/` is accepted
+/// unless the test-only switch `SALVO_REFUSE_UNMARKED_MODULE_IMPORT` is set,
+/// which makes it an error naming the `/` form; a marked import and an import
+/// of a member pass either way.
+#[test]
+fn the_unmarked_module_import_switch_names_the_slash_form() {
+    let dir = src_dir("unmarked_module_switch");
+    fs::create_dir_all(dir.join("shop")).unwrap();
+    fs::write(dir.join("shop/util.sv"), "export fn weigh(n: Int) -> Int {\n    return n + 1\n}\n").unwrap();
+    fs::write(dir.join("shop.sv"), "export fn count(n: Int) -> Int {\n    return n\n}\n").unwrap();
+    fs::write(dir.join("main.sv"), "import shop/util\nimport shop/count\n\nfn run() -> Int {\n    return weigh(count(1))\n}\n").unwrap();
+    let src = dir.to_str().unwrap();
+    let off = String::from_utf8_lossy(&salvo(&["analyze", "--src", src]).stderr).to_string();
+    assert!(off.contains("no errors"), "{off}");
+    let refuse = |src: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_salvo"))
+            .env("SALVO_CACHE_DIR", concat!(env!("CARGO_TARGET_TMPDIR"), "/salvo-cache"))
+            .env("SALVO_REFUSE_UNMARKED_MODULE_IMPORT", "1")
+            .args(["-v", "analyze", "--src", src])
+            .output()
+            .expect("failed to run salvo");
+        String::from_utf8_lossy(&out.stderr).to_string()
+    };
+    let on = refuse(src);
+    assert!(on.contains("error[mod-import-module:unmarked]") && on.contains("write `import shop/util/`"), "{on}");
+    assert!(!on.contains("import shop/count"), "{on}");
+    fs::write(dir.join("main.sv"), "import shop/util/\nimport shop/count\n\nfn run() -> Int {\n    return weigh(count(1))\n}\n").unwrap();
+    let marked = refuse(src);
+    assert!(marked.contains("no errors"), "{marked}");
+}
+
 #[test]
 fn type_errors_render_with_location_and_exit_nonzero() {
     let dir = src_dir("type_error");

@@ -59,6 +59,8 @@ pub struct View<'a> {
     pub fragment: bool,
     /// Every old base name the table renames, in any module.
     pub renamed_bases: &'a std::collections::BTreeSet<String>,
+    /// The file's own module path (empty for a fragment).
+    pub module: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -74,13 +76,148 @@ pub struct Out {
     pub notes: Vec<Note>,
 }
 
+/// What the program's modules are, for the rule that marks a module named on its own: the modules by dotted path, what each
+/// declares at its top level (a function's full name and its last dotted segment), and the names of comptime functions.
+#[derive(Clone, Debug, Default)]
+pub struct ModuleInfo {
+    pub modules: HashSet<Vec<String>>,
+    pub members: HashMap<Vec<String>, HashSet<String>>,
+    pub compfns: HashSet<String>,
+}
+
+thread_local! {
+    static MODULES: std::cell::RefCell<ModuleInfo> = std::cell::RefCell::new(ModuleInfo::default());
+    /// What the fragments of a run (a fence, a Rust string, a doc link in prose) are read against: the last project's modules.
+    static FRAGMENTS: std::cell::RefCell<Option<ModuleInfo>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Forgets what the fragments were read against: the next run sets it again.
+pub fn reset_fragment_info() {
+    FRAGMENTS.with(|f| *f.borrow_mut() = None);
+}
+
+pub fn set_fragment_info(info: ModuleInfo) {
+    FRAGMENTS.with(|f| *f.borrow_mut() = Some(info));
+}
+
+pub fn has_fragment_info() -> bool {
+    FRAGMENTS.with(|f| f.borrow().is_some())
+}
+
+/// Puts `saved` back as the thread's module information when dropped (also when a rule panics).
+struct Restore(Option<ModuleInfo>);
+
+impl Drop for Restore {
+    fn drop(&mut self) {
+        if let Some(saved) = self.0.take() {
+            MODULES.with(|m| *m.borrow_mut() = saved);
+        }
+    }
+}
+
+/// Runs `f` with the fragments' module information in force.
+pub fn with_fragment_info<T>(f: impl FnOnce() -> T) -> T {
+    let fragments = FRAGMENTS.with(|f| f.borrow().clone());
+    let Some(info) = fragments else { return f() };
+    let _restore = Restore(Some(MODULES.with(|m| std::mem::replace(&mut *m.borrow_mut(), info))));
+    f()
+}
+
+/// Sets the module information the rules of this thread read (a run sets it once, after its analysis).
+pub fn set_module_info(info: ModuleInfo) {
+    MODULES.with(|m| *m.borrow_mut() = info);
+}
+
+impl ModuleInfo {
+    /// The modules of `program` (tests and doc examples left out) and what they declare.
+    pub fn of(program: &salvo_core::Program) -> ModuleInfo {
+        let mut info = ModuleInfo::default();
+        for (i, f) in program.files.iter().enumerate() {
+            // A test annex (`m.test`) is a module of its own for imports, and its generated names are no member of `m`.
+            if f.is_test || f.doc_example.is_some() {
+                continue;
+            }
+            let key = f.module.0.clone();
+            info.modules.insert(key.clone());
+            let names = info.members.entry(key).or_default();
+            // What the resolver's `has_name_or_base` counts: the module's own top-level names, and the last segment of a dotted fn.
+            for item in &program.modules[i].items {
+                let name = match item {
+                    Item::Fn(f) => {
+                        if let Some(tail) = f.name.name.rsplit('.').next() {
+                            names.insert(tail.to_string());
+                        }
+                        &f.name
+                    }
+                    Item::Struct(d) => &d.name,
+                    Item::Effect(d) => &d.name,
+                    Item::Fns(d) => &d.name,
+                    Item::Handler(d) => &d.name,
+                    Item::Qualifier(d) => &d.name,
+                    Item::Type(d) => &d.name,
+                    Item::EffectAlias(d) => &d.name,
+                    Item::OverParts(d) => &d.name,
+                    _ => continue,
+                };
+                names.insert(name.name.clone());
+            }
+            let mut fns = Vec::new();
+            all_fns(&program.modules[i].items, &mut fns);
+            for d in fns.into_iter().filter(|d| d.compfn.is_some()) {
+                info.compfns.insert(d.name.name.rsplit('.').next().unwrap_or(&d.name.name).to_string());
+            }
+        }
+        info
+    }
+
+    /// Whether the unmarked import `path` is the old whole-module import: it names a module, and the module before it
+    /// declares no member of the last segment's name (the checker's reading, where a member wins).
+    fn legacy_module_import(&self, path: &[&str]) -> bool {
+        if path.is_empty() || path.iter().any(|s| s.starts_with(|c: char| c.is_uppercase())) {
+            return false;
+        }
+        let key: Vec<String> = path.iter().map(|s| s.to_string()).collect();
+        if !self.modules.contains(&key) {
+            return false;
+        }
+        let (last, parent) = path.split_last().unwrap();
+        let parent: Vec<String> = parent.iter().map(|s| s.to_string()).collect();
+        !self.members.get(&parent).is_some_and(|m| m.contains(*last))
+    }
+
+    /// How many modules visible from a file (std's core, the file's own, those it imports whole) end with `path`: a `by` clause
+    /// names a module by a suffix of those.
+    fn visible_suffix_matches(&self, path: &[&str], imports: &[Vec<String>], own: &[String]) -> usize {
+        self.modules
+            .iter()
+            .filter(|m| m.len() >= path.len() && m[m.len() - path.len()..].iter().map(String::as_str).eq(path.iter().copied()))
+            .filter(|m| m.starts_with(&["std".to_string(), "core".to_string()]) || m.as_slice() == own || imports.contains(m))
+            .count()
+    }
+}
+
 /// Runs every rule over `module`, which was parsed from `view.text`.
 pub fn rewrite(view: &View, module: &mut Module, out: &mut Out) {
-    let mut pass = Pass { view, out, handled: HashSet::new(), tokens: HashSet::new(), head_spans: HashSet::new(), heads: Vec::new(), declared: HashSet::new() };
+    let imports: Vec<Vec<String>> = module
+        .items
+        .iter()
+        .filter_map(|it| match it {
+            Item::Import(i) if i.alias.is_none() => Some(i.path.iter().map(|s| s.name.clone()).collect()),
+            _ => None,
+        })
+        .collect();
+    let mut local_compfns = HashSet::new();
+    let mut fns = Vec::new();
+    all_fns(&module.items, &mut fns);
+    for f in fns.into_iter().filter(|f| f.compfn.is_some()) {
+        local_compfns.insert(f.name.name.rsplit('.').next().unwrap_or(&f.name.name).to_string());
+    }
+    let mut pass = Pass { view, out, handled: HashSet::new(), tokens: HashSet::new(), head_spans: HashSet::new(), heads: Vec::new(), declared: HashSet::new(), imports, local_compfns };
     pass.collect(&module.items);
     pass.items(&module.items);
     node_id::walk_module(&mut pass, module);
     pass.post_renames();
+    pass.doc_links();
     drop(pass);
     crate::members::rewrite(view, module, out);
 }
@@ -98,6 +235,10 @@ struct Pass<'v, 'o> {
     heads: Vec<(u32, String, &'static str)>,
     /// The types and qualifiers this file declares: a head of any other type is a foreign head.
     declared: HashSet<String>,
+    /// The modules the file imports whole (an unaliased import path), as written.
+    imports: Vec<Vec<String>>,
+    /// The comptime fns the file itself declares.
+    local_compfns: HashSet<String>,
 }
 
 fn is_ident(s: &str) -> bool {
@@ -224,8 +365,54 @@ impl<'v, 'o> Pass<'v, 'o> {
             text.push_str(&id.name);
         }
         let old = &self.view.text[first.span.start as usize..last.span.end as usize];
+        // A module named on its own ends with `/`: the old whole-module import gains it. Without the `paths` group a dotted path
+        // is respelled by the mark's own edit (a `/` after a dotted path would not lex).
+        let legacy = !i.module_mark && i.alias.is_none() && MODULES.with(|m| m.borrow().legacy_module_import(&i.path.iter().map(|s| s.name.as_str()).collect::<Vec<_>>()));
+        if legacy && old != text && !self.view.groups.paths {
+            self.push(first.span.start, last.span.end, format!("{text}/"), Kind::ModuleMark);
+            return;
+        }
         if old != text {
             self.push(first.span.start, last.span.end, text, Kind::ImportPath);
+        }
+        if legacy {
+            self.out.edits.push(Edit::insert(last.span.end as usize, "/", Kind::ModuleMark));
+        }
+    }
+
+    /// `[std.net]` in a comment, a doc link to a module, becomes `[std/net/]`. A one-segment name is left: it may be a parameter's.
+    fn doc_links(&mut self) {
+        let text = self.view.text;
+        let mut at = 0usize;
+        for line in text.split_inclusive('\n') {
+            let start = at;
+            at += line.len();
+            let Some(c) = line.find("//") else { continue };
+            if !line[..c].trim().is_empty() {
+                continue;
+            }
+            let b = line.as_bytes();
+            let mut i = c;
+            let mut in_code = false;
+            while i < b.len() {
+                match b[i] {
+                    b'`' => in_code = !in_code,
+                    b'[' if !in_code => {
+                        if let Some(len) = line[i + 1..].find(']') {
+                            let name = &line[i + 1..i + 1 + len];
+                            let after = b.get(i + 2 + len).copied();
+                            let segs: Vec<&str> = name.split('.').collect();
+                            let is_path = segs.len() >= 2 && segs.iter().all(|s| is_ident(s) && !s.starts_with(|c: char| c.is_uppercase()));
+                            if is_path && after != Some(b'(') && after != Some(b'[') && MODULES.with(|m| m.borrow().modules.contains(&segs.iter().map(|s| s.to_string()).collect::<Vec<_>>())) {
+                                let (s, e) = (start + i + 1, start + i + 1 + len);
+                                self.push(s as u32, e as u32, format!("{}/", segs.join("/")), Kind::ModuleMark);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
         }
     }
 
@@ -278,7 +465,23 @@ impl<'v, 'o> Pass<'v, 'o> {
                     self.push(first.span.start, sel_last.span.end, format!("{module}/{path}"), Kind::By);
                 }
             }
-            None => {}
+            None => {
+                // `by auto`: a module named on its own ends with `/`. The checker reads an unmarked `by` name as the module when
+                // one fits and no comptime fn does (both is an error), so a module that fits and a fn name that does not is one.
+                let segs: Vec<&str> = by.path.iter().map(|s| s.name.as_str()).collect();
+                let module = MODULES.with(|m| {
+                    let m = m.borrow();
+                    m.visible_suffix_matches(&segs, &self.imports, &self.view.module) > 0
+                        && !(segs.len() == 1 && (m.compfns.contains(segs[0]) || self.local_compfns.contains(segs[0])))
+                });
+                if module {
+                    if segs.len() == 1 {
+                        self.out.edits.push(Edit::insert(last.span.end as usize, "/", Kind::ModuleMark));
+                    } else {
+                        self.push(first.span.start, last.span.end, format!("{}/", segs.join("/")), Kind::ModuleMark);
+                    }
+                }
+            }
         }
     }
 

@@ -1198,21 +1198,6 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                     }
                 }
             }
-            // [mod-fn-clash] A module that has a sub-module `m/k` declares no
-            // top-level function `k`: `import m/k` would mean both.
-            for (_, key_file, f) in &items.fns {
-                if f.name.name.contains('.') || f.name.name.is_empty() {
-                    continue;
-                }
-                let sub: Vec<String> = module.0.iter().cloned().chain(std::iter::once(f.name.name.clone())).collect();
-                if by_module.keys().any(|m| m.0 == sub) {
-                    errors.push(FileDiagnostic::error(
-                        *key_file,
-                        f.name.span,
-                        messages::mod_fn_clash_module_name(&module.0.join("/"), &f.name.name, &sub.join("/")),
-                    ));
-                }
-            }
             // The span it was first declared at, and whether that one was
             // *generated* [obligation-by].
             let mut seen: HashMap<(&str, Vec<String>, String), (Span, bool)> = HashMap::new();
@@ -2377,6 +2362,19 @@ fn add_items<'p>(
     }
 }
 
+/// [path-slash] The test-only switch that turns the old unmarked whole-module
+/// import into an error naming the `/` form. `SALVO_REFUSE_UNMARKED_MODULE_IMPORT`
+/// set refuses it in a project's own modules (std's imports are rewritten with
+/// std), `=all` in std's too; off in every other run until the old spelling goes.
+pub fn refuse_unmarked_module_imports(own_module: &ModulePath) -> bool {
+    static SWITCH: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    let everywhere = *SWITCH.get_or_init(|| std::env::var_os("SALVO_REFUSE_UNMARKED_MODULE_IMPORT").map(|v| v == "all"));
+    match everywhere {
+        None => false,
+        Some(all) => all || !own_module.is_std_rooted(),
+    }
+}
+
 fn resolve_import<'p>(
     scope: &mut ModuleScope<'p>,
     by_module: &HashMap<&'p ModulePath, ModuleItems<'p>>,
@@ -2398,9 +2396,12 @@ fn resolve_import<'p>(
         .path
         .iter()
         .all(|seg| !seg.name.starts_with(|c: char| c.is_uppercase()));
-    // [path-slash] `import shop/list` is the member `list` of the module `shop`
-    // when `shop` declares one, and the module `shop/list` otherwise;
-    // `import shop/list/` is always the module.
+    // [path-slash] An unmarked last segment is a member: `import shop/list` is
+    // the function, type or namespace `list` of the module `shop` whenever
+    // `shop` declares one, even beside a module `shop/list`; a module named on
+    // its own ends with `/` (`import shop/list/`). An unmarked path that names
+    // a module and no member is the old whole-module import, accepted until the
+    // old spelling goes [path-slash].
     let member_wins = !import.module_mark && import.path.len() >= 2 && {
         let (last, parent) = import.path.split_last().map(|(l, p)| (l.name.as_str(), p)).unwrap_or(("", &[]));
         by_module.iter().any(|(path, items)| {
@@ -2424,6 +2425,15 @@ fn resolve_import<'p>(
             .keys()
             .find(|path| path.0.len() == prefix.len() && path.0.iter().eq(prefix.iter()));
         if let Some(module) = named {
+            if !import.module_mark && refuse_unmarked_module_imports(own_module) {
+                let written = prefix.join("/");
+                ctx.errors.push(FileDiagnostic::error(
+                    file_idx,
+                    import.span,
+                    messages::mod_import_module_unmarked(&written),
+                ));
+                return;
+            }
             if let Some(alias) = &import.alias {
                 ctx.errors.push(FileDiagnostic::error(
                     file_idx,

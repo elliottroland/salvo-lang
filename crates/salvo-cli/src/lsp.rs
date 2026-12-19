@@ -2392,7 +2392,7 @@ impl Server<'_> {
             .strip_prefix("export import ")
             .or_else(|| trimmed.strip_prefix("import "));
         if let Some(written) = import_path {
-            if written.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.') {
+            if written.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '/') {
                 let analysis = self.analysis_with(&path, &self.overlay)?;
                 return Some(CompletionResponse::Array(import_completions(&analysis, written)));
             }
@@ -3205,13 +3205,13 @@ fn sees_inside(program: &salvo_core::Program, declaring: &salvo_core::ModulePath
             && here.module.0[..declaring.0.len()] == declaring.0[..])
 }
 
-/// [lsp-completion] What may follow `import <written>`: the next segment of
+/// [lsp-completion] [path-slash] What may follow `import <written>`: the next segment of
 /// every module path extending `written`'s module part, and — when that part
 /// names a module — its exported items.
 fn import_completions(analysis: &Analysis, written: &str) -> Vec<CompletionItem> {
     use salvo_syntax::ast::Item;
-    let (parent, _) = written.rsplit_once('.').unwrap_or(("", written));
-    let parent: Vec<&str> = if parent.is_empty() { Vec::new() } else { parent.split('.').collect() };
+    let (parent, _) = written.rsplit_once(['.', '/']).unwrap_or(("", written));
+    let parent: Vec<&str> = if parent.is_empty() { Vec::new() } else { parent.split(['.', '/']).collect() };
     let mut out: Vec<CompletionItem> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     for (file, ast) in analysis.program.files.iter().zip(&analysis.program.modules) {
@@ -3222,8 +3222,14 @@ fn import_completions(analysis: &Analysis, written: &str) -> Vec<CompletionItem>
         if m.len() > parent.len() && m.iter().zip(&parent).all(|(a, b)| a == b) {
             let seg = &m[parent.len()];
             if seen.insert(format!("m:{seg}")) {
+                // [path-slash] A module on its own ends with `/`, so a module
+                // written after a `/` is offered with it (`import std/json/`);
+                // the dotted spelling cannot carry the mark.
+                let label = if written.contains('.') { seg.clone() } else { format!("{seg}/") };
                 out.push(CompletionItem {
-                    label: seg.clone(),
+                    filter_text: Some(seg.clone()),
+                    insert_text: Some(label.clone()),
+                    label,
                     kind: Some(CompletionItemKind::MODULE),
                     sort_text: Some(format!("0{seg}")),
                     ..Default::default()

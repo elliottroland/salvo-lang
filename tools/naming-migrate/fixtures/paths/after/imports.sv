@@ -1,4 +1,4 @@
-import std/heap
+import std/heap/
 import std/heap/peek
 import std/core/list as lists
 import shop/Person.cmp

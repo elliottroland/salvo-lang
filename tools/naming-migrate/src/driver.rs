@@ -28,15 +28,17 @@ pub struct Groups {
     pub namespaces: bool,
     /// Functions and refinements leave the bodies of types, and a block beside its type becomes dotted heads.
     pub members: bool,
+    /// A module named on its own (an import, a `by` clause, a doc link) ends with `/`.
+    pub modules: bool,
 }
 
 impl Groups {
     pub fn all() -> Groups {
-        Groups { paths: true, selectors: true, ctors: true, renames: true, namespaces: true, members: true }
+        Groups { paths: true, selectors: true, ctors: true, renames: true, namespaces: true, members: true, modules: true }
     }
 
     pub fn parse(list: &str) -> Result<Groups, String> {
-        let mut g = Groups { paths: false, selectors: false, ctors: false, renames: false, namespaces: false, members: false };
+        let mut g = Groups { paths: false, selectors: false, ctors: false, renames: false, namespaces: false, members: false, modules: false };
         for word in list.split(',').map(str::trim).filter(|w| !w.is_empty()) {
             match word {
                 "paths" => g.paths = true,
@@ -45,8 +47,9 @@ impl Groups {
                 "renames" => g.renames = true,
                 "namespaces" => g.namespaces = true,
                 "members" => g.members = true,
+                "modules" => g.modules = true,
                 "all" => g = Groups::all(),
-                other => return Err(format!("unknown rule group `{other}` (paths, selectors, ctors, renames, namespaces, members, all)")),
+                other => return Err(format!("unknown rule group `{other}` (paths, selectors, ctors, renames, namespaces, members, modules, all)")),
             }
         }
         Ok(g)
@@ -59,6 +62,7 @@ impl Groups {
             Kind::TypeHead => self.ctors,
             Kind::DeclNamespace => self.namespaces,
             Kind::BodyMemberOut | Kind::BodyMemberIn | Kind::BlockMember => self.members,
+            Kind::ModuleMark => self.modules,
             Kind::RangeEnd | Kind::DeclRename | Kind::CallRename | Kind::CtorCaller | Kind::DeclDrop | Kind::DeclEdit => self.renames,
         }
     }
@@ -248,6 +252,8 @@ impl<'a> Prepared<'a> {
             names_of.entry(k.file()).or_default().insert((k.span.start, k.span.end), info_of(d));
         }
 
+        syntax::set_module_info(syntax::ModuleInfo::of(program));
+
         let mut by_host: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
         for (i, f) in program.files.iter().enumerate() {
             if let Some(doc) = &f.doc_example {
@@ -275,6 +281,7 @@ impl<'a> Prepared<'a> {
             groups: self.opts.groups,
             fragment: false,
             renamed_bases: &self.renamed_bases,
+            module: self.analysis.program.files[file].module.0.clone(),
         }
     }
 
@@ -378,6 +385,7 @@ pub fn run_dir(dir: &Path, opts: &Options) -> Result<Run, String> {
     let root = analysis.root.clone();
     let prep = Prepared::new(&analysis, opts, std_tree)?;
     let program = &analysis.program;
+    syntax::set_fragment_info(syntax::ModuleInfo::of(program));
 
     let mut results: Vec<FileResult> = Vec::new();
     for i in 0..program.files.len() {
@@ -492,8 +500,29 @@ impl<'o> Walker<'o> {
         Walker { opts, rust, warm: None, run: Run { files: Vec::new(), rows_left: Vec::new() }, seen: HashSet::new() }
     }
 
+    /// The modules a fence or a string is read against, when no project of this walk gave them: std's.
+    fn fragment_modules(&mut self) {
+        if syntax::has_fragment_info() {
+            return;
+        }
+        let scratch = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tmp/naming-migrate-scratch");
+        let _ = std::fs::create_dir_all(&scratch);
+        let scratch = scratch.canonicalize().unwrap_or(scratch);
+        let warm = self.warm.get_or_insert_with(crate::cases::warm_cache);
+        let mut overlay: HashMap<PathBuf, String> = HashMap::new();
+        overlay.insert(scratch.join("main.sv"), String::new());
+        let mut cache = warm.clone();
+        // A failed analysis leaves the fragments with no modules at all (and is not retried for every file).
+        let info = match salvo_cli::analysis::analyze_for_document_cached(&scratch.join("main.sv"), &scratch, &overlay, &mut cache) {
+            Ok(analysis) => syntax::ModuleInfo::of(&analysis.program),
+            Err(_) => syntax::ModuleInfo::default(),
+        };
+        syntax::set_fragment_info(info);
+    }
+
     pub fn path(&mut self, arg: &Path) -> Result<(), String> {
         let arg = arg.canonicalize().map_err(|e| format!("{}: {e}", arg.display()))?;
+        syntax::reset_fragment_info();
         let base = if arg.is_dir() { arg.clone() } else { arg.parent().unwrap().to_path_buf() };
         self.visit(&arg, &base)
     }
@@ -567,6 +596,7 @@ impl<'o> Walker<'o> {
                 };
             }
             "md" => {
+                self.fragment_modules();
                 let found = crate::snippet::markdown(&text, self.opts.groups);
                 let out = Out { edits: found.edits, notes: found.notes };
                 finish_text(&mut res, out, self.opts);
@@ -575,6 +605,7 @@ impl<'o> Walker<'o> {
                 }
             }
             "rs" if self.rust => {
+                self.fragment_modules();
                 let found = crate::snippet::rust_source(&text, self.opts.groups);
                 let out = Out { edits: found.edits, notes: found.notes };
                 finish_text(&mut res, out, self.opts);

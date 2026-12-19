@@ -503,6 +503,10 @@ impl<'v, 'o> Pass<'v, 'o> {
         for (i, f) in self.foreign.iter().enumerate() {
             if f.start >= docs && f.end <= e && !self.taken.contains(&i) {
                 absorbed.push(i);
+                // `by auto` moved as `by auto/f` already names its module: the mark is not added twice
+                if matches!(m.by, By::Module(at) if f.kind == Kind::ModuleMark && f.start == at) {
+                    continue;
+                }
                 local.push(f.clone());
             }
         }

@@ -54,6 +54,7 @@ export type Shape = Circle | Square {
 }
 
 // A member on the declaration's own line stays.
+
 type Tiny = Circle | Square { fn tiny(t: Tiny) -> Int { return 1 } }
 
 struct Circle { r: Int }

@@ -7932,12 +7932,17 @@ Conventions:
     `refn` target, a mint (`replyto net/finish(…)`), a comptime call (`[json/to_json(x)]`), the parenthesized
     receiver form [name-recv-qual], and a slot's fn identity (`SortedSet<Str>(core/str/by_len)`). Each reads as the
     module selector `f@m` does [mod-suffix]: the module by any unambiguous suffix of its path, then the name.
-  * **Trailing `/`** (decision 3) names a module on its own: `by auto/` is the module `std/core/auto`, `by auto`
-    the comptime fn, `by auto/eq` the fn `eq` of the module `auto`. The `/` is trailing when no identifier touches
-    it on the right and what follows it cannot start a division operand (white space, `)`, `,`, `]`, `}`). In an
-    import the mark says the last segment is a module: `import shop/list/` is always the module
-    (`mod-import-module:unknown-module` when none matches), and `import shop/list` names the module when the
-    program has one and no function `list` of `shop` stands beside it [mod-fn-clash].
+  * **A module named on its own ends with `/`** (decisions 3 and 16). Wherever a module stands alone (an import, a
+    `by` clause, a doc link) it is written with a trailing `/`: `import shop/list/`, `by auto/`, `[std/json/]`; `by
+    auto` is the comptime fn, `by auto/eq` the fn `eq` of the module `auto`. The `/` is trailing when no identifier
+    touches it on the right and what follows it cannot start a division operand (white space, `)`, `,`, `]`, `}`).
+    **An unmarked last segment is always a member** of the module before it: `import shop/list` is the function (or
+    type, or namespace) `list` of `shop`, never the module `shop/list`, so a module may declare a function `list`
+    beside a sub-module `list`, and the two are told apart by how they are written. A module followed by a member
+    needs no extra mark (`seq/map(xs, f)`: the `/` before `map` says `seq` is a module). `import shop/list/` names no
+    module the program has: `mod-import-module:unknown-module`. `salvo docs` links `[std/json/]` to the module's page;
+    `salvo fmt` keeps the mark and the language server offers a module with it.
+<!-- removed by naming P8a: an unmarked `by` name is read as the module when one fits and no comptime fn does (`by auto` for `by auto/`), and the whole-module import without the mark, accepted until then: an unmarked path that names a module and no member of its parent (`import shop/util`, `import std.json`) is that module; `SALVO_REFUSE_UNMARKED_MODULE_IMPORT` set turns it into the error `mod-import-module:unmarked` naming the `/` form (`=all` includes std's own imports) -->
 <!-- removed by naming P8a: Q-R as first decided, an unmarked last segment meaning the member when its module declares one -->
   * (Q-R, user decision 2026-12-17) In an import the mark says the last segment is a module: without it the last
     segment names the member when the module before it declares one of that name and a module otherwise (`import
@@ -19805,8 +19810,8 @@ between endpoints and delivers what arrives into the scheduler.
   shop/peek` brings `Heap.peek` and `Deque.peek`) [fn-reach]; where a flat
   function of the name exists too, the flat and the namespaced ones are imported
   together; `import m.peek as look` aliases the whole set, flat and namespaced alike, and a call of `look` ranks them
-  as a call of `peek` would. A last segment that is a module of the program (`shop/list`) is that module, and a
-  trailing `/` always says module (`import shop/list/`) [path-slash] [mod-fn-clash]. A **namespace member** is imported by its full name: the item starts at the
+  as a call of `peek` would. An unmarked last segment is always a member; a module on its own ends with `/`
+  (`import shop/list/`) [path-slash]. A **namespace member** is imported by its full name: the item starts at the
   first capitalized segment and ends at the lowercase function (`import shop/Person.cmp`,
   `import shop/Outer.Inner.make`); a namespace of any depth is imported whole by the capitalized run
   (`import shop/Outer.Inner`) [mod-namespace] [fn-dotted-head]. Only the exact full name is imported: a member
@@ -19825,12 +19830,6 @@ between endpoints and delivers what arrives into the scheduler.
   together.
   * Import prefixes match module paths exactly or as a leading path
     (`import std.core.Str` finds `std.core.string`).
-<!-- naming P4c -->
-* [mod-fn-clash] **A module and a function of one name are not both declared** (user decision 2026-12-17, decision
-  12, revising Q-R): a module `m` that has a sub-module `m/k` and also declares a top-level function `k` has an error
-  at the function, `mod-fn-clash:module-name`, naming both. So `import m/k` can never mean both, and no warning is
-  needed; decision 3's trailing `/` still marks a module where one is meant (`import m/k/`, `by auto/`). A function
-  in a namespace (`Person.k`) and a function of another module (`a/k`, `b/k`) do not clash.
 <!-- naming P2 (module suffix, namespace, base name), P3 (the `/` spelling) -->
 * [mod-suffix] **A module selector names a module by any unambiguous suffix of its path; the name it selects is
   filtered by trailing parts** (user decision 2026-09-29 and 2026-12-17). `m/f(x)` looks in the modules whose path
@@ -20012,6 +20011,9 @@ between endpoints and delivers what arrives into the scheduler.
   in it (user decision 2026-09-18, with `std.core.time` moved out to module
   `time`: a std surface that is not implicitly visible needs one line to
   reach, not one line per name).
+  A module named on its own is written with a trailing `/` (`import std/time/`) [path-slash]. The unmarked
+  spelling above is still accepted where the path names a module and no member of the module before it, until the
+  old spelling goes; `SALVO_REFUSE_UNMARKED_MODULE_IMPORT` set refuses it with `mod-import-module:unmarked`.
   * **One module, not the tree under it** (user decision 2026-09-26):
     `import std.fs` brings `std.fs` and `std.fs.mem` takes a second line.
     Importing *less* is what an import is for, and importing more is always

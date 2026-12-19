@@ -7,7 +7,7 @@ struct Crate {
 constructor fn Crate.new<T>(first: T) -> Crate<T> { return first }
 
 //--- two_files
-import std/heap
+import std/heap/
 
 fn main() {
     let a = Mut List(1)

@@ -107,11 +107,15 @@ program never has the question. A `/` with a space before it and none after,
 `a /b`, is an error, and so is a qualified name after a receiver's `.`
 (`p.x/n`): both ask for the spaces of a division.
 
-**A trailing `/` names a module on its own.** Where a module and a function
-could both be meant, the slash says which. A module `m` never has both a
-sub-module `m/k` and a function `k` of its own, so a name in an import is never
-both ([Modules](Modules.md#imports)); the slash is for the places a name stands
-beside a function, such as a `by` clause:
+**A module named on its own ends with `/`.** Wherever a module stands alone, in
+an import, a `by` clause or a doc link (`[std/json/]`), it is written with a
+trailing slash; an unmarked last segment is always a member. So
+`import shop/list` is the function (or type, or namespace) `list` of `shop`,
+`import shop/list/` is the module `shop/list`, and a module `shop` may hold both
+a function `list` and a sub-module `list` ([Modules](Modules.md#imports)).
+A module followed by a member needs no extra mark: in `seq/map(xs, f)` the
+slash before `map` says `seq` is a module. In a `by` clause the slash tells the
+module from a comptime function of the same name:
 
 ```salvo
 fn key_eq(a: Key, b: Key) -> Bool by auto/eq    // the function eq of module auto
@@ -121,8 +125,7 @@ fn key_hash(a: Key) -> Long by auto/hash
 In `by auto` the name is the comptime function `auto`; `by auto/` is the module
 `std/core/auto` ([Compile-Time Functions](Compile-Time-Functions.md)). The `/`
 counts as trailing when no identifier touches it on the right and what follows
-it is white space, `)`, `,`, `]` or `}`. In an import the mark says the last
-segment is a module (see [Modules](Modules.md#imports)).
+it is white space, `)`, `,`, `]` or `}`.
 
 **A leading `/` names the current module's own top level.** `/cmp` is the
 top-level function `cmp` of the module the line is in, and `/Person.cmp` its

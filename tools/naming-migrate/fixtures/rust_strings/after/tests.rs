@@ -1,5 +1,5 @@
 fn t() {
-    run("import std/heap\nfn main() {\n    let a = List(1, 2)\n    let b = core/list/size(a)\n}\n");
+    run("import std/heap/\nfn main() {\n    let a = List(1, 2)\n    let b = core/list/size(a)\n}\n");
     probe("    let xs = Mut List(1)\n    let _n = Set()");
     run(r#"fn main() { let a = Mut Str("x") }"#);
     let message = "List(1) is not Salvo here";

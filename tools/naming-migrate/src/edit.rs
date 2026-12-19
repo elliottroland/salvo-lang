@@ -20,6 +20,8 @@ pub enum Kind {
     ModuleType,
     /// `by @auto` and `by auto@m` to `by auto/` and `by m/auto`.
     By,
+    /// A module named on its own gains the trailing `/`: `import std/json` to `import std/json/`, `by auto` to `by auto/`, `[std.json]` to `[std/json/]`.
+    ModuleMark,
     /// `refn name@module` to `refn module/name`.
     RefnSelector,
     /// `replyto k@module` to `replyto module/k`.
@@ -56,6 +58,7 @@ impl Kind {
             Kind::TypeSelector => "name@Type / name@Effect selector",
             Kind::ModuleType => "Type@module type reference",
             Kind::By => "by clause",
+            Kind::ModuleMark => "module named on its own: trailing /",
             Kind::RefnSelector => "refn selector",
             Kind::ReplyTo => "replyto selector",
             Kind::CtorCaller => "caller of heap_of / deque_of / mut_deque_of",

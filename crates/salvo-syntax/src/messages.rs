@@ -1006,13 +1006,6 @@ messages! {
         sep = if why.to_string().is_empty() { "" } else { ". " }
     );
 
-    // [mod-fn-clash]
-    /// A function whose name is also a sub-module of its module.
-    mod_fn_clash_module_name = "mod-fn-clash:module-name" (module: &dyn std::fmt::Display, name: &dyn std::fmt::Display, sub: &dyn std::fmt::Display) => format!(
-        "module `{sub}` and function `{name}` of `{module}`: one name is both. Rename the \
-         function or the module"
-    );
-
     // [fn-by]
     /// A function that says `by` and has a body.
     fn_by_body = "fn-by:body" (name: &str) => format!(
@@ -2575,6 +2568,11 @@ messages! {
         "{kind} `{name}` is carried by two whole-module imports (`{existing}` and \
          `{module}`); `{existing}`'s wins — import the other by name (`import \
          {module}.{name} as …`) to pick it"
+    );
+    /// A whole-module import written without the trailing `/`, where the old spelling is refused.
+    mod_import_module_unmarked = "mod-import-module:unmarked" (path: &str) => format!(
+        "`import {path}` names a module on its own: a module alone ends with `/`, write \
+         `import {path}/` (an unmarked last segment is a member of the module before it)"
     );
     /// A whole-module import of a path prefix that has modules under it.
     mod_import_module_path_prefix = "mod-import-module:path-prefix" (prefix: &str, under: &[String]) => format!(

@@ -1,7 +1,7 @@
 # A page
 
 ```salvo
-import std/heap
+import std/heap/
 
 fn main() {
     let xs = List(1, 2)
