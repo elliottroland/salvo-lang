@@ -648,6 +648,12 @@ Every package: entry gate, code, grep checks, acceptance tests named in advance,
 - **Acceptance (named in advance):** check data `module_imports/trailing_slash.sv` (`import shop/list` is the member, `import shop/list/` the module, a function `list` beside a sub-module `shop/list` is accepted, the old unmarked module import still accepted with a pointer to P8a), `by auto/` unchanged; a tool fixture; `print_tests` green.
 - **Docs, spec, log:** Names-and-Modules.md, Modules.md (present tense), [path-slash], [mod-import], [mod-fn-clash] removed; COMPLETED entry.
 
+### P4d3. A qualified self-send or `replyto` picks among flat methods by effect (left by P4d2)
+
+- **Entry:** P4g landed. Must land before P8b (uniqueness) and the retirement.
+- **Gap:** two flat send methods serving two effects' same-named members with different parameters (`send fn put(n: Int)` for `A.put`, `send fn put(s: Str)` for `B.put`) stay ambiguous for `A.put@self(…)` and `replyto A.put(…)`, qualified or not, because P4d2's qualified lookup picks only among methods written in the effect's namespace. Fix: a qualified name picks the flat method that serves that effect's member (`handler_method_serves`), so `A.put@self(3)` resolves; the unqualified form stays ambiguous with the qualified forms named.
+- **Acceptance:** check data in `effects/handler_namespaces_send.sv`; run data on both backends; COMPLETED entry; [handler-member-ns].
+
 ### P5. The migration tool (done; dry run approved)
 
 - **State:** built and committed (f88d65a48, `tools/naming-migrate/`, a workspace member with a bin and a lib; notes `notes/NM-P5.md`); dry run into `notes/NM-P5-dryrun/` with its README (counts, acceptance, findings). Hard stop 2 was opened on it and passed (decision 12): the dry run is approved and its four questions are answered (section 0, "Decision 12 → changes").
@@ -730,6 +736,7 @@ Every package: entry gate, code, grep checks, acceptance tests named in advance,
 
 ### P9. Tooling to finish
 
+- **Left by P4d2 (user, 2026-12-17: in scope before closing):** go-to-definition, references and rename link a dotted `replyto Ask.arrived(…)` and `Ask.arrived@self(…)` to the method `send fn Ask.arrived`, with LSP tests.
 - **Entry:** P8a (the old forms gone; LSP no longer needs both).
 - **Code:** LSP completion after `/` (module paths, then members), after a namespace dot and after a receiver dot (Q-B), hover and go-to-definition on full names, rename of a module from any segment of a `/` path (today only the last segment, [lsp-rename]), rename of a namespace, organize-imports on `/` (`lsp/actions.rs`), quickfixes that offered `@module` now offer `module/name`; doc links resolve `[List.get]` and `[Idx.get]` by full name; the TextMate grammar's final form; dump spelling per Q-E (`names/dump.rs`), with the 56 snapshots and dump tests respelled and reviewed here.
 - **Acceptance:** the LSP test suites (`crates/salvo-cli/tests`) with named cases `lsp_slash_completion`, `lsp_rename_module_segment`, `lsp_namespace_hover`; `salvo docs --check`.
@@ -813,6 +820,7 @@ P0, P1 (parallel) ──> hard stop 1 ──> P2 ─┐
 | P4d | done | fff1a45d1 (P4f2 874d7aefd) | notes/NM-P4d.md, NM-P4f2.md; P4d2 follows (decision 15) |
 | P4d2 | done | f658bbaab | notes/NM-P4d2.md |
 | P4g | running | | decision 16 |
+| P4d3 | not started | | qualified self-send/replyto over flat methods (left by P4d2) |
 | P4e | done | d597eca43 | notes/NM-P4e.md; namespaced-type constructors moved to P4f |
 | P4f | done | 282f71a93 | notes/NM-P4f.md; two follow-ups (block-local heads, block vs type name) in P4f2 |
 | P5 | done; hard stop 2 passed (decision 12) | f88d65a48 | notes/NM-P5.md; dry run notes/NM-P5-dryrun/ approved |
