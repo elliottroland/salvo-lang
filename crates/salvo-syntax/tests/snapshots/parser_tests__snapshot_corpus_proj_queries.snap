@@ -126,6 +126,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "hurt",
                     span: 212..216,
@@ -545,6 +546,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "main",
                     span: 503..507,

@@ -2474,6 +2474,9 @@ impl<'n> Printer<'n> {
         if f.is_send {
             self.push("send ");
         }
+        if f.is_constructor {
+            self.push("constructor ");
+        }
         self.push("fn ");
         match &f.type_name {
             // [fn-type-named] `fn Mut List<T>(…)`: the type's own generics.

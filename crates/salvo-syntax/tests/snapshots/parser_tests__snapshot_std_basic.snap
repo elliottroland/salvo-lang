@@ -1407,6 +1407,7 @@ Module {
                         iter_state: [],
                         iter_state_name: None,
                         is_send: false,
+                        is_constructor: false,
                         name: Ident {
                             name: "to_str",
                             span: 3823..3829,
@@ -1552,6 +1553,7 @@ Module {
                         iter_state: [],
                         iter_state_name: None,
                         is_send: false,
+                        is_constructor: false,
                         name: Ident {
                             name: "eq",
                             span: 3913..3915,
@@ -2466,6 +2468,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_int",
                     span: 5669..5675,
@@ -2567,6 +2570,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_int",
                     span: 5728..5734,
@@ -2668,6 +2672,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_int",
                     span: 5789..5795,
@@ -2772,6 +2777,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_long",
                     span: 5988..5995,
@@ -2873,6 +2879,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_long",
                     span: 6048..6055,
@@ -2974,6 +2981,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_long",
                     span: 6111..6118,
@@ -3077,6 +3085,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_double",
                     span: 6209..6218,
@@ -3178,6 +3187,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_double",
                     span: 6273..6282,
@@ -3279,6 +3289,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_double",
                     span: 6338..6347,
@@ -3382,6 +3393,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_float",
                     span: 6439..6447,
@@ -3483,6 +3495,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_float",
                     span: 6501..6509,
@@ -3584,6 +3597,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_float",
                     span: 6564..6572,
@@ -3702,6 +3716,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "bit_and",
                     span: 7339..7346,
@@ -3843,6 +3858,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "bit_and",
                     span: 7401..7408,
@@ -3986,6 +4002,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "bit_or",
                     span: 7513..7519,
@@ -4127,6 +4144,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "bit_or",
                     span: 7574..7580,
@@ -4270,6 +4288,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "bit_xor",
                     span: 7700..7707,
@@ -4411,6 +4430,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "bit_xor",
                     span: 7762..7769,
@@ -4554,6 +4574,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "bit_not",
                     span: 7869..7876,
@@ -4655,6 +4676,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "bit_not",
                     span: 7920..7927,
@@ -4762,6 +4784,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "bit_shl",
                     span: 8218..8225,
@@ -4903,6 +4926,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "bit_shl",
                     span: 8296..8303,
@@ -5047,6 +5071,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "bit_shr",
                     span: 8517..8524,
@@ -5188,6 +5213,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "bit_shr",
                     span: 8595..8602,
@@ -5332,6 +5358,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "bit_ushr",
                     span: 8814..8822,
@@ -5473,6 +5500,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "bit_ushr",
                     span: 8893..8901,
@@ -5627,6 +5655,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_byte",
                     span: 9402..9409,
@@ -5730,6 +5759,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_int",
                     span: 9508..9514,
@@ -5849,6 +5879,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "copy",
                     span: 10454..10458,
@@ -6006,6 +6037,7 @@ Module {
                         iter_state: [],
                         iter_state_name: None,
                         is_send: false,
+                        is_constructor: false,
                         name: Ident {
                             name: "to_str",
                             span: 11633..11639,
@@ -6104,6 +6136,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_str",
                     span: 12142..12148,
@@ -6205,6 +6238,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_str",
                     span: 12200..12206,
@@ -6306,6 +6340,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_str",
                     span: 12259..12265,
@@ -6407,6 +6442,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_str",
                     span: 12318..12324,
@@ -6508,6 +6544,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_str",
                     span: 12377..12383,
@@ -6616,6 +6653,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_str",
                     span: 12776..12782,
@@ -6717,6 +6755,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_str",
                     span: 12837..12843,
@@ -6823,6 +6862,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_str",
                     span: 13075..13081,
@@ -7164,6 +7204,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "to_str",
                     span: 13334..13340,
@@ -7624,6 +7665,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "cmp",
                     span: 14353..14356,
@@ -7765,6 +7807,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "cmp",
                     span: 14411..14414,
@@ -7906,6 +7949,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "cmp",
                     span: 14471..14474,
@@ -8047,6 +8091,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "cmp",
                     span: 14531..14534,
@@ -8188,6 +8233,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "cmp",
                     span: 14591..14594,
@@ -8340,6 +8386,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "cmp",
                     span: 15247..15250,
@@ -8481,6 +8528,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "cmp",
                     span: 15309..15312,
@@ -8625,6 +8673,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "eq",
                     span: 15520..15522,
@@ -8766,6 +8815,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "eq",
                     span: 15578..15580,
@@ -8907,6 +8957,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "eq",
                     span: 15638..15640,
@@ -9048,6 +9099,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "eq",
                     span: 15702..15704,
@@ -9189,6 +9241,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "eq",
                     span: 15764..15766,
@@ -9330,6 +9383,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "eq",
                     span: 15824..15826,
@@ -9471,6 +9525,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "eq",
                     span: 15884..15886,
@@ -9628,6 +9683,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "plus",
                     span: 17003..17007,
@@ -9769,6 +9825,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "plus",
                     span: 17062..17066,
@@ -9910,6 +9967,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "plus",
                     span: 17124..17128,
@@ -10051,6 +10109,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "plus",
                     span: 17189..17193,
@@ -10194,6 +10253,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "minus",
                     span: 17331..17336,
@@ -10335,6 +10395,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "minus",
                     span: 17391..17396,
@@ -10476,6 +10537,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "minus",
                     span: 17454..17459,
@@ -10617,6 +10679,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "minus",
                     span: 17520..17525,
@@ -10760,6 +10823,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "times",
                     span: 17663..17668,
@@ -10901,6 +10965,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "times",
                     span: 17723..17728,
@@ -11042,6 +11107,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "times",
                     span: 17786..17791,
@@ -11183,6 +11249,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "times",
                     span: 17852..17857,
@@ -11328,6 +11395,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "divide",
                     span: 18080..18086,
@@ -11469,6 +11537,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "divide",
                     span: 18141..18147,
@@ -11610,6 +11679,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "divide",
                     span: 18205..18211,
@@ -11751,6 +11821,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "divide",
                     span: 18272..18278,
@@ -11896,6 +11967,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "rem",
                     span: 18504..18507,
@@ -12037,6 +12109,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "rem",
                     span: 18562..18565,
@@ -12178,6 +12251,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "rem",
                     span: 18623..18626,
@@ -12319,6 +12393,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "rem",
                     span: 18687..18690,
@@ -12463,6 +12538,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "neg",
                     span: 18873..18876,
@@ -12564,6 +12640,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "neg",
                     span: 18920..18923,
@@ -12665,6 +12742,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "neg",
                     span: 18969..18972,
@@ -12766,6 +12844,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "neg",
                     span: 19020..19023,
@@ -12885,6 +12964,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "pow",
                     span: 19911..19914,
@@ -13026,6 +13106,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "pow",
                     span: 19989..19992,
@@ -13167,6 +13248,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "pow",
                     span: 20069..20072,
@@ -13308,6 +13390,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "pow",
                     span: 20153..20156,
@@ -13464,6 +13547,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "eq",
                     span: 20897..20899,
@@ -13919,6 +14003,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "cmp",
                     span: 21191..21194,
@@ -14426,6 +14511,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "eq",
                     span: 21484..21486,
@@ -15044,6 +15130,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "cmp",
                     span: 21805..21808,
@@ -15766,6 +15853,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "eq",
                     span: 22222..22224,
@@ -16547,6 +16635,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "cmp",
                     span: 22600..22603,
@@ -17484,6 +17573,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "eq",
                     span: 23131..23133,
@@ -18428,6 +18518,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "cmp",
                     span: 23565..23568,
@@ -19580,6 +19671,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "eq",
                     span: 24204..24206,
@@ -20687,6 +20779,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "cmp",
                     span: 24694..24697,

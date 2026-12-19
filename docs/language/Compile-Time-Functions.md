@@ -354,6 +354,14 @@ position: at `Point`, `(a: T, b: T) -> Int` has to be the declaration's
 `(Point, Point) -> Int`. Its names, its `[]` and its `=> a, b` describe this
 body only; the stamped function's are the declaration's.
 
+A `comptime fn` may be declared in a namespace with a dotted head, as any
+function may ([Names and modules](Names-and-Modules.md#namespaces)):
+`comptime fn Struct.cmp<T is Struct>` and `comptime fn Union.cmp<T is Union>` put
+the template for each kind under the namespace of that kind. A `by` clause and a
+comptime call name a template by its last segment, `by auto` and `[cmp(…)]`, so
+a template in a namespace is found the way one at the top of a module is. A
+comptime function is not a constructor: `constructor comptime fn` is an error.
+
 ### Walking the fields: `[for …]`
 
 Three things in that body are compile-time:

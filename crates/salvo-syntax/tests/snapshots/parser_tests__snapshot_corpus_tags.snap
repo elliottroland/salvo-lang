@@ -260,6 +260,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "tag",
                     span: 331..334,
@@ -373,6 +374,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "f",
                     span: 373..374,
@@ -478,6 +480,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "applications",
                     span: 407..419,

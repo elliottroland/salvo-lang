@@ -133,6 +133,7 @@ Module {
                         iter_state: [],
                         iter_state_name: None,
                         is_send: false,
+                        is_constructor: false,
                         name: Ident {
                             name: "cmp",
                             span: 4246..4249,
@@ -275,6 +276,7 @@ Module {
                         iter_state: [],
                         iter_state_name: None,
                         is_send: false,
+                        is_constructor: false,
                         name: Ident {
                             name: "eq",
                             span: 4614..4616,
@@ -426,6 +428,7 @@ Module {
                         iter_state: [],
                         iter_state_name: None,
                         is_send: false,
+                        is_constructor: false,
                         name: Ident {
                             name: "hash",
                             span: 5501..5505,
@@ -511,6 +514,7 @@ Module {
                         iter_state: [],
                         iter_state_name: None,
                         is_send: false,
+                        is_constructor: false,
                         name: Ident {
                             name: "eq",
                             span: 5609..5611,
@@ -655,6 +659,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "hash",
                     span: 6407..6411,
@@ -756,6 +761,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "hash",
                     span: 6464..6468,
@@ -857,6 +863,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "hash",
                     span: 6522..6526,
@@ -958,6 +965,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "hash",
                     span: 6580..6584,
@@ -1059,6 +1067,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "hash",
                     span: 6638..6642,
@@ -1160,6 +1169,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "hash",
                     span: 6696..6700,
@@ -1268,6 +1278,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "hash",
                     span: 7050..7054,
@@ -1565,6 +1576,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "hash",
                     span: 7274..7278,
@@ -1916,6 +1928,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "hash",
                     span: 7501..7505,
@@ -2387,6 +2400,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "hash",
                     span: 7798..7802,
@@ -3055,6 +3069,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "hash",
                     span: 8207..8211,
@@ -3858,6 +3873,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "hash",
                     span: 8684..8688,
@@ -4809,6 +4825,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "mix_hash",
                     span: 9612..9620,

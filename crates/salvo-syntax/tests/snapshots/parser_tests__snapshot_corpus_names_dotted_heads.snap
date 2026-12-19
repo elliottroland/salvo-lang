@@ -78,6 +78,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "List.get",
                     span: 151..154,
@@ -236,6 +237,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "Idx.get",
                     span: 219..222,
@@ -426,6 +428,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "NonEmpty.first",
                     span: 305..310,
@@ -568,6 +571,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "IntBuffer.Idx.replace",
                     span: 382..389,
@@ -784,6 +788,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "Idx.IntBuffer.fill",
                     span: 492..496,
@@ -922,6 +927,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "Str.length",
                     span: 560..566,
@@ -1009,6 +1015,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "Person.cmp",
                     span: 599..602,
@@ -1159,6 +1166,7 @@ Module {
                             iter_state: [],
                             iter_state_name: None,
                             is_send: false,
+                            is_constructor: false,
                             name: Ident {
                                 name: "Circle.area",
                                 span: 686..690,
@@ -1305,6 +1313,7 @@ Module {
                         iter_state: [],
                         iter_state_name: None,
                         is_send: false,
+                        is_constructor: false,
                         name: Ident {
                             name: "qualifies",
                             span: 777..786,

@@ -57,10 +57,11 @@ adds the namespace between the module and the name. Lean writes `List.map` for
 a function in the namespace of a type, and so does Roc.
 
 The rest of this page covers how a name is written and what the spacing around
-`/` means, how a function is put in a namespace, how a written name finds its
-functions and how the answer is ranked, claim namespaces, which hold the checked
-and the precise version of one operation under one name, how a refinement names
-the functions it refines, and effect members.
+`/` means, how a function is put in a namespace, how a type is called as a
+constructor, how a written name finds its functions and how the answer is
+ranked, claim namespaces, which hold the checked and the precise version of one
+operation under one name, how a refinement names the functions it refines, and
+effect members.
 
 ## Writing a name
 
@@ -111,7 +112,10 @@ program never has the question. A `/` with a space before it and none after,
 (`p.x/n`): both ask for the spaces of a division.
 
 **A trailing `/` names a module on its own.** Where a module and a function
-could both be meant, the slash says which:
+could both be meant, the slash says which. A module `m` never has both a
+sub-module `m/k` and a function `k` of its own, so a name in an import is never
+both ([Modules](Modules.md#imports)); the slash is for the places a name stands
+beside a function, such as a `by` clause:
 
 ```salvo
 fn key_eq(a: Key, b: Key) -> Bool by auto/eq    // the function eq of module auto
@@ -136,7 +140,7 @@ that function: another module's `cmp` is not a candidate, and neither is a
 sort(xs, cmp = /cmp)             // this module's own top-level cmp, not Person.cmp
 let f = /Person.cmp
 let n = /cmp(a, b)
-let heap: Mut Heap<Person>(/cmp) = Mut Heap(cmp = /cmp)
+let heap: Mut Heap<Person>(/cmp) = heap_of<Person>(cmp = /cmp)
 ```
 
 Spacing tells it from division: a `/` where an operand starts is this prefix,
@@ -214,6 +218,122 @@ it takes a namespace of its author's choosing, or stays at the top level.
 brings the function `cmp` of the namespace `Person` of the module `shop`;
 `import shop/Person` brings the namespace, and `import shop/Outer.Inner.make` a
 member of a nested one. See [Modules](Modules.md#namespaces).
+
+## Constructors
+
+A **constructor** is a function in the namespace of the type it builds, written
+`constructor fn`. A type is called as one, with its qualifiers in front:
+
+```salvo
+struct Pool canbe Mut {
+    size: Int
+}
+
+constructor fn Pool.new(n: Int) [] -> Pool {
+    return Pool { size: n }
+}
+
+constructor fn Pool.empty() [] -> Pool {
+    return Pool { size: 0 }
+}
+
+constructor fn Pool.Mut.new(n: Int) [] -> Mut Pool {
+    return Mut Pool { size: n }
+}
+
+constructor fn Pool.Mut.empty() [] -> Mut Pool {
+    return Mut Pool { size: 0 }
+}
+
+let a = Pool(3)            // Pool.new
+let b = Pool()             // Pool.empty
+let c = Mut Pool(4)        // Pool.Mut.new
+let d = Mut Pool()         // Pool.Mut.empty
+let e = Pool.new(5)        // the same function by its full name
+```
+
+`Q1 … Qn T(args)`, where a function goes and `T` is a type or a qualifier, calls
+a constructor in the namespace `T.Q1…Qn`. The qualifiers are the path: `Mut
+Pool(4)` looks among the constructors of `Pool.Mut`, and `Pool(3)` among those of
+`Pool`. The arguments choose the one that is called, as they choose between
+overloads ([Reaching a function](#reaching-a-function)): `Pool(3)` and `Pool()`
+are told apart by their arity. A type argument is passed on to the constructor
+(`List<Int>()`), and the constructor's own result type is the call's. No
+constructor needs importing by name: a type that is visible has all of its
+constructors, because they live in the module that declares it.
+
+A constructor is an ordinary function in every other way. It has a full name,
+it can be written as a value (`let make = Pool.new`), it is a candidate for its
+bare name like any function of a namespace, and an `import` of the type brings
+it ([Modules](Modules.md#namespaces)). With a function `empty() -> Bool` in
+scope, a bare `empty()` ranks that function against `Pool.empty` and every other
+`empty` in scope, and an ambiguity is an error that names them; the full name,
+`Pool.empty()`, or the type-call, `Pool()`, says which one is meant.
+
+**Where a constructor is written.** In the module that declares the type or the
+qualifier: constructors of a type from another module are refused, so the set of
+a type's constructors is complete wherever the type is visible. At the top of a
+module or in a `namespace` block, with a dotted head (`constructor fn Pool.new`,
+or `constructor fn new` inside `namespace Pool`); a head without a type, and a
+constructor inside a struct, qualifier or effect body, are errors.
+
+**The path is a set.** The qualifiers after the type are read as a set, in
+either order: `Mut Sealed Pool(…)` and `Sealed Mut Pool(…)` are one call, and
+two constructors whose paths are the same qualifiers in different orders
+(`Pool.Mut.Sealed.new` and `Pool.Sealed.Mut.new`) are refused. A path that
+no constructor declares is an error listing the paths the type has: with no
+`Pool.Sealed`, `Sealed Pool(3)` fails that way, and so does `Mut Good(3)`
+for the qualifier `Good` below, which has no `Good.Mut`.
+
+**What a constructor returns.** The type itself with every qualifier of its
+path, and it may add more: `Pool.Mut.new` returns `Mut Pool`, and a
+`Bag.Mut.new` over elements may return `NonEmpty Mut Bag<T>`. A different type,
+or a result without a qualifier of the path, is an error at the declaration.
+
+**One name once per path, and no ambiguity.** `new` beside `empty` are the
+forms of a path; two `new` in one path are an error. Within a path the forms are
+told apart by their arguments, and a pair that some call could fit with neither
+more specific is refused where the second is declared, with a call that fits
+both:
+
+```salvo
+constructor fn Pool.left<T>(a: T, b: Int) [] -> Pool { … }
+constructor fn Pool.right<T>(a: Int, b: T) [] -> Pool { … }   // error: Pool(1, 2) fits both
+```
+
+A more specific form wins, as it does between overloads: with
+`new<T>(first: T, ...rest: Array<T>)` beside `from_array<T>(xs: Array<T>)`, the
+call `Pool(arr)` with an array calls `from_array`. The check is cautious: it
+reads parameter types and arities only, so it may refuse a pair no program
+calls.
+
+**A qualifier is the base of a construction.** For a qualifier `T`, a
+constructor returns a type that carries it, so `Good(t)` reads as
+`Pool(3)` does. The qualifier's own namespace holds them:
+
+```salvo
+provenance qualifier Good<T> for T
+
+constructor fn Good.new<T>(t: T) [] -> +Good T => !t {
+    return t
+}
+
+let g = Good(3)                    // Good.new: a Good Int
+```
+
+A qualifier's constructor may return a type of another base that carries the
+claim (a constructor of a heap-ordering qualifier returns a `Mut List` that
+carries it), and every constructor of a qualifier is declared in the module that
+declares the qualifier. A constructor of a qualifier that another module
+declares is refused: the claim's author is the only one who vouches for it
+([Qualifiers](Qualifiers.md#constructors-for-predicate-qualifiers)).
+
+**The call and the type stay apart.** `Heap<Person>(Person.cmp)` in a type
+position is a type with its slot filled
+([Implicit parameters](Implicit-Parameters.md)); the same text where an
+expression goes is a call of `Heap`'s constructors. A tag applied to a payload
+(`Ok(x)`) is read after the constructors: a capitalized callee names the
+functions of that name first, and a tag when there are none.
 
 ## Reaching a function
 

@@ -85,6 +85,19 @@ pub struct DefSite {
     pub span: Span,
 }
 
+/// [ctor-fn] The qualifiers between the type and the base name of a
+/// constructor's flat name: `["Mut"]` for `List.Mut.new`.
+pub fn ctor_path(flat: &str) -> Option<Vec<&str>> {
+    let mut parts: Vec<&str> = flat.split('.').collect();
+    parts.pop()?;
+    (!parts.is_empty()).then(|| parts.split_off(1))
+}
+
+/// [ctor-fn] Whether two paths are the same set of qualifiers.
+pub fn same_set<A: AsRef<str>, B: AsRef<str>>(a: &[A], b: &[B]) -> bool {
+    a.len() == b.len() && a.iter().all(|x| b.iter().any(|y| y.as_ref() == x.as_ref()))
+}
+
 /// The names visible to one source file.
 #[derive(Default, Clone)]
 pub struct ModuleScope<'p> {
@@ -160,6 +173,10 @@ pub struct ModuleScope<'p> {
     /// their full name short of all of it (`A.B.get` under `B.get` and
     /// `get`), built on first use from `fns`, which is final by then.
     pub(crate) reach_tails: std::sync::OnceLock<HashMap<String, Vec<String>>>,
+    /// [ctor-sugar] The constructors of `fns` by the type or qualifier whose
+    /// namespace they are in (`List.Mut.new` under `List`): the flat names of
+    /// every `constructor fn`, built on first use.
+    pub(crate) ctor_owners: std::sync::OnceLock<HashMap<String, Vec<String>>>,
 }
 
 impl<'p> ModuleScope<'p> {
@@ -177,6 +194,55 @@ impl<'p> ModuleScope<'p> {
             }
         }
         out
+    }
+
+    /// [ctor-sugar] The constructors the call `Q1 … Qn T(args)` chooses among:
+    /// those in namespace `T` whose path, read as a set, is `{Q1 … Qn}`, in
+    /// the order of their full names.
+    pub fn constructors(&self, owner: &str, quals: &[&str]) -> Vec<FnEntry<'p>> {
+        let mut out = Vec::new();
+        for key in self.ctor_owners().get(owner).into_iter().flatten() {
+            if ctor_path(key).is_some_and(|path| same_set(&path, quals)) {
+                out.extend(self.fns[key.as_str()].iter().filter(|e| e.decl.is_constructor).copied());
+            }
+        }
+        out
+    }
+
+    /// [ctor-sugar] Whether `owner` has any constructor in scope.
+    pub fn has_constructors(&self, owner: &str) -> bool {
+        self.ctor_owners().contains_key(owner)
+    }
+
+    /// [ctor-sugar] The paths of `owner`'s constructors in scope, each once, as
+    /// written (`["Mut"]` for `List.Mut.new`, empty for `List.new`).
+    pub fn constructor_paths(&self, owner: &str) -> Vec<Vec<String>> {
+        let mut out: Vec<Vec<String>> = Vec::new();
+        for key in self.ctor_owners().get(owner).into_iter().flatten() {
+            if let Some(path) = ctor_path(key) {
+                if !out.iter().any(|p| same_set(p, &path)) {
+                    out.push(path.iter().map(|q| q.to_string()).collect());
+                }
+            }
+        }
+        out
+    }
+
+    fn ctor_owners(&self) -> &HashMap<String, Vec<String>> {
+        self.ctor_owners.get_or_init(|| {
+            let mut owners: HashMap<String, Vec<String>> = HashMap::new();
+            for (key, entries) in &self.fns {
+                if entries.iter().any(|e| e.decl.is_constructor) {
+                    if let Some((owner, _)) = key.split_once('.') {
+                        owners.entry(owner.to_string()).or_default().push(key.to_string());
+                    }
+                }
+            }
+            for keys in owners.values_mut() {
+                keys.sort_unstable();
+            }
+            owners
+        })
     }
 
     /// [fn-reach] Whether `reach(name)` is empty.
@@ -1089,10 +1155,50 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                     }
                 }
             }
+            // [mod-fn-clash] A module that has a sub-module `m/k` declares no
+            // top-level function `k`: `import m/k` would mean both.
+            for (_, key_file, f) in &items.fns {
+                if f.name.name.contains('.') || f.name.name.is_empty() {
+                    continue;
+                }
+                let sub: Vec<String> = module.0.iter().cloned().chain(std::iter::once(f.name.name.clone())).collect();
+                if by_module.keys().any(|m| m.0 == sub) {
+                    errors.push(FileDiagnostic::error(
+                        *key_file,
+                        f.name.span,
+                        messages::mod_fn_clash_module_name(&module.0.join("/"), &f.name.name, &sub.join("/")),
+                    ));
+                }
+            }
             // The span it was first declared at, and whether that one was
             // *generated* [obligation-by].
             let mut seen: HashMap<(&str, Vec<String>, String), (Span, bool)> = HashMap::new();
             let mut erased_seen: HashMap<(&str, Vec<String>), Vec<String>> = HashMap::new();
+            // [ctor-fn] A type-named head that a constructor of the same path
+            // repeats: the same parameters, named here with both forms.
+            for (_, key_file, f) in &items.fns {
+                let Some(ty) = &f.type_name else { continue };
+                let salvo_syntax::ast::Type::Named { qualifiers, base } = ty else { continue };
+                let head_quals: Vec<&str> = qualifiers.iter().map(|q| q.name.name.as_str()).collect();
+                let mut generics: Vec<&str> = f.generics.iter().map(|g| g.name.as_str()).collect();
+                generics.dedup();
+                let sig = crate::refine::param_type_signature(&f.params, &generics);
+                for (_, _, c) in items.fns.iter().filter(|(_, _, c)| c.is_constructor) {
+                    let Some(path) = ctor_path(&c.name.name) else { continue };
+                    if c.name.name.split('.').next() != Some(base.name.name.as_str()) || !same_set(&path, &head_quals) {
+                        continue;
+                    }
+                    let mut cgenerics: Vec<&str> = c.generics.iter().map(|g| g.name.as_str()).collect();
+                    cgenerics.dedup();
+                    if crate::refine::param_type_signature(&c.params, &cgenerics) == sig {
+                        errors.push(FileDiagnostic::error(
+                            *key_file,
+                            c.name.span,
+                            messages::ctor_fn_head_duplicate(&c.name.name, &sig.join(", "), &ty, module),
+                        ));
+                    }
+                }
+            }
             for (_, key_file, f) in &items.fns {
                 let mut generics: Vec<&str> =
                     f.generics.iter().map(|g| g.name.as_str()).collect();

@@ -1390,6 +1390,11 @@ pub struct FnDecl {
     /// trailing token). Contextual, like `iter fn`: `send` is not a
     /// reserved word.
     pub is_send: bool,
+    /// [ctor-fn] `constructor fn List.Mut.new<T>(…)`: a function the type-call
+    /// sugar `Mut List(…)` reaches through the namespace its head names. The
+    /// head is a dotted head (`T.Q1.….Qn.name`); the checker holds a
+    /// constructor to the rules of `[ctor-fn]`.
+    pub is_constructor: bool,
     pub name: Ident,
     /// [fn-type-named] When this fn is **named after a type**
     /// (`fn Mut List<T>(...)`, `fn Ok<T>(...)`), the type as written. `name`

@@ -263,6 +263,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "build",
                     span: 137..142,
@@ -949,6 +950,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "mutate",
                     span: 662..668,
@@ -1064,6 +1066,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "interpolate",
                     span: 730..741,
@@ -1244,6 +1247,7 @@ Module {
                         iter_state: [],
                         iter_state_name: None,
                         is_send: false,
+                        is_constructor: false,
                         name: Ident {
                             name: "area",
                             span: 870..874,
@@ -1559,6 +1563,7 @@ Module {
                         iter_state: [],
                         iter_state_name: None,
                         is_send: false,
+                        is_constructor: false,
                         name: Ident {
                             name: "to_str",
                             span: 1043..1049,
@@ -1751,6 +1756,7 @@ Module {
                         iter_state: [],
                         iter_state_name: None,
                         is_send: false,
+                        is_constructor: false,
                         name: Ident {
                             name: "area",
                             span: 1195..1199,
@@ -2049,6 +2055,7 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
                 name: Ident {
                     name: "flip",
                     span: 1493..1497,

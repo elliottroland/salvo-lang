@@ -175,7 +175,7 @@
         {
           "comment": "the export modifier — a keyword by position, not a reserved word",
           "name": "keyword.declaration.salvo",
-          "match": "\\bexport(?=\\s+(fn|struct|effect|effects|handler|qualifier|type|fns|intrinsic|linear|platform|provenance|actor|iter|send|comptime|noremote|threadsafe|iterable|namespace|over)\\b)"
+          "match": "\\bexport(?=\\s+(fn|struct|effect|effects|handler|qualifier|type|fns|intrinsic|linear|platform|provenance|actor|iter|send|constructor|comptime|noremote|threadsafe|iterable|namespace|over)\\b)"
         },
         {
           "comment": "the actor-effect modifier — a keyword by position, not a reserved word",
@@ -241,6 +241,11 @@
           "comment": "the threadsafe-platform modifier — a keyword by position, not a reserved word",
           "name": "keyword.declaration.salvo",
           "match": "\\bthreadsafe(?=\\s+platform\\b)"
+        },
+        {
+          "comment": "the constructor modifier — a keyword by position, not a reserved word",
+          "name": "keyword.declaration.salvo",
+          "match": "\\bconstructor(?=\\s+fn\\b)"
         },
         {
           "comment": "the iterable-platform modifier — a keyword by position, not a reserved word",

@@ -903,6 +903,96 @@ messages! {
          body is not: write the head at the top of the module or inside a `namespace` block"
     );
 
+    // [ctor-fn]
+    /// `constructor comptime fn`.
+    ctor_fn_comptime = "ctor-fn:comptime" () =>
+        "a `comptime fn` is not a constructor: a constructor is an ordinary function \
+         the type-call sugar calls, so drop `constructor`";
+    /// A constructor written in a body.
+    ctor_fn_in_body = "ctor-fn:in-body" () =>
+        "a constructor lives in the namespace of its type, which a type, qualifier, \
+         effect, handler or `fns` body is not: write it at the top of the module as \
+         `constructor fn T.new(…)`, or inside `namespace T { … }`";
+
+    // [ctor-fn]
+    /// A constructor whose head is not `T.name`.
+    ctor_fn_head = "ctor-fn:head" (name: &dyn std::fmt::Display) => format!(
+        "`constructor fn {name}` has no type in its head: a constructor is written \
+         `constructor fn T.new(…)`, in the namespace of the type or qualifier it \
+         constructs"
+    );
+    /// A constructor of a type another module declares.
+    ctor_fn_foreign_type = "ctor-fn:foreign-type" (name: &dyn std::fmt::Display, owner: &dyn std::fmt::Display) => format!(
+        "`{name}` is a constructor of `{owner}`, which is no type or qualifier this module \
+         declares: constructors live in the module that declares the type"
+    );
+    /// A segment of a constructor's path that is not a qualifier.
+    ctor_fn_path = "ctor-fn:path" (name: &dyn std::fmt::Display, seg: &dyn std::fmt::Display) => format!(
+        "`{seg}` in the head of `{name}` is not a qualifier: the path between the type \
+         and the function's name is the qualifiers the call writes (`Mut List(…)` is \
+         `List.Mut.new`)"
+    );
+    /// A qualifier twice in one path.
+    ctor_fn_repeated = "ctor-fn:repeated" (name: &dyn std::fmt::Display, seg: &dyn std::fmt::Display) => format!(
+        "`{seg}` is written twice in the head of `{name}`"
+    );
+    /// Two constructors whose paths are one set in two orders.
+    ctor_fn_permutation = "ctor-fn:permutation" (first: &dyn std::fmt::Display, second: &dyn std::fmt::Display) => format!(
+        "`{second}` is in the same namespace as `{first}`: the qualifiers of a path are a \
+         set, so `Mut NonEmpty List(…)` and `NonEmpty Mut List(…)` call the same \
+         constructors. Write both with one order"
+    );
+    /// A return type without the type, or without a qualifier of the path.
+    ctor_fn_return = "ctor-fn:return" (name: &dyn std::fmt::Display, want: &dyn std::fmt::Display, ret: &dyn std::fmt::Display) => format!(
+        "`{name}` constructs {want}, so its return type must be that, with any more \
+         qualifiers: found `{ret}`"
+    );
+    /// A constructor with no return type.
+    ctor_fn_no_return = "ctor-fn:no-return" (name: &dyn std::fmt::Display) => format!(
+        "`{name}` is a constructor, so it declares the type it returns"
+    );
+    /// Two constructors of one name in one path.
+    ctor_fn_same_name = "ctor-fn:same-name" (name: &dyn std::fmt::Display, other: &dyn std::fmt::Display) => format!(
+        "`{name}` is declared twice in one namespace (also `{other}`): the constructors \
+         of a path have one name each, and the call chooses between them by its \
+         arguments. Give each form a name (`new`, `empty`, `from_array`)"
+    );
+    /// A pair of constructors a call could fit with no single most specific.
+    ctor_fn_ambiguous = "ctor-fn:ambiguous" (first: &dyn std::fmt::Display, second: &dyn std::fmt::Display, witness: &dyn std::fmt::Display) => format!(
+        "`{first}` and `{second}` can both be called by `{witness}`, and neither is more \
+         specific: a call of the path would be ambiguous. Narrow one parameter, or give the \
+         forms different arities"
+    );
+    /// A constructor and a type-named head with the same parameters.
+    ctor_fn_head_duplicate = "ctor-fn:head-duplicate" (name: &dyn std::fmt::Display, params: &dyn std::fmt::Display, head: &dyn std::fmt::Display, module: &dyn std::fmt::Display) => format!(
+        "`{name}({params})` is declared as a type-named head (`fn {head}`) and as a \
+         constructor in module `{module}`: nothing at a call could tell them apart"
+    );
+
+    // [ctor-sugar]
+    /// A constructor call whose written qualifiers name no namespace of the type.
+    ctor_sugar_no_path = "ctor-sugar:no-path" (written: &dyn std::fmt::Display, path: &dyn std::fmt::Display, owner: &dyn std::fmt::Display, paths: &dyn std::fmt::Display) => format!(
+        "`{written}(…)` calls a constructor in the namespace `{path}`, and `{owner}` has none: \
+         its constructors are in {paths}"
+    );
+    /// A constructor call no constructor of the path fits.
+    ctor_sugar_no_fit = "ctor-sugar:no-fit" (written: &dyn std::fmt::Display, args: &dyn std::fmt::Display, forms: &dyn std::fmt::Display, why: &dyn std::fmt::Display) => format!(
+        "no constructor fits `{written}({args})`: the forms are {forms}{sep}{why}",
+        sep = if why.to_string().is_empty() { "" } else { ". " }
+    );
+    /// A type-call name that reads as two different constructor calls.
+    ctor_sugar_ambiguous_name = "ctor-sugar:ambiguous-name" (name: &dyn std::fmt::Display, readings: &dyn std::fmt::Display) => format!(
+        "`{name}` reads as {readings}: a type or qualifier name with an underscore makes the call \
+         mean two things. Write the constructor by its full name (`T.new(…)`)"
+    );
+
+    // [mod-fn-clash]
+    /// A function whose name is also a sub-module of its module.
+    mod_fn_clash_module_name = "mod-fn-clash:module-name" (module: &dyn std::fmt::Display, name: &dyn std::fmt::Display, sub: &dyn std::fmt::Display) => format!(
+        "module `{sub}` and function `{name}` of `{module}`: one name is both. Rename the \
+         function or the module"
+    );
+
     // [fn-by]
     /// A function that says `by` and has a body.
     fn_by_body = "fn-by:body" (name: &str) => format!(

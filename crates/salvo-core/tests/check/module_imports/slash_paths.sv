@@ -110,9 +110,9 @@ fn trailing(a: Int) -> Int {
     return core/list/
 }
 
-//--- an import of a name is the member when its module declares one
+//--- an import of a name is the module when it has one
 // FILE: shop.sv
-export fn list(n: Int) -> Int {
+export fn count(n: Int) -> Int {
     return n
 }
 // FILE: shop/list.sv
@@ -123,12 +123,12 @@ export fn inner(n: Int) -> Int {
 import shop/list
 
 fn run() -> Int {
-    return list(1)
+    return inner(1)
 }
 
 //--- a trailing slash on an import names the module
 // FILE: shop.sv
-export fn list(n: Int) -> Int {
+export fn count(n: Int) -> Int {
     return n
 }
 // FILE: shop/list.sv

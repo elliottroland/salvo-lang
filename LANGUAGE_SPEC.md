@@ -7899,11 +7899,13 @@ Conventions:
   * **Trailing `/`** (decision 3) names a module on its own: `by auto/` is the module `std/core/auto`, `by auto`
     the comptime fn, `by auto/eq` the fn `eq` of the module `auto`. The `/` is trailing when no identifier touches
     it on the right and what follows it cannot start a division operand (white space, `)`, `,`, `]`, `}`). In an
-    import (Q-R, user decision 2026-12-17) the mark says the last segment is a module: without it the last segment
-    names the member when the module before it declares one of that name and a module otherwise (`import
-    shop/list` is the function `list` of `shop` if `shop` declares one, else the module `shop/list`);
-    `import shop/list/` is always the module (`mod-import-module:unknown-module` when none matches). A function that
-    makes an unmarked import mean the function instead of a module fails loudly at every use of the module.
+    import the mark says the last segment is a module: `import shop/list/` is always the module
+    (`mod-import-module:unknown-module` when none matches), and `import shop/list` names the module when the
+    program has one and no function `list` of `shop` stands beside it [mod-fn-clash].
+<!-- removed by naming P8a: Q-R as first decided, an unmarked last segment meaning the member when its module declares one -->
+  * (Q-R, user decision 2026-12-17) In an import the mark says the last segment is a module: without it the last
+    segment names the member when the module before it declares one of that name and a module otherwise (`import
+    shop/list` is the function `list` of `shop` if `shop` declares one, else the module `shop/list`).
   * **Leading `/`** (user decision 2026-12-17) names the top level of **the file's own module**: `/cmp`,
     `/Person.cmp`, the short form of writing the module's own path. It is a callee, a value and an implicit
     override (`/cmp(a, b)`, `let f = /cmp`, `sort(xs, cmp = /cmp)`), and a slot's identity
@@ -7991,8 +7993,8 @@ Conventions:
 
 <!-- naming P4 -->
 * [fn-dotted-head] **A function in a namespace is declared with a dotted head** (Q-A (b), user decision
-  2026-12-17): `fn Idx.get(...)`, `fn IntBuffer.Idx.get(...)`, with any of `export`, `platform`, `intrinsic` and `iter`
-  before `fn`. Every segment before the last is a capitalized namespace and the last is the lowercase function name,
+  2026-12-17): `fn Idx.get(...)`, `fn IntBuffer.Idx.get(...)`, with any of `export`, `platform`, `intrinsic`, `iter` and
+  `constructor` before `fn` [ctor-fn]. Every segment before the last is a capitalized namespace and the last is the lowercase function name,
   each touching its `.`. The head is sugar for the `namespace` block: `desugar::flatten_namespaces` flattens it to
   the same dotted name a block gives [name-dot] [mod-namespace], so the checker sees one thing, and the namespaces
   of the head are declared as a block would declare them, so a whole-namespace import finds them [mod-import].
@@ -8006,9 +8008,15 @@ Conventions:
     its effects, `fn A.close` [handler-member-ns].
   * A refinement's target takes the same dotted spelling [qual-refn-match]; a function is imported by its full name
     [mod-import].
+  * **A `comptime fn` takes a dotted head too** (decision 12): `comptime fn Struct.cmp<T is Struct>`. The
+    lowercase-name rule is the last segment's. A `by` clause (`by auto`) and a comptime call (`[cmp(…)]`) name the
+    function by that last segment, so a template in a namespace is found as one with a flat head is; the stamped
+    function has the name of the `by` that asked for it. A comptime function that is also a constructor is refused
+    (`ctor-fn:comptime`).
 
 ## Functions
 
+<!-- removed by naming P8a: the type-named head, its key and its rules; the call half is [ctor-sugar] -->
 * [fn-type-named] **A function may be named after a type** (user decision
   2026-10-12): `fn Mut List<T>(first: T, ...elems: Array<T>) -> Mut List<T>`,
   `fn List<T>(...)`, `fn Heap List<T>(...)`, `fn Good<T>(t: T) -> +Good T`. The
@@ -8039,6 +8047,63 @@ Conventions:
     carried whether it sits on the return type or in that lifted constructor
     clause.
   * **No dot-notation**: a type-fn is never called `x.Mut List(…)`.
+  * A type-named head and a constructor [ctor-fn] of one path are candidates of one call [ctor-sugar] until the
+    heads are removed; the same parameters in one module are `ctor-fn:head-duplicate`, naming both.
+<!-- naming P4c -->
+* [ctor-fn] **A constructor is a function in the namespace of the type it constructs** (user decision 2026-12-17,
+  NAMING.md decision 11): `constructor fn Bag.new<T>(first: T, ...rest: Array<T>) [] -> NonEmpty Bag<T>`,
+  `constructor fn Bag.Mut.empty<T>() [] -> Mut Bag<T>`, and for a qualifier `constructor fn Good.new<T>(t: T) [] ->
+  +Good T` or `constructor fn Heap.new<T>(first: T, ...rest: Array<T>, ?Ordered<T>) [] -> +Heap<T>(?cmp) NonEmpty Mut
+  List<T>` (a qualifier `Heap` the program declares). `constructor` is a contextual word directly before `fn` (after `export`, `platform`, `intrinsic`); the
+  head is a dotted head [fn-dotted-head], `T.name` or `T.Q1.….Qn.name`, and inside `namespace T { … }` the head
+  `Q1.name` is `T.Q1.name`. A constructor is an ordinary function otherwise (full name, ranking, imports, by-name
+  value); the rules below are what the marker adds.
+  * **Where it is written.** Only at the top of a module or in a `namespace` block: a flat head
+    (`constructor fn make`) is `ctor-fn:head`, a constructor in a struct, type, qualifier, effect, handler or `fns`
+    body is `ctor-fn:in-body`, and `constructor comptime fn` is `ctor-fn:comptime`. `constructor` is an identifier
+    anywhere else.
+  * **Only in the module that declares `T`** (`ctor-fn:foreign-type`), the type or the qualifier: the set of a type's
+    constructors is complete wherever the type is visible, so a call needs no import of the constructors themselves.
+  * **The path after `T` is a set of qualifiers** in scope, each once (`ctor-fn:path` for a name that is no
+    qualifier, `ctor-fn:repeated`). Two constructors of one type whose paths are one set written in two orders
+    (`Pool.Mut.Sealed.new` and `Pool.Sealed.Mut.new`) are refused (`ctor-fn:permutation`); one declaration alone
+    may write its path in any order.
+  * **The return type** is `T` (a type), or a type carrying the qualifier `T` (a qualifier, by a `+T` establishment
+    or on the type), **with every qualifier of the path, and may add more**: `Bag.Mut.new` may return `NonEmpty Mut
+    Bag<T>`. Otherwise `ctor-fn:return`; no return type is `ctor-fn:no-return`. It is the check of [fn-type-named]'s
+    third rule, with the qualifiers taken from the path.
+  * **One name once per path** (`ctor-fn:same-name`): `new` beside `empty` are the forms of a path, and two `new` are
+    refused where the second is declared. The forms are told apart by their arguments as functions are overloaded
+    [fn-overload-rank].
+  * **No pair of one path is ambiguous** (`ctor-fn:ambiguous`). For each pair the generics are variables, a variadic
+    tail is expanded to the longer arity, and where some call fits both the two are ranked as overloads are
+    ([fn-overload-rank]); a pair with no single most specific is refused, naming both forms and a call that fits both.
+    `Bag.new<T>(first: T, ...rest: Array<T>)` beside `Bag.from_array<T>(xs: Array<T>)` is accepted: for `Bag(arr)`
+    `from_array` is the more specific. The check reads parameter types and arities only (not `canbe` bounds or named
+    arguments), so it may refuse a pair no program calls.
+* [ctor-sugar] **`Q1 … Qn T(args)` calls a constructor of the namespace `T.Q1…Qn`** (user decision 2026-12-17,
+  NAMING.md decision 11). Where a function goes, a type or a qualifier `T` after qualifiers is a call: `Pool(1, 2)` is
+  a call of the constructors of `Pool`, `Mut Pool<Int>()` of those of `Pool.Mut`, and `Good(t)` of those of `Good`. The qualifiers are read as a set, so `Mut Sealed Pool(…)` and `Sealed Mut
+  Pool(…)` are one call. The candidates are the constructors of exactly that path; the arguments choose one with the
+  ranking of function overloads, type arguments (`Pool<Int>()`) and the expected type being the called function's own.
+  * **No fit** is `ctor-sugar:no-fit`, listing the forms of the path. **A path the type has no constructors in**
+    (`Mut Good(3)` with no `Good.Mut`, `Sealed Pool(1)` with no `Pool.Sealed`) is `ctor-sugar:no-path`, listing
+    the paths it has.
+  * **The call's name is read from the written qualifiers and type** (the parser keys a type-call by joining them
+    with `_`, `Mut_List`): a reading counts when every qualifier is in scope, and a name with two readings (a type
+    `Foo_Bar` beside a qualifier `Foo` and a type `Bar`, all with constructors) is `ctor-sugar:ambiguous-name`;
+    the full name (`Bar.Foo.new(…)`) says which.
+  * **Reading order.** The sugar takes the place a type-named head's lookup had: among the functions of the key first,
+    then a tag applied to a payload [union-tag-apply]. A type-named head of the key is a candidate beside the
+    constructors until heads are removed.
+  * Parsing is unchanged: a capitalized run before `(` or `<` is the call, and `Heap<Person>(Person.cmp)` in a type
+    position (a slot's fn identity [cmp-carry]) is a different node from the same text where an expression goes.
+* [ctor-import] **Importing a type or a qualifier brings every exported function of its namespace** (decision 11):
+  `import shop/Person` brings `Person.new`, `Person.rank` and the rest, qualified and as candidates for their base
+  names. A constructor is a function like any in the namespace (decision 12, Q-U (a)): with `fn empty() -> Bool` in
+  scope, `empty()` ranks against `Person.empty` and every other `empty` in scope, and an ambiguity is an error naming
+  them (`fn-overload-ambiguous:call`), written apart by the full name (`Person.empty()`). A type declared in
+  `std/core` (everything of `std/core` is visible without an import) has its namespace visible the same way.
 * [col-pairs] **Key-value pair arguments** (user decision 2026-10-12): a
   `k: v` argument at a call site is sugar for the 2-tuple `(k, v)`, so
   `Map("a": 1, "b": 2)` fills a `...pairs: Array<(K, V)>` variadic as
@@ -19640,14 +19705,15 @@ between endpoints and delivers what arrives into the scheduler.
   of the module with that **base name**, namespaced ones included (`import
   shop/peek` brings `Heap.peek` and `Deque.peek`) [fn-reach]; where a flat
   function of the name exists too, the flat and the namespaced ones are imported
-  together. A last segment that the module before it declares is that member;
-  one it does not is a module, and a trailing `/` always says module
-  (`import shop/list/`) [path-slash]. A **namespace member** is imported by its full name: the item starts at the
+  together; `import m.peek as look` aliases the whole set, flat and namespaced alike, and a call of `look` ranks them
+  as a call of `peek` would. A last segment that is a module of the program (`shop/list`) is that module, and a
+  trailing `/` always says module (`import shop/list/`) [path-slash] [mod-fn-clash]. A **namespace member** is imported by its full name: the item starts at the
   first capitalized segment and ends at the lowercase function (`import shop/Person.cmp`,
   `import shop/Outer.Inner.make`); a namespace of any depth is imported whole by the capitalized run
   (`import shop/Outer.Inner`) [mod-namespace] [fn-dotted-head]. Only the exact full name is imported: a member
   written by a suffix of its full name (`import shop/Idx.get` for `IntBuffer.Idx.get`) is no import, and `import
-  shop/get` brings every `get`.
+  shop/get` brings every `get`. A type or a qualifier imported by name brings its namespace's exported functions
+  [ctor-import].
   * Import prefixes match module paths exactly or as a leading path
     (`import std/core/Str` finds `std/core/string`).
 <!-- removed by naming P8a: the `.` between modules in an import -->
@@ -19660,6 +19726,12 @@ between endpoints and delivers what arrives into the scheduler.
   together.
   * Import prefixes match module paths exactly or as a leading path
     (`import std.core.Str` finds `std.core.string`).
+<!-- naming P4c -->
+* [mod-fn-clash] **A module and a function of one name are not both declared** (user decision 2026-12-17, decision
+  12, revising Q-R): a module `m` that has a sub-module `m/k` and also declares a top-level function `k` has an error
+  at the function, `mod-fn-clash:module-name`, naming both. So `import m/k` can never mean both, and no warning is
+  needed; decision 3's trailing `/` still marks a module where one is meant (`import m/k/`, `by auto/`). A function
+  in a namespace (`Person.k`) and a function of another module (`a/k`, `b/k`) do not clash.
 <!-- naming P2 (module suffix, namespace, base name), P3 (the `/` spelling) -->
 * [mod-suffix] **A module selector names a module by any unambiguous suffix of its path; the name it selects is
   filtered by trailing parts** (user decision 2026-09-29 and 2026-12-17). `m/f(x)` looks in the modules whose path

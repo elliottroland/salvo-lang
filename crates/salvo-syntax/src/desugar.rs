@@ -466,6 +466,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         platform: false,
         is_iter: false,
         is_send: false,
+        is_constructor: false,
         iter_state: vec![],
         iter_state_name: Some(pass_name.clone()),
         name: Ident {
@@ -601,6 +602,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         platform: false,
         is_iter: false,
         is_send: false,
+        is_constructor: false,
         iter_state: vec![],
         iter_state_name: Some(pass_name.clone()),
         name: Ident {
@@ -804,6 +806,7 @@ pub fn test_body_fn(test: &TestDecl, fn_name: String, effects: Vec<EffectRef>) -
         iter_state: Vec::new(),
         iter_state_name: None,
         is_send: false,
+        is_constructor: false,
         name: Ident {
             name: fn_name,
             span,

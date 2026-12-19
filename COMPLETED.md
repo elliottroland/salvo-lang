@@ -168,6 +168,42 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-19 — Constructors, dotted comptime heads and the module-and-function clash (naming P4c) ([ctor-fn] [ctor-sugar] [ctor-import] [mod-fn-clash])
+
+User decisions 2026-12-17 (NAMING.md 1a decisions 11 and 12, Q-U (a)). Additive: a type-named head keeps its key and its checks until P8a (T10), std is
+untouched, and no constructor call site is rewritten.
+
+- **What it is.** `constructor fn Bag.Mut.new<T>(first: T, ...rest: Array<T>) [] -> NonEmpty Mut Bag<T>`; the call `Q1 … Qn T(args)` chooses among the
+  constructors of the namespace `T.Q1…Qn` (the qualifiers a set, in any order) by the ranking functions are overloaded by. A qualifier is a base too
+  (`Good(t)`; a `Heap`-like qualifier by its constructors in the qualifier's namespace). The head is a dotted head; `constructor` is a contextual word before `fn` (after `export`, `platform`, `intrinsic`).
+- **Declaration rules** (`check_constructors`, once per module): `ctor-fn:head` (no type), `:foreign-type` (the module must declare `T`), `:path` (a segment
+  that is no qualifier), `:repeated`, `:return` / `:no-return` (the type, or a type carrying the qualifier `T`, with every qualifier of the path, extra
+  allowed), `:permutation` (one set in two orders), `:same-name` (a base name once per path), `:ambiguous` (per pair of one path: generics as variables, a
+  variadic tail expanded to the longer arity, overlap by `unify` on the types without their qualifiers, then `rank_cmp`; `new<T>(first: T, ...rest)` beside
+  `from_array<T>(xs: Array<T>)` is accepted, `left<T>(a: T, b: Int)` beside `right<T>(a: Int, b: T)` is not; one substitution per direction runs
+  across the slots; `canbe` bounds and named arguments are not read), `:comptime` and `:in-body` (parser).
+- **The sugar.** One site: `resolve_named_call` extends the candidates of the parser's key (`Mut_List`) with `ModuleScope::constructors(owner, quals)` (a lazy
+  owner index; the key is read as qualifiers then the longest tail that has constructors), so a head and a constructor are one ranked list. No fit is
+  `ctor-sugar:no-fit` (the forms), a path with none `ctor-sugar:no-path` (the paths). A capitalized callee still reads functions first, then a tag.
+  The plan's risk 12 took `type_fn_slots` for the type-fn lookup; it is a type's slot list (`Heap<Person>(Person.cmp)`), so none of its callers changed.
+- **Imports.** V17: a type or qualifier import already brought its namespace (P2's reach, P4's namespace import); pinned. Q-U (a): a constructor is a candidate
+  for its base name like any namespaced function, so `empty()` ranks against `Pool.empty` and an ambiguity is `fn-overload-ambiguous:call`.
+- **Decision 12's items.** `comptime fn Struct.cmp<T is Struct>` parses; `by`, comptime calls and the unseen-import hint match the last segment
+  (`comptime.rs` `base_name`). `mod-fn-clash:module-name`: a module `m` with a sub-module `m/k` and a function `k` is an error at the function (the checks
+  found P3's own `slash_paths.sv` pair, rewritten). `import m.peek as look` already aliased the whole set (V22); pinned.
+- **T10.** A head and a constructor of one path with the same parameters in one module: `ctor-fn:head-duplicate` (module-local, resolve.rs); across modules
+  they rank. Resolve's [fn-overload-duplicate] skips constructors, so two `new` are `ctor-fn:same-name` alone. A head of a foreign type stays legal, a
+  constructor of one is refused. Heads key by written order, constructors by set: transient, ends at P8a.
+- **Tests.** New: check data in `names/` (5 files) and `module_imports/` (3), 3 parser tests and a corpus file, a print fixture, 2 run-data programs on both
+  backends. Suite: 1087 nextest tests pass (warm, 429 s test time on a loaded machine), `salvo test --src lib` 175, `modules/aws/check.sh`, `salvo analyze` in `lib/`, `salvo docs --check`.
+- **Tooling.** `printer`, `salvo fmt` (`constructor` after `export`/`platform`), the TextMate grammar (generated from `lang.rs`; `constructor` is in the `export`
+  lookahead), 31 parser snapshots gain `is_constructor: false` lines only.
+- **Left for P6a / P9.** `comptime_intrinsic` and `runtime_fn` (comptime.rs) read a scope by exact name: a namespaced `comptime intrinsic fn` needs a tail
+  lookup. The sugar reads the parser's key by splitting on `_`; a key with two readings (a type `Foo_Bar` beside a qualifier `Foo` and a type `Bar`) is
+  `ctor-sugar:ambiguous-name`, refused rather than chosen (the parser could keep the qualifier list apart from the key when P8a removes the heads).
+  A type declared inside a `namespace` block cannot have constructors yet (its head is `Outer.Pool.new`; the owner must be a top-level type or qualifier). LSP hover and completion
+  of the sugar's constructors (P9). The resolver's "member when its module declares one" import branch (P3) is unreachable without a clash.
+
 ### 2026-12-19 — Handler methods in an effect's namespace (naming P4b) ([handler-member-ns])
 
 User decisions 2026-12-17 (NAMING.md 1a decision 10 Q-J (b), decision 12). Additive: a flat handler method means what it did.

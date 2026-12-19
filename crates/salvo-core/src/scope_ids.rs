@@ -250,6 +250,7 @@ impl ScopeIds {
             modules: self.modules.iter().map(|m| *m as &'p ModulePath).collect(),
             def_sites: self.def_sites.iter().map(|(k, id)| (*k as &'p str, decls.def_site(*id))).collect(),
             reach_tails: Default::default(),
+            ctor_owners: Default::default(),
         }
     }
 }

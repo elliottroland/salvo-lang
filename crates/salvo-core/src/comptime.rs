@@ -2843,7 +2843,7 @@ impl<'a> World<'a> {
             };
             let mut candidates: Vec<&FnDecl> = self
                 .compfns()
-                .filter(|c| &c.module == *module && c.decl.name.name == member)
+                .filter(|c| &c.module == *module && base_name(&c.decl.name.name) == member)
                 .map(|c| &c.decl)
                 .collect();
             if candidates.is_empty() {
@@ -2898,7 +2898,7 @@ impl<'a> World<'a> {
     /// the template's text), a `by`'s the file being expanded.
     fn compfns_named(&self, name: &str, sel: Option<&[&str]>, kind: CompKind, from: Option<Span>) -> Vec<&CompFnDecl> {
         self.compfns()
-            .filter(|c| c.decl.name.name == name && self.sees_module_from(&c.module, from))
+            .filter(|c| base_name(&c.decl.name.name) == name && self.sees_module_from(&c.module, from))
             .filter(|c| c.decl.compfn.as_ref().and_then(|c| c.bound.as_ref()).is_some_and(|(k, _)| *k == kind))
             .filter(|c| sel.is_none_or(|sel| c.module.matches_suffix(sel)))
             .collect()
@@ -2946,7 +2946,7 @@ impl<'a> World<'a> {
         if let [only] = path {
             found.extend(
                 self.compfns()
-                    .filter(|c| c.decl.name.name == *only && !self.sees_module_from(&c.module, from))
+                    .filter(|c| base_name(&c.decl.name.name) == *only && !self.sees_module_from(&c.module, from))
                     .map(|c| c.module.to_string()),
             );
         }
@@ -6974,4 +6974,11 @@ fn const_arg(t: &Type) -> Option<crate::types::Const> {
         Type::Named { qualifiers, base } if qualifiers.is_empty() && !base.binder => crate::types::Const::parse(&base.name.name),
         _ => None,
     }
+}
+
+/// [fn-dotted-head] The function a comptime fn's name names, without the
+/// namespace of its head: `cmp` for `Struct.cmp`. A `by` and a comptime call
+/// write the base name.
+fn base_name(name: &str) -> &str {
+    name.rsplit('.').next().unwrap_or(name)
 }

@@ -342,7 +342,10 @@ pub const OVER_WORD: &str = "over";
 
 /// [diag-parse-scope] The contextual words a declaration may start with: where
 /// recovery from a broken declaration stops, at the start of a line.
-const DECLARATION_WORDS: &[&str] = &["export", "linear", "comptime", "iter", "send", "actor", "test", "namespace", "effects", "fns", OVER_WORD];
+/// [ctor-fn] The contextual modifier of a constructor, `constructor fn`.
+pub const CONSTRUCTOR_MODIFIER: &str = "constructor";
+
+const DECLARATION_WORDS: &[&str] = &["export", "linear", "comptime", "iter", "send", "actor", "test", "namespace", "effects", "fns", CONSTRUCTOR_MODIFIER, OVER_WORD];
 
 /// [union-literal-binder] Whether a test is one literal (`"fast"`, `3`, `true`).
 fn is_literal_test(check: &[TypeRef]) -> bool {
@@ -1266,6 +1269,13 @@ impl<'s> Parser<'s> {
                 match self.kind() {
                     TokenKind::KwType => self.parse_type_decl(true).map(Item::Type),
                     TokenKind::KwFn => self.parse_fn(true).map(Item::Fn),
+                    // [ctor-fn] `intrinsic constructor fn`.
+                    TokenKind::Ident(w) if w == CONSTRUCTOR_MODIFIER && matches!(self.peek_at(1).kind, TokenKind::KwFn) => {
+                        self.bump();
+                        let mut f = self.parse_fn(true)?;
+                        f.is_constructor = true;
+                        Some(Item::Fn(f))
+                    }
                     TokenKind::KwQualifier => self
                         .parse_qualifier(true, QualSubject::State)
                         .map(Item::Qualifier),
@@ -1613,6 +1623,27 @@ impl<'s> Parser<'s> {
             // [fn-rename] A module-scoped name for one overload.
             TokenKind::KwRename => self.parse_rename().map(Item::Rename),
             TokenKind::KwFns => self.parse_fns_group().map(Item::Fns),
+            // [ctor-fn] `constructor fn List.Mut.new<T>(…)`: contextual, as
+            // `export` and `iter` are, and read only directly before `fn`.
+            TokenKind::Ident(w) if w == CONSTRUCTOR_MODIFIER && matches!(self.peek_at(1).kind, TokenKind::KwFn) => {
+                self.bump();
+                let Some(Item::Fn(mut f)) = self.parse_declaration() else { return None };
+                f.is_constructor = true;
+                Some(Item::Fn(f))
+            }
+            // [ctor-fn] A comptime function is not a constructor: the head
+            // is read as the comptime function it is, so the one mistake is
+            // one diagnostic.
+            TokenKind::Ident(w)
+                if w == CONSTRUCTOR_MODIFIER
+                    && matches!(&self.peek_at(1).kind, TokenKind::Ident(c) if c == COMPTIME_WORD)
+                    && matches!(self.peek_at(2).kind, TokenKind::KwFn) =>
+            {
+                let span = self.peek().span;
+                self.error(messages::ctor_fn_comptime(), span);
+                self.bump();
+                self.parse_declaration()
+            }
             TokenKind::KwFn => {
                 let f = self.parse_fn(false)?;
                 // [decl-body] [platform-fn] A top-level `fn` without a body:
@@ -2404,7 +2435,7 @@ impl<'s> Parser<'s> {
         if self.at_word(COMPTIME_WORD) && matches!(self.peek_at(1).kind, TokenKind::KwFn) {
             return Some(Some(self.parse_compfn()?));
         }
-        if self.at(&TokenKind::KwFn) {
+        if self.at_fn_start() {
             return Some(Some(self.parse_body_member_fn(false)?));
         }
         Some(None)
@@ -2500,7 +2531,10 @@ impl<'s> Parser<'s> {
         // in a head and nowhere else.
         let intrinsic = self.eat(&TokenKind::KwIntrinsic).is_some();
         self.expect(&TokenKind::KwFn)?;
-        let name = self.ident_value("comptime fn")?;
+        // [fn-dotted-head] The head may name a namespace, `comptime fn
+        // Struct.cmp<T is Struct>`: the lowercase-name rule is the last
+        // segment's.
+        let name = if self.at_dotted_head() { self.parse_dotted_head()? } else { self.ident_value("comptime fn")? };
         let mut bound = None;
         // `<T is Struct>` / `<T is Union>` / `<T is Tuple>` is a kind bound — a stamped fn.
         // Any other `<…>` is an ordinary generics list, read with the rest
@@ -2702,7 +2736,7 @@ impl<'s> Parser<'s> {
             has_body = true;
             self.bump();
             while !self.at(&TokenKind::RBrace) && !self.at_eof() {
-                if self.at(&TokenKind::KwFn) {
+                if self.at_fn_start() {
                     fns.push(self.parse_body_member_fn(false)?);
                 } else if self.at(&TokenKind::KwRefn) {
                     // [qual-refn] A refinement of a function this
@@ -3151,6 +3185,17 @@ impl<'s> Parser<'s> {
                 }
                 Some(Item::Fn(f))
             }
+            // [ctor-fn] `platform constructor fn`.
+            TokenKind::Ident(w) if w == CONSTRUCTOR_MODIFIER && !threadsafe && matches!(self.peek_at(1).kind, TokenKind::KwFn) => {
+                self.bump();
+                let mut f = self.parse_fn(false)?;
+                f.platform = true;
+                f.is_constructor = true;
+                if f.body.is_some() || f.by.is_some() {
+                    self.error(messages::platform_fn_has_body(&f.name.name), f.name.span);
+                }
+                Some(Item::Fn(f))
+            }
             // [platform-handler] `platform handler HostRawFs for RawFs`: a
             // host implementation of an *ordinary* Salvo effect, registered
             // with `use` like any handler.
@@ -3247,7 +3292,7 @@ impl<'s> Parser<'s> {
                 // state field named `init` is `init: T = …`.
                 let is_init = self.at_word(INIT_BLOCK)
                     && matches!(self.peek_at(1).kind, TokenKind::LBrace);
-                if self.at(&TokenKind::KwFn) || is_send_member {
+                if self.at_fn_start() || is_send_member {
                     fns.push(self.parse_handler_member_fn()?);
                 } else if is_init {
                     let name_tok = self.bump();
@@ -3266,6 +3311,7 @@ impl<'s> Parser<'s> {
                         iter_state: Vec::new(),
                         iter_state_name: None,
                         is_send: true,
+                        is_constructor: false,
                         name,
                         type_name: None,
                         scoped_to: None,
@@ -3443,6 +3489,7 @@ impl<'s> Parser<'s> {
     /// with no lookahead beyond the next token: inside a member list a bare
     /// identifier is otherwise a parse error.
     fn parse_member_fn(&mut self) -> Option<FnDecl> {
+        self.refuse_constructor_in_body();
         if self.at_word("send") && matches!(self.peek_at(1).kind, TokenKind::KwFn) {
             self.bump();
             return self.parse_fn_flavored(false, FnFlavor::Send);
@@ -3455,7 +3502,12 @@ impl<'s> Parser<'s> {
     /// which also takes the `send` modifier.
     fn parse_body_member_fn(&mut self, member: bool) -> Option<FnDecl> {
         let saved = std::mem::replace(&mut self.in_body_fns, true);
-        let f = if member { self.parse_member_fn() } else { self.parse_fn(false) };
+        let f = if member {
+            self.parse_member_fn()
+        } else {
+            self.refuse_constructor_in_body();
+            self.parse_fn(false)
+        };
         self.in_body_fns = saved;
         f
     }
@@ -3467,6 +3519,25 @@ impl<'s> Parser<'s> {
         let f = self.parse_member_fn();
         (self.in_body_fns, self.in_handler) = saved;
         f
+    }
+
+    /// Whether a `fn` starts here, with or without the contextual
+    /// `constructor` modifier [ctor-fn]: what a body's member loop looks for,
+    /// so a constructor written in a body gets its own diagnostic.
+    fn at_fn_start(&self) -> bool {
+        self.at(&TokenKind::KwFn) || self.at_word(CONSTRUCTOR_MODIFIER) && matches!(self.peek_at(1).kind, TokenKind::KwFn)
+    }
+
+    /// [ctor-fn] A constructor lives in the namespace of its type: a body
+    /// (struct, type, qualifier, effect, handler, `fns`) is none. The word is
+    /// dropped after the diagnostic and the function read as the member it
+    /// would otherwise be.
+    fn refuse_constructor_in_body(&mut self) {
+        if self.at_word(CONSTRUCTOR_MODIFIER) && matches!(self.peek_at(1).kind, TokenKind::KwFn) {
+            let span = self.peek().span;
+            self.error(messages::ctor_fn_in_body(), span);
+            self.bump();
+        }
     }
 
     /// [fn-dotted-head] Whether the tokens here are a dotted head: capitalized
@@ -3751,6 +3822,7 @@ impl<'s> Parser<'s> {
             platform: false,
             is_iter,
             is_send,
+            is_constructor: false,
             iter_state,
             iter_state_name,
             name,

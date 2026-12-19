@@ -485,6 +485,27 @@ Two rules keep constructors honest:
 The claim is trusted: nothing checks that `random_positive_int` really
 returns a positive number.
 
+### A qualifier as the base of a construction
+
+A qualifier may be called like a type: `Good(t)` is a call of a constructor in
+the qualifier's own namespace, `Good.new`. A constructor of a qualifier returns a
+type that carries it, so the claim is established by the call:
+
+```salvo
+provenance qualifier Good<T> for T
+
+constructor fn Good.new<T>(t: T) [] -> +Good T => !t {
+    return t
+}
+
+let g = Good(3)             // a Good Int
+```
+
+The constructor is declared in the file of the qualifier, as every constructor
+for a qualifier is ([Names and modules](Names-and-Modules.md#constructors)).
+A path the author does not write has no namespace: with no `Good.Mut`,
+`Mut Good(3)` is an error.
+
 ### Constructors for predicate qualifiers
 
 Constructor functions are not limited to constructive qualifiers: a predicate

@@ -667,6 +667,80 @@ fn type_named_fn_parses() {
     assert_eq!(f3.generic_canbe.len(), 1, "the `<T canbe linear>` opt-in is recorded");
 }
 
+// [ctor-fn] `constructor fn` is a contextual modifier before `fn`, after
+// `export`, `platform` and `intrinsic`; the head is a dotted head, and a word
+// `constructor` anywhere else stays an identifier.
+#[test]
+fn constructor_fn_parses() {
+    let source = "export constructor fn List.new<T>(first: T) [] -> List<T> => !first {\n    return List(first)\n}\n\
+                  export platform constructor fn List.Mut.empty<T>() [] -> Mut List<T>\n\
+                  intrinsic constructor fn Set.new<T>() [] -> Set<T>\n\
+                  namespace Pool {\n    constructor fn new() [] -> Int {\n        return 1\n    }\n}\n\
+                  fn plain() [] -> Int {\n    let constructor = 1\n    return constructor\n}\n";
+    let (module, diagnostics) = salvo_syntax::parse_module(source);
+    assert!(!diagnostics.iter().any(|d| d.is_error()), "{diagnostics:?}");
+    let fns: Vec<&salvo_syntax::ast::FnDecl> = module.items.iter().filter_map(|i| match i { salvo_syntax::ast::Item::Fn(f) => Some(f), _ => None }).collect();
+    let flags: Vec<(&str, bool, bool, bool, bool)> = fns.iter().map(|f| (f.name.name.as_str(), f.is_constructor, f.exported, f.platform, f.intrinsic)).collect();
+    assert_eq!(
+        flags,
+        vec![
+            ("List.new", true, true, false, false),
+            ("List.Mut.empty", true, true, true, false),
+            ("Set.new", true, false, false, true),
+            ("plain", false, false, false, false),
+        ]
+    );
+}
+
+// [ctor-fn] A constructor is no comptime fn and lives in no body.
+#[test]
+fn constructor_fn_refusals() {
+    let ids = |source: &str| -> Vec<Option<&'static str>> {
+        let (_, diagnostics) = salvo_syntax::parse_module(source);
+        diagnostics.iter().filter(|d| d.is_error()).map(|d| d.id).collect()
+    };
+    assert_eq!(ids("constructor comptime fn Pt.make<T is Struct>(v: T) [] -> Int => v {\n    return 0\n}\n"), vec![Some("ctor-fn:comptime")]);
+    assert_eq!(ids("struct Pt {\n    n: Int\n    constructor fn make() [] -> Pt {\n        return Pt { n: 1 }\n    }\n}\n"), vec![Some("ctor-fn:in-body")]);
+    assert_eq!(ids("qualifier Q for Int {\n    constructor fn make() [] -> Int {\n        return 1\n    }\n}\n"), vec![Some("ctor-fn:in-body")]);
+}
+
+// [ctor-sugar] `Heap<Person>(Person.cmp)` in a type position names a type with
+// its slot filled; in an expression position it is the type-call. The two are
+// different nodes, as are `Mut List<Int>()` as a call and `Mut List<Int>` as a
+// type.
+#[test]
+fn type_position_and_type_call_stay_apart() {
+    use salvo_syntax::ast::{Expr, Stmt, Type};
+    let source = "fn f(h: Heap<Person>(Person.cmp) Mut List<Person>) [] -> None {\n    let g = Heap<Person>(Person.cmp)\n    let k = Mut List<Int>()\n    let m: Mut List<Int> = k\n}\n";
+    let (module, diagnostics) = salvo_syntax::parse_module(source);
+    assert!(!diagnostics.iter().any(|d| d.is_error()), "{diagnostics:?}");
+    let salvo_syntax::ast::Item::Fn(f) = &module.items[0] else { panic!() };
+    // The parameter: a type, its base `List<Person>` carrying `Heap<Person>(Person.cmp)` as a qualifier.
+    let Type::Named { qualifiers, base } = &f.params[0].ty else { panic!("a named type, got {:?}", f.params[0].ty) };
+    assert_eq!(base.name.name, "List");
+    assert_eq!(qualifiers.iter().map(|q| q.name.name.as_str()).collect::<Vec<_>>(), vec!["Heap", "Mut"]);
+    assert!(!qualifiers[0].value_args.is_empty(), "the slot is the qualifier's value argument");
+    let stmts = &f.body.as_ref().unwrap().stmts;
+    let Stmt::Let { value, .. } = &stmts[0] else { panic!() };
+    match value {
+        Expr::Call { callee, type_args, args, .. } => {
+            assert!(matches!(&**callee, Expr::Ident(id) if id.name == "Heap"));
+            assert_eq!((type_args.len(), args.len()), (1, 1));
+        }
+        other => panic!("an expression `Heap<Person>(Person.cmp)` is a type-call, got {other:?}"),
+    }
+    let Stmt::Let { value, .. } = &stmts[1] else { panic!() };
+    match value {
+        Expr::Call { callee, type_args, args, .. } => {
+            assert!(matches!(&**callee, Expr::Ident(id) if id.name == "Mut_List"));
+            assert_eq!((type_args.len(), args.len()), (1, 0));
+        }
+        other => panic!("expected a type-call, got {other:?}"),
+    }
+    let Stmt::Let { ty: Some(Type::Named { base, qualifiers }), .. } = &stmts[2] else { panic!("a typed let") };
+    assert_eq!((base.name.name.as_str(), qualifiers.len(), base.args.len()), ("List", 1, 1));
+}
+
 // [qual-subject] `provenance qualifier Q for T` parses with the provenance
 // subject; a plain declaration defaults to state.
 #[test]

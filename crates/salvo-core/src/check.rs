@@ -5471,6 +5471,9 @@ struct Checker<'p, 'r> {
     safe_rebuild: Option<(Span, Ty)>,
     /// [comptime-site-self] The call being resolved left the fn being stamped out.
     stamp_left_out: bool,
+    /// [ctor-sugar] While a type-call (`Mut List(…)`) is being resolved: how it
+    /// reads and the forms that exist, for the diagnostic when none fits.
+    ctor_forms: Option<(String, String)>,
     /// [op-equality] [op-order] The comparison operator whose call is being
     /// resolved: what its diagnostics are worded for, so an error at `a == b`
     /// names the operator (`no `eq` for `==` on `Foo``), and what keeps the
@@ -6029,6 +6032,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             site_value_excludes_stamp: false,
             safe_rebuild: None,
             stamp_left_out: false,
+            ctor_forms: None,
             operator_site: None,
             for_site: None,
             nav_site: None,
@@ -7658,6 +7662,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             .filter_map(|(i, _)| self.resolution.decls.item(self.file_idx, i))
             .filter_map(|id| self.symbols.key_of_id(id).map(str::to_string))
             .collect();
+        if iface {
+            self.check_constructors(module);
+        }
         for (item_idx, item) in module.items.iter().enumerate() {
             match item {
                 Item::Fn(f) => {
@@ -12928,6 +12935,27 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.scope.structs.contains_key(name)
             || self.scope.opaque_types.contains_key(name)
             || self.scope.type_aliases.contains_key(name)
+    }
+
+    /// [ctor-sugar] Reads the callee name of a type-call (`Mut_List`, the
+    /// parser's key for `Mut List(…)`) as qualifiers and the type or qualifier
+    /// whose constructors are in scope. A reading counts only when every
+    /// leading segment is a qualifier in scope (`Mut` or a declared one). A key
+    /// with several readings (a type `Foo_Bar` beside a qualifier `Foo` and a
+    /// type `Bar`) is the caller's to refuse, as a name that means two things.
+    fn sugar_split(&self, scope: Option<&ModuleScope<'p>>, key: &str) -> Vec<(String, Vec<String>)> {
+        if !key.starts_with(|c: char| c.is_uppercase()) {
+            return Vec::new();
+        }
+        let scope = scope.unwrap_or(self.scope);
+        let segs: Vec<&str> = key.split('_').collect();
+        (0..segs.len())
+            .filter(|&i| segs[..i].iter().all(|q| *q == "Mut" || scope.is_qualifier(q)))
+            .filter_map(|i| {
+                let owner = segs[i..].join("_");
+                scope.has_constructors(&owner).then(|| (owner, segs[..i].iter().map(|q| q.to_string()).collect()))
+            })
+            .collect()
     }
 
     /// [fn-rename] Whether anything answers to this name — a declared
@@ -35808,6 +35836,181 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [ctor-fn] The declaration rules of the module's constructors: each is
+    /// in the namespace of a type or qualifier this module declares, along a
+    /// path of qualifiers, and returns that type with the path's qualifiers;
+    /// within one path the forms have one name each and no call could fit two
+    /// of them with neither more specific.
+    fn check_constructors(&mut self, module: &'p Module) {
+        struct Form<'a> {
+            f: &'a FnDecl,
+            owner: &'a str,
+            quals: Vec<&'a str>,
+            base: &'a str,
+        }
+        let owners: HashSet<&str> = module
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Struct(d) => Some(d.name.name.as_str()),
+                Item::Type(d) => Some(d.name.name.as_str()),
+                Item::Qualifier(d) => Some(d.name.name.as_str()),
+                _ => None,
+            })
+            .collect();
+        let mut forms: Vec<Form<'p>> = Vec::new();
+        for f in module.items.iter().filter_map(|i| match i {
+            Item::Fn(f) if f.is_constructor => Some(f),
+            _ => None,
+        }) {
+            let full = f.name.name.as_str();
+            let segs: Vec<&str> = full.split('.').collect();
+            if segs.len() < 2 {
+                self.error(f.name.span, messages::ctor_fn_head(&full));
+                continue;
+            }
+            let (owner, base) = (segs[0], segs[segs.len() - 1]);
+            let quals: Vec<&str> = segs[1..segs.len() - 1].to_vec();
+            if !owners.contains(owner) {
+                self.error(f.name.span, messages::ctor_fn_foreign_type(&full, &owner));
+                continue;
+            }
+            let mut sound = true;
+            for (i, q) in quals.iter().enumerate() {
+                if *q == owner || quals[..i].contains(q) {
+                    self.error(f.name.span, messages::ctor_fn_repeated(&full, q));
+                    sound = false;
+                } else if !(*q == "Mut" || self.scope.is_qualifier(q)) {
+                    self.error(f.name.span, messages::ctor_fn_path(&full, q));
+                    sound = false;
+                }
+            }
+            if sound && self.check_constructor_return(f, owner, &quals) {
+                forms.push(Form { f, owner, quals, base });
+            }
+        }
+        for j in 1..forms.len() {
+            for i in 0..j {
+                let (a, b) = (&forms[i], &forms[j]);
+                if a.owner != b.owner || !crate::resolve::same_set(&a.quals, &b.quals) {
+                    continue;
+                }
+                if a.quals != b.quals {
+                    self.error(b.f.name.span, messages::ctor_fn_permutation(&a.f.name.name, &b.f.name.name));
+                } else if a.base == b.base {
+                    // The same parameters and result are [fn-overload-duplicate]'s,
+                    // reported by resolution: one mistake, one diagnostic.
+                    if !same_form(a.f, b.f) {
+                        self.error(b.f.name.span, messages::ctor_fn_same_name(&b.f.name.name, &a.f.name.name));
+                    }
+                } else if let Some(witness) = self.constructor_overlap(a.f, b.f) {
+                    self.error(b.f.name.span, messages::ctor_fn_ambiguous(&ctor_form_text(a.f), &ctor_form_text(b.f), &witness));
+                }
+            }
+        }
+    }
+
+    /// [ctor-fn] Rule (iii): the return type is the constructed type, or a
+    /// type carrying the qualifier the namespace names, with every qualifier of
+    /// the path, and may carry more. The twin of `check_type_named_fn`'s
+    /// rule (c), which takes its qualifiers from a written type.
+    fn check_constructor_return(&mut self, f: &'p FnDecl, owner: &str, quals: &[&str]) -> bool {
+        let full = f.name.name.as_str();
+        let Some(rt) = &f.return_type else {
+            self.error(f.name.span, messages::ctor_fn_no_return(&full));
+            return false;
+        };
+        let saved = self.enter_generics(&f.generics);
+        let ret = self.lower_type(rt);
+        self.generics = saved;
+        let mut carried: Vec<String> = ret.quals().iter().map(|q| crate::typekey::plain(&q.name).to_string()).collect();
+        carried.extend(f.constructs.iter().map(|c| c.name.name.clone()));
+        let base = match ret.strip_quals() {
+            Ty::Named { name, .. } => Some(crate::typekey::plain(name).to_string()),
+            _ => None,
+        };
+        let is_qualifier = self.own_qualifiers.contains(owner);
+        carried.extend(ret.strip_quals().quals().iter().map(|q| crate::typekey::plain(&q.name).to_string()));
+        let has_owner = if is_qualifier { carried.iter().any(|q| q == owner) } else { base.as_deref() == Some(owner) };
+        let has_path = quals.iter().all(|q| carried.iter().any(|c| c == q));
+        if has_owner && has_path {
+            return true;
+        }
+        let path: String = quals.iter().map(|q| format!("{q} ")).collect();
+        let want = if is_qualifier { format!("a `{path}`value carrying `{owner}`") } else { format!("a `{path}{owner}`") };
+        self.error(rt.span(), messages::ctor_fn_return(&full, &want, &ret));
+        false
+    }
+
+    /// [ctor-fn] Rule (iv): whether a call could fit both forms of one path
+    /// with neither more specific. Each form's generics are variables, a
+    /// variadic tail is expanded to the longer arity, and the unified call is
+    /// ranked as a call of overloads is. Returns the shape of such a call.
+    fn constructor_overlap(&mut self, a: &'p FnDecl, b: &'p FnDecl) -> Option<String> {
+        struct Shape {
+            fixed: Vec<Ty>,
+            tail: Option<Ty>,
+            required: usize,
+        }
+        let shape = |c: &mut Self, f: &'p FnDecl, rename: bool| -> Shape {
+            let saved = c.enter_generics(&f.generics);
+            let own: Vec<&Param> = f.params.iter().filter(|p| !p.implicit).collect();
+            let mut lowered = |p: &Param| c.lower_type(&p.ty);
+            let mut fixed: Vec<Ty> = own.iter().filter(|p| !p.variadic).map(|p| lowered(p)).collect();
+            let mut tail = own.iter().find(|p| p.variadic).map(|p| lowered(p)).map(|t| match t {
+                Ty::Named { args, .. } if args.len() == 1 => args[0].clone(),
+                other => other,
+            });
+            c.generics = saved;
+            if rename {
+                let bound: HashSet<String> = f.generics.iter().map(|g| g.name.clone()).collect();
+                let map: HashMap<String, Ty> = bound.iter().map(|g| (g.clone(), Ty::Var(format!("{g}'")))).collect();
+                fixed = fixed.iter().map(|t| substitute_vars(t, &map, &bound)).collect();
+                tail = tail.map(|t| substitute_vars(&t, &map, &bound));
+            }
+            let required = own.iter().filter(|p| !p.variadic && p.default.is_none()).count();
+            Shape { fixed, tail, required }
+        };
+        let (sa, sb) = (shape(self, a, false), shape(self, b, true));
+        let widest = sa.fixed.len().max(sb.fixed.len()) + 1;
+        let top = |s: &Shape| if s.tail.is_some() { widest } else { s.fixed.len() };
+        let slots = |s: &Shape, n: usize| -> Vec<Ty> {
+            (0..n).filter_map(|i| s.fixed.get(i).cloned().or_else(|| s.tail.clone())).collect()
+        };
+        for n in sa.required.max(sb.required)..=top(&sa).min(top(&sb)) {
+            let (pa, pb) = (slots(&sa, n), slots(&sb, n));
+            if pa.len() != n || pb.len() != n {
+                continue;
+            }
+            // One substitution per direction across the slots, so a generic
+            // repeated in two parameters binds one type. Bounds on a generic
+            // (`canbe`) and named arguments are not read: the check is
+            // conservative.
+            let (mut a_to_b, mut b_to_a) = (HashMap::new(), HashMap::new());
+            let overlaps = pa.iter().zip(&pb).all(|(x, y)| {
+                let (x, y) = (x.strip_quals(), y.strip_quals());
+                x == y || unify(x, y, &mut a_to_b) || unify(y, x, &mut b_to_a)
+            });
+            if !overlaps {
+                continue;
+            }
+            let rank = |p: &[Ty], s: &Shape| crate::types::RankedCandidate { patterns: p.to_vec(), variadic: s.tail.is_some() && n >= s.fixed.len() };
+            let (ra, rb) = (rank(&pa, &sa), rank(&pb, &sb));
+            if matches!(crate::types::rank_cmp(&ra, &rb), Some(std::cmp::Ordering::Greater | std::cmp::Ordering::Less)) {
+                continue;
+            }
+            let shown: Vec<String> = pa
+                .iter()
+                .zip(&pb)
+                .map(|(x, y)| if crate::types::spec_cmp(y, x) == Some(std::cmp::Ordering::Greater) { y.to_string() } else { x.to_string() })
+                .collect();
+            let owner = a.name.name.split('.').next().unwrap_or_default();
+            let path: String = a.name.name.split('.').skip(1).collect::<Vec<_>>().iter().rev().skip(1).rev().map(|q| format!("{q} ")).collect();
+            return Some(format!("{path}{owner}({})", shown.join(", ")));
+        }
+        None
+    }
+
     /// Validates a qualifier-constructor signature (`fn f(...) -> T as Q`)
     /// [qual-ctor-fn]: same file as the qualifier [qual-ctor-same-file],
     /// simple return type, `for`-type satisfaction [qual-ctor-simple].
@@ -55316,6 +55519,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         pre_typed: Option<Vec<Ty>>,
         span: Span,
     ) -> Option<(Viable<'p>, Vec<Ty>)> {
+        // [ctor-sugar] Taken before the arguments are typed: a call nested in
+        // one is no type-call of this one's.
+        let ctor_forms = self.ctor_forms.take();
         // Type the arguments once, then match candidates against them.
         // The **lead** candidate's parameter types flow into the arguments
         // as expected types — which is what lets lambda literals infer
@@ -56480,6 +56686,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(span, messages::call_resolve_no_overload_why(&name, &shown.join(", "), &hint));
                 return None;
             }
+            // [ctor-sugar] A type-call names the forms that exist.
+            if let Some((written, forms)) = ctor_forms {
+                let why = hint.strip_prefix(": ").unwrap_or(hint);
+                self.error(span, messages::ctor_sugar_no_fit(&written, &shown.join(", "), &forms, &why));
+                return None;
+            }
             self.error(span, messages::call_resolve_no_overload(&name, &shown.join(", "), &hint));
             return None;
         }
@@ -56613,6 +56825,36 @@ impl<'p, 'r> Checker<'p, 'r> {
             fn_entries.retain(|e| Some(e.key) != own);
             left_out = fn_entries.len() != before;
         }
+        // [ctor-sugar] `Q1 … Qn T(args)` also chooses among the constructors
+        // of namespace `T.Q1…Qn`, ranked with whatever a type-named head of
+        // the key adds (one candidate list, one ranking).
+        let mut readings = if effect_sel.is_none() && at.is_none() { self.sugar_split(written, name) } else { Vec::new() };
+        if readings.len() > 1 {
+            if pre_typed.is_none() {
+                for a in args {
+                    self.check_expr(a, None);
+                }
+            }
+            let shown: Vec<String> = readings.iter().map(|(owner, quals)| format!("`{}`", quals.iter().map(String::as_str).chain(std::iter::once(owner.as_str())).collect::<Vec<_>>().join(" "))).collect();
+            self.error(name_span, messages::ctor_sugar_ambiguous_name(&name, &shown.join(" and ")));
+            return Ty::Unknown;
+        }
+        let sugar = readings.pop();
+        let mut ctor_forms = None;
+        if let Some((owner, quals)) = &sugar {
+            let scope = written.unwrap_or(self.scope);
+            let q: Vec<&str> = quals.iter().map(String::as_str).collect();
+            for e in scope.constructors(owner, &q) {
+                if !fn_entries.iter().any(|x| x.key == e.key) {
+                    fn_entries.push(e);
+                }
+            }
+            if !fn_entries.is_empty() {
+                let written_call = quals.iter().map(String::as_str).chain(std::iter::once(owner.as_str())).collect::<Vec<_>>().join(" ");
+                let forms: Vec<String> = fn_entries.iter().map(|e| ctor_form_text(e.decl)).collect();
+                ctor_forms = Some((written_call, join_forms(&forms)));
+            }
+        }
         let candidates: Vec<CallCand<'p>> = fn_entries.into_iter().map(CallCand::Fn).chain(member_cands).collect();
         if self.renamed(name).is_some() {
             if at.is_some() {
@@ -56677,6 +56919,20 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(span, messages::union_tag_apply_joined(tag));
                 return Ty::Unknown;
             }
+            // [ctor-sugar] A type whose constructors are in other namespaces
+            // than the one the written qualifiers name.
+            if let Some((owner, quals)) = &sugar {
+                let scope = written.unwrap_or(self.scope);
+                let written_call = quals.iter().map(String::as_str).chain(std::iter::once(owner.as_str())).collect::<Vec<_>>().join(" ");
+                let path = std::iter::once(owner.as_str()).chain(quals.iter().map(String::as_str)).collect::<Vec<_>>().join(".");
+                let paths: Vec<String> = scope
+                    .constructor_paths(owner)
+                    .iter()
+                    .map(|p| format!("`{}`", std::iter::once(owner.as_str()).chain(p.iter().map(String::as_str)).collect::<Vec<_>>().join(".")))
+                    .collect();
+                self.error(name_span, messages::ctor_sugar_no_path(&written_call, &path, owner, &paths.join(", ")));
+                return Ty::Unknown;
+            }
             // Nothing declares this name [call-resolve]. Reaching a target
             // function means declaring it, so an
             // unresolved callee is an error rather than interop
@@ -56686,7 +56942,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
 
         let saved_left_out = std::mem::replace(&mut self.stamp_left_out, left_out);
+        self.ctor_forms = ctor_forms;
         let selected = self.select_among(name, &candidates, type_args, args, named, expected, at, pre_typed, span);
+        self.ctor_forms = None;
         self.stamp_left_out = saved_left_out;
         let Some((best, arg_tys)) = selected else {
             return Ty::Unknown;
@@ -62859,4 +63117,37 @@ fn owned_path_of(slot: &Ty) -> Ty {
         UnionForm::One(one) if one.joins_owned() => one.with_owned_path(),
         UnionForm::One(one) => one.clone(),
     }
+}
+
+/// [ctor-sugar] How a form reads in the diagnostic that lists the forms:
+/// `List.Mut.new(first: T, ...rest: Array<T>)`, or the type-named head as
+/// written.
+fn ctor_form_text(decl: &FnDecl) -> String {
+    let params: Vec<String> = decl
+        .params
+        .iter()
+        .filter(|p| !p.implicit)
+        .map(|p| format!("{}{}: {}", if p.variadic { "..." } else { "" }, p.name.name, p.ty))
+        .collect();
+    let name = decl.type_name.as_ref().map(|t| format!("{t}")).unwrap_or_else(|| decl.name.name.clone());
+    format!("`{name}({})`", params.join(", "))
+}
+
+/// [ctor-sugar] Forms in a sentence: `a`, `a and b`, `a, b and c`.
+fn join_forms(forms: &[String]) -> String {
+    match forms {
+        [] => String::new(),
+        [one] => one.clone(),
+        [init @ .., last] => format!("{} and {last}", init.join(", ")),
+    }
+}
+
+/// [ctor-fn] Whether two functions declare the same parameter types and the
+/// same result, as [fn-overload-duplicate] reads them.
+fn same_form(a: &FnDecl, b: &FnDecl) -> bool {
+    let generics = |f: &FnDecl| -> Vec<String> { f.generics.iter().map(|g| g.name.clone()).collect() };
+    let (ga, gb) = (generics(a), generics(b));
+    let (ga, gb): (Vec<&str>, Vec<&str>) = (ga.iter().map(String::as_str).collect(), gb.iter().map(String::as_str).collect());
+    crate::refine::param_type_signature(&a.params, &ga) == crate::refine::param_type_signature(&b.params, &gb)
+        && crate::refine::return_type_signature(a.return_type.as_ref(), &ga) == crate::refine::return_type_signature(b.return_type.as_ref(), &gb)
 }

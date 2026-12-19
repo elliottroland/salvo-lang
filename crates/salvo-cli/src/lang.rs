@@ -59,7 +59,7 @@ const CONTEXTUAL_PATTERNS: &[(&str, &str, &str)] = &[
     // first of all the modifiers, so the lookahead is every word that can
     // start a declaration (including the other contextual ones).
     (
-        "\\\\bexport(?=\\\\s+(fn|struct|effect|effects|handler|qualifier|type|fns|intrinsic|linear|platform|provenance|actor|iter|send|comptime|noremote|threadsafe|iterable|namespace|over)\\\\b)",
+        "\\\\bexport(?=\\\\s+(fn|struct|effect|effects|handler|qualifier|type|fns|intrinsic|linear|platform|provenance|actor|iter|send|constructor|comptime|noremote|threadsafe|iterable|namespace|over)\\\\b)",
         "keyword.declaration.salvo",
         "the export modifier",
     ),
@@ -158,6 +158,12 @@ const CONTEXTUAL_PATTERNS: &[(&str, &str, &str)] = &[
         "\\\\bthreadsafe(?=\\\\s+platform\\\\b)",
         "keyword.declaration.salvo",
         "the threadsafe-platform modifier",
+    ),
+    // [ctor-fn] `constructor fn List.new(…)`: a modifier before `fn`.
+    (
+        "\\\\bconstructor(?=\\\\s+fn\\\\b)",
+        "keyword.declaration.salvo",
+        "the constructor modifier",
     ),
     // [platform-iterable] `iterable platform type List<T> : Iter<self, It, T>`:
     // only `platform` may follow it.
@@ -747,6 +753,7 @@ mod tests {
             salvo_syntax::parser::REFUSE_FORM,
             salvo_syntax::parser::ALIAS_WORD,
             salvo_syntax::parser::OVER_WORD,
+            salvo_syntax::parser::CONSTRUCTOR_MODIFIER,
         ] {
             assert!(
                 CONTEXTUAL_PATTERNS.iter().any(|(regex, _, _)| regex.contains(word)),
@@ -774,7 +781,7 @@ mod tests {
         // refuses the middle three outright, and the other two are not items).
         for word in [
             "fn", "struct", "effect", "effects", "handler", "qualifier", "type", "fns", "intrinsic",
-            "linear", "platform", "provenance", "actor", "iter", "send", "comptime",
+            "linear", "platform", "provenance", "actor", "iter", "send", "constructor", "comptime",
             "noremote", "threadsafe", "iterable", "over",
         ] {
             assert!(

@@ -72,10 +72,46 @@ let seen: Mut Set<Str> = Mut Set<Str>()
 add(seen, "ada")
 ```
 
+Each of these is a **type-call**: the qualifiers written before the type name a
+set, in either order, and the arguments choose among the functions that
+construct that type with those qualifiers
+([Names and modules](Names-and-Modules.md#constructors)).
+A program's own collections declare theirs as constructors, below.
+<!-- removed by naming P8a -->
 Each of these constructors **is** a type-named function (`List`, `Set`, `Map`,
 with `Mut List`, `Mut Set` and `Mut Map` for the mutable forms):
 `List(1, 2, 3)` resolves directly to the `fn List<T>(...)` declaration in std,
 which is the one and only constructor. There is no separate lowercase builder.
+<!-- end removed by naming P8a -->
+
+### Writing a constructor for a collection
+
+A collection a program declares has constructors of the same kind, so
+`Bag(1, 2, 3)` and `Mut Bag<Int>()` read as `List(1, 2, 3)` and `Mut List<Int>()`
+do:
+
+```salvo
+struct Bag<T> canbe Mut {
+    items: List<T>
+}
+
+constructor fn Bag.new<T>(first: T, ...rest: Array<T>) [] -> NonEmpty Bag<T> => !first, !rest { … }
+constructor fn Bag.empty<T>() [] -> Bag<T> { … }
+constructor fn Bag.Mut.new<T>(...items: Array<T>) [] -> Mut Bag<T> => !items { … }
+constructor fn Bag.from_list<T>(items: List<T>) [] -> Bag<T> => !items { … }
+
+let a = Bag(1, 2, 3)        // Bag.new
+let b = Bag<Int>()          // Bag.empty
+let c = Mut Bag(4)          // Bag.Mut.new
+let d = Bag(some_list)      // Bag.from_list: the more specific form wins over new
+```
+
+`Bag.new` takes a first element and the rest, so it is the non-empty form, and
+it returns a `NonEmpty` bag, which is the type of `Bag(1, 2, 3)`. A constructor
+returns the type with every qualifier of its path and may carry more. The
+forms of one path are told apart by their arguments, as overloads are, and two
+that some call fits with neither more specific are refused where they are
+declared.
 
 A map's entries are written as `key: value` *arguments*: the same `k: v` pair
 sugar any `Array<(K, V)>` variadic accepts. A `key: value` with an *identifier* key

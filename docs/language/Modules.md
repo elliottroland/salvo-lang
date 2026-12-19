@@ -118,11 +118,27 @@ An import may name a module (`import std/time`), a declaration of one
 a namespace (`import shop/Person.cmp`), or a function by its bare name
 (`import shop/cmp`, which brings every function of that name in the module,
 flat and namespaced alike, so an import reads the same whichever way the module
-arranges its functions). A trailing `/` says that a module is meant: without
-it, the last segment names a member when the module before it has one of that
-name, and a module otherwise. `import shop/list` is the function `list` of
-`shop` when `shop` declares one, and the module `shop/list` otherwise;
-`import shop/list/` is always the module.
+arranges its functions). A trailing `/` says that a module is meant:
+`import shop/list/` is always the module. A module and a function of one name
+are never both declared: a module `shop` that has a sub-module `shop/list` and a
+function `list` of its own is an error at the function, so `import shop/list` never
+means both a module and a function.
+
+`import shop/peek as look` gives one name to everything the import brings, so
+`look` is every function `peek` of `shop`, the flat one and the namespaced ones
+together, and a call of `look` ranks them as a call of `peek` does.
+
+A type or a qualifier imported by name brings its namespace: `import
+shop/Person` brings `Person.rank`, `Person.new` and every other exported function
+of the namespace `Person`, qualified and as candidates for their bare names, and
+the type-call `Person(…)` calls the constructors among them
+([Names and modules](Names-and-Modules.md#constructors)).
+<!-- removed by naming P8a -->
+A trailing `/` says that a module is meant: without it, the last segment names a
+member when the module before it has one of that name, and a module otherwise.
+`import shop/list` is the function `list` of `shop` when `shop` declares one, and
+the module `shop/list` otherwise; `import shop/list/` is always the module.
+<!-- end removed by naming P8a -->
 
 ### The `std` root
 
