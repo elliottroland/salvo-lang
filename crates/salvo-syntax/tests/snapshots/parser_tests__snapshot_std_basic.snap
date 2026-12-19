@@ -1507,6 +1507,7 @@ Module {
                                                                 span: 3878..3884,
                                                             },
                                                         ),
+                                                        type_callee: None,
                                                         type_args: [],
                                                         args: [
                                                             Ident(
@@ -1699,6 +1700,7 @@ Module {
                                                         span: 3978..3980,
                                                     },
                                                 ),
+                                                type_callee: None,
                                                 type_args: [],
                                                 args: [
                                                     Ident(
@@ -1909,6 +1911,7 @@ Module {
                                                                                     span: 4204..4220,
                                                                                     grouped: false,
                                                                                 },
+                                                                                type_callee: None,
                                                                                 type_args: [],
                                                                                 args: [],
                                                                                 named: [],
@@ -2026,6 +2029,7 @@ Module {
                                                                                     span: 4328..4344,
                                                                                     grouped: false,
                                                                                 },
+                                                                                type_callee: None,
                                                                                 type_args: [],
                                                                                 args: [],
                                                                                 named: [],
@@ -2143,6 +2147,7 @@ Module {
                                                                                     span: 4449..4464,
                                                                                     grouped: false,
                                                                                 },
+                                                                                type_callee: None,
                                                                                 type_args: [],
                                                                                 args: [],
                                                                                 named: [],
@@ -2260,6 +2265,7 @@ Module {
                                                                                     span: 4570..4586,
                                                                                     grouped: false,
                                                                                 },
+                                                                                type_callee: None,
                                                                                 type_args: [],
                                                                                 args: [],
                                                                                 named: [],
@@ -2398,6 +2404,7 @@ Module {
                                                                             span: 4759..4761,
                                                                         },
                                                                     ),
+                                                                    type_callee: None,
                                                                     type_args: [],
                                                                     args: [
                                                                         Ident(
@@ -7126,6 +7133,7 @@ Module {
                                                                 span: 13187..13193,
                                                             },
                                                         ),
+                                                        type_callee: None,
                                                         type_args: [],
                                                         args: [
                                                             TupleIndex {
@@ -7155,6 +7163,7 @@ Module {
                                                                 span: 13207..13213,
                                                             },
                                                         ),
+                                                        type_callee: None,
                                                         type_args: [],
                                                         args: [
                                                             TupleIndex {
@@ -7552,6 +7561,7 @@ Module {
                                                                 span: 13494..13500,
                                                             },
                                                         ),
+                                                        type_callee: None,
                                                         type_args: [],
                                                         args: [
                                                             TupleIndex {
@@ -7581,6 +7591,7 @@ Module {
                                                                 span: 13514..13520,
                                                             },
                                                         ),
+                                                        type_callee: None,
                                                         type_args: [],
                                                         args: [
                                                             TupleIndex {
@@ -7610,6 +7621,7 @@ Module {
                                                                 span: 13534..13540,
                                                             },
                                                         ),
+                                                        type_callee: None,
                                                         type_args: [],
                                                         args: [
                                                             TupleIndex {
@@ -13917,6 +13929,7 @@ Module {
                                                         span: 21014..21016,
                                                     },
                                                 ),
+                                                type_callee: None,
                                                 type_args: [],
                                                 args: [
                                                     TupleIndex {
@@ -13950,6 +13963,7 @@ Module {
                                                         span: 21030..21032,
                                                     },
                                                 ),
+                                                type_callee: None,
                                                 type_args: [],
                                                 args: [
                                                     TupleIndex {
@@ -14377,6 +14391,7 @@ Module {
                                             span: 21309..21312,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         TupleIndex {
@@ -14460,6 +14475,7 @@ Module {
                                                     span: 21373..21376,
                                                 },
                                             ),
+                                            type_callee: None,
                                             type_args: [],
                                             args: [
                                                 TupleIndex {
@@ -15009,6 +15025,7 @@ Module {
                                                             span: 21659..21661,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         TupleIndex {
@@ -15042,6 +15059,7 @@ Module {
                                                             span: 21675..21677,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         TupleIndex {
@@ -15077,6 +15095,7 @@ Module {
                                                         span: 21691..21693,
                                                     },
                                                 ),
+                                                type_callee: None,
                                                 type_args: [],
                                                 args: [
                                                     TupleIndex {
@@ -15630,6 +15649,7 @@ Module {
                                             span: 21981..21984,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         TupleIndex {
@@ -15719,6 +15739,7 @@ Module {
                                             span: 22046..22049,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         TupleIndex {
@@ -15802,6 +15823,7 @@ Module {
                                                     span: 22110..22113,
                                                 },
                                             ),
+                                            type_callee: None,
                                             type_args: [],
                                             args: [
                                                 TupleIndex {
@@ -16479,6 +16501,7 @@ Module {
                                                                 span: 22437..22439,
                                                             },
                                                         ),
+                                                        type_callee: None,
                                                         type_args: [],
                                                         args: [
                                                             TupleIndex {
@@ -16512,6 +16535,7 @@ Module {
                                                                 span: 22453..22455,
                                                             },
                                                         ),
+                                                        type_callee: None,
                                                         type_args: [],
                                                         args: [
                                                             TupleIndex {
@@ -16547,6 +16571,7 @@ Module {
                                                             span: 22469..22471,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         TupleIndex {
@@ -16582,6 +16607,7 @@ Module {
                                                         span: 22485..22487,
                                                     },
                                                 ),
+                                                type_callee: None,
                                                 type_args: [],
                                                 args: [
                                                     TupleIndex {
@@ -17261,6 +17287,7 @@ Module {
                                             span: 22817..22820,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         TupleIndex {
@@ -17350,6 +17377,7 @@ Module {
                                             span: 22885..22888,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         TupleIndex {
@@ -17439,6 +17467,7 @@ Module {
                                             span: 22953..22956,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         TupleIndex {
@@ -17522,6 +17551,7 @@ Module {
                                                     span: 23019..23022,
                                                 },
                                             ),
+                                            type_callee: None,
                                             type_args: [],
                                             args: [
                                                 TupleIndex {
@@ -18327,6 +18357,7 @@ Module {
                                                                     span: 23386..23388,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 TupleIndex {
@@ -18360,6 +18391,7 @@ Module {
                                                                     span: 23402..23404,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 TupleIndex {
@@ -18395,6 +18427,7 @@ Module {
                                                                 span: 23418..23420,
                                                             },
                                                         ),
+                                                        type_callee: None,
                                                         type_args: [],
                                                         args: [
                                                             TupleIndex {
@@ -18430,6 +18463,7 @@ Module {
                                                             span: 23434..23436,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         TupleIndex {
@@ -18465,6 +18499,7 @@ Module {
                                                         span: 23450..23452,
                                                     },
                                                 ),
+                                                type_callee: None,
                                                 type_args: [],
                                                 args: [
                                                     TupleIndex {
@@ -19270,6 +19305,7 @@ Module {
                                             span: 23822..23825,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         TupleIndex {
@@ -19359,6 +19395,7 @@ Module {
                                             span: 23890..23893,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         TupleIndex {
@@ -19448,6 +19485,7 @@ Module {
                                             span: 23958..23961,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         TupleIndex {
@@ -19537,6 +19575,7 @@ Module {
                                             span: 24026..24029,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         TupleIndex {
@@ -19620,6 +19659,7 @@ Module {
                                                     span: 24092..24095,
                                                 },
                                             ),
+                                            type_callee: None,
                                             type_args: [],
                                             args: [
                                                 TupleIndex {
@@ -20553,6 +20593,7 @@ Module {
                                                                         span: 24499..24501,
                                                                     },
                                                                 ),
+                                                                type_callee: None,
                                                                 type_args: [],
                                                                 args: [
                                                                     TupleIndex {
@@ -20586,6 +20627,7 @@ Module {
                                                                         span: 24515..24517,
                                                                     },
                                                                 ),
+                                                                type_callee: None,
                                                                 type_args: [],
                                                                 args: [
                                                                     TupleIndex {
@@ -20621,6 +20663,7 @@ Module {
                                                                     span: 24531..24533,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 TupleIndex {
@@ -20656,6 +20699,7 @@ Module {
                                                                 span: 24547..24549,
                                                             },
                                                         ),
+                                                        type_callee: None,
                                                         type_args: [],
                                                         args: [
                                                             TupleIndex {
@@ -20691,6 +20735,7 @@ Module {
                                                             span: 24563..24565,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         TupleIndex {
@@ -20726,6 +20771,7 @@ Module {
                                                         span: 24579..24581,
                                                     },
                                                 ),
+                                                type_callee: None,
                                                 type_args: [],
                                                 args: [
                                                     TupleIndex {
@@ -21657,6 +21703,7 @@ Module {
                                             span: 24991..24994,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         TupleIndex {
@@ -21746,6 +21793,7 @@ Module {
                                             span: 25059..25062,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         TupleIndex {
@@ -21835,6 +21883,7 @@ Module {
                                             span: 25127..25130,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         TupleIndex {
@@ -21924,6 +21973,7 @@ Module {
                                             span: 25195..25198,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         TupleIndex {
@@ -22013,6 +22063,7 @@ Module {
                                             span: 25263..25266,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         TupleIndex {
@@ -22096,6 +22147,7 @@ Module {
                                                     span: 25329..25332,
                                                 },
                                             ),
+                                            type_callee: None,
                                             type_args: [],
                                             args: [
                                                 TupleIndex {

@@ -33,7 +33,7 @@
 //!
 //! What the tree holds with no surface spelling of its own is printed as the
 //! surface it came from where the tree says so (a type-named call
-//! `Mut_List(…)` to `Mut List(…)`), and otherwise marked `#{…}`. A lowered
+//! with qualifiers, `Mut List(…)`, from its structured callee), and otherwise marked `#{…}`. A lowered
 //! `?:`, `?.` or `?>` is printed by the [`Reading`] the printing is for: as
 //! its operator for source that parses back, as the `when` it became for a
 //! dump (user decision 2026-11-09).
@@ -364,17 +364,6 @@ const PREFIX: u8 = 18;
 const POWER: u8 = 19;
 const POSTFIX: u8 = 20;
 const PRIMARY: u8 = 21;
-
-/// [fn-type-named] The callee of a type-named call, `Mut_List` for `Mut
-/// List(…)`, as written: the key's parts space-joined. `None` for an
-/// ordinary callee.
-fn type_fn_callee(name: &str) -> Option<String> {
-    let first = name.trim_start_matches('.').chars().next()?;
-    if !first.is_uppercase() || !name.contains('_') {
-        return None;
-    }
-    Some(name.split('_').collect::<Vec<_>>().join(" "))
-}
 
 struct Printer<'n> {
     out: String,
@@ -3828,7 +3817,7 @@ impl<'n> Printer<'n> {
                 self.push("@");
                 self.ident(effect);
             }
-            Expr::Call { callee, type_args, args, named, .. } => {
+            Expr::Call { callee, type_callee, type_args, args, named, .. } => {
                 // [comptime-call] `[to_json@demo(x)]`: the whole call in the
                 // brackets, its callee named `[to_json@demo()]`.
                 if let Expr::Ident(id) = callee.as_ref() {
@@ -3848,9 +3837,9 @@ impl<'n> Printer<'n> {
                     }
                 }
                 match callee.as_ref() {
-                    Expr::Ident(id) if type_fn_callee(&id.name).is_some() => {
+                    Expr::Ident(id) if type_callee.as_ref().is_some_and(|c| !c.qualifiers.is_empty()) => {
                         let s = self.at();
-                        let text = type_fn_callee(&id.name).unwrap_or_default();
+                        let text = type_callee.as_ref().map(TypeCallee::written).unwrap_or_default();
                         self.ident_as(id, &text);
                         let e = self.at();
                         self.record(callee.span(), s, e, s, e);
@@ -4917,7 +4906,7 @@ fn sugar_origin(e: &Expr) -> Option<Sugar> {
         }),
         // [expr-replyto-flat] A call or a mint whose last argument is a mint
         // and ends where it does: no `)` follows it.
-        Expr::Call { callee, type_args, args, named, span } if matches!(args.last(), Some(r @ Expr::ReplyTo { .. }) if r.span().end == span.end) => {
+        Expr::Call { callee, type_callee, type_args, args, named, span } if matches!(args.last(), Some(r @ Expr::ReplyTo { .. }) if r.span().end == span.end) => {
             let mut args = args.clone();
             let reply = args.pop()?;
             // A chain: the mint is itself one, written flat.
@@ -4925,7 +4914,7 @@ fn sugar_origin(e: &Expr) -> Option<Sugar> {
                 Some(s @ Sugar::TrailingReply { .. }) => Expr::Sugar(Box::new(s)),
                 _ => reply,
             };
-            let base = Expr::Call { callee: callee.clone(), type_args: type_args.clone(), args, named: named.clone(), span: *span };
+            let base = Expr::Call { callee: callee.clone(), type_callee: type_callee.clone(), type_args: type_args.clone(), args, named: named.clone(), span: *span };
             Some(Sugar::TrailingReply { base, reply, span: *span })
         }
         Expr::ReplyTo { member, module, captures, gated, pool: None, span } if matches!(captures.last(), Some(r @ Expr::ReplyTo { .. }) if r.span().end == span.end) => {

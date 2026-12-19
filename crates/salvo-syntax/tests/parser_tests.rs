@@ -639,8 +639,9 @@ fn type_named_fn_parses() {
     );
     assert!(!diagnostics.iter().any(|d| d.is_error()), "{diagnostics:?}");
     let salvo_syntax::ast::Item::Fn(f) = &module.items[0] else { panic!() };
-    assert_eq!(f.name.name, "Mut_List");
-    assert!(f.type_name.is_some(), "type_name recorded");
+    assert_eq!(f.name.name, "Mut_List", "the head registers under its derived flat key");
+    let head = salvo_syntax::ast::TypeCallee::of_type(f.type_name.as_ref().expect("type_name recorded")).unwrap();
+    assert_eq!(shape(&head), (vec!["Mut".to_string()], vec!["List".to_string()]));
     assert_eq!(f.generics.len(), 1, "the type's `<T>` is the fn's generic");
     // A call `Mut List(x)` resolves to the same canonical key.
     let (m2, d2) = salvo_syntax::parse_module(
@@ -650,8 +651,9 @@ fn type_named_fn_parses() {
     let salvo_syntax::ast::Item::Fn(g) = &m2.items[0] else { panic!() };
     let Some(salvo_syntax::ast::Stmt::Let { value, .. }) = g.body.as_ref().unwrap().stmts.first() else { panic!() };
     match value {
-        salvo_syntax::ast::Expr::Call { callee, args, .. } => {
-            assert!(matches!(&**callee, salvo_syntax::ast::Expr::Ident(id) if id.name == "Mut_List"), "callee is the canonical key, got {callee:?}");
+        salvo_syntax::ast::Expr::Call { callee, type_callee, args, .. } => {
+            assert!(matches!(&**callee, salvo_syntax::ast::Expr::Ident(id) if id.name == "Mut_List"), "the callee identifier holds the derived flat key, got {callee:?}");
+            assert_eq!(shape(type_callee.as_ref().unwrap()), (vec!["Mut".to_string()], vec!["List".to_string()]));
             assert_eq!(args.len(), 3);
         }
         other => panic!("expected a type-fn call, got {other:?}"),
@@ -673,7 +675,7 @@ fn type_named_fn_parses() {
 #[test]
 fn constructor_fn_parses() {
     let source = "export constructor fn List.new<T>(first: T) [] -> List<T> => !first {\n    return List(first)\n}\n\
-                  export platform constructor fn List.Mut.empty<T>() [] -> Mut List<T>\n\
+                  export platform constructor fn List.Mut.new_empty<T>() [] -> Mut List<T>\n\
                   intrinsic constructor fn Set.new<T>() [] -> Set<T>\n\
                   namespace Pool {\n    constructor fn new() [] -> Int {\n        return 1\n    }\n}\n\
                   fn plain() [] -> Int {\n    let constructor = 1\n    return constructor\n}\n";
@@ -685,7 +687,7 @@ fn constructor_fn_parses() {
         flags,
         vec![
             ("List.new", true, true, false, false),
-            ("List.Mut.empty", true, true, true, false),
+            ("List.Mut.new_empty", true, true, true, false),
             ("Set.new", true, false, false, true),
             ("plain", false, false, false, false),
         ]
@@ -731,8 +733,8 @@ fn type_position_and_type_call_stay_apart() {
     }
     let Stmt::Let { value, .. } = &stmts[1] else { panic!() };
     match value {
-        Expr::Call { callee, type_args, args, .. } => {
-            assert!(matches!(&**callee, Expr::Ident(id) if id.name == "Mut_List"));
+        Expr::Call { type_callee, type_args, args, .. } => {
+            assert_eq!(shape(type_callee.as_ref().unwrap()), (vec!["Mut".to_string()], vec!["List".to_string()]));
             assert_eq!((type_args.len(), args.len()), (1, 0));
         }
         other => panic!("expected a type-call, got {other:?}"),
@@ -3527,10 +3529,10 @@ fn iter_fn_state_accepts_written_and_inferred() {
 #[test]
 fn a_qualified_type_fn_call_takes_any_type_argument() {
     for (call, key) in [
-        ("Mut Set<(Int, Str)>()", "Mut_Set"),
-        ("Mut List<List<Int>>()", "Mut_List"),
-        ("Mut List<Int?>()", "Mut_List"),
-        ("Mut Map<Str, (Int, Str)>()", "Mut_Map"),
+        ("Mut Set<(Int, Str)>()", "Set"),
+        ("Mut List<List<Int>>()", "List"),
+        ("Mut List<Int?>()", "List"),
+        ("Mut Map<Str, (Int, Str)>()", "Map"),
     ] {
         let src = format!("fn main() -> None {{\n    let s = {call}\n}}\n");
         let (module, diagnostics) = salvo_syntax::parse_module(&src);
@@ -3540,9 +3542,8 @@ fn a_qualified_type_fn_call_takes_any_type_argument() {
         let Some(salvo_syntax::ast::Stmt::Let { value, .. }) = main.body.as_ref().and_then(|b| b.stmts.first()) else {
             panic!("a let")
         };
-        let Expr::Call { callee, type_args, .. } = value else { panic!("`{call}` is a call: {value:?}") };
-        let Expr::Ident(id) = callee.as_ref() else { panic!("an ident callee") };
-        assert_eq!(id.name, key, "`{call}`");
+        let Expr::Call { type_callee, type_args, .. } = value else { panic!("`{call}` is a call: {value:?}") };
+        assert_eq!(shape(type_callee.as_ref().unwrap()), (vec!["Mut".to_string()], vec![key.to_string()]), "`{call}`");
         assert!(!type_args.is_empty(), "`{call}` keeps its type arguments");
     }
 }
@@ -4205,4 +4206,35 @@ fn the_slash_spacing_errors() {
     assert_eq!(ids_of("fn f() -> Int {\n    return core/list/\n}\n"), ["path-slash:trailing-not-a-name"]);
     assert_eq!(ids_of("fn f() -> Int {\n    return /\n}\n"), ["path-slash:own-no-name"]);
     assert!(ids_of("fn f(a: Int, b: Int) -> Int {\n    return a / b + a/2 + (a)/b + a/(b)\n}\n").is_empty());
+}
+
+/// [ctor-sugar] A type-call's callee as names: its qualifiers, then its owner path.
+fn shape(c: &salvo_syntax::ast::TypeCallee) -> (Vec<String>, Vec<String>) {
+    (c.qualifiers.iter().map(|q| q.name.clone()).collect(), c.owner.iter().map(|o| o.name.clone()).collect())
+}
+
+/// [ctor-sugar] The callee of the call a source's one `let` holds, as names.
+fn callee_of(call: &str) -> (Vec<String>, Vec<String>, String) {
+    let src = format!("fn main() -> None {{\n    let s = {call}\n}}\n");
+    let (module, diagnostics) = salvo_syntax::parse_module(&src);
+    assert!(!diagnostics.iter().any(|d| d.is_error()), "`{call}`: {diagnostics:?}");
+    let salvo_syntax::ast::Item::Fn(main) = &module.items[0] else { panic!("a fn") };
+    let Some(salvo_syntax::ast::Stmt::Let { value, .. }) = main.body.as_ref().and_then(|b| b.stmts.first()) else { panic!("a let") };
+    let Expr::Call { callee, type_callee, .. } = value else { panic!("`{call}` is a call: {value:?}") };
+    let Expr::Ident(id) = callee.as_ref() else { panic!("an ident callee") };
+    let (q, o) = shape(type_callee.as_ref().expect("a type-named call has a structured callee"));
+    (q, o, id.name.clone())
+}
+
+/// [ctor-sugar] The callee is a structure: qualifiers in written order, then the owner as a
+/// dotted path; the identifier holds only the derived flat key.
+#[test]
+fn a_type_call_callee_is_a_structure() {
+    let v = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    assert_eq!(callee_of("Mut Shapes.Pool(1)"), (v(&["Mut"]), v(&["Shapes", "Pool"]), "Mut_Shapes.Pool".to_string()));
+    assert_eq!(callee_of("Shapes.Pool<Int>()"), (v(&[]), v(&["Shapes", "Pool"]), "Shapes.Pool".to_string()));
+    assert_eq!(callee_of("Mut NonEmpty List(1)"), (v(&["Mut", "NonEmpty"]), v(&["List"]), "Mut_NonEmpty_List".to_string()));
+    // The same flat key, two structures.
+    assert_eq!(callee_of("Foo_Bar(1)"), (v(&[]), v(&["Foo_Bar"]), "Foo_Bar".to_string()));
+    assert_eq!(callee_of("Foo Bar(1)"), (v(&["Foo"]), v(&["Bar"]), "Foo_Bar".to_string()));
 }

@@ -657,6 +657,7 @@ pub fn walk_expr<V: MutVisitor>(v: &mut V, e: &mut Expr) {
             args,
             named,
             span,
+            ..
         } => {
             v.visit_span(span);
             walk_expr(v, callee);

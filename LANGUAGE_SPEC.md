@@ -8052,7 +8052,7 @@ Conventions:
 <!-- naming P4c -->
 * [ctor-fn] **A constructor is a function in the namespace of the type it constructs** (user decision 2026-12-17,
   NAMING.md decision 11): `constructor fn Bag.new<T>(first: T, ...rest: Array<T>) [] -> NonEmpty Bag<T>`,
-  `constructor fn Bag.Mut.empty<T>() [] -> Mut Bag<T>`, and for a qualifier `constructor fn Good.new<T>(t: T) [] ->
+  `constructor fn Bag.Mut.new_empty<T>() [] -> Mut Bag<T>`, and for a qualifier `constructor fn Good.new<T>(t: T) [] ->
   +Good T` or `constructor fn Heap.new<T>(first: T, ...rest: Array<T>, ?Ordered<T>) [] -> +Heap<T>(?cmp) NonEmpty Mut
   List<T>` (a qualifier `Heap` the program declares). `constructor` is a contextual word directly before `fn` (after `export`, `platform`, `intrinsic`); the
   head is a dotted head [fn-dotted-head], `T.name` or `T.Q1.….Qn.name`, and inside `namespace T { … }` the head
@@ -8072,7 +8072,7 @@ Conventions:
     or on the type), **with every qualifier of the path, and may add more**: `Bag.Mut.new` may return `NonEmpty Mut
     Bag<T>`. Otherwise `ctor-fn:return`; no return type is `ctor-fn:no-return`. It is the check of [fn-type-named]'s
     third rule, with the qualifiers taken from the path.
-  * **One name once per path** (`ctor-fn:same-name`): `new` beside `empty` are the forms of a path, and two `new` are
+  * **One name once per path** (`ctor-fn:same-name`): `new` beside `new_empty` are the forms of a path, and two `new` are
     refused where the second is declared. The forms are told apart by their arguments as functions are overloaded
     [fn-overload-rank].
   * **No pair of one path is ambiguous** (`ctor-fn:ambiguous`). For each pair the generics are variables, a variadic
@@ -8089,10 +8089,12 @@ Conventions:
   * **No fit** is `ctor-sugar:no-fit`, listing the forms of the path. **A path the type has no constructors in**
     (`Mut Good(3)` with no `Good.Mut`, `Sealed Pool(1)` with no `Pool.Sealed`) is `ctor-sugar:no-path`, listing
     the paths it has.
-  * **The call's name is read from the written qualifiers and type** (the parser keys a type-call by joining them
-    with `_`, `Mut_List`): a reading counts when every qualifier is in scope, and a name with two readings (a type
-    `Foo_Bar` beside a qualifier `Foo` and a type `Bar`, all with constructors) is `ctor-sugar:ambiguous-name`;
-    the full name (`Bar.Foo.new(…)`) says which.
+  * **The call's callee is a structure** (user decision 2026-12-17, NAMING.md decision 13): the qualifiers in
+    written order, then the owner as a dotted path (`Mut Shapes.Pool(1)` is `{Mut}` and `Shapes.Pool`), kept on the
+    call (`TypeCallee`). Nothing is read out of a joined string: `Foo_Bar(1)` calls the type `Foo_Bar`, `Foo Bar(1)` the
+    type `Bar` with the path `{Foo}`, and there is no ambiguity between them. A reading counts when every qualifier is
+    `Mut` or in scope. A type-named head and a constructor are matched to the call by this structure; the head's
+    flat key (`flat_key`, `Mut_List`) is only what it registers under and what the backends' intrinsic arms read.
   * **Reading order.** The sugar takes the place a type-named head's lookup had: among the functions of the key first,
     then a tag applied to a payload [union-tag-apply]. A type-named head of the key is a candidate beside the
     constructors until heads are removed.
@@ -8100,9 +8102,9 @@ Conventions:
     position (a slot's fn identity [cmp-carry]) is a different node from the same text where an expression goes.
 * [ctor-import] **Importing a type or a qualifier brings every exported function of its namespace** (decision 11):
   `import shop/Person` brings `Person.new`, `Person.rank` and the rest, qualified and as candidates for their base
-  names. A constructor is a function like any in the namespace (decision 12, Q-U (a)): with `fn empty() -> Bool` in
-  scope, `empty()` ranks against `Person.empty` and every other `empty` in scope, and an ambiguity is an error naming
-  them (`fn-overload-ambiguous:call`), written apart by the full name (`Person.empty()`). A type declared in
+  names. A constructor is a function like any in the namespace (decision 12, Q-U (a)): with `fn new_empty() -> Bool` in
+  scope, `new_empty()` ranks against `Person.new_empty` and every other `new_empty` in scope, and an ambiguity is an error naming
+  them (`fn-overload-ambiguous:call`), written apart by the full name (`Person.new_empty()`). A type declared in
   `std/core` (everything of `std/core` is visible without an import) has its namespace visible the same way.
 * [col-pairs] **Key-value pair arguments** (user decision 2026-10-12): a
   `k: v` argument at a call site is sugar for the 2-tuple `(k, v)`, so
@@ -20673,8 +20675,8 @@ replaced the working document TESTING.md).
   handler`; `handler H() for E` is the same tree); a `use H()` is a call and
   keeps them.
   What the tree holds with no spelling is written as the surface it came
-  from where the tree says so — a type-named call `Mut_List(…)` as `Mut
-  List(…)` [fn-type-named], `name@[site]` in a stamped body as the bare
+  from where the tree says so — a type-named call with qualifiers, `Mut
+  List(…)`, from its structured callee [ctor-sugar], `name@[site]` in a stamped body as the bare
   name it means where it is printed [comptime-hygiene] — and otherwise
   marked `#{…}` (a field default a stamp placed, which
   `salvo_core::printed::print_file_as_source` writes as the default's

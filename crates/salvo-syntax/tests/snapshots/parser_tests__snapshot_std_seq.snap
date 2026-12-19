@@ -484,6 +484,23 @@ Module {
                                             span: 3366..3374,
                                         },
                                     ),
+                                    type_callee: Some(
+                                        TypeCallee {
+                                            qualifiers: [
+                                                Ident {
+                                                    name: "Mut",
+                                                    span: 3366..3369,
+                                                },
+                                            ],
+                                            owner: [
+                                                Ident {
+                                                    name: "List",
+                                                    span: 3370..3374,
+                                                },
+                                            ],
+                                            dot: false,
+                                        },
+                                    ),
                                     type_args: [
                                         Named {
                                             qualifiers: [],
@@ -534,6 +551,7 @@ Module {
                                                             span: 3406..3409,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Ident(
@@ -549,6 +567,7 @@ Module {
                                                                     span: 3415..3416,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 Ident(
@@ -1068,6 +1087,23 @@ Module {
                                             span: 4216..4224,
                                         },
                                     ),
+                                    type_callee: Some(
+                                        TypeCallee {
+                                            qualifiers: [
+                                                Ident {
+                                                    name: "Mut",
+                                                    span: 4216..4219,
+                                                },
+                                            ],
+                                            owner: [
+                                                Ident {
+                                                    name: "List",
+                                                    span: 4220..4224,
+                                                },
+                                            ],
+                                            dot: false,
+                                        },
+                                    ),
                                     type_args: [],
                                     args: [],
                                     named: [],
@@ -1102,6 +1138,7 @@ Module {
                                                                         span: 4256..4260,
                                                                     },
                                                                 ),
+                                                                type_callee: None,
                                                                 type_args: [],
                                                                 args: [
                                                                     Ident(
@@ -1124,6 +1161,7 @@ Module {
                                                                                     span: 4278..4281,
                                                                                 },
                                                                             ),
+                                                                            type_callee: None,
                                                                             type_args: [],
                                                                             args: [
                                                                                 Ident(
@@ -1658,6 +1696,7 @@ Module {
                                                             span: 5105..5106,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Ident(
@@ -1985,6 +2024,23 @@ Module {
                                             span: 5547..5555,
                                         },
                                     ),
+                                    type_callee: Some(
+                                        TypeCallee {
+                                            qualifiers: [
+                                                Ident {
+                                                    name: "Mut",
+                                                    span: 5547..5550,
+                                                },
+                                            ],
+                                            owner: [
+                                                Ident {
+                                                    name: "List",
+                                                    span: 5551..5555,
+                                                },
+                                            ],
+                                            dot: false,
+                                        },
+                                    ),
                                     type_args: [
                                         Named {
                                             qualifiers: [],
@@ -2035,6 +2091,7 @@ Module {
                                                             span: 5589..5592,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Ident(
@@ -2050,6 +2107,7 @@ Module {
                                                                     span: 5598..5599,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 Ident(
@@ -2502,6 +2560,23 @@ Module {
                                             span: 6933..6941,
                                         },
                                     ),
+                                    type_callee: Some(
+                                        TypeCallee {
+                                            qualifiers: [
+                                                Ident {
+                                                    name: "Mut",
+                                                    span: 6933..6936,
+                                                },
+                                            ],
+                                            owner: [
+                                                Ident {
+                                                    name: "List",
+                                                    span: 6937..6941,
+                                                },
+                                            ],
+                                            dot: false,
+                                        },
+                                    ),
                                     type_args: [],
                                     args: [],
                                     named: [],
@@ -2536,6 +2611,7 @@ Module {
                                                                         span: 6975..6979,
                                                                     },
                                                                 ),
+                                                                type_callee: None,
                                                                 type_args: [],
                                                                 args: [
                                                                     Ident(
@@ -2558,6 +2634,7 @@ Module {
                                                                                     span: 6997..7000,
                                                                                 },
                                                                             ),
+                                                                            type_callee: None,
                                                                             type_args: [],
                                                                             args: [
                                                                                 Ident(
@@ -2949,6 +3026,7 @@ Module {
                                                             span: 7282..7283,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Ident(
@@ -3533,6 +3611,7 @@ Module {
                                                             span: 8420..8423,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Ident(
@@ -3548,6 +3627,7 @@ Module {
                                                                     span: 8430..8431,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 Ident(
@@ -4191,6 +4271,7 @@ Module {
                                                                         span: 9614..9618,
                                                                     },
                                                                 ),
+                                                                type_callee: None,
                                                                 type_args: [],
                                                                 args: [
                                                                     Ident(
@@ -4213,6 +4294,7 @@ Module {
                                                                                     span: 9636..9639,
                                                                                 },
                                                                             ),
+                                                                            type_callee: None,
                                                                             type_args: [],
                                                                             args: [
                                                                                 Ident(
@@ -4228,6 +4310,7 @@ Module {
                                                                                             span: 9646..9650,
                                                                                         },
                                                                                     ),
+                                                                                    type_callee: None,
                                                                                     type_args: [],
                                                                                     args: [
                                                                                         Ident(
@@ -5373,6 +5456,7 @@ Module {
                                             span: 11840..11844,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Field {
@@ -5516,6 +5600,7 @@ Module {
                                             span: 11949..11950,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Ident(
@@ -6370,6 +6455,7 @@ Module {
                                                                     span: 13309..13313,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 Ident(
@@ -7686,6 +7772,7 @@ Module {
                                                             span: 14297..14301,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Field {
@@ -7799,6 +7886,7 @@ Module {
                                                                         span: 14406..14410,
                                                                     },
                                                                 ),
+                                                                type_callee: None,
                                                                 type_args: [],
                                                                 args: [
                                                                     Ident(
@@ -8571,6 +8659,7 @@ Module {
                                                                     span: 15157..15161,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 Ident(
@@ -9827,6 +9916,7 @@ Module {
                                                     span: 16158..16162,
                                                 },
                                             ),
+                                            type_callee: None,
                                             type_args: [],
                                             args: [
                                                 Field {
@@ -10492,6 +10582,7 @@ Module {
                                                                     span: 16915..16919,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 Ident(
@@ -11809,6 +11900,7 @@ Module {
                                             span: 17956..17960,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Field {
@@ -11968,6 +12060,7 @@ Module {
                                                         span: 18089..18093,
                                                     },
                                                 ),
+                                                type_callee: None,
                                                 type_args: [],
                                                 args: [
                                                     Ident(
@@ -12754,6 +12847,7 @@ Module {
                                                                     span: 18963..18967,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 Ident(
@@ -14005,6 +14099,7 @@ Module {
                                                             span: 19962..19966,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Field {
@@ -14103,6 +14198,7 @@ Module {
                                                     span: 20048..20052,
                                                 },
                                             ),
+                                            type_callee: None,
                                             type_args: [],
                                             args: [
                                                 Field {
@@ -14768,6 +14864,7 @@ Module {
                                                                     span: 20790..20794,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 Ident(
@@ -16057,6 +16154,7 @@ Module {
                                                                             span: 21867..21871,
                                                                         },
                                                                     ),
+                                                                    type_callee: None,
                                                                     type_args: [],
                                                                     args: [
                                                                         Field {
@@ -16140,6 +16238,7 @@ Module {
                                                             span: 21940..21944,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Field {
@@ -16255,6 +16354,7 @@ Module {
                                                                             span: 22050..22054,
                                                                         },
                                                                     ),
+                                                                    type_callee: None,
                                                                     type_args: [],
                                                                     args: [
                                                                         Ident(
@@ -17051,6 +17151,7 @@ Module {
                                                                     span: 22924..22928,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 Ident(
@@ -17798,6 +17899,23 @@ Module {
                                             span: 23979..23987,
                                         },
                                     ),
+                                    type_callee: Some(
+                                        TypeCallee {
+                                            qualifiers: [
+                                                Ident {
+                                                    name: "Mut",
+                                                    span: 23979..23982,
+                                                },
+                                            ],
+                                            owner: [
+                                                Ident {
+                                                    name: "List",
+                                                    span: 23983..23987,
+                                                },
+                                            ],
+                                            dot: false,
+                                        },
+                                    ),
                                     type_args: [],
                                     args: [],
                                     named: [],
@@ -17829,6 +17947,7 @@ Module {
                                                             span: 24016..24019,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Ident(
@@ -18728,6 +18847,7 @@ Module {
                                                             span: 25626..25627,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Ident(

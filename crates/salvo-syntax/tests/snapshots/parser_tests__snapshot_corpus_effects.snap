@@ -499,6 +499,7 @@ Module {
                                                     span: 375..386,
                                                     grouped: false,
                                                 },
+                                                type_callee: None,
                                                 type_args: [],
                                                 args: [],
                                                 named: [],
@@ -748,6 +749,18 @@ Module {
                                             span: 538..550,
                                         },
                                     ),
+                                    type_callee: Some(
+                                        TypeCallee {
+                                            qualifiers: [],
+                                            owner: [
+                                                Ident {
+                                                    name: "CyclicRandom",
+                                                    span: 538..550,
+                                                },
+                                            ],
+                                            dot: false,
+                                        },
+                                    ),
                                     type_args: [],
                                     args: [
                                         Call {
@@ -757,6 +770,7 @@ Module {
                                                     span: 551..559,
                                                 },
                                             ),
+                                            type_callee: None,
                                             type_args: [],
                                             args: [
                                                 Int {
@@ -810,6 +824,7 @@ Module {
                                             span: 587..598,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [],
                                     named: [],
@@ -1031,6 +1046,7 @@ Module {
                                             span: 710..721,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [],
                                     named: [],
@@ -1046,6 +1062,7 @@ Module {
                                             span: 728..735,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Str {
@@ -1074,6 +1091,7 @@ Module {
                                                                 span: 758..767,
                                                             },
                                                         ),
+                                                        type_callee: None,
                                                         type_args: [],
                                                         args: [
                                                             Ident(
@@ -1273,6 +1291,7 @@ Module {
                                                             span: 1010..1014,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Ident(
@@ -1303,6 +1322,7 @@ Module {
                                                                     span: 1036..1041,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 Str {
@@ -1339,6 +1359,7 @@ Module {
                                                     span: 1073..1077,
                                                 },
                                             ),
+                                            type_callee: None,
                                             type_args: [],
                                             args: [
                                                 Ident(
@@ -1491,6 +1512,7 @@ Module {
                                                             span: 1275..1287,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Ident(
@@ -1554,6 +1576,7 @@ Module {
                                                                     span: 1347..1354,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 Str {
@@ -1616,6 +1639,7 @@ Module {
                                                                     span: 1415..1422,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 Str {
@@ -1892,6 +1916,7 @@ Module {
                                                             span: 1713..1714,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Ident(

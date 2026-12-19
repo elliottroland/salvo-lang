@@ -13,7 +13,7 @@ constructor fn Pool.new(n: Int) [] -> Pool {
     return Pool { size: n }
 }
 
-constructor fn Pool.empty() [] -> Pool {
+constructor fn Pool.new_empty() [] -> Pool {
     return Pool { size: 0 }
 }
 
@@ -25,7 +25,7 @@ constructor fn Pool.Mut.new(n: Int) [] -> Mut Pool {
     return Mut Pool { size: n }
 }
 
-constructor fn Pool.Mut.empty() [] -> Mut Pool {
+constructor fn Pool.Mut.new_empty() [] -> Mut Pool {
     return Mut Pool { size: 0 }
 }
 
@@ -36,7 +36,7 @@ fn calls() [] -> Int {
     let d = Mut Pool(4)
     let e = Mut Pool()
     let f = Pool.new(5)
-    let g = Pool.Mut.empty()
+    let g = Pool.Mut.new_empty()
     type!(a: Pool)
     type!(d: Mut Pool)
     type!(g: Mut Pool)
@@ -52,7 +52,7 @@ constructor fn Pool.new(n: Int) [] -> Pool {
     return Pool { size: n }
 }
 
-constructor fn Pool.empty() [] -> Pool {
+constructor fn Pool.new_empty() [] -> Pool {
     return Pool { size: 0 }
 }
 
@@ -211,7 +211,7 @@ namespace Pool {
         return Pool { size: n }
     }
 
-    constructor fn empty() [] -> Pool {
+    constructor fn new_empty() [] -> Pool {
         return Pool { size: 0 }
     }
 }
@@ -249,29 +249,4 @@ fn nested() [] -> Int {
     //~ error[call-resolve:no-overload]
     let a = Pool(size("x", 1))
     return a.size
-}
-
-//--- a name that reads as two constructor calls
-struct Bar {
-    size: Int
-}
-
-struct Foo_Bar {
-    size: Int
-}
-
-qualifier Foo for Bar
-
-constructor fn Bar.Foo.new(n: Int) [] -> +Foo Bar {
-    return Bar { size: n }
-}
-
-constructor fn Foo_Bar.new(n: Int) [] -> Foo_Bar {
-    return Foo_Bar { size: n }
-}
-
-fn ambiguous_name() [] -> Int {
-    //~ error[ctor-sugar:ambiguous-name]
-    let _a = Foo Bar(1)
-    return 0
 }

@@ -1859,6 +1859,7 @@ fn stamp_test<'w>(
         let callee = Expr::Ident(Ident { name: if from_site { "arg_or" } else { "arg_or_manifest" }.to_string(), span: site });
         let call = Expr::Call {
             callee: Box::new(callee),
+            type_callee: None,
             type_args: Vec::new(),
             args: vec![
                 Expr::Ident(Ident { name: config.clone(), span: site }),
@@ -6158,7 +6159,7 @@ impl MutVisitor for Expander<'_> {
         // [comptime-arm] `[arm.type](value)`: the constructor of the arm's
         // type — its qualifiers' type-fn for a qualified arm (`Ok(value)` for
         // `Ok Str`, as one writes it), the base's for a plain one.
-        if let Expr::Call { callee, type_args, .. } = expr {
+        if let Expr::Call { callee, type_args, type_callee, .. } = expr {
             if let Expr::Ident(id) = &mut **callee {
                 if let Some(b) = id.name.strip_suffix(".type").map(str::to_string) {
                     let span = id.span;
@@ -6170,7 +6171,12 @@ impl MutVisitor for Expander<'_> {
                             if qualifiers.is_empty() {
                                 id.name = base.name.name.clone();
                             } else {
-                                id.name = qualifiers.iter().map(|q| q.name.name.clone()).collect::<Vec<_>>().join("_");
+                                // The qualifiers' type-fn: the last qualifier is the callee's owner, the ones before it its qualifiers.
+                                let names: Vec<Ident> = qualifiers.iter().map(|q| q.name.clone()).collect();
+                                let (owner, quals) = names.split_last().expect("a qualified arm");
+                                let written = TypeCallee { qualifiers: quals.to_vec(), owner: vec![owner.clone()], dot: false };
+                                id.name = salvo_syntax::parser::flat_key(&written);
+                                *type_callee = Some(written);
                                 // A generic claim over its subject (`Ok<T> of
                                 // T`) is told the subject: `Ok<Str>(value)`.
                                 let generic = qualifiers.len() == 1

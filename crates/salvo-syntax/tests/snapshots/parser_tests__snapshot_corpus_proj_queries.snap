@@ -269,6 +269,7 @@ Module {
                                                 span: 268..271,
                                             },
                                         ),
+                                        type_callee: None,
                                         type_args: [],
                                         args: [
                                             Ident(
@@ -333,6 +334,7 @@ Module {
                                             span: 329..332,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Ident(

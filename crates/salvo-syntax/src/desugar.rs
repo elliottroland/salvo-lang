@@ -1980,6 +1980,7 @@ impl crate::visit_mut::MutVisitor for LowerSugar {
             at.node = crate::span::NO_NODE;
             *expr = Expr::Call {
                 callee: Box::new(Expr::Ident(Ident { name: crate::known::RANGE_STEP_FN.to_string(), span: at })),
+                type_callee: None,
                 type_args: Vec::new(),
                 args: vec![*base, *index, *to],
                 named: Vec::new(),
@@ -2115,9 +2116,9 @@ fn lower_one(sugar: Sugar) -> Expr {
         // [name-recv-qual] `h.(Net.close)(a)` is `Net.close(h, a)`: the base
         // is the first argument of the qualified call.
         Sugar::RecvCall { base, call, span } => match call {
-            Expr::Call { callee, type_args, mut args, named, .. } => {
+            Expr::Call { callee, type_callee, type_args, mut args, named, .. } => {
                 args.insert(0, base);
-                Expr::Call { callee, type_args, args, named, span }
+                Expr::Call { callee, type_callee, type_args, args, named, span }
             }
             other => other,
         },
@@ -2137,10 +2138,10 @@ fn lower_one(sugar: Sugar) -> Expr {
                 other => other,
             };
             match base {
-                Expr::Call { callee, type_args, mut args, named, span } => {
+                Expr::Call { callee, type_callee, type_args, mut args, named, span } => {
                     let span = span.to(reply.span());
                     args.push(reply);
-                    Expr::Call { callee, type_args, args, named, span }
+                    Expr::Call { callee, type_callee, type_args, args, named, span }
                 }
                 Expr::ReplyTo { member, module, mut captures, gated, pool, span } => {
                     let span = span.to(reply.span());
@@ -2387,6 +2388,7 @@ impl LowerPicks {
                 let fspan = field.span;
                 Expr::Call {
                     callee: Box::new(Expr::Field { base: Box::new(Expr::Ident(kept.clone())), field, span: fspan, grouped: false }),
+                    type_callee: None,
                     type_args,
                     args,
                     named,
@@ -2661,7 +2663,7 @@ pub fn over_fn_lambda(e: &Expr, arity: usize) -> Option<Expr> {
         params.push(LambdaParam { name: Ident { name: name.clone(), span: p }, ty: None, span: p });
         args.push(Expr::Ident(Ident { name, span: at.in_copy(n + i) }));
     }
-    let call = Expr::Call { callee: callee.clone(), type_args: Vec::new(), args, named: Vec::new(), span: over_fn_call_span(at, arity) };
+    let call = Expr::Call { callee: callee.clone(), type_callee: None, type_args: Vec::new(), args, named: Vec::new(), span: over_fn_call_span(at, arity) };
     let over = Expr::Over { call: Box::new(call), alts: alts.clone(), else_block: else_block.clone(), span: over_fn_over_span(at, arity) };
     Some(Expr::Lambda { params, effects: None, deductions: None, ret: None, body: LambdaBody::Expr(Box::new(over)), span: at })
 }

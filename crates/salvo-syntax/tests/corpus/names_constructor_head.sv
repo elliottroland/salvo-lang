@@ -9,7 +9,7 @@ export constructor fn Pool.new(n: Int) [] -> Pool {
     return Pool { size: n }
 }
 
-constructor fn Pool.Mut.empty() [] -> Mut Pool {
+constructor fn Pool.Mut.new_empty() [] -> Mut Pool {
     return Mut Pool { size: 0 }
 }
 

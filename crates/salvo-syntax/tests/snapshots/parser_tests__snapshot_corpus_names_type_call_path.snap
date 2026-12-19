@@ -1,0 +1,532 @@
+---
+source: crates/salvo-syntax/tests/parser_tests.rs
+expression: "parse_clean(&corpus(&format!(\"{name}.sv\")))"
+---
+Module {
+    docs: [],
+    items: [
+        Fn(
+            FnDecl {
+                docs: [
+                    "[ctor-sugar] A type-call's callee is a structure: qualifiers in written",
+                    "order, then the owner as a dotted path. `Foo_Bar(1)` and `Foo Bar(1)` are",
+                    "different callees, and a type in a type position is a different node from",
+                    "the call.",
+                ],
+                exported: false,
+                intrinsic: false,
+                platform: false,
+                is_iter: false,
+                iter_state: [],
+                iter_state_name: None,
+                is_send: false,
+                is_constructor: false,
+                name: Ident {
+                    name: "calls",
+                    span: 245..250,
+                },
+                type_name: None,
+                scoped_to: None,
+                compfn: None,
+                by: None,
+                stamped: None,
+                generics: [],
+                row: None,
+                generic_canbe: [],
+                generic_not_canbe: [],
+                effect_generics: [],
+                derived_return: None,
+                params: [
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "xs",
+                            span: 251..253,
+                        },
+                        ty: Named {
+                            qualifiers: [],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "List",
+                                    span: 255..259,
+                                },
+                                args: [
+                                    Named {
+                                        qualifiers: [],
+                                        base: TypeRef {
+                                            name: Ident {
+                                                name: "Int",
+                                                span: 260..263,
+                                            },
+                                            args: [],
+                                            value_args: [],
+                                            from: [],
+                                            at: None,
+                                            binder: false,
+                                            established: false,
+                                            alias: None,
+                                            union_head: false,
+                                            span: 260..263,
+                                        },
+                                    },
+                                ],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 255..264,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 251..264,
+                    },
+                ],
+                implicit_groups: [],
+                effects: Some(
+                    [],
+                ),
+                deductions: None,
+                return_type: Some(
+                    Named {
+                        qualifiers: [],
+                        base: TypeRef {
+                            name: Ident {
+                                name: "Int",
+                                span: 272..275,
+                            },
+                            args: [],
+                            value_args: [],
+                            from: [],
+                            at: None,
+                            binder: false,
+                            established: false,
+                            alias: None,
+                            union_head: false,
+                            span: 272..275,
+                        },
+                    },
+                ),
+                response: None,
+                constructs: None,
+                body: Some(
+                    Block {
+                        stmts: [
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "a",
+                                        span: 286..287,
+                                    },
+                                ),
+                                ty: None,
+                                value: Call {
+                                    callee: Ident(
+                                        Ident {
+                                            name: "Mut_Shapes.Pool",
+                                            span: 290..305,
+                                        },
+                                    ),
+                                    type_callee: Some(
+                                        TypeCallee {
+                                            qualifiers: [
+                                                Ident {
+                                                    name: "Mut",
+                                                    span: 290..293,
+                                                },
+                                            ],
+                                            owner: [
+                                                Ident {
+                                                    name: "Shapes",
+                                                    span: 294..300,
+                                                },
+                                                Ident {
+                                                    name: "Pool",
+                                                    span: 301..305,
+                                                },
+                                            ],
+                                            dot: false,
+                                        },
+                                    ),
+                                    type_args: [],
+                                    args: [
+                                        Int {
+                                            value: 1,
+                                            long: false,
+                                            spelling: None,
+                                            span: 306..307,
+                                        },
+                                    ],
+                                    named: [],
+                                    span: 290..308,
+                                },
+                                span: 282..308,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "b",
+                                        span: 317..318,
+                                    },
+                                ),
+                                ty: None,
+                                value: Call {
+                                    callee: Ident(
+                                        Ident {
+                                            name: "Shapes.Pool",
+                                            span: 321..332,
+                                        },
+                                    ),
+                                    type_callee: Some(
+                                        TypeCallee {
+                                            qualifiers: [],
+                                            owner: [
+                                                Ident {
+                                                    name: "Shapes",
+                                                    span: 321..327,
+                                                },
+                                                Ident {
+                                                    name: "Pool",
+                                                    span: 328..332,
+                                                },
+                                            ],
+                                            dot: false,
+                                        },
+                                    ),
+                                    type_args: [
+                                        Named {
+                                            qualifiers: [],
+                                            base: TypeRef {
+                                                name: Ident {
+                                                    name: "Int",
+                                                    span: 333..336,
+                                                },
+                                                args: [],
+                                                value_args: [],
+                                                from: [],
+                                                at: None,
+                                                binder: false,
+                                                established: false,
+                                                alias: None,
+                                                union_head: false,
+                                                span: 333..336,
+                                            },
+                                        },
+                                    ],
+                                    args: [],
+                                    named: [],
+                                    span: 321..339,
+                                },
+                                span: 313..339,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "c",
+                                        span: 348..349,
+                                    },
+                                ),
+                                ty: None,
+                                value: Call {
+                                    callee: Ident(
+                                        Ident {
+                                            name: "Mut_NonEmpty_List",
+                                            span: 352..369,
+                                        },
+                                    ),
+                                    type_callee: Some(
+                                        TypeCallee {
+                                            qualifiers: [
+                                                Ident {
+                                                    name: "Mut",
+                                                    span: 352..355,
+                                                },
+                                                Ident {
+                                                    name: "NonEmpty",
+                                                    span: 356..364,
+                                                },
+                                            ],
+                                            owner: [
+                                                Ident {
+                                                    name: "List",
+                                                    span: 365..369,
+                                                },
+                                            ],
+                                            dot: false,
+                                        },
+                                    ),
+                                    type_args: [],
+                                    args: [
+                                        Int {
+                                            value: 1,
+                                            long: false,
+                                            spelling: None,
+                                            span: 370..371,
+                                        },
+                                    ],
+                                    named: [],
+                                    span: 352..372,
+                                },
+                                span: 344..372,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "d",
+                                        span: 381..382,
+                                    },
+                                ),
+                                ty: None,
+                                value: Call {
+                                    callee: Ident(
+                                        Ident {
+                                            name: "Foo_Bar",
+                                            span: 385..392,
+                                        },
+                                    ),
+                                    type_callee: Some(
+                                        TypeCallee {
+                                            qualifiers: [],
+                                            owner: [
+                                                Ident {
+                                                    name: "Foo_Bar",
+                                                    span: 385..392,
+                                                },
+                                            ],
+                                            dot: false,
+                                        },
+                                    ),
+                                    type_args: [],
+                                    args: [
+                                        Int {
+                                            value: 1,
+                                            long: false,
+                                            spelling: None,
+                                            span: 393..394,
+                                        },
+                                    ],
+                                    named: [],
+                                    span: 385..395,
+                                },
+                                span: 377..395,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "e",
+                                        span: 404..405,
+                                    },
+                                ),
+                                ty: None,
+                                value: Call {
+                                    callee: Ident(
+                                        Ident {
+                                            name: "Foo_Bar",
+                                            span: 408..415,
+                                        },
+                                    ),
+                                    type_callee: Some(
+                                        TypeCallee {
+                                            qualifiers: [
+                                                Ident {
+                                                    name: "Foo",
+                                                    span: 408..411,
+                                                },
+                                            ],
+                                            owner: [
+                                                Ident {
+                                                    name: "Bar",
+                                                    span: 412..415,
+                                                },
+                                            ],
+                                            dot: false,
+                                        },
+                                    ),
+                                    type_args: [],
+                                    args: [
+                                        Int {
+                                            value: 1,
+                                            long: false,
+                                            spelling: None,
+                                            span: 416..417,
+                                        },
+                                    ],
+                                    named: [],
+                                    span: 408..418,
+                                },
+                                span: 400..418,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "f",
+                                        span: 427..428,
+                                    },
+                                ),
+                                ty: Some(
+                                    Named {
+                                        qualifiers: [
+                                            TypeRef {
+                                                name: Ident {
+                                                    name: "Mut",
+                                                    span: 430..433,
+                                                },
+                                                args: [],
+                                                value_args: [],
+                                                from: [],
+                                                at: None,
+                                                binder: false,
+                                                established: false,
+                                                alias: None,
+                                                union_head: false,
+                                                span: 430..433,
+                                            },
+                                        ],
+                                        base: TypeRef {
+                                            name: Ident {
+                                                name: "Shapes.Pool",
+                                                span: 434..445,
+                                            },
+                                            args: [
+                                                Named {
+                                                    qualifiers: [],
+                                                    base: TypeRef {
+                                                        name: Ident {
+                                                            name: "Int",
+                                                            span: 446..449,
+                                                        },
+                                                        args: [],
+                                                        value_args: [],
+                                                        from: [],
+                                                        at: None,
+                                                        binder: false,
+                                                        established: false,
+                                                        alias: None,
+                                                        union_head: false,
+                                                        span: 446..449,
+                                                    },
+                                                },
+                                            ],
+                                            value_args: [],
+                                            from: [],
+                                            at: None,
+                                            binder: false,
+                                            established: false,
+                                            alias: None,
+                                            union_head: false,
+                                            span: 434..450,
+                                        },
+                                    },
+                                ),
+                                value: Ident(
+                                    Ident {
+                                        name: "a",
+                                        span: 453..454,
+                                    },
+                                ),
+                                span: 423..454,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "g",
+                                        span: 463..464,
+                                    },
+                                ),
+                                ty: None,
+                                value: Call {
+                                    callee: Ident(
+                                        Ident {
+                                            name: "Heap",
+                                            span: 467..471,
+                                        },
+                                    ),
+                                    type_callee: Some(
+                                        TypeCallee {
+                                            qualifiers: [],
+                                            owner: [
+                                                Ident {
+                                                    name: "Heap",
+                                                    span: 467..471,
+                                                },
+                                            ],
+                                            dot: false,
+                                        },
+                                    ),
+                                    type_args: [
+                                        Named {
+                                            qualifiers: [],
+                                            base: TypeRef {
+                                                name: Ident {
+                                                    name: "Int",
+                                                    span: 472..475,
+                                                },
+                                                args: [],
+                                                value_args: [],
+                                                from: [],
+                                                at: None,
+                                                binder: false,
+                                                established: false,
+                                                alias: None,
+                                                union_head: false,
+                                                span: 472..475,
+                                            },
+                                        },
+                                    ],
+                                    args: [
+                                        Field {
+                                            base: Ident(
+                                                Ident {
+                                                    name: "Int",
+                                                    span: 477..480,
+                                                },
+                                            ),
+                                            field: Ident {
+                                                name: "cmp",
+                                                span: 481..484,
+                                            },
+                                            span: 477..484,
+                                            grouped: false,
+                                        },
+                                    ],
+                                    named: [],
+                                    span: 467..485,
+                                },
+                                span: 459..485,
+                            },
+                            Expr(
+                                Return {
+                                    value: Some(
+                                        Int {
+                                            value: 0,
+                                            long: false,
+                                            spelling: None,
+                                            span: 497..498,
+                                        },
+                                    ),
+                                    span: 490..498,
+                                },
+                            ),
+                        ],
+                        span: 276..500,
+                        terminal: false,
+                    },
+                ),
+                span: 242..500,
+            },
+        ),
+    ],
+    uses: [],
+    namespaces: [],
+}

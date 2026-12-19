@@ -582,6 +582,7 @@ Module {
                                             span: 394..400,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Ident(
@@ -614,6 +615,7 @@ Module {
                                                                 span: 414..418,
                                                             },
                                                         ),
+                                                        type_callee: None,
                                                         type_args: [],
                                                         args: [
                                                             Ident(
@@ -651,6 +653,7 @@ Module {
                                             span: 431..434,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Ident(
@@ -667,6 +670,7 @@ Module {
                                                         span: 440..443,
                                                     },
                                                 ),
+                                                type_callee: None,
                                                 type_args: [],
                                                 args: [
                                                     Ident(
@@ -711,6 +715,7 @@ Module {
                                                     span: 469..473,
                                                 },
                                             ),
+                                            type_callee: None,
                                             type_args: [],
                                             args: [
                                                 Ident(

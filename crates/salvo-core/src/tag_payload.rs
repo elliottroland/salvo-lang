@@ -83,20 +83,18 @@ impl MutVisitor for Splitter<'_> {
                 }
             }
             // `Json.Object(m)`: a qualified tag applied to its payload, as `Object(m)` is.
-            Expr::Call { callee, type_args, mut args, named, span } if matches!(&*callee, Expr::Ident(n) if qualified_tag(&n.name, self.tags)) => {
+            Expr::Call { callee, type_args, mut args, named, span, .. } if matches!(&*callee, Expr::Ident(n) if qualified_tag(&n.name, self.tags)) => {
                 let Expr::Ident(name) = *callee else { unreachable!("matched an identifier") };
                 debug_assert!(type_args.is_empty() && named.is_empty() && args.len() == 1);
                 Expr::Tag { tag: name, payload: Box::new(args.remove(0)), dot: false, span }
             }
-            Expr::Call { callee, type_args, args, named, span } => {
+            Expr::Call { callee, type_callee: Some(mut written), type_args, args, named, span } => {
                 let Expr::Ident(name) = *callee else { unreachable!("led_by_tag matched a call by its identifier") };
-                let tag = joined_tag(&name.name, self.tags).expect("led_by_tag found the tag");
-                let rest = name.name[tag.len() + 1..].to_string();
-                let (mut tag_span, mut rest_span) = (name.span, name.span);
-                tag_span.end = name.span.start + tag.len() as u32;
-                rest_span.start = name.span.end - rest.len() as u32;
-                let payload = Expr::Call { callee: Box::new(Expr::Ident(Ident { name: rest, span: rest_span })), type_args, args, named, span: rest_span.to(span) };
-                Expr::Tag { tag: Ident { name: tag.clone(), span: tag_span }, payload: Box::new(payload), dot: false, span }
+                let tag = written.qualifiers.remove(0);
+                let rest_span = written.qualifiers.first().unwrap_or(&written.owner[0]).span.to(name.span);
+                let rest = Ident { name: salvo_syntax::parser::flat_key(&written), span: rest_span };
+                let payload = Expr::Call { callee: Box::new(Expr::Ident(rest)), type_callee: Some(written), type_args, args, named, span: rest_span.to(span) };
+                Expr::Tag { tag, payload: Box::new(payload), dot: false, span }
             }
             other => other,
         };
@@ -111,23 +109,16 @@ fn led_by_tag(e: &Expr, tags: &HashSet<String>) -> Option<()> {
             let plain = lead.args.is_empty() && lead.value_args.is_empty() && lead.from.is_empty() && lead.at.is_none() && !lead.binder && !lead.name.name.contains('.');
             (plain && tags.contains(&lead.name.name)).then_some(())
         }
-        Expr::Call { callee, type_args, args, named, .. } => {
+        Expr::Call { callee, type_callee, type_args, args, named, .. } => {
             let Expr::Ident(name) = &**callee else { return None };
             if qualified_tag(&name.name, tags) {
                 return (type_args.is_empty() && named.is_empty() && args.len() == 1 && !matches!(args[0], Expr::Spread { .. })).then_some(());
             }
-            joined_tag(&name.name, tags).map(|_| ())
+            let lead = type_callee.as_ref()?.qualifiers.first()?;
+            tags.contains(&lead.name).then_some(())
         }
         _ => None,
     }
-}
-
-/// The longest declared tag a joined type-named call's key (`Err_Invalid`) begins with, followed
-/// by `_` and a capitalized name.
-fn joined_tag<'a>(key: &str, tags: &'a HashSet<String>) -> Option<&'a String> {
-    tags.iter()
-        .filter(|t| key.strip_prefix(t.as_str()).is_some_and(|r| r.starts_with('_') && r[1..].starts_with(|c: char| c.is_uppercase())))
-        .max_by_key(|t| t.len())
 }
 
 /// Whether a call's name is a tag qualified by its union (`Json.Object`).

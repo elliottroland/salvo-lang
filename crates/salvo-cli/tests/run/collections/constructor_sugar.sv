@@ -13,7 +13,7 @@ constructor fn Pool.new(n: Int) [] -> Pool {
     return Pool { size: n, note: "new" }
 }
 
-constructor fn Pool.empty() [] -> Pool {
+constructor fn Pool.new_empty() [] -> Pool {
     return Pool { size: 0, note: "empty" }
 }
 
@@ -29,7 +29,7 @@ constructor fn Pool.Mut.new(n: Int) [] -> Mut Pool {
     return Mut Pool { size: n, note: "mut new" }
 }
 
-constructor fn Pool.Mut.empty() [] -> Mut Pool {
+constructor fn Pool.Mut.new_empty() [] -> Mut Pool {
     return Mut Pool { size: 0, note: "mut empty" }
 }
 
@@ -48,7 +48,7 @@ fn main() [use] -> None {
     println(show(a))
     println(show(Mut Pool()))
     println(show(Pool.new(8)))
-    println(show(Pool.Mut.empty()))
+    println(show(Pool.Mut.new_empty()))
 }
 //= stdout
 //= 3 new
@@ -81,3 +81,57 @@ fn main() [use] -> None {
 //= stdout
 //= 42
 //= [1, 2, 3] [9] [5, 6]
+
+//--- the_call_key_is_a_structure
+
+struct Bar {
+    size: Int
+}
+
+struct Foo_Bar {
+    size: Int
+}
+
+qualifier Foo for Bar
+
+constructor fn Bar.Foo.new(n: Int) [] -> +Foo Bar {
+    return Bar { size: n }
+}
+
+constructor fn Foo_Bar.new(n: Int) [] -> Foo_Bar {
+    return Foo_Bar { size: n * 10 }
+}
+
+namespace Shapes {
+    struct Pool canbe Mut {
+        size: Int
+    }
+}
+
+fn Mut Shapes.Pool(n: Int) [] -> Mut Shapes.Pool {
+    return Mut Shapes.Pool { size: n }
+}
+
+struct Box<T> canbe Mut {
+    items: List<T>
+}
+
+constructor fn Box.Mut.new_empty<T>() [] -> Mut Box<T> {
+    return Mut Box { items: List<T>() }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a = Foo_Bar(1)
+    let b = Foo Bar(2)
+    println("${a.size} ${b.size}")
+    let p = Mut Shapes.Pool(7)
+    p.size = p.size + 1
+    println(p.size)
+    let q: Mut Box<Int> = Mut Box<Int>()
+    println(size(q.items))
+}
+//= stdout
+//= 10 2
+//= 8
+//= 0

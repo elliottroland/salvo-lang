@@ -5463,6 +5463,10 @@ struct Checker<'p, 'r> {
     /// this file's: a template's own name, resolved in the template's file
     /// ([`Self::written_scope`]). Taken by the resolution it is for.
     written_fns: Option<&'r ModuleScope<'p>>,
+    /// [ctor-sugar] The structured callee of the type-named call being checked,
+    /// handed from the call expression to the resolution that reads it.
+    call_type_callee: Option<&'p TypeCallee>,
+    type_callee_next: Option<&'p TypeCallee>,
     /// [comptime-site-self] The next call's candidates leave out the fn being stamped.
     site_excludes_stamp: bool,
     /// [comptime-site-self] The same for `name@[site]` written as a fn value.
@@ -6028,6 +6032,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             own_implicits: Vec::new(),
             pending_arg_tys: None,
             written_fns: None,
+            call_type_callee: None,
+            type_callee_next: None,
             site_excludes_stamp: false,
             site_value_excludes_stamp: false,
             safe_rebuild: None,
@@ -12935,27 +12941,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.scope.structs.contains_key(name)
             || self.scope.opaque_types.contains_key(name)
             || self.scope.type_aliases.contains_key(name)
-    }
-
-    /// [ctor-sugar] Reads the callee name of a type-call (`Mut_List`, the
-    /// parser's key for `Mut List(…)`) as qualifiers and the type or qualifier
-    /// whose constructors are in scope. A reading counts only when every
-    /// leading segment is a qualifier in scope (`Mut` or a declared one). A key
-    /// with several readings (a type `Foo_Bar` beside a qualifier `Foo` and a
-    /// type `Bar`) is the caller's to refuse, as a name that means two things.
-    fn sugar_split(&self, scope: Option<&ModuleScope<'p>>, key: &str) -> Vec<(String, Vec<String>)> {
-        if !key.starts_with(|c: char| c.is_uppercase()) {
-            return Vec::new();
-        }
-        let scope = scope.unwrap_or(self.scope);
-        let segs: Vec<&str> = key.split('_').collect();
-        (0..segs.len())
-            .filter(|&i| segs[..i].iter().all(|q| *q == "Mut" || scope.is_qualifier(q)))
-            .filter_map(|i| {
-                let owner = segs[i..].join("_");
-                scope.has_constructors(&owner).then(|| (owner, segs[..i].iter().map(|q| q.to_string()).collect()))
-            })
-            .collect()
     }
 
     /// [fn-rename] Whether anything answers to this name — a declared
@@ -40301,11 +40286,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             Expr::Call {
                 callee,
+                type_callee,
                 type_args,
                 args,
                 named,
                 span,
             } => {
+                self.call_type_callee = type_callee.as_ref();
                 // [place] [col-index-resolve] A range step `xs[a..b]`, lowered
                 // to `range_step(xs, a, b)`, over a base that is no array:
                 // the subscript's error, not an overload miss.
@@ -53179,6 +53166,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         expected: Option<&Ty>,
         span: Span,
     ) -> Ty {
+        let type_callee = self.call_type_callee.take();
         // A dot call `base.f(args)` is a member call or a uniform call
         // [fn-member-call] [fn-uniform]; either way `f` must be declared —
         // reaching a target-language method means declaring it (in an effect
@@ -53440,6 +53428,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return ty;
             }
             self.written_fns = self.written_scope(id);
+            self.type_callee_next = type_callee;
             return self.resolve_named_call(
                 &id.name, id.span, type_args, &arg_refs, named, expected, None, span,
             );
@@ -56725,6 +56714,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         let stand_in = std::mem::take(&mut self.for_stand_in);
         // [comptime-hygiene] A template's own name: its file's fns.
         let written = self.written_fns.take();
+        // [ctor-sugar] What was written before the `(`: the structure of a type-named call,
+        // else the bare name read as an owner path.
+        let structured = self.type_callee_next.is_some();
+        let callee_path: TypeCallee = match self.type_callee_next.take() {
+            Some(c) => c.clone(),
+            None => TypeCallee::of_name(&Ident { name: name.to_string(), span: name_span }),
+        };
         let exclude_stamp = std::mem::take(&mut self.site_excludes_stamp);
         // 1. The candidates [fn-overload] [effect-member-overload]: the
         // visible fns of the name and the members of the available effects
@@ -56828,18 +56824,25 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [ctor-sugar] `Q1 … Qn T(args)` also chooses among the constructors
         // of namespace `T.Q1…Qn`, ranked with whatever a type-named head of
         // the key adds (one candidate list, one ranking).
-        let mut readings = if effect_sel.is_none() && at.is_none() { self.sugar_split(written, name) } else { Vec::new() };
-        if readings.len() > 1 {
-            if pre_typed.is_none() {
-                for a in args {
-                    self.check_expr(a, None);
-                }
-            }
-            let shown: Vec<String> = readings.iter().map(|(owner, quals)| format!("`{}`", quals.iter().map(String::as_str).chain(std::iter::once(owner.as_str())).collect::<Vec<_>>().join(" "))).collect();
-            self.error(name_span, messages::ctor_sugar_ambiguous_name(&name, &shown.join(" and ")));
-            return Ty::Unknown;
-        }
-        let sugar = readings.pop();
+        // A type-named head answers only the call it is written as: `Foo_Bar` and
+        // `Foo Bar` are two heads that register under one flat name.
+        // A call that arrived with no structure (built by a pass, not parsed) answers to the heads
+        // of its flat key.
+        fn_entries.retain(|e| match e.decl.type_name.as_ref().and_then(TypeCallee::of_type) {
+            None => true,
+            Some(h) if structured => h.same_names(&callee_path),
+            Some(_) => e.decl.name.name == name,
+        });
+        let sugar: Option<(String, Vec<String>)> = {
+            let scope = written.unwrap_or(self.scope);
+            let owner = callee_path.owner_name();
+            let sound = effect_sel.is_none()
+                && at.is_none()
+                && !callee_path.dot
+                && owner.starts_with(|c: char| c.is_uppercase())
+                && callee_path.qualifiers.iter().all(|q| q.name == "Mut" || scope.is_qualifier(&q.name));
+            (sound && scope.has_constructors(&owner)).then(|| (owner, callee_path.qualifiers.iter().map(|q| q.name.clone()).collect()))
+        };
         let mut ctor_forms = None;
         if let Some((owner, quals)) = &sugar {
             let scope = written.unwrap_or(self.scope);
@@ -56850,9 +56853,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             if !fn_entries.is_empty() {
-                let written_call = quals.iter().map(String::as_str).chain(std::iter::once(owner.as_str())).collect::<Vec<_>>().join(" ");
                 let forms: Vec<String> = fn_entries.iter().map(|e| ctor_form_text(e.decl)).collect();
-                ctor_forms = Some((written_call, join_forms(&forms)));
+                ctor_forms = Some((callee_path.written(), join_forms(&forms)));
             }
         }
         let candidates: Vec<CallCand<'p>> = fn_entries.into_iter().map(CallCand::Fn).chain(member_cands).collect();
@@ -56914,7 +56916,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [union-tag-apply] A type-named call whose run starts with a tag
             // (`Good List(1, 2)`, joined to `Good_List` by the parser) has no
             // reading as one payload.
-            let joined = self.symbols.union_tags.iter().copied().filter(|t| name.strip_prefix(*t).is_some_and(|rest| rest.starts_with('_')) && self.tag_in_scope(t).is_some()).max_by_key(|t| t.len());
+            let joined = callee_path.qualifiers.first().map(|q| q.name.as_str()).filter(|t| self.symbols.union_tags.contains(*t) && self.tag_in_scope(t).is_some());
             if let Some(tag) = joined {
                 self.error(span, messages::union_tag_apply_joined(tag));
                 return Ty::Unknown;
@@ -56923,7 +56925,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // than the one the written qualifiers name.
             if let Some((owner, quals)) = &sugar {
                 let scope = written.unwrap_or(self.scope);
-                let written_call = quals.iter().map(String::as_str).chain(std::iter::once(owner.as_str())).collect::<Vec<_>>().join(" ");
+                let written_call = callee_path.written();
                 let path = std::iter::once(owner.as_str()).chain(quals.iter().map(String::as_str)).collect::<Vec<_>>().join(".");
                 let paths: Vec<String> = scope
                     .constructor_paths(owner)

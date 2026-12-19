@@ -306,6 +306,7 @@ Module {
                                             span: 3409..3420,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [],
                                     named: [],
@@ -337,6 +338,7 @@ Module {
                                                             span: 3452..3455,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Ident(
@@ -531,6 +533,7 @@ Module {
                                             span: 3885..3896,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [],
                                     named: [],
@@ -562,6 +565,7 @@ Module {
                                                             span: 3931..3937,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Ident(
@@ -3225,6 +3229,7 @@ Module {
                                             span: 8830..8833,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Field {

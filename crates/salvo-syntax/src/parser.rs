@@ -3604,8 +3604,7 @@ impl<'s> Parser<'s> {
         }
         if self.at_type_name() {
             let (ty, generics, canbe) = self.parse_type_fn_name()?;
-            let (key, _) = type_fn_key(&ty);
-            let name = Ident { name: key, span: ty.span() };
+            let name = Ident { name: type_fn_flat_key(&ty), span: ty.span() };
             return self.parse_fn_rest(start, name, Some(ty), generics, canbe, docs, intrinsic, flavor);
         }
         let name = self.ident_value("fn")?;
@@ -8741,7 +8740,7 @@ impl<'s> Parser<'s> {
         } else if self.at(&TokenKind::LParen) && self.same_line() {
             let (args, named, end) = self.parse_call_args()?;
             let span = callee.span().to(end);
-            Expr::Call { callee: Box::new(callee), type_args: Vec::new(), args, named, span }
+            Expr::Call { callee: Box::new(callee), type_callee: None, type_args: Vec::new(), args, named, span }
         } else {
             let found = self.kind().describe();
             self.error(messages::path_slash_recv_no_args(&found), callee.span());
@@ -9042,6 +9041,7 @@ impl<'s> Parser<'s> {
                     let span = expr.span().to(end);
                     expr = Expr::Call {
                         callee: Box::new(expr),
+                        type_callee: None,
                         type_args: Vec::new(),
                         args,
                         named,
@@ -9465,6 +9465,7 @@ impl<'s> Parser<'s> {
         }
         Some(Expr::Call {
             callee: Box::new(callee.clone()),
+            type_callee: None,
             type_args,
             args,
             named,
@@ -9575,7 +9576,7 @@ impl<'s> Parser<'s> {
                 return Some(Expr::Error { span });
             }
             let callee = Expr::Ident(Ident { name: format!("[{text}()]"), span: name_span });
-            Some(Expr::Call { callee: Box::new(callee), type_args: Vec::new(), args, named, span })
+            Some(Expr::Call { callee: Box::new(callee), type_callee: None, type_args: Vec::new(), args, named, span })
         })();
         match parsed {
             Some(e) => Some(e),
@@ -9631,7 +9632,7 @@ impl<'s> Parser<'s> {
                 if self.at(&TokenKind::LParen) && self.same_line() {
                     if let (Type::Named { base, .. }, Some((args, named, end))) = (&ty, self.parse_call_args()) {
                         let callee = Expr::Ident(base.name.clone());
-                        return Some(Expr::Call { callee: Box::new(callee), type_args: Vec::new(), args, named, span: ty.span().to(end) });
+                        return Some(Expr::Call { callee: Box::new(callee), type_callee: None, type_args: Vec::new(), args, named, span: ty.span().to(end) });
                     }
                 }
                 let shorthand = matches!(self.peek_at(1).kind, TokenKind::Ident(_))
@@ -9689,14 +9690,14 @@ impl<'s> Parser<'s> {
                     // Type-fn call: `.S(…)`.
                     if self.at(&TokenKind::LParen) && self.same_line() {
                         if let Some((args, named, end)) = self.parse_call_args() {
-                            let (key, _) = type_fn_key(&ty);
                             let type_args = match &ty {
                                 Type::Named { base, .. } => base.args.clone(),
                                 _ => Vec::new(),
                             };
-                            let callee = Expr::Ident(Ident { name: key, span: ty.span() });
+                            let callee = Expr::Ident(Ident { name: type_fn_flat_key(&ty), span: ty.span() });
                             return Some(Expr::Call {
                                 callee: Box::new(callee),
+                                type_callee: TypeCallee::of_type(&ty),
                                 type_args,
                                 args,
                                 named,
@@ -10145,14 +10146,14 @@ impl<'s> Parser<'s> {
                     if self.at(&TokenKind::LParen) && self.same_line() {
                         if let Some((args, named, end)) = self.parse_call_args() {
                             if !(self.at(&TokenKind::LBrace) && self.same_line()) {
-                                let (key, _) = type_fn_key(&ty);
                                 let type_args = match &ty {
                                     Type::Named { base, .. } => base.args.clone(),
                                     _ => Vec::new(),
                                 };
-                                let callee = Expr::Ident(Ident { name: key, span: ty.span() });
+                                let callee = Expr::Ident(Ident { name: type_fn_flat_key(&ty), span: ty.span() });
                                 return Some(Expr::Call {
                                     callee: Box::new(callee),
+                                    type_callee: TypeCallee::of_type(&ty),
                                     type_args,
                                     args,
                                     named,
@@ -11199,37 +11200,27 @@ enum FnFlavor {
     Send,
 }
 
-/// [fn-type-named] The canonical key and generic parameters of a type-named
-/// function. The key is the qualifier names (in written order) then the base
-/// name, space-joined (`Mut List<T>` → `"Mut List"`, `Ok<T>` → `"Ok"`,
-/// `Heap List<T>` → `"Heap List"`); the generics are the base's bare
-/// type-variable arguments (`<T>` → `[T]`). Qualifier arguments and nested
-/// type arguments are not part of the key — the key names the *shape* of the
-/// type being constructed, which is what callers and overloads agree on.
-pub fn type_fn_key(ty: &Type) -> (String, Vec<Ident>) {
-    match ty {
-        Type::Named { qualifiers, base } => {
-            let mut parts: Vec<String> = qualifiers.iter().map(|q| q.name.name.clone()).collect();
-            parts.push(base.name.name.clone());
-            let generics: Vec<Ident> = base
-                .args
-                .iter()
-                .filter_map(|a| match a {
-                    Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() => {
-                        Some(base.name.clone())
-                    }
-                    _ => None,
-                })
-                .collect();
-            // Join with `_`, not a space, so the key is a valid target-language
-            // identifier (the backends spell a fn by this key directly) and
-            // still cannot collide with a lowercase value-fn [name-casing].
-            (parts.join("_"), generics)
-        }
-        // A non-`Named` type name (a group, union, …) is not a valid
-        // type-fn name; a later check reports it, so the key only needs to
-        // be stable and non-colliding.
-        _ => ("<type-fn>".to_string(), Vec::new()),
+/// [fn-type-named] The flat key an old type-named head registers under, and
+/// that the backends' intrinsic arms read (`Mut_List`): the callee's
+/// qualifiers in written order, then its owner path, joined with `_` so the
+/// key is a valid target-language identifier and cannot collide with a
+/// lowercase value fn [name-casing]. Only that registration and those keys
+/// read it: matching a call to a head or to a constructor compares the
+/// structure ([`TypeCallee`]), where `Foo_Bar` and `Foo Bar` are different.
+pub fn flat_key(callee: &TypeCallee) -> String {
+    let dot = if callee.dot { "." } else { "" };
+    let mut parts: Vec<String> = callee.qualifiers.iter().map(|q| q.name.clone()).collect();
+    parts.push(format!("{dot}{}", callee.owner_name()));
+    parts.join("_")
+}
+
+/// The flat key of a type as a head or a call names it. A type that is not a
+/// named type (a group, union, …) is not a valid type-fn name; a later check
+/// reports it, so the key only needs to be stable and non-colliding.
+pub fn type_fn_flat_key(ty: &Type) -> String {
+    match TypeCallee::of_type(ty) {
+        Some(c) => flat_key(&c),
+        None => "<type-fn>".to_string(),
     }
 }
 

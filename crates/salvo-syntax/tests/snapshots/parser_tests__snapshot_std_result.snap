@@ -738,6 +738,7 @@ Module {
                                                                             span: 4679..4681,
                                                                         },
                                                                     ),
+                                                                    type_callee: None,
                                                                     type_args: [],
                                                                     args: [
                                                                         Ident(
@@ -845,6 +846,7 @@ Module {
                                                                             span: 4763..4765,
                                                                         },
                                                                     ),
+                                                                    type_callee: None,
                                                                     type_args: [],
                                                                     args: [
                                                                         Ident(
@@ -1230,6 +1232,7 @@ Module {
                                                                             span: 5518..5524,
                                                                         },
                                                                     ),
+                                                                    type_callee: None,
                                                                     type_args: [],
                                                                     args: [
                                                                         Ident(
@@ -1286,6 +1289,7 @@ Module {
                                                                             span: 5576..5582,
                                                                         },
                                                                     ),
+                                                                    type_callee: None,
                                                                     type_args: [],
                                                                     args: [
                                                                         Ident(
@@ -1952,6 +1956,18 @@ Module {
                                                                                                     span: 6505..6507,
                                                                                                 },
                                                                                             ),
+                                                                                            type_callee: Some(
+                                                                                                TypeCallee {
+                                                                                                    qualifiers: [],
+                                                                                                    owner: [
+                                                                                                        Ident {
+                                                                                                            name: "Ok",
+                                                                                                            span: 6505..6507,
+                                                                                                        },
+                                                                                                    ],
+                                                                                                    dot: false,
+                                                                                                },
+                                                                                            ),
                                                                                             type_args: [],
                                                                                             args: [
                                                                                                 Tuple {
@@ -2022,6 +2038,18 @@ Module {
                                                                                                 Ident {
                                                                                                     name: "Err",
                                                                                                     span: 6592..6595,
+                                                                                                },
+                                                                                            ),
+                                                                                            type_callee: Some(
+                                                                                                TypeCallee {
+                                                                                                    qualifiers: [],
+                                                                                                    owner: [
+                                                                                                        Ident {
+                                                                                                            name: "Err",
+                                                                                                            span: 6592..6595,
+                                                                                                        },
+                                                                                                    ],
+                                                                                                    dot: false,
                                                                                                 },
                                                                                             ),
                                                                                             type_args: [],
@@ -2130,6 +2158,18 @@ Module {
                                                                                                     span: 6740..6743,
                                                                                                 },
                                                                                             ),
+                                                                                            type_callee: Some(
+                                                                                                TypeCallee {
+                                                                                                    qualifiers: [],
+                                                                                                    owner: [
+                                                                                                        Ident {
+                                                                                                            name: "Err",
+                                                                                                            span: 6740..6743,
+                                                                                                        },
+                                                                                                    ],
+                                                                                                    dot: false,
+                                                                                                },
+                                                                                            ),
                                                                                             type_args: [],
                                                                                             args: [
                                                                                                 Ident(
@@ -2191,6 +2231,18 @@ Module {
                                                                                                     span: 6828..6831,
                                                                                                 },
                                                                                             ),
+                                                                                            type_callee: Some(
+                                                                                                TypeCallee {
+                                                                                                    qualifiers: [],
+                                                                                                    owner: [
+                                                                                                        Ident {
+                                                                                                            name: "Err",
+                                                                                                            span: 6828..6831,
+                                                                                                        },
+                                                                                                    ],
+                                                                                                    dot: false,
+                                                                                                },
+                                                                                            ),
                                                                                             type_args: [],
                                                                                             args: [
                                                                                                 Call {
@@ -2200,6 +2252,7 @@ Module {
                                                                                                             span: 6832..6838,
                                                                                                         },
                                                                                                     ),
+                                                                                                    type_callee: None,
                                                                                                     type_args: [],
                                                                                                     args: [
                                                                                                         Ident(
@@ -3012,6 +3065,18 @@ Module {
                                                                                                     span: 7795..7797,
                                                                                                 },
                                                                                             ),
+                                                                                            type_callee: Some(
+                                                                                                TypeCallee {
+                                                                                                    qualifiers: [],
+                                                                                                    owner: [
+                                                                                                        Ident {
+                                                                                                            name: "Ok",
+                                                                                                            span: 7795..7797,
+                                                                                                        },
+                                                                                                    ],
+                                                                                                    dot: false,
+                                                                                                },
+                                                                                            ),
                                                                                             type_args: [],
                                                                                             args: [
                                                                                                 Call {
@@ -3021,6 +3086,7 @@ Module {
                                                                                                             span: 7798..7799,
                                                                                                         },
                                                                                                     ),
+                                                                                                    type_callee: None,
                                                                                                     type_args: [],
                                                                                                     args: [
                                                                                                         Ident(
@@ -3090,6 +3156,18 @@ Module {
                                                                                                 Ident {
                                                                                                     name: "Err",
                                                                                                     span: 7884..7887,
+                                                                                                },
+                                                                                            ),
+                                                                                            type_callee: Some(
+                                                                                                TypeCallee {
+                                                                                                    qualifiers: [],
+                                                                                                    owner: [
+                                                                                                        Ident {
+                                                                                                            name: "Err",
+                                                                                                            span: 7884..7887,
+                                                                                                        },
+                                                                                                    ],
+                                                                                                    dot: false,
                                                                                                 },
                                                                                             ),
                                                                                             type_args: [],
@@ -3198,6 +3276,18 @@ Module {
                                                                                                     span: 8034..8037,
                                                                                                 },
                                                                                             ),
+                                                                                            type_callee: Some(
+                                                                                                TypeCallee {
+                                                                                                    qualifiers: [],
+                                                                                                    owner: [
+                                                                                                        Ident {
+                                                                                                            name: "Err",
+                                                                                                            span: 8034..8037,
+                                                                                                        },
+                                                                                                    ],
+                                                                                                    dot: false,
+                                                                                                },
+                                                                                            ),
                                                                                             type_args: [],
                                                                                             args: [
                                                                                                 Ident(
@@ -3259,6 +3349,18 @@ Module {
                                                                                                     span: 8123..8126,
                                                                                                 },
                                                                                             ),
+                                                                                            type_callee: Some(
+                                                                                                TypeCallee {
+                                                                                                    qualifiers: [],
+                                                                                                    owner: [
+                                                                                                        Ident {
+                                                                                                            name: "Err",
+                                                                                                            span: 8123..8126,
+                                                                                                        },
+                                                                                                    ],
+                                                                                                    dot: false,
+                                                                                                },
+                                                                                            ),
                                                                                             type_args: [],
                                                                                             args: [
                                                                                                 Call {
@@ -3268,6 +3370,7 @@ Module {
                                                                                                             span: 8127..8133,
                                                                                                         },
                                                                                                     ),
+                                                                                                    type_callee: None,
                                                                                                     type_args: [],
                                                                                                     args: [
                                                                                                         Ident(
@@ -3709,6 +3812,23 @@ Module {
                                             span: 8566..8574,
                                         },
                                     ),
+                                    type_callee: Some(
+                                        TypeCallee {
+                                            qualifiers: [
+                                                Ident {
+                                                    name: "Mut",
+                                                    span: 8566..8569,
+                                                },
+                                            ],
+                                            owner: [
+                                                Ident {
+                                                    name: "List",
+                                                    span: 8570..8574,
+                                                },
+                                            ],
+                                            dot: false,
+                                        },
+                                    ),
                                     type_args: [
                                         Named {
                                             qualifiers: [],
@@ -3759,6 +3879,7 @@ Module {
                                                             span: 8605..8608,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Ident(
@@ -3774,6 +3895,7 @@ Module {
                                                                     span: 8617..8621,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 Ident(
@@ -3823,6 +3945,7 @@ Module {
                                                             span: 8657..8660,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Ident(
@@ -3838,6 +3961,7 @@ Module {
                                                                     span: 8669..8673,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 Ident(

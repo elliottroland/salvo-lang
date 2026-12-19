@@ -1,7 +1,7 @@
 // [ctor-import] Importing a type or a qualifier brings every exported
 // function of its namespace, constructors included, qualified and as
 // candidates for their base names (a constructor is a function like any
-// other in a namespace: `empty()` ranks against every `empty` in scope).
+// other in a namespace: `new_empty()` ranks against every `new_empty` in scope).
 
 //--- a type import brings its namespace
 // FILE: shop.sv
@@ -63,24 +63,24 @@ export struct Person {
     age: Int
 }
 
-export constructor fn Person.empty() [] -> Person {
+export constructor fn Person.new_empty() [] -> Person {
     return Person { age: 0 }
 }
 // FILE: main.sv
 import shop/Person
 
-fn empty() [] -> Bool {
+fn new_empty() [] -> Bool {
     return true
 }
 
 fn ambiguous() [] -> Int {
     //~ error[fn-overload-ambiguous:call]
-    let _a = empty()
+    let _a = new_empty()
     return 0
 }
 
 fn by_full_name() [] -> Int {
-    let a = Person.empty()
-    let _b: Bool = empty()
+    let a = Person.new_empty()
+    let _b: Bool = new_empty()
     return a.age
 }

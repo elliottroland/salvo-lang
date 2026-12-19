@@ -13,6 +13,78 @@ pub struct Ident {
     pub span: Span,
 }
 
+/// [ctor-sugar] The callee of a type-named call as written, as a structure:
+/// the qualifiers in written order, then the owner path (`Shapes.Pool` is two
+/// segments). `Mut Shapes.Pool(1)` is `{[Mut], [Shapes, Pool]}`; `Foo_Bar(1)`
+/// and `Foo Bar(1)` are different callees, `{[], [Foo_Bar]}` and
+/// `{[Foo], [Bar]}`. The call keeps its callee identifier too, holding
+/// [`TypeCallee::flat_key`], the key a type-named head registers under.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TypeCallee {
+    pub qualifiers: Vec<Ident>,
+    pub owner: Vec<Ident>,
+    /// `.S(…)`: the owner is left to the expected type.
+    pub dot: bool,
+}
+
+impl TypeCallee {
+    /// The callee a type as written names: its qualifiers, and its base split at
+    /// the dots of a namespaced name. `None` for a type that is not named.
+    pub fn of_type(ty: &Type) -> Option<TypeCallee> {
+        let Type::Named { qualifiers, base } = ty else { return None };
+        let dot = base.name.name.starts_with('.');
+        let mut start = base.name.span.start + u32::from(dot);
+        let mut owner = Vec::new();
+        for seg in base.name.name.trim_start_matches('.').split('.') {
+            let mut span = base.name.span;
+            span.start = start;
+            span.end = start + seg.len() as u32;
+            owner.push(Ident { name: seg.to_string(), span });
+            start += seg.len() as u32 + 1;
+        }
+        Some(TypeCallee { qualifiers: qualifiers.iter().map(|q| q.name.clone()).collect(), owner, dot })
+    }
+
+    /// The callee a bare name reads as: no qualifiers, the owner split at its dots.
+    pub fn of_name(name: &Ident) -> TypeCallee {
+        let ty = Type::Named {
+            qualifiers: Vec::new(),
+            base: TypeRef {
+                name: name.clone(),
+                args: Vec::new(),
+                value_args: Vec::new(),
+                from: Vec::new(),
+                at: None,
+                binder: false,
+                established: false,
+                union_head: false,
+                alias: None,
+                span: name.span,
+            },
+        };
+        Self::of_type(&ty).expect("a named type")
+    }
+
+    /// The owner as the dotted name a type of a namespace goes by (`Shapes.Pool`).
+    pub fn owner_name(&self) -> String {
+        self.owner.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(".")
+    }
+
+    /// Whether two callees are written with the same names, in the same order.
+    pub fn same_names(&self, other: &TypeCallee) -> bool {
+        let names = |v: &[Ident]| v.iter().map(|i| i.name.clone()).collect::<Vec<_>>();
+        self.dot == other.dot && names(&self.qualifiers) == names(&other.qualifiers) && names(&self.owner) == names(&other.owner)
+    }
+
+    /// The qualifiers then the owner, space-joined: the call as written.
+    pub fn written(&self) -> String {
+        let dot = if self.dot { "." } else { "" };
+        let mut parts: Vec<String> = self.qualifiers.iter().map(|q| q.name.clone()).collect();
+        parts.push(format!("{dot}{}", self.owner_name()));
+        parts.join(" ")
+    }
+}
+
 /// A parsed source file.
 #[derive(Clone, PartialEq)]
 pub struct Module {
@@ -2539,6 +2611,10 @@ pub enum Expr {
     },
     Call {
         callee: Box<Expr>,
+        /// [ctor-sugar] The structure of a type-named callee (`Mut List(1)`,
+        /// `Shapes.Pool(1)`), whose identifier holds only the derived flat key
+        /// ([`crate::parser::flat_key`]); `None` for any other callee.
+        type_callee: Option<TypeCallee>,
         /// Explicit generic args: `next_random<Int>()`.
         type_args: Vec<Type>,
         args: Vec<Arg>,

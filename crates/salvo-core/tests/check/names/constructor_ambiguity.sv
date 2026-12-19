@@ -16,7 +16,7 @@ constructor fn Pool.from_array<T>(xs: Array<T>) [] -> Pool {
     return Pool { size: 2 }
 }
 
-constructor fn Pool.empty() [] -> Pool {
+constructor fn Pool.new_empty() [] -> Pool {
     return Pool { size: 0 }
 }
 

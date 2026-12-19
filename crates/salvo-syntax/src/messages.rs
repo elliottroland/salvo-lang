@@ -955,7 +955,7 @@ messages! {
     ctor_fn_same_name = "ctor-fn:same-name" (name: &dyn std::fmt::Display, other: &dyn std::fmt::Display) => format!(
         "`{name}` is declared twice in one namespace (also `{other}`): the constructors \
          of a path have one name each, and the call chooses between them by its \
-         arguments. Give each form a name (`new`, `empty`, `from_array`)"
+         arguments. Give each form a name (`new`, `new_empty`, `from_array`)"
     );
     /// A pair of constructors a call could fit with no single most specific.
     ctor_fn_ambiguous = "ctor-fn:ambiguous" (first: &dyn std::fmt::Display, second: &dyn std::fmt::Display, witness: &dyn std::fmt::Display) => format!(
@@ -979,11 +979,6 @@ messages! {
     ctor_sugar_no_fit = "ctor-sugar:no-fit" (written: &dyn std::fmt::Display, args: &dyn std::fmt::Display, forms: &dyn std::fmt::Display, why: &dyn std::fmt::Display) => format!(
         "no constructor fits `{written}({args})`: the forms are {forms}{sep}{why}",
         sep = if why.to_string().is_empty() { "" } else { ". " }
-    );
-    /// A type-call name that reads as two different constructor calls.
-    ctor_sugar_ambiguous_name = "ctor-sugar:ambiguous-name" (name: &dyn std::fmt::Display, readings: &dyn std::fmt::Display) => format!(
-        "`{name}` reads as {readings}: a type or qualifier name with an underscore makes the call \
-         mean two things. Write the constructor by its full name (`T.new(…)`)"
     );
 
     // [mod-fn-clash]

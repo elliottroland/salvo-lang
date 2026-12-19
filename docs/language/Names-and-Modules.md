@@ -233,7 +233,7 @@ constructor fn Pool.new(n: Int) [] -> Pool {
     return Pool { size: n }
 }
 
-constructor fn Pool.empty() [] -> Pool {
+constructor fn Pool.new_empty() [] -> Pool {
     return Pool { size: 0 }
 }
 
@@ -241,14 +241,14 @@ constructor fn Pool.Mut.new(n: Int) [] -> Mut Pool {
     return Mut Pool { size: n }
 }
 
-constructor fn Pool.Mut.empty() [] -> Mut Pool {
+constructor fn Pool.Mut.new_empty() [] -> Mut Pool {
     return Mut Pool { size: 0 }
 }
 
 let a = Pool(3)            // Pool.new
-let b = Pool()             // Pool.empty
+let b = Pool()             // Pool.new_empty
 let c = Mut Pool(4)        // Pool.Mut.new
-let d = Mut Pool()         // Pool.Mut.empty
+let d = Mut Pool()         // Pool.Mut.new_empty
 let e = Pool.new(5)        // the same function by its full name
 ```
 
@@ -258,17 +258,19 @@ Pool(4)` looks among the constructors of `Pool.Mut`, and `Pool(3)` among those o
 `Pool`. The arguments choose the one that is called, as they choose between
 overloads ([Reaching a function](#reaching-a-function)): `Pool(3)` and `Pool()`
 are told apart by their arity. A type argument is passed on to the constructor
-(`List<Int>()`), and the constructor's own result type is the call's. No
+(`List<Int>()`), and the constructor's own result type is the call's. The call
+is read as written, qualifiers then the type: `Foo_Bar(1)` calls the type `Foo_Bar`, `Foo Bar(1)` the type `Bar` with the
+path `{Foo}`, and the two never mean each other. No
 constructor needs importing by name: a type that is visible has all of its
 constructors, because they live in the module that declares it.
 
 A constructor is an ordinary function in every other way. It has a full name,
 it can be written as a value (`let make = Pool.new`), it is a candidate for its
 bare name like any function of a namespace, and an `import` of the type brings
-it ([Modules](Modules.md#namespaces)). With a function `empty() -> Bool` in
-scope, a bare `empty()` ranks that function against `Pool.empty` and every other
-`empty` in scope, and an ambiguity is an error that names them; the full name,
-`Pool.empty()`, or the type-call, `Pool()`, says which one is meant.
+it ([Modules](Modules.md#namespaces)). With a function `new_empty() -> Bool` in
+scope, a bare `new_empty()` ranks that function against `Pool.new_empty` and every other
+`new_empty` in scope, and an ambiguity is an error that names them; the full name,
+`Pool.new_empty()`, or the type-call, `Pool()`, says which one is meant.
 
 **Where a constructor is written.** In the module that declares the type or the
 qualifier: constructors of a type from another module are refused, so the set of
@@ -290,7 +292,7 @@ path, and it may add more: `Pool.Mut.new` returns `Mut Pool`, and a
 `Bag.Mut.new` over elements may return `NonEmpty Mut Bag<T>`. A different type,
 or a result without a qualifier of the path, is an error at the declaration.
 
-**One name once per path, and no ambiguity.** `new` beside `empty` are the
+**One name once per path, and no ambiguity.** `new` beside `new_empty` are the
 forms of a path; two `new` in one path are an error. Within a path the forms are
 told apart by their arguments, and a pair that some call could fit with neither
 more specific is refused where the second is declared, with a call that fits

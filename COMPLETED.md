@@ -168,6 +168,28 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-19 — The structured type-call key and `new_empty` (naming P4e) ([ctor-sugar] [ctor-fn])
+
+User decision 2026-12-17 (NAMING.md decision 13), scoped by decision 14: type, union and struct bodies hold no members and a namespace block's members are
+written inside the block, so the longest-prefix owner rule and constructors of namespaced types by a dotted head from outside a block are **not** built here (P4f).
+
+- **Structured callee.** `ast::TypeCallee { qualifiers, owner, dot }` sits on `Expr::Call::type_callee`: the qualifiers in written order, then the owner as a
+  dotted path (`Mut Shapes.Pool(1)` is `{Mut}` and `Shapes.Pool`). The call keeps its callee identifier, which holds `parser::flat_key(&TypeCallee)`, the derived key
+  (T11), so every reader of the identifier (reach, names, IR, lends) is unchanged. The checker reads the structure: the sugar takes qualifiers and owner directly,
+  a type-named head is a candidate of a call only when its own structure (`TypeCallee::of_type(f.type_name)`) has the same names, the tag-led call test
+  (`Good List(…)`, `tag_payload.rs`) looks at the first qualifier, and the printer writes the call back from the structure. `Foo_Bar(1)` calls the type
+  `Foo_Bar`; `Foo Bar(1)` the type `Bar` with the path `{Foo}`. `sugar_split`, `ctor-sugar:ambiguous-name`, `type_fn_key` and the printer's `_` splitting are gone.
+  `FnDecl::type_name` stays a `Type` (it carries the head's generics and qualifier arguments); the head's structure is derived from it, and its name is the flat key.
+  Backends and intrinsic arms (`("Mut_List", _)`) are untouched.
+- **`empty` is `new_empty`** in the docs, the spec, the messages, the check, run, corpus and print data.
+- **V25.** Block and dotted declarations of one flat name: a struct, effect, qualifier or alias declared in two blocks of one namespace is `mod-collision:duplicate`;
+  a block fn and a dotted fn of the same signature is `fn-overload-return:duplicate-fn`; only functions can be dotted-declared. Found, not changed: a struct,
+  an effect, a qualifier and an alias of one name coexist in a module (flat or namespaced), because resolution keeps one table per kind (`NameKind`); a question for the user.
+- **Tests.** Parser: `a_type_call_callee_is_a_structure`, corpus `names_type_call_path`, 5 rewritten assertions; print fixture `canonical/type_call_path`; check data
+  `names/type_call_key.sv`, `names/namespace_domain.sv`; run data `the_call_key_is_a_structure` (both backends).
+- **Left for P4f.** A constructor of a type in a `namespace` block (`namespace Shapes { constructor fn Pool.new }` flattens to `Shapes.Pool.new`, whose owner the
+  constructor index still reads as `Shapes`), so `Shapes.Pool(1)` through constructors; `Mut Shapes.Pool(1)` resolves today through a head.
+
 ### 2026-12-19 — The migration tool after decisions 11 and 12 (naming P5b)
 
 Tooling only (`tools/naming-migrate/`, `tools/naming-table.py`, the regenerated `NAMING_STD_TABLE.md`); no compiler code changed.
@@ -199,7 +221,7 @@ untouched, and no constructor call site is rewritten.
   `ctor-sugar:no-fit` (the forms), a path with none `ctor-sugar:no-path` (the paths). A capitalized callee still reads functions first, then a tag.
   The plan's risk 12 took `type_fn_slots` for the type-fn lookup; it is a type's slot list (`Heap<Person>(Person.cmp)`), so none of its callers changed.
 - **Imports.** V17: a type or qualifier import already brought its namespace (P2's reach, P4's namespace import); pinned. Q-U (a): a constructor is a candidate
-  for its base name like any namespaced function, so `empty()` ranks against `Pool.empty` and an ambiguity is `fn-overload-ambiguous:call`.
+  for its base name like any namespaced function, so `new_empty()` ranks against `Pool.new_empty` and an ambiguity is `fn-overload-ambiguous:call`.
 - **Decision 12's items.** `comptime fn Struct.cmp<T is Struct>` parses; `by`, comptime calls and the unseen-import hint match the last segment
   (`comptime.rs` `base_name`). `mod-fn-clash:module-name`: a module `m` with a sub-module `m/k` and a function `k` is an error at the function (the checks
   found P3's own `slash_paths.sv` pair, rewritten). `import m.peek as look` already aliased the whole set (V22); pinned.
@@ -211,8 +233,7 @@ untouched, and no constructor call site is rewritten.
 - **Tooling.** `printer`, `salvo fmt` (`constructor` after `export`/`platform`), the TextMate grammar (generated from `lang.rs`; `constructor` is in the `export`
   lookahead), 31 parser snapshots gain `is_constructor: false` lines only.
 - **Left for P6a / P9.** `comptime_intrinsic` and `runtime_fn` (comptime.rs) read a scope by exact name: a namespaced `comptime intrinsic fn` needs a tail
-  lookup. The sugar reads the parser's key by splitting on `_`; a key with two readings (a type `Foo_Bar` beside a qualifier `Foo` and a type `Bar`) is
-  `ctor-sugar:ambiguous-name`, refused rather than chosen (the parser could keep the qualifier list apart from the key when P8a removes the heads).
+  lookup. (The sugar read the parser's key by splitting on `_` and refused a key with two readings as `ctor-sugar:ambiguous-name`; P4e's structured callee removed that.)
   A type declared inside a `namespace` block cannot have constructors yet (its head is `Outer.Pool.new`; the owner must be a top-level type or qualifier). LSP hover and completion
   of the sugar's constructors (P9). The resolver's "member when its module declares one" import branch (P3) is unreachable without a clash.
 

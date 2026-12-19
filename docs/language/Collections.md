@@ -96,12 +96,12 @@ struct Bag<T> canbe Mut {
 }
 
 constructor fn Bag.new<T>(first: T, ...rest: Array<T>) [] -> NonEmpty Bag<T> => !first, !rest { … }
-constructor fn Bag.empty<T>() [] -> Bag<T> { … }
+constructor fn Bag.new_empty<T>() [] -> Bag<T> { … }
 constructor fn Bag.Mut.new<T>(...items: Array<T>) [] -> Mut Bag<T> => !items { … }
 constructor fn Bag.from_list<T>(items: List<T>) [] -> Bag<T> => !items { … }
 
 let a = Bag(1, 2, 3)        // Bag.new
-let b = Bag<Int>()          // Bag.empty
+let b = Bag<Int>()          // Bag.new_empty
 let c = Mut Bag(4)          // Bag.Mut.new
 let d = Bag(some_list)      // Bag.from_list: the more specific form wins over new
 ```

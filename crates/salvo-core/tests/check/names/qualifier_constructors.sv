@@ -22,7 +22,7 @@ constructor fn Heap.new<T>(first: T, ...rest: Array<T>, ?Ordered<T>) [] -> +Heap
     return Mut List(first, ...rest)
 }
 
-constructor fn Heap.empty<T>(?Ordered<T>) [] -> +Heap<T>(?cmp) Mut List<T> {
+constructor fn Heap.new_empty<T>(?Ordered<T>) [] -> +Heap<T>(?cmp) Mut List<T> {
     return Mut List<T>()
 }
 
@@ -35,7 +35,7 @@ fn heaps() [] -> Int {
 //--- a qualifier has no Mut namespace
 qualifier Heap<T>(?cmp: (T, T) -> Int) for List<T>
 
-constructor fn Heap.empty<T>(?Ordered<T>) [] -> +Heap<T>(?cmp) Mut List<T> {
+constructor fn Heap.new_empty<T>(?Ordered<T>) [] -> +Heap<T>(?cmp) Mut List<T> {
     return Mut List<T>()
 }
 

@@ -11,7 +11,7 @@ struct Point : Ordered<self> by auto/, Hashed<self> by derive/auto, ToStr<self> 
 fn calls(xs: List<Int>, a: Int, b: Int, h: Handle) -> Int {
     let mapped = seq/map(xs, double)
     let size = core/list/size(xs)
-    let nested = std/core/list/List.empty<Int>()
+    let nested = std/core/list/List.new_empty<Int>()
     let value = shop/Person.cmp
     let tag = errors/Cancelled
     let literal = errors/Cancelled { why: "stopped" }

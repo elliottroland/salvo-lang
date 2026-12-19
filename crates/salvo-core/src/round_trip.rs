@@ -382,7 +382,7 @@ impl<'a, 'p> Writer<'a, 'p> {
     /// A written call: its callee's selector, inferred type arguments and
     /// implicits.
     fn call(&mut self, e: &Expr) {
-        let Expr::Call { callee, type_args, args, named, span } = e else { return };
+        let Expr::Call { callee, type_args, args, named, span, .. } = e else { return };
         let Some(placed) = self.at(*span) else { return };
         // The callee as written: a bare name, or a dot call's field.
         let (name, name_span) = match callee.as_ref() {

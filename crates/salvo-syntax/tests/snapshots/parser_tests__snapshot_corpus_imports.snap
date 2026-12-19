@@ -315,6 +315,7 @@ Module {
                                                     span: 368..376,
                                                 },
                                             ),
+                                            type_callee: None,
                                             type_args: [
                                                 Named {
                                                     qualifiers: [],
