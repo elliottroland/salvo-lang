@@ -201,25 +201,17 @@ fn either_order() [] -> Int {
     return a.size + b.size
 }
 
-//--- a constructor written inside a namespace block
+//--- a block named for the type is not the type's namespace
+//~ error[name-kind:block]
 struct Pool {
     size: Int
 }
 
 namespace Pool {
+    //~ error[ctor-fn:head]
     constructor fn new(n: Int) [] -> Pool {
         return Pool { size: n }
     }
-
-    constructor fn new_empty() [] -> Pool {
-        return Pool { size: 0 }
-    }
-}
-
-fn from_block() [] -> Int {
-    let a = Pool(3)
-    let b = Pool()
-    return a.size + b.size
 }
 
 //--- the same constructor twice is one duplicate

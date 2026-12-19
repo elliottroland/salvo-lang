@@ -176,10 +176,10 @@ struct Clone : FromArgs<self> by args {
 
 // Manage remotes.
 struct Remote : FromArgs<self> by args {
-    Subcommand command: (Remote.Add | Remote.Remove)?
+    Subcommand command: (Remotes.Add | Remotes.Remove)?
 }
 
-namespace Remote {
+namespace Remotes {
     // Add a remote.
     struct Add : FromArgs<self> by args {
         Positional name: Str
@@ -207,7 +207,7 @@ when c = git.command {
 ```
 
 - A command is named after its struct in kebab case, the last segment of a
-  namespaced name (`Remote.Add` is `add`), or by `Named`.
+  namespaced name (`Remotes.Add` is `add`), or by `Named`.
 - The parent's options come before the command's name: `git clone -v` is an
   error, since `-v` is `git`'s.
 - With `?` the command may be left out; otherwise `'<command>' is required`.

@@ -8037,27 +8037,6 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [union-decl] The problems `ceiling::analyze` found in a declaration's arms.
     fn report_union_problems(&mut self, d: &crate::ceiling::Declared<'p>) {
         use crate::ceiling::Problem;
-        // [union-decl-namespace-name] A union named like a namespace of its module (`type Json =
-        // Json.Num | Json.Text` beside `namespace Json { struct Num … }`) is refused: its arms are
-        // tags (`type Json = Num Float | Text Str`).
-        let plain = crate::typekey::plain(d.key);
-        let prefix = format!("{plain}.");
-        let same_module = |k: &&str| self.symbols.key_modules.get(*k).is_some_and(|m| **m == d.module);
-        let mut members: Vec<&str> = self
-            .symbols
-            .structs
-            .keys()
-            .chain(self.symbols.type_aliases.keys())
-            .chain(self.symbols.effects.keys())
-            .chain(self.symbols.qualifiers.keys())
-            .copied()
-            .filter(|k| crate::typekey::plain(k).starts_with(&prefix) && same_module(k))
-            .map(crate::typekey::plain)
-            .collect();
-        if !members.is_empty() {
-            members.sort();
-            self.error(d.decl.name.span, messages::union_decl_namespace_name(plain, members[0]));
-        }
         for p in &d.problems {
             match p {
                 Problem::Untagged { span } => {
@@ -35852,7 +35831,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [ctor-fn] The head is read relative to the `namespace` block it is
             // written in (`Pool.new` inside `namespace Shapes` constructs
             // `Shapes.Pool`).
-            let Some((owner, quals)) = crate::resolve::ctor_split(f, &|n| owners.contains(n)) else {
+            let Some((owner, quals)) = crate::resolve::ctor_split(f) else {
                 self.error(f.name.span, messages::ctor_fn_head(&full));
                 continue;
             };
@@ -35995,7 +35974,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .zip(&pb)
                 .map(|(x, y)| if crate::types::spec_cmp(y, x) == Some(std::cmp::Ordering::Greater) { y.to_string() } else { x.to_string() })
                 .collect();
-            let (owner, path) = crate::resolve::ctor_split(a, &|n| self.scope.names_type(n)).unwrap_or_default();
+            let (owner, path) = crate::resolve::ctor_split(a).unwrap_or_default();
             let path: String = path.iter().map(|q| format!("{q} ")).collect();
             return Some(format!("{path}{owner}({})", shown.join(", ")));
         }

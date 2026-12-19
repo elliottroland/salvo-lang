@@ -21,13 +21,9 @@ namespaces and different modules may share a name freely.
 export struct Circle { r: Double }
 export struct Square { side: Double }
 
-export namespace Circle {
-    fn area(c: Circle) -> Double => c { return 3.14159 * c.r * c.r }
-}
+export fn Circle.area(c: Circle) -> Double => c { return 3.14159 * c.r * c.r }
 
-export namespace Square {
-    fn area(s: Square) -> Double => s { return s.side * s.side }
-}
+export fn Square.area(s: Square) -> Double => s { return s.side * s.side }
 ```
 
 ```salvo
@@ -198,10 +194,10 @@ and holds no head. A handler's method may carry one too: `fn A.close` in a
 handler of `A` is the method for `A`'s member `close`
 ([Effect members](#effect-members)).
 
-**The first segment of a head names a type, a qualifier or an effect.** It is
-resolved where the head is written, from the block it is in outward and then in
-the module's scope, so a type from another module counts (`fn List.get_or(…)`
-for std's `List`), and it is never a namespace block and never nothing:
+**The first segment of a head names a type, a qualifier or an effect.** At the
+top of a module it is resolved in the module's scope, so a type from another
+module counts (`fn List.get_or(…)` for std's `List`), and it is never a
+namespace block and never nothing:
 
 ```salvo
 struct Person { age: Int }
@@ -214,8 +210,8 @@ fn Shapes.perimeter(n: Int) -> Int { … }                   // error: a block d
 fn Nothing.f(n: Int) -> Int { … }                          // error: no type, qualifier or effect `Nothing`
 ```
 
-A block's members are written in the block, and a block's own types are read
-first by a head in it:
+A block's members are written in the block, and a head in a block names a type,
+qualifier or effect declared in that block:
 
 ```salvo
 namespace Shapes {
@@ -225,11 +221,18 @@ namespace Shapes {
 let a = Shapes.Pool.area(p)                                // dotted in from outside
 ```
 
+A head in a block does not reach a declaration outside it. With `struct Person`
+at the top of the module, `namespace Shapes { fn Person.height(p: Person) -> Int
+{ … } }` is an error: `Person` is declared outside `Shapes`, so the function is
+written `fn Person.height` at the top level.
+
 **A struct, a union, an opaque type, an effect, a qualifier and a type alias of
 one name cannot share a module or a block**: each is a namespace, and two of
 them would be one namespace with colliding members (`struct Pool` beside `effect
-Pool { fn go() }` and `fn Pool.go()`). A `namespace` block is not one of these
-and may share a type's name.
+Pool { fn go() }` and `fn Pool.go()`). A `namespace` block cannot share their
+name either (`name-kind:block`): `struct Pool` beside `namespace Pool { … }` is
+refused, since the type already defines the namespace `Pool`, and the functions
+about it are written `fn Pool.f` at the top level.
 
 **A type, a qualifier and an effect are namespaces.** The functions of `Circle`
 are the functions whose full name has a `Circle` segment. A function about one
@@ -311,8 +314,8 @@ scope, a bare `new_empty()` ranks that function against `Pool.new_empty` and eve
 **Where a constructor is written.** In the module that declares the type or the
 qualifier: constructors of a type from another module are refused, so the set of
 a type's constructors is complete wherever the type is visible. At the top of a
-module or in a `namespace` block, with a dotted head (`constructor fn Pool.new`,
-or `constructor fn new` inside `namespace Pool`); a head without a type, and a
+module or in a `namespace` block, with a dotted head (`constructor fn Pool.new`);
+a head without a type (`constructor fn new`), and a
 constructor inside a struct, qualifier or effect body, are errors.
 
 **A type in a namespace block has its constructors in the block.** The head is
@@ -435,7 +438,7 @@ function type, by the call's rule. With no expected type a single candidate is
 taken, and several are an error naming them all:
 
 ```salvo
-namespace Person { fn cmp(a: Person, b: Person) -> Int { ... } }
+fn Person.cmp(a: Person, b: Person) -> Int { ... }
 fn cmp(a: Int, b: Int) -> Int { ... }
 
 let f = Person.cmp         // fine: one function, no annotation
@@ -508,14 +511,14 @@ fn LongBuffer.Idx.get(buf: LongBuffer, index: Idx(buf) Int) [] -> Long { ... }
 **Where a claim namespace sits is not fixed by the language.** A type namespace
 and a claim namespace may each be top level, and either may nest in the other
 (`IntBuffer.Idx.get` or `Idx.IntBuffer.get`); the full name is what a use must
-match, by its trailing segments. A namespace may be named like a qualifier that
-is in scope: the namespace `Idx` and the qualifier `Idx` are read by position
-(`Idx(xs) Int` is the qualifier, `Idx.get` the namespace).
+match, by its trailing segments. A qualifier is the namespace of its name, and
+the two are read by position (`Idx(xs) Int` is the qualifier, `Idx.get` the
+namespace); a `namespace Idx { … }` block beside a qualifier `Idx` of the same
+module is refused (`name-kind:block`).
 
-**A qualifier and a namespace of one name are one namespace.** A
-`qualifier Idx { ... }` body and a `namespace Idx { ... }` in one module share the
-name `Idx`, and a function of one name in both is an error rather than a silent
-shadow.
+**A qualifier and a dotted head of its name are one namespace.** A
+`qualifier Idx { ... }` body and `fn Idx.get` in one module share the name `Idx`,
+and a function of one name in both is an error rather than a silent shadow.
 
 ## Refinements
 

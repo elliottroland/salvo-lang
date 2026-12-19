@@ -393,8 +393,6 @@ struct ModuleEmitter<'a, 'p> {
     /// [kt-union-class] Render every type by its full path: inside a sealed
     /// union an arm's class shadows the names its payload is written with.
     qualify: bool,
-    /// [kt-union-class] The module's namespaced sealed unions, by dotted name with their text: nested in their namespace's `object`, or in an effect's interface that shares the namespace's name.
-    ns_unions: Vec<(String, String)>,
 }
 
 /// An `if`/`when` producing a value: its arms' values join into its type.
@@ -438,7 +436,7 @@ fn kt_local(l: &Local) -> String {
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn new(s: &'a mut Shared<'p>, module: &'a IrModule) -> Self {
-        ModuleEmitter { s, pending_allow: None, module, out: String::new(), aliases: HashMap::new(), in_fn_params: HashSet::new(), effect_vars: HashSet::new(), narrowing_subject: None, ret_is_unit: false, in_unsettled_call: false, current_impl: None, handle_locks: HashMap::new(), in_facade: false, test_arms: HashMap::new(), assigned: HashSet::new(), qualify: false, ns_unions: Vec::new(), ret_ty: None, local_tys: HashMap::new(), expect: None }
+        ModuleEmitter { s, pending_allow: None, module, out: String::new(), aliases: HashMap::new(), in_fn_params: HashSet::new(), effect_vars: HashSet::new(), narrowing_subject: None, ret_is_unit: false, in_unsettled_call: false, current_impl: None, handle_locks: HashMap::new(), in_facade: false, test_arms: HashMap::new(), assigned: HashSet::new(), qualify: false, ret_ty: None, local_tys: HashMap::new(), expect: None }
     }
 
     fn error(&mut self, msg: Message) {
@@ -502,7 +500,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
         }
-        self.ns_unions = ns_unions.clone();
         let mut roots_done: HashSet<String> = HashSet::new();
         for d in &self.module.decls {
             if !kept(d) {
@@ -1148,18 +1145,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         for a in &arms {
             self.struct_class_of(a, 1, marker.as_deref());
-        }
-        // [kt-union-class] A union declared in the namespace beside the effect nests with the message arms.
-        for (name, text) in self.ns_unions.clone() {
-            if name.strip_prefix(&prefix).is_some_and(|r| !r.contains('.')) {
-                for line in text.lines() {
-                    if line.is_empty() {
-                        self.out.push('\n');
-                    } else {
-                        self.out.push_str(&format!("    {line}\n"));
-                    }
-                }
-            }
         }
         let nested = std::mem::replace(&mut self.out, saved);
         self.out.push_str(&nested);

@@ -6,14 +6,12 @@ struct Person {
     age: Int
 }
 
-namespace Person {
-    fn make(age: Int) -> Person {
-        return Person { age: age }
-    }
+fn Person.make(age: Int) -> Person {
+    return Person { age: age }
+}
 
-    fn rank(a: Person, b: Person) -> Int {
-        return a.age - b.age
-    }
+fn Person.rank(a: Person, b: Person) -> Int {
+    return a.age - b.age
 }
 
 namespace Idx {

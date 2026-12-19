@@ -6,18 +6,15 @@
 // classes (never `inner`) and are referenced with the dotted name; a
 // namespaced qualifier canonicalizes to its flat spelling in a mangled
 // overload name [fn-emit-name].
-// A struct sharing its name with a namespace of two members, plus a
-// namespaced qualifier driving overload mangling. (`DOT_NAMES` in codegen_tests.rs.)
-// The namespace class gains a body holding its members, declared under
-// their member segment only.
-//~ emits: data class Environment(
-//~ emits: ) {
-//~|
+// A namespace of two structs, plus a namespaced qualifier driving overload
+// mangling, and a struct that holds them. (`DOT_NAMES` in codegen_tests.rs.)
+// The namespace is an `object` holding its members, declared under their
+// member segment only.
 // Never `inner`: that would need an outer instance to construct.
 //~ !emits: inner class
 // References keep the dotted spelling — valid Kotlin nested access.
 //~ emits: val id: Environment.Id
-struct Environment {
+struct Setup {
     id: Environment.Id,
     name: Environment.Name
 }
@@ -52,7 +49,7 @@ fn label(t: Environment.Tag Str) -> Str {
 
 fn main() [use] -> None {
     use StdConsole()
-    let env = Environment {
+    let env = Setup {
         //~ emits: Environment.Id(value = "prod")
         id: Environment.Id {value: "prod"},
         name: Environment.Name {value: "Production"}

@@ -4019,7 +4019,7 @@ fn goto_definition_works_inside_std() {
 // to skip `lower_base_ref` (and so never recorded a `refs` entry) for an
 // unqualified reference — only a qualified one (`Mut Option.Int`) reached
 // it. Regression for the gap found 2026-10-19 via `namespace Option { ... }`
-// sharing its name with a struct of the same name [mod-namespace].
+// beside a struct that holds its types [mod-namespace].
 #[test]
 fn hover_resolves_a_namespace_members_type_reference() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_namespace_hover");
@@ -4036,7 +4036,7 @@ fn hover_resolves_a_namespace_members_type_reference() {
     // 4     type Type = Option.Int | Option.Str | Option.Bool
     // 5 }
     // 6
-    // 7 struct Option {
+    // 7 struct Setting {
     // 8     short_name: Str?
     // 9     long_name: Str?
     // 10     description: Str
@@ -4049,7 +4049,7 @@ fn hover_resolves_a_namespace_members_type_reference() {
                 \x20   type Type = Option.Int | Option.Str | Option.Bool\n\
                 }\n\
                 \n\
-                struct Option {\n\
+                struct Setting {\n\
                 \x20   short_name: Str?\n\
                 \x20   long_name: Str?\n\
                 \x20   description: Str\n\

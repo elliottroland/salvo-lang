@@ -555,7 +555,7 @@ Conventions:
     named by the path joined with `_` (`salvo_main_Shapes_ShapeCodec`), and the factory object a host
     builds it with is named by the same joined path (`Shapes_Shapes`). A namespaced union is emitted by
     `emit_struct_namespace` with the namespace's structs, so a namespace holding only a union is an
-    `object` too. (A union named like a namespace is the checker's [union-decl-namespace-name].)
+    `object` too. (A union named like a namespace is refused, `name-kind:block` [name-kind].)
   * A subset is its ceiling's interface; a `when` over it ends in an `else`
     that throws. `Shape?` is `Shape?`. An arm's position in the type is
     turned into the declared arm by its tag, or by payload type in order. A
@@ -1022,23 +1022,19 @@ Conventions:
 * [kt-nested-dot-name] A namespaced struct [name-dot] emits as a Kotlin
   **nested** class inside its namespace's class or object — never `inner`, which
   would capture an outer instance and could not be constructed on its
-  own. The namespace class grows a body holding its members; the member
+  own. The namespace is an `object` holding its members; the member
   is declared under its own segment (`data class Id(...)`) while every
   *reference* keeps the dotted spelling (`Environment.Id`), which is
   valid Kotlin nested access and needs no import beyond the module
   wildcard [kt-imports].
-  * Because the member is a plain nested class, it never uses the outer
-    class's type parameters, so a struct sharing its name with the
-    namespace may be generic (`data class Pair<S, T>(…) { data class Label
-    … }`, referenced `Pair.Label`).
   * **Any depth** [mod-namespace]: `Outer.Inner.Thing` nests an `object`/class
     tree (`object Outer { object Inner { data class Thing … } }`), and the
     reference keeps the full dotted spelling. A `namespace X { … }` block is
-    an `object X`; a struct that is itself a namespace reopens its `data
-    class` with the nested members. The recursive emitter (`emit_struct_namespace`)
+    an `object X` (a struct and a block of one name are refused [name-kind], so no
+    struct's class is reopened). The recursive emitter (`emit_struct_namespace`)
     reads the authoritative namespace set from `ir::Module.namespaces` — a
     flattened dotted name alone cannot say whether a prefix is a namespace
-    alone or also a struct (they may share a name [mod-namespace]).
+    alone or also a struct.
   * A **namespaced free fn** does *not* nest: unlike a type, a function has no
     dotted-path requirement, so its name is **flattened** to underscores
     (`Outer.Inner.make` → `fun Outer_Inner_make`, and every call the same) —

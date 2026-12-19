@@ -26,14 +26,14 @@ fn make() [] -> Outer.Inner.Thing {
     return Outer.Inner.Thing { value: "x" }
 }
 
-// [union-decl-namespace-name] A namespace may not share its name with a union at the same
+// [name-kind] A namespace may not share its name with a union at the same
 // level: the union's arms are its tags.
 namespace Attr {
     struct S { value: Str }
     struct N { value: Str }
 }
 
-//~ error[union-decl:namespace-name]
+//~ error[name-kind:block]
 type Attr = Attr.S | Attr.N
 
 // [mod-namespace] The leading-dot shorthand also resolves inside a `type`

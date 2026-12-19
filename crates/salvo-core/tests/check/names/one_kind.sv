@@ -76,12 +76,71 @@ namespace Shops {
     }
 }
 
-//--- a namespace block may share the name of a type
+//--- a type, a qualifier and an effect each define a namespace, so a block of the name is a second
+//~ error[name-kind:block]
 struct Pool {
     n: Int
 }
 
 namespace Pool {
+    fn make(n: Int) -> Int {
+        return n
+    }
+}
+
+//--- also for an effect and a qualifier
+//~ error[name-kind:block]
+effect Net {
+    fn send(n: Int) -> Int
+}
+
+namespace Net {
+    fn make(n: Int) -> Int {
+        return n
+    }
+}
+
+//--- a type alias and an opaque struct are namespaces too
+//~ error[name-kind:block]
+type Handle = Int
+
+namespace Handle {
+    fn make(n: Int) -> Int {
+        return n
+    }
+}
+
+//~ error[name-kind:block]
+opaque struct Bag {
+    n: Int
+}
+
+namespace Bag {
+    fn make(n: Int) -> Int {
+        return n
+    }
+}
+
+//--- and inside a block
+namespace Shapes {
+    //~ error[name-kind:block]
+    struct Ring {
+        n: Int
+    }
+
+    namespace Ring {
+        fn make(n: Int) -> Int {
+            return n
+        }
+    }
+}
+
+//--- a block and a type of one name at different levels are two names
+struct Ring {
+    n: Int
+}
+
+namespace Shapes {
     fn make(n: Int) -> Int {
         return n
     }

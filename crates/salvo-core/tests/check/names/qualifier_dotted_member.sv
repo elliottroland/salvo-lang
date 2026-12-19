@@ -35,17 +35,15 @@ fn bare(n: Int) [] -> Int {
     return 0
 }
 
-//--- beside a block of the qualifier's name it is one flat name
+//--- two heads of one name and signature are one flat name
 qualifier Positive for Int {
     fn qualifies(n: Int) -> Bool {
         return n > 0
     }
 }
 
-namespace Positive {
-    fn half(n: Positive Int) -> Int {
-        return n / 2
-    }
+fn Positive.half(n: Positive Int) -> Int {
+    return n / 2
 }
 
 //~ error[fn-overload-return:duplicate-fn]

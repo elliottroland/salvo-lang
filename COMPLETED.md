@@ -168,6 +168,31 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-21 — A block's dotted heads stay inside the block, and a block cannot share a type's name (naming P4f2) ([fn-dotted-head] [name-kind] [ctor-fn] [union-decl-namespace-name])
+
+User decisions 2026-12-17, after P4f.
+
+- **Heads inside a block.** `check_dotted_heads` resolves the first segment of a head written in a `namespace` block in that block alone (`Shapes.Person`),
+  where P4f read it from the block outward. A head whose first segment names a declaration outside the block (a type of the module, an imported one, an effect
+  or a builtin such as `List`) is `fn-dotted-head:outer`: "`Person` is declared outside `Shapes`: … write `fn Person.height` at the top level". A constructor
+  keeps its own diagnostics (`ctor-fn:foreign-type` for an owner the block does not declare).
+- **A type and a block of one name.** `name-kind:block`, in the same pass as `name-kind:collision`, is reported at the struct, union or alias, opaque type,
+  effect or qualifier whose name a `namespace` block at the same level also takes (`ModuleItems.blocks` from `Module.blocks`). `ctor_split` lost its
+  "block named for the type" reading and its `names` argument; `namespace Pool { constructor fn new }` is now `ctor-fn:head`. `ModuleScope::names_type` and
+  `ModuleItems::is_type_name` had no other reader and went.
+- **`union-decl:namespace-name` is retired** into `name-kind:block`: it fired on the same shape (a union beside a block holding types), so one mistake gave
+  two diagnostics, and the new rule also covers a block with only functions. The checker's check in `report_union_problems` and its message went; the
+  [union-decl-namespace-name] rule now points at [name-kind].
+- **Rewritten.** Check data: `names/{dotted_head_first_segment,one_kind,constructors,dot_names,claim_namespaces,namespaces,ambiguous_by_name,namespace_reach,
+  namespace_values,qualifier_dotted_member,selector_trailing}.sv`, `module_imports/import_base_name.sv`, `named_unions/declarations.sv`: a block of a type's
+  functions became dotted heads (`fn Person.rank`), a struct holding a block's types was renamed (`Setup`), and the union cases name `name-kind:block`.
+  Run data `modules/n1_dot_names.sv` (the generic-struct-beside-namespace case is deleted: nothing writes it now), `functions/namespaced_reach.sv`,
+  `args/derived_parsers.sv` (`namespace Remotes` holds `Add` and `Remove`); emit data `names/dot_names.sv` (Kotlin) and `types/dot_names.sv` (Rust);
+  Kotlin `unions/namespaced.sv` lost the effect-beside-block refusal case. Docs: Modules, Names-and-Modules, Unions, Command-Line. Spec: [fn-dotted-head],
+  [name-kind], [name-dot], [mod-namespace], [ctor-fn], [union-decl-namespace-name], BACKEND_SPEC.kotlin.md ([kt-nested-dot-name]).
+- **Left for later.** The Kotlin emitter still reopens a struct's `data class` with a same-named block's members (`emit_struct_namespace`); no program reaches
+  it. P8a can delete that path with the old spellings.
+
 ### 2026-12-20 — No member bodies on types, top-level refinements, blocks that define their own names (naming P4f) ([body-member] [fn-dotted-head] [ctor-fn] [name-kind] [qual-refn-scope] [fn-attached])
 
 User decision 2026-12-17 (NAMING.md decision 14). Body members are still accepted (T12); the rest is on.

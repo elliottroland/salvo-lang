@@ -12,16 +12,12 @@ export struct Deque {
     n: Int
 }
 
-export namespace Heap {
-    fn peek(h: Heap) -> Int {
-        return h.n
-    }
+export fn Heap.peek(h: Heap) -> Int {
+    return h.n
 }
 
-export namespace Deque {
-    fn peek(d: Deque) -> Int {
-        return d.n
-    }
+export fn Deque.peek(d: Deque) -> Int {
+    return d.n
 }
 
 export fn show<T>(v: T) -> Str {
@@ -92,10 +88,8 @@ export struct Heap {
     n: Int
 }
 
-namespace Heap {
-    fn quiet(h: Heap) -> Int {
-        return h.n
-    }
+fn Heap.quiet(h: Heap) -> Int {
+    return h.n
 }
 
 // FILE: main.sv
@@ -112,16 +106,12 @@ export struct Deque {
     n: Int
 }
 
-export namespace Heap {
-    fn peek(h: Heap) -> Int {
-        return h.n
-    }
+export fn Heap.peek(h: Heap) -> Int {
+    return h.n
 }
 
-export namespace Deque {
-    fn peek(d: Deque) -> Int {
-        return d.n
-    }
+export fn Deque.peek(d: Deque) -> Int {
+    return d.n
 }
 
 // FILE: main.sv
@@ -143,16 +133,12 @@ export struct Deque {
     n: Int
 }
 
-export namespace Heap {
-    fn peek(h: Heap) -> Int {
-        return h.n
-    }
+export fn Heap.peek(h: Heap) -> Int {
+    return h.n
 }
 
-namespace Deque {
-    fn peek(d: Deque) -> Int {
-        return d.n
-    }
+fn Deque.peek(d: Deque) -> Int {
+    return d.n
 }
 
 // FILE: main.sv

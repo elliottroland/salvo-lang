@@ -2,8 +2,8 @@
 // collision ban that keeps Rust's flattened spelling unambiguous.
 
 // [name-dot] [mod-namespace] A namespaced name resolves as one dotted name,
-// and the namespace may share its name with a struct beside it.
-struct Environment {
+// and its own struct is no namespace of it.
+struct Holder {
     id: Environment.Id
 }
 
@@ -16,7 +16,7 @@ namespace Environment {
 }
 
 //--- a union and a namespace may not share a name
-// [union-decl-namespace-name] A union named like the namespace beside it is refused: an
+// [name-kind] A union named like the namespace beside it is refused: an
 // enum's cases are the union's tags (`type StorageClass = Standard | Unknown Str`).
 
 // FILE: sc.sv
@@ -25,12 +25,12 @@ export namespace StorageClass {
     struct Unknown { value: Str }
 }
 
-//~ error[union-decl:namespace-name]
+//~ error[name-kind:block]
 export type StorageClass = StorageClass.Standard | StorageClass.Unknown
 
-//--- a generic struct may share its name with a namespace
-// [name-dot] [mod-namespace] The namespace is a separate facet, so the struct
-// beside it may be generic: the members cannot see its type parameters.
+//--- a generic struct may not share its name with a namespace
+// [name-kind] A struct defines the namespace of its name, generic or not.
+//~ error[name-kind:block]
 struct Pair<S, T> {
     first: S,
     second: T
@@ -80,11 +80,11 @@ namespace Environment {
 }
 
 //--- importing a namespace brings its members
-// [name-dot-import] Importing a namespace brings its members, and the struct
-// of the same name with them; importing a member directly works too.
+// [name-dot-import] Importing a namespace brings its members; importing a
+// member directly works too.
 
 // FILE: types.sv
-export struct Environment {
+export struct Holder {
     id: Environment.Id
 }
 
@@ -96,8 +96,9 @@ export namespace Environment {
 
 // FILE: main.sv
 import types.Environment
+import types.Holder
 
-fn read(e: Environment) -> Str {
+fn read(e: Holder) -> Str {
     return e.id.value
 }
 

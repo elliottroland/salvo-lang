@@ -107,8 +107,7 @@ pub struct Module {
     /// namespace bodies were flattened into dotted names. A namespace leaves
     /// no other trace after flattening, so this is how `check_dot_names`, the
     /// `.Thing` sugar and LSP know a dotted prefix was a namespace — a
-    /// namespace may share its name with a type, so it is not enough to look
-    /// for a declaration [mod-namespace].
+    /// namespace leaves no declaration to look for [mod-namespace].
     pub namespaces: Vec<String>,
     /// [mod-namespace] The dotted paths of the `namespace` *blocks* of this
     /// file, a subset of `namespaces` (which also holds the namespaces dotted

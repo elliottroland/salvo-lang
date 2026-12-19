@@ -64,10 +64,8 @@ struct Pair {
     a: Int
 }
 
-namespace Pair {
-    fn weigh(p: Pair) -> Int {
-        return p.a
-    }
+fn Pair.weigh(p: Pair) -> Int {
+    return p.a
 }
 
 namespace Other {

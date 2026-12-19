@@ -910,6 +910,12 @@ messages! {
          head's first segment is a type, qualifier or effect, and a block defines its \
          members inside it, so write `namespace {block} {{ fn {inside} }}`"
     );
+    /// A dotted head in a `namespace` block whose first segment names an outer declaration.
+    fn_dotted_head_outer = "fn-dotted-head:outer" (name: &str, first: &str, block: &str) => format!(
+        "`{first}` is declared outside `{block}`: a dotted head inside a namespace block \
+         names a type, qualifier or effect declared in that block, so write `fn {name}` at \
+         the top level"
+    );
     /// A dotted head whose first segment names nothing.
     fn_dotted_head_unresolved = "fn-dotted-head:unresolved" (name: &str, first: &str) => format!(
         "`fn {name}` is declared in the namespace of `{first}`, which is no type, \
@@ -2491,6 +2497,15 @@ messages! {
         "`{name}` is declared as {other} and as {kind} in module `{module}`: a struct, union, \
          opaque type, effect, qualifier and type alias each own the namespace of their name, \
          so one name is one of them"
+    );
+
+    // [name-kind]
+    /// A type, qualifier or effect with the name of a `namespace` block at its level.
+    name_kind_block = "name-kind:block" (name: &str, kind: &str, module: &dyn std::fmt::Display) => format!(
+        "`{name}` is declared as {kind} and as a `namespace` block in module `{module}`: a \
+         struct, union, opaque type, effect and qualifier each define the namespace of their \
+         name, so a block of that name is a second one; write the block's contents with \
+         dotted heads (`fn {name}.f`)"
     );
 
     // [body-member]
@@ -5926,10 +5941,6 @@ messages! {
     /// [union-decl] An arm whose type is a type variable and has no tag.
     union_decl_untagged_variable = "union-decl:untagged-variable" (name: &str) => format!(
         "an arm of type `{name}` must be tagged, since a type variable names no tag: write `Tag {name}`"
-    );
-    /// [union-decl-namespace-name] A union whose name is also a namespace's in its module.
-    union_decl_namespace_name = "union-decl:namespace-name" (name: &str, member: &str) => format!(
-        "the union `{name}` is named like the namespace beside it (`{member}`): a union's arms are its tags, so write them as tags (`type {name} = Num Float | Text Str`) and drop the namespace, or rename one"
     );
     /// [union-struct-arm] A struct-like arm the per-file expansion did not declare (a compiler fault).
     union_struct_arm_undeclared = "union-struct-arm:undeclared" () => format!(

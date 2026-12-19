@@ -9,14 +9,12 @@ export struct Box {
     n: Int
 }
 
-export namespace Box {
-    fn size(b: Box) -> Int {
-        return b.n
-    }
+export fn Box.size(b: Box) -> Int {
+    return b.n
+}
 
-    fn weight(n: Int) -> Int {
-        return n
-    }
+export fn Box.weight(n: Int) -> Int {
+    return n
 }
 
 // FILE: b/m.sv
@@ -24,10 +22,8 @@ export struct Crate {
     n: Int
 }
 
-export namespace Crate {
-    fn weight(n: Int) -> Int {
-        return n + 1
-    }
+export fn Crate.weight(n: Int) -> Int {
+    return n + 1
 }
 
 // FILE: mm.sv

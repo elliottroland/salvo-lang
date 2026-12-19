@@ -85,19 +85,65 @@ fn pool_area(p: Shapes.Pool) [] -> Int {
     return Shapes.Pool.area(p)
 }
 
-//--- a type outside the block is read when the block has none of that name
+//--- a type outside the block is the top-level form's, so the block refuses it
 struct Person {
     age: Int
 }
 
 namespace Shapes {
+    //~ error[fn-dotted-head:outer]
     fn Person.height(p: Person) -> Int {
         return p.age
     }
 }
 
-fn height(p: Person) [] -> Int {
-    return Shapes.Person.height(p)
+//--- the top-level form of the same head declares it
+struct Person {
+    age: Int
+}
+
+fn Person.height(p: Person) -> Int {
+    return p.age
+}
+
+//--- a builtin, a foreign type and an effect outside the block are outside too
+effect Net {
+    fn send(n: Int) -> Int
+}
+
+namespace Shapes {
+    //~ error[fn-dotted-head:outer]
+    fn List.first_or(xs: List<Int>) -> Int {
+        return 0
+    }
+
+    //~ error[fn-dotted-head:outer]
+    fn Net.twice(n: Int) [Net] -> Int {
+        return n
+    }
+
+    //~ error[fn-dotted-head:outer]
+    fn Int.twice(n: Int) -> Int {
+        return n + n
+    }
+}
+
+//--- a type declared in an enclosing block is outside a nested one
+namespace Outer {
+    struct Pool {
+        n: Int
+    }
+
+    namespace Inner {
+        //~ error[fn-dotted-head:outer]
+        fn Pool.area(p: Outer.Pool) -> Int {
+            return p.n
+        }
+    }
+
+    fn Pool.size(p: Outer.Pool) -> Int {
+        return p.n
+    }
 }
 
 //--- a head in a block names the block's nested block no more than the top does

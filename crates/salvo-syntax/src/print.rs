@@ -1617,6 +1617,11 @@ impl<'n> Printer<'n> {
     /// [mod-namespace] A flattened declaration (`Outer.Inner.Thing`) back in
     /// the namespaces it was declared in.
     fn namespaced(&mut self, item: &Item, namespaces: &[String], attached: &HashMap<&str, Vec<&FnDecl>>) {
+        // A message or union arm's struct is the compiler's, shown as a comment
+        // with no block around it: a block of its type's name is not source.
+        if matches!(item, Item::Struct(st) if st.message_arm.is_some() || st.union_arm.is_some()) {
+            return self.item(item, None, attached);
+        }
         let name = item_name(item);
         let prefix = name.and_then(|n| {
             namespaces

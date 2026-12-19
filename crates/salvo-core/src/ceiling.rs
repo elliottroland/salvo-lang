@@ -207,7 +207,7 @@ fn lead_of(q: &TypeRef, scope: &ModuleScope<'_>, own: &str) -> Lead {
 fn lead_by(q: &TypeRef, own: &str, member: &dyn Fn(&str) -> bool, qualifier: impl Fn(&str) -> Option<bool>) -> Lead {
     let n = q.name.name.as_str();
     // A name that is a member of the declaration's namespace is that type, not a tag
-    // (`union-decl:namespace-name` refuses the declaration).
+    // (`name-kind:block` refuses the declaration).
     if q.args.is_empty() && q.value_args.is_empty() && q.from.is_empty() && q.at.is_none() && !q.binder && self_tag(n, own).is_some() && !member(n) {
         return Lead::Fresh;
     }

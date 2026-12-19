@@ -57,6 +57,21 @@ namespace Shapes {
     }
 }
 
+//--- a block named for its type is not the type's namespace
+// [name-kind] The type defines its namespace, so the block of its name is
+// refused and a constructor in it has no type in its head.
+//~ error[name-kind:block]
+struct Ring {
+    n: Int
+}
+
+namespace Ring {
+    //~ error[ctor-fn:head]
+    constructor fn new(n: Int) [] -> Ring {
+        return Ring { n: n }
+    }
+}
+
 //--- a type at the top of the module keeps its constructor at the top
 struct Plain {
     n: Int

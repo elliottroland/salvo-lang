@@ -98,8 +98,7 @@ fn main() [use, spawn] -> None {
 
 //--- messages_through_a_namespace_import
 // [actor-message] [mod-namespace] The arms are a namespace named after the
-// effect: `import shop.Inventory` brings the effect and its messages, and a
-// namespace the program writes under the name holds its own types beside them.
+// effect: `import shop.Inventory` brings the effect and its messages.
 import shop.Inventory
 import shop.Store
 
@@ -115,8 +114,6 @@ fn main() [use, spawn] {
     use StdConsole()
     let m = Inventory.Restock { qty: 2 }
     println(describe(m))
-    let n = Inventory.Note { text: "noted" }
-    println(n.text)
     let s = spawn Store() on pool(1)
     send(s, Inventory.Restock { qty: 3 })
     let _ = waitfor r: Reply<Int> { s.done(r) }
@@ -134,13 +131,8 @@ export handler Store() [Console] for Ordered Inventory {
     send fn clear() {}
     send fn done(out: Reply<Int>) => !out { out.send(1) }
 }
-
-export namespace Inventory {
-    export struct Note { text: Str }
-}
 //= stdout
 //= restock 2
-//= noted
 //= restock 3
 
 //--- a_message_known_to_be_one_arm

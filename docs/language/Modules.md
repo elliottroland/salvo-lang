@@ -440,8 +440,10 @@ function by that name everywhere else.
 
 ### A namespace beside a type
 
-A namespace may **not** share its name with a union. A union's arms are its
-tags, so a tagged union needs no namespace to keep them apart:
+A struct, a union, an opaque type, a qualifier and an effect each define the
+namespace of their name, so a `namespace` block may **not** share its name with
+one (`name-kind:block`). For a union this means its arms are its tags, and a
+tagged union needs no namespace to keep them apart:
 
 ```salvo
 type Attribute = S Str | N Str | Null Bool
@@ -461,7 +463,7 @@ type AttributeValue = Wire.S | Wire.N | Wire.Null
 ```
 
 Writing `namespace AttributeValue { … }` beside `type AttributeValue = …` is
-an error naming the namespace's member, which asks for tags instead.
+an error, which asks for tags or another name for the block.
 
 ### The leading-dot shorthand
 
@@ -526,13 +528,13 @@ struct Body { bytes: Bytes } // Wire.Body
 
 ### A namespace beside a struct
 
-A namespace may share its name with a struct too, so the wrapper types of a
-value live under the value's own name. The struct may be generic; the
-namespace's members are separate declarations and cannot see its type
-parameters:
+A struct defines the namespace of its name too, so a block of that name is a
+second one. The wrapper types of a value live in a block under another name,
+and the functions about the struct are written with dotted heads
+(`fn Environment.tag`):
 
 ```salvo
-struct Environment { id: Environment.Id, name: Environment.Name }
+struct Setup { id: Environment.Id, name: Environment.Name }
 
 namespace Environment {
     struct Id { value: Str }

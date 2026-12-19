@@ -732,7 +732,7 @@ the module level as a struct's body fns are, with the union's visibility. A body
 type is an error, and so is anything but a `fn` or a `refn` in it.
 <!-- end removed by naming P8a -->
 
-A union may not share its name with a namespace of its module (`union-decl:namespace-name`): `namespace Json { struct
+A union may not share its name with a namespace of its module (`name-kind:block`): `namespace Json { struct
 Num { … } }` beside `type Json = Json.Num | Str` is refused, and the arms are written as tags instead (`type Json = Num
 Float | Text Str`).
 

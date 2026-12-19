@@ -684,14 +684,6 @@ Conventions:
   tag"); a use of that tag reads as `Unknown` and reports nothing more. A `None` beside one other arm is that
   arm's optional, not a second arm (`type Maybe = Maybe Int | None` is not refused). `type Code = Code Int` stays valid
   [union-tag-scope].
-* [union-decl-namespace-name] **A union may not share its name with a namespace of its module**
-  (user decision 2026-12, the named-unions design record thirty-fourth batch, N14e): `type Json = Json.Num |
-  Json.Text` beside `namespace Json { struct Num … }` is `union-decl:namespace-name`, on every
-  backend, naming a member of the namespace and asking for tagged arms (`type Json = Num Float |
-  Text Str`). The shape kept a union's arms apart before tags existed; tags do that now. A
-  namespace's members are its structs, unions, effects and qualifiers
-  (`Checker::report_union_problems`). A union declared *inside* a namespace (`Shapes.Shape`) is
-  the language's, on every backend (Kotlin nests it in the namespace's `object`, [kt-union-class]).
 * [union-tag-apply] **`Good x` applies a tag a union declares to the next
   postfix expression** (user decision 2026-12): `Good f(x)` tags the call, `Good
   x.y` the field read, `Good Bad x` is `Good (Bad x)`, and `Good x + 1` is
@@ -8018,12 +8010,14 @@ Conventions:
     `Idx.IntBuffer.get`); which is used is std's convention, and user code may choose differently. Either order is
     written in a dotted head [fn-dotted-head] (`fn IntBuffer.Idx.get`, `fn Idx.IntBuffer.get`) or in nested blocks, and
     the full name is what a use matches, by its trailing segments.
-  * A namespace may be named like a qualifier in scope (`Idx`, `NonEmpty`); position tells them apart (`Idx(xs) Int`
-    is the qualifier, `Idx.get` the namespace). Verified (NAMING_PLAN.md V1 to V6) and pinned by
+  * A qualifier is the namespace of its name (`Idx`, `NonEmpty`); position tells them apart (`Idx(xs) Int`
+    is the qualifier, `Idx.get` the namespace). A `namespace Idx { … }` block beside the qualifier of the same module is
+    `name-kind:block` [name-kind]. Verified (NAMING_PLAN.md V1 to V6) and pinned by
     `check/names/claim_namespaces.sv`.
-  * **A qualifier body and a namespace of one name in one module are one namespace** (N3, user decision 2026-12-17):
+  * **A qualifier body and a dotted head of its name in one module are one namespace** (N3, user decision 2026-12-17):
     a same-named function in both is the declaration error `ns-claim:body-and-namespace`, not a silent shadow (the
-    body's function won a call and the namespace's was unreachable).
+    body's function won a call and the namespace's was unreachable). A block of the qualifier's name is refused outright
+    [name-kind].
 
 <!-- naming P4 -->
 * [fn-dotted-head] **A function in a namespace is declared with a dotted head** (Q-A (b), user decision
@@ -8035,11 +8029,14 @@ Conventions:
   Inside a `namespace X` block the head is relative to the block (`fn Inner.make` in `namespace Outer` is
   `Outer.Inner.make`).
   * **The first segment names a type, a qualifier or an effect** (naming decision 14), resolved where the head is
-    written: from the `namespace` block it is in outward, then the module's scope, a type of another module and the
-    comptime kinds (`Struct`, `Union`) included. `fn Person.cmp` for a struct, `fn Idx.get` for a qualifier,
+    written: at the top of a module in the module's scope (a type of another module and the comptime kinds,
+    `Struct` and `Union`, included), inside a `namespace` block in the block alone. `fn Person.cmp` for a struct, `fn Idx.get` for a qualifier,
     `fn Fs.close` for an effect. It is never a namespace block: `fn Shapes.area` beside `namespace Shapes { … }` is
-    `fn-dotted-head:namespace-block` and is written `namespace Shapes { fn area(…) }` (a block that is also a type
-    resolves as the type). A first segment that names nothing is `fn-dotted-head:unresolved`. A `constructor fn` takes
+    `fn-dotted-head:namespace-block` and is written `namespace Shapes { fn area(…) }`. A first segment that names
+    nothing is `fn-dotted-head:unresolved`. **Inside a block** the first segment names a type, qualifier or effect
+    declared in that block (`namespace Shapes { struct Pool …; fn Pool.area … }` is `Shapes.Pool.area`); one that names
+    a declaration outside the block, of the module, another module or the builtins, is `fn-dotted-head:outer`, which
+    says to write the head at the top level (`fn Person.height`, not `namespace Shapes { fn Person.height }`). A `constructor fn` takes
     the same rule with its own diagnostic [ctor-fn].
   * Types, qualifiers, effects and handlers take the block (`struct Environment.Id` is a parse error). The head is
     for a function at the top of a module or in a block: in a struct's, union's, qualifier's, effect's, handler's or
@@ -8102,8 +8099,8 @@ Conventions:
     longest-prefix owner): `namespace Shapes { struct Pool { n: Int }  constructor fn Pool.new(n: Int) -> Shapes.Pool
     { … } }`, where the head is relative to the block, so the owner is `Shapes.Pool` and the path is the qualifiers
     after it. Written outside the block, `constructor fn Shapes.Pool.new` is `ctor-fn:namespace-head`, naming the
-    block form; the owner must still be a type the module declares (`ctor-fn:foreign-type`). A block named for its
-    type (`namespace Pool` beside `struct Pool`) is that type's namespace too, so `new` in it is `Pool.new`. The call
+    block form; the owner must still be a type the module declares (`ctor-fn:foreign-type`). A block named for a
+    type is refused (`name-kind:block`), so a head always names its type [name-kind]. The call
     is unchanged and dots in from outside: `Shapes.Pool(1)`, `Mut Shapes.Pool(1)`, `import geo/Shapes.Pool`.
   * **Where it is written.** Only at the top of a module or in a `namespace` block: a flat head
     (`constructor fn make`) is `ctor-fn:head`, a constructor in a struct, type, qualifier, effect, handler or `fns`
@@ -20190,13 +20187,9 @@ between endpoints and delivers what arrives into the scheduler.
   annotations, `for` types, `is` checks, `+Q` constructors, `canbe`
   clauses, deduction clauses, struct literals; the leading-dot shorthand
   (`.Id`) applies wherever an expected type is in view [mod-namespace].
-  * A struct may share its name with the namespace beside it (`struct
-    Environment { id: Environment.Id }`). The struct may be generic: the
-    namespace's members cannot see its type parameters, and Kotlin nests them
-    as plain nested classes [kt-nested-dot-name]. A **union** may not
-    [union-decl-namespace-name]: its arms are its tags, which is how a
-    generated enum keeps its cases apart from another enum's (`type
-    StorageClass = Standard | Glacier | Other Str`).
+  * A struct, union, opaque type, effect or qualifier may not share its name with a namespace block at its level
+    [name-kind]. A union's arms are its tags, which is how a generated enum keeps its cases apart from another
+    enum's (`type StorageClass = Standard | Glacier | Other Str`).
   * **Collision ban:** nothing visible in the file may carry the
     *concatenated* spelling (`EnvironmentId` beside `Environment.Id`).
     The Rust backend flattens namespaced names, and overload mangling embeds
@@ -20226,13 +20219,10 @@ between endpoints and delivers what arrives into the scheduler.
   annotations, `for` types, `is` checks, `+Q` constructors, `canbe`
   clauses, deduction clauses, struct literals; the leading-dot shorthand
   (`.Id`) applies wherever an expected type is in view [mod-namespace].
-  * A struct may share its name with the namespace beside it (`struct
-    Environment { id: Environment.Id }`). The struct may be generic: the
-    namespace's members cannot see its type parameters, and Kotlin nests them
-    as plain nested classes [kt-nested-dot-name]. A **union** may not
-    [union-decl-namespace-name]: its arms are its tags, which is how a
-    generated enum keeps its cases apart from another enum's (`type
-    StorageClass = Standard | Glacier | Other Str`).
+  * A struct, union, opaque type, effect or qualifier may not share its name with a namespace block at its level
+    [name-kind]; a struct that uses a block's types is named otherwise (`struct Setup { id: Environment.Id }` beside
+    `namespace Environment { struct Id … }`). A union's arms are its tags, which is how a generated enum keeps its cases
+    apart from another enum's (`type StorageClass = Standard | Glacier | Other Str`).
   * **Collision ban:** nothing visible in the file may carry the
     *concatenated* spelling (`EnvironmentId` beside `Environment.Id`).
     The Rust backend flattens namespaced names, and overload mangling embeds
@@ -20255,8 +20245,12 @@ between endpoints and delivers what arrives into the scheduler.
   namespace with colliding members (`struct Pool` beside `effect Pool { fn go() }` and `fn Pool.go()`). The rule reads
   the flat name, so a block's `Shapes.Pool` and a top-level one are two names, and two blocks of one name are one.
   Declarations of one kind keep their own rules: a duplicate is `mod-collision:duplicate`, and a qualifier over several
-  subject types is one kind [qual-overload]. A `namespace` block is no declaration of these kinds and may share a
-  type's name.
+  subject types is one kind [qual-overload]. **A `namespace` block of the same name at the same level is a second
+  namespace too** (user decision 2026-12-17, after P4f): `struct Pool` beside `namespace Pool { … }` is
+  `name-kind:block`, reported at the type, qualifier or effect; the functions about the type are `fn Pool.f` at the
+  top level, and a block's own contents live under a name no type has. This includes a union (`type Json = …`
+  beside `namespace Json`): its arms are its tags (`type Json = Num Float | Text Str`), on every backend. A union declared *inside* a
+  namespace (`Shapes.Shape`) is the language's, on every backend (Kotlin nests it in the namespace's `object`, [kt-union-class]).
 * [mod-namespace] A **`namespace X { … }`** groups any top-level declarations —
   functions, types, structs, qualifiers, effects, handlers, and nested
   namespaces — under a capitalized name (user decision 2026-10-16). `namespace`
@@ -20271,11 +20265,9 @@ between endpoints and delivers what arrives into the scheduler.
   [syntax-lowered], and its `...` [expr-terminal-scope]), so the rest of
   the compiler handles it as one name [name-dot]. Namespaces nest to
   any depth (`Outer.Inner.Thing`).
-  * A namespace is a **separate facet**: it may share its name with a struct at
-    the same level — `namespace Environment { … }` beside `struct Environment`
-    — but not with a union [union-decl-namespace-name]. Two namespaces of one
-    name at one level, or any other kind-vs-namespace clash, is a collision
-    [mod-collision].
+  * A namespace block may not share its name with a struct, union, opaque type, effect or qualifier at the same
+    level (`name-kind:block` [name-kind]): each of those defines the namespace of its name. Two namespaces of one
+    name at one level are one namespace [mod-collision].
   * **A block is the only body that defines names, and only inside it** (naming decision 14): a dotted head
     names a type, a qualifier or an effect, never a block [fn-dotted-head], so a block's members are written in
     the block (`namespace Shapes { constructor fn Pool.new(…) }`) and referred to by dotting in from outside

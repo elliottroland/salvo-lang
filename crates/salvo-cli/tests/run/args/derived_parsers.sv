@@ -357,10 +357,10 @@ struct Clone : FromArgs<self> by args {
 
 // Manage remotes.
 struct Remote : FromArgs<self> by args {
-    Subcommand command: (Remote.Add | Remote.Remove)?
+    Subcommand command: (Remotes.Add | Remotes.Remove)?
 }
 
-namespace Remote {
+namespace Remotes {
     // Add a remote.
     struct Add : FromArgs<self> by args {
         Positional name: Str
@@ -381,8 +381,8 @@ fn describe(g: Git) [] -> Str => g {
         is Remote c_remote {
             let sub = c_remote.command
             when sub {
-                is Remote.Add sub_add { return "remote add ${sub_add.name} ${sub_add.url}" }
-                is Remote.Remove sub_remove { return "remote rm ${sub_remove.name}" }
+                is Remotes.Add sub_add { return "remote add ${sub_add.name} ${sub_add.url}" }
+                is Remotes.Remove sub_remove { return "remote rm ${sub_remove.name}" }
                 is None { return "remote" }
             }
         }
@@ -419,7 +419,7 @@ fn main() [use] -> None {
     show(List("remote", "add", "--help"))
 }
 
-type AddOrRemove = Remote.Add | Remote.Remove
+type AddOrRemove = Remotes.Add | Remotes.Remove
 //= stdout
 //= ok true clone URL 1
 //= ok false remote add origin u

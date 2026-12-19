@@ -7,10 +7,8 @@ struct Person {
     age: Int
 }
 
-namespace Person {
-    fn rank(a: Person, b: Person) -> Int {
-        return a.age - b.age
-    }
+fn Person.rank(a: Person, b: Person) -> Int {
+    return a.age - b.age
 }
 
 fn rank_ints(a: Int, b: Int) -> Int {
