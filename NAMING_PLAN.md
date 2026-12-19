@@ -820,13 +820,13 @@ P0, P1 (parallel) ──> hard stop 1 ──> P2 ─┐
 | P4d | done | fff1a45d1 (P4f2 874d7aefd) | notes/NM-P4d.md, NM-P4f2.md; P4d2 follows (decision 15) |
 | P4d2 | done | f658bbaab | notes/NM-P4d2.md |
 | P4g | done | 9527d116f | notes/NM-P4g.md; dry run notes/NM-P4g-dryrun/ (1,026 edits) |
-| P4d3 | running | | |
+| P4d3 | done | 4a99f5093 | notes/NM-P4d3.md |
 | P4e | done | d597eca43 | notes/NM-P4e.md; namespaced-type constructors moved to P4f |
 | P4f | done | 282f71a93 | notes/NM-P4f.md; two follow-ups (block-local heads, block vs type name) in P4f2 |
 | P5 | done; hard stop 2 passed (decision 12) | f88d65a48 | notes/NM-P5.md; dry run notes/NM-P5-dryrun/ approved |
 | P5b | done | 9fc34e8dc | notes/NM-P5b.md; second dry run notes/NM-P5-dryrun2/ (1,764 edits) |
 | P5c | done | c40bef3b0 | notes/NM-P5c.md; dry run notes/NM-P5c-dryrun/ (122 members moved) |
-| P6a | not started | | |
+| P6a | running | | |
 | P6b | not started | | |
 | P7a to P7d | not started | | |
 | P8a | not started | | |

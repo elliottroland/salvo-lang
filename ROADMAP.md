@@ -220,6 +220,8 @@ arm handled in another arm now passes the linear check and compiles on both back
   unions only. The same shape written as nested `if x is Shop.Add | Shop.Clear { … } else { if x is Shop.Report r { … } }` is
   "`x` still owns a linear value" at the end, since two `is` tests are no exhaustiveness proof.
 
+- **A parenthesised face does not take sends** (found by naming P4d3, 2026-12-17): in `handler H for Ordered (A), B { … }`, a send through the face (`put_via@A`) reports "no handler for effect `A`"; the unparenthesised `for Ordered A, B` works. The builder's face list now reads parenthesised faces as the checker's `handler_faces` does; the send path does not.
+
 **Left by NV3 (2026-12-17, [type-union-join]):**
 - **A generic struct literal whose fields are tag applications infers no type argument** (pre-existing, found by NV3):
   `struct Pair<T> { a: T, b: T }`, `let p = Pair { a: Ok 1, b: Ok 2 }` is a `Pair` with no argument, and the generated code is
