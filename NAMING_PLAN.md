@@ -826,8 +826,8 @@ P0, P1 (parallel) ──> hard stop 1 ──> P2 ─┐
 | P5 | done; hard stop 2 passed (decision 12) | f88d65a48 | notes/NM-P5.md; dry run notes/NM-P5-dryrun/ approved |
 | P5b | done | 9fc34e8dc | notes/NM-P5b.md; second dry run notes/NM-P5-dryrun2/ (1,764 edits) |
 | P5c | done | c40bef3b0 | notes/NM-P5c.md; dry run notes/NM-P5c-dryrun/ (122 members moved) |
-| P6a | running | | |
-| P6b | not started | | |
+| P6a | done | be3f33f02 | notes/NM-P6a.md; red tests listed with owners P7a–c/P9 |
+| P6b | running | | then the batch nextest |
 | P7a to P7d | not started | | |
 | P8a | not started | | |
 | P8b | not started | | |
