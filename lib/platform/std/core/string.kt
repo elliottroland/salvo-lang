@@ -25,7 +25,7 @@ fun split(str: String, sep: String): MutableList<String> = str.split(sep).toMuta
 
 fun Str_index_of(str: String, needle: String): Int? = str.indexOf(needle).takeIf { it >= 0 }
 
-fun indexOfFrom(str: String, needle: String, from: Int): Int? =
+fun Str_index_of_from(str: String, needle: String, from: Int): Int? =
     str.indexOf(needle, from.coerceAtLeast(0)).takeIf { it >= 0 }
 
 fun lastIndexOf(str: String, needle: String): Int? = str.lastIndexOf(needle).takeIf { it >= 0 }
@@ -75,7 +75,7 @@ fun Str_append(str: MutStr, text: String) {
 }
 
 // [str-char] One character, without making a string of it first.
-fun appendChar(str: MutStr, char: Char) {
+fun Str_append_char(str: MutStr, char: Char) {
     str.append(char)
 }
 

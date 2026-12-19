@@ -154,7 +154,7 @@ fn longer(s: Str) -> Bool { return size(s) > 2 }
 let vs = filter(iter(ws), (s) -> size(s) > 1)   // a Mut List<Str in ws>
 any(vs, longer)                                 // fine: `longer` keeps `s`
 let short = filter(vs, longer)
-let m = to_map(vs, (v) -> (v, size(v)))         // std's `hash` and `eq` of `Str` read the keys
+let m = to_map_by(vs, (v) -> (v, size(v)))      // std's `hash` and `eq` of `Str` read the keys
 ```
 
 A function that **consumes** its parameter (`=> !s`) does not fit: it would

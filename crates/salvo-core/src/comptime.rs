@@ -1856,7 +1856,15 @@ fn stamp_test<'w>(
         if !template.body.as_ref().is_some_and(|b| mentions_name(b, &p.name.name)) {
             continue;
         }
-        let callee = Expr::Ident(Ident { name: if from_site { "arg_or" } else { "arg_or_manifest" }.to_string(), span: site });
+        // The `Long?` overloads are `arg_or_opt` and `arg_or_manifest_opt`.
+        let optional = matches!(&p.ty, Type::Nullable { .. });
+        let callee_name = match (from_site, optional) {
+            (true, false) => "arg_or",
+            (true, true) => "arg_or_opt",
+            (false, false) => "arg_or_manifest",
+            (false, true) => "arg_or_manifest_opt",
+        };
+        let callee = Expr::Ident(Ident { name: callee_name.to_string(), span: site });
         let call = Expr::Call {
             callee: Box::new(callee),
             type_callee: None,

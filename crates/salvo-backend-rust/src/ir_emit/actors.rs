@@ -672,7 +672,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     Some(format!("({tok}).send(std::boxed::Box::<{rs}>::new({val}))"))
                 }
             }
-            ("pool", 2) if recv == Some("Int") => {
+            ("pool_with_sink", 2) if recv == Some("Int") => {
                 let a = self.value(&args[0], indent);
                 let b = self.value(&args[1], indent);
                 let faults = self.s.interface(known::FAULTS_EFFECT)?;

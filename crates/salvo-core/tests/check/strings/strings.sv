@@ -113,7 +113,7 @@ fn non_native_field(o: Outer) -> None => o {
 // already was, since the text may be empty.
 fn a_character_makes_a_string_non_empty() -> None {
     let s = Mut Str()
-    append(s, 'x')
+    append_char(s, 'x')
     type!(s: NonEmpty Mut Str)
 }
 

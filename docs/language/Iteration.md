@@ -16,7 +16,7 @@ let xs = List(1, 2, 3, 4, 5)
 for x in xs {
     println("${x}")                                  // 1, 2, 3, 4, 5
 }
-for i in range(3) {
+for i in range(0, 3) {
     println("${i}")                                  // 0, 1, 2
 }
 
@@ -89,7 +89,7 @@ keeps the position a loop reached, so one loop can read part of it and
 leave the rest for another, or for a function:
 
 ```salvo
-let it = range(5)
+let it = range(0, 5)
 for i in it {
     if i == 1 {
         break

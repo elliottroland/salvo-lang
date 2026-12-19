@@ -101,7 +101,7 @@ fn download(bucket: Str, key: Str, path: Path) [S3, Fs, Console] => bucket, key,
             when target {
                 is Err target_err {
                     println("open ${path}: ${detach(target_err)}")
-                    let closed = close(body)
+                    let closed = in_close(body)
                     if closed is Err closed_err {
                         ignore(closed_err)
                     }

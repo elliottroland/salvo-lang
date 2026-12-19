@@ -278,7 +278,7 @@ fn bump(i: Mut Item) -> None => i: Mut {
 
 fn main() [use] {
     use StdConsole()
-    let d: Mut Deque<Mut Item> = mut_deque_of()
+    let d: Mut Deque<Mut Item> = Mut Deque()
     add_first(d, Mut Item { n: 1 })
     add_last(d, Mut Item { n: 2 })
     let h = get(d, 1) ?: unreachable!()
@@ -1990,7 +1990,7 @@ iter fn iter(r: Range) -> Int {
 
 fn main() [use] -> None {
     use StdConsole()
-    // `std.core.range` declares a `range(Int, Int)` too, and nothing separates the
+    // `std.core.range` declares a `range(Int, Int, Int = 1)` too, and nothing separates the
     // two by signature, so the call names the place [fn-overload-ambiguous].
     for i in range@main(1, 4) {
         println("${i}")

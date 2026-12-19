@@ -13,7 +13,7 @@
 // of an array or a list, seen as one value without copying it. The range
 // step `arr[from..to]` and [slice] answer one, a projection of the place it
 // views (`Array<T> in xs`, or `Mut Array<T> in xs` from a `Mut`
-// root): `slice(xs)[i]` is the element `xs[from + i]` itself, a write
+// root): `slice_all(xs)[i]` is the element `xs[from + i]` itself, a write
 // through a `Mut` slice is a write to its root, and a function written over
 // `Array<T>` takes a whole array, a slice of one, and a slice of a list
 // alike.
@@ -204,12 +204,12 @@ export fn Mut.slice<T>(array: Mut Array<T>, from: Int, to: Int) [] -> Mut Array<
 
 // The whole array as a slice: what a function over a slice is handed to
 // work on every element.
-export fn slice<T>(array: Array<T>) [] -> Array<T> in array => array {
+export fn Array.slice_all<T>(array: Array<T>) [] -> Array<T> in array => array {
     return array[0..size(array)]
 }
 
 // [slice] of the whole of a `Mut` array, which may be written through.
-export fn slice<T>(array: Mut Array<T>) [] -> Mut Array<T> in array => array {
+export fn Mut.slice_all<T>(array: Mut Array<T>) [] -> Mut Array<T> in array => array {
     return array[0..size(array)]
 }
 

@@ -3723,7 +3723,7 @@ Conventions:
   sorted set), `to_set` (from a list — duplicates collapse, first-appearance
   order), and **two `to_map` forms** (user decision 2026-09-12): from a list
   of pairs, and from a list of anything plus a rule
-  (`to_map(words, (w) -> (w, size(w)))`). Duplicate keys are last-wins
+  (`to_map_by(words, (w) -> (w, size(w)))`). Duplicate keys are last-wins
   throughout [col-duplicate-keys].
 * [col-duplicate-keys] **A repeated key keeps its first place and takes its
   last value**, wherever a map or set is built from entries that repeat one:
@@ -4045,13 +4045,13 @@ Conventions:
     message, `salvo: index out of range at <module>:<line>:<col>`
     [col-index-trap], `a > b` included (an agent's call, as Rust's slicing
     traps; ROADMAP §0ca).
-  * std: `std.core.array`'s `slice(a, from, to)` and `slice(a)` (both
+  * std: `std.core.array`'s `slice(a, from, to)` and `slice_all(a)` (both
     permissions, Salvo over the range step), `swap` (intrinsic, traps out
     of range), `sort` (stable, in place, over a private intrinsic),
     `reverse` and `fill` (Salvo; `fill` copies its value per element),
     `to_str`, and the `disjoint` overload for arrays [proj-disjoint];
     `std.core.list`'s `slice(xs, from, to)` (platform locators, Q7) and
-    `slice(xs)`. `sub_list`, which copied, is retired: `copy(slice(xs, a,
+    `slice_all(xs)`. `sub_list`, which copied, is retired: `copy(slice(xs, a,
     b))` is the copy.
   * A slice is a projection like any other: poisoned by a shape change of
     its root [fate-poison], two slices into one root are assumed to overlap
@@ -4090,7 +4090,7 @@ Conventions:
   ones, `std.core.list` writes `last`, `is_empty`, `remove_front(list, n)` /
   `remove_back(list, n)` and `remove_front_while(list, keep)` /
   `remove_back_while(list, keep)` (each answering the removed elements as a
-  `Mut List<T>`, in list order, and `canbe linear`), `slice(list)` (the
+  `Mut List<T>`, in list order, and `canbe linear`), `slice_all(list)` (the
   whole list as a slice [col-slice]; `sub_list`, a clamped copy, was retired
   for `slice` 2026-11-16), `find_first` /
   `find_last` (an index carrying `Idx(list)`), `index_of` / `last_index_of` /
@@ -4114,7 +4114,7 @@ Conventions:
     it to keep the claims) [col-idx].
 * [str-mut-results] **A list made from a string is the caller's own**:
   `split` and `lines` answer `Mut List<Str>` (2026-10-03, user request).
-* [str-search] `index_of(str, needle, from)` (from an offset, below 0 the
+* [str-search] `index_of_from(str, needle, from)` (from an offset, below 0 the
   start), `last_index_of(str, needle)`, `replace(str, from, to)`,
   `trim_start`, `trim_end`: intrinsics, since each is one host call. Indices
   count characters on Rust, as `index_of`'s always did.
@@ -4143,14 +4143,13 @@ Conventions:
   proven against that string [col-idx] (a `while ++i is Idx(str)` loop
   [is-narrow-step] makes one each turn), ranked above the optional
   `char_at(str, Int) -> Char?` [fn-overload-rank]; it is Salvo over the
-  optional one and still checks the bound (an `assert!`). `append(str: Mut
+  optional one and still checks the bound (an `assert!`). `append_char(str: Mut
   Str, char: Char)` appends one character without a string being made of
-  it, and **establishes** `NonEmpty` (`refn append(str: Mut Str, char: Char)
+  it, and **establishes** `NonEmpty` (`refn append_char(str: Mut Str, char: Char)
   => str: +NonEmpty`), where appending text only keeps it
-  [qual-refn-narrow]. It is a Salvo overload over the private `platform fn
-  append_char` (Kotlin `StringBuilder.append(Char)`, Rust `String::push`),
-  since one host module's platform fns have one name each, as `index_of`
-  from an offset is over `index_of_from` [str-search]. Neither keeps an
+  [qual-refn-narrow]. It is a `platform fn` of its own name (Kotlin
+  `StringBuilder.append(Char)`, Rust `String::push`), as `index_of_from` is the
+  from-an-offset search [str-search]. Neither keeps an
   `Idx` claim about the `Mut Str` it writes: no `preserve Idx` refinement
   of a string's writes exists.
 * [fs-path-type] **`fs.path.Path` is a path as a value** (user decisions
@@ -4177,7 +4176,7 @@ Conventions:
   [qual-overload]; recorded in ROADMAP.md).
 * [col-deque] **`Deque<T canbe linear> canbe Mut` is std's double-ended
   queue** (user decision 2026-10-02, runtime D3), `std.core.deque`: O(1) at
-  both ends. Surface: `deque_of`/`mut_deque_of` (both shapes) and
+  both ends. Surface: `Deque(...)`/`Mut Deque(...)` (both shapes) and
   `deque_by`/`mut_deque_by` [col-by]; `add_first`, `add_last`,
   `remove_first`, `remove_last` and `remove_at` (O(n)) moving elements in and
   out [linear-container]; `get`, `first`, `last` answering borrows;
@@ -6198,7 +6197,7 @@ Conventions:
   on the parameter it is stated about and would otherwise be no condition at
   all. So `append` keeps a `NonEmpty Str` (`refn append(str: NonEmpty Mut Str,
   text: Str)`) and cannot say "appending a non-empty text makes it non-empty";
-  appending a character establishes it (`refn append(str: Mut Str, char:
+  appending a character establishes it (`refn append_char(str: Mut Str, char:
   Char) => str: +NonEmpty`, [str-char]).
 
   This is the difference between a claim a call **establishes** and one it
@@ -6686,7 +6685,7 @@ Conventions:
     so `a ** b` is the call at the written types, and a mixed pair is the
     call's business, not [op-promote]'s.
   * **std declares** (`std.core.basic`) `pow(Int, Int) -> Int`, `pow(Long,
-    Int) -> Long`, `pow(Double, Int) -> Double` and `pow(Double, Double) ->
+    Int) -> Long`, `pow(Double, Int) -> Double` and `pow_double(Double, Double) ->
     Double`, and nothing else (no `Long ** Long`, no `Float`): an integer
     power **wraps** like the other integer arithmetic [op-wrap] and a
     **negative exponent traps** (the host's arithmetic exception, as a zero
@@ -8172,8 +8171,8 @@ Conventions:
   head takes a variadic tail, one `new`, since the zero-argument call reaches it: `Map.new`, `Map.Mut.new`, `Set.new`,
   `Set.Mut.new`, `SortedSet.new`, `SortedSet.Mut.new`, `SortedMap.new`, `SortedMap.Mut.new`, `Str.Mut.new`. The
   type-call sugar [ctor-sugar] reaches them unchanged (`List(1, 2)`, `Mut List<Int>()`, `Heap(3, 1)`), and their full
-  names are ordinary functions: `List.Mut.new_empty<Int>()`. std keeps no type-named head. `deque_of`, `mut_deque_of`
-  and `heap_of` stay until their callers are rewritten to the sugar.
+  names are ordinary functions: `List.Mut.new_empty<Int>()`. std keeps no type-named head, and no lowercase constructor
+  function: `deque_of`, `mut_deque_of` and `heap_of` are gone, their callers write `Deque(1, 2)`, `Mut Deque<Int>()` and `Heap(3, 1)`.
   * **A backend selects the lowering of an `intrinsic fn` by its full flat name** (`("List.Mut.new_empty", None)`,
     `("Int.plus", Some("Int"))`), the receiver being the base type of its first parameter. There is no fallback to the
     base name: a declaration moved into a namespace is lowered by an arm that names it.
@@ -9547,8 +9546,8 @@ Conventions:
       caller's, owing nothing and giving nothing away (`kept_tails` in the
       IR's fate facts). Before the clone, `f(...rest)` followed by any
       further use of `rest` was a raw rustc E0382 (fixed 2026-09-13).
-    * Every std constructor consumes its tail: `List`, `Mut List`, `deque_of`,
-      `Set`, `Map`, the sorted pair, `array_of` and `heap_of`. Functions
+    * Every std constructor consumes its tail: `List`, `Mut List`, `Deque`,
+      `Set`, `Map`, the sorted pair, `array_of` and `Heap`. Functions
       that only *read* their parts keep them (`Mut Str(...parts)`,
       `bytes_of`).
   * **A tail may mix plain arguments with a spread** — `List(first,
@@ -13129,8 +13128,8 @@ Conventions:
   * The payload type is **`Bytes`** [type-bytes] — `Vec<u8>` on Rust, the
     shipped buffer class on Kotlin [kt-bytes].
 * [fs-read-to] Every read has a **fill-a-buffer** form, for the loop where a
-  payload per step is the cost (user decision 2026-09-15): `read_to(s, buf:
-  Mut Bytes, max) -> Result<Int, Checked<StreamError>>`, `read_to(s, buf: Mut Str) ->
+  payload per step is the cost (user decision 2026-09-15): `read_to_bytes(s, buf:
+  Mut Bytes, max) -> Result<Int, Checked<StreamError>>`, `read_to_str(s, buf: Mut Str) ->
   Result<Long, Checked<StreamError>>` (the `read_all` parallel), and `read_line_to(s, buf:
   Mut Str) -> Bool` (the `read_line` parallel — `false` for end-of-stream or a
   recorded failure, exactly as `read_line` answers `None`). One name for the
@@ -14101,7 +14100,7 @@ docs/language/ remains the source of truth for everything that does.
     is thereby provably a `Dedicated Pool`. The proof travels in the effect
     lists, so this stays a binding-site check rather than an ambient one.
 * [actor-pool-fault-sink] **A pool may name an actor to report its faults to**
-  (user decision 2026-09-17, FC-5(a)): `pool(n, sink)` where `sink` is an
+  (user decision 2026-09-17, FC-5(a)): `pool_with_sink(n, sink)` where `sink` is an
   `eff[Faults]`, and every uncaught fault on that pool arrives as an ordinary
   message.
   * **Why an addr and not a `watch`**: the two shapes differ. A death watch is
@@ -14121,10 +14120,10 @@ docs/language/ remains the source of truth for everything that does.
   * **Minter attribution** (structured concurrency's answer — every task chain
     bottoms out at an owning activation) is the recorded refinement if the
     per-pool sink proves too coarse for *recovery* rather than diagnosis.
-  * The spelling is **positional**, `pool(n, sink)`: the design sketch wrote
+  * The spelling is **positional**, `pool_with_sink(n, sink)`: the design sketch wrote
     `pool(4, faults: sink)`, but a name before a colon at a call site is the
-    implicit-override syntax [implicit-override], not a named argument — so an
-    ordinary overload of `pool` is what the surface actually needs.
+    implicit-override syntax [implicit-override], not a named argument — so a
+    function of its own name, `pool_with_sink`, is what the surface needs.
 * [actor-use-addr] `use addr` binds an effect in the current scope to a
   generated forwarding stub over an `Eff` — first-pass surface, not sugar, and
   no new syntax: the `use` statement already takes an expression, and whether
@@ -15181,7 +15180,7 @@ between endpoints and delivers what arrives into the scheduler.
   * [net-connect] **`connect(me) -> Bool`** (2026-09-27) is the three bindings
     in one call — the outbound actor bound with `route_frames`, the inbound
     actor registered with `listen(me, …)`, the self-route `add_route(this_node(),
-    me)` — and the one a program writes; `connect(me, on: Pool)` places the
+    me)` — and the one a program writes; `connect_on(me, on: Pool)` places the
     two actors (default `pool(1)`). It is **idempotent**: `connected()` answers
     whether the current node's outbound side is bound, and `connect` answers
     whether *this call* did the binding (`false` when it was already

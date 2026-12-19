@@ -39,7 +39,7 @@ fn main() [use] -> None {
     let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
     let h = get(squad, 1) ?: unreachable!()
     let n = 0
-    walk(slice(squad), () -> { n = h.hp })
+    walk(slice_all(squad), () -> { n = h.hp })
     println(n)
 }
 //= stdout

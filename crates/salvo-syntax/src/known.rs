@@ -132,6 +132,8 @@ pub const FAULT_STRUCT: &str = "Fault";
 pub const FAULTS_EFFECT: &str = "Faults";
 /// The pool constructor.
 pub const POOL_FN: &str = "pool";
+/// The pool constructor that reports faults to a sink.
+pub const POOL_WITH_SINK_FN: &str = "pool_with_sink";
 /// [actor-message] One message of an actor effect, as a value.
 pub const MESSAGE_TYPE: &str = "Message";
 /// [actor-sent] Sends a message to an actor: the `send(to: eff[E], m:
@@ -224,6 +226,7 @@ pub const ALL: &[Known] = &[
     ty("std.core.actor", FAULT_STRUCT),
     ty("std.core.actor", FAULTS_EFFECT),
     func("std.core.actor", POOL_FN),
+    func("std.core.actor", POOL_WITH_SINK_FN),
     ty("std.core.actor", MESSAGE_TYPE),
     func("std.core.actor", MESSAGE_SEND_FN),
     func("std.core.actor", REPLY_SEND_FN),

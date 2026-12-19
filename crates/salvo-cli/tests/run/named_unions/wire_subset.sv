@@ -243,7 +243,7 @@ handler Counting() for Ordered Counter {
 
 fn bring_up(at: NodeEndpoint, net: eff[MemNet]) [Transport, spawn] -> None => at, net {
     let p = pool(1)
-    let _connected = connect(copy(at), copy(p))
+    let _connected = connect_on(copy(at), copy(p))
 }
 
 actor effect Boot {

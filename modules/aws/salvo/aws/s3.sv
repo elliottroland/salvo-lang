@@ -400,7 +400,7 @@ export linear struct PutObjectInput {
 // Gives up [value] without reading its body: the stream is closed and the other
 // members are dropped. The discharger of [PutObjectInput] [linear-group].
 export fn close(value: PutObjectInput) [Streams] -> Result<None, Checked<StreamError>> => !value {
-    return close(value.body)
+    return in_close(value.body)
 }
 
 export struct PutObjectOutput {
@@ -736,7 +736,7 @@ export linear struct GetObjectOutput {
 // Gives up [value] without reading its body: the stream is closed and the other
 // members are dropped. The discharger of [GetObjectOutput] [linear-group].
 export fn close(value: GetObjectOutput) [Streams] -> Result<None, Checked<StreamError>> => !value {
-    return close(value.body)
+    return in_close(value.body)
 }
 
 // A code S3 answers with: one arm per error the model names for these

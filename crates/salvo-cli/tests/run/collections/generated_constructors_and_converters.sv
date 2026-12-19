@@ -21,7 +21,7 @@ fn main() [use] -> None {
     let m2 = to_map(pairs)
     println("to_map pairs ${to_str(m2)}")
     let words = List("alpha", "be")
-    let m3 = to_map(words, (w) -> (w, size(w)))
+    let m3 = to_map_by(words, (w) -> (w, size(w)))
     println("to_map rule ${to_str(m3)}")
     let arr = array_of(1, 2, 3)
     arr[0] = 9

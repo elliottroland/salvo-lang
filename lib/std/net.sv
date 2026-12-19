@@ -534,11 +534,11 @@ export fn connected() [] -> Bool {
 // @returns   `true` when this call connected the node
 // @compilerrules [net-connect]
 export fn NodeEndpoint.connect(me: NodeEndpoint) [Transport, spawn] -> Bool => !me {
-    return connect(me, pool(1))
+    return connect_on(me, pool(1))
 }
 
 // [connect] with the two wire actors on the pool [on].
-export fn connect(me: NodeEndpoint, on: Pool) [Transport, spawn] -> Bool => !me, !on {
+export fn NodeEndpoint.connect_on(me: NodeEndpoint, on: Pool) [Transport, spawn] -> Bool => !me, !on {
     if net/connected() {
         return false
     }

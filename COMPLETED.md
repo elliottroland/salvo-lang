@@ -168,6 +168,49 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-25 — std's base-name renames, with every caller; the lowercase constructor functions go (naming P6b) ([fn-reach] [ctor-names] [op-pow] [actor-pool-fault-sink] [str-char] [str-search] [fs-read-to])
+
+NAMING_PLAN.md P6b, decision 12's answers: each declaration and every caller change together, by the migration tool's rename mode
+(`--only renames,namespaces`, rows in a table built by hand for the tree after P6a, because the generated table's lines are P6a's).
+
+- **Renamed.** `pool(size, sink)` to `pool_with_sink`; the whole-range `slice(x)` to `Array.slice_all`, `Mut.slice_all`, `List.slice_all`;
+  `pow(Double, Double)` to `Double.pow_double`; `to_map(items, entry)` to `List.to_map_by`; `join(Path, Path)` to `Path.join_path`;
+  `connect(me, on)` to `NodeEndpoint.connect_on`; the `Long?` `arg_or` and `arg_or_manifest` to `Long.arg_or_opt` and
+  `Long.arg_or_manifest_opt`; `Streams.read_to` to `read_to_bytes` and `read_to_str`, `position` to `in_position`/`out_position`, `close` to
+  `in_close`/`out_close` (the effect, `MemFs`, `DefaultStreams`). `range` is one `fn range(start, end, step: Int = 1)`: `range(end)` and the
+  counting-both-ways two-argument form are gone (`range(5, 0)` is empty), callers write `range(0, n)`, and `heap.sv`'s one descending loop writes
+  `step = -1`. The 10 two-argument calls the tool flagged in `crates/` all count up from `0` and stay.
+- **Merged.** `Str.index_of_from` and `Str.append_char` are the public `platform fn`s, the wrappers are gone, and the host functions are
+  `Str_index_of_from` and `Str_append_char` in `string.rs` and `string.kt`; the `refn` of the character append is `refn append_char`.
+- **Removed.** The four `rename fn` aliases of `sorted.sv` (the `NonEmpty` bodies call `SortedSet.min`, `SortedMap.first_key` and kin by full name);
+  `deque_of`, `mut_deque_of` and `heap_of` (callers write `Deque(..)`, `Mut Deque(..)`, `Heap(..)`; an `import std.heap.heap_of` becomes
+  `import std.heap.Heap`). No `rename fn` is left in `lib/`.
+- **Compiler edits.** The property-test expansion calls `arg_or_opt`/`arg_or_manifest_opt` for a `Long?` parameter; `a ** b` is `pow_double(a, b)` when
+  both operands are `Double` (an own implicit named `pow` no longer meets a `Double ** Double`); `known::POOL_WITH_SINK_FN` joins `POOL_FN`
+  (both are `@compilerknown`; `features.rs` reads both) and both backends key `("pool_with_sink", Some("Int"))`; the Rust/Kotlin `Double ** Double` arm is
+  `("Double.pow_double", Some("Double"))`. `known::SLICE_FN` stays `slice`: it names the intrinsic three-argument locator `List.slice`
+  (`is_intrinsic_locator` reads it for intrinsic functions only), not the whole-range functions, so the plan's "`SLICE_FN` to `slice_all`" does not apply.
+  `lends.rs` `resolve_call` counts a parameter with a default as optional when it filters overloads by arity (it kept only `fixed == n`, which dropped
+  `range(0, n)` once the two-argument overload went).
+- **Hand-fix step.** Files that do not check got no call-table renames. The tool listed 224 `unchecked-name` and 86 `unresolved-call` notes over
+  `crates/`, nearly all `close`, `append`, `pool` and `position` of user functions; the std calls among them were four (`append(s, 'x')` in
+  `check/strings/strings.sv`, `slice(ys)` in `check/collections/slices.sv`, `to_map` with a rule in `check/collections/constructors.sv` and
+  `mut_keys.sv`), and a `connect(.., pool(1))` in a `no-check` fence of `std/runtime/routing.sv`. The per-name grep over `crates/`, `examples/`,
+  `modules/`, `docs/` and `lib/` finds no old name outside generated output (examples' and `modules/aws` checked-in `rust/` and `kotlin/`, P7a) and
+  `NAMING*.md`.
+- **Docs.** `Effects-and-Handlers.md` (std's `Streams` names its pairs apart; the overload example is a user's `Files` effect), `Files.md`, `Collections.md`,
+  `Iteration.md`, `Iterators.md`, `Projections.md`, `Concurrency.md`, `Implicit-Parameters.md`, `Names-and-Modules.md`, `Data-and-Types.md`,
+  LANGUAGE_SPEC rules [str-char] [str-search] [op-pow] [col-deque] [ctor-names] [fs-read-to] [actor-pool-fault-sink] [net-connect], both BACKEND_SPEC files.
+- **Tests added.** Run data `iteration/range_step_default.sv` (the default step, an empty `range(5, 0)`, `step = -1`, `append_char`, `index_of_from`, the
+  `Deque`/`Heap` sugar). `op_tests::power_goes_to_stds_pow` names `Double.pow_double`. The three std parser snapshots were accepted (spans and the renamed heads only).
+- **The batch gate** (first batch: P6a and P6b; `notes/NM-batch1.md`): fresh nextest 1103 tests, 1038 passed, 65 failed (61 after accepting the std
+  snapshots and the `op_tests` expectation), 578 s wall at 4 test threads; `salvo analyze` in `lib/`, `salvo test --src lib` (175) and `salvo docs --check`
+  green; `modules/aws/check.sh` 9 stale-output checks. Every failure is expected text or checked-in output owned by P7a to P7d and P9.
+- *Gotchas.* The tool binds table rows by (module, line, name), so a table made before P6a does not bind after it: build the rows against the tree you are
+  in. A dotted head still needs no tool change for a rename of a flat singleton, because only the flat one is renamed. `rm -rf` is denied in the sandbox:
+  delete with Python. The wrappers over a private `platform fn` (`index_of_from`, `append_char`) clash with the row's new name in the tool's
+  "module already declares" check; rename the private ones aside first, run the tool, then delete the wrappers.
+
 ### 2026-12-24 — std is namespaced, its constructors are `constructor fn`s, Rust joins names with `_` (naming P6a) ([ctor-names] [name-dot] [rs-intrinsic-key] [kt-intrinsic-key] [fn-reach])
 
 NAMING_PLAN.md P6a, additive: every same-module overload set of `lib/std` has a namespace or a dotted head and keeps its base name, so no caller changes

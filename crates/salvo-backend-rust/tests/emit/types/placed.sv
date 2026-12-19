@@ -83,7 +83,7 @@ fn main() [use] {
 }
 
 //--- std_s_heap_and_deque_locators_spell_their_marker
-import std.heap.heap_of
+import std.heap.Heap
 import std.heap.peek
 import std.heap.push
 
@@ -95,22 +95,22 @@ fn main() [use] {
     use StdConsole()
     // `peek` over owned elements: the path into the heap.
     //~ emits: crate::std_heap::peek__HeapList_::<_, crate::seq::Owned>(&hs)
-    let hs = heap_of<Str>()
+    let hs = Heap<Str>()
     println(peek(hs) ?: "empty")
     push(hs, "b")
     // Over a Copy scalar: the value.
     //~ emits: crate::std_heap::peek__NonEmptyHeapList_::<_, crate::seq::Stored>(&h)
-    let h = heap_of<Int>()
+    let h = Heap<Int>()
     push(h, 4)
     println(peek(h))
     // A deque's `first` over owned elements, and over a Copy scalar.
     //~ emits: let __h2__: usize = crate::std_core_deque::first::<_, crate::seq::Owned>(&d).expect(
-    let d = mut_deque_of<Mut Player>()
+    let d = Mut Deque<Mut Player>()
     add_last(d, Mut Player { hp: 2 })
     let f = first(d) ?: unreachable!()
     f.hp = 20
     //~ emits: crate::std_core_deque::first::<_, crate::seq::Stored>(&di)
-    let di = mut_deque_of<Int>()
+    let di = Mut Deque<Int>()
     add_last(di, 8)
     println(first(di) ?: 0)
 }

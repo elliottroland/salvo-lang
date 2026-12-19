@@ -9,7 +9,7 @@
 // O(n).
 //
 // ```
-// let jobs: Mut Deque<Str> = mut_deque_of("b")
+// let jobs: Mut Deque<Str> = Mut Deque("b")
 // add_last(jobs, "c")
 // add_first(jobs, "a")
 // let next = remove_first(jobs)            // "a", as a Str?
@@ -54,7 +54,7 @@
 // to back.
 //
 // ```
-// let d = deque_of(1, 2, 3)
+// let d = Deque(1, 2, 3)
 // let front = first(d)                     // 1, as an Int?
 // println("${d} ${size(d)}")               // [1, 2, 3] 3
 // ```
@@ -75,47 +75,6 @@ platform fn deque_from<T canbe linear>(first: T, rest: Array<T>) [] -> Mut Deque
 // @compilerrules [linear-container]
 platform fn into_mut<T canbe linear>(d: Deque<T>) [] -> Mut Deque<T> => !d
 platform fn end_empty<T canbe linear>(d: Mut Deque<T>) [] -> None => !d
-
-// Builds a deque of the elements written, front to back; with none, an
-// empty deque.
-//
-// Writing at least one element makes the deque known non-empty. The
-// elements are moved in, a spread with them, so a deque of linear values is
-// built in one call. An empty deque takes its element type from where it is
-// used, or from `deque_of<Int>()`.
-//
-// ```
-// let empty: Deque<Int> = deque_of()
-// let none = deque_of<Str>()
-// let d = deque_of(1, 2, 3)                // [1, 2, 3]
-// ```
-// @compilerrules [col-of-nonempty, qual-refn-type, linear-container]
-export fn deque_of<T canbe linear>() [] -> Deque<T> {
-    return empty_deque<T>()
-}
-
-// [deque_of] with at least one element: the answer is known non-empty.
-export fn deque_of<T canbe linear>(first: T, ...rest: Array<T>) [] -> +NonEmpty Deque<T> => !first, !rest {
-    // The host's `deque_from` is trusted with the claim here, in the file
-    // that declares `Deque`.
-    return deque_from(first, rest)
-}
-
-// [deque_of], answering a mutable deque: `mut_deque_of()` is an empty one
-// to fill.
-//
-// ```
-// let jobs: Mut Deque<Str> = mut_deque_of()
-// add_last(jobs, "a")
-// ```
-export fn mut_deque_of<T canbe linear>() [] -> Mut Deque<T> {
-    return empty_deque<T>()
-}
-
-// [mut_deque_of] with at least one element: the answer is known non-empty.
-export fn mut_deque_of<T canbe linear>(first: T, ...rest: Array<T>) [] -> +NonEmpty Mut Deque<T> => !first, !rest {
-    return deque_from(first, rest)
-}
 
 // Builds an empty deque: `Deque<Int>()` calls this constructor, `Deque.new_empty<Int>()` names it.
 //
@@ -208,7 +167,7 @@ export platform fn add_first<T canbe linear>(d: Mut Deque<T>, elem: T) [] -> Non
 // deque one at a time. With `?: break`, it drives a take-until-empty loop:
 //
 // ```
-// let jobs = mut_deque_of("a", "b")
+// let jobs = Mut Deque("a", "b")
 // while true {
 //     let job = remove_first(jobs) ?: break
 //     println(job)                         // a, then b
@@ -242,7 +201,7 @@ export platform fn remove_at<T canbe linear>(d: Mut Deque<T>, index: Int) [] -> 
 // the element itself.
 //
 // ```
-// let d = deque_of(10, 20)
+// let d = Deque(10, 20)
 // let second = get(d, 1)                   // 20, as an Int?
 // ```
 // @compilerrules [col-locate, proj-handle, fate-poison]
@@ -252,7 +211,7 @@ export platform fn Deque.get<T canbe linear>(d: Deque<T>, index: Int) [] -> (T i
 // `None` to handle.
 //
 // ```
-// let d = deque_of(10, 20)
+// let d = Deque(10, 20)
 // let i = 1
 // if i is Idx(d) {
 //     println("${get(d, i) + 1}")          // 21
@@ -273,7 +232,7 @@ platform fn get_at<T canbe linear>(d: Deque<T>, index: Int) [] -> T in d => d, i
 // write moves no boundary, so every `Idx` claim on the deque survives it.
 //
 // ```
-// let d = mut_deque_of(1, 2, 3)
+// let d = Mut Deque(1, 2, 3)
 // let i = 0
 // if i is Idx(d) {
 //     let old = replace(d, i, 10)          // 1; d is [10, 2, 3]
@@ -349,7 +308,7 @@ export fn to_str<T>(d: Deque<T>, ?to_str: (x: T) -> Str) [] -> Str => d {
 // Each element is copied with its type's `copy`, found at the call site.
 //
 // ```
-// let xs = to_list(deque_of(1, 2))         // [1, 2]
+// let xs = to_list(Deque(1, 2))         // [1, 2]
 // ```
 // @compilerrules [col-convert]
 export fn to_list<T>(d: Deque<T>, ?copy: (v: T) -> T) [] -> List<T> => d {
@@ -410,7 +369,7 @@ export fn DequeIter.next<T>(p: Mut DequeIter<T>(?l)) [] -> (T in ?l)? => p: Mut 
 // Walks a deque back to front, borrowing it.
 //
 // ```
-// let d = deque_of(1, 2, 3)
+// let d = Deque(1, 2, 3)
 // for x in reversed(d) {
 //     println("${x}")                      // 3, 2, 1
 // }

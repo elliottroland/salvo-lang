@@ -105,7 +105,7 @@ fn power_goes_to_stds_pow() {
          let _d: Double = 2.0 ** 0.5",
     ));
     let shown = callees(&out);
-    for want in ["pow(Int, Int)", "pow(Long, Int)", "pow(Double, Int)", "pow(Double, Double)"] {
+    for want in ["Int.pow(Int, Int)", "Long.pow(Long, Int)", "Double.pow(Double, Int)", "Double.pow_double(Double, Double)"] {
         assert!(shown.iter().any(|s| s.starts_with(want)), "{want} among {shown:?}");
     }
 }

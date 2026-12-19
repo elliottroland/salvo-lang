@@ -461,7 +461,7 @@ fn main() [use] {
     let l = last(hurt) ?: return
     l.hp = l.hp + 1
     println("${get(xs, 0)?.hp ?: 0} ${get(xs, 2)?.hp ?: 0} ${get(hurt, 5)?.hp ?: -1}")
-    let d = mut_deque_of(Mut P { hp: 1 }, Mut P { hp: 5 })
+    let d = Mut Deque(Mut P { hp: 1 }, Mut P { hp: 5 })
     let g = get(d, 1) ?: return
     g.hp = 6
     println("${get(d, 1)?.hp ?: 0} ${get(d, 2)?.hp ?: -1}")

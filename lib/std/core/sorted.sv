@@ -442,44 +442,31 @@ export fn next<K !canbe Mut, V>(p: Mut SortedMapEntriesIter<K, V>(?m)) [] -> Map
     return MapEntry<K, V> { key: key_at(p.map, here), value: value_at(p.map, here) }
 }
 
-// The plain, optional-answering forms, taken out of the shared name *inside
-// this module* so the `NonEmpty` overloads below can delegate to them without
-// re-picking themselves. A rename is not importable, so every
-// other module still sees one `min`, one `max`, one `first_key`, one
-// `last_key`.
-// @compilerrules [fn-rename]
-rename fn min_opt = min<T>(set: SortedSet<T>)
-rename fn max_opt = max<T>(set: SortedSet<T>)
-rename fn first_key_opt = first_key<K, V>(map: SortedMap<K, V>)
-rename fn last_key_opt = last_key<K, V>(map: SortedMap<K, V>)
-
-// Each overload below delegates through a **renamed** plain overload rather
-// than through the shared name: `min@core.sorted(set)` would pick *this*
-// overload again (the selector names a module, and within it a `NonEmpty`
-// argument still ranks this one first) and recurse forever. `rename fn`
-// takes the plain one out of the shared name *here only*, which is the same
-// escape `first(NonEmpty List<T>)` makes by delegating to `get`.
+// Each overload below delegates to the plain overload by its full name
+// (`SortedSet.min`), not through the shared name: `min(set)` would pick *this*
+// overload again, since a `NonEmpty` argument still ranks it first, and recurse
+// forever. It is the same escape `first(NonEmpty List<T>)` makes by delegating to `get`.
 
 // [min] of a set known non-empty: answers the element itself.
 //
 // Ranked above the plain [min], so a call reaches it whenever the set's
 // type carries `NonEmpty`.
-// @compilerrules [fn-overload-rank, fn-rename, col-of-nonempty]
+// @compilerrules [fn-overload-rank, col-of-nonempty]
 export fn NonEmpty.min<T !canbe Mut>(set: NonEmpty SortedSet<T>) [] -> T => set {
-    return min_opt(set) ?: unreachable!()
+    return SortedSet.min(set) ?: unreachable!()
 }
 
 // [max] of a set known non-empty: answers the element itself.
 export fn NonEmpty.max<T !canbe Mut>(set: NonEmpty SortedSet<T>) [] -> T => set {
-    return max_opt(set) ?: unreachable!()
+    return SortedSet.max(set) ?: unreachable!()
 }
 
 // [first_key] of a map known non-empty: answers the key itself.
 export fn NonEmpty.first_key<K !canbe Mut, V>(map: NonEmpty SortedMap<K, V>) [] -> K => map {
-    return first_key_opt(map) ?: unreachable!()
+    return SortedMap.first_key(map) ?: unreachable!()
 }
 
 // [last_key] of a map known non-empty: answers the key itself.
 export fn NonEmpty.last_key<K !canbe Mut, V>(map: NonEmpty SortedMap<K, V>) [] -> K => map {
-    return last_key_opt(map) ?: unreachable!()
+    return SortedMap.last_key(map) ?: unreachable!()
 }

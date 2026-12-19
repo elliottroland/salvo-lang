@@ -408,7 +408,7 @@ export intrinsic fn Double.neg(a: Double) [] -> Double => a
 export intrinsic fn Int.pow(base: Int, exponent: Int) [] -> Int => base, exponent
 export intrinsic fn Long.pow(base: Long, exponent: Int) [] -> Long => base, exponent
 export intrinsic fn Double.pow(base: Double, exponent: Int) [] -> Double => base, exponent
-export intrinsic fn pow(base: Double, exponent: Double) [] -> Double => base, exponent
+export intrinsic fn Double.pow_double(base: Double, exponent: Double) [] -> Double => base, exponent
 
 // Whether two pairs are equal: both parts equal, each by its own type's
 // `eq`, so a `(Person, Int)` compares by `Person`'s declared `eq`.

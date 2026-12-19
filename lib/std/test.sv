@@ -381,7 +381,7 @@ export fn Long.arg_or(config: TestConfig, key: Str, fallback: Long) [] -> Long =
 }
 
 // @compilerrules [test-kind]
-export fn arg_or(config: TestConfig, key: Str, fallback: Long?) [] -> Long? => config, key, !fallback {
+export fn Long.arg_or_opt(config: TestConfig, key: Str, fallback: Long?) [] -> Long? => config, key, !fallback {
     let v = lookup(config.flag_keys, config.flag_values, key)
     if v is Str v_str3 {
         return parse_long(v_str3) ?: fallback
@@ -428,7 +428,7 @@ export fn Long.arg_or_manifest(config: TestConfig, key: Str, fallback: Long) [] 
 }
 
 // @compilerrules [test-kind]
-export fn arg_or_manifest(config: TestConfig, key: Str, fallback: Long?) [] -> Long? => config, key, !fallback {
+export fn Long.arg_or_manifest_opt(config: TestConfig, key: Str, fallback: Long?) [] -> Long? => config, key, !fallback {
     let v = lookup_any(config, key)
     if v is Str v_str8 {
         return parse_long(v_str8) ?: fallback

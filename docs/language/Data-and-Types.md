@@ -308,7 +308,7 @@ come in a mutating flavour:
 ```salvo
 let text: Mut Str = Mut Str("hello")
 append(text, ", world")
-append(text, '!')          // one character
+append_char(text, '!')     // one character
 set(text, 0, 'H')          // answers whether it wrote; ignorable
 println(text)              // Hello, world!
 ```

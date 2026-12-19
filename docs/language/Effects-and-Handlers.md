@@ -270,11 +270,18 @@ too, as an ordinary **overload**: one name, different parameter types, picked
 by the argument types like any function overload.
 
 ```salvo
-effect Fs {
+effect Files {
     fn close(s: InStream) -> Result<None, Checked<FsError>> => !s
     fn close(s: OutStream) -> Result<None, Checked<FsError>> => !s
 }
 ```
+
+std's own [`Streams`](../../lib/std/stream.sv#effect-streams) does not overload
+its members this way: the pairs that differ only by `InStream` against
+`OutStream`, or by a `Mut Bytes` against a `Mut Str` buffer, are named apart
+(`in_close` and `out_close`, `in_position` and `out_position`,
+`read_to_bytes` and `read_to_str`), as are a handler's methods that implement
+them.
 
 Two members with the same name *and* the same parameter types are the error
 they look like: no call could tell them apart. The selector and the overload
@@ -289,13 +296,14 @@ effect's plain members overload as above, and two actor effects may each
 have a `send fn` of one name: each has its own messages.
 
 **Members and functions.** A member and an ordinary **function** may also
-share a name, and they are one overload set too. std's own filesystem needs
-it: `close` is an [`Fs`](../../lib/std/fs.sv#effect-fs) member per stream
-token *and* the function that closes a `Lines` iterator.
+share a name, and they are one overload set too. std's own filesystem names
+its members apart (`in_close` and `out_close` on
+[`Streams`](../../lib/std/stream.sv#effect-streams)) and keeps `close` for the
+function that closes a `Lines` iterator.
 
 ```salvo
 fn close(p: Lines) [Fs] -> Result<None, Checked<FsError>> => !p {         // a function
-    return close(p.s)                                            // ...calling the member
+    return in_close(p.s)                                         // ...calling the member
 }
 ```
 

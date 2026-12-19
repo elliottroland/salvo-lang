@@ -139,7 +139,7 @@ that function: another module's `cmp` is not a candidate, and neither is a
 sort(xs, cmp = /cmp)             // this module's own top-level cmp, not Person.cmp
 let f = /Person.cmp
 let n = /cmp(a, b)
-let heap: Mut Heap<Person>(/cmp) = heap_of<Person>(cmp = /cmp)
+let heap: Mut Heap<Person>(/cmp) = Heap<Person>(cmp = /cmp)
 ```
 
 Spacing tells it from division: a `/` where an operand starts is this prefix,

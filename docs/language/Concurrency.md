@@ -280,7 +280,7 @@ asymmetric:
 * **A task that faults.** It has no identity, so there is nothing to
   [`watch`](../../lib/std/core/actor.sv#fn-watch). The fault goes to its
   pool's **fault sink** if the pool was given one
-  ([`pool(4, sink)`](../../lib/std/core/actor.sv#fn-pool), where `sink` is
+  ([`pool_with_sink(4, sink)`](../../lib/std/core/actor.sv#fn-pool_with_sink), where `sink` is
   the addr of an actor serving
   [`Faults`](../../lib/std/core/actor.sv#effect-faults)), and otherwise is
   named on stderr. Either way the program carries on: a task's death is not

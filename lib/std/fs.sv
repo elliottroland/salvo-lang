@@ -271,7 +271,7 @@ export struct FileInfo {
 //         }
 //         is Ok s {
 //             let line = read_line(s)
-//             let closed = close(s)
+//             let closed = in_close(s)
 //             if closed is Err closed_err {
 //                 ignore(closed_err)
 //             }
@@ -437,14 +437,14 @@ export fn read_to_str(path: Path) [Fs] -> Result<Str, Checked<FsError>> => path 
                 is Err content_err {
                     // The read failed, and so may the close: report the read's error and
                     // acknowledge the other.
-                    let closed = close(s)
+                    let closed = in_close(s)
                     if closed is Err closed_err {
                         ignore(closed_err)
                     }
                     return Err(fs_stream_error(content_err))
                 }
                 is Ok content_ok {
-                    let closed = close(s)
+                    let closed = in_close(s)
                     if closed is Err closed_err2 {
                         return Err(fs_stream_error(closed_err2))
                     }
@@ -526,7 +526,7 @@ export fn write_str(path: Path, content: Str) [Fs] -> Result<Long, Checked<FsErr
         is Ok opened_ok5 {
             let s: OutStream = opened_ok5
             let written = write(s, content)
-            let closed = close(s)
+            let closed = out_close(s)
             if closed is Err closed_err4 {
                 return Err(fs_stream_error(closed_err4))
             }
@@ -564,13 +564,13 @@ export fn read_to_bytes(path: Path) [Fs] -> Result<Bytes, Checked<FsError>> => p
             let buf = mut_bytes()
             let filling = fill_from(s, buf)
             if filling is Err filling_err {
-                let closed = close(s)
+                let closed = in_close(s)
                 if closed is Err closed_err5 {
                     ignore(closed_err5)
                 }
                 return Err(fs_stream_error(filling_err))
             }
-            let closed = close(s)
+            let closed = in_close(s)
             if closed is Err closed_err6 {
                 return Err(fs_stream_error(closed_err6))
             }
@@ -604,7 +604,7 @@ export fn write_bytes_to(path: Path, data: Bytes) [Fs] -> Result<Long, Checked<F
         is Ok opened_ok7 {
             let s: OutStream = opened_ok7
             let written = write_bytes(s, data)
-            let closed = close(s)
+            let closed = out_close(s)
             if closed is Err closed_err7 {
                 return Err(fs_stream_error(closed_err7))
             }
@@ -647,7 +647,7 @@ export fn copy_file(from: Path, to: Path) [Fs] -> Result<Long, Checked<FsError>>
             let created = open_write(to)
             when created {
                 is Err {
-                    let closed = close(s)
+                    let closed = in_close(s)
                     if closed is Err closed_err8 {
                         ignore(closed_err8)
                     }
@@ -659,8 +659,8 @@ export fn copy_file(from: Path, to: Path) [Fs] -> Result<Long, Checked<FsError>>
                     // Both streams are closed whatever happened, and the *first* failure is
                     // the one reported — a close that also failed is acknowledged, since a
                     // linear error may not simply be dropped [linear-group].
-                    let shut_w = close(w)
-                    let shut_s = close(s)
+                    let shut_w = out_close(w)
+                    let shut_s = in_close(s)
                     when moved {
                         is Err moved_err {
                             if shut_w is Err shut_w_err {

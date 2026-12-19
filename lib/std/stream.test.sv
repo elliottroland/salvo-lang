@@ -157,7 +157,7 @@ test "numbers and values round-trip through a file" {
             let _a = write_int(out, -2)
             let _b = write_long(out, 1099511627776L)
             let _c = write_value(out, Rec { id: "x", n: -7L })
-            done(close(out))
+            done(out_close(out))
             let reading = open_read(path("/recs"))
             when reading {
                 is Err reading_err {
@@ -170,7 +170,7 @@ test "numbers and values round-trip through a file" {
                     let l = num(read_long(s))
                     let r = rec(read_value<Rec>(s))
                     let end = num(read_int(s))
-                    done(close(s))
+                    done(in_close(s))
                     expect_eq(i, -2L)
                     expect_eq(l, 1099511627776L)
                     expect_eq(r.id, "x")

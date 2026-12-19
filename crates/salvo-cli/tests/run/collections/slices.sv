@@ -46,7 +46,7 @@ fn total(xs: Array<Int>) -> Int {
 fn main() [use] {
     use StdConsole()
     let scores = Mut List(5, 2, 9, 1, 7, 3)
-    merge_sort(slice(scores))
+    merge_sort(slice_all(scores))
     println(to_str(scores))
     println(total(slice(scores, 1, 3)))
     let a = array_of(1, 2, 3, 4, 5)

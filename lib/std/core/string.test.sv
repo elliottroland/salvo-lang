@@ -70,7 +70,7 @@ test "the total char_at reads every proven index" {
     let out = Mut Str()
     let i = -1
     while ++i is Idx(s) {
-        append(out, char_at(s, i))
+        append_char(out, char_at(s, i))
     }
     expect_eq(out, s)
     expect_eq(i, 5)
@@ -78,8 +78,8 @@ test "the total char_at reads every proven index" {
 
 test "appending a character" {
     let word = Mut Str("ca")
-    append(word, 't')
-    append(word, 'é')
+    append_char(word, 't')
+    append_char(word, 'é')
     expect_eq(word, "caté")
     expect_eq(size(word), 4)
 }
@@ -96,8 +96,8 @@ fn at(i: Int?) [] -> Int {
 
 test "index_of from an offset, and last_index_of" {
     let s = "a/b/c"
-    expect_eq(at(index_of(s, "/", 2)), 3)
-    expect_eq(at(index_of(s, "/", 4)), -1)
+    expect_eq(at(index_of_from(s, "/", 2)), 3)
+    expect_eq(at(index_of_from(s, "/", 4)), -1)
     expect_eq(at(last_index_of(s, "/")), 3)
     expect_eq(at(last_index_of(s, "x")), -1)
 }

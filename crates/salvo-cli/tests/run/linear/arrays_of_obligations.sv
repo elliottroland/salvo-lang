@@ -41,7 +41,7 @@ fn main() [use] {
     println("mut list ${size(m)}")
     drain(m, spend)
 
-    let d = deque_of(Ticket { id: 10 }, Ticket { id: 11 })
+    let d = Deque(Ticket { id: 10 }, Ticket { id: 11 })
     println("deque ${size(d)}")
     drain(d, spend)
 }

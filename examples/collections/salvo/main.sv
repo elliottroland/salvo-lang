@@ -128,7 +128,7 @@ fn main() [use] -> None {
     let deduped = to_set(primes)
     println("5. to_set ${to_str(deduped)}")
     let words = List("alpha", "be")
-    let lengths = to_map(words, (w) -> (w, size(w)))
+    let lengths = to_map_by(words, (w) -> (w, size(w)))
     println("5. to_map with a rule ${to_str(lengths)}")
 
     // ===== 6. claims about a list =====

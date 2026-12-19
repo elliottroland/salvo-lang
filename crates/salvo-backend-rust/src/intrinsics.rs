@@ -201,7 +201,7 @@ pub fn fn_call(
         ("Float.neg" | "Double.neg", Some("Float" | "Double")) => format!("(-({}))", a(0)),
         // [op-pow] [rs-pow] `**`, which is always this call (no target has a
         // power operator). The integer and `Double ** Int` powers are the
-        // namespaced `Int.pow`, `Long.pow` and `Double.pow`; the flat `pow` is
+        // namespaced `Int.pow`, `Long.pow` and `Double.pow`; `Double.pow_double` is
         // `Double ** Double`. Each operand is evaluated once, in
         // order, into a block local. An integer power is `wrapping_pow` (the
         // low bits of the exact power, which is what the JVM's repeated
@@ -221,7 +221,7 @@ pub fn fn_call(
             a(0),
             a(1)
         ),
-        ("pow", Some("Double")) => format!("f64::powf({}, {})", a(0), a(1)),
+        ("Double.pow_double", Some("Double")) => format!("f64::powf({}, {})", a(0), a(1)),
         // [op-bits] Rust's operators for the three bitwise folds and `!`; the
         // shifts go through `wrapping_shl`/`wrapping_shr`, which take the
         // count modulo the width as the JVM does (a plain `<<` panics in a
@@ -260,12 +260,11 @@ pub fn fn_call(
         ("Reply.send", Some("Reply")) => format!("({}).send(std::boxed::Box::new({}))", a(0), a(1)),
         // [actor-spawn-expr] A pool is a scheduler index; `pool(n)` starts its
         // worker threads.
-        // [actor-pool-fault-sink] The two-argument overload: the sink's addr plus the
+        // [actor-pool-fault-sink] `pool_with_sink`: the sink's addr plus the
         // builder that turns the host's reason into the language's `Fault`
         // message — the runtime cannot construct one, exactly as with `Exit`
-        // [actor-watch]. Dispatched on **arity**, since both overloads take an
-        // `Int` first and the table's key is the receiver type.
-        ("pool", Some("Int")) if args.len() == 2 => format!(
+        // [actor-watch].
+        ("pool_with_sink", Some("Int")) => format!(
             "crate::scheduler::salvo_pool_with_sink((({}) as usize), Some(((({}) as usize), \
              |__reason_| std::boxed::Box::new(__Msg_Faults_::Faulted(Fault {{ reason: __reason_ }})))))",
             a(0),
@@ -448,7 +447,7 @@ mod tests {
 
     /// The intrinsics the emitter lowers itself, before the table is asked: they need the
     /// call's types or the actor machinery, so the table has no arm.
-    const LOWERED_BY_THE_EMITTER: &[&str] = &["copy", "disjoint", "encode", "decode", "key_hash", "send", "pool", "protocol", "watch_control"];
+    const LOWERED_BY_THE_EMITTER: &[&str] = &["copy", "disjoint", "encode", "decode", "key_hash", "send", "pool_with_sink", "protocol", "watch_control"];
 
     /// [name-dot] The lowering key of an intrinsic is the full flat name of its declaration, so
     /// no two declarations of std share a `(name, receiver)` (`encode` and `decode` are

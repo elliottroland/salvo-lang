@@ -54,7 +54,7 @@ fn main() [use] {
     let first = get(list, 0) ?: unreachable!()
     first.hp = 5
     println((get(list, 0) ?: unreachable!()).hp)
-    for i in range(size(list)) {
+    for i in range(0, size(list)) {
         if i is Idx(list) {
             let p = get(list, i)
             p.hp = p.hp + 100

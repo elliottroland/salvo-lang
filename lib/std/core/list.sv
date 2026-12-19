@@ -781,15 +781,15 @@ export intrinsic fn Mut.slice<T>(list: Mut List<T>, from: Int, to: Int) [] -> Mu
 //
 // ```
 // let xs = Mut List(3, 1, 2)
-// sort(slice(xs))                          // xs: [1, 2, 3]
+// sort(slice_all(xs))                          // xs: [1, 2, 3]
 // ```
 // @compilerrules [col-slice]
-export fn slice<T>(list: List<T>) [] -> Array<T> in list => list {
+export fn List.slice_all<T>(list: List<T>) [] -> Array<T> in list => list {
     return slice(list, 0, size(list))
 }
 
 // [slice] of the whole of a `Mut` list, which may be written through.
-export fn slice<T>(list: Mut List<T>) [] -> Mut Array<T> in list => list {
+export fn Mut.slice_all<T>(list: Mut List<T>) [] -> Mut Array<T> in list => list {
     return slice(list, 0, size(list))
 }
 

@@ -435,11 +435,11 @@ Construction takes the ordering as an ordinary implicit, and the return type
 claim.
 
 ```salvo
-export fn heap_of<T>(?Ordered<T>) -> +Heap<T>(?cmp) Mut List<T> {
+export constructor fn Heap.new_empty<T>(?Ordered<T>) -> +Heap<T>(?cmp) Mut List<T> {
     return Mut List()
 }
 
-export fn heap_of<T>(first: T, ...elems: Array<T>, ?Ordered<T>)
+export constructor fn Heap.new<T>(first: T, ...elems: Array<T>, ?Ordered<T>)
 -> Heap<T>(?cmp) NonEmpty Mut List<T> => !first, !elems {
     let list = Mut List(first, ...elems)
     heapify(list)
@@ -477,7 +477,7 @@ import std/heap
 
 fn main() [use] {
     use StdConsole()
-    let h = heap_of(5, 1, 4)           // Heap<Int>(cmp) NonEmpty Mut List<Int>
+    let h = Heap(5, 1, 4)              // Heap<Int>(cmp) NonEmpty Mut List<Int>
     push(h, 0)
     println("${peek(h)}")              // 0: under the ordering it was built with
 }

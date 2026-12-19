@@ -2651,7 +2651,7 @@ the blanket rule:
     `crate::index::salvo_split_ranges`, trapping where they overlap. A
     read-only slice is a borrow, `&[E]`, as any concrete read-only result
     is, and so is a writable one a call answers and the IR drops `Mut` from
-    (`walk(slice(squad), …)` at a read-only `It`, WP-X): lent `&squad[…]`,
+    (`walk(slice_all(squad), …)` at a read-only `It`, WP-X): lent `&squad[…]`,
     so the turbofish's `&[E]` and a lambda reading `squad` beside it agree
     (rustc's E0308 before). **A borrowed array is `&[E]` / `&mut [E]`** wherever an array is
     borrowed (a kept parameter, a `Array<E> in _`, a fn type's parameter;
@@ -4760,7 +4760,7 @@ effects" keeps the history).
   over it, called through their wrappers like any other
   (`crate::std_core_deque::size_platform::<i32>(&dq)`,
   `crate::std_core_deque::remove_first_platform::<i32>(&mut q)`;
-  `deque_of(1, 2)` is `crate::std_core_deque::deque_of__T_TArray_::<i32>(1i32, crate::lent::SalvoArray(vec![2i32]))`).
+  `Deque(1, 2)` is `crate::std_core_deque::Deque_new::<i32>(1i32, crate::lent::SalvoArray(vec![2i32]))`).
 * [rs-collections] The keyed collections are **std's host types**
   (2026-10-06, ROADMAP §0j step 7): `Set<T>`/`Map<K, V>` in
   `lib/platform/std/core/{set,map}.rs`, an insertion-ordered slot vector of
@@ -5079,12 +5079,10 @@ effects" keeps the history).
       [fate-lambda] and let this ship without it.
     * A free `send fn` itself needs no special emission: it is an ordinary
       `pub fn` whose parameters are all moved and which returns `()`.
-  * **[actor-pool-fault-sink] `pool(n, sink)`** →
+  * **[actor-pool-fault-sink] `pool_with_sink(n, sink)`** →
     `crate::scheduler::salvo_pool_with_sink(((n) as usize), Some((((sink) as usize), |__reason_| std::boxed::Box::new(crate::std_core_actor::__Msg_Faults_::Faulted(crate::std_core_actor::Fault { reason: __reason_ })))))`. The runtime holds a `String` and cannot
     construct the `Faults` *message* (a generated enum no Salvo fn can name),
-    so the *pool creation site* hands over the constructor. Dispatched on
-    **arity**, since both `pool` overloads take an `Int` first and the
-    intrinsic table's key is the receiver type.
+    so the *pool creation site* hands over the constructor.
   * **[actor-watch] [actor-on-idle] `Exit` and `Idle` are the scheduler's
     own**: it is Salvo and builds both (`erase(Exit { reason })`), so a
     watcher's payload is an ordinary answer and `watch`/`on_idle` hand it only

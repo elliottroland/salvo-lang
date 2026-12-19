@@ -1964,13 +1964,12 @@ nothing but the monitor.
     the lambda *is* the continuation. The captures are bound to `val`s
     **outside** the lambda so they are the values as they were at the mint.
     A free `send fn` itself is an ordinary top-level function returning `Unit`.
-  * **[actor-pool-fault-sink] `pool(n, sink)`** → `SalvoSched.poolWithSink(n, sink,
+  * **[actor-pool-fault-sink] `pool_with_sink(n, sink)`** → `SalvoSched.poolWithSink(n, sink,
     { __reason -> __Msg_Faults.Faulted(Fault(__reason)) })`. The runtime
     holds a `String` and cannot construct the `Faults` *message* (a generated
     class no Salvo fn can name), so the *pool creation site* hands over the
     constructor; `Faulted` is named unqualified, safely, since a file reaching
-    `pool(n, sink)` star-imports `std.core.actor`. Dispatched on **arity**, since
-    both `pool` overloads take an `Int` first.
+    `pool_with_sink(n, sink)` star-imports `std.core.actor`.
   * **[actor-watch] [actor-on-idle] `Exit` and `Idle` are the scheduler's
     own**: it is Salvo and builds both, so `watch`/`on_idle` hand it only the
     core's token. What the runtime adds for

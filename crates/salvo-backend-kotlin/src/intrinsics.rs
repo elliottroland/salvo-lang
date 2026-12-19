@@ -122,7 +122,7 @@ pub fn fn_call(
         ("Int.rem" | "Long.rem" | "Float.rem" | "Double.rem", Some("Int" | "Long" | "Float" | "Double")) => format!("(({}) % ({}))", a(0), a(1)),
         ("Int.neg" | "Long.neg" | "Float.neg" | "Double.neg", Some("Int" | "Long" | "Float" | "Double")) => format!("(-({}))", a(0)),
         // [op-pow] [kt-pow] `**`, which is always this call: the namespaced
-        // `Int.pow`, `Long.pow` and `Double.pow`, and the flat `pow` for
+        // `Int.pow`, `Long.pow` and `Double.pow`, and `Double.pow_double` for
         // `Double ** Double`. An
         // immediately invoked lambda takes the operands as its parameters, so
         // each is evaluated once, in order, and a nested `**` in an operand
@@ -149,7 +149,7 @@ pub fn fn_call(
             a(0),
             a(1)
         ),
-        ("pow", Some("Double")) => format!("java.lang.Math.pow({}, {})", a(0), a(1)),
+        ("Double.pow_double", Some("Double")) => format!("java.lang.Math.pow({}, {})", a(0), a(1)),
         // [op-bits] Kotlin's infix bit operations; its shifts already take
         // the count modulo the width, which is the language's rule.
         ("Int.bit_and" | "Long.bit_and", Some("Int" | "Long")) => format!("(({}) and ({}))", a(0), a(1)),
@@ -169,12 +169,11 @@ pub fn fn_call(
         ("Reply.send", Some("Reply")) => format!("{}.send({})", a(0), a(1)),
         // [actor-spawn-expr] A pool is a scheduler id; `pool(n)` starts its
         // daemon worker threads.
-        // [actor-pool-fault-sink] The two-argument overload: the sink's addr plus the
+        // [actor-pool-fault-sink] `pool_with_sink`: the sink's addr plus the
         // builder that turns the host's reason into the language's `Fault`
         // message — the runtime cannot construct one, exactly as with `Exit`
-        // [actor-watch]. Dispatched on **arity**, since both overloads take an
-        // `Int` first and the table's key is the receiver type.
-        ("pool", Some("Int")) if args.len() == 2 => format!(
+        // [actor-watch].
+        ("pool_with_sink", Some("Int")) => format!(
             "salvo.SalvoSched.poolWithSink({}, {}, {{ __reason_ -> \
              __Msg_Faults_.Faulted(Fault(__reason_)) }})",
             a(0),
@@ -369,7 +368,7 @@ mod tests {
 
     /// The intrinsics the emitter lowers itself, before the table is asked: they need the
     /// call's types or the actor machinery, so the table has no arm.
-    const LOWERED_BY_THE_EMITTER: &[&str] = &["copy", "disjoint", "encode", "decode", "key_hash", "send", "pool", "protocol", "watch_control"];
+    const LOWERED_BY_THE_EMITTER: &[&str] = &["copy", "disjoint", "encode", "decode", "key_hash", "send", "pool_with_sink", "protocol", "watch_control"];
 
     /// The element reads whose result the emitter boxes [kt-option-box] before the table is asked.
     fn boxed_read(name: &str, recv: Option<&str>) -> bool {

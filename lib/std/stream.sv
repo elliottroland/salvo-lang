@@ -22,7 +22,7 @@
 //     let s = from_bytes(to_bytes("title\nline one\nline two\n"))
 //     let title = read_line(s) ?: "untitled"           // "title"
 //     let body = read_all(s)                           // the rest, as text
-//     let closed = close(s)
+//     let closed = in_close(s)
 //     when body {
 //         is Ok body_ok { println("${title}: ${body_ok}") }
 //         is Err body_err { println(to_str(detach(body_err))) }
@@ -228,7 +228,7 @@ export type Read<T canbe linear, ...E> = Ok T ?| End ?| Err ...E
 // Closes a packet's stream before its end, dropping the bytes.
 export fn Packet.close(p: Packet) [Streams] -> Result<None, Checked<StreamError>> => !p {
     let { bytes, stream } = p
-    return close(stream)
+    return in_close(stream)
 }
 
 // ===== the effect =====
@@ -257,7 +257,7 @@ export fn Packet.close(p: Packet) [Streams] -> Result<None, Checked<StreamError>
 //     for item in items {
 //         total = total + write_line(out, item)
 //     }
-//     let closed = close(out)
+//     let closed = out_close(out)
 //     if closed is Err {
 //         return closed
 //     }
@@ -286,20 +286,20 @@ export effect Streams {
     // chunk. Like `read_bytes`, it may answer fewer than `max` before the
     // end.
     // @compilerrules [fs-read-to]
-    fn read_to(s: InStream, buf: Mut Bytes, max: Int) -> Result<Int, Checked<StreamError>> => s, buf: Mut
+    fn read_to_bytes(s: InStream, buf: Mut Bytes, max: Int) -> Result<Int, Checked<StreamError>> => s, buf: Mut
     // Everything left, decoded strictly and **appended to [buf]**, answering
     // how many bytes were consumed.
-    fn read_to(s: InStream, buf: Mut Str) -> Result<Long, Checked<StreamError>> => s, buf: Mut
+    fn read_to_str(s: InStream, buf: Mut Str) -> Result<Long, Checked<StreamError>> => s, buf: Mut
     // The next line, without its terminator, **appended to [buf]**; `false`
-    // means the stream ended — or that a read failed, which `close` reports.
+    // means the stream ended — or that a read failed, which `in_close` reports.
     fn read_line_to(s: InStream, buf: Mut Str) -> Bool => s, buf: Mut
     // Bytes read so far, counted in bytes whether they were read as text or
     // as bytes. For a file, the offset a later `open_read_at` would use to
     // resume here. Reading it does not move the stream.
-    fn position(s: InStream) -> Long => s
+    fn in_position(s: InStream) -> Long => s
     // Releases the stream, reporting a failure recorded while reading it.
     // The token is consumed either way.
-    fn close(s: InStream) -> Result<None, Checked<StreamError>> => !s
+    fn in_close(s: InStream) -> Result<None, Checked<StreamError>> => !s
 
     // Writes text as UTF-8, answering how many bytes it took. A failed write
     // is recorded and surfaces at `flush` or `close`, so a loop of writes
@@ -311,13 +311,13 @@ export effect Streams {
     // Writes bytes as they are, answering how many were accepted.
     fn write_bytes(s: OutStream, data: Bytes) -> Long => s, data
     // Bytes accepted so far.
-    fn position(s: OutStream) -> Long => s
+    fn out_position(s: OutStream) -> Long => s
     // Pushes the bytes written so far on to their destination (a buffered
     // file's bytes to the file), reporting a recorded failure.
     fn flush(s: OutStream) -> Result<None, Checked<StreamError>> => s
     // Flushes and releases the stream, reporting a failure recorded while
     // writing, flushing or closing it. The token is consumed either way.
-    fn close(s: OutStream) -> Result<None, Checked<StreamError>> => !s
+    fn out_close(s: OutStream) -> Result<None, Checked<StreamError>> => !s
 
     // The next bytes, **without blocking**: hands the stream and a reply to
     // the provider and returns at once. The answer arrives on [reply] as a
@@ -382,7 +382,7 @@ send fn pipe_step(
             receive(stream, replyto pipe_step(to, done, moved + written))
         }
         is End {
-            let closed = close(to)
+            let closed = out_close(to)
             when closed {
                 is Ok {
                     done.send(Ok(moved))
@@ -393,7 +393,7 @@ send fn pipe_step(
             }
         }
         is Err {
-            let closed = close(to)
+            let closed = out_close(to)
             when closed {
                 is Ok {}
                 is Err closed_err {
@@ -465,7 +465,7 @@ export fn Lines.next(p: Mut Lines) [Streams] -> Str? => p: Mut {
 // while reading it.
 // @compilerrules [effect-available]
 export fn Lines.close(p: Lines) [Streams] -> Result<None, Checked<StreamError>> => !p {
-    return close(p.s)
+    return in_close(p.s)
 }
 
 // ===== reading bytes as a sequence =====
@@ -538,7 +538,7 @@ export fn Chunks.next(p: Mut Chunks) [Streams] -> Bytes? => p: Mut {
 // Closes the stream a [Chunks] iterator reads, reporting a failure
 // recorded while reading it.
 export fn Chunks.close(p: Chunks) [Streams] -> Result<None, Checked<StreamError>> => !p {
-    return close(p.s)
+    return in_close(p.s)
 }
 
 // ===== copying, with the buffer kept out of sight =====
@@ -559,7 +559,7 @@ fn stream_chunk_size() [] -> Int {
 // fn slurp(s: InStream) [Streams] -> Result<Bytes, Checked<StreamError>> => !s {
 //     let buf = mut_bytes()
 //     let filled = fill_from(s, buf)
-//     let closed = close(s)
+//     let closed = in_close(s)
 //     if filled is Err {
 //         if closed is Err closed_err {
 //             ignore(closed_err)
@@ -580,7 +580,7 @@ export fn fill_from(s: InStream, buf: Mut Bytes) [Streams] -> Result<Long, Check
     let total: Long = 0
     let reading = true
     while reading {
-        let got = read_to(s, buf, stream_chunk_size())
+        let got = read_to_bytes(s, buf, stream_chunk_size())
         when got {
             is Err {
                 return got
@@ -612,7 +612,7 @@ export fn copy_stream(s: InStream, w: OutStream) [Streams] -> Result<Long, Check
     let copying = true
     while copying {
         clear(buf)
-        let got = read_to(s, buf, stream_chunk_size())
+        let got = read_to_bytes(s, buf, stream_chunk_size())
         when got {
             is Err {
                 return got
@@ -680,7 +680,7 @@ export fn write_long(s: OutStream, v: Long) [Streams] -> Long => s {
 //     for p in points {
 //         let _w = write_value(out, copy(p))
 //     }
-//     return close(out)
+//     return out_close(out)
 // }
 // ```
 //
@@ -756,7 +756,7 @@ export fn read_long(s: InStream) [Streams] -> Read<Long, Checked<StreamError>> =
 //     } elif n is Err n_err {
 //         ignore(n_err)
 //     }
-//     let closed = close(s)
+//     let closed = in_close(s)
 //     if closed is Err closed_err {
 //         ignore(closed_err)
 //     }

@@ -34,7 +34,7 @@ fn main() [use] -> None {
     let xs: Mut List<Int?> = Mut List<Int?>(None, 1)
     println("list ${show(copy(xs.get(0)))} ${show(copy(xs.get(1)))} ${show(copy(xs.get(2)))}")
     println("list ${show(remove_last(xs))} ${show(remove_first(xs))} ${show(remove_first(xs))}")
-    let d: Mut Deque<Int?> = mut_deque_of()
+    let d: Mut Deque<Int?> = Mut Deque()
     add_last(d, None)
     add_last(d, 2)
     println("deque ${show(copy(d.get(0)))} ${show(remove_first(d))} ${show(remove_last(d))} ${show(remove_last(d))}")
@@ -93,7 +93,7 @@ fn main() [use] -> None {
     let r3: Result<Int?, Str> = Ok None
     put(m, "a", r3)
     println("map ${res(copy(m.get("a")))} ${res(copy(m.get("b")))} ${res(remove(m, "a"))}")
-    let d: Mut Deque<Result<Int?, Str>> = mut_deque_of()
+    let d: Mut Deque<Result<Int?, Str>> = Mut Deque()
     let r4: Result<Int?, Str> = Ok 2
     add_last(d, r4)
     println("deque ${res(remove_first(d))} ${res(remove_first(d))}")

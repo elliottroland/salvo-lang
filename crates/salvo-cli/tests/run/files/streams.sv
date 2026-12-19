@@ -16,7 +16,7 @@ fn main() [use] {
     let s = InStream { handle: 987654 }
     let line = read_line(s)
     println("read ${line is None}")
-    let closed = close(s)
+    let closed = in_close(s)
     when closed {
         is Ok { println("closed") }
         is Err closed_err { ignore(closed_err) }
@@ -35,7 +35,7 @@ fn main() [use] {
     let s = InStream { handle: 987654 }
     let line = read_line(s)
     println("read ${line is None}")
-    let closed = close(s)
+    let closed = in_close(s)
     when closed {
         is Ok { println("closed") }
         is Err closed_err { ignore(closed_err) }
@@ -77,7 +77,7 @@ fn copy_in(body: InStream, path: Path) [Fs] -> Str => !body, path {
             return describe(result)
         }
         is Err out_err {
-            let closed = close(body)
+            let closed = in_close(body)
             if closed is Err closed_err { ignore(closed_err) }
             return "open failed: ${detach(out_err)}"
         }

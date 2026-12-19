@@ -2081,7 +2081,7 @@ element, and the rules on this page carry over unchanged:
 ### Algorithms over slices
 
 Because a slice is an array, a function written over `Array<T>` serves a
-whole array, a slice of one, a list (through `slice(xs)`, which costs
+whole array, a slice of one, a list (through `slice_all(xs)`, which costs
 nothing) and a slice of a list alike. A plain `Mut Array<T>` parameter
 borrows any of them for the call. That is the shape to write a sequence
 algorithm in, and the standard library's own
@@ -2148,7 +2148,7 @@ fn merge_sort(xs: Mut Array<Int>) -> None {
     merge(xs, mid)
 }
 
-merge_sort(slice(scores))                               // the whole list, as a slice
+merge_sort(slice_all(scores))                             // the whole list, as a slice
 ```
 
 ### Your own slices

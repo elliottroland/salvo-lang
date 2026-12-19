@@ -23294,7 +23294,8 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [op-arith] [op-pow] An arithmetic operator is **the call it names**
     /// (the operator record O1, the pipeline record §3 R10): `a + b` is `plus(a, b)`,
-    /// `-` `minus`, `*` `times`, `/` `divide`, and `a ** b` is `pow(a, b)`,
+    /// `-` `minus`, `*` `times`, `/` `divide`, and `a ** b` is `pow(a, b)`
+    /// (`pow_double(a, b)` when both are `Double`),
     /// resolved exactly as the written call is, as the comparisons are
     /// (B3.3c): the enclosing fn's own implicit of the name first, by name as
     /// the call sees it, ranked like overloads [implicit-same-name]; then the
@@ -23345,7 +23346,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             };
         }
         let sym = op_symbol(op);
-        let member = arith_member(op);
+        // `pow(Double, Double)` is std's `pow_double`: the exponent is a `Double`, not an `Int`.
+        let is_double = |t: &Ty| matches!(t, Ty::Named { name, .. } if name == "Double");
+        let member = if pow && is_double(&lb) && is_double(&rb) { "pow_double" } else { arith_member(op) };
         let (lt, rt) = match (op_numeric(&lb), op_numeric(&rb)) {
             (Some((lf, lr)), Some((rf, rr))) if !pow => {
                 if lf != rf {
@@ -23473,8 +23476,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .to_string();
         }
         if matches!(op, ast::BinaryOp::Pow) && op_numeric(l.shape()).is_some() {
-            return " — std's `pow` takes `(Int, Int)`, `(Long, Int)`, `(Double, Int)` and \
-                    `(Double, Double)`: convert an operand (`to_int`, `to_double`)"
+            return " — std's `pow` takes `(Int, Int)`, `(Long, Int)` and `(Double, Int)`, and \
+                    `pow_double` takes `(Double, Double)`: convert an operand (`to_int`, `to_double`)"
                 .to_string();
         }
         match l.shape() {

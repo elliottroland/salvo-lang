@@ -80,8 +80,8 @@ fn main() [use] -> None {
                 is Str line_str { println("at 6: ${line_str}") }
                 is None { println("at 6: end") }
             }
-            println("position: ${position(s)}")
-            let shut = close(s)
+            println("position: ${in_position(s)}")
+            let shut = in_close(s)
             when shut {
                 is Ok { println("") }
                 is Err shut_err { println("tail: ${describe(detach(shut_err))}") }
@@ -114,8 +114,8 @@ fn main() [use] -> None {
             let data = bytes_of(to_byte(0), to_byte(255), to_byte(200))
             let n = write_bytes(w, data)
             let m = write(w, "hé")
-            println("bytes: ${n} + ${m} at ${position(w)}")
-            let shut = close(w)
+            println("bytes: ${n} + ${m} at ${out_position(w)}")
+            let shut = out_close(w)
             when shut {
                 is Ok { println("wrote raw") }
                 is Err shut_err2 { println("wrote raw: ${describe(detach(shut_err2))}") }
@@ -129,7 +129,7 @@ fn main() [use] -> None {
             let s: InStream = raw_ok
             let head = read_bytes(s, 3)
             when head {
-                is Ok head_ok { println("read: ${head_ok} at ${position(s)} (${to_hex(head_ok)})") }
+                is Ok head_ok { println("read: ${head_ok} at ${in_position(s)} (${to_hex(head_ok)})") }
                 is Err head_err { println("read: ${describe(detach(head_err))}") }
             }
             // Bytes and text off one stream: the position is bytes either way,
@@ -139,7 +139,7 @@ fn main() [use] -> None {
                 is Ok text_ok { println("then: ${text_ok}") }
                 is Err text_err { println("then: ${describe(detach(text_err))}") }
             }
-            let shut = close(s)
+            let shut = in_close(s)
             when shut {
                 is Ok { println("read raw") }
                 is Err shut_err3 { println("read raw: ${describe(detach(shut_err3))}") }
@@ -159,7 +159,7 @@ fn main() [use] -> None {
                 is Ok bad_ok { println("split: ${bad_ok}") }
                 is Err bad_err { println("split: ${describe(detach(bad_err))}") }
             }
-            let shut = close(s)
+            let shut = in_close(s)
             when shut {
                 is Ok { println("split closed") }
                 is Err shut_err4 { println("split close: ${describe(detach(shut_err4))}") }
@@ -180,7 +180,7 @@ fn main() [use] -> None {
             let reading = true
             while reading {
                 clear(buf)
-                let got = read_to(s, buf, 2)
+                let got = read_to_bytes(s, buf, 2)
                 if got is Err got_err {
                     println("read_to: ${describe(detach(got_err))}")
                     reading = false
@@ -195,7 +195,7 @@ fn main() [use] -> None {
                 }
             }
             println("filled ${moved} bytes in ${steps} reads")
-            let shut = close(s)
+            let shut = in_close(s)
             when shut {
                 is Ok { println("filled closed") }
                 is Err shut_err5 { println("filled close: ${describe(detach(shut_err5))}") }
@@ -238,7 +238,7 @@ fn main() [use] -> None {
                 }
             }
             println("read ${lines_seen} lines into one builder")
-            let shut = close(s)
+            let shut = in_close(s)
             when shut {
                 is Ok { println("lines closed") }
                 is Err shut_err7 { println("lines close: ${describe(detach(shut_err7))}") }

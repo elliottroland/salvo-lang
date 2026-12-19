@@ -91,7 +91,7 @@ export iterable platform type Str canbe Mut : Iter<self, StrIter, Char>
 // @compilerrules [qual-refn-narrow]
 refn append(str: NonEmpty Mut Str, text: Str) => str: +NonEmpty
 
-refn append(str: Mut Str, char: Char) => str: +NonEmpty
+refn append_char(str: Mut Str, char: Char) => str: +NonEmpty
 
 refn set(str: NonEmpty Mut Str, index: Int, chr: Char) => str: +NonEmpty
 
@@ -159,8 +159,8 @@ export platform fn Str.char_at(str: Str, index: Int) [] -> Char? => str, index
 // let out = Mut Str()
 // let i = -1
 // while ++i is Idx(text) {
-//     append(out, char_at(text, i))
-//     append(out, '.')
+//     append_char(out, char_at(text, i))
+//     append_char(out, '.')
 // }
 // println(out)                                           // s.a.l.v.o.
 // ```
@@ -233,14 +233,10 @@ export platform fn Str.index_of(str: Str, needle: Str) [] -> Int? => str, needle
 // start.
 //
 // ```
-// let second = index_of("banana", "an", 2)               // 3
+// let second = index_of_from("banana", "an", 2)         // 3
 // ```
 // @compilerrules [str-search]
-export fn index_of(str: Str, needle: Str, from: Int) [] -> Int? => str, needle, from {
-    return index_of_from(str, needle, from)
-}
-
-platform fn index_of_from(str: Str, needle: Str, from: Int) [] -> Int? => str, needle, from
+export platform fn Str.index_of_from(str: Str, needle: Str, from: Int) [] -> Int? => str, needle, from
 
 // The index of the last occurrence of [needle] in [str], or `None` when it
 // does not occur.
@@ -489,18 +485,11 @@ export platform fn Str.append(str: Mut Str, text: Str) [] -> None => str: Mut, t
 //
 // ```
 // let word = Mut Str("ca")
-// append(word, 't')
+// append_char(word, 't')
 // println(word)                                          // cat
 // ```
 // @compilerrules [str-char, deduce-syntax]
-export fn append(str: Mut Str, char: Char) [] -> None => str: Mut, char {
-    // A Salvo overload over a private platform fn, as `index_of` from an
-    // offset is: a host module's platform fns have one name each, since
-    // Rust has no overloading.
-    append_char(str, char)
-}
-
-platform fn append_char(str: Mut Str, char: Char) [] -> None => str: Mut, char
+export platform fn Str.append_char(str: Mut Str, char: Char) [] -> None => str: Mut, char
 
 // Replaces the character at [index] with [chr], and answers whether it did.
 //

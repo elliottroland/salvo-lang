@@ -50,7 +50,7 @@
 //! * **Nothing downstream knows the form exists.** Resolution, the checker,
 //!   the deduction pass, both emitters and the LSP see an ordinary iterator
 //!   struct with an ordinary `next` — the shape they already support — so
-//!   `for`, the combinators and `let p = range(3)` all work with no new
+//!   `for`, the combinators and `let p = range(0, 3)` all work with no new
 //!   machinery.
 //! * **The `state` fields get every rule for free**, because they *are* struct
 //!   fields: types, mutation, `Mut`, narrowing, deductions.

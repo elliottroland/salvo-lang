@@ -92,7 +92,7 @@ export fn Path.join(p: Path, child: Str) [] -> Path => p, child {
 // [join] with a `Path` as the child: [p] with [child]'s segments beneath
 // it, and an absolute [child] replacing [p].
 // @compilerrules [fs-path-type]
-export fn join(p: Path, child: Path) [] -> Path => p, child {
+export fn Path.join_path(p: Path, child: Path) [] -> Path => p, child {
     return join(p, child.value)
 }
 

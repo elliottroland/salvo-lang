@@ -57,7 +57,7 @@ The filesystem is two effects, layered.
 
 * **`Streams`** (module `std.stream`) owns the stream tokens
   `InStream`/`OutStream` and every operation on them (the reads, the writes,
-  `position`, `close`), whoever opened the stream: a file, a network body, a
+  `in_position`, `out_position`, `in_close`, `out_close`), whoever opened the stream: a file, a network body, a
   buffer.
 * **`Fs`** (module `std.fs`) is the operations on *paths*; opening one mints a
   stream into the `Streams` bound around it.
@@ -87,7 +87,7 @@ fn first_line(path: Path) [Fs] -> Result<Str, Checked<FsError>> => path {
     }
     let Ok s = opened                    // s owes: a stream must be closed
     let line = read_line(s)              // a `Streams` member, in scope through `Fs`
-    let closed = close(s)                // the discharger, and it reports
+    let closed = in_close(s)             // the discharger, and it reports
     if closed is Err failure {
         return Err(checked<FsError>(Streaming {error: detach(failure)}))
     }
@@ -103,7 +103,7 @@ Four things in that function are the language's, not the library's:
 * **`open_read` returns a union with a linear arm**, so the result *is* the
   stream: forget to look at it and the program does not compile; narrow it to
   `Err` and the stream was never opened.
-* **`InStream` is linear**, so the `close` is not politeness. Its only field is
+* **`InStream` is linear**, so the `in_close` is not politeness. Its only field is
   a handle (the position, the buffer and the resource live in the handler),
   which is why no stream operation needs `Mut`.
 * **The error carries an obligation too.** A path operation's failure arrives
@@ -173,7 +173,7 @@ fn main() [use] {
 `DefaultFs` depends on `RawFs` and says so on its declaration, and on
 `Streams` through `Fs`'s prerequisite, so nothing above it mentions the raw
 layer. `RawFs` and `RawStreams` trade in `Long` handles and bare errors, so the
-host classes never hold a Salvo obligation: the `close` that discharges a
+host classes never hold a Salvo obligation: the `in_close` or `out_close` that discharges a
 token is Salvo code, checked. What `HostRawFs` opens goes into one
 process-wide stream table that `HostRawStreams` reads, so a file is just
 another stream: a network client's body and a file are read by the same
@@ -234,7 +234,7 @@ to the host layer and is not pretended away here.
 ## Bytes and offsets
 
 **Byte offsets are exact and usable.** `write` and `write_line` answer how
-many bytes they took, `position` reports the consumed byte offset of a stream,
+many bytes they took, `in_position` and `out_position` report the consumed byte offset of a stream,
 and `open_read_at(path, offset)` reopens at one. Byte counts are
 `byte_size(str)`, deliberately a different function from `size(str)`, which
 counts characters. There is no seek: streams are forward-only.
@@ -255,16 +255,16 @@ let rest = read_all(s)           // continues after those four bytes
 **Text is decoded strictly.** An offset that lands mid-codepoint is a legal
 seek (it is bytes, and bytes have no characters), and it is the *decode* that
 fails, as `Err InvalidUtf8` rather than as mojibake. That failure is recorded
-too, so `close` reports it a second time.
+too, so `in_close` reports it a second time.
 
 ### Reading into a buffer
 
 Every read has a **fill-a-buffer** form, for the loop where allocating a
 payload per step is the cost:
 
-* `read_to(s, buf, max)` appends up to `max` bytes to a `Mut Bytes` of yours
+* `read_to_bytes(s, buf, max)` appends up to `max` bytes to a `Mut Bytes` of yours
   and answers how many;
-* `read_to(s, builder)` appends the rest of the stream to a `Mut Str`;
+* `read_to_str(s, builder)` appends the rest of the stream to a `Mut Str`;
 * `read_line_to(s, builder)` appends the next line and answers whether there
   was one.
 
@@ -277,7 +277,7 @@ let buf = mut_bytes()
 let reading = true
 while reading {
     clear(buf)
-    let got = read_to(s, buf, 65536)     // Result<Int, Checked<StreamError>>
+    let got = read_to_bytes(s, buf, 65536) // Result<Int, Checked<StreamError>>
     when got {
         is Ok n { if n == 0 { reading = false } else { consume(buf) } }
         is Err failure {
@@ -320,7 +320,7 @@ send fn on_chunk(total: Long, got: Read<Packet, Checked<StreamError>>) [Streams,
 ```
 
 Because the read consumes the stream and the answer returns it, one read is in
-flight and a `close` in the middle of one cannot be written. The host reads on
+flight and an `in_close` in the middle of one cannot be written. The host reads on
 a thread of its own and completes the reply from there, so no worker waits
 while a slow source is slow.
 

@@ -235,7 +235,7 @@ fn main() [use, spawn] {
 
     use MemTransport(copy(a), copy(net))
     let pa = pool(1)
-    let _connected = connect(copy(a), copy(pa))
+    let _connected = connect_on(copy(a), copy(pa))
     let nodes_a = spawn StaticNodeGroup("demo", copy(all)) on pa
     let pings_a = actor_group<Ping>(nodes_a)
     pings_a.subscribe(spawn Noticing("a") on pa)
@@ -380,7 +380,7 @@ fn main() [use, spawn] {
     let net = spawn MemNetwork() on pool(1)
     use MemTransport(copy(a), copy(net))
     let pa = pool(1)
-    let _connected = connect(copy(a), copy(pa))
+    let _connected = connect_on(copy(a), copy(pa))
     let nodes = spawn StaticNodeGroup("ids", copy(all)) on pa
     let seq = actor_group<Sequencer>(nodes)
     spawn Sequencing("a") on pa in seq
@@ -442,7 +442,7 @@ fn main() [use, spawn] {
     let net = spawn MemNetwork() on pool(1)
     use MemTransport(copy(a), copy(net))
     let p = pool(1)
-    let _connected = connect(copy(a), copy(p))
+    let _connected = connect_on(copy(a), copy(p))
     let nodes = spawn StaticNodeGroup("shop", List(copy(a))) on p
     let stock = actor_group<Inventory>(nodes)
     spawn Stocking("s1") on p in stock
@@ -481,7 +481,7 @@ fn main() [use, spawn] {
     let net = spawn MemNetwork() on pool(1)
     use MemTransport(copy(a), copy(net))
     let p = pool(1)
-    let _c = connect(copy(a), copy(p))
+    let _c = connect_on(copy(a), copy(p))
     let nodes = spawn StaticNodeGroup("demo", List(copy(a))) on p
     let pings = actor_group<Ping>(nodes)
     let one = spawn Pinging("one") on p in pings

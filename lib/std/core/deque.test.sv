@@ -1,7 +1,7 @@
 // [test-file] The tests of module `std.core.deque` [col-deque].
 
 test "both ends add and remove in order" {
-    let d: Mut Deque<Int> = mut_deque_of(2, 3)
+    let d: Mut Deque<Int> = Mut Deque(2, 3)
     add_first(d, 1)
     add_last(d, 4)
     expect_eq(to_str(d), "[1, 2, 3, 4]")
@@ -11,7 +11,7 @@ test "both ends add and remove in order" {
 }
 
 test "an empty deque answers None at both ends" {
-    let d: Mut Deque<Int> = mut_deque_of()
+    let d: Mut Deque<Int> = Mut Deque()
     expect(remove_first(d) is None, "remove_first")
     expect(remove_last(d) is None, "remove_last")
     expect(first(d) is None, "first")
@@ -20,7 +20,7 @@ test "an empty deque answers None at both ends" {
 }
 
 test "get and remove_at count from the front and answer None out of range" {
-    let d: Mut Deque<Str> = mut_deque_of("a", "b", "c")
+    let d: Mut Deque<Str> = Mut Deque("a", "b", "c")
     add_first(d, "z")
     expect_eq(copy(get(d, 1) ?: unreachable!()), "a")
     expect(get(d, 4) is None, "past the end")
@@ -50,7 +50,7 @@ test "deque_by builds from the index and to_list keeps the order" {
 }
 
 test "a copy is its own deque" {
-    let d: Mut Deque<Int> = mut_deque_of(1)
+    let d: Mut Deque<Int> = Mut Deque(1)
     let e: Mut Deque<Int> = copy(d)
     add_last(e, 2)
     expect_eq(size(d), 1)
@@ -58,14 +58,14 @@ test "a copy is its own deque" {
 }
 
 test "drain consumes the deque, handing every element over" {
-    let d: Mut Deque<Str> = mut_deque_of("b", "c")
+    let d: Mut Deque<Str> = Mut Deque("b", "c")
     add_first(d, "a")
     expect_eq(to_str(d), "[a, b, c]")
     drain(d, drop)
 }
 
 test "a proven index reads and writes a deque, and growth keeps the claim" {
-    let d = mut_deque_of(4, 5, 6)
+    let d = Mut Deque(4, 5, 6)
     let i = 2
     assert!(i is Idx(d))
     add_first(d, 3)

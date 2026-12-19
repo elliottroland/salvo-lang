@@ -242,7 +242,7 @@ fn main() [use] -> None {
     for x in iter(t) {
         println("to_list ${x}")
     }
-    let m = to_map(vs, (v) -> (copy(v), v))
+    let m = to_map_by(vs, (v) -> (copy(v), v))
     let mv = get(m, "def") ?: unreachable!()
     println("map get ${mv}")
     show(Bag {names: vs})

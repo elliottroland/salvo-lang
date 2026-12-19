@@ -4,7 +4,7 @@
 // ListIter<T>(self), T in self>`), so the signature writes no roots.
 
 //--- a_function_over_any_source
-import std.core.deque.deque_of
+import std.core.deque.Deque
 
 struct Player canbe Mut { hp: Int }
 
@@ -44,8 +44,8 @@ fn main() [use] {
     println(total(squad, (p) -> p.hp))
     let names = List("ab", "c")
     println(total(names, (s) -> size(s)))
-    println(total(deque_of(4, 5), (n) -> n))
-    let line = deque_of(Mut Player { hp: 3 }, Mut Player { hp: 4 })
+    println(total(Deque(4, 5), (n) -> n))
+    let line = Deque(Mut Player { hp: 3 }, Mut Player { hp: 4 })
     println(total(line, (p) -> p.hp))
     let row = array_of(Mut Player { hp: 5 }, Mut Player { hp: 6 })
     println(total(row, (p) -> p.hp))

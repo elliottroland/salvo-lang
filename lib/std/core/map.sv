@@ -185,10 +185,10 @@ export platform fn List.to_map<K !canbe Mut, V>(pairs: List<(K, V)>, ?Hashed<K>)
 //
 // ```
 // let words = List("pear", "fig")
-// let lengths = to_map(words, (w) -> (w, size(w)))   // {pear: 4, fig: 3}
+// let lengths = to_map_by(words, (w) -> (w, size(w)))   // {pear: 4, fig: 3}
 // ```
 // @compilerrules [col-convert]
-export fn to_map<T, K !canbe Mut, V, [E]>(items: List<T>, entry: (T) [E] -> (K, V), ?Hashed<K>) -> Map<K, V>(?hash, ?eq)
+export fn List.to_map_by<T, K !canbe Mut, V, [E]>(items: List<T>, entry: (T) [E] -> (K, V), ?Hashed<K>) -> Map<K, V>(?hash, ?eq)
 => items, entry {
     // The two forms are the same function spelled for the two sources people
     // actually have: a list of pairs, or a list plus a rule.

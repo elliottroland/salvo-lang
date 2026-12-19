@@ -5,7 +5,7 @@
 // forwards a place of its own `T`. Rust emit data `types/placed.sv`.
 
 //--- places_of_a_type_variable_collapse_where_the_call_binds_it
-import std.heap.heap_of
+import std.heap.Heap
 import std.heap.peek
 import std.heap.push
 
@@ -60,20 +60,20 @@ fn main() [use] {
     let names = List("a", "bb", "ccc")
     let long = filter(names, (n) -> size(n) > 1)
     println(second(long) ?: "none")
-    let h = heap_of<Int>()
+    let h = Heap<Int>()
     push(h, 4)
     push(h, 2)
     println(peek(h))
-    let hs = heap_of<Str>()
+    let hs = Heap<Str>()
     println(peek(hs) ?: "empty")
     push(hs, "b")
     println(peek(hs))
-    let d = mut_deque_of<Mut Player>()
+    let d = Mut Deque<Mut Player>()
     add_last(d, Mut Player { name: "cy", hp: 2 })
     let f = first(d) ?: unreachable!()
     f.hp = 20
     println((last(d) ?: unreachable!()).hp)
-    let di = mut_deque_of<Int>()
+    let di = Mut Deque<Int>()
     add_last(di, 8)
     add_first(di, 7)
     println(first(di) ?: 0)

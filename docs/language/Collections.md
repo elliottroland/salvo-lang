@@ -155,11 +155,11 @@ a rule, or **converted** from another:
 ```salvo
 let squares = list_by(4, (i) -> i * i)        // [0, 1, 4, 9]
 let unique = to_set(xs)                       // duplicates collapse
-let lengths = to_map(List("ada", "grace"), (n) -> (n, size(n)))   // {ada: 3, grace: 5}
+let lengths = to_map_by(List("ada", "grace"), (n) -> (n, size(n)))   // {ada: 3, grace: 5}
 ```
 
-There are two [`to_map`](../../lib/std/core/map.sv#fn-to_map) forms: one from a
-list of pairs, and one from a list of anything plus a rule saying what key and
+There are two forms: [`to_map`](../../lib/std/core/map.sv#fn-to_map), from a
+list of pairs, and [`to_map_by`](../../lib/std/core/map.sv#fn-to_map_by), from a list of anything plus a rule saying what key and
 value each element becomes. Duplicate keys are last-wins everywhere.
 
 ## Lists
@@ -493,7 +493,7 @@ is, where a `List`'s `remove_first` shifts every element after it. It is the
 collection for a mailbox, a work queue or requests waiting to be answered.
 
 ```salvo
-let jobs: Mut Deque<Str> = mut_deque_of("b")
+let jobs: Mut Deque<Str> = Mut Deque("b")
 add_last(jobs, "c")
 add_first(jobs, "a")
 let next = remove_first(jobs)      // "a", as a Str?
@@ -508,8 +508,7 @@ element itself and `replace(d, i, x)` writes in place. `for x in d` and
 `to_deque` convert. Like a list it may hold linear values: a
 `Mut Deque<Reply<Str>>` owes, and `drain` is how it ends.
 
-A deque has no type-named constructor (it is built by `deque_of` and
-`mut_deque_of`) and no `==`, hash or ordering: it is a queue to work through,
+A deque is built by `Deque(...)` and `Mut Deque(...)`, and has no `==`, hash or ordering: it is a queue to work through,
 not a value to compare or use as a key. It also has no wire form yet, so a
 message that would carry one to another node is refused.
 

@@ -7,12 +7,12 @@
 // declarations arrive the same way [test-visibility].
 
 test "an empty heap pops nothing" {
-    let heap = heap_of<Int>()
+    let heap = Heap<Int>()
     expect(pop(heap) is None, "popping an empty heap answers None")
 }
 
 test "one element comes back out" {
-    let heap = heap_of<Int>()
+    let heap = Heap<Int>()
     push(heap, 7)
     // No `!`: `push` reports the heap non-empty [deduce-gained], so this is
     // the `NonEmpty` overload of `pop` and it answers an element.
@@ -20,7 +20,7 @@ test "one element comes back out" {
 }
 
 test "pops come out in order, whatever order they went in" {
-    let heap = heap_of<Int>()
+    let heap = Heap<Int>()
     push(heap, 5)
     push(heap, 1)
     push(heap, 9)
@@ -45,7 +45,7 @@ test "heapify arranges an arbitrary list" {
 }
 
 test "pushing keeps the heap property" {
-    let heap = heap_of<Int>()
+    let heap = Heap<Int>()
     push(heap, 4)
     push(heap, 2)
     expect_eq(pop(heap), 2)
@@ -57,7 +57,7 @@ test "pushing keeps the heap property" {
 }
 
 test "peek always returns the smallest element, or None if the heap is empty" {
-    let heap = heap_of<Int>()
+    let heap = Heap<Int>()
     expect(heap.peek() is None, "An empty heap should return None")
     heap.push(4)
     heap.push(1)
@@ -68,14 +68,14 @@ test "peek always returns the smallest element, or None if the heap is empty" {
     expect(heap.peek() is None, "A heap which has been emptied should peek -> None")
 }
 
-// `heap_of` is non-empty *by construction*: the element
+// `Heap(...)` is non-empty *by construction*: the element
 // constructor requires a first, the claim travels through `heapify` because
 // exchanging elements cannot change how many there are, and the
 // `NonEmpty` overloads are then the ones that answer — `peek` and `pop` without
 // an optional.
 // @compilerrules [col-of-nonempty, qual-refn]
 test "a heap built from elements is known non-empty" {
-    let heap = heap_of(5, 1, 9)
+    let heap = Heap(5, 1, 9)
     expect_eq(peek(heap), 1)
     expect_eq(pop(heap), 1)
     expect_eq(pop(heap) ?: unreachable!(), 5)

@@ -153,7 +153,7 @@
 //
 //     state {
 //         child: eff[Doubler]? = None
-//         pending: Mut Deque<Reply<Int>> = mut_deque_of()
+//         pending: Mut Deque<Reply<Int>> = Mut Deque()
 //     }
 //
 //     send fn run(n: Int, out: Reply<Int>) {
@@ -182,7 +182,7 @@
 //
 //     send fn died(exit: Exit) => !exit {
 //         drain(pending, (out) -> send(out, -1))
-//         pending = mut_deque_of()
+//         pending = Mut Deque()
 //         child = None
 //     }
 // }
@@ -312,7 +312,7 @@ export fn eq<E>(a: eff[E], b: eff[E]) [] -> Bool => a, b {
 //     mailbox { capacity: 8 }
 //
 //     state {
-//         waiting: Mut Deque<Reply<Str>> = mut_deque_of()
+//         waiting: Mut Deque<Reply<Str>> = Mut Deque()
 //     }
 //
 //     send fn ticket(out: Reply<Str>) {
@@ -553,7 +553,7 @@ export struct Fault {
 }
 
 // The protocol a pool's fault sink serves: spawn a handler of it and pass
-// its address to [pool], and every uncaught fault on that pool arrives as a
+// its address to [pool_with_sink], and every uncaught fault on that pool arrives as a
 // `faulted` message.
 //
 // It catches what [watch] cannot. A watch is per actor and fires once; a
@@ -587,7 +587,7 @@ export struct Fault {
 // fn main() [use, spawn] {
 //     use StdConsole()
 //     let sink = spawn Reporting() on pool(1)
-//     let workers = pool(2, sink)
+//     let workers = pool_with_sink(2, sink)
 //     let parser = spawn Parsing() on workers
 //     parser.parse("12")                              // parsed 12
 //     parser.parse("twelve")                          // a parser died: …
@@ -606,7 +606,7 @@ export actor effect Faults {
 // [sink] instead of printed. See [Faults] for an example.
 // @compilerrules [actor-pool-fault-sink]
 // @compilerknown
-export intrinsic fn pool(size: Int, sink: eff[Faults]) [spawn] -> Pool => size, sink
+export intrinsic fn pool_with_sink(size: Int, sink: eff[Faults]) [spawn] -> Pool => size, sink
 
 // One fresh thread, as a pool for a single spawn: `spawn H() on thread()`.
 //

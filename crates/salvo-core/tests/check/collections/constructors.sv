@@ -76,7 +76,7 @@ fn generated_and_converted() -> Int {
     let u = to_set(xs)
     let pairs = list_by(1, (_i) -> (1, 2))
     let m2 = to_map(pairs)
-    let m3 = to_map(xs, (x) -> (x, x))
+    let m3 = to_map_by(xs, (x) -> (x, x))
     return size(xs) + size(s) + size(m) + size(u) + size(m2) + size(m3)
 }
 

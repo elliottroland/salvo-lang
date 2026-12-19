@@ -19,7 +19,7 @@ fn main() -> None {
     sort(c)
     c[1] = 0
     let ys = List(1, 2, 3)
-    let d = slice(ys)
+    let d = slice_all(ys)
     //~ type[Array<Int> in ys]
     type?(d)
     let _n = size(d)

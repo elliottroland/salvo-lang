@@ -7,7 +7,7 @@ fn reversed(s: Str) [] -> Str => s {
     let out = Mut Str()
     let i = size(s)
     while --i is Idx(s) {
-        append(out, char_at(s, i))
+        append_char(out, char_at(s, i))
     }
     return out
 }
@@ -19,9 +19,9 @@ fn escaped(s: Str) [] -> Str => s {
     while ++i is Idx(s) {
         let c = char_at(s, i)
         if c == '"' || c == '\\' {
-            append(out, '\\')
+            append_char(out, '\\')
         }
-        append(out, c)
+        append_char(out, c)
     }
     return out
 }
@@ -33,7 +33,7 @@ fn main() [use] -> None {
     println("<${reversed("")}>")
     // Appending a character makes a string non-empty, from empty.
     let built = Mut Str()
-    append(built, 'x')
+    append_char(built, 'x')
     append(built, "yz")
     println("${built} ${size(built)}")
     // An index that has not been tested still reads through the optional.

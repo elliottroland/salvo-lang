@@ -134,7 +134,7 @@ fn main() -> None {
     let _m = size(by_player)
     let hurt = filter(squad, (p) -> p.hp < 5)
     //~ error[generic-canbe-mut:binds-mut]
-    let _k = to_map(hurt, (p) -> (p, 1))
+    let _k = to_map_by(hurt, (p) -> (p, 1))
 }
 
 //--- not_canbe_takes_only_mut

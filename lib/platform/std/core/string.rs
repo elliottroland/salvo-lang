@@ -41,7 +41,7 @@ pub fn Str_index_of(str: &str, needle: &str) -> Option<i32> {
 }
 
 // [str-search] From a character offset; below 0 is the start.
-pub fn index_of_from(str: &str, needle: &str, from: i32) -> Option<i32> {
+pub fn Str_index_of_from(str: &str, needle: &str, from: i32) -> Option<i32> {
     let from = from.max(0) as usize;
     if from > str.chars().count() {
         return None;
@@ -182,7 +182,7 @@ pub fn Str_append(str: &mut String, text: &str) {
 }
 
 // [str-char] One character, without making a string of it first.
-pub fn append_char(str: &mut String, char: char) {
+pub fn Str_append_char(str: &mut String, char: char) {
     str.push(char);
 }
 

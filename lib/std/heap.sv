@@ -9,7 +9,7 @@
 // `import std.heap`.
 //
 // ```
-// let tasks = heap_of<Int>()
+// let tasks = Heap<Int>()
 // push(tasks, 5)
 // push(tasks, 1)
 // push(tasks, 9)
@@ -30,7 +30,7 @@
 // }
 //
 // fn example() -> None {
-//     let biggest = heap_of(3, 8, 5, cmp = desc)
+//     let biggest = Heap(3, 8, 5, cmp = desc)
 //     let eight = pop(biggest)             // 8: smallest under desc
 // }
 // ```
@@ -41,50 +41,20 @@
 // and the heap functions then refuse the list until [heapify] arranges it
 // again.
 //
-// **Known non-empty.** [heap_of] with elements, and a heap just pushed to,
+// **Known non-empty.** [Heap.new] with elements, and a heap just pushed to,
 // are `NonEmpty`, and [peek] and [pop] then answer the element itself
 // rather than an optional.
 
 // The claim that a list is arranged as a binary heap under the ordering
 // `cmp`.
 //
-// Established by [heap_of] and [heapify], kept by [push] and [pop], and
+// Established by [Heap.new] and [heapify], kept by [push] and [pop], and
 // given up by any other change to the list. `Heap<T>(by_age)` and
 // `Heap<T>(by_name)` are different types; a signature that accepts any
 // ordering writes `Heap List<T>`.
 // @compilerrules [cmp-carry]
 // @compilerknown
 export qualifier Heap<T>(?Ordered<T>) for List<T>
-
-// Makes an empty heap, a list that trivially has the heap property.
-//
-// The ordering is the element type's `cmp`, found at the call site, or the
-// one passed as `cmp = ...`; the answer's type carries it.
-//
-// ```
-// let h = heap_of<Int>()
-// push(h, 3)
-// ```
-// @compilerrules [cmp-binder]
-export fn heap_of<T>(?Ordered<T>) -> +Heap<T>(?cmp) Mut List<T> {
-    return Mut List()
-}
-
-// [heap_of] with elements: a heap of them, known non-empty.
-//
-// ```
-// let h = heap_of(5, 1, 9)
-// let one = peek(h)                        // 1, an Int
-// ```
-export fn heap_of<T>(
-    first: T,
-    ...elems: Array<T>,
-    ?Ordered<T>
-) -> Heap<T>(?cmp) NonEmpty Mut List<T> => !first, !elems {
-    let list = Mut List(first, ...elems)
-    heapify(list)
-    return list
-}
 
 // Makes an empty heap, a list that trivially has the heap property: `Heap<Int>()` calls this
 // constructor, `Heap.new_empty<Int>()` names it.
@@ -149,7 +119,7 @@ export fn Heap.heapify<T>(list: Mut List<T>, ?Ordered<T>)
 // @compilerrules [qual-refn]
 export fn NonEmpty.heapify<T>(list: NonEmpty Mut List<T>, ?Ordered<T>)
 => list: +Heap<T>(?cmp) NonEmpty Mut {
-    // `heap_of`'s path, and the reason `NonEmpty` can appear in the clause of
+    // `Heap.new`'s path, and the reason `NonEmpty` can appear in the clause of
     // a module that does not own the claim: arranging a list cannot change
     // *how many* elements it has, so the claim is *kept*, never established.
     // It survives the body because `swap` strips it (a mutating callee must)
@@ -159,7 +129,7 @@ export fn NonEmpty.heapify<T>(list: NonEmpty Mut List<T>, ?Ordered<T>)
     //
     // Floyd's construction: sift down from the last parent to the root.
     let n = list.size()
-    for i in range(n / 2 - 1, -1) {
+    for i in range(n / 2 - 1, -1, step = -1) {
         heapify_part(list, n, i)
     }
 }
@@ -204,7 +174,7 @@ fn heapify_part<T>(list: NonEmpty Mut List<T>, n: Int, i: Int, ?Ordered<T>)
 // `NonEmpty`, the overload below answers the element itself.
 //
 // ```
-// let h = heap_of<Int>()
+// let h = Heap<Int>()
 // let none = peek(h)                       // None
 // push(h, 4)
 // let four = peek(h)                       // 4, an Int
@@ -225,7 +195,7 @@ export fn NonEmpty.peek<T>(heap: NonEmpty Heap List<T>) -> T in heap => heap {
 // rather than an optional.
 //
 // ```
-// let h = heap_of<Int>()
+// let h = Heap<Int>()
 // push(h, 7)
 // let seven = pop(h)                       // 7, an Int
 // ```
@@ -269,7 +239,7 @@ export fn push<T>(heap: Heap<T>(?cmp) Mut List<T>, elem: T) -> None
 // after a pop the heap may be empty, so the next pop answers an optional.
 //
 // ```
-// let h = heap_of(5, 1, 9)
+// let h = Heap(5, 1, 9)
 // let one = pop(h)                         // 1, an Int
 // let five = pop(h) ?: 0                   // 5
 // ```

@@ -78,7 +78,7 @@
 // // Brings up the node the calling thread belongs to: its wire actors on a
 // // pool of that node, and its route.
 // fn bring_up(at: NodeEndpoint) [Transport, spawn] -> None => at {
-//     let _connected = connect(copy(at), pool(1))
+//     let _connected = connect_on(copy(at), pool(1))
 // }
 //
 // actor effect Boot {

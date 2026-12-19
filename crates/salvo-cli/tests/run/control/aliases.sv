@@ -29,7 +29,7 @@ fn next_number(c: Mut Cursor(?r)) [] -> Int => c: Mut {
         if ch < '0' || ch > '9' {
             break
         }
-        digits.append(ch)
+        digits.append_char(ch)
         at += 1
     }
     return parse_int(digits) ?: 0
@@ -46,7 +46,7 @@ fn next_word(c: Mut Cursor(?r)) [] -> Str => c: Mut {
         if ch == ' ' {
             break
         }
-        word.append(ch)
+        word.append_char(ch)
     } while ++pos is Idx(str)
     return word
 }
@@ -135,7 +135,7 @@ fn next_str(parsing: Mut ParsingJson(?s)) [] -> Str? => parsing: Mut {
         if ch == '"' {
             return out
         }
-        out.append(ch)
+        out.append_char(ch)
     }
     return None
 }
@@ -144,7 +144,7 @@ fn next_int(parsing: Mut ParsingJson(?s)) [] -> Int => parsing: Mut {
     alias { str, pos } = parsing
     let digits = Mut Str()
     while pos is Idx(str) && str.char_at(pos) >= '0' && str.char_at(pos) <= '9' {
-        digits.append(str.char_at(pos))
+        digits.append_char(str.char_at(pos))
         ++pos
     }
     return parse_int(digits) ?: 0

@@ -234,7 +234,7 @@ export fn LongBufferIter.next(p: Mut LongBufferIter(?b)) [] -> Long? => p: Mut {
 // `[1, 2, 3]`: what `"${buf}"` prints.
 export fn IntBuffer.to_str(buf: IntBuffer) [] -> Str => buf {
     let out: Mut Str = Mut Str("[")
-    for i in range(size(buf)) {
+    for i in range(0, size(buf)) {
         if i > 0 {
             append(out, ", ")
         }
@@ -247,7 +247,7 @@ export fn IntBuffer.to_str(buf: IntBuffer) [] -> Str => buf {
 // The text form of a `LongBuffer`, as [to_str] of an `IntBuffer`.
 export fn LongBuffer.to_str(buf: LongBuffer) [] -> Str => buf {
     let out: Mut Str = Mut Str("[")
-    for i in range(size(buf)) {
+    for i in range(0, size(buf)) {
         if i > 0 {
             append(out, ", ")
         }

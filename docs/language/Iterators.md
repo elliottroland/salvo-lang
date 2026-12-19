@@ -419,9 +419,8 @@ straight over a list, an array or a string: their spelling of
 
 std's [`range(start, end, step)`](../../lib/std/core/range.sv#fn-range)
 mints a [`RangeIter`](../../lib/std/core/range.sv#struct-rangeiter), a
-struct with a `next` written out by hand, and two overloads, `fn
-range(start: Int, end: Int) -> Mut RangeIter` and `fn range(end: Int) -> Mut
-RangeIter`, each delegate to it. std writes every iterator that way, and
+struct with a `next` written out by hand; its step defaults to `1`, so
+`range(5, 0)` is empty and a count down is `range(5, 0, -1)`. std writes every iterator that way, and
 names the struct an iterator-minting function answers after it, ending in
 `Iter`: `ListIter` for a list's `iter`, `RangeIter`, `ListReversedIter`,
 `MapEntriesIter`.
