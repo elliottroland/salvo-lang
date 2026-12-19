@@ -37490,6 +37490,34 @@ impl<'p, 'r> Checker<'p, 'r> {
         addr.and_then(|a| self.symbols.decl_keys.get(&a)).map_or_else(|| name.to_string(), |k| k.to_string())
     }
 
+    /// [union-generic-arm-tag] The arm a bare generic name selects in a check: `r` written with
+    /// no type arguments, as the generated tag of the one arm of the subject's union (reached
+    /// through `tags`, the tags already written) that is a bare generic type of that name
+    /// (`List` for `List<Int>`, `Map` for `Map<Str, Int>`). `None` where `r` is no such arm, for
+    /// the name to be read as the type it is.
+    fn generic_arm_named(&self, r: &TypeRef, tags: &[String], subject: Option<&Ty>) -> Option<Ty> {
+        let name = r.name.name.as_str();
+        if !r.args.is_empty() || !r.value_args.is_empty() || r.at.is_some() || name.contains('.') || self.names_generic(r) {
+            return None;
+        }
+        let mut held = subject?.strip_quals().clone();
+        if held.is_bare_option() {
+            held = held.option_payload()?.strip_quals().clone();
+        }
+        for tag in tags {
+            let Ty::Subset { ceiling, arms, .. } = &held else { return None };
+            let i = arms.iter().find(|i| ceiling.info.arms[*i].tag == *tag)?;
+            held = ceiling.arm_payload(i).strip_quals().clone();
+        }
+        let Ty::Subset { ceiling, arms, .. } = &held else { return None };
+        let mut found = arms.iter().filter(|i| {
+            let decl = &ceiling.info.arms[*i];
+            decl.auto_tagged && decl.tag == name && matches!(ceiling.arm_ty(*i).strip_quals(), Ty::Named { args, .. } if !args.is_empty())
+        });
+        let i = found.next()?;
+        found.next().is_none().then(|| ceiling.arm_ty(i))
+    }
+
     /// [union-tag-type-or-tag] An `is` head `r` that is a bare name of a declared tag and of a type
     /// in scope, read against the subject as a value is against its expected type: `None` when it
     /// is not both, or the subject accepts the type (the type reading goes on); `Some(Some(tag))`
@@ -45887,6 +45915,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 tags.push(tag.name);
                 continue;
+            }
+            // [union-generic-arm-tag] A generic bare-type arm is named by its generated tag, with
+            // no type arguments (`is List xs` on a `List<Int> | Str`), as a non-generic tag is.
+            if last {
+                if let Some(arm) = self.generic_arm_named(r, &tags, expected) {
+                    self.record_written_def(r);
+                    base = Some(arm);
+                    continue;
+                }
             }
             // [name-table] What the name means where the check is written.
             let meaning = self.named(r);

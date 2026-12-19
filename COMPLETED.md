@@ -168,6 +168,21 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-22 — A generic bare-type arm is named by its tag ([union-generic-arm-tag] [let-arm])
+
+Defect, found writing `let Map<Str, Json> m = json`: in `type U = List<Int> | Map<Str, Int> | Str` the arms are tagged
+`List` and `Map`, but `if u is List xs`, a `when` head `is List xs` and `let List xs = u` were refused with "`List` takes 1
+type argument(s), found 0", because the name was read as the type. User decision: a `let` binder names the arm by its tag, never by
+its payload's type (`let Map<Str, Json> m = json` stays refused; `let Object m = json` is the form), so the fix is in the
+check heads, not in `parse_let`. `Checker::generic_arm_named` reads a bare name with no arguments as the arm when exactly one
+arm of the subject's union (reached through the tags already written, so chains work) is auto-tagged of that name over
+a generic type; `parse_check_heads` calls it before the name is lowered as a type. `let` needed no change: its arm lookup
+compares tags. `is List<Int> xs` keeps testing the type. Tests: check data `named_unions/generic_arm_tags.sv` (7 cases),
+run data `named_unions/generic_arm_tags.sv` (2 programs, both backends).
+
+*Gotcha:* a first attempt that widened `parse_let` to read a full type through `is`'s parser made the std check fail ("the
+standard library does not check with this program") because `Option`'s `Some` arm is its payload at run time; it was reverted.
+
 ### 2026-12-21 — `send fn` methods in an effect's namespace (naming P4d) ([handler-member-ns] [actor-send-fn] [rs-handler-faces] [kt-handler-faces])
 
 User decision 2026-12-17 (NAMING.md decision 13). `handler-member-ns:send` (any dotted method in a handler with a `send fn`) is gone; the id now means a kind

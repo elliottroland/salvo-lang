@@ -664,6 +664,16 @@ Conventions:
   bare arm reads as a type that came into scope (question 103 (c)): the compiler sees one program
   state, so it would fire on every union of types, and a formatter does not change meaning; a tag
   that must never be captured is written self-qualified.
+* [union-generic-arm-tag] **A generic bare-type arm is named by its generated tag, with no type
+  arguments** (user decision 2026-12-17). In `type U = List<Int> | Map<Str, Int> | Str` the arms are tagged `List`,
+  `Map` and `Str` (an arm's generated tag is its type's outermost constructor), and `is List xs`, a `when` head
+  `is List xs`, a chain (`r is Ok List xs`) and `let List xs = u` name the arm as `is Str s` does, where a bare
+  `List` would otherwise be a type written without its arguments (`qual-value-arg:type-arg-count`). The name is read as
+  the arm when exactly one arm of the subject's union (reached through the tags already written) is auto-tagged,
+  of that name, over a generic type (`Checker::generic_arm_named`, called from `parse_check_heads`); otherwise it
+  is read as before. `is List<Int> xs` stays the type test. `let` reads the same tag
+  (`let List xs = u` on a `U.List` or a name narrowed to that arm; refused on the whole union,
+  `let-arm:not-the-arm`). A `let` binder still names an arm by its tag, not by its payload's type.
 * [union-tag-type-or-tag] **A bare name that is a declared tag and a type in scope is decided by the
   expected type** (user decision, the named-unions design record seventy-seventh batch, question 101 (b), N19b).
   When the expected type is the tag's union (or its optional), the name is the tag (`fn f() -> Stops

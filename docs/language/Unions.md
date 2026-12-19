@@ -910,6 +910,31 @@ An arm without a written tag takes the name of its type's outermost named constr
 written tag (`Pair (Int, Int)`), and so does an arm whose type is a type variable (`Left T`). A
 dotted type takes its last segment (`AttributeValue.S` is the arm `S`).
 
+A generic type's arm is named by that tag with no type arguments, in `is`, in a `when` head, in a chain and
+in a `let` binder, as a non-generic tag is. `is List<Int> xs` is the same test written as the type:
+
+```salvo
+type Data = List<Int> | Map<Str, Int> | Str
+
+fn weight(d: Data) -> Int {
+    if d is List xs {                  // the arm `List`, whose payload is a `List<Int>`
+        return size(xs)
+    }
+    when d {
+        is Map m { return size(m) }
+        is Str _ { return 0 }
+    }
+}
+
+fn first(d: Data.List) -> Int {
+    let List xs = d                    // `d` is exactly that arm
+    return size(xs)
+}
+```
+
+A bare generic name that is no arm of the tested union (`xs is List` on a plain `List<Int>`) is still a type
+written without its arguments.
+
 In any declaration, two arms may not share a tag (`union-decl:duplicate-tag`), may not be one type
 once their claims are erased (`union-decl:claim-only-arms`), and may not need a tag they lack
 (`union-decl:untagged-arm`, `union-decl:untagged-variable`). A provenance qualifier leading an arm is
