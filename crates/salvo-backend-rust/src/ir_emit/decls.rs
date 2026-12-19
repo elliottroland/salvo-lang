@@ -1695,7 +1695,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             for m in &iface.members {
                 // [effect-member-overload] the body whose parameters match.
                 let subst: std::collections::HashMap<String, Ty> = iface.type_params.iter().map(|t| t.name.clone()).zip(args.iter().cloned()).collect();
-                let cands: Vec<&FnDecl> = h.members.iter().filter(|f| f.name == m.name && self.member_matches(f, m)).collect();
+                // [rs-handler-faces] A method in an effect's namespace serves that effect's member only.
+                let cands: Vec<&FnDecl> = h.members.iter().filter(|f| salvo_core::handler_method_serves(&f.name, &iface.name, &m.name) && self.member_matches(f, m)).collect();
                 let pick = if cands.len() > 1 {
                     cands.iter().copied().find(|f| {
                         let own: Vec<&Param> = f.params.iter().skip(f.effect_params).collect();
@@ -1742,7 +1743,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let ta = if ta.is_empty() { String::new() } else { format!("<{}>", ta.join(", ")) };
             out.push_str(&format!("\nimpl {prefix}{tr}{ta} for {fac} {{\n"));
             for m in &iface.members {
-                let Some(body) = h.members.iter().find(|f| f.name == m.name && !f.send && self.member_matches(f, m)) else { continue };
+                let Some(body) = h.members.iter().find(|f| salvo_core::handler_method_serves(&f.name, &iface.name, &m.name) && !f.send && self.member_matches(f, m)) else { continue };
                 self.f.in_facade = true;
                 let code = self.member_fn(h, body, m, false, args, iface);
                 out.push_str(&code);

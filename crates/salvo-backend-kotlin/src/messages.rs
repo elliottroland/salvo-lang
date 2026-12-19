@@ -162,6 +162,25 @@ salvo_syntax::messages! {
         "handler `{handler}` mixes actor and plain effects, which the IR emitter does not render yet"
     );
 
+    // [kt-handler-faces]
+    /// A handler with a method in an effect's namespace, over a face with type arguments.
+    kt_handler_faces_generic_face = "kt-handler-faces:generic-face" (handler: &dyn std::fmt::Display, face: &dyn std::fmt::Display) => format!(
+        "handler `{handler}` has methods in an effect's namespace, which the Kotlin emitter does not render \
+         over the generic effect `{face}` yet"
+    );
+    /// A face of such a handler that no effect declaration was found for.
+    kt_handler_faces_no_interface = "kt-handler-faces:no-interface" (handler: &dyn std::fmt::Display, face: &dyn std::fmt::Display) => format!(
+        "handler `{handler}`: no declaration was found for its effect `{face}`"
+    );
+    /// A method of a split handler that no face's member takes.
+    kt_handler_faces_unserved = "kt-handler-faces:unserved" (handler: &dyn std::fmt::Display, method: &dyn std::fmt::Display) => format!(
+        "handler `{handler}`: the method `{method}` implements no member of the handler's effects"
+    );
+    /// A member of a face for which the handler has no method.
+    kt_handler_faces_no_method = "kt-handler-faces:no-method" (handler: &dyn std::fmt::Display, face: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
+        "handler `{handler}` has no method for `{face}.{member}`"
+    );
+
     // [kt-monitor]
     /// A plain-effect spawn of a handler with several faces.
     kt_monitor_several_plain_faces = "kt-monitor:several-plain-faces" (handler: &dyn std::fmt::Display) => format!(

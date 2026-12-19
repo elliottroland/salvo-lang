@@ -4951,6 +4951,11 @@ effects" keeps the history).
     decision 2026-09-15, D5-b). The alternative — a table in the runtime —
     would have changed `SalvoActor::resume`'s decided signature, and the two
     runtimes are the most exactly-mirrored code in the phase.
+  * [rs-handler-faces] **A method in an effect's namespace is picked per face.** [handler-member-ns] The trait impl of
+    a face takes, for each member, the handler method whose head serves it (`handler_method_serves`: the base name
+    agrees and a prefix names this face's effect), then the parameter match as before. Each trait impl keeps the
+    trait member's name, so `A.close` and `B.close` are two methods of two impls and nothing in the generated text
+    carries the head.
   * **[effect-handler-multi] A handler of several effects is one actor with one
     dispatch function per protocol.** One `impl crate::__Stateful_E_ for H` (or
     `__Stateless_E_`) per face (a member that

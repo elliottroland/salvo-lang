@@ -678,6 +678,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 return "kotlin.TODO()".to_string();
             }
             let h = self.expr(handler, indent);
+            let h = self.as_face(h, &handler.ty, &decl.faces[0]);
             let face = self.ty(&decl.faces[0]);
             return format!("{}({h})", self.monitor_for(&face));
         }

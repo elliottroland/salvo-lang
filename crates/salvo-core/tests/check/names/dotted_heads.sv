@@ -109,13 +109,12 @@ effect Counter {
     fn Net.bump(n: Int) -> Int
 }
 
-//--- a handler method takes its member's plain name, and the one mistake is the one diagnostic
+//--- a handler method may be written in its effect's namespace
 effect Closer {
     fn close(n: Int) -> Int
 }
 
 handler Shut() for Closer {
-    //~ error[fn-dotted-head:in-body]
     fn Closer.close(n: Int) -> Int {
         return n
     }

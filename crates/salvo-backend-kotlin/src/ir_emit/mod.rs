@@ -1317,7 +1317,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // class is the servant alone; the faces are worn by `__Fac_H`.
         let mixed = self.is_mixed(h);
         let face_tys: Vec<String> = h.faces.iter().map(|f| self.ty(f)).collect();
-        let supers = if mixed || face_tys.is_empty() { String::new() } else { format!(" : {}", face_tys.join(", ")) };
+        // [kt-handler-faces] A method in an effect's namespace is a method of
+        // one face: the class wears no face itself, each face is its own object.
+        let split = Self::is_split(h);
+        let supers = if mixed || split || face_tys.is_empty() { String::new() } else { format!(" : {}", face_tys.join(", ")) };
         let ctor_list = if ctor.is_empty() { String::new() } else { format!("({})", ctor.join(", ")) };
         self.out.push_str(&format!("class {}{tps}{ctor_list}{supers} {{\n", h.name));
         if is_actor || mixed {
@@ -1355,8 +1358,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.out.push_str("    }\n");
         }
         let privs: Vec<String> = Self::private_sends(h, &faces).iter().map(|m| m.name.clone()).collect();
+        if split {
+            self.face_objects(h);
+        }
         for m in &h.members {
-            if mixed && !m.send {
+            if split || (mixed && !m.send) {
                 continue;
             }
             let private = privs.contains(&m.name);
@@ -1383,6 +1389,84 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.current_impl = None;
         if is_actor || mixed {
             self.actor_body(h, &faces);
+        }
+    }
+
+    /// [kt-handler-faces] Whether some method of the handler is written in an
+    /// effect's namespace (`fn A.close`).
+    pub(crate) fn is_split(h: &ImplDecl) -> bool {
+        h.members.iter().any(|m| m.name.contains('.'))
+    }
+
+    /// [kt-handler-faces] A split handler's faces: `__face_E_`, an object
+    /// implementing the effect `E` with the methods that serve it, whose
+    /// bodies read and write the handler's state as the class's own members.
+    /// Two effects may share a member name and parameters, which one class
+    /// implementing both could not hold.
+    fn face_objects(&mut self, h: &ImplDecl) {
+        let mut served: Vec<&str> = Vec::new();
+        let mut refused = false;
+        for face in &h.faces {
+            let Ty::Named { name, args, .. } = face.strip_quals() else { continue };
+            let plain = salvo_core::typekey::plain(name).to_string();
+            let Some(iface) = self.interface_by_key(name) else {
+                self.error(messages::kt_handler_faces_no_interface(&h.name, &plain));
+                refused = true;
+                continue;
+            };
+            if !args.is_empty() {
+                self.error(messages::kt_handler_faces_generic_face(&h.name, &plain));
+                refused = true;
+                continue;
+            }
+            let face_ty = self.ty(face);
+            self.out.push_str(&format!("    val {}: {face_ty} = object : {face_ty} {{\n", Self::face_field(name)));
+            for m in &iface.members {
+                let Some(f) = Self::method_for(h, &iface.name, m) else {
+                    self.error(messages::kt_handler_faces_no_method(&h.name, &plain, &m.name));
+                    refused = true;
+                    continue;
+                };
+                served.push(&f.name);
+                self.fn_decl(f, 2, Some(kt_ident(&m.emitted_name)), true);
+            }
+            self.out.push_str("    }\n");
+        }
+        // A method no face's member takes would be dropped from the class.
+        for f in h.members.iter().filter(|f| !f.send && !refused) {
+            if !served.contains(&f.name.as_str()) {
+                self.error(messages::kt_handler_faces_unserved(&h.name, &f.name));
+            }
+        }
+    }
+
+    /// [kt-handler-faces] `inst`, a value of the handler type `ty`, as its face `face`:
+    /// the face object of a split handler, the instance itself otherwise.
+    pub(crate) fn as_face(&self, inst: String, ty: &Ty, face: &Ty) -> String {
+        let (Ty::Named { name: hn, .. }, Ty::Named { name: fname, .. }) = (ty.strip_quals(), face.strip_quals()) else { return inst };
+        let split = self.s.ir.modules.iter().flat_map(|m| &m.decls).any(|d| matches!(d, Decl::Impl(h) if h.name == salvo_core::typekey::plain(hn) && Self::is_split(h)));
+        if !split {
+            return inst;
+        }
+        format!("{inst}.{}", Self::face_field(fname))
+    }
+
+    /// [kt-handler-faces] The property of a split handler that is the face of
+    /// the effect keyed `key` (its key, so two effects of one name differ).
+    pub(crate) fn face_field(key: &str) -> String {
+        let key: String = key.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect();
+        format!("__face_{key}_")
+    }
+
+    /// [kt-handler-faces] The method of `h` implementing the member `m` of the
+    /// effect `effect`: those that serve the name, then the one whose parameters match.
+    fn method_for<'h>(h: &'h ImplDecl, effect: &str, m: &salvo_core::ir::Member) -> Option<&'h FnDecl> {
+        let served: Vec<&FnDecl> = h.members.iter().filter(|f| !f.send && salvo_core::handler_method_serves(&f.name, effect, &m.name)).collect();
+        let own = |f: &FnDecl| -> Vec<Ty> { f.params.iter().skip(f.effect_params).take(f.params.len() - f.effect_params - f.implicit_params).map(|p| p.ty.strip_quals().clone()).collect() };
+        let want: Vec<Ty> = m.params.iter().map(|p| p.ty.strip_quals().clone()).collect();
+        match served.as_slice() {
+            [one] => Some(*one),
+            many => many.iter().copied().find(|f| own(f) == want).or_else(|| many.iter().copied().find(|f| own(f).len() == want.len())),
         }
     }
 
@@ -2263,6 +2347,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // instance; handles of one instance in one fn share a lock
                 // [effect-handler-multi].
                 let inst = self.expr(instance, indent);
+                let inst = self.as_face(inst, &instance.ty, &e.ty);
                 let face = self.ty(&e.ty);
                 let mon = self.monitor_for(&face);
                 let root = match &instance.through_arm().kind {

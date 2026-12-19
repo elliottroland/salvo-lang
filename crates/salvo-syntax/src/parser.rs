@@ -96,6 +96,10 @@ pub struct Parser<'s> {
     /// fns being parsed (a type, a qualifier, an effect, a `fns` group): a
     /// dotted head names a namespace there is nothing to put the fn in.
     in_body_fns: bool,
+    /// [handler-member-ns] While a handler's body is read: a dotted head
+    /// there is a method in the namespace of one of its effects, which the
+    /// checker holds to the handler's `for` list.
+    in_handler: bool,
     /// [union-row] The row parameter the last generics list declared.
     row_param: Option<Ident>,
     /// [union-decl] Set by a type declaration just before it reads its
@@ -388,6 +392,7 @@ impl<'s> Parser<'s> {
             in_comp_pattern: false,
             row_ok: false,
             in_body_fns: false,
+            in_handler: false,
             row_param: None,
             marked_ok: false,
             glue_marked: false,
@@ -3243,7 +3248,7 @@ impl<'s> Parser<'s> {
                 let is_init = self.at_word(INIT_BLOCK)
                     && matches!(self.peek_at(1).kind, TokenKind::LBrace);
                 if self.at(&TokenKind::KwFn) || is_send_member {
-                    fns.push(self.parse_body_member_fn(true)?);
+                    fns.push(self.parse_handler_member_fn()?);
                 } else if is_init {
                     let name_tok = self.bump();
                     let body = self.parse_block()?;
@@ -3455,6 +3460,15 @@ impl<'s> Parser<'s> {
         f
     }
 
+    /// [handler-member-ns] A method of a handler: its head may be dotted, a
+    /// method in the namespace of one of the handler's effects.
+    fn parse_handler_member_fn(&mut self) -> Option<FnDecl> {
+        let saved = (std::mem::replace(&mut self.in_body_fns, true), std::mem::replace(&mut self.in_handler, true));
+        let f = self.parse_member_fn();
+        (self.in_body_fns, self.in_handler) = saved;
+        f
+    }
+
     /// [fn-dotted-head] Whether the tokens here are a dotted head: capitalized
     /// segments each followed by a touching `.`, then the lowercase function
     /// name (`List.get`, `IntBuffer.Idx.get`).
@@ -3507,6 +3521,9 @@ impl<'s> Parser<'s> {
         // fn name.
         if self.at_dotted_head() {
             let mut name = self.parse_dotted_head()?;
+            if self.in_handler {
+                return self.parse_fn_rest(start, name, None, Vec::new(), Default::default(), docs, intrinsic, flavor);
+            }
             if self.in_body_fns {
                 self.error(messages::fn_dotted_head_in_body(&name.name), name.span);
                 // Read under its own name, so the one mistake is the one diagnostic.

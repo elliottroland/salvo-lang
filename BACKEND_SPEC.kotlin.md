@@ -1894,6 +1894,14 @@ nothing but the monitor.
       construction hoisted into a `val`, and a monitor per face over it
       [kt-handle] (pushing the constructor call per face would build one
       handler per face, each with its own state).
+  * [kt-handler-faces] **A handler with a method in an effect's namespace wears each face as an object.**
+    [handler-member-ns] Two effects may share a member name *and* its parameters (`A.close(Int): Int`, `B.close(Int):
+    String`), which one class implementing both interfaces cannot hold. So a handler with any method written `fn A.close`
+    declares no supertypes; each face is a property `__face_A_: A = object : A { override fun close… }` holding the
+    methods that serve that effect's members (`handler_method_serves`, then the parameter match), their bodies
+    reading and writing the class's state and constructor parameters as the enclosing class's members. A handler value
+    becomes a face only in `Handle` and in a plain-effect `spawn`, which take the property (`as_face`). A generic face and
+    a handler with `send fn` members are refused (`kt-handler-faces:generic-face`; the checker refuses the latter).
   * **The continuation class**, `sealed class __Cont_H_` (an IR enum), emitted beside the
     **handler** whose members it names — the handler, not the effect, because a
     mint is lexical ([effect-handler-multi]): one subclass per send member with

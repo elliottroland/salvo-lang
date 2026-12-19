@@ -190,7 +190,9 @@ and further namespaces together under a name
 full name as one with the dotted head, and a dotted head inside a block adds its
 segments to the block's (`fn Inner.make` in `namespace Outer` is `Outer.Inner.make`).
 The head is for a function at the top of a module or in a `namespace` block; a
-type, qualifier, effect or `fns` body takes plain names.
+type, qualifier, effect or `fns` body takes plain names. A handler's method may
+carry one too: `fn A.close` in a handler of `A` is the method for `A`'s member
+`close` ([Effect members](#effect-members)).
 
 **A type is a namespace, and so can be anything else you name.** There is no
 connection to enforce between a namespace and the type it is named after: the
@@ -385,3 +387,8 @@ fn shut(a: InFile, b: OutFile) [Fs, Net] -> Str => !a, !b {
 
 A member written in full is also a function value where a function type is
 expected (`apply(Net.close)`), a closure over the effect's instance in scope.
+
+The same namespace is how a handler of several effects answers two members
+that share a name: it writes the method in the effect's namespace,
+`fn Fs.close(f: InFile)` and `fn Net.close(socket: Int)`
+([Effects and handlers](Effects-and-Handlers.md#one-handler-several-effects)).

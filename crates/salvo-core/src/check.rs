@@ -23845,6 +23845,28 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(of.span(), messages::actor_sent_generic_face(&h.name.name, &base.name.name));
             }
         }
+        // [handler-member-ns] A method in an effect's namespace names an
+        // effect the handler implements and a member of it.
+        for f in &h.fns {
+            let (Some(pin), base) = crate::handler_method_head(&f.name.name) else { continue };
+            if h.fns.iter().any(|g| g.is_send) {
+                self.error(f.name.span, messages::handler_member_ns_send(&f.name.name, &h.name.name));
+                continue;
+            }
+            match decls.iter().find(|e| e.name.name == pin) {
+                None => self.error(f.name.span, messages::handler_member_ns_not_an_effect(&f.name.name, &pin, &h.name.name)),
+                Some(e) if crate::effect_members_named(e, base).is_empty() => {
+                    self.error(f.name.span, messages::handler_member_ns_no_member(&f.name.name, &pin, &base))
+                }
+                Some(e) => {
+                    let Some(member) = crate::effect_member_index(e, f).and_then(|i| e.fns.get(i)) else { continue };
+                    if !self.same_handler_signature(h, f, e, member) {
+                        let params: Vec<String> = member.params.iter().filter(|p| !p.implicit).map(|p| p.ty.to_string()).collect();
+                        self.error(f.name.span, messages::handler_member_ns_signature(&f.name.name, &params.join(", ")));
+                    }
+                }
+            }
+        }
         // [actor-sent] The faces a `send fn sent(m: Message<F>)` answers:
         // every send member of `F`, all or nothing.
         let received: Vec<&'p ast::EffectDecl> = self.received_faces(h, &decls);
@@ -23861,12 +23883,26 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     continue;
                 }
-                let implemented = h.fns.iter().any(|f| {
-                    crate::handler_member_faces(&decls, f)
-                        .iter()
-                        .any(|(e, i)| std::ptr::eq(*e, *effect) && *i == idx)
-                });
-                if implemented {
+                let implementors: Vec<&'p ast::FnDecl> = h
+                    .fns
+                    .iter()
+                    .filter(|f| {
+                        crate::handler_member_faces(&decls, f)
+                            .iter()
+                            .any(|(e, i)| std::ptr::eq(*e, *effect) && *i == idx)
+                    })
+                    .collect();
+                // [handler-member-ns] A flat and a dotted method for one
+                // member are two answers.
+                if let [first, second, ..] = implementors.as_slice() {
+                    if implementors.iter().any(|f| f.name.name.contains('.')) {
+                        self.error(
+                            second.name.span,
+                            messages::handler_member_ns_duplicate(&effect.name.name, &member.name.name, &first.name.name, &second.name.name),
+                        );
+                    }
+                }
+                if !implementors.is_empty() {
                     continue;
                 }
                 let params: Vec<String> = member
@@ -23993,6 +24029,46 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .collect()
         };
         entries(a) == entries(b)
+    }
+
+    /// [handler-member-ns] Whether a handler's method has the written
+    /// signature of the effect's member it implements: the same parameter
+    /// types and result, as lowered types (an alias is not a difference).
+    /// A generic effect or member is not compared here: its parameters are
+    /// the face's arguments'.
+    fn same_handler_signature(
+        &mut self,
+        h: &'p ast::HandlerDecl,
+        f: &'p FnDecl,
+        effect: &'p ast::EffectDecl,
+        member: &'p FnDecl,
+    ) -> bool {
+        if !effect.generics.is_empty() || !member.generics.is_empty() || !f.generics.is_empty() {
+            return true;
+        }
+        let ps = |f: &'p FnDecl| f.params.iter().filter(|p| !p.implicit).collect::<Vec<_>>();
+        let (mine, theirs) = (ps(f), ps(member));
+        if mine.len() != theirs.len() {
+            return false;
+        }
+        let lower = |me: &mut Self, generics: &[ast::Ident], ty: &ast::Type| {
+            let saved = me.enter_generics(generics);
+            let out = me.lower_type(ty);
+            me.generics = saved;
+            out
+        };
+        for (a, b) in mine.iter().zip(&theirs) {
+            if lower(self, &h.generics, &a.ty) != lower(self, &effect.generics, &b.ty) {
+                return false;
+            }
+        }
+        let result = |me: &mut Self, generics: &[ast::Ident], f: &'p FnDecl| match &f.return_type {
+            Some(t) => lower(me, generics, t),
+            None => Ty::none(),
+        };
+        let a = result(self, &h.generics, f);
+        let b = result(self, &effect.generics, member);
+        a == b
     }
 
     /// [effect-handler-multi] The effects a handler implements, as declarations

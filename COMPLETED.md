@@ -168,6 +168,48 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-19 — Handler methods in an effect's namespace (naming P4b) ([handler-member-ns])
+
+User decisions 2026-12-17 (NAMING.md 1a decision 10 Q-J (b), decision 12). Additive: a flat handler method means what it did.
+
+- **What it is.** `handler H for A, B { fn A.close(s: Int) -> Int {…} fn B.close(s: Int) -> Str {…} }`. The head `A.close` is the method for
+  the member `close` of `A` and for no other effect's, so two effects may share a member name *and* its parameters and differ in the result,
+  which no flat method could answer for (the checker's `effect-handler-multi:member-conflict`) and Kotlin could not even declare on one class.
+  A flat method keeps implementing every member of the handler's effects that it fits.
+- **V23 (the scratch first step).** Two effects sharing `close` with different parameter types already ran on both backends before this
+  (overloading): Rust emits one `impl` per face, Kotlin one class listing both interfaces. Same parameters and different results were refused by
+  the checker, and on Kotlin could not be one class (`close(Int): Int` and `close(Int): String` clash). Rust's `handler_call` keys by interface and
+  member and needed nothing. The emitter sites that read a handler method's name: Rust `impl_decl` (`f.name == m.name`, twice), Kotlin
+  `impl_member_name_of`, both backends' actor code (`send fn`, unchanged: refused below).
+- **Parser.** `parse_handler_member_fn` sets `in_handler`, which lets a dotted head through `parse_fn_flavored`; struct, type, qualifier,
+  effect and `fns` bodies keep `fn-dotted-head:in-body` (message text no longer lists handlers). The method's name is the head, `A.close`.
+- **Checker.** `effects::handler_method_head` splits the head; `effect_member_index` matches by the base name and, with a prefix, against that
+  effect only, so `handler_member_faces` and every caller (`check_handler`, `check_handler_names`, `param_mode`, the body checks) pin without
+  further change. `check_handler_conformance` adds `handler-member-ns:not-an-effect`, `:no-member`, `:duplicate` (two methods for one member
+  where one is written in a namespace), `:signature` (a method in a namespace has its member's lowered parameter and result types; omitted
+  result is `None`; skipped for a generic effect or member, and the lowering is in the member's own generics) and `:send` (a dotted head in a
+  handler with `send fn` members). A missing member is already named in full (`B.close(Int)`).
+- **Rust.** The per-face trait impl picks the method with `handler_method_serves` (base name agrees, prefix names this effect); a trait impl
+  keeps the trait member's name, so the head never reaches generated text.
+- **Kotlin.** A handler with any method in a namespace wears no supertypes: each face is a property `__face_<key>_: E = object : E { override fun … }`
+  holding the methods that serve its members, bodies reading the class's state and constructor parameters as the enclosing class's. `Handle`
+  and a plain-effect `spawn` take the property (`as_face`). Refused (`kt-handler-faces:*`): a generic face, an unserved method.
+- **Not built / limits.** A dotted head in a handler with `send fn` members (actor and mixed lowerings name members by base name): `handler-member-ns:send`.
+  A head names the effect by its declared name (one segment), not through an alias or a namespace block. One Kotlin face object per face copies a flat
+  method that serves several faces, as Rust's impls do.
+- **Found, not fixed.** A member parameter named `h` breaks Rust's generated monitor wrapper (`h.lock().unwrap().close(h)` passes the wrapper's own
+  `h`); the new run data uses other names. Pre-existing: `handler Flat for A { fn close(s: Str) … }` over `A.close(s: Int)` is not a checker error
+  (the target compiler reports result mismatches, a parameter mismatch compiles); P4b checks only methods written in a namespace (ROADMAP).
+- **Docs.** `Effects-and-Handlers.md` ("One handler, several effects"), `Names-and-Modules.md` (dotted heads, "Effect members"); LANGUAGE_SPEC
+  [handler-member-ns] (new) and [fn-dotted-head]; BACKEND_SPEC.rust.md [rs-handler-faces], BACKEND_SPEC.kotlin.md [kt-handler-faces].
+- **Tests.** Check data `effects/handler_namespaces.sv`, `effects/handler_namespace_conformance.sv` (cross-module alias case, omitted `-> None`),
+  `names/dotted_heads.sv` (the handler case now legal); parser corpus `handler_namespaces.sv` + snapshot; emit data (Kotlin and Rust)
+  `effects/handler_namespaces.sv`; run data `effects/handler_namespaces.sv` (4 programs, both backends).
+- **Gates.** One warm `cargo nextest run --no-fail-fast --build-jobs 4 --test-threads 4`: 1084 tests, all passed in 402 s (`run_data` ~130 s); `cargo build` warning-free, `salvo docs`,
+  `salvo analyze` in `lib/`, std's 175 tests and `modules/aws/check.sh` green. A first run failed two message-naming tests (a label not at the start of a spec bullet,
+  a message fn named off its id), fixed before the second. One gpu-reviewer review before the run: omitted `-> None` and cross-module effects in the signature
+  check (both now tested), the Kotlin face-field key, the unserved-method refusal, the missing record files.
+
 ### 2026-12-19 — The naming migration tool (naming P5)
 
 Tooling only: `tools/naming-migrate/` (a workspace member, removed at P10), `tools/naming-table.py --json` (the std table as data). No compiler code changed.
@@ -212,9 +254,7 @@ User decisions 2026-12-17 (NAMING.md 1a decisions 8 to 10, Q26, Q27; NAMING_PLAN
   the first capitalized segment (`import shop/Person.cmp`, `import shop/Outer.Inner.make`); `import shop/Person` and `import shop/Outer.Inner.Deep`
   are whole namespaces. The `trailing_upper > 2` cap (ROADMAP "N") and `name-dot-import:too-many-segments` are gone. Exact full names only: a suffix of a
   member's name (`import shop/Idx.get` for `IntBuffer.Idx.get`) is no import, and `import shop/get` brings every `get` (P2).
-- **Not built.** A handler method in its effect's namespace (`fn A.close`, decision 10 Q-J (b)): neither the plan's P4 section nor the docs cut table
-  assign its code (the cut table lands the docs with P6b and P8b), and it needs `handler_member_faces`, the conformance check and both emitters
-  (ROADMAP "Next: naming"). `fn cmp@Person` heads were already `fn-attached:at-selector`; P8a deletes that error.
+- **Not built.** A handler method in its effect's namespace (`fn A.close`) is P4b (above). `fn cmp@Person` heads were already `fn-attached:at-selector`; P8a deletes that error.
 - **Docs.** `Names-and-Modules.md` (Namespaces, the nested claim declarations, Refinements), `Modules.md` (dotted heads, member imports),
   `Functions.md`, `Qualifiers.md`; LANGUAGE_SPEC [fn-dotted-head] (new), [name-dot], [qual-refn-match], [mod-import], [name-dot-import], [ns-claim]
   edited, old text marked `removed by naming P8a`.

@@ -671,11 +671,46 @@ The rules the list brings with it are the ones you would guess:
 
 Where two of the effects declare the same member *name*, one handler method
 may implement both when their signatures are identical, or two methods may
-implement them when the parameters differ (ordinary overloading). What is
-refused is the case overloading cannot see, same parameters and a different
-return type, since no single method could answer for both. Callers still
-pick the face with `@` where two effects in scope declare the name, exactly
-as in [Two effects, one member name](#two-effects-one-member-name).
+implement them when the parameters differ (ordinary overloading). A handler
+that needs a method for one effect alone writes it in that effect's
+namespace, since an effect is the namespace of its members: `fn A.close` is the
+method for the member `close` of `A` and for no other effect's.
+
+```salvo
+effect A {
+    fn close(s: Int) -> Int
+}
+
+effect B {
+    fn close(s: Int) -> Str
+}
+
+handler Both(base: Int) for A, B {
+    state {
+        closed: Int = 0
+    }
+    fn A.close(s: Int) -> Int {
+        closed = closed + 1
+        return s + base
+    }
+    fn B.close(s: Int) -> Str {
+        return "closed ${s} after ${closed}"
+    }
+}
+```
+
+This is how two effects whose members take the same parameters and differ in
+their results are handled together: no single flat `close` could answer for
+both, and two flat ones could not be told apart. The head must name an
+effect in the handler's `for` list, and the member must be one of that
+effect's; the method has the member's signature. Each member has one method:
+a flat `close` that fits `A.close` beside `fn A.close` is an error, and a
+member left without a method is reported by its full name (`B.close(Int)`).
+A flat method keeps its meaning, implementing every member of the handler's
+effects that it fits. Methods in an effect's namespace are for handlers
+without `send fn` members. Callers still pick the face with `@` where two
+effects in scope declare the name, exactly as in
+[Two effects, one member name](#two-effects-one-member-name).
 
 ## Monitors: sharing a plain-effect handler
 

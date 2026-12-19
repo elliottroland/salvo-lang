@@ -899,7 +899,7 @@ messages! {
     // [fn-dotted-head]
     /// A dotted head in a body that is not a namespace's.
     fn_dotted_head_in_body = "fn-dotted-head:in-body" (name: &str) => format!(
-        "`fn {name}` names a namespace, which a type, qualifier, effect, handler or `fns` \
+        "`fn {name}` names a namespace, which a type, qualifier, effect or `fns` \
          body is not: write the head at the top of the module or inside a `namespace` block"
     );
 
@@ -3912,6 +3912,32 @@ messages! {
          whose signatures differ in what overloading cannot see — the parameters are the \
          same, so one member cannot answer for both: give them different parameters, or \
          split the faces across two handlers"
+    );
+
+    // [handler-member-ns]
+    /// A method written in the namespace of an effect the handler does not implement.
+    handler_member_ns_not_an_effect = "handler-member-ns:not-an-effect" (method: &dyn std::fmt::Display, pin: &dyn std::fmt::Display, handler: &dyn std::fmt::Display) => format!(
+        "`fn {method}` is written in the namespace of `{pin}`, which handler `{handler}` does not \
+         implement: name one of its effects, or add `{pin}` to its `for` list"
+    );
+    /// A method written in an effect's namespace that the effect has no member for.
+    handler_member_ns_no_member = "handler-member-ns:no-member" (method: &dyn std::fmt::Display, effect: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
+        "`fn {method}` implements `{effect}.{member}`, but effect `{effect}` has no member `{member}`"
+    );
+    /// A method in an effect's namespace whose signature is not its member's.
+    handler_member_ns_signature = "handler-member-ns:signature" (method: &dyn std::fmt::Display, params: &dyn std::fmt::Display) => format!(
+        "`fn {method}` does not have the signature of the member it implements: write its parameters \
+         and result as the effect declares them (`({params})`)"
+    );
+    /// A method in an effect's namespace in a handler that holds `send fn` members.
+    handler_member_ns_send = "handler-member-ns:send" (method: &dyn std::fmt::Display, handler: &dyn std::fmt::Display) => format!(
+        "`fn {method}` is written in an effect's namespace in handler `{handler}`, which holds `send fn` \
+         members: methods in an effect's namespace are for handlers without `send fn` members"
+    );
+    /// Two methods for one member of one effect, one of them written in the effect's namespace.
+    handler_member_ns_duplicate = "handler-member-ns:duplicate" (effect: &dyn std::fmt::Display, member: &dyn std::fmt::Display, first: &dyn std::fmt::Display, second: &dyn std::fmt::Display) => format!(
+        "`{second}` implements `{effect}.{member}` again: `{first}` already does, so a flat method \
+         and a method in the namespace of `{effect}` cannot both stand for one member"
     );
 
     // [effect-intercept]

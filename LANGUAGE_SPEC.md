@@ -8002,8 +8002,8 @@ Conventions:
   * Types, qualifiers, effects and handlers take the block (`struct Environment.Id` is a parse error). The head is
     for a function at the top of a module or in a block: in a struct's, union's, qualifier's, effect's, handler's or
     `fns` group's body it is `fn-dotted-head:in-body`, and the fn is read under its last segment, so the one mistake
-    is the one diagnostic. (A handler method in its effect's namespace, `fn A.close`, is decision 10's Q-J (b); it is
-    not built, ROADMAP.)
+    is the one diagnostic. A handler's body is the exception: its method may be written in the namespace of one of
+    its effects, `fn A.close` [handler-member-ns].
   * A refinement's target takes the same dotted spelling [qual-refn-match]; a function is imported by its full name
     [mod-import].
 
@@ -10563,6 +10563,27 @@ Conventions:
   * **One mailbox serves every face** [actor-mailbox], so arrival order across
     faces is arrival order — the same rule that already holds across a single
     protocol's members.
+<!-- naming P4b -->
+* [handler-member-ns] **A handler's method may be written in its effect's namespace** (decision 10 Q-J (b), decision 12):
+  `handler H for A, B { fn A.close(s: Int) -> Int {…} fn B.close(s: Int) -> Str {…} }`. An effect is the namespace of its
+  members, so the head `A.close` is the method for the member `close` of `A` and for no other effect's.
+  * **The parser** takes a dotted head in a handler's body only (struct, type, qualifier, effect and `fns` bodies keep
+    `fn-dotted-head:in-body`); the method keeps the head as its name, `A.close`. The checker holds the prefix to the
+    handler's `for` list: `handler-member-ns:not-an-effect` for an effect the handler does not implement,
+    `handler-member-ns:no-member` for a member the effect lacks.
+  * **The pin**: `effect_member_index` and so `handler_member_faces` match a method by the base name of its head and,
+    when the head has a prefix, against that effect alone (`handler_method_head`, `handler_method_serves`). A flat method
+    matches as before: every member it fits across the faces [effect-handler-multi]. So two members with one name and
+    one parameter list, which no flat method could answer for, are answered by two methods, and the result types may differ.
+  * **Conformance** [effect-handler-multi]: a missing member is named in full (`B.close(Int)`); a method in an effect's
+    namespace has its member's written signature, parameters and result as lowered types
+    (`handler-member-ns:signature`; not compared for a generic effect or member); two methods for one member where one
+    is written in a namespace are `handler-member-ns:duplicate`. A dotted head in a handler with `send fn` members is
+    `handler-member-ns:send` (the actor and mixed lowerings name a handler's members by their base name).
+  * **Callers** pick the face as before (`Fs.close(h)`, `close@Fs(h)`) and never see the head.
+  * **Backends**: dispatch is by (effect, member), never by the method's name alone: the Rust trait impl of each face
+    takes the method that serves its member; Kotlin gives a handler with such a method one object per face (the
+    backend specs).
 * [effect-state-store] Assigning a value into a handler **state** field is a
   *store*: the field outlives every member call, so the handler takes
   ownership, exactly as a struct literal does ([deduce-consume]). Ordinary

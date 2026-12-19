@@ -76,12 +76,36 @@ pub fn effect_member_name(effect: &EffectDecl, idx: usize) -> String {
     }
 }
 
+/// [handler-member-ns] The effect a handler method is written in and its
+/// base name: `A.close` is `(Some("A"), "close")`, a flat `close` is
+/// `(None, "close")`.
+pub fn handler_method_head(name: &str) -> (Option<&str>, &str) {
+    match name.rsplit_once('.') {
+        Some((pin, base)) => (Some(pin), base),
+        None => (None, name),
+    }
+}
+
+/// [handler-member-ns] Whether the handler method named `method` can
+/// implement the member `member` of the effect `effect`: the base names agree
+/// and a method in an effect's namespace is that effect's.
+pub fn handler_method_serves(method: &str, effect: &str, member: &str) -> bool {
+    let (pin, base) = handler_method_head(method);
+    base == member && pin.is_none_or(|p| p == effect)
+}
+
 /// [effect-member-overload] Where `member` sits in `effect`'s declaration
 /// order. Identity first (a member *of* this effect), then — for a
 /// declaration that only mirrors one, like a handler's implementing fn or a
 /// checker-side clone — by name and written parameter types, which is what
 /// distinguishes one overload from another.
 pub fn effect_member_index(effect: &EffectDecl, member: &FnDecl) -> Option<usize> {
+    // [handler-member-ns] A method written in an effect's namespace
+    // (`fn A.close`) implements that effect's members only, by their base name.
+    let (pin, base) = handler_method_head(&member.name.name);
+    if pin.is_some_and(|p| p != effect.name.name) {
+        return None;
+    }
     if let Some(i) = effect
         .fns
         .iter()
@@ -93,7 +117,7 @@ pub fn effect_member_index(effect: &EffectDecl, member: &FnDecl) -> Option<usize
         .fns
         .iter()
         .enumerate()
-        .filter(|(_, f)| f.name.name == member.name.name)
+        .filter(|(_, f)| f.name.name == base)
         .map(|(i, _)| i)
         .collect();
     match same_name.as_slice() {

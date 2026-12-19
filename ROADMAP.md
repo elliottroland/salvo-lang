@@ -72,9 +72,6 @@ target as a call writes a name, a bare one reaching namespaced functions too (N4
 import splitter's `trailing_upper > 2` cap gone). **P5 built** (`tools/naming-migrate/`; its dry run is at hard stop 2, awaiting the user). P7d takes the `@module` selectors left in the docs pages.
 **Found by the P5 dry run, for P6a and P6b:** the checker's name checks for `range_step` and `slice` match the flat name (a `Mut` namespace breaks writable slices); the compiler names `arg_or`, `arg_or_manifest`, `pow` and `pool`;
 `rename fn` selects by exact name; a `comptime fn` has no dotted head; `List.mut(x, ..)` has no `NonEmpty`; two table rows collide with private platform fns (`append_char`, `index_of_from`).
-**Unassigned from P4:** a handler method written in its effect's namespace (`fn A.close` beside `fn B.close` in `handler H for A, B`, decision 10 Q-J (b)) has
-no package in the plan: a dotted head in a handler body is `fn-dotted-head:in-body` until `handler_member_faces` (effects.rs), the checker's conformance
-check and both emitters (two methods of one name and one parameter list, one per face) are built; P6b's std needs none (`Streams` is renamed instead).
 
 ### Then: error traces (ERROR_TRACES.md)
 
@@ -90,6 +87,15 @@ After naming and error traces; the user wants the three designed together (2026-
 - **`over` is only syntactic sugar**: each leaf is exactly the `when` a user could write, with no rule of its own. Today an `over` leaf's argument may be read as the arm's payload ([union-arm-reading]'s exception, `ConvertStep::UnwrapArm`, ranked by [union-rank-payload]: `over_part_as_payload` / `over_part_as_union` in check.rs), which a written `if x is Number { g(x) }` refuses. Direction: `desugar::over_when` builds leaves with binders (`x is #{over} x_p`, the call passing `x_p` where the chosen overload takes the payload and `x` where it takes the arm), and the exception goes. Revisit [call-over-leaf]'s strictness and [call-over-unit]'s tag answers in that light.
 - **Function-call ambiguity in general**: the user wants to rethink how ambiguity is handled (G5, the silent pick, is made an error in naming P2); the `over` change may be made with it.
 - **`pick(1, None, c)` and the unifier's two kinds of meeting** (left by NV3, 2026-12-17, [type-union-join]): `pick(1, None, c)` is refused though `if c { 1 } else { None }` is an `Int?`. A type variable met by several arguments should join (as branches do), but the unifier also meets `None` as an arm of an optional pattern (`flat<T>(t: T??)` over `get(xs, i)`'s `Int??`), where joining binds `T` to an optional and `flat(get(xs, i))` becomes `Int??` (std's doc example of `flat`). Fix: tell the join (several arguments, one variable) apart from the arm-wise match (one argument's arms against a union pattern, which stays exact) in `unify_inner`'s union forms. Written `pick<Int?>(1, None, c)` works.
+
+### 0ea — Handler method signatures are checked only in a namespace (found by naming P4b, 2026-12-19)
+
+A flat handler method is matched to an effect's member by name (and, among overloads, by written parameter types), and its own signature is not
+compared with the member's: `handler Flat for A { fn close(s: Str) -> Int … }` over `A.close(s: Int) -> Int` passes the checker and the target
+compiler reports a result mismatch only. P4b checks the signature of a method written in an effect's namespace (`handler-member-ns:signature`) and
+leaves the flat form alone, since the leniency also covers an alias spelled differently on each side. Fix: the same lowered comparison for a flat
+method that matches exactly one member. Also: a member parameter named `h` breaks Rust's generated effect wrapper (`h.lock().unwrap().close(h)`
+passes the wrapper's own `h`); repro `effect Fs { fn close(h: Int) -> Int }` with any handler, `use` and a call.
 
 ### 0dn — A one-other-arm `None` declaration (recorded 2026-12, N17b-3 S4m2)
 
