@@ -17,11 +17,11 @@
 // is its help text, and the struct's is the command's description.
 //
 // ```
-// import std.args
-// import std.process
+// import std/args/
+// import std/process/
 //
 // // Count the lines of files.
-// struct Lines : FromArgs<self> by args {
+// struct Lines : FromArgs<self> by args/ {
 //     // Skip lines that are empty.
 //     Short('b') skip_blank: Bool
 //     // Stop after this many lines of each file.
@@ -92,7 +92,7 @@
 // names a command when its struct's name will not do.
 //
 // **The command line.** The conventions are the common Unix ones (the
-// splitting is [std.args.lex]'s):
+// splitting is [std/args/lex/]'s):
 //
 // - `--max 20` and `--max=20`; `-n 20` and `-n20`.
 // - One-letter switches bundle: `-bv` is `-b -v`, and `-bn20` is
@@ -153,7 +153,7 @@
 // writing parsers by hand.
 // @compilerrules [cli-args, mod-import-module, net-addr-capability, args-derive]
 
-import std.args.lex
+import std/args/lex/
 
 // Reading the program's command-line arguments.
 //
@@ -1392,8 +1392,8 @@ fn section<T>(spec: Spec<T>, group: Str?) [] -> Str => spec, group {
 // what each field becomes; LANGUAGE_SPEC.md has the rules.
 // @compilerrules [args-derive]
 
-import std.process
-import std.throw
+import std/process/
+import std/throw/
 
 // Gives an option a one-letter name besides its long one.
 //
@@ -1693,7 +1693,7 @@ export fn parse_named<T>(
 // line and a pointer to `--help`, and exits with status 2.
 //
 // ```
-// import std.process
+// import std/process/
 //
 // // Copy a file.
 // struct Copy : FromArgs<self> by args {
@@ -1752,7 +1752,7 @@ export fn args_or_exit<T>(args: List<Str>, ?FromArgs<T>) [Console, Process] -> T
 // [parse_args] answers it.
 //
 // ```
-// import std.throw
+// import std/throw/
 //
 // struct Range : FromArgs<self> by args {
 //     // Smallest.
@@ -1826,8 +1826,8 @@ export fn parse_valid<T, V>(
 // does: what the `main` of a tool with a `validate` calls.
 //
 // ```
-// import std.process
-// import std.throw
+// import std/process/
+// import std/throw/
 //
 // struct Range : FromArgs<self> by args {
 //     min: Int = 0
@@ -2133,7 +2133,7 @@ export comptime fn arg_spec<T is Struct>() [] -> Spec<T> {
                 [for arm in field.type.arms] {
                     [if arm.type.kind is Struct] {
                         let child: Spec<[arm.type]> = arg_spec()
-                        add@list(commands, CmdSpec { name: copy@basic(child.name), about: copy@basic(child.about) })
+                        list/add(commands, CmdSpec { name: basic/copy(child.name), about: basic/copy(child.about) })
                     } else {
                         [if arm.type is None] {} else {
                             refuse!("a sub-command is a struct, declared `: FromArgs<self> by args`")
@@ -2150,7 +2150,7 @@ export comptime fn arg_spec<T is Struct>() [] -> Spec<T> {
                 }
                 // All or none.
                 let child: Spec<S> = arg_spec()
-                merge_group@args(opts, groups, child, field.name, "together", field.docs)
+                args/merge_group(opts, groups, child, field.name, "together", field.docs)
             } else {
                 [if field.type.kind is Struct] {
                     [if field is Positional] {
@@ -2158,7 +2158,7 @@ export comptime fn arg_spec<T is Struct>() [] -> Spec<T> {
                     }
                     // A flattened group: the struct's options, as this command's.
                     let child: Spec<[field.type]> = arg_spec()
-                    merge_group@args(opts, groups, child, field.name, "flat", field.docs)
+                    args/merge_group(opts, groups, child, field.name, "flat", field.docs)
                 } else {
                     let required = false
                     let many = false
@@ -2191,7 +2191,7 @@ export comptime fn arg_spec<T is Struct>() [] -> Spec<T> {
                                     [for arm in field.type.arms] {
                                         [if arm.type.kind is Struct] {
                                             let child: Spec<[arm.type]> = arg_spec()
-                                            merge_group@args(
+                                            args/merge_group(
                                                 opts,
                                                 groups,
                                                 child,
@@ -2202,7 +2202,7 @@ export comptime fn arg_spec<T is Struct>() [] -> Spec<T> {
                                             exclusive = true
                                         } else {
                                             [if arm.type is None] {} else {
-                                                add@list(choices, literal_text@args(arm.name))
+                                                list/add(choices, args/literal_text(arm.name))
                                             }
                                         }
                                     }
@@ -2212,7 +2212,7 @@ export comptime fn arg_spec<T is Struct>() [] -> Spec<T> {
                                     [for arm in field.type.arms] {
                                         [if arm.type.kind is Struct] {
                                             let child: Spec<[arm.type]> = arg_spec()
-                                            merge_group@args(
+                                            args/merge_group(
                                                 opts,
                                                 groups,
                                                 child,
@@ -2223,7 +2223,7 @@ export comptime fn arg_spec<T is Struct>() [] -> Spec<T> {
                                             exclusive = true
                                         } else {
                                             [if arm.type is None] {} else {
-                                                add@list(choices, literal_text@args(arm.name))
+                                                list/add(choices, args/literal_text(arm.name))
                                             }
                                         }
                                     }
@@ -2232,7 +2232,7 @@ export comptime fn arg_spec<T is Struct>() [] -> Spec<T> {
                         }
                     }
                     if exclusive {
-                        add_one@args(groups, field.name, required, field.docs)
+                        args/add_one(groups, field.name, required, field.docs)
                     }
                     let short: Char? = None
                     [if field is <c> Short(c)] {
@@ -2258,11 +2258,11 @@ export comptime fn arg_spec<T is Struct>() [] -> Spec<T> {
                         if exclusive {
                             unreachable!("positional `${field.name}` is a choice of option groups")
                         }
-                        add@list(
+                        list/add(
                             args,
                             ArgSpec {
-                                field: copy@basic(opt.field),
-                                help: copy@basic(opt.help),
+                                field: basic/copy(opt.field),
+                                help: basic/copy(opt.help),
                                 required: opt.required,
                                 many: opt.repeats
                             }
@@ -2270,15 +2270,15 @@ export comptime fn arg_spec<T is Struct>() [] -> Spec<T> {
                     } else {
                         // An exclusive group is chosen by its arms' options, and has
                         // none of its own unless it mixes in literals.
-                        if !exclusive || !is_empty@list(opt.choices) {
-                            add@list(opts, opt)
+                        if !exclusive || !list/is_empty(opt.choices) {
+                            list/add(opts, opt)
                         }
                     }
                 }
             }
         }
     }
-    let name = command_name@args(T.name)
+    let name = args/command_name(T.name)
     [if T is <n> Named(n)] {
         name = n
     }
@@ -2305,7 +2305,7 @@ export comptime fn arg_spec<T is Struct>() [] -> Spec<T> {
 export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpty List<ArgError>> => found {
     let errors: Mut List<ArgError> = Mut List<ArgError>()
     for e in found.errors {
-        add@list(errors, copy@basic(e))
+        list/add(errors, basic/copy(e))
     }
     [for field in T.fields] {
         [if field is Subcommand] {
@@ -2313,12 +2313,12 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
                 [for arm in field.type.arms] {
                     [if arm.type.kind is Struct] {
                         let s: Spec<[arm.type]> = arg_spec()
-                        if is_command@args(found, s.name) {
-                            let r: Result<[arm.type], NonEmpty List<ArgError>> = parse_named@args(
+                        if args/is_command(found, s.name) {
+                            let r: Result<[arm.type], NonEmpty List<ArgError>> = args/parse_named(
                                 found.rest,
-                                copy@basic(found.path)
+                                basic/copy(found.path)
                             )
-                            group_errors@args(errors, r, 0)
+                            args/group_errors(errors, r, 0)
                         }
                     }
                 }
@@ -2326,23 +2326,23 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
         } else {
             [if field.type is <S> S? && S.kind is Struct] {
                 let s: Spec<S> = arg_spec()
-                if any_given@args(found, s) {
+                if args/any_given(found, s) {
                     let r: Result<S, NonEmpty List<ArgError>> = from_found(found)
-                    group_errors@args(errors, r, size@list(found.errors))
+                    args/group_errors(errors, r, list/size(found.errors))
                 }
             } else {
                 [if field.type.kind is Struct] {
                     let r: Result<[field.type], NonEmpty List<ArgError>> = from_found(found)
-                    group_errors@args(errors, r, size@list(found.errors))
+                    args/group_errors(errors, r, list/size(found.errors))
                 } else {
                     [if field.type is <E> E? && E.kind is Union] {
                         // A literal's value was checked by the scan, against its choices.
                         [for arm in field.type.arms] {
                             [if arm.type.kind is Struct] {
                                 let s: Spec<[arm.type]> = arg_spec()
-                                if any_given@args(found, s) {
+                                if args/any_given(found, s) {
                                     let r: Result<[arm.type], NonEmpty List<ArgError>> = from_found(found)
-                                    group_errors@args(errors, r, size@list(found.errors))
+                                    args/group_errors(errors, r, list/size(found.errors))
                                 }
                             }
                         }
@@ -2352,9 +2352,9 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
                             [for arm in field.type.arms] {
                                 [if arm.type.kind is Struct] {
                                     let s: Spec<[arm.type]> = arg_spec()
-                                    if any_given@args(found, s) {
+                                    if args/any_given(found, s) {
                                         let r: Result<[arm.type], NonEmpty List<ArgError>> = from_found(found)
-                                        group_errors@args(errors, r, size@list(found.errors))
+                                        args/group_errors(errors, r, list/size(found.errors))
                                     }
                                 }
                             }
@@ -2365,7 +2365,7 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
                                 [if field is Positional] {
                                     positional = true
                                 }
-                                let shown = shown_name@args(field.name, positional)
+                                let shown = args/shown_name(field.name, positional)
                                 let what = "a valid value"
                                 [if field.type is Int || field.type is Long || field.type is List<
                                     Int
@@ -2376,15 +2376,15 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
                                     what = "a number"
                                 }
                                 [if field.type is <E> List<E>] {
-                                    check_value@args<E>(errors, found, field.name, shown, what, (_v: E) -> None)
+                                    args/check_value<E>(errors, found, field.name, shown, what, (_v: E) -> None)
                                 } else {
                                     [if field.type is <E> E?] {
-                                        check_value@args<E>(errors, found, field.name, shown, what, (_v: E) -> None)
+                                        args/check_value<E>(errors, found, field.name, shown, what, (_v: E) -> None)
                                     } else {
                                         [if field.type is Str] {
                                             // [args-explain] The field's qualifiers say why a
                                             // value fails them: "0 is not in 1..65535".
-                                            check_value@args<
+                                            args/check_value<
                                                 Str
                                             >(
                                                 errors,
@@ -2396,7 +2396,7 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
                                             )
                                         } else {
                                             [if field.type is Int] {
-                                                check_value@args<
+                                                args/check_value<
                                                     Int
                                                 >(
                                                     errors,
@@ -2408,7 +2408,7 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
                                                 )
                                             } else {
                                                 [if field.type is Long] {
-                                                    check_value@args<
+                                                    args/check_value<
                                                         Long
                                                     >(
                                                         errors,
@@ -2420,7 +2420,7 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
                                                     )
                                                 } else {
                                                     [if field.type is Double] {
-                                                        check_value@args<
+                                                        args/check_value<
                                                             Double
                                                         >(
                                                             errors,
@@ -2431,7 +2431,7 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
                                                             (v: Double) -> whynot?(v is [field.type])
                                                         )
                                                     } else {
-                                                        check_value@args<
+                                                        args/check_value<
                                                             [field.type]
                                                         >(
                                                             errors,
@@ -2458,14 +2458,14 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
         return Err errors
     }
     return Ok(T {
-        [...for field in T.fields] { [field]: eval@args<[field.type]>(() -> {
+        [...for field in T.fields] { [field]: args/eval<[field.type]>(() -> {
             [if field is Subcommand] {
                 [if field.type.kind is Union] {
                     [for arm in field.type.arms] {
                         [if arm.type.kind is Struct] {
                             let s: Spec<[arm.type]> = arg_spec()
-                            if is_command@args(found, s.name) {
-                                return built@args<[arm.type]>(parse_named@args(found.rest, copy@basic(found.path)))
+                            if args/is_command(found, s.name) {
+                                return args/built<[arm.type]>(args/parse_named(found.rest, basic/copy(found.path)))
                             }
                         }
                     }
@@ -2478,25 +2478,25 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
             } else {
                 [if field.type is <S> S? && S.kind is Struct] {
                     let s: Spec<S> = arg_spec()
-                    if any_given@args(found, s) {
-                        return built@args<S>(from_found(found))
+                    if args/any_given(found, s) {
+                        return args/built<S>(from_found(found))
                     }
                     return None
                 } else {
                     [if field.type.kind is Struct] {
-                        return built@args<[field.type]>(from_found(found))
+                        return args/built<[field.type]>(from_found(found))
                     } else {
                         [if field.type is <E> E? && E.kind is Union] {
                             // The arm whose options were given, or the literal the value names.
                             [for arm in field.type.arms] {
                                 [if arm.type.kind is Struct] {
                                     let s: Spec<[arm.type]> = arg_spec()
-                                    if any_given@args(found, s) {
-                                        return built@args<[arm.type]>(from_found(found))
+                                    if args/any_given(found, s) {
+                                        return args/built<[arm.type]>(from_found(found))
                                     }
                                 }
                             }
-                            let v = value_of@args(found, field.name)
+                            let v = args/value_of(found, field.name)
                             if v !is None {
                                 [for arm in field.type.arms] {
                                     [if arm.type.kind is Struct || arm.type is None] {} else {
@@ -2521,12 +2521,12 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
                                 [for arm in field.type.arms] {
                                     [if arm.type.kind is Struct] {
                                         let s: Spec<[arm.type]> = arg_spec()
-                                        if any_given@args(found, s) {
-                                            return built@args<[arm.type]>(from_found(found))
+                                        if args/any_given(found, s) {
+                                            return args/built<[arm.type]>(from_found(found))
                                         }
                                     }
                                 }
-                                let v = value_of@args(found, field.name)
+                                let v = args/value_of(found, field.name)
                                 if v !is None {
                                     [for arm in field.type.arms] {
                                         [if arm.type.kind is Struct || arm.type is None] {} else {
@@ -2548,13 +2548,13 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
                             } else {
                                 [if field.type is Bool] {
                                     [if field.default is None] {
-                                        return given@args(found, field.name)
+                                        return args/given(found, field.name)
                                     } else {
-                                        return given@args(found, field.name) || field.default
+                                        return args/given(found, field.name) || field.default
                                     }
                                 } else {
                                     [if field.type is <E> List<E>] {
-                                        let all = read_all@args<E>(found, field.name)
+                                        let all = args/read_all<E>(found, field.name)
                                         if all is [field.type] {
                                             return all
                                         }
@@ -2562,9 +2562,9 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
                                     } else {
                                         [if field.type is <E> E?] {
                                             [if field.default is None] {
-                                                return read_optional@args<E>(found, field.name)
+                                                return args/read_optional<E>(found, field.name)
                                             } else {
-                                                let v = read_optional@args<E>(found, field.name)
+                                                let v = args/read_optional<E>(found, field.name)
                                                 if v !is None {
                                                     return v
                                                 }
@@ -2572,7 +2572,7 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
                                             }
                                         } else {
                                             [if field.type is Str] {
-                                                return read_value@args<
+                                                return args/read_value<
                                                     Str,
                                                     [field.type]
                                                 >(found, field.name, field.default, (v: Str) -> if v is [field.type] {
@@ -2582,7 +2582,7 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
                                                 })
                                             } else {
                                                 [if field.type is Int] {
-                                                    return read_value@args<
+                                                    return args/read_value<
                                                         Int,
                                                         [field.type]
                                                     >(
@@ -2597,7 +2597,7 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
                                                     )
                                                 } else {
                                                     [if field.type is Long] {
-                                                        return read_value@args<
+                                                        return args/read_value<
                                                             Long,
                                                             [field.type]
                                                         >(
@@ -2612,7 +2612,7 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
                                                         )
                                                     } else {
                                                         [if field.type is Double] {
-                                                            return read_value@args<
+                                                            return args/read_value<
                                                                 Double,
                                                                 [field.type]
                                                             >(
@@ -2626,7 +2626,7 @@ export comptime fn from_found<T is Struct>(found: Found) [] -> Result<T, NonEmpt
                                                                 }
                                                             )
                                                         } else {
-                                                            return read_value@args<
+                                                            return args/read_value<
                                                                 [field.type],
                                                                 [field.type]
                                                             >(found, field.name, field.default, (v: [field.type]) -> v)

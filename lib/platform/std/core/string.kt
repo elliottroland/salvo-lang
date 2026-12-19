@@ -19,11 +19,11 @@ fun size(str: String): Int = str.length
 // The UTF-8 byte count [fs-token].
 fun byteSize(str: String): Long = str.toByteArray(Charsets.UTF_8).size.toLong()
 
-fun charAt(str: String, index: Int): Char? = str.getOrNull(index)
+fun Str_char_at(str: String, index: Int): Char? = str.getOrNull(index)
 
 fun split(str: String, sep: String): MutableList<String> = str.split(sep).toMutableList()
 
-fun indexOf(str: String, needle: String): Int? = str.indexOf(needle).takeIf { it >= 0 }
+fun Str_index_of(str: String, needle: String): Int? = str.indexOf(needle).takeIf { it >= 0 }
 
 fun indexOfFrom(str: String, needle: String, from: Int): Int? =
     str.indexOf(needle, from.coerceAtLeast(0)).takeIf { it >= 0 }
@@ -48,7 +48,7 @@ fun trimPrefix(str: String, prefix: String): String = str.removePrefix(prefix)
 
 fun trimSuffix(str: String, suffix: String): String = str.removeSuffix(suffix)
 
-fun substr(str: String, start: Int, end: Int): String? =
+fun Str_substr(str: String, start: Int, end: Int): String? =
     if (start >= 0 && end >= start && end <= str.length) str.substring(start, end) else null
 
 fun toUpper(str: String): String = str.uppercase()
@@ -70,7 +70,7 @@ private val decimal = Regex("[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([eE][+-]?[0-9]+
 
 fun parseDouble(str: String): Double? = if (decimal.matches(str)) str.toDoubleOrNull() else null
 
-fun append(str: MutStr, text: String) {
+fun Str_append(str: MutStr, text: String) {
     str.append(text)
 }
 

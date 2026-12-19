@@ -3187,7 +3187,8 @@ fn record_primitives(program: &Program, out: &mut Checked) {
                 ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() => Some(base.name.name.clone()),
                 _ => None,
             };
-            match f.name.name.as_str() {
+            // A namespaced primitive (`Int.plus`) is read by its base name.
+            match f.name.name.rsplit('.').next().unwrap_or(&f.name.name) {
                 "eq" | "cmp" | "plus" | "minus" | "times" | "divide" | "rem" if explicit.len() == 2 && explicit.iter().all(|p| basic(&p.ty)) => {
                     ops.insert(Key::name_of(id), Primitive::Operator);
                 }
@@ -57065,7 +57066,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // `send`, whose first argument is the token being fulfilled) leaves
         // the activation and must be declared `defer`.
         if self.servant_reply_params.is_some() && !typed_only {
-            let is_discharge = decl.name.name == "send" && decl.intrinsic;
+            let is_discharge = matches!(decl.name.name.as_str(), salvo_syntax::known::MESSAGE_SEND_FN | salvo_syntax::known::REPLY_SEND_FN) && decl.intrinsic;
             for (i, arg) in args.iter().enumerate() {
                 if is_discharge && i == 0 {
                     continue;
@@ -57439,7 +57440,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [generic-canbe-mut]
         self.check_not_mut_instantiation(span, name, decl, &subst, &callee_generics);
         // [proj-type-var] [platform-proj] [proj-send]
-        let is_send = decl.intrinsic && decl.name.name == "send";
+        let is_send = decl.intrinsic && matches!(decl.name.name.as_str(), salvo_syntax::known::MESSAGE_SEND_FN | salvo_syntax::known::REPLY_SEND_FN);
         self.check_proj_instantiation(span, name, decl, is_send, &subst, &callee_generics);
         // [deduce-consume] Deduction lists are a contract, enforced
         // flow-sensitively on bare identifier arguments: parameters *not*

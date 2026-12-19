@@ -2,7 +2,7 @@
 // from: reproducible from a seed, replayable from their draws, simplest at a
 // zero draw, and within the claims their types make.
 
-struct Point : ToStr<self> by auto {
+struct Point : ToStr<self> by auto/ {
     x: Int
     y: Int
 }

@@ -66,13 +66,13 @@
 // trap.
 //
 // A `test actor` block, a test that spawns actors, runs on a virtual runtime
-// with one thread and a clock that jumps; see [std.test.actor].
+// with one thread and a clock that jumps; see [std/test/actor/].
 // @compilerrules [test-decl, test-fail, test-implicit-import, throw, throw-try, test-run]
 // @compilerknown
 
-import std.runtime.trap_boundary
-import std.runtime.trap_boundary_once
-import std.throw
+import std/runtime/trap_boundary
+import std/runtime/trap_boundary_once
+import std/throw/
 
 // `Failure` is a struct rather than a bare `Str` so that it can grow fields
 // (a property test's seed, a shrink count) without changing the channel it
@@ -363,7 +363,7 @@ fn lookup_any(config: TestConfig, key: Str) [] -> Str? => config, key {
 // A kind argument [key] the test wrote as [fallback]: the `--arg` flag
 // overrides it, and the manifest does not.
 // @compilerrules [test-kind]
-export fn arg_or(config: TestConfig, key: Str, fallback: Int) [] -> Int => config, key, fallback {
+export fn Int.arg_or(config: TestConfig, key: Str, fallback: Int) [] -> Int => config, key, fallback {
     let v = lookup(config.flag_keys, config.flag_values, key)
     if v is Str v_str {
         return parse_int(v_str) ?: fallback
@@ -372,7 +372,7 @@ export fn arg_or(config: TestConfig, key: Str, fallback: Int) [] -> Int => confi
 }
 
 // @compilerrules [test-kind]
-export fn arg_or(config: TestConfig, key: Str, fallback: Long) [] -> Long => config, key, fallback {
+export fn Long.arg_or(config: TestConfig, key: Str, fallback: Long) [] -> Long => config, key, fallback {
     let v = lookup(config.flag_keys, config.flag_values, key)
     if v is Str v_str2 {
         return parse_long(v_str2) ?: fallback
@@ -390,7 +390,7 @@ export fn arg_or(config: TestConfig, key: Str, fallback: Long?) [] -> Long? => c
 }
 
 // @compilerrules [test-kind]
-export fn arg_or(config: TestConfig, key: Str, fallback: Bool) [] -> Bool => config, key, fallback {
+export fn Bool.arg_or(config: TestConfig, key: Str, fallback: Bool) [] -> Bool => config, key, fallback {
     let v = lookup(config.flag_keys, config.flag_values, key)
     if v is Str v_str4 {
         return parse_bool(v_str4) ?: fallback
@@ -399,7 +399,7 @@ export fn arg_or(config: TestConfig, key: Str, fallback: Bool) [] -> Bool => con
 }
 
 // @compilerrules [test-kind]
-export fn arg_or(config: TestConfig, key: Str, fallback: Str) [] -> Str => config, key, !fallback {
+export fn Str.arg_or(config: TestConfig, key: Str, fallback: Str) [] -> Str => config, key, !fallback {
     let v = lookup(config.flag_keys, config.flag_values, key)
     if v is Str v_str5 {
         return v_str5
@@ -410,7 +410,7 @@ export fn arg_or(config: TestConfig, key: Str, fallback: Str) [] -> Str => confi
 // A kind argument [key] the test did not write: the `--arg` flag, else the
 // manifest's `[test.args]`, else [fallback].
 // @compilerrules [test-kind]
-export fn arg_or_manifest(config: TestConfig, key: Str, fallback: Int) [] -> Int => config, key, fallback {
+export fn Int.arg_or_manifest(config: TestConfig, key: Str, fallback: Int) [] -> Int => config, key, fallback {
     let v = lookup_any(config, key)
     if v is Str v_str6 {
         return parse_int(v_str6) ?: fallback
@@ -419,7 +419,7 @@ export fn arg_or_manifest(config: TestConfig, key: Str, fallback: Int) [] -> Int
 }
 
 // @compilerrules [test-kind]
-export fn arg_or_manifest(config: TestConfig, key: Str, fallback: Long) [] -> Long => config, key, fallback {
+export fn Long.arg_or_manifest(config: TestConfig, key: Str, fallback: Long) [] -> Long => config, key, fallback {
     let v = lookup_any(config, key)
     if v is Str v_str7 {
         return parse_long(v_str7) ?: fallback
@@ -437,7 +437,7 @@ export fn arg_or_manifest(config: TestConfig, key: Str, fallback: Long?) [] -> L
 }
 
 // @compilerrules [test-kind]
-export fn arg_or_manifest(config: TestConfig, key: Str, fallback: Bool) [] -> Bool => config, key, fallback {
+export fn Bool.arg_or_manifest(config: TestConfig, key: Str, fallback: Bool) [] -> Bool => config, key, fallback {
     let v = lookup_any(config, key)
     if v is Str v_str9 {
         return parse_bool(v_str9) ?: fallback
@@ -446,7 +446,7 @@ export fn arg_or_manifest(config: TestConfig, key: Str, fallback: Bool) [] -> Bo
 }
 
 // @compilerrules [test-kind]
-export fn arg_or_manifest(config: TestConfig, key: Str, fallback: Str) [] -> Str => config, key, !fallback {
+export fn Str.arg_or_manifest(config: TestConfig, key: Str, fallback: Str) [] -> Str => config, key, !fallback {
     let v = lookup_any(config, key)
     if v is Str v_str10 {
         return v_str10

@@ -2559,8 +2559,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         continue;
                     };
                     let base = match salvo_core::refine::of_base(&decl.of, &decl.generics) {
-                        Some(subject) => format!("{}__{}", decl.name.name.replace('.', ""), subject.replace('.', "")),
-                        None => decl.name.name.replace('.', ""),
+                        Some(subject) => format!("{}__{}", decl.name.name.replace('.', "_"), subject.replace('.', "_")),
+                        None => decl.name.name.replace('.', "_"),
                     };
                     let prefix = self.s.prefix(m);
                     let q = salvo_core::typekey::plain(q);

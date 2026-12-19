@@ -321,7 +321,7 @@ impl<'a, 'p> Writer<'a, 'p> {
     /// The callee spelled as a call writes it: `name@module`, `name@Effect`.
     fn callee_text(&self, callee: &Callee) -> Option<String> {
         match callee {
-            Callee::Fn { decl, .. } => Some(format!("{}@{}", decl.name(), decl.module())),
+            Callee::Fn { decl, .. } => Some(spelled(decl.name(), &decl.module().0)),
             Callee::Member { effect, index, .. } => {
                 let decl = self.symbols.effects.get(effect.as_str())?;
                 if decl.name.name == crate::THROW_EFFECT {
@@ -358,7 +358,7 @@ impl<'a, 'p> Writer<'a, 'p> {
                 // [cmp-carry-override] What an argument's type carries is not
                 // written: the argument already gives it.
                 ImplicitArg::Resolved { carried: true, .. } => continue,
-                ImplicitArg::Resolved { name, key, .. } => (name.clone(), format!("{}@{}", key.name(), key.module()), key.to_string()),
+                ImplicitArg::Resolved { name, key, .. } => (name.clone(), spelled(key.name(), &key.module().0), key.to_string()),
                 ImplicitArg::Member { name, effect, index, .. } => {
                     let Some(decl) = self.symbols.effects.get(effect.as_str()) else { continue };
                     let Some(member) = decl.fns.get(*index) else { continue };
@@ -408,7 +408,7 @@ impl<'a, 'p> Writer<'a, 'p> {
         // A renamed name answers to its new name only, and `@` on it is
         // refused [fn-rename].
         if let Callee::Fn { decl, .. } = &call.callee {
-            if decl.name() != name {
+            if decl.name().rsplit('.').next() != Some(name) {
                 return;
             }
         }
@@ -846,4 +846,10 @@ fn compare_spelled(program: &Program, checked: &Checked, file: usize, rewrite: &
         }
     }
     out
+}
+
+/// A fn named as a call writes it with a module selector: `name@module`. A namespaced fn
+/// (`Int.plus`) answers to its base name, which the selector reaches [fn-reach].
+fn spelled(name: &str, module: &[String]) -> String {
+    format!("{}@{}", name.rsplit('.').next().unwrap_or(name), module.join("."))
 }

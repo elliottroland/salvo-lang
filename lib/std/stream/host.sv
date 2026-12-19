@@ -1,4 +1,4 @@
-// The machine's streams: the handlers that give [std.stream]'s [Streams]
+// The machine's streams: the handlers that give [std/stream/]'s [Streams]
 // effect its host implementation, over the one process-wide stream table
 // every host stream is registered in.
 //
@@ -12,8 +12,8 @@
 //   failure in `Checked`, so it cannot be dropped unread.
 //
 // ```
-// import std.stream
-// import std.stream.host
+// import std/stream/
+// import std/stream/host/
 //
 // fn main() [use] -> None {
 //     use StdConsole()
@@ -30,13 +30,13 @@
 // }
 // ```
 //
-// A program that reads files binds [std.fs.host]'s [HostRawFs] and
+// A program that reads files binds [std/fs/host/]'s [HostRawFs] and
 // [DefaultFs] after these two: what [HostRawFs] opens is registered in the
 // same table, so a file, a network body and a buffer are all read by the
 // same [Streams].
 //
 // **Only for the real world.** A program or test that fakes the filesystem
-// binds [std.fs.mem]'s [MemFs] instead, which implements [Streams] itself,
+// binds [std/fs/mem/]'s [MemFs] instead, which implements [Streams] itself,
 // and never imports this module. Do not mix the two: a stream belongs to
 // the table that minted it, and handing a `MemFs` stream to these handlers
 // (or the reverse) traps.
@@ -46,11 +46,11 @@
 // as UTF-8; a read or write failure is recorded and reported by `flush` or
 // `close`; and `receive` reads on a host thread of its own, so it cannot be
 // used in an actor test. The table
-// itself is [std.runtime.streams], whose page has the details.
+// itself is [std/runtime/streams/], whose page has the details.
 // @compilerrules [stream-table, stream-provider]
 
-import std.runtime.streams
-import std.stream
+import std/runtime/streams/
+import std/stream/
 
 // ===== the raw seam =====
 
@@ -332,8 +332,8 @@ fn kind(source: Str, f: Fault) [] -> StreamError => !source, f {
 // [HostRawStreams] before this one.
 //
 // ```
-// import std.stream
-// import std.stream.host
+// import std/stream/
+// import std/stream/host/
 //
 // fn main() [use] -> None {
 //     use StdConsole()

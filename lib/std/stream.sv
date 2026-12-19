@@ -9,12 +9,12 @@
 // out a response body, and [Streams]' own `from_bytes` makes one over bytes
 // already in hand. A function that reads a stream declares `[Streams]`; the
 // program's composition root decides what implements it: the machine's
-// streams ([std.stream.host]), or [std.fs.mem]'s [MemFs], an in-memory
+// streams ([std/stream/host/]), or [std/fs/mem/]'s [MemFs], an in-memory
 // world for tests.
 //
 // ```
-// import std.stream
-// import std.fs.mem
+// import std/stream/
+// import std/fs/mem/
 //
 // fn main() [use] -> None {
 //     use StdConsole()
@@ -81,7 +81,7 @@
 // `import std.stream`.
 // @compilerrules [linear-group, effect-prereq, stream-provider, stream-handle, fs-errors-at-close]
 
-import std.runtime.streams
+import std/runtime/streams/
 
 // A handle for a new stream, unique in this process.
 //
@@ -97,7 +97,7 @@ import std.runtime.streams
 // ```
 // @compilerrules [stream-handle]
 export fn fresh_handle() [] -> Long {
-    return fresh_handle@runtime.streams()
+    return runtime/streams/fresh_handle()
 }
 
 // ===== errors =====
@@ -181,7 +181,7 @@ export noremote linear struct OutStream {
 // on:
 //
 // ```
-// import std.stream
+// import std/stream/
 //
 // // Counts a stream's bytes without blocking a worker: each chunk's
 // // answer asks for the next.
@@ -226,7 +226,7 @@ export linear struct Packet {
 export type Read<T canbe linear, ...E> = Ok T ?| End ?| Err ...E
 
 // Closes a packet's stream before its end, dropping the bytes.
-export fn close(p: Packet) [Streams] -> Result<None, Checked<StreamError>> => !p {
+export fn Packet.close(p: Packet) [Streams] -> Result<None, Checked<StreamError>> => !p {
     let { bytes, stream } = p
     return close(stream)
 }
@@ -239,7 +239,7 @@ export fn close(p: Packet) [Streams] -> Result<None, Checked<StreamError>> => !p
 // Producers (`Fs`, a network client) mint the tokens; this reads and writes
 // them, whoever minted them. A function that works on streams declares
 // `[Streams]`, and the composition root binds an implementation:
-// [std.stream.host]'s `DefaultStreams` over `HostRawStreams` for the
+// [std/stream/host/]'s `DefaultStreams` over `HostRawStreams` for the
 // machine's streams, or [MemFs] for streams in memory. `Fs` declares this
 // effect as its prerequisite, so code that declares `[Fs]` can use these
 // members too.
@@ -449,7 +449,7 @@ export fn lines(s: InStream) [] -> Mut Lines => !s {
 //
 // Declares `[Streams]`, since reading is an effect, so a `for` loop over a
 // [Lines], or [map] or [filter] over one, performs it too.
-export fn next(p: Mut Lines) [Streams] -> Str? => p: Mut {
+export fn Lines.next(p: Mut Lines) [Streams] -> Str? => p: Mut {
     let line = read_line(p.s)
     when line {
         is Str {
@@ -464,7 +464,7 @@ export fn next(p: Mut Lines) [Streams] -> Str? => p: Mut {
 // Closes the stream a [Lines] iterator reads, reporting a failure recorded
 // while reading it.
 // @compilerrules [effect-available]
-export fn close(p: Lines) [Streams] -> Result<None, Checked<StreamError>> => !p {
+export fn Lines.close(p: Lines) [Streams] -> Result<None, Checked<StreamError>> => !p {
     return close(p.s)
 }
 
@@ -513,7 +513,7 @@ export fn chunks(s: InStream, size: Int) [] -> Mut Chunks => !s {
 // Each chunk is a fresh buffer. To read without allocating one per step,
 // use `read_to` into a buffer of your own, as [copy_stream] does.
 // @compilerrules [fs-read-to]
-export fn next(p: Mut Chunks) [Streams] -> Bytes? => p: Mut {
+export fn Chunks.next(p: Mut Chunks) [Streams] -> Bytes? => p: Mut {
     // A fresh buffer, deliberately: an iterator that handed back its own
     // buffer would have the next step overwrite what the caller is still
     // holding.
@@ -537,7 +537,7 @@ export fn next(p: Mut Chunks) [Streams] -> Bytes? => p: Mut {
 
 // Closes the stream a [Chunks] iterator reads, reporting a failure
 // recorded while reading it.
-export fn close(p: Chunks) [Streams] -> Result<None, Checked<StreamError>> => !p {
+export fn Chunks.close(p: Chunks) [Streams] -> Result<None, Checked<StreamError>> => !p {
     return close(p.s)
 }
 
@@ -665,10 +665,10 @@ export fn write_long(s: OutStream, v: Long) [Streams] -> Long => s {
 // the value's type.
 //
 // ```
-// import std.stream
-// import std.codec.encode
+// import std/stream/
+// import std/codec/encode
 //
-// struct Point : Hashed<self> by auto {
+// struct Point : Hashed<self> by auto/ {
 //     x: Int,
 //     y: Int
 // }
@@ -729,11 +729,11 @@ export fn read_long(s: InStream) [Streams] -> Read<Long, Checked<StreamError>> =
 // are not a `T`.
 //
 // ```
-// import std.stream
-// import std.codec.encode
-// import std.codec.decode
+// import std/stream/
+// import std/codec/encode
+// import std/codec/decode
 //
-// struct Point : Hashed<self> by auto {
+// struct Point : Hashed<self> by auto/ {
 //     x: Int,
 //     y: Int
 // }

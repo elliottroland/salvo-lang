@@ -1591,7 +1591,7 @@ impl<'n> Printer<'n> {
                 Some((p, _)) => !(p.is_import_or_use() && e.is_import_or_use()),
                 None => false,
             }, |p| match e {
-                Top::Item(item) => p.namespaced(item, &m.namespaces, &attached),
+                Top::Item(item) => p.namespaced(item, &m.blocks, &attached),
                 Top::Use(u) => {
                     let s = p.at();
                     p.push("use ");

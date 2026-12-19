@@ -62,7 +62,7 @@ export threadsafe platform handler StdConsole for Console
 // ```
 // println("total: ${1 + 2}")                           // total: 3
 // ```
-export fn println(message: Str) [Console] -> None => message {
+export fn Str.println(message: Str) [Console] -> None => message {
     print(message)
     print("\n")
 }

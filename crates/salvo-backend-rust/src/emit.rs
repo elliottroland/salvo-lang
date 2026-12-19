@@ -288,7 +288,7 @@ pub(crate) fn rs_ident(name: &str) -> String {
     // caller (`type_path`, `effect_path`).
     let name = salvo_core::typekey::plain(name);
     let flat = if name.contains('.') {
-        name.replace('.', "")
+        name.replace('.', "_")
     } else {
         name.to_string()
     };

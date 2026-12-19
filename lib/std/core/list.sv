@@ -126,38 +126,51 @@
 // ```
 // @compilerrules [type-canbe-mut, linear-container, platform-value-type, qual-refn-type, union-variance]
 // @compilerknown
-export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIter<T>(self), T in self> {
-    // Adding makes a list non-empty. `add` cannot say this itself: a function
-    // that mutates may not promise back a qualifier it has never heard of,
-    // and appending is exactly the operation that makes a list non-empty.
-    // @compilerrules [deduce-syntax, qual-refn]
-    refn add(list: Mut List<T>, elem: T) => list: +NonEmpty
+export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIter<T>(self), T in self>
 
-    // Exchanging two elements of a list that is *already* non-empty leaves
-    // it non-empty, which is why the parameter is written
-    // `NonEmpty Mut List<T>` and not `Mut List<T>`: swapping does not *make*
-    // a list non-empty, so the claim is **kept**, not established. A
-    // refinement whose parameter is narrower than the declaration it refines
-    // states exactly that, and applies only where the claim is already there.
-    //
-    // `swap`'s own exhaustive clause has to strip the claim, like every
-    // mutator's; this is the owner saying what the call really leaves behind.
-    // It is what lets a heap's sift-down keep the `NonEmpty` it was handed
-    // (`std.heap`'s `heapify`).
-    // @compilerrules [qual-refn-narrow]
-    refn swap(list: NonEmpty Mut List<T>, i: Int, j: Int) => list: +NonEmpty
+// Adding makes a list non-empty. `add` cannot say this itself: a function
+// that mutates may not promise back a qualifier it has never heard of,
+// and appending is exactly the operation that makes a list non-empty.
+// @compilerrules [deduce-syntax, qual-refn]
+refn add<T>(list: Mut List<T>, elem: T) => list: +NonEmpty
 
-    // Appending to a non-empty list keeps it non-empty (the array may be
-    // empty, so it establishes nothing).
-    refn append(list: NonEmpty Mut List<T>, items: Array<T>) => list: +NonEmpty
+// Exchanging two elements of a list that is *already* non-empty leaves
+// it non-empty, which is why the parameter is written
+// `NonEmpty Mut List<T>` and not `Mut List<T>`: swapping does not *make*
+// a list non-empty, so the claim is **kept**, not established. A
+// refinement whose parameter is narrower than the declaration it refines
+// states exactly that, and applies only where the claim is already there.
+//
+// `swap`'s own exhaustive clause has to strip the claim, like every
+// mutator's; this is the owner saying what the call really leaves behind.
+// It is what lets a heap's sift-down keep the `NonEmpty` it was handed
+// (`std.heap`'s `heapify`).
+// @compilerrules [qual-refn-narrow]
+refn swap<T>(list: NonEmpty Mut List<T>, i: Int, j: Int) => list: +NonEmpty
+
+// Appending to a non-empty list keeps it non-empty (the array may be
+// empty, so it establishes nothing).
+refn append<T>(list: NonEmpty Mut List<T>, items: Array<T>) => list: +NonEmpty
+
+// Builds an empty list: `List<Int>()` calls this constructor, `List.new_empty<Int>()` names it.
+//
+// The element type comes from where the list is used (`let xs: List<Int> = List()`)
+// or is written (`List<Int>()`).
+//
+// ```
+// let empty: List<Int> = List()
+// let named = List.new_empty<Int>()
+// ```
+// @compilerrules [ctor-fn, ctor-names, ctor-sugar, linear-container]
+export constructor fn List.new_empty<T canbe linear>() [] -> List<T> {
+    return Mut List<T>()
 }
 
-// Builds a list of the elements written, in order; with none, an empty list.
+// Builds a list of the elements written, in order; `List(1, 2, 3)` calls this constructor.
 //
 // Writing at least one element proves the list is not empty, so
 // `List(1, 2, 3)` is a `NonEmpty List<Int>` and [first] answers its element
-// with no test. `List()` takes its element type from where it is used
-// (`let xs: List<Int> = List()`), or from `List<Int>()`.
+// with no test.
 //
 // The elements are moved into the list, a spread with them: `List(a, ...xs)`
 // spends the array `xs`. That is what lets a list of linear values be built
@@ -166,21 +179,13 @@ export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIt
 // `Mut List()` instead.
 //
 // ```
-// let empty: List<Int> = List()
 // let xs = List(1, 2, 3)
 // let head = first(xs)                     // 1, an Int
 // let more = List(0, ...array_of(4, 5))    // [0, 4, 5]
+// let full = List.new(1, 2)                // the constructor by its full name
 // ```
-// @compilerrules [col-of-nonempty, fn-variadic, fn-type-named, deduce-syntax, qual-refn-type, linear-container]
-export fn List<T canbe linear>() [] -> List<T> {
-    // The constructor **is** the type-named function: `List(...)` resolves
-    // to this declaration, whose canonical key is `List` (and `Mut_List` for
-    // the mutable pair). There is no separate lowercase constructor.
-    return Mut List<T>()
-}
-
-// [List] with at least one element: the answer is known non-empty.
-export fn List<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty List<T> => !first, !rest {
+// @compilerrules [col-of-nonempty, fn-variadic, ctor-fn, ctor-names, ctor-sugar, deduce-syntax, qual-refn-type, linear-container]
+export constructor fn List.new<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty List<T> => !first, !rest {
     // Nothing tests the claim at the call: `add` establishes it, by `List`'s
     // own refinement above, and `append` keeps it.
     return Mut List(first, ...rest)
@@ -189,8 +194,7 @@ export fn List<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty List<
 // The empty one is the list's one intrinsic constructor: everything else is
 // built from it with `add` and `append`.
 
-// [List], mutable: `Mut List()` is an empty list to fill, and
-// `Mut List(1, 2)` a non-empty one.
+// [List.new_empty], mutable: `Mut List<Int>()` is an empty list to fill.
 //
 // On a `Mut List`, `NonEmpty` lasts until a mutation that can take it away:
 // [remove_at] or [remove_first] gives it up, and [add] puts it back.
@@ -199,12 +203,20 @@ export fn List<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty List<
 // let xs: Mut List<Int> = Mut List()
 // add(xs, 7)
 // let seven = first(xs)                    // 7, an Int: add made xs NonEmpty
+// let named = List.Mut.new_empty<Int>()
 // ```
-// @compilerrules [qual-subject, qual-refn, backend-intrinsic, linear-container]
-export intrinsic fn Mut List<T canbe linear>() [] -> Mut List<T>
+// @compilerrules [qual-subject, qual-refn, ctor-fn, ctor-names, ctor-sugar, backend-intrinsic, linear-container]
+export intrinsic constructor fn List.Mut.new_empty<T canbe linear>() [] -> Mut List<T>
 
-// `Mut List` with at least one element: the answer is known non-empty.
-export fn Mut List<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty Mut List<T> => !first, !rest {
+// [List.new], mutable, with at least one element: `Mut List(1, 2)` is a
+// `NonEmpty Mut List<Int>`, so the answer is known non-empty.
+//
+// ```
+// let xs = Mut List(1, 2)
+// add(xs, 3)
+// ```
+// @compilerrules [ctor-fn, ctor-names, ctor-sugar]
+export constructor fn List.Mut.new<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty Mut List<T> => !first, !rest {
     let list = Mut List<T>()
     list.add(first)
     list.append(rest)
@@ -300,7 +312,7 @@ export fn mut_list_by<T, [E]>(size: Int, init: (Int) [E] -> T) -> Mut List<T>
 // }
 // ```
 // @compilerrules [col-locate, proj-handle, rs-path, platform-proj, proj-type-arg-param]
-export platform fn get<T canbe linear>(list: List<T>, index: Int) [] -> (T in list)? => list, index
+export platform fn List.get<T canbe linear>(list: List<T>, index: Int) [] -> (T in list)? => list, index
 
 // `Idx`, the claim about an index, is `std.core.index`'s: one `Idx` serves
 // every container with a `size`.
@@ -321,7 +333,7 @@ export platform fn get<T canbe linear>(list: List<T>, index: Int) [] -> (T in li
 // }
 // ```
 // @compilerrules [col-idx, fn-overload-rank, col-of-nonempty]
-export fn get<T canbe linear>(list: List<T>, index: Idx(list) Int) [] -> T in list
+export fn Idx.get<T canbe linear>(list: List<T>, index: Idx(list) Int) [] -> T in list
 => list, index {
     // The host's position is the element itself: going through the optional
     // [get] and `!` would read a stored `None` of a `List<T?>` as absence on a
@@ -347,7 +359,7 @@ platform fn get_at<T canbe linear>(list: List<T>, index: Int) [] -> T in list =>
 // }
 // ```
 // @compilerrules [col-idx, col-bounds, qual-preserve]
-export fn swap<T>(list: Mut List<T>, i: Idx(list) Int, j: Idx(list) Int) [] -> None
+export fn Idx.swap<T>(list: Mut List<T>, i: Idx(list) Int, j: Idx(list) Int) [] -> None
 => list: Mut, list: preserve Idx, i, j {
     // Its own clause promises what its body's refined [swap] keeps: existing
     // `Idx` claims survive. The claims make failure impossible here, which is
@@ -542,7 +554,7 @@ export platform fn remove_range<T canbe linear>(list: Mut List<T>, from: Int, to
 // ignore(swap(xs, 0, 1))                   // [2, 1]
 // ```
 // @compilerrules [linear-container, col-bounds]
-export fn swap<T canbe linear>(list: Mut List<T>, i: Int, j: Int) [] -> Checked<Bool>
+export fn List.swap<T canbe linear>(list: Mut List<T>, i: Int, j: Int) [] -> Checked<Bool>
 => list: Mut, i, j {
     // A `Bool` rather than a silent no-op because a swap that quietly did
     // nothing is a reordering bug with no symptom at the call, and rather
@@ -630,13 +642,13 @@ export platform fn remove_last<T canbe linear>(list: Mut List<T>) [] -> T? => li
 // let ys = List(1, 2)
 // let one = first(ys)                      // 1, an Int
 // ```
-export fn first<T canbe linear>(list: List<T>) [] -> (T in list)? => list {
+export fn List.first<T canbe linear>(list: List<T>) [] -> (T in list)? => list {
     return get(list, 0)
 }
 
 // [first] of a list known non-empty: answers the element itself.
 // @compilerrules [col-nonempty, fn-overload-rank]
-export fn first<T canbe linear>(list: NonEmpty List<T>) [] -> T in list => list {
+export fn NonEmpty.first<T canbe linear>(list: NonEmpty List<T>) [] -> T in list => list {
     // It delegates to `get`, not to `first`: `first@core.list(list)` would
     // pick *this* overload again (the scope selector names the module, and
     // within it a `NonEmpty` argument still ranks this one first) and recurse
@@ -751,10 +763,10 @@ export fn remove_back_while<T canbe linear, [E]>(list: Mut List<T>, keep: (x: T)
 // println(size(mid))                       // 2
 // ```
 // @compilerrules [col-slice, col-locate, col-index-trap]
-export intrinsic fn slice<T>(list: List<T>, from: Int, to: Int) [] -> Array<T> in list => list, from, to
+export intrinsic fn List.slice<T>(list: List<T>, from: Int, to: Int) [] -> Array<T> in list => list, from, to
 
 // [slice] of a `Mut` list: the slice may be written through, and its
-// elements replaced and rearranged ([std.core.array]'s [swap], [sort],
+// elements replaced and rearranged ([std/core/array/]'s [swap], [sort],
 // [reverse], [fill]), which changes the list; it can never be resized.
 //
 // ```
@@ -762,7 +774,7 @@ export intrinsic fn slice<T>(list: List<T>, from: Int, to: Int) [] -> Array<T> i
 // sort(slice(xs, 0, 2))                    // xs: [3, 4, 2, 1]
 // ```
 // @compilerrules [col-slice, col-locate, col-index-trap]
-export intrinsic fn slice<T>(list: Mut List<T>, from: Int, to: Int) [] -> Mut Array<T> in list => list, from, to
+export intrinsic fn Mut.slice<T>(list: Mut List<T>, from: Int, to: Int) [] -> Mut Array<T> in list => list, from, to
 
 // The whole list as a slice: how a function written over `Array<T>` is
 // handed a list, at no cost.
@@ -1001,7 +1013,7 @@ export struct ListIter<T>(l) : Next<self, T in l> canbe Mut {
 
 // Answers the element at the iterator's position and moves past it, or the
 // end once the position is past the last element.
-export fn next<T>(p: Mut ListIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
+export fn ListIter.next<T>(p: Mut ListIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     // Out of range is the end: [get] answers `None` past the last index, so
     // the bound is read rather than remembered.
     let elem = get(p.items, p.at)
@@ -1042,7 +1054,7 @@ export struct ListReversedIter<T>(l) : Next<self, T in l> canbe Mut {
 
 // Answers the element at the walk's position and moves one back, or the
 // end once the first element has been emitted.
-export fn next<T>(p: Mut ListReversedIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
+export fn ListReversedIter.next<T>(p: Mut ListReversedIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     // `-1` reads as `None` like any out-of-range index.
     let elem = get(p.items, p.at)
     if elem is None {
@@ -1119,7 +1131,7 @@ export struct ListEnumerateIter<T>(l) : Next<self, Enumerated<T>(l)> canbe Mut {
 // Answers the next element with its index and moves on, or the end. The
 // emitted pair borrows the list.
 // @compilerrules [col-enumerate]
-export fn next<T>(p: Mut ListEnumerateIter<T>(?l)) [] -> Enumerated<T>(?l)? => p: Mut {
+export fn ListEnumerateIter.next<T>(p: Mut ListEnumerateIter<T>(?l)) [] -> Enumerated<T>(?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return None
@@ -1192,17 +1204,17 @@ export fn to_str<T>(list: List<T>, ?to_str: (x: T) -> Str) [] -> Str => list {
 // ```
 // @compilerrules [col-sorted-list, col-sorted, cmp-carry]
 // @compilerknown
-export qualifier Sorted<T>(?cmp: (T, T) -> Int) for List<T> {
-    // The claim's owner states what the insert below does to it, because the
-    // primitive cannot: a function that mutates may not promise back a
-    // qualifier it has never heard of, and inserting at the lower bound is
-    // exactly the operation that keeps a list ordered. Sound because the
-    // position is computed with `cmp`, the ordering the claim names, which is
-    // why the claim carries it.
-    // @compilerrules [qual-refn, deduce-syntax]
-    refn insert_sorted_by<T>(list: Mut List<T>, elem: T, cmp: (T, T) -> Int)
-    => list: +Sorted
-}
+export qualifier Sorted<T>(?cmp: (T, T) -> Int) for List<T>
+
+// The claim's owner states what the insert below does to it, because the
+// primitive cannot: a function that mutates may not promise back a
+// qualifier it has never heard of, and inserting at the lower bound is
+// exactly the operation that keeps a list ordered. Sound because the
+// position is computed with `cmp`, the ordering the claim names, which is
+// why the claim carries it.
+// @compilerrules [qual-refn, deduce-syntax]
+refn insert_sorted_by<T>(list: Mut List<T>, elem: T, cmp: (T, T) -> Int)
+=> list: +Sorted
 
 // ===== the ordering-taking primitives =====
 //

@@ -8,14 +8,14 @@
 // mark at most one parameter; stamping refuses a protocol that marks two.
 //
 // ```
-// import std.net.shard
+// import std/net/shard/
 //
 // actor effect Inventory {
 //     send fn reserve(ShardKey sku: Str, qty: Int, out: Reply<Str>) => !sku, !out
 //     send fn restock(qty: Int)
 // }
 //
-// fn key(m: message[Inventory]) [] -> Long? => m by shard
+// fn key(m: message[Inventory]) [] -> Long? => m by shard/
 //
 // fn same_shard() [] -> Bool {
 //     let a = key(Inventory.Restock { qty: 1 } ::)     // None: no key
@@ -24,7 +24,7 @@
 // ```
 // @compilerrules [actor-router, comptime-eval]
 
-import std.net
+import std/net/
 
 // Marks the parameter of a `send fn` whose value decides which member of a
 // group takes the message, for [Sharded](std.net): written before the
@@ -47,7 +47,7 @@ export comptime fn key<T is Union>(m: T) [] -> Long? => m {
                 return None
             }
             [for f in keys] ...
-            return key_hash@net(m.[f])
+            return net/key_hash(m.[f])
         }
     }
 }

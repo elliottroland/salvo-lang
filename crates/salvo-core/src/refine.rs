@@ -1113,7 +1113,8 @@ pub(crate) fn match_overload<'p>(
 ) -> Result<crate::resolve::FnEntry<'p>, Vec<String>> {
     let gnames: Vec<&str> = generics.iter().map(|g| g.name.as_str()).collect();
     let want = signature(params, &gnames);
-    let candidates = scope.fns.get(name).map(|v| v.as_slice()).unwrap_or(&[]);
+    // [fn-reach] A written name reaches the namespaced fns it ends: `min` names `SortedSet.min`.
+    let candidates = scope.reach(name);
     // A declaration may be in scope twice — a module's annex sees its own
     // module's fns, and the same fns again as the module it tests — so the
     // match is by declaration, not by entry.

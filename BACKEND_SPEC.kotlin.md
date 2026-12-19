@@ -1039,11 +1039,15 @@ Conventions:
     dotted-path requirement, so its name is **flattened** to underscores
     (`Outer.Inner.make` → `fun Outer_Inner_make`, and every call the same) —
     mirroring the Rust backend. The namespace still keeps the name unique, and
-    no `object` has to hold the fn [mod-namespace].
+    no `object` has to hold the fn [mod-namespace]. A `platform fn` of a namespace is called under the same
+    flat name (`platform fn List.get` is `fun List_get` in the host file), so one host name serves both backends.
   * Namespaced *qualifiers* emit nothing (qualifiers erase
     [qual-erasure]); they only reach output through mangling, where the
     dot canonicalizes to the flat spelling
     (`label__EnvironmentTag_`) [fn-emit-name].
+* [kt-intrinsic-key] An `intrinsic fn` is lowered by the arm of `intrinsics::fn_call` that names its **full flat
+  name** and the base type of its first parameter (`("Int.plus", Some("Int"))`, `("List.Mut.new_empty", None)`), as on
+  Rust [rs-intrinsic-key]; the same two tests pin it.
 * [is-qualifies] Each predicate qualifier's `qualifies` fn emits as a
   top-level `fun Q_qualifies(...)`; a predicate `is` check becomes a call
   (multiple qualifiers `&&`-chain).

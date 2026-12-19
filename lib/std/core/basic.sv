@@ -67,39 +67,39 @@ export intrinsic type Never
 export type Number = Int
     | Long
     | Double
-    | Float {
-    // The text of the number it holds, as that type writes it: `3`, `3`,
-    // `2.5`, `2.5`.
-    fn to_str(value: Number) -> Str => value {
-        return to_str(value) over *
-    }
+    | Float
 
-    fn eq(a: Number, b: Number) -> Bool => a, b {
-        let eq_diag = eq(a, b) over * else {
-            None
+// The text of the number it holds, as that type writes it: `3`, `3`,
+// `2.5`, `2.5`.
+export fn Number.to_str(value: Number) -> Str => value {
+    return to_str(value) over *
+}
+
+export fn Number.eq(a: Number, b: Number) -> Bool => a, b {
+    let eq_diag = eq(a, b) over * else {
+        None
+    }
+    if eq_diag is Some eq_diag_some {
+        return eq_diag_some
+    }
+    when {
+        a is Int a_int2 && b is Double b_double {
+            return a_int2.to_double() == b_double
         }
-        if eq_diag is Some eq_diag_some {
-            return eq_diag_some
+        a is Long a_long && b is Double b_double2 {
+            return a_long.to_double() == b_double2
         }
-        when {
-            a is Int a_int2 && b is Double b_double {
-                return a_int2.to_double() == b_double
-            }
-            a is Long a_long && b is Double b_double2 {
-                return a_long.to_double() == b_double2
-            }
-            a is Int a_int3 && b is Float b_float {
-                return a_int3.to_float() == b_float
-            }
-            a is Long a_long2 && b is Float b_float2 {
-                return a_long2.to_float() == b_float2
-            }
-            a is Int a_int && b is Long b_long {
-                return a_int == b_long
-            }
-            else {
-                return eq(b, a)
-            }
+        a is Int a_int3 && b is Float b_float {
+            return a_int3.to_float() == b_float
+        }
+        a is Long a_long2 && b is Float b_float2 {
+            return a_long2.to_float() == b_float2
+        }
+        a is Int a_int && b is Long b_long {
+            return a_int == b_long
+        }
+        else {
+            return eq(b, a)
         }
     }
 }
@@ -122,22 +122,22 @@ export type Number = Int
 // let big = to_long(n) * 1000000000L                   // 7000000000
 // ```
 // @compilerrules [op-convert, op-arith]
-export intrinsic fn to_int(value: Long) [] -> Int => value
-export intrinsic fn to_int(value: Double) [] -> Int => value
-export intrinsic fn to_int(value: Float) [] -> Int => value
+export intrinsic fn Long.to_int(value: Long) [] -> Int => value
+export intrinsic fn Double.to_int(value: Double) [] -> Int => value
+export intrinsic fn Float.to_int(value: Float) [] -> Int => value
 // Converts a number to a `Long`. From a float, the value is truncated toward
 // zero and saturates at the `Long` bounds, as for [to_int].
-export intrinsic fn to_long(value: Int) [] -> Long => value
-export intrinsic fn to_long(value: Double) [] -> Long => value
-export intrinsic fn to_long(value: Float) [] -> Long => value
+export intrinsic fn Int.to_long(value: Int) [] -> Long => value
+export intrinsic fn Double.to_long(value: Double) [] -> Long => value
+export intrinsic fn Float.to_long(value: Float) [] -> Long => value
 // Converts a number to a `Double`.
-export intrinsic fn to_double(value: Int) [] -> Double => value
-export intrinsic fn to_double(value: Long) [] -> Double => value
-export intrinsic fn to_double(value: Float) [] -> Double => value
+export intrinsic fn Int.to_double(value: Int) [] -> Double => value
+export intrinsic fn Long.to_double(value: Long) [] -> Double => value
+export intrinsic fn Float.to_double(value: Float) [] -> Double => value
 // Converts a number to a `Float`.
-export intrinsic fn to_float(value: Int) [] -> Float => value
-export intrinsic fn to_float(value: Long) [] -> Float => value
-export intrinsic fn to_float(value: Double) [] -> Float => value
+export intrinsic fn Int.to_float(value: Int) [] -> Float => value
+export intrinsic fn Long.to_float(value: Long) [] -> Float => value
+export intrinsic fn Double.to_float(value: Double) [] -> Float => value
 
 // The bits set in both operands: bitwise and.
 //
@@ -155,32 +155,32 @@ export intrinsic fn to_float(value: Double) [] -> Float => value
 // let zeros = bit_ushr(-8, 28)                         // 15
 // ```
 // @compilerrules [op-bits]
-export intrinsic fn bit_and(a: Int, b: Int) [] -> Int => a, b
-export intrinsic fn bit_and(a: Long, b: Long) [] -> Long => a, b
+export intrinsic fn Int.bit_and(a: Int, b: Int) [] -> Int => a, b
+export intrinsic fn Long.bit_and(a: Long, b: Long) [] -> Long => a, b
 // The bits set in either operand: bitwise or.
-export intrinsic fn bit_or(a: Int, b: Int) [] -> Int => a, b
-export intrinsic fn bit_or(a: Long, b: Long) [] -> Long => a, b
+export intrinsic fn Int.bit_or(a: Int, b: Int) [] -> Int => a, b
+export intrinsic fn Long.bit_or(a: Long, b: Long) [] -> Long => a, b
 // The bits set in exactly one operand: bitwise exclusive or.
-export intrinsic fn bit_xor(a: Int, b: Int) [] -> Int => a, b
-export intrinsic fn bit_xor(a: Long, b: Long) [] -> Long => a, b
+export intrinsic fn Int.bit_xor(a: Int, b: Int) [] -> Int => a, b
+export intrinsic fn Long.bit_xor(a: Long, b: Long) [] -> Long => a, b
 // Every bit flipped: bitwise complement.
-export intrinsic fn bit_not(a: Int) [] -> Int => a
-export intrinsic fn bit_not(a: Long) [] -> Long => a
+export intrinsic fn Int.bit_not(a: Int) [] -> Int => a
+export intrinsic fn Long.bit_not(a: Long) [] -> Long => a
 // Shifts the bits left by [count] places, filling with zeros.
 //
 // The count is taken modulo the width (0 to 31 for an `Int`, 0 to 63 for a
 // `Long`), so `bit_shl(1, 33)` is `2`, the same on both backends; so for
 // [bit_shr] and [bit_ushr].
-export intrinsic fn bit_shl(value: Int, count: Int) [] -> Int => value, count
-export intrinsic fn bit_shl(value: Long, count: Int) [] -> Long => value, count
+export intrinsic fn Int.bit_shl(value: Int, count: Int) [] -> Int => value, count
+export intrinsic fn Long.bit_shl(value: Long, count: Int) [] -> Long => value, count
 // Shifts the bits right by [count] places, keeping the sign: the top bit is
 // copied into the places vacated, so `bit_shr(-8, 1)` is `-4`.
-export intrinsic fn bit_shr(value: Int, count: Int) [] -> Int => value, count
-export intrinsic fn bit_shr(value: Long, count: Int) [] -> Long => value, count
+export intrinsic fn Int.bit_shr(value: Int, count: Int) [] -> Int => value, count
+export intrinsic fn Long.bit_shr(value: Long, count: Int) [] -> Long => value, count
 // Shifts the bits right by [count] places, filling with zeros, so a negative
 // value becomes a positive one: `bit_ushr(-8, 28)` is `15`.
-export intrinsic fn bit_ushr(value: Int, count: Int) [] -> Int => value, count
-export intrinsic fn bit_ushr(value: Long, count: Int) [] -> Long => value, count
+export intrinsic fn Int.bit_ushr(value: Int, count: Int) [] -> Int => value, count
+export intrinsic fn Long.bit_ushr(value: Long, count: Int) [] -> Long => value, count
 
 // Converts an `Int` to a `Byte`, keeping its low 8 bits: `to_byte(300)` is
 // `44` and `to_byte(-1)` is `255`.
@@ -196,7 +196,7 @@ export intrinsic fn bit_ushr(value: Long, count: Int) [] -> Long => value, count
 // @compilerrules [type-byte]
 export intrinsic fn to_byte(value: Int) [] -> Byte => value
 // [to_int] of a `Byte`: its value, 0 to 255.
-export intrinsic fn to_int(value: Byte) [] -> Int => value
+export intrinsic fn Byte.to_int(value: Byte) [] -> Int => value
 
 // Root slot kept: `copy` strips the projection off its argument (a
 // `T in r` in, a `T` out), which a bare `T` cannot say.
@@ -254,31 +254,31 @@ export fns ToStr<T> {
 // parameter) can be given one for an `Int`, as a test's `expect_eq(count, 3)`
 // is when it prints a mismatch.
 // @compilerrules [interp-to-str, implicit-resolve]
-export intrinsic fn to_str(value: Int) [] -> Str => value
-export intrinsic fn to_str(value: Long) [] -> Str => value
-export intrinsic fn to_str(value: Byte) [] -> Str => value
-export intrinsic fn to_str(value: Char) [] -> Str => value
-export intrinsic fn to_str(value: Bool) [] -> Str => value
+export intrinsic fn Int.to_str(value: Int) [] -> Str => value
+export intrinsic fn Long.to_str(value: Long) [] -> Str => value
+export intrinsic fn Byte.to_str(value: Byte) [] -> Str => value
+export intrinsic fn Char.to_str(value: Char) [] -> Str => value
+export intrinsic fn Bool.to_str(value: Bool) [] -> Str => value
 // The text of a float, the same on both backends: the shortest digits that
 // read back as the same number, always with a decimal point, and
 // scientific notation outside `[0.001, 10000000)`. So `2.0` is `"2.0"`,
 // `0.0001` is `"1.0E-4"`, and the special values are `NaN`, `Infinity` and
 // `-Infinity`.
 // @compilerrules [interp-float]
-export intrinsic fn to_str(value: Double) [] -> Str => value
-export intrinsic fn to_str(value: Float) [] -> Str => value
+export intrinsic fn Double.to_str(value: Double) [] -> Str => value
+export intrinsic fn Float.to_str(value: Float) [] -> Str => value
 
 // The text of a pair, each part by its own `to_str`: `(1, 2.5)`.
 //
 // @param to_str  found at the call site: the text of each part
 // @compilerrules [interp-to-str, implicit-recursive]
-export fn to_str<A, B>(value: (A, B), ?to_str: (x: A) -> Str, ?to_str: (x: B) -> Str) [] -> Str => value {
+export fn Tuple2.to_str<A, B>(value: (A, B), ?to_str: (x: A) -> Str, ?to_str: (x: B) -> Str) [] -> Str => value {
     return "(${to_str(value.0)}, ${to_str(value.1)})"
 }
 
 // The text of a triple, each part by its own `to_str`: `(1, "a", true)` is
 // `(1, a, true)`.
-export fn to_str<A, B, C>(
+export fn Tuple3.to_str<A, B, C>(
     value: (A, B, C),
     ?to_str: (x: A) -> Str,
     ?to_str: (x: B) -> Str,
@@ -291,8 +291,8 @@ export fn to_str<A, B, C>(
 //
 // What `a < b` (`cmp(a, b) < 0`) and `a == b` (`eq(a, b)`) call on the basic
 // types. An operator on a type is declared in the type's own file, so these
-// are here, beside the types; [std.core.compare] declares the groups and the
-// hashes, `Str`'s are in [std.core.string], and `List`'s in [std.core.list].
+// are here, beside the types; [std/core/compare/] declares the groups and the
+// hashes, `Str`'s are in [std/core/string/], and `List`'s in [std/core/list/].
 // @compilerrules [op-unique-shape, cmp-groups, backend-intrinsic]
 
 // Compares two basic values: negative when `a` is less, zero when they are
@@ -303,11 +303,11 @@ export fn to_str<A, B, C>(
 // let order = cmp(3, 5)                                // negative
 // let same = cmp('a', 'a')                             // 0
 // ```
-export intrinsic fn cmp(a: Int, b: Int) [] -> Int => a, b
-export intrinsic fn cmp(a: Long, b: Long) [] -> Int => a, b
-export intrinsic fn cmp(a: Byte, b: Byte) [] -> Int => a, b
-export intrinsic fn cmp(a: Char, b: Char) [] -> Int => a, b
-export intrinsic fn cmp(a: Bool, b: Bool) [] -> Int => a, b
+export intrinsic fn Int.cmp(a: Int, b: Int) [] -> Int => a, b
+export intrinsic fn Long.cmp(a: Long, b: Long) [] -> Int => a, b
+export intrinsic fn Byte.cmp(a: Byte, b: Byte) [] -> Int => a, b
+export intrinsic fn Char.cmp(a: Char, b: Char) [] -> Int => a, b
+export intrinsic fn Bool.cmp(a: Bool, b: Bool) [] -> Int => a, b
 
 // Compares two floats by IEEE comparison: `-1` when `a < b`, `1` when
 // `a > b`, and `0` otherwise, so a `NaN` ties with everything.
@@ -319,18 +319,18 @@ export intrinsic fn cmp(a: Bool, b: Bool) [] -> Int => a, b
 // one leaves it wherever the merge puts it. All of it happens the same way on
 // every backend.
 // @compilerrules [op-order, col-sorted, col-key-eligible]
-export intrinsic fn cmp(a: Float, b: Float) [] -> Int => a, b
-export intrinsic fn cmp(a: Double, b: Double) [] -> Int => a, b
+export intrinsic fn Float.cmp(a: Float, b: Float) [] -> Int => a, b
+export intrinsic fn Double.cmp(a: Double, b: Double) [] -> Int => a, b
 
 // Whether two basic values are equal. For the floats this is IEEE equality,
 // the same on both backends: `NaN` equals nothing, itself included.
-export intrinsic fn eq(a: Int, b: Int) [] -> Bool => a, b
-export intrinsic fn eq(a: Long, b: Long) [] -> Bool => a, b
-export intrinsic fn eq(a: Double, b: Double) [] -> Bool => a, b
-export intrinsic fn eq(a: Float, b: Float) [] -> Bool => a, b
-export intrinsic fn eq(a: Byte, b: Byte) [] -> Bool => a, b
-export intrinsic fn eq(a: Char, b: Char) [] -> Bool => a, b
-export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b
+export intrinsic fn Int.eq(a: Int, b: Int) [] -> Bool => a, b
+export intrinsic fn Long.eq(a: Long, b: Long) [] -> Bool => a, b
+export intrinsic fn Double.eq(a: Double, b: Double) [] -> Bool => a, b
+export intrinsic fn Float.eq(a: Float, b: Float) [] -> Bool => a, b
+export intrinsic fn Byte.eq(a: Byte, b: Byte) [] -> Bool => a, b
+export intrinsic fn Char.eq(a: Char, b: Char) [] -> Bool => a, b
+export intrinsic fn Bool.eq(a: Bool, b: Bool) [] -> Bool => a, b
 
 // ===== arithmetic: the operators `+ - * / %`, unary `-`, and `**` =====
 //
@@ -353,40 +353,40 @@ export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b
 // let r = -7 % 2                                       // -1
 // let x = 1.5 * 4.0                                    // 6.0
 // ```
-export intrinsic fn plus(a: Int, b: Int) [] -> Int => a, b
-export intrinsic fn plus(a: Long, b: Long) [] -> Long => a, b
-export intrinsic fn plus(a: Float, b: Float) [] -> Float => a, b
-export intrinsic fn plus(a: Double, b: Double) [] -> Double => a, b
+export intrinsic fn Int.plus(a: Int, b: Int) [] -> Int => a, b
+export intrinsic fn Long.plus(a: Long, b: Long) [] -> Long => a, b
+export intrinsic fn Float.plus(a: Float, b: Float) [] -> Float => a, b
+export intrinsic fn Double.plus(a: Double, b: Double) [] -> Double => a, b
 // Subtracts [b] from [a]: what `a - b` calls. Integers wrap on overflow.
-export intrinsic fn minus(a: Int, b: Int) [] -> Int => a, b
-export intrinsic fn minus(a: Long, b: Long) [] -> Long => a, b
-export intrinsic fn minus(a: Float, b: Float) [] -> Float => a, b
-export intrinsic fn minus(a: Double, b: Double) [] -> Double => a, b
+export intrinsic fn Int.minus(a: Int, b: Int) [] -> Int => a, b
+export intrinsic fn Long.minus(a: Long, b: Long) [] -> Long => a, b
+export intrinsic fn Float.minus(a: Float, b: Float) [] -> Float => a, b
+export intrinsic fn Double.minus(a: Double, b: Double) [] -> Double => a, b
 // Multiplies two numbers: what `a * b` calls. Integers wrap on overflow.
-export intrinsic fn times(a: Int, b: Int) [] -> Int => a, b
-export intrinsic fn times(a: Long, b: Long) [] -> Long => a, b
-export intrinsic fn times(a: Float, b: Float) [] -> Float => a, b
-export intrinsic fn times(a: Double, b: Double) [] -> Double => a, b
+export intrinsic fn Int.times(a: Int, b: Int) [] -> Int => a, b
+export intrinsic fn Long.times(a: Long, b: Long) [] -> Long => a, b
+export intrinsic fn Float.times(a: Float, b: Float) [] -> Float => a, b
+export intrinsic fn Double.times(a: Double, b: Double) [] -> Double => a, b
 // Divides [a] by [b]: what `a / b` calls. Integer division truncates toward
 // zero (`7 / -2` is `-3`), and an integer division by zero stops the
 // program.
-export intrinsic fn divide(a: Int, b: Int) [] -> Int => a, b
-export intrinsic fn divide(a: Long, b: Long) [] -> Long => a, b
-export intrinsic fn divide(a: Float, b: Float) [] -> Float => a, b
-export intrinsic fn divide(a: Double, b: Double) [] -> Double => a, b
+export intrinsic fn Int.divide(a: Int, b: Int) [] -> Int => a, b
+export intrinsic fn Long.divide(a: Long, b: Long) [] -> Long => a, b
+export intrinsic fn Float.divide(a: Float, b: Float) [] -> Float => a, b
+export intrinsic fn Double.divide(a: Double, b: Double) [] -> Double => a, b
 // The remainder of dividing [a] by [b]: what `a % b` calls. It has the sign
 // of [a] (`-7 % 2` is `-1`), and an integer remainder by zero stops the
 // program.
-export intrinsic fn rem(a: Int, b: Int) [] -> Int => a, b
-export intrinsic fn rem(a: Long, b: Long) [] -> Long => a, b
-export intrinsic fn rem(a: Float, b: Float) [] -> Float => a, b
-export intrinsic fn rem(a: Double, b: Double) [] -> Double => a, b
+export intrinsic fn Int.rem(a: Int, b: Int) [] -> Int => a, b
+export intrinsic fn Long.rem(a: Long, b: Long) [] -> Long => a, b
+export intrinsic fn Float.rem(a: Float, b: Float) [] -> Float => a, b
+export intrinsic fn Double.rem(a: Double, b: Double) [] -> Double => a, b
 // The negation of a number: what unary `-a` calls. Integers wrap, so the
 // negation of the smallest `Int` is itself.
-export intrinsic fn neg(a: Int) [] -> Int => a
-export intrinsic fn neg(a: Long) [] -> Long => a
-export intrinsic fn neg(a: Float) [] -> Float => a
-export intrinsic fn neg(a: Double) [] -> Double => a
+export intrinsic fn Int.neg(a: Int) [] -> Int => a
+export intrinsic fn Long.neg(a: Long) [] -> Long => a
+export intrinsic fn Float.neg(a: Float) [] -> Float => a
+export intrinsic fn Double.neg(a: Double) [] -> Double => a
 
 // Raises a number to a power: what `a ** b` calls.
 //
@@ -405,9 +405,9 @@ export intrinsic fn neg(a: Double) [] -> Double => a
 // let root = 2.0 ** 0.5                                // 1.4142135623730951
 // ```
 // @compilerrules [op-pow, op-wrap]
-export intrinsic fn pow(base: Int, exponent: Int) [] -> Int => base, exponent
-export intrinsic fn pow(base: Long, exponent: Int) [] -> Long => base, exponent
-export intrinsic fn pow(base: Double, exponent: Int) [] -> Double => base, exponent
+export intrinsic fn Int.pow(base: Int, exponent: Int) [] -> Int => base, exponent
+export intrinsic fn Long.pow(base: Long, exponent: Int) [] -> Long => base, exponent
+export intrinsic fn Double.pow(base: Double, exponent: Int) [] -> Double => base, exponent
 export intrinsic fn pow(base: Double, exponent: Double) [] -> Double => base, exponent
 
 // Whether two pairs are equal: both parts equal, each by its own type's
@@ -415,7 +415,7 @@ export intrinsic fn pow(base: Double, exponent: Double) [] -> Double => base, ex
 //
 // Tuples compare, order and hash **part by part, through the parts' own
 // functions**. A tuple has no declaration of its own, so its `to_str`, `eq`
-// and `cmp` are here; its `hash` is in [std.core.compare].
+// and `cmp` are here; its `hash` is in [std/core/compare/].
 //
 // ```
 // let same = (1, "a") == (1, "a")                      // true
@@ -424,13 +424,13 @@ export intrinsic fn pow(base: Double, exponent: Double) [] -> Double => base, ex
 //
 // @param eq  found at the call site: the equality of each part
 // @compilerrules [col-hashed-ordered, implicit-recursive, op-unique-shape]
-export fn eq<A, B>(a: (A, B), b: (A, B), ?eq: (x: A, y: A) -> Bool, ?eq: (x: B, y: B) -> Bool) [] -> Bool => a, b {
+export fn Tuple2.eq<A, B>(a: (A, B), b: (A, B), ?eq: (x: A, y: A) -> Bool, ?eq: (x: B, y: B) -> Bool) [] -> Bool => a, b {
     return eq(a.0, b.0) && eq(a.1, b.1)
 }
 
 // Orders two pairs lexicographically: by the first part, and by the second
 // when the first parts tie, each by its own type's `cmp`.
-export fn cmp<A, B>(a: (A, B), b: (A, B), ?cmp: (x: A, y: A) -> Int, ?cmp: (x: B, y: B) -> Int) [] -> Int => a, b {
+export fn Tuple2.cmp<A, B>(a: (A, B), b: (A, B), ?cmp: (x: A, y: A) -> Int, ?cmp: (x: B, y: B) -> Int) [] -> Int => a, b {
     let c = cmp(a.0, b.0)
     if c != 0 {
         return c
@@ -440,7 +440,7 @@ export fn cmp<A, B>(a: (A, B), b: (A, B), ?cmp: (x: A, y: A) -> Int, ?cmp: (x: B
 
 // Whether two triples are equal: every part equal, each by its own type's
 // `eq`.
-export fn eq<A, B, C>(
+export fn Tuple3.eq<A, B, C>(
     a: (A, B, C),
     b: (A, B, C),
     ?eq: (x: A, y: A) -> Bool,
@@ -452,7 +452,7 @@ export fn eq<A, B, C>(
 
 // Orders two triples lexicographically, part by part, each by its own
 // type's `cmp`.
-export fn cmp<A, B, C>(
+export fn Tuple3.cmp<A, B, C>(
     a: (A, B, C),
     b: (A, B, C),
     ?cmp: (x: A, y: A) -> Int,
@@ -472,7 +472,7 @@ export fn cmp<A, B, C>(
 
 // Whether two 4-tuples are equal: every part equal, each by its own
 // type's `eq`.
-export fn eq<A, B, C, D>(
+export fn Tuple4.eq<A, B, C, D>(
     a: (A, B, C, D),
     b: (A, B, C, D),
     ?eq: (x: A, y: A) -> Bool,
@@ -485,7 +485,7 @@ export fn eq<A, B, C, D>(
 
 // Orders two 4-tuples lexicographically, part by part, each by its own
 // type's `cmp`.
-export fn cmp<A, B, C, D>(
+export fn Tuple4.cmp<A, B, C, D>(
     a: (A, B, C, D),
     b: (A, B, C, D),
     ?cmp: (x: A, y: A) -> Int,
@@ -510,7 +510,7 @@ export fn cmp<A, B, C, D>(
 
 // Whether two 5-tuples are equal: every part equal, each by its own
 // type's `eq`.
-export fn eq<A, B, C, D, E>(
+export fn Tuple5.eq<A, B, C, D, E>(
     a: (A, B, C, D, E),
     b: (A, B, C, D, E),
     ?eq: (x: A, y: A) -> Bool,
@@ -524,7 +524,7 @@ export fn eq<A, B, C, D, E>(
 
 // Orders two 5-tuples lexicographically, part by part, each by its own
 // type's `cmp`.
-export fn cmp<A, B, C, D, E>(
+export fn Tuple5.cmp<A, B, C, D, E>(
     a: (A, B, C, D, E),
     b: (A, B, C, D, E),
     ?cmp: (x: A, y: A) -> Int,
@@ -554,7 +554,7 @@ export fn cmp<A, B, C, D, E>(
 
 // Whether two 6-tuples are equal: every part equal, each by its own
 // type's `eq`.
-export fn eq<A, B, C, D, E, F>(
+export fn Tuple6.eq<A, B, C, D, E, F>(
     a: (A, B, C, D, E, F),
     b: (A, B, C, D, E, F),
     ?eq: (x: A, y: A) -> Bool,
@@ -569,7 +569,7 @@ export fn eq<A, B, C, D, E, F>(
 
 // Orders two 6-tuples lexicographically, part by part, each by its own
 // type's `cmp`.
-export fn cmp<A, B, C, D, E, F>(
+export fn Tuple6.cmp<A, B, C, D, E, F>(
     a: (A, B, C, D, E, F),
     b: (A, B, C, D, E, F),
     ?cmp: (x: A, y: A) -> Int,

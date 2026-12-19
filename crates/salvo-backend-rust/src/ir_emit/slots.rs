@@ -1152,7 +1152,7 @@ fn main() -> None {
             .iter()
             .flat_map(|m| &m.decls)
             .filter_map(|d| match d {
-                Decl::Fn(f) if f.name == "pick" || (f.name == "next" && f.params.get(f.effect_params).is_some_and(|p| p.ty.to_string().starts_with("Mut Mapping<"))) => Some(f),
+                Decl::Fn(f) if f.name == "pick" || (f.name == "Mapping.next" && f.params.get(f.effect_params).is_some_and(|p| p.ty.to_string().starts_with("Mut Mapping<"))) => Some(f),
                 _ => None,
             })
             .collect();
@@ -1161,7 +1161,7 @@ fn main() -> None {
             assert!(!sig::slot_over(Sig::of(f), "T"), "`{}`'s read types still hold its slot", f.name);
             // [rs-slot-root] `Mapping`'s `T` sits under its handed root `?e`
             // and `U` under `?u`, which its signature writes as the struct's.
-            if f.name == "next" {
+            if f.name == "Mapping.next" {
                 assert_eq!(slotted.handed_vars(f), ["T".to_string(), "U".to_string()], "`next(Mapping)` lost its handed roots");
             } else {
                 assert!(sig::slot_over(slotted.of_fn(f), "T"), "`{}`'s slotted signature lost its slot", f.name);

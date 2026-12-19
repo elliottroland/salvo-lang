@@ -21,7 +21,7 @@ pub fn into_each<T>(list: List<T>) -> std::vec::IntoIter<T> {
 // [rs-host-abi] [rs-place] `get`'s locator answers the element's place, as
 // a Salvo locator over `List<T>` does: the index, through `Placed` (the
 // stored position itself when the list holds places).
-pub fn get<T: crate::seq::Placed<M>, M>(list: &List<T>, index: i32) -> Option<T::Place<usize>> {
+pub fn List_get<T: crate::seq::Placed<M>, M>(list: &List<T>, index: i32) -> Option<T::Place<usize>> {
     if index >= 0 && (index as usize) < list.len() { Some(T::place_in(list, index as usize)) } else { None }
 }
 

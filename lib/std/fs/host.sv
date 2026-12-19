@@ -8,10 +8,10 @@
 // then the host's files and [DefaultFs] from here.
 //
 // ```
-// import std.fs
-// import std.fs.path
-// import std.fs.host
-// import std.stream.host
+// import std/fs/
+// import std/fs/path/
+// import std/fs/host/
+// import std/stream/host/
 //
 // fn main() [use] -> None {
 //     use StdConsole()
@@ -39,9 +39,9 @@
 // program to the fused effect emission, so the handler nobody in a test uses
 // must not arrive with the surface.
 
-import std.fs
-import std.fs.path
-import std.stream
+import std/fs/
+import std/fs/path/
+import std/stream/
 
 // ===== the raw seam =====
 

@@ -3,11 +3,10 @@
 //--- dot_names_flatten
 // The same namespace program the Kotlin backend nests: Rust flattens the
 // names instead.
-// [name-dot] [rs-fn-mangling] Rust concatenates a namespaced name
-// (`Environment.Id` → `EnvironmentId`). Mangled overload names use the same
-// flat spelling.
+// [name-dot] [rs-fn-mangling] Rust joins a namespaced name with `_`
+// (`Environment.Id` → `Environment_Id`). Mangled overload names concatenate it.
 struct Setup {
-    //~ emits(main.rs): pub id: crate::EnvironmentId,
+    //~ emits(main.rs): pub id: crate::Environment_Id,
     id: Environment.Id,
     name: Environment.Name
 }
@@ -15,12 +14,12 @@ struct Setup {
 namespace Environment {
     // No dots survive in emitted Rust identifiers.
     //~ !emits(main.rs): crate::Environment.Id
-    //~ emits(main.rs): pub struct EnvironmentId {
+    //~ emits(main.rs): pub struct Environment_Id {
     struct Id {
         value: Str
     }
 
-    //~ emits(main.rs): pub struct EnvironmentName {
+    //~ emits(main.rs): pub struct Environment_Name {
     struct Name {
         value: Str
     }

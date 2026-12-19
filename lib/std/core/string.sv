@@ -82,16 +82,18 @@
 // println("${vowels}")                                   // 2
 // ```
 // @compilerrules [type-canbe-mut, str-drop-mut, platform-value-type, qual-refn-type]
-export iterable platform type Str canbe Mut : Iter<self, StrIter, Char> {
-    // Appending to a non-empty string keeps it non-empty, and writing one
-    // character in place changes no length. Appending to an empty string
-    // establishes nothing: the text appended may be empty too. Appending a
-    // character establishes it, as a list's `add` does.
-    // @compilerrules [qual-refn-narrow]
-    refn append(str: NonEmpty Mut Str, text: Str) => str: +NonEmpty
-    refn append(str: Mut Str, char: Char) => str: +NonEmpty
-    refn set(str: NonEmpty Mut Str, index: Int, chr: Char) => str: +NonEmpty
-}
+export iterable platform type Str canbe Mut : Iter<self, StrIter, Char>
+
+// Appending to a non-empty string keeps it non-empty, and writing one
+// character in place changes no length. Appending to an empty string
+// establishes nothing: the text appended may be empty too. Appending a
+// character establishes it, as a list's `add` does.
+// @compilerrules [qual-refn-narrow]
+refn append(str: NonEmpty Mut Str, text: Str) => str: +NonEmpty
+
+refn append(str: Mut Str, char: Char) => str: +NonEmpty
+
+refn set(str: NonEmpty Mut Str, index: Int, chr: Char) => str: +NonEmpty
 
 // Makes a mutable string holding [parts], concatenated in order. `Mut
 // Str()` is the empty one.
@@ -101,7 +103,8 @@ export iterable platform type Str canbe Mut : Iter<self, StrIter, Char> {
 // append(greeting, "!")
 // println(greeting)                                      // Hello, world!
 // ```
-export fn Mut Str(...parts: Array<Str>) [] -> Mut Str => parts {
+// @compilerrules [ctor-fn, ctor-names, ctor-sugar]
+export constructor fn Str.Mut.new(...parts: Array<Str>) [] -> Mut Str => parts {
     let out = empty_str()
     for part in parts {
         append(out, part)
@@ -140,7 +143,7 @@ export platform fn byte_size(str: Str) [] -> Long => str
 // let c = char_at("abc", 1)                              // 'b'
 // let none = char_at("abc", 3)                           // None
 // ```
-export platform fn char_at(str: Str, index: Int) [] -> Char? => str, index
+export platform fn Str.char_at(str: Str, index: Int) [] -> Char? => str, index
 
 // The character at [index], with no `None` to handle: [index] is proven to
 // lie within [str].
@@ -162,7 +165,7 @@ export platform fn char_at(str: Str, index: Int) [] -> Char? => str, index
 // println(out)                                           // s.a.l.v.o.
 // ```
 // @compilerrules [str-char, col-idx, is-narrow-step]
-export fn char_at(str: Str, index: Idx(str) Int) [] -> Char => str, index {
+export fn Idx.char_at(str: Str, index: Idx(str) Int) [] -> Char => str, index {
     let char = str.char_at(index :: Int)
     assert!(char is Char)
     let Some char_some = char
@@ -223,7 +226,7 @@ export platform fn split(str: Str, sep: Str) [] -> Mut List<Str> => str, sep
 // let none = index_of("banana", "x")                     // None
 // ```
 // @compilerrules [type-nullable]
-export platform fn index_of(str: Str, needle: Str) [] -> Int? => str, needle
+export platform fn Str.index_of(str: Str, needle: Str) [] -> Int? => str, needle
 
 // [index_of] from a starting point: the index of the first occurrence of
 // [needle] at or after [from], or `None`. A [from] below 0 searches from the
@@ -317,7 +320,7 @@ export platform fn trim_suffix(str: Str, suffix: Str) [] -> Str => str, suffix
 // let own: Str? = copy(mid)                              // an owned "alv"
 // ```
 // @compilerrules [str-slice]
-export platform fn substr(str: Str, start: Int, end: Int) [] -> (Str in str)? => str, start, end
+export platform fn Str.substr(str: Str, start: Int, end: Int) [] -> (Str in str)? => str, start, end
 
 // A half-open range of indexes: [start] inclusive, [end] exclusive.
 //
@@ -359,7 +362,7 @@ export qualifier SpanOf(str: Str) for Span {
 // rather than a `Str?`; like the other [substr], it is a view of [str], and
 // `copy` makes an owned one.
 // @compilerrules [col-span, str-slice]
-export fn substr(str: Str, at: SpanOf(str) Span) [] -> Str in str => str, at {
+export fn SpanOf.substr(str: Str, at: SpanOf(str) Span) [] -> Str in str => str, at {
     return substr(str, at.start, at.end) ?: unreachable!()
 }
 
@@ -432,23 +435,23 @@ export fn parse_bool(str: Str) [] -> Bool? => str {
 // let on: Bool? = from_str("yes")                        // None
 // ```
 // @compilerrules [str-parse, fn-overload-return, interp-to-str]
-export fn from_str(s: Str) [] -> Str? => s {
+export fn Str.from_str(s: Str) [] -> Str? => s {
     return copy(s)
 }
 
-export fn from_str(s: Str) [] -> Int? => s {
+export fn Int.from_str(s: Str) [] -> Int? => s {
     return parse_int(s)
 }
 
-export fn from_str(s: Str) [] -> Long? => s {
+export fn Long.from_str(s: Str) [] -> Long? => s {
     return parse_long(s)
 }
 
-export fn from_str(s: Str) [] -> Double? => s {
+export fn Double.from_str(s: Str) [] -> Double? => s {
     return parse_double(s)
 }
 
-export fn from_str(s: Str) [] -> Bool? => s {
+export fn Bool.from_str(s: Str) [] -> Bool? => s {
     return parse_bool(s)
 }
 
@@ -478,7 +481,7 @@ export fns FromStr<T> {
 // println(path)                                          // /var/log
 // ```
 // @compilerrules [deduce-syntax]
-export platform fn append(str: Mut Str, text: Str) [] -> None => str: Mut, text
+export platform fn Str.append(str: Mut Str, text: Str) [] -> None => str: Mut, text
 
 // Appends the one character [char] to the end of [str], in place, without
 // making a string of it first. Afterwards [str] is non-empty, whatever it

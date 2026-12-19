@@ -232,6 +232,11 @@ pub fn generate(analysis: &Analysis, cfg: &Config) -> Result<Pages, String> {
                     targets.entry(alias.clone()).or_default().push(Target { page: page.page.clone(), anchor: anchor.clone(), kind: Kind::Struct });
                 }
             }
+            // A namespaced fn (`List.get`) answers to its full name and, as a call does, to its
+            // base name (`[get]`) [fn-reach].
+            if let (Kind::Fn, Some((_, base))) = (kind, name.rsplit_once('.')) {
+                targets.entry(base.to_string()).or_default().push(Target { page: page.page.clone(), anchor: anchor.clone(), kind });
+            }
             targets.entry(name.clone()).or_default().push(Target { page: page.page.clone(), anchor, kind });
         }
     }

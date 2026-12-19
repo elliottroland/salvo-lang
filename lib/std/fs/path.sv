@@ -43,7 +43,7 @@
 // let other = path("a/b") == path("a/b/")                // false
 // ```
 // @compilerrules [fs-path-type]
-export struct Path : Hashed<self> by auto {
+export struct Path : Hashed<self> by auto/ {
     value: Str
 }
 
@@ -79,7 +79,7 @@ export fn is_absolute(p: Path) [] -> Bool => p {
 // let c = join(path("/var"), "/etc")                     // /etc
 // ```
 // @compilerrules [fs-path-type]
-export fn join(p: Path, child: Str) [] -> Path => p, child {
+export fn Path.join(p: Path, child: Str) [] -> Path => p, child {
     if starts_with(child, "/") || is_empty(p.value) {
         return path(child)
     }

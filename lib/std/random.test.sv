@@ -1,6 +1,6 @@
 // [test-file] The tests of module `random` [std-random-default].
 
-import std.runtime
+import std/runtime/
 
 test "draws lie in [0, 1) and differ" {
     use DefaultRandom()

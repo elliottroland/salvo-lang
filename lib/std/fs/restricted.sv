@@ -9,10 +9,10 @@
 // does not need to be.
 //
 // ```
-// import std.fs
-// import std.fs.path
-// import std.fs.mem
-// import std.fs.restricted
+// import std/fs/
+// import std/fs/path/
+// import std/fs/mem/
+// import std/fs/restricted/
 //
 // fn main() [use] -> None {
 //     use StdConsole()
@@ -56,9 +56,9 @@
 // `O_RESOLVE_BENEATH`, cap-std), which under this layering belongs to
 // `RawFs`: recorded as the hardening path rather than pretended away here.
 
-import std.fs
-import std.fs.path
-import std.stream
+import std/fs/
+import std/fs/path/
+import std/stream/
 
 // The path a restricted handler actually uses, or `None` when the request
 // resolves outside its root. Absolute paths are refused outright: they say
@@ -123,10 +123,10 @@ fn fs_escaped(path: Str) [] -> Checked<FsError> => path {
 // above describes the rules and their limits.
 //
 // ```
-// import std.fs
-// import std.fs.path
-// import std.fs.mem
-// import std.fs.restricted
+// import std/fs/
+// import std/fs/path/
+// import std/fs/mem/
+// import std/fs/restricted/
 //
 // fn confined(root: Path) [use] -> None => !root {
 //     use MemFs()

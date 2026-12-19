@@ -86,6 +86,38 @@ export fn heap_of<T>(
     return list
 }
 
+// Makes an empty heap, a list that trivially has the heap property: `Heap<Int>()` calls this
+// constructor, `Heap.new_empty<Int>()` names it.
+//
+// The ordering is the element type's `cmp`, found at the call site, or the
+// one passed as `cmp = ...`; the answer's type carries it.
+//
+// ```
+// let h = Heap<Int>()
+// push(h, 3)
+// ```
+// @compilerrules [cmp-binder, ctor-fn, ctor-names, ctor-sugar]
+export constructor fn Heap.new_empty<T>(?Ordered<T>) -> +Heap<T>(?cmp) Mut List<T> {
+    return Mut List()
+}
+
+// A heap of the elements written, known non-empty: `Heap(5, 1, 9)` calls this constructor.
+//
+// ```
+// let h = Heap(5, 1, 9)
+// let one = peek(h)                        // 1, an Int
+// ```
+// @compilerrules [cmp-binder, ctor-fn, ctor-names, ctor-sugar]
+export constructor fn Heap.new<T>(
+    first: T,
+    ...elems: Array<T>,
+    ?Ordered<T>
+) -> Heap<T>(?cmp) NonEmpty Mut List<T> => !first, !elems {
+    let list = Mut List(first, ...elems)
+    heapify(list)
+    return list
+}
+
 // Arranges a list as a heap, in place, and gives it the claim.
 //
 // O(n). The ordering is the element type's `cmp`, found at the call site,
@@ -98,7 +130,7 @@ export fn heap_of<T>(
 // let one = pop(xs) ?: 0                   // 1
 // ```
 // @compilerrules [deduce-reapply]
-export fn heapify<T>(list: Mut List<T>, ?Ordered<T>)
+export fn Heap.heapify<T>(list: Mut List<T>, ?Ordered<T>)
 => list: +Heap<T>(?cmp) Mut {
     // `+Heap<T>(?cmp)` **establishes** the claim rather than keeping one: the
     // list arrives with nothing claimed about it, and this file declares
@@ -115,7 +147,7 @@ export fn heapify<T>(list: Mut List<T>, ?Ordered<T>)
 
 // [heapify] of a list known non-empty, which stays known non-empty.
 // @compilerrules [qual-refn]
-export fn heapify<T>(list: NonEmpty Mut List<T>, ?Ordered<T>)
+export fn NonEmpty.heapify<T>(list: NonEmpty Mut List<T>, ?Ordered<T>)
 => list: +Heap<T>(?cmp) NonEmpty Mut {
     // `heap_of`'s path, and the reason `NonEmpty` can appear in the clause of
     // a module that does not own the claim: arranging a list cannot change
@@ -177,12 +209,12 @@ fn heapify_part<T>(list: NonEmpty Mut List<T>, n: Int, i: Int, ?Ordered<T>)
 // push(h, 4)
 // let four = peek(h)                       // 4, an Int
 // ```
-export fn peek<T>(heap: Heap List<T>) -> (T in heap)? => heap {
+export fn Heap.peek<T>(heap: Heap List<T>) -> (T in heap)? => heap {
     return heap.get(0)
 }
 
 // [peek] of a heap known non-empty: answers the element itself.
-export fn peek<T>(heap: NonEmpty Heap List<T>) -> T in heap => heap {
+export fn NonEmpty.peek<T>(heap: NonEmpty Heap List<T>) -> T in heap => heap {
     return heap.get(0) ?: unreachable!()
 }
 
@@ -241,7 +273,7 @@ export fn push<T>(heap: Heap<T>(?cmp) Mut List<T>, elem: T) -> None
 // let one = pop(h)                         // 1, an Int
 // let five = pop(h) ?: 0                   // 5
 // ```
-export fn pop<T>(heap: Heap<T>(?cmp) Mut List<T>) -> T? => heap: Mut Heap {
+export fn Heap.pop<T>(heap: Heap<T>(?cmp) Mut List<T>) -> T? => heap: Mut Heap {
     if heap !is NonEmpty {
         return None
     }
@@ -253,7 +285,7 @@ export fn pop<T>(heap: Heap<T>(?cmp) Mut List<T>) -> T? => heap: Mut Heap {
 
 // [pop] of a heap known non-empty: answers the element itself.
 // @compilerrules [cmp-binder]
-export fn pop<T>(heap: NonEmpty Heap<T>(?cmp) Mut List<T>) -> T
+export fn NonEmpty.pop<T>(heap: NonEmpty Heap<T>(?cmp) Mut List<T>) -> T
 => heap: +Heap<T>(?cmp) Mut {
     // A deduction entry names qualifiers, not their arguments: keeping `Heap`
     // keeps the ordering too, since the identity lives in the type and this

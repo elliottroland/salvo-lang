@@ -48,6 +48,8 @@ pub fn is_projection(name: &str) -> bool {
 /// step, a run of the root's elements that each backend writes as its own
 /// range, so their results are positions though no Salvo body answers them.
 pub fn is_intrinsic_locator(module: &str, name: &str) -> bool {
+    // A namespaced locator (`Mut.range_step`) is read by its last segment.
+    let name = name.rsplit('.').next().unwrap_or(name);
     match module {
         "std.core.list" => name == crate::known::SLICE_FN,
         "std.core.array" => name == crate::known::RANGE_STEP_FN,

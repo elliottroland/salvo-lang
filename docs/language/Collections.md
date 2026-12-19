@@ -77,12 +77,15 @@ set, in either order, and the arguments choose among the functions that
 construct that type with those qualifiers
 ([Names and modules](Names-and-Modules.md#constructors)).
 A program's own collections declare theirs as constructors, below.
-<!-- removed by naming P8a -->
-Each of these constructors **is** a type-named function (`List`, `Set`, `Map`,
-with `Mut List`, `Mut Set` and `Mut Map` for the mutable forms):
-`List(1, 2, 3)` resolves directly to the `fn List<T>(...)` declaration in std,
-which is the one and only constructor. There is no separate lowercase builder.
-<!-- end removed by naming P8a -->
+std's own are `constructor fn`s in their type's namespace, named `new` and
+`new_empty`, with a `Mut` in the path for the mutable ones: `List(1, 2, 3)` calls
+`List.new`, `List<Int>()` calls `List.new_empty`, `Mut List(1, 2)` calls
+`List.Mut.new` (which returns a `NonEmpty Mut List`, so the claim is kept) and
+`Mut List<Int>()` calls `List.Mut.new_empty`. `Map`, `Set`, `SortedSet`,
+`SortedMap` and `Mut Str` have one `new` each (its variadic tail may be empty),
+`Deque` the four of `List`, and `Heap(3, 1)` calls `Heap.new` in the
+qualifier's own namespace. The full names are ordinary functions
+(`List.Mut.new_empty<Int>()`); no caller has to write them.
 
 ### Writing a constructor for a collection
 

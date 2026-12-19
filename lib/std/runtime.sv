@@ -6,11 +6,11 @@
 //
 // **This module is std's own.** Only std's files may import it; a program
 // that tries is refused at the import. A program reaches it through the
-// language forms and through [std.core.actor], whose types are handles
+// language forms and through [std/core/actor/], whose types are handles
 // into the tables here: an `eff[E]` is an index into the actor table, a
 // [Pool] an index into the pool table, a [Reply] wraps a [Token]. Services
-// built on the scheduler live under `std.runtime` ([std.runtime.timers],
-// [std.runtime.routing], [std.runtime.streams]); they may use the actor
+// built on the scheduler live under `std.runtime` ([std/runtime/timers/],
+// [std/runtime/routing/], [std/runtime/streams/]); they may use the actor
 // forms, while this module may not, nor import them, so the dependency
 // runs one way. Each backend's `scheduler.rs` / `scheduler.kt` holds the
 // entry points generated code calls, which forward here. Because it sits
@@ -152,7 +152,7 @@
 //
 // - Every operation on the tables (a send, an answer, a mint, taking or
 //   finishing an activation) takes the scheduler's lock: the [Scheduler]
-//   is one handler shared by the whole process. [std.runtime.routing] has a
+//   is one handler shared by the whole process. [std/runtime/routing/] has a
 //   lock of its own, always taken after this one, never before.
 // - Each message and answer is erased to a [Dyn] on its way through a
 //   queue: a heap box on the Rust backend.
@@ -244,7 +244,7 @@ platform fn guarded(body: once () -> None) [] -> Str? => !body
 
 // Runs [body] inside a fault boundary and answers what it answered, or,
 // if it faulted, the fault's message in its place. The host prints nothing
-// for the fault, since the caller reports it. What [std.test]'s
+// for the fault, since the caller reports it. What [std/test/]'s
 // `trapped_by` is built on.
 // @compilerrules [test-recover]
 export platform fn trap_boundary(body: () -> Str?) [] -> Str? => body
@@ -1793,7 +1793,7 @@ use Scheduler()
 // An address and a pool are indices into this runtime's tables, and these
 // four functions are the only way between the two. Only std can call them,
 // since a program cannot import this module, so a program cannot forge an
-// address or a pool. They are what lets [std.core.actor] and [std.net] be
+// address or a pool. They are what lets [std/core/actor/] and [std/net/] be
 // written in Salvo over this module. Each costs nothing: a cast on Rust,
 // the value itself on Kotlin.
 // @compilerrules [runtime-handles]
@@ -1804,7 +1804,7 @@ export intrinsic fn addr_of<E>(index: Int) [] -> eff[E] => index
 export intrinsic fn pool_index(p: Pool) [] -> Int => p
 // The pool at [index] in the pool table, as a `Pool`.
 export intrinsic fn pool_of(index: Int) [] -> Pool => index
-// The scheduler's [Token] inside [r]: what [std.core.actor]'s `watch` and
+// The scheduler's [Token] inside [r]: what [std/core/actor/]'s `watch` and
 // `on_idle` register. `None` for a reply minted on another node, which has
 // no token here.
 // @compilerrules [runtime-handles]

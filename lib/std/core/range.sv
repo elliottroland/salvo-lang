@@ -19,7 +19,7 @@
 //
 // A range computes its values as it is driven and stores none of them, so a
 // long range costs no memory. To loop over the positions of a list, prefer
-// `indices(xs)` ([std.core.index]): its values carry the proof that they
+// `indices(xs)` ([std/core/index/]): its values carry the proof that they
 // are in range, so reading the list needs no check.
 //
 // **Constant bounds as a type.** [InRange] is a claim about an `Int`: that it
@@ -43,7 +43,7 @@
 
 // The iterator a [range] call answers: the bound, the step, and the value
 // the next turn emits. It is an ordinary struct with a `next`, like every
-// iterator, so `for` drives it and the functions of [std.core.seq] accept
+// iterator, so `for` drives it and the functions of [std/core/seq/] accept
 // it.
 // @compilerrules [iter-protocol]
 export struct RangeIter : Next<self, Int> canbe Mut {

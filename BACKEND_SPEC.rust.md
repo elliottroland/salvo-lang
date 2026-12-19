@@ -619,10 +619,14 @@ Conventions:
 * [type-str] Strings are `String` (owned). Plain string literals emit
   `String::from("...")`; interpolation emits `format!("{}...", args)`, and a
   string of literal parts only folds to one `String::from`.
-* [name-dot] Namespaced names *flatten*: `Environment.Id` emits as
-  `EnvironmentId`, in declarations, references and mangled overload names
-  alike (`rs_ident` is the single funnel, and a dot cannot reach it from
-  any other kind of Salvo name — dots are invalid in Rust identifiers).
+* [name-dot] Namespaced names *flatten*, their segments joined with `_` (naming P6a): `Environment.Id` emits as
+  `Environment_Id`, in declarations, references and mangled overload names alike (`rs_ident` is the single funnel,
+  and a dot cannot reach it from any other kind of Salvo name — dots are invalid in Rust identifiers). Kotlin spells
+  a namespaced fn the same way (`List_get`), so a `platform fn` has one host name on both backends.
+  * Joining with `_` keeps `A.bc` and `Ab.c` apart (`A_bc`, `Ab_c`), which concatenation merged. What it cannot keep
+    apart is a segment that holds an `_` itself: `A_b.c` and `A.b_c` are both `A_b_c`, and a type `Environment_Id`
+    meets `Environment.Id`. The language-level collision ban covers the joined spelling (`name-dot:flattened-collision`),
+    beside the concatenated one that overload mangling uses [fn-emit-name]; run data `names/flatten_distinct.sv`.
   * A nested `pub mod Environment` was rejected: Rust puts modules and
     structs in one *type namespace*, so it collides with
     `pub struct Environment` (E0428 — "`Environment` must be defined only
@@ -630,11 +634,17 @@ Conventions:
     the namespace's name. Flattening is what makes the language-level
     collision ban load-bearing [name-dot].
   * **Any depth, every kind** [mod-namespace]: the same flattening carries a
-    `namespace X { … }` to any depth (`Outer.Inner.Thing` → `OuterInnerThing`)
-    and a namespaced free fn (`Outer.Inner.make` → `OuterInnermake`,
-    declaration and call) — no nesting, no Rust `mod`, just the flat name. So
-    the Rust backend needs nothing namespace-specific; the IR's dotted names
+    `namespace X { … }` to any depth (`Outer.Inner.Thing` → `Outer_Inner_Thing`)
+    and a namespaced free fn (`Outer.Inner.make` → `Outer_Inner_make`, declaration and call) — no nesting, no
+    Rust `mod`, just the flat name. So the Rust backend needs nothing namespace-specific; the IR's dotted names
     flatten as they always have.
+  * **A host function is named by that flat name**: `platform fn List.get` is `List_get` in
+    `platform/std/core/list.rs`, and `constructor fn Map.Mut.new` is `Map_Mut_new`.
+* [rs-intrinsic-key] An `intrinsic fn` is lowered by the arm of `intrinsics::fn_call` that names its **full flat name**
+  and the base type of its first parameter (`("Int.plus", Some("Int"))`, `("List.Mut.new_empty", None)`); there is
+  no fallback to the base name. Two tests per backend pin it: `intrinsic_keys_unique` (no two std declarations share a
+  key, but the one arm std's `encode` and `decode` have in two modules) and `intrinsic_keys_complete` (every
+  non-comptime `intrinsic fn` of std has an arm, but the few the emitter lowers before the table is asked).
 * [type-alias] Aliases are expanded before rendering: the emitter renders the
   IR's types through the alias table (`unalias`), so an alias never reaches
   the output by name.

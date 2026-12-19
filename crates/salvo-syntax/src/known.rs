@@ -137,6 +137,8 @@ pub const MESSAGE_TYPE: &str = "Message";
 /// [actor-sent] Sends a message to an actor: the `send(to: eff[E], m:
 /// Message<E>)` overload, beside the reply's `send(reply, value)`.
 pub const MESSAGE_SEND_FN: &str = "send";
+/// [actor-replyto] A reply's answer, `send(reply, value)`: std's `Reply.send`, which discharges the token.
+pub const REPLY_SEND_FN: &str = "Reply.send";
 /// [actor-sent] The send member that takes every message of a face (a name
 /// and a shape: `send fn sent(m: Message<F>)`).
 pub const SENT_MEMBER: &str = "sent";
@@ -224,6 +226,7 @@ pub const ALL: &[Known] = &[
     func("std.core.actor", POOL_FN),
     ty("std.core.actor", MESSAGE_TYPE),
     func("std.core.actor", MESSAGE_SEND_FN),
+    func("std.core.actor", REPLY_SEND_FN),
     ty("std.net", ACTOR_GROUP_EFFECT),
     ty("std.net", PROTOCOL_STRUCT),
     ty("std.args", ARGS_EFFECT),

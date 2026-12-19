@@ -29,7 +29,7 @@
 // is an ordinary actor effect, and `hello` is written against it alone:
 //
 // ```
-// import std.time
+// import std/time/
 //
 // actor effect Greeter {
 //     send fn greet(name: Str, out: Reply<Str>) => !name, !out
@@ -81,7 +81,7 @@
 // handshake.
 //
 // **What can cross.** A message crosses the wire in the canonical encoding
-// of [std.codec], which both backends share, so a Kotlin node and a Rust node
+// of [std/codec/], which both backends share, so a Kotlin node and a Rust node
 // can be peers. Every type has a wire form unless it is declared `noremote`
 // or holds something that is. [actor_group] refuses, at compile time, a
 // protocol whose messages carry such a payload. Two nodes compare a hash of
@@ -119,13 +119,13 @@
 // more length.
 // @compilerrules [net-transport, net-host, net-mem, net-wire-format, net-noremote, actor-protocol-hash, net-addr-routable, net-addr-capability, net-remote-backpressure, net-connect, node-group, actor-group, effect-claim, actor-router, time-timer, platform-threadsafe]
 
-import std.codec.decode
-import std.codec.encode
-import std.runtime.addr_index
-import std.runtime.addr_of
-import std.runtime.pool_of
-import std.runtime.routing
-import std.time.Duration
+import std/codec/decode
+import std/codec/encode
+import std/runtime/addr_index
+import std/runtime/addr_of
+import std/runtime/pool_of
+import std/runtime/routing/
+import std/time/Duration
 
 // An address a transport can reach: a host and a port.
 //
@@ -140,13 +140,13 @@ import std.time.Duration
 // let e = NodeEndpoint { host: "10.0.0.5", port: 7000 }
 // println(to_str(e))                                   // 10.0.0.5:7000
 // ```
-export struct NodeEndpoint : Ordered<self> by auto, Hashed<self> by auto {
+export struct NodeEndpoint : Ordered<self> by auto/, Hashed<self> by auto/ {
     host: Str
     port: Int
 }
 
 // An endpoint as `host:port`.
-export fn to_str(e: NodeEndpoint) [] -> Str => e {
+export fn NodeEndpoint.to_str(e: NodeEndpoint) [] -> Str => e {
     return "${e.host}:${e.port}"
 }
 
@@ -187,7 +187,7 @@ export type NetError = Unreachable | WireFailed
 
 // A failure as one line of text: `unreachable: b:1`, or
 // `wire failed to b:1: ` and the transport's reason.
-export fn to_str(e: NetError) [] -> Str => e {
+export fn NetError.to_str(e: NetError) [] -> Str => e {
     when e {
         is Unreachable e_unreachable {
             return "unreachable: ${to_str(e_unreachable.to)}"
@@ -303,7 +303,7 @@ export effect Transport {
 // in a node group pairs it with the endpoint it answers at. Two ids compare
 // equal exactly when they name the same node.
 // @compilerrules [net-addr-routable]
-export struct NodeId : Hashed<self> by auto {
+export struct NodeId : Hashed<self> by auto/ {
     value: Long
 }
 
@@ -345,7 +345,7 @@ export fn this_node() [] -> NodeId {
 // ```
 // @compilerrules [net-addr-routable]
 export fn new_node() [spawn] -> NodeId {
-    return NodeId { value: new_node@runtime.routing() }
+    return NodeId { value: runtime/routing/new_node() }
 }
 
 // A pool of [size] worker threads belonging to [node]: what runs that
@@ -496,7 +496,7 @@ export handler Receiving for Ordered Inbound {
 // it, directly or from a node group.
 // @compilerrules [net-connect]
 export fn connected() [] -> Bool {
-    return connected@runtime.routing()
+    return runtime/routing/connected()
 }
 
 // Connects the current node to the wire at endpoint [me], over the
@@ -533,13 +533,13 @@ export fn connected() [] -> Bool {
 //            send its frames
 // @returns   `true` when this call connected the node
 // @compilerrules [net-connect]
-export fn connect(me: NodeEndpoint) [Transport, spawn] -> Bool => !me {
+export fn NodeEndpoint.connect(me: NodeEndpoint) [Transport, spawn] -> Bool => !me {
     return connect(me, pool(1))
 }
 
 // [connect] with the two wire actors on the pool [on].
 export fn connect(me: NodeEndpoint, on: Pool) [Transport, spawn] -> Bool => !me, !on {
-    if connected@net() {
+    if net/connected() {
         return false
     }
     let sending = spawn Sending() on on
@@ -556,7 +556,7 @@ export fn connect(me: NodeEndpoint, on: Pool) [Transport, spawn] -> Bool => !me,
 // at. Where a [NodeEndpoint] is known before contact, a `Node` is what two
 // nodes learn of each other when they meet.
 // @compilerrules [node-group]
-export struct Node : Hashed<self> by auto {
+export struct Node : Hashed<self> by auto/ {
     id: NodeId
     at: NodeEndpoint
 }
@@ -1287,7 +1287,7 @@ export fn actor_group<E>(nodes: eff[NodeGroup], ?protocol: () -> Protocol<E>) [s
 // protocol: `actor_group<Ping>("east", nodes)` and
 // `actor_group<Ping>("west", nodes)` are two groups.
 // @compilerrules [actor-group, actor-deadlock-cycle]
-export fn actor_group<E>(name: Str, nodes: eff[NodeGroup], ?protocol: () -> Protocol<E>) [spawn] -> eff[ActorGroup<E>]
+export fn Str.actor_group<E>(name: Str, nodes: eff[NodeGroup], ?protocol: () -> Protocol<E>) [spawn] -> eff[ActorGroup<E>]
 => !name, !nodes {
     // The subscription to the node group is sent from here rather than from
     // the replica's `init`: sent by the replica it would be a
@@ -1652,7 +1652,7 @@ export fn default_route_config() [] -> RouteConfig {
 // one rather than failing.
 //
 // ```
-// import std.time
+// import std/time/
 //
 // fn quick() [] -> RouteConfig {
 //     return RouteConfig { first_wait: millis(10), max_wait: seconds(1) }
@@ -1768,13 +1768,13 @@ export handler LeastLoaded<E>(
 // hashing yet). With no members the send waits for one, as [config] says.
 //
 // ```
-// import std.net.shard
+// import std/net/shard/
 //
 // actor effect Inventory {
 //     send fn reserve(ShardKey sku: Str, qty: Int, out: Reply<Str>) => !sku, !out
 // }
 //
-// fn key(m: message[Inventory]) [] -> Long? => m by shard
+// fn key(m: message[Inventory]) [] -> Long? => m by shard/
 //
 // fn shop(stock: eff[ActorGroup<Inventory>]) [use, Console] -> None => !stock {
 //     use Sharded(stock)
@@ -1878,7 +1878,7 @@ export fn on_leader<E>(view: RouteView<E>) [Leader] -> eff[E]? => view {
 // the leader again: this is how a singleton fails over.
 //
 // ```
-// import std.time
+// import std/time/
 //
 // actor effect Sequencer {
 //     send fn next(out: Reply<Str>) => !out
@@ -1982,7 +1982,7 @@ export threadsafe platform handler HostTcpTransport(bind: NodeEndpoint) for Tran
 // node, booted from an actor on its own pool with its own transport.
 //
 // ```
-// import std.time
+// import std/time/
 //
 // actor effect Ping {
 //     send fn ping(out: Reply<Str>) => !out

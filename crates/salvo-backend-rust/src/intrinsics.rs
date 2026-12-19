@@ -52,7 +52,7 @@ pub enum Spread {
 /// emitter appends the call's location (`module:line:col`) as their last
 /// argument.
 pub fn takes_location(name: &str, recv: Option<&str>) -> bool {
-    matches!((name, recv), ("range_step", Some("[]")) | ("slice", Some("List")) | ("swap", Some("[]")))
+    matches!((name, recv), ("Array.range_step" | "Mut.range_step", Some("[]")) | ("List.slice" | "Mut.slice", Some("List")) | ("swap", Some("[]")))
 }
 
 pub fn fn_call(
@@ -67,7 +67,7 @@ pub fn fn_call(
     // [backend-never-wrong].
     loc_lend: bool,
 ) -> Option<String> {
-    if loc_lend && !matches!((name, recv), ("get", Some("List")) | ("get", Some("[]")) | ("range_step", Some("[]")) | ("slice", Some("List"))) {
+    if loc_lend && !matches!((name, recv), ("get", Some("List")) | ("get", Some("[]")) | ("Array.range_step" | "Mut.range_step", Some("[]")) | ("List.slice" | "Mut.slice", Some("List"))) {
         // [rs-loc] No locator form for this intrinsic yet: `None` makes
         // the reference site report it, never a silently-read lowering.
         return None;
@@ -100,10 +100,10 @@ pub fn fn_call(
         // minus: `-1 as u8` is `-(1 as u8)`, which rustc refuses outright on
         // an unsigned target and would silently mean the wrong thing on a
         // saturating one [backend-never-wrong].
-        ("to_int", Some("Long" | "Double" | "Float")) => format!("(({}) as i32)", a(0)),
-        ("to_long", Some("Int" | "Double" | "Float")) => format!("(({}) as i64)", a(0)),
-        ("to_double", Some("Int" | "Long" | "Float")) => format!("(({}) as f64)", a(0)),
-        ("to_float", Some("Int" | "Long" | "Double")) => format!("(({}) as f32)", a(0)),
+        ("Long.to_int" | "Double.to_int" | "Float.to_int", Some("Long" | "Double" | "Float")) => format!("(({}) as i32)", a(0)),
+        ("Int.to_long" | "Double.to_long" | "Float.to_long", Some("Int" | "Double" | "Float")) => format!("(({}) as i64)", a(0)),
+        ("Int.to_double" | "Long.to_double" | "Float.to_double", Some("Int" | "Long" | "Float")) => format!("(({}) as f64)", a(0)),
+        ("Int.to_float" | "Long.to_float" | "Double.to_float", Some("Int" | "Long" | "Double")) => format!("(({}) as f32)", a(0)),
         // [type-byte] A `Byte` is a `u8` here and a `UByte` on Kotlin, so
         // both conversions mean the same thing on both: `as u8` keeps the low
         // 8 bits (300 → 44, -1 → 255) like `toUByte()`, and `as i32` widens
@@ -115,7 +115,7 @@ pub fn fn_call(
         // is what the parameter declares — is what keeps `to_byte(-1)`
         // meaning 255 on both backends.
         ("to_byte", Some("Int")) => format!("((({}) as i32) as u8)", a(0)),
-        ("to_int", Some("Byte")) => format!("(({}) as i32)", a(0)),
+        ("Byte.to_int", Some("Byte")) => format!("(({}) as i32)", a(0)),
         // std.core.basic and std.core.string (`cmp`, `eq`), std.core.compare
         // (`hash`) ------------------------------------------------------------
         // [cmp-groups] The canonical `cmp`/`eq`/`hash` at each intrinsic type;
@@ -135,12 +135,12 @@ pub fn fn_call(
         ("cmp", Some("Str")) => {
             format!("(Ord::cmp(&{}[..], &{}[..]) as i32)", a(0), a(1))
         }
-        ("cmp", Some("Int" | "Long" | "Byte" | "Char" | "Bool")) => {
+        ("Int.cmp" | "Long.cmp" | "Byte.cmp" | "Char.cmp" | "Bool.cmp", Some("Int" | "Long" | "Byte" | "Char" | "Bool")) => {
             format!("(Ord::cmp(&({}), &({})) as i32)", a(0), a(1))
         }
         // [op-order] The floats' `cmp` is IEEE comparison, as `<` is: a `NaN`
         // (no `partial_cmp`) ties.
-        ("cmp", Some(t @ ("Float" | "Double"))) => format!(
+        ("Float.cmp" | "Double.cmp", Some(t @ ("Float" | "Double"))) => format!(
             "(match {}::partial_cmp(&({}), &({})) {{ Some(std::cmp::Ordering::Less) => -1i32, Some(std::cmp::Ordering::Greater) => 1i32, _ => 0i32 }})",
             if t == "Float" { "f32" } else { "f64" },
             a(0),
@@ -151,9 +151,9 @@ pub fn fn_call(
         // surface). `Display` is what interpolation itself uses
         // [rs-interp-to-str], so `to_str(x)` and `"${x}"` are the same string
         // by construction; a float's text is Salvo's rule [interp-float].
-        ("to_str", Some("Double")) => format!("crate::strings::salvo_f64_text({})", a(0)),
-        ("to_str", Some("Float")) => format!("crate::strings::salvo_f32_text({})", a(0)),
-        ("to_str", Some("Int" | "Long" | "Byte" | "Char" | "Bool" | "Str")) => {
+        ("Double.to_str", Some("Double")) => format!("crate::strings::salvo_f64_text({})", a(0)),
+        ("Float.to_str", Some("Float")) => format!("crate::strings::salvo_f32_text({})", a(0)),
+        ("Int.to_str" | "Long.to_str" | "Byte.to_str" | "Char.to_str" | "Bool.to_str" | "to_str", Some("Int" | "Long" | "Byte" | "Char" | "Bool" | "Str")) => {
             format!("format!(\"{{}}\", {})", a(0))
         }
         ("eq", Some("Str")) => format!("(&{}[..] == &{}[..])", a(0), a(1)),
@@ -161,7 +161,7 @@ pub fn fn_call(
         // Vec<u8>` is element-wise, which is what the Kotlin runtime's
         // `SalvoBytes.equals` also does [kt-bytes].
         // [actor-types] Same actor: the same routable identity, so a proxy
-        ("eq", Some("Int" | "Long" | "Double" | "Float" | "Byte" | "Char" | "Bool")) => {
+        ("Int.eq" | "Long.eq" | "Double.eq" | "Float.eq" | "Byte.eq" | "Char.eq" | "Bool.eq", Some("Int" | "Long" | "Double" | "Float" | "Byte" | "Char" | "Bool")) => {
             format!("(({}) == ({}))", a(0), a(1))
         }
         // [cmp-hash-values] The host's own digest, which is `DefaultHasher`
@@ -169,13 +169,13 @@ pub fn fn_call(
         // backends by design, and only the agreement with `eq` is promised.
         // A block expression keeps the hasher local, so a `hash` nested inside
         // another one is still one hasher per call.
-        ("hash", Some("Str")) => format!(
+        ("Str.hash", Some("Str")) => format!(
             "{{ let mut __h_ = std::hash::DefaultHasher::new(); \
              std::hash::Hash::hash(&{}[..], &mut __h_); \
              (std::hash::Hasher::finish(&__h_) as i64) }}",
             a(0)
         ),
-        ("hash", Some("Int" | "Long" | "Byte" | "Char" | "Bool")) => format!(
+        ("Int.hash" | "Long.hash" | "Byte.hash" | "Char.hash" | "Bool.hash", Some("Int" | "Long" | "Byte" | "Char" | "Bool")) => format!(
             "{{ let mut __h_ = std::hash::DefaultHasher::new(); \
              std::hash::Hash::hash(&({}), &mut __h_); \
              (std::hash::Hasher::finish(&__h_) as i64) }}",
@@ -187,40 +187,41 @@ pub fn fn_call(
         // where `Op` is, and these are the same text. Integer arithmetic wraps
         // [op-wrap]; `wrapping_div` still panics on a zero divisor, as the
         // operator does.
-        ("plus", Some(t @ ("Int" | "Long"))) => format!("{}::wrapping_add({}, {})", rs_int(t), a(0), a(1)),
-        ("minus", Some(t @ ("Int" | "Long"))) => format!("{}::wrapping_sub({}, {})", rs_int(t), a(0), a(1)),
-        ("times", Some(t @ ("Int" | "Long"))) => format!("{}::wrapping_mul({}, {})", rs_int(t), a(0), a(1)),
-        ("divide", Some(t @ ("Int" | "Long"))) => format!("{}::wrapping_div({}, {})", rs_int(t), a(0), a(1)),
-        ("rem", Some(t @ ("Int" | "Long"))) => format!("{}::wrapping_rem({}, {})", rs_int(t), a(0), a(1)),
-        ("neg", Some(t @ ("Int" | "Long"))) => format!("{}::wrapping_neg({})", rs_int(t), a(0)),
-        ("plus", Some("Float" | "Double")) => format!("(({}) + ({}))", a(0), a(1)),
-        ("minus", Some("Float" | "Double")) => format!("(({}) - ({}))", a(0), a(1)),
-        ("times", Some("Float" | "Double")) => format!("(({}) * ({}))", a(0), a(1)),
-        ("divide", Some("Float" | "Double")) => format!("(({}) / ({}))", a(0), a(1)),
-        ("rem", Some("Float" | "Double")) => format!("(({}) % ({}))", a(0), a(1)),
-        ("neg", Some("Float" | "Double")) => format!("(-({}))", a(0)),
+        ("Int.plus" | "Long.plus", Some(t @ ("Int" | "Long"))) => format!("{}::wrapping_add({}, {})", rs_int(t), a(0), a(1)),
+        ("Int.minus" | "Long.minus", Some(t @ ("Int" | "Long"))) => format!("{}::wrapping_sub({}, {})", rs_int(t), a(0), a(1)),
+        ("Int.times" | "Long.times", Some(t @ ("Int" | "Long"))) => format!("{}::wrapping_mul({}, {})", rs_int(t), a(0), a(1)),
+        ("Int.divide" | "Long.divide", Some(t @ ("Int" | "Long"))) => format!("{}::wrapping_div({}, {})", rs_int(t), a(0), a(1)),
+        ("Int.rem" | "Long.rem", Some(t @ ("Int" | "Long"))) => format!("{}::wrapping_rem({}, {})", rs_int(t), a(0), a(1)),
+        ("Int.neg" | "Long.neg", Some(t @ ("Int" | "Long"))) => format!("{}::wrapping_neg({})", rs_int(t), a(0)),
+        ("Float.plus" | "Double.plus", Some("Float" | "Double")) => format!("(({}) + ({}))", a(0), a(1)),
+        ("Float.minus" | "Double.minus", Some("Float" | "Double")) => format!("(({}) - ({}))", a(0), a(1)),
+        ("Float.times" | "Double.times", Some("Float" | "Double")) => format!("(({}) * ({}))", a(0), a(1)),
+        ("Float.divide" | "Double.divide", Some("Float" | "Double")) => format!("(({}) / ({}))", a(0), a(1)),
+        ("Float.rem" | "Double.rem", Some("Float" | "Double")) => format!("(({}) % ({}))", a(0), a(1)),
+        ("Float.neg" | "Double.neg", Some("Float" | "Double")) => format!("(-({}))", a(0)),
         // [op-pow] [rs-pow] `**`, which is always this call (no target has a
-        // power operator). The receiver key is `base^exponent`, since two
-        // overloads share a `Double` base. Each operand is evaluated once, in
+        // power operator). The integer and `Double ** Int` powers are the
+        // namespaced `Int.pow`, `Long.pow` and `Double.pow`; the flat `pow` is
+        // `Double ** Double`. Each operand is evaluated once, in
         // order, into a block local. An integer power is `wrapping_pow` (the
         // low bits of the exact power, which is what the JVM's repeated
         // wrapping multiplication gives), and a negative exponent panics, as
         // a zero divisor does. `Double ** Int` is repeated squaring written
         // out, the same multiplications in the same order as the Kotlin
         // spelling, so the same bits; `Double ** Double` is the host's `powf`.
-        ("pow", Some(k @ ("Int^Int" | "Long^Int"))) => format!(
+        ("Int.pow" | "Long.pow", Some(k @ ("Int" | "Long"))) => format!(
             "({{ let __b_: {t} = {}; let __e_: i32 = {}; if __e_ < 0 {{ panic!(\"negative exponent in `**`: {{}}\", __e_) }} {t}::wrapping_pow(__b_, __e_ as u32) }})",
             a(0),
             a(1),
-            t = rs_int(&k[..k.find('^').unwrap_or(0)])
+            t = rs_int(k)
         ),
-        ("pow", Some("Double^Int")) => format!(
+        ("Double.pow", Some("Double")) => format!(
             "({{ let mut __x_: f64 = {}; let __e_: i32 = {}; let mut __n_ = __e_.unsigned_abs(); let mut __r_ = 1.0f64; \
              while __n_ > 0 {{ if __n_ & 1 == 1 {{ __r_ *= __x_; }} __x_ *= __x_; __n_ >>= 1; }} if __e_ < 0 {{ 1.0 / __r_ }} else {{ __r_ }} }})",
             a(0),
             a(1)
         ),
-        ("pow", Some("Double^Double")) => format!("f64::powf({}, {})", a(0), a(1)),
+        ("pow", Some("Double")) => format!("f64::powf({}, {})", a(0), a(1)),
         // [op-bits] Rust's operators for the three bitwise folds and `!`; the
         // shifts go through `wrapping_shl`/`wrapping_shr`, which take the
         // count modulo the width as the JVM does (a plain `<<` panics in a
@@ -229,17 +230,17 @@ pub fn fn_call(
         // bare literal is E0689, and the value goes through its signed type
         // before the unsigned cast, which would otherwise type a literal `-16`
         // as `u32` (E0600).
-        ("bit_and", Some("Int" | "Long")) => format!("(({}) & ({}))", a(0), a(1)),
-        ("bit_or", Some("Int" | "Long")) => format!("(({}) | ({}))", a(0), a(1)),
-        ("bit_xor", Some("Int" | "Long")) => format!("(({}) ^ ({}))", a(0), a(1)),
-        ("bit_not", Some("Int" | "Long")) => format!("(!({}))", a(0)),
-        ("bit_shl", Some(t @ ("Int" | "Long"))) => {
+        ("Int.bit_and" | "Long.bit_and", Some("Int" | "Long")) => format!("(({}) & ({}))", a(0), a(1)),
+        ("Int.bit_or" | "Long.bit_or", Some("Int" | "Long")) => format!("(({}) | ({}))", a(0), a(1)),
+        ("Int.bit_xor" | "Long.bit_xor", Some("Int" | "Long")) => format!("(({}) ^ ({}))", a(0), a(1)),
+        ("Int.bit_not" | "Long.bit_not", Some("Int" | "Long")) => format!("(!({}))", a(0)),
+        ("Int.bit_shl" | "Long.bit_shl", Some(t @ ("Int" | "Long"))) => {
             format!("{}::wrapping_shl({}, ({}) as u32)", rs_int(t), a(0), a(1))
         }
-        ("bit_shr", Some(t @ ("Int" | "Long"))) => {
+        ("Int.bit_shr" | "Long.bit_shr", Some(t @ ("Int" | "Long"))) => {
             format!("{}::wrapping_shr({}, ({}) as u32)", rs_int(t), a(0), a(1))
         }
-        ("bit_ushr", Some(t @ ("Int" | "Long"))) => format!(
+        ("Int.bit_ushr" | "Long.bit_ushr", Some(t @ ("Int" | "Long"))) => format!(
             "({u}::wrapping_shr((({}) as {s}) as {u}, ({}) as u32) as {s})",
             a(0),
             a(1),
@@ -256,7 +257,7 @@ pub fn fn_call(
         // consumed, and the payload crosses the seam as the runtime's untyped
         // box. `Box::new` is where the sendability the checker proved becomes
         // Rust's `Send` bound on `SalvoMsg`.
-        ("send", Some("Reply")) => format!("({}).send(std::boxed::Box::new({}))", a(0), a(1)),
+        ("Reply.send", Some("Reply")) => format!("({}).send(std::boxed::Box::new({}))", a(0), a(1)),
         // [actor-spawn-expr] A pool is a scheduler index; `pool(n)` starts its
         // worker threads.
         // [actor-pool-fault-sink] The two-argument overload: the sink's addr plus the
@@ -286,7 +287,7 @@ pub fn fn_call(
         // [col-of-nonempty] The one intrinsic list constructor, the empty
         // mutable one; the others are Salvo over it and `add`. `vec![]` needs
         // no element type — rustc infers it from later use.
-        ("Mut_List", _) => "vec![]".to_string(),
+        ("List.Mut.new_empty", None) => "vec![]".to_string(),
         // `T?` is physical here, so an out-of-range index must produce
         // `None` rather than panic. The element is **borrowed**
         // (`Option<&T>`): `get` declares `(T in list)?`, and a
@@ -330,7 +331,7 @@ pub fn fn_call(
         // [col-slice] The range step and a list's slice; the last argument
         // is the step's location, for the trap. The locator form answers
         // the run's bounds, a position; the reader borrows the run.
-        ("range_step", Some("[]")) | ("slice", Some("List")) => {
+        ("Array.range_step" | "Mut.range_step", Some("[]")) | ("List.slice" | "Mut.slice", Some("List")) => {
             let range = format!("crate::index::salvo_range({}, {}, ({}).len(), {})", a(1), a(2), a(0), a(3));
             if loc_lend {
                 range
@@ -415,5 +416,81 @@ fn rs_int(salvo: &str) -> &'static str {
         "i64"
     } else {
         "i32"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use salvo_syntax::ast::Item;
+    use std::collections::BTreeMap;
+
+    /// Every non-comptime `intrinsic fn` of std as `(module, name, receiver)`, the key the
+    /// emitter looks its lowering up by.
+    fn intrinsic_decls() -> Vec<(String, String, Option<String>)> {
+        let program = salvo_testkit::front::clean_program("rs", &[("main.sv", "fn main() -> None {}\n")]);
+        let mut out = Vec::new();
+        for (file, module) in program.files.iter().zip(&program.modules) {
+            if !file.is_std {
+                continue;
+            }
+            for item in &module.items {
+                let Item::Fn(f) = item else { continue };
+                if !f.intrinsic || f.compfn.is_some() {
+                    continue;
+                }
+                let recv = f.params.first().and_then(|p| salvo_backend::emit_util::type_base_name(&p.ty)).map(str::to_string);
+                out.push((file.module.to_string(), f.name.name.clone(), recv));
+            }
+        }
+        out
+    }
+
+    /// The intrinsics the emitter lowers itself, before the table is asked: they need the
+    /// call's types or the actor machinery, so the table has no arm.
+    const LOWERED_BY_THE_EMITTER: &[&str] = &["copy", "disjoint", "encode", "decode", "key_hash", "send", "pool", "protocol", "watch_control"];
+
+    /// [name-dot] The lowering key of an intrinsic is the full flat name of its declaration, so
+    /// no two declarations of std share a `(name, receiver)` (`encode` and `decode` are
+    /// declared by `std.codec` and by the router, which one arm serves).
+    #[test]
+    fn intrinsic_keys_unique() {
+        let mut seen: BTreeMap<(String, Option<String>), Vec<String>> = BTreeMap::new();
+        for (module, name, recv) in intrinsic_decls() {
+            seen.entry((name, recv)).or_default().push(module);
+        }
+        let shared: Vec<_> = seen
+            .iter()
+            .filter(|(_, modules)| modules.len() > 1)
+            .map(|((name, recv), modules)| format!("{name} on {recv:?}: {modules:?}"))
+            .collect();
+        assert_eq!(
+            shared,
+            vec![
+                r#"decode on Some("Bytes"): ["std.codec", "std.runtime.routing"]"#.to_string(),
+                r#"encode on Some("T"): ["std.codec", "std.runtime.routing"]"#.to_string(),
+            ],
+            "two std intrinsics share one lowering key"
+        );
+    }
+
+    /// [backend-never-wrong] Every `intrinsic fn` of std has a lowering: a declaration whose key
+    /// no arm names (a namespaced one still keyed by its base name) would reach the
+    /// "no lowering" error in a program that calls it.
+    #[test]
+    fn intrinsic_keys_complete() {
+        let args: Vec<String> = ["a0", "a1", "a2", "a3"].iter().map(|s| s.to_string()).collect();
+        let mut missing = Vec::new();
+        for (module, name, recv) in intrinsic_decls() {
+            if LOWERED_BY_THE_EMITTER.contains(&name.as_str()) {
+                continue;
+            }
+            if fn_call(&name, recv.as_deref(), &args, Spread::None, false).is_none() {
+                missing.push(format!("{module}: {name} on {recv:?}"));
+            }
+        }
+        assert!(missing.is_empty(), "intrinsic fns with no Rust lowering: {missing:#?}");
+        // The last arm of the table says no, rather than guessing.
+        assert!(fn_call("no_such_intrinsic", None, &args, Spread::None, false).is_none());
     }
 }

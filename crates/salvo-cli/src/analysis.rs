@@ -1525,7 +1525,7 @@ mod tests {
             ("std/heap.sv", heap.replacen("// A binary heap, a priority queue", "// A binary heap,  a priority queue", 1), false),
             ("std/net.sv", edit_first_body(&net).expect("a body in net.sv"), false),
             ("std/args.sv", edit_first_body(&args).expect("a body in args.sv"), true),
-            ("std/heap.sv", heap.replacen("export fn heapify<T>(list: Mut List<T>,", "export fn heapify<T>(list:  Mut List<T>,", 1), true),
+            ("std/heap.sv", heap.replacen("export fn Heap.heapify<T>(list: Mut List<T>,", "export fn Heap.heapify<T>(list:  Mut List<T>,", 1), true),
         ];
         for (name, text, everything) in edits {
             assert_ne!(text, read(name), "the edit of {name} changed nothing");

@@ -10,9 +10,9 @@
 // its streams are then `MemFs`'s.
 //
 // ```
-// import std.fs
-// import std.fs.path
-// import std.fs.mem
+// import std/fs/
+// import std/fs/path/
+// import std/fs/mem/
 //
 // fn main() [use] -> None {
 //     use StdConsole()
@@ -58,9 +58,9 @@
 // own, so an actor test may use it.
 // @compilerrules [stream-provider]
 
-import std.fs
-import std.fs.path
-import std.stream
+import std/fs/
+import std/fs/path/
+import std/stream/
 
 // What an open read stream is: what it reads — a snapshot of the file's bytes
 // when it was opened, and a description for errors — how far the reader has
@@ -85,9 +85,9 @@ struct MemWrite {
 // module documentation above describes how it behaves.
 //
 // ```
-// import std.fs
-// import std.fs.path
-// import std.fs.mem
+// import std/fs/
+// import std/fs/path/
+// import std/fs/mem/
 //
 // fn roundtrip() [use] -> Bool {
 //     use MemFs()

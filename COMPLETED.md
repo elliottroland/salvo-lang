@@ -168,6 +168,46 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-24 — std is namespaced, its constructors are `constructor fn`s, Rust joins names with `_` (naming P6a) ([ctor-names] [name-dot] [rs-intrinsic-key] [kt-intrinsic-key] [fn-reach])
+
+NAMING_PLAN.md P6a, additive: every same-module overload set of `lib/std` has a namespace or a dotted head and keeps its base name, so no caller changes
+(P2's reach resolves `tag(7)`, `xs.get(i)`, `size@core.list(xs)` as before).
+
+- **The rewrite** is the migration tool run on `lib/` only, groups `paths,selectors,namespaces,members,modules` (`notes/NM-P6a.md`: 136 imports, 112
+  selectors, 202 module marks, 242 namespaced heads, 28 body members cut out and written after their type; 25 `refn`s and `Number.to_str`/`Number.eq`
+  left bodies). `salvo analyze` in `lib/` is clean with `SALVO_REFUSE_BODY_MEMBERS=1` and `SALVO_REFUSE_UNMARKED_MODULE_IMPORT=all`. The two rows the tool
+  leaves (`index_of_from`, `append_char`) are P6b's. The tuples' namespaces are `Tuple2`…`Tuple6`, `Array.range_step`/`Mut.range_step`, the comptime
+  heads `Struct.cmp` and kin.
+- **Constructors.** The 13 type-named heads are rewritten in place as `constructor fn` (`List.new`, `List.new_empty`, `List.Mut.new`,
+  `List.Mut.new_empty`; `Map.new`, `Map.Mut.new`, `Set.*`, `SortedSet.*`, `SortedMap.*` and `Str.Mut.new` with their variadic tails), and `Deque.new`,
+  `Deque.new_empty`, `Deque.Mut.new`, `Deque.Mut.new_empty`, `Heap.new`, `Heap.new_empty` are added beside `deque_of`, `mut_deque_of`, `heap_of` (P6b
+  removes those). No call site changed. No std declaration has a derived flat key now.
+- **Compiler sites that read a std name.** A dotted head may start with `Array`, `Mut` or `TupleN` (the types the language provides;
+  `is_builtin_head`); `rename fn` reaches namespaced functions (`match_overload` uses `reach`), which keeps the four `min_opt` aliases of `sorted.sv`
+  resolving until P6b; `is_intrinsic_locator` reads the last segment (`Mut.range_step`, `List.slice`); `record_primitives` reads the base name of
+  `Int.plus`, `Int.cmp`, `Int.to_str`; `known::REPLY_SEND_FN` joins `MESSAGE_SEND_FN` where the checker spells the discharge `send`. The writer of the
+  round-trip test spells a call as `base@module` and compares base names; the printer prints a dotted head as a dotted head, a block only for a block
+  (`Module.blocks`, not `namespaces`), which std's dotted heads exposed in `every_expanded_module_prints_to_its_own_tree`.
+- **Rust joins a dotted name with `_`** (`rs_ident` and the two qualifier-name sites): `List.get` is `List_get`, as Kotlin spells it. The collision ban
+  of [name-dot] covers the joined spelling: a type `Environment_Id` beside `Environment.Id`, and two dotted names that join alike (`A_b.c` against
+  `A.b_c`), beside the concatenated spelling overload mangling still uses. Kotlin's host call of a `platform fn` (and the skeleton stub) flatten the dot
+  too, so one host name serves both backends.
+- **Intrinsic keys.** Both backends select a lowering by the full flat name and the receiver (`("Int.plus", Some("Int"))`,
+  `("List.Mut.new_empty", None)`), with no base-name fallback. `pow`'s `base^exponent` key is gone (`Int.pow`, `Long.pow`, `Double.pow` and the flat
+  `pow(Double, Double)` are distinct names). Unit tests in each `intrinsics.rs`: `intrinsic_keys_unique`, `intrinsic_keys_complete` (a direct probe of
+  the table for every non-comptime `intrinsic fn` of std, with the few the emitter lowers before the table is asked named; not a generated program,
+  which would need an argument for every signature).
+- **Host files.** 20 platform fns moved into namespaces; `lib/platform/std/core/{deque,list,map,set,sorted,string}.{rs,kt}` define them under the new
+  names (`List_get`, `Map_Mut_new`, `Str_char_at`…), and the generated ABI files were regenerated.
+- **Docs.** `docs/language/Collections.md` (std's constructors), `Qualifiers.md` (claim namespaces), LANGUAGE_SPEC [ctor-names], BACKEND_SPEC.rust.md
+  [name-dot] and [rs-intrinsic-key], BACKEND_SPEC.kotlin.md [kt-intrinsic-key]; the wiki links a namespaced function by its base name too.
+- **Tests added.** Run data `collections/constructors.sv`, `collections/claim_pairs.sv`, `collections/unchanged_callers.sv`,
+  `collections/writable_slice_namespaced.sv`, `types/from_str_namespaces.sv`, `names/flatten_distinct.sv`; check data `names/dot_names.sv` (the joined
+  spellings); the two intrinsic-key tests per backend. Parser snapshots of std and the backend goldens were accepted after reading their diffs.
+- *Gotchas.* `python3 tools/naming-table.py --json` also rewrites NAMING_STD_TABLE.md. `salvo analyze` in `lib/` rewrites `lib/platform/**` (the ABI
+  files); `salvo platform generate` there says "nothing to generate". The sandbox denies a command that spells `export ` or `shutdown ` anywhere in it.
+  Kotlin cannot infer `T` for `size(Deque<Int>())` in one expression (pre-existing; `size(deque_of<Int>())` fails the same).
+
 ### 2026-12-23 — A qualified self-send or `replyto` picks a flat send method by its effect (naming P4d3) ([handler-member-ns] [actor-self-send] [actor-replyto])
 
 NAMING.md decision 15, the gap P4d2 left: with `send fn put(n: Int)` serving `A.put` and `send fn put(s: Str)` serving `B.put`, `A.put@self(3)` and

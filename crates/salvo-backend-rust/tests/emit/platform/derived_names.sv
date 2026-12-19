@@ -60,8 +60,8 @@ export fn hi() -> Str {
 }
 
 //--- a_type_named_like_a_namespaced_effects_host_trait_is_refused
-// A namespace's members are flattened (`Env.Counter` is `EnvCounter`), and so
-// is the trait derived from one: `EnvCounterPlatform`.
+// A namespace's members are flattened (`Env.Counter` is `Env_Counter`), and so
+// is the trait derived from one: `Env_CounterPlatform`.
 namespace Env {
     effect Counter {
         fn next(step: Int) -> Int => step
@@ -72,13 +72,13 @@ namespace Env {
 platform handler HostCounter(start: Int) for Env.Counter
 
 //~ refused[rs-derived-names:platform-trait]
-struct EnvCounterPlatform {
+struct Env_CounterPlatform {
     n: Int
 }
 
 fn main() [use] {
     use StdConsole()
     use HostCounter(10)
-    let c = EnvCounterPlatform { n: next(1) }
+    let c = Env_CounterPlatform { n: next(1) }
     println("${c.n}")
 }

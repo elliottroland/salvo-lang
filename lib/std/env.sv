@@ -19,7 +19,7 @@
 // }
 // ```
 //
-// The command line's arguments are a separate effect, `Args`, in [std.args].
+// The command line's arguments are a separate effect, `Args`, in [std/args/].
 // @compilerrules [cli-env, mod-import-module, cli-args]
 
 // Reading environment variables.

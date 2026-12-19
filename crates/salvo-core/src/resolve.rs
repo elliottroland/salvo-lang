@@ -1979,14 +1979,41 @@ fn check_dot_names(
             dotted.push((name, span));
         }
     }
+    // The Rust backend joins the segments with `_` (`List.get` is `List_get`), so a
+    // segment that holds an `_` can meet another name: `A_b.c` and `A.b_c` are both `A_b_c`.
+    // The dotted names in scope are indexed by their joined spelling once, when a name needs it.
+    let joined_index: std::cell::OnceCell<HashMap<String, Vec<&str>>> = std::cell::OnceCell::new();
+    let same_flat = |name: &str, flat: &str| {
+        let index = joined_index.get_or_init(|| {
+            let mut index: HashMap<String, Vec<&str>> = HashMap::new();
+            let keys = scope
+                .fns
+                .keys()
+                .chain(scope.structs.keys())
+                .chain(scope.qualifiers.keys())
+                .chain(scope.effects.keys())
+                .chain(scope.handlers.keys())
+                .chain(scope.type_aliases.keys())
+                .chain(scope.opaque_types.keys());
+            for k in keys.filter(|k| k.contains('.')) {
+                index.entry(k.replace('.', "_")).or_default().push(*k);
+            }
+            index
+        });
+        index.get(flat).is_some_and(|names| names.iter().any(|k| *k != name))
+    };
     for (name, span) in dotted {
         let concatenated = name.replace('.', "");
-        if visible(&concatenated) {
-            errors.push(FileDiagnostic::error(
-                file_idx,
-                span,
-                messages::name_dot_flattened_collision(name, &concatenated),
-            ));
+        let joined = name.replace('.', "_");
+        let clash = if visible(&concatenated) {
+            Some(concatenated)
+        } else if visible(&joined) || (name.contains('_') && same_flat(name, &joined)) {
+            Some(joined)
+        } else {
+            None
+        };
+        if let Some(clash) = clash {
+            errors.push(FileDiagnostic::error(file_idx, span, messages::name_dot_flattened_collision(name, &clash)));
         }
     }
     // [name-casing] Module paths come from file paths [mod-file], so this
@@ -2075,7 +2102,8 @@ fn check_dotted_heads(
 }
 
 /// [fn-dotted-head] The names a head may start with that no declaration of a
-/// program spells: the comptime kinds (`comptime fn Struct.count`).
+/// program spells: the comptime kinds (`comptime fn Struct.count`) and the types
+/// the language provides.
 fn is_builtin_head(name: &str) -> bool {
     use salvo_syntax::known;
     [
@@ -2090,6 +2118,11 @@ fn is_builtin_head(name: &str) -> bool {
         known::COMPTIME_TYPE,
     ]
     .contains(&name)
+        // The types and the qualifier the language itself provides: an array, `Mut`, and the
+        // tuple of n elements (`fn Tuple2.eq`, `fn Mut.slice`, `fn Array.slice`).
+        || name == known::ARRAY_TYPE
+        || name == "Mut"
+        || name.strip_prefix("Tuple").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// [test-run] The module `salvo test` synthesizes its harness into

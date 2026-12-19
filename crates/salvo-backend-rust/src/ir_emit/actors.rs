@@ -657,7 +657,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let k = self.raw(&args[0], indent);
                 Some(format!("crate::scheduler::salvo_key_hash(&crate::wire::salvo_encode(&{k}))"))
             }
-            ("send", 2) if recv == Some("Reply") => {
+            ("Reply.send", 2) if recv == Some("Reply") => {
                 let payload = match args[0].ty.strip_quals() {
                     Ty::Named { name, args: t, .. } if name == "Reply" && t.len() == 1 => t[0].strip_quals().clone(),
                     Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => return None,

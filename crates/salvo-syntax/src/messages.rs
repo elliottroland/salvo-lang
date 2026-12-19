@@ -2627,8 +2627,8 @@ messages! {
     /// A namespaced name whose flattened spelling is also visible.
     name_dot_flattened_collision = "name-dot:flattened-collision" (name: &str, concatenated: &str) => format!(
         "the namespaced name `{name}` collides with `{concatenated}`, which is also visible \
-         here: the Rust backend flattens namespaced names and overload mangling uses the same \
-         spelling — rename one of them"
+         here: the Rust backend flattens a namespaced name (`A.b` is `A_b`) and overload mangling \
+         concatenates it — rename one of them"
     );
 
     // [path-slash]

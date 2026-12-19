@@ -21,7 +21,7 @@
 // a program must not rely on a particular sequence, except inside an actor
 // test, where the test's seed fixes it.
 
-import std.runtime.random_double
+import std/runtime/random_double
 
 // A source of random numbers.
 export effect Random {

@@ -22,7 +22,7 @@
 //
 // ```
 // // In a test annex.
-// import std.time
+// import std/time/
 //
 // test actor "an hour passes at once" {
 //     let timer = spawn DefaultTimer() on pool(1)
@@ -48,8 +48,8 @@
 // A trap inside an actor is that actor's death, as anywhere.
 // @compilerrules [test-actor, test-recover]
 
-import std.runtime
-import std.runtime.timers
+import std/runtime/
+import std/runtime/timers/
 
 // Puts the program on a fresh virtual runtime for the next actor test: a
 // new scheduler with no actors and no pending deadline, the clock at zero,

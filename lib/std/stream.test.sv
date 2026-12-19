@@ -1,10 +1,10 @@
 // [test-file] The tests of module `stream`.
 
-import std.codec.decode
-import std.codec.encode
-import std.fs
-import std.fs.mem
-import std.fs.path
+import std/codec/decode
+import std/codec/encode
+import std/fs/
+import std/fs/mem/
+import std/fs/path/
 
 test "fresh handles never repeat" {
     let a = fresh_handle()
@@ -87,7 +87,7 @@ test "pipe copies a stream into a file" {
 
 // ===== [stream-values] =====
 
-struct Rec : Hashed<self> by auto {
+struct Rec : Hashed<self> by auto/ {
     id: Str
     n: Long
 }

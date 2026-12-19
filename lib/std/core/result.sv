@@ -88,7 +88,7 @@
 // ```
 //
 // For a failure that should leave several frames at once instead of being
-// returned from each, see [std.throw].
+// returned from each, see [std/throw/].
 // @compilerrules [result-type, qual-result-tags, mod-used-only]
 
 // The result of a function that can fail: `Ok T` on success, or `Err E` for

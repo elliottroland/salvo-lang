@@ -4,7 +4,7 @@
 // The module is not part of `std.core`; one line brings all of it:
 //
 // ```
-// import std.time
+// import std/time/
 // ```
 //
 // **Three types.** A [Duration] is a span of time ("1.5 seconds"). An
@@ -78,8 +78,8 @@
 // machine events.
 // @compilerrules [mod-import-module, col-equality, time-types]
 
-import std.runtime.now_nanos
-import std.runtime.timers.after_nanos
+import std/runtime/now_nanos
+import std/runtime/timers/after_nanos
 
 // A span of time, in nanoseconds: what a [Timer] waits, what [between]
 // answers, and what moves a point along its clock.
@@ -96,7 +96,7 @@ import std.runtime.timers.after_nanos
 // let negative = abs(millis(1) - millis(3))              // 2ms
 // ```
 // @compilerrules [time-types]
-export struct Duration : Ordered<self> by auto, Hashed<self> by auto {
+export struct Duration : Ordered<self> by auto/, Hashed<self> by auto/ {
     // The span in nanoseconds; negative for a span that runs backwards.
     nanos: Long
 }
@@ -115,7 +115,7 @@ export struct Duration : Ordered<self> by auto, Hashed<self> by auto {
 // println("${to_epoch_milli(expires)}")                  // 1700086400000
 // ```
 // @compilerrules [time-types]
-export struct Instant : Ordered<self> by auto, Hashed<self> by auto {
+export struct Instant : Ordered<self> by auto/, Hashed<self> by auto/ {
     // Nanoseconds since the Unix epoch; negative before 1970.
     nanos: Long
 }
@@ -136,7 +136,7 @@ export struct Instant : Ordered<self> by auto, Hashed<self> by auto {
 // println("${between(start, stop)}")                     // 250ms
 // ```
 // @compilerrules [time-types]
-export struct Tick : Ordered<self> by auto, Hashed<self> by auto {
+export struct Tick : Ordered<self> by auto/, Hashed<self> by auto/ {
     // Nanoseconds from the clock's arbitrary starting point.
     nanos: Long
 }
@@ -199,14 +199,14 @@ export fn to_seconds(d: Duration) [] -> Long => d {
 
 // The sum of two spans: what `d1 + d2` means.
 // @compilerrules [op-arith]
-export fn plus(d1: Duration, d2: Duration) [] -> Duration => d1, d2 {
+export fn Duration.plus(d1: Duration, d2: Duration) [] -> Duration => d1, d2 {
     return Duration { nanos: d1.nanos + d2.nanos }
 }
 
 // [d2] taken off [d1], which is negative when [d2] is the longer: what
 // `d1 - d2` means.
 // @compilerrules [op-arith]
-export fn minus(d1: Duration, d2: Duration) [] -> Duration => d1, d2 {
+export fn Duration.minus(d1: Duration, d2: Duration) [] -> Duration => d1, d2 {
     return Duration { nanos: d1.nanos - d2.nanos }
 }
 
@@ -308,39 +308,39 @@ export fn to_epoch_second(at: Instant) [] -> Long => at {
 // let b = epoch_second(160L)
 // println("${between(a, b)} ${between(b, a)}")           // 60s -60s
 // ```
-export fn between(start: Instant, end: Instant) [] -> Duration => start, end {
+export fn Instant.between(start: Instant, end: Instant) [] -> Duration => start, end {
     return Duration { nanos: end.nanos - start.nanos }
 }
 
 // The span from [start] to [end] on the monotonic clock, negative when
 // [end] is the earlier. This is the reliable way to measure an interval,
 // because no clock adjustment can distort it; [elapsed] measures up to now.
-export fn between(start: Tick, end: Tick) [] -> Duration => start, end {
+export fn Tick.between(start: Tick, end: Tick) [] -> Duration => start, end {
     return Duration { nanos: end.nanos - start.nanos }
 }
 
 // The wall-clock point [d] after [at]: what `at + d` means.
 // @compilerrules [op-arith]
-export fn plus(at: Instant, d: Duration) [] -> Instant => at, d {
+export fn Instant.plus(at: Instant, d: Duration) [] -> Instant => at, d {
     return Instant { nanos: at.nanos + d.nanos }
 }
 
 // The wall-clock point [d] before [at]: what `at - d` means.
 // @compilerrules [op-arith]
-export fn minus(at: Instant, d: Duration) [] -> Instant => at, d {
+export fn Instant.minus(at: Instant, d: Duration) [] -> Instant => at, d {
     return Instant { nanos: at.nanos - d.nanos }
 }
 
 // The monotonic point [d] after [at]: what `at + d` means, and how a
 // deadline is computed.
 // @compilerrules [op-arith]
-export fn plus(at: Tick, d: Duration) [] -> Tick => at, d {
+export fn Tick.plus(at: Tick, d: Duration) [] -> Tick => at, d {
     return Tick { nanos: at.nanos + d.nanos }
 }
 
 // The monotonic point [d] before [at]: what `at - d` means.
 // @compilerrules [op-arith]
-export fn minus(at: Tick, d: Duration) [] -> Tick => at, d {
+export fn Tick.minus(at: Tick, d: Duration) [] -> Tick => at, d {
     return Tick { nanos: at.nanos - d.nanos }
 }
 

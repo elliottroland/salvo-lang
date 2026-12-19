@@ -60,6 +60,36 @@ struct EnvironmentId {
     value: Str
 }
 
+//--- the joined spelling collides
+// [name-dot] Rust joins the segments with `_`, so `Environment.Id` is `Environment_Id`: a type
+// of that name is refused beside it.
+namespace Environment {
+    //~ error[name-dot:flattened-collision]
+    struct Id {
+        value: Str
+    }
+}
+
+struct Environment_Id {
+    value: Str
+}
+
+//--- two dotted names that join alike
+// [name-dot] A segment that holds an `_` can make two dotted names one: `A_b.c` and `A.b_c` are
+// both `A_b_c`.
+struct A { n: Int }
+struct A_b { n: Int }
+
+//~ error[name-dot:flattened-collision]
+fn A.b_c(a: A) [] -> Int {
+    return a.n
+}
+
+//~ error[name-dot:flattened-collision]
+fn A_b.c(a: A_b) [] -> Int {
+    return a.n
+}
+
 //--- the concatenated spelling collides with an import
 // [name-dot] The ban reaches *imported* names too, which a file-scoped check
 // would miss.

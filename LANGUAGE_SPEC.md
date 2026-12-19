@@ -8053,6 +8053,10 @@ Conventions:
     a declaration outside the block, of the module, another module or the builtins, is `fn-dotted-head:outer`, which
     says to write the head at the top level (`fn Person.height`, not `namespace Shapes { fn Person.height }`). A `constructor fn` takes
     the same rule with its own diagnostic [ctor-fn].
+    **The types and the qualifier the language provides are heads too**, in any module: `Array` (`fn Array.slice`), `Mut`
+    (`fn Mut.slice`, the qualifier as the namespace of the writable overload) and `Tuple2`, `Tuple3`, … (`fn Tuple2.eq`, the
+    namespace of the n-element tuple). They are namespaces like any type's, so a program may add to them as it may add
+    to `Int`'s or `List`'s.
   * Types, qualifiers, effects and handlers take the block (`struct Environment.Id` is a parse error). The head is
     for a function at the top of a module or in a block: in a struct's, union's, qualifier's, effect's, handler's or
     `fns` group's body it is `fn-dotted-head:in-body`, and the fn is read under its last segment, so the one mistake
@@ -8159,6 +8163,20 @@ Conventions:
     constructors until heads are removed.
   * Parsing is unchanged: a capitalized run before `(` or `<` is the call, and `Heap<Person>(Person.cmp)` in a type
     position (a slot's fn identity [cmp-carry]) is a different node from the same text where an expression goes.
+<!-- naming P6a -->
+* [ctor-names] **std's constructors are named `new` and `new_empty`, one `constructor fn` per head** (user decisions
+  2026-12-17, NAMING.md decisions 11 and 13). Each std type that takes the sugar has its constructors in its own
+  namespace, a path for the mutable ones: `List.new`, `List.new_empty`, `List.Mut.new` (which returns `NonEmpty Mut
+  List<T>`, so no caller loses the claim) and `List.Mut.new_empty`; `Deque` the same four; `Heap.new` (non-empty) and
+  `Heap.new_empty` in the namespace of the qualifier, which return a `Mut List`; and, for a type whose one
+  head takes a variadic tail, one `new`, since the zero-argument call reaches it: `Map.new`, `Map.Mut.new`, `Set.new`,
+  `Set.Mut.new`, `SortedSet.new`, `SortedSet.Mut.new`, `SortedMap.new`, `SortedMap.Mut.new`, `Str.Mut.new`. The
+  type-call sugar [ctor-sugar] reaches them unchanged (`List(1, 2)`, `Mut List<Int>()`, `Heap(3, 1)`), and their full
+  names are ordinary functions: `List.Mut.new_empty<Int>()`. std keeps no type-named head. `deque_of`, `mut_deque_of`
+  and `heap_of` stay until their callers are rewritten to the sugar.
+  * **A backend selects the lowering of an `intrinsic fn` by its full flat name** (`("List.Mut.new_empty", None)`,
+    `("Int.plus", Some("Int"))`), the receiver being the base type of its first parameter. There is no fallback to the
+    base name: a declaration moved into a namespace is lowered by an arm that names it.
 * [ctor-import] **Importing a type or a qualifier brings every exported function of its namespace** (decision 11):
   `import shop/Person` brings `Person.new`, `Person.rank` and the rest, qualified and as candidates for their base
   names. A constructor is a function like any in the namespace (decision 12, Q-U (a)): with `fn new_empty() -> Bool` in

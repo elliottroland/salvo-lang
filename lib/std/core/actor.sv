@@ -65,7 +65,7 @@
 // ```
 //
 // The Concurrency topic tells the same story at more length, and
-// [std.runtime] describes the scheduler underneath.
+// [std/runtime/] describes the scheduler underneath.
 //
 // **What is guaranteed.**
 //
@@ -214,15 +214,15 @@
 // depth.
 // @compilerrules [actor-kind, actor-types, actor-spawn-expr, actor-replyto, actor-waitfor, waitfor-pump, task-mint, actor-watch]
 
-import std.runtime
-import std.runtime.Token
-import std.runtime.addr_index
-import std.runtime.new_pool_of
-import std.runtime.pool_index
-import std.runtime.pool_of
-import std.runtime.reply_token
-import std.runtime.routing.adopt
-import std.runtime.routing.same_actor
+import std/runtime/
+import std/runtime/Token
+import std/runtime/addr_index
+import std/runtime/new_pool_of
+import std/runtime/pool_index
+import std/runtime/pool_of
+import std/runtime/reply_token
+import std/runtime/routing/adopt
+import std/runtime/routing/same_actor
 
 // Each type here is a handle into the scheduler (`std.runtime`): an addr
 // and a pool are indices into its tables, a reply wraps its token, and
@@ -242,7 +242,7 @@ import std.runtime.routing.same_actor
 // An address is a plain value: copy it, store it, send it in a message.
 // It is never linear and never goes stale in a harmful way, because a send
 // to an actor that has died does nothing. Sent to another node, it arrives
-// as a proxy with the same type and the same sends (see [std.net]).
+// as a proxy with the same type and the same sends (see [std/net/]).
 //
 // ```
 // actor effect Log {
@@ -355,7 +355,7 @@ export linear intrinsic type Reply<T canbe linear>
 // ```
 // @compilerrules [actor-replyto]
 // @compilerknown
-export intrinsic fn send<T canbe linear>(reply: Reply<T>, value: T) [] -> None => !reply, !value
+export intrinsic fn Reply.send<T canbe linear>(reply: Reply<T>, value: T) [] -> None => !reply, !value
 
 // One message of the actor effect [E], as a value, written `message[E]`: a
 // union with one arm per `send fn` of `E`, each arm a struct of the member's

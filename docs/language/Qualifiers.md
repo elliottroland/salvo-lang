@@ -934,6 +934,23 @@ if k is KeyOf(m) {
 They have a page of their own:
 [Dependent qualifiers](Dependent-Qualifiers.md).
 
+**A claim-refined function lives in its claim's namespace.** std writes the
+checked read and the total read as a pair that share the base name `get`:
+
+```no-check
+fn List.get<T>(list: List<T>, index: Int) [] -> (T in list)?                // the checked one
+fn Idx.get<T>(list: List<T>, index: Idx(list) Int) [] -> T in list          // the claim's own
+```
+
+A bare or dot call ranks across both (`xs.get(i)` is the total read when `i` is
+an `Idx(xs) Int`), and the full name forces one (`List.get(xs, i)`,
+`Idx.get(xs, i)`). `List.first` has `NonEmpty.first` beside it in the same way.
+Where one module has several receivers that need the same refined name, the
+claim namespace nests under the type's: `IntBuffer.Idx.get` and
+`LongBuffer.Idx.get`. A qualifier's namespace and a type's are both just
+namespaces, so either may come first; std puts the claim first where a module
+has one receiver, and under the type where it has several.
+
 ## Refinements
 
 A function's deduction clause says what a call does to its arguments, and it

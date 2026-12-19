@@ -1549,7 +1549,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     None => kt_local(&p.local),
                 })
                 .collect();
-            let call = format!("{}.{}({})", host_package(f.id.module()), kt_ident(&f.name), args.join(", "));
+            let call = format!("{}.{}({})", host_package(f.id.module()), kt_ident(&f.name.replace('.', "_")), args.join(", "));
             // [platform-check] the wrapper checks the result (D7); a host
             // project's wrappers carry no checks.
             match f.result_check.as_ref().filter(|_| !self.s.abi) {
@@ -2871,11 +2871,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn intrinsic_call(&mut self, e: &Expr, f: &salvo_syntax::ast::FnDecl, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
         let name = f.name.name.as_str();
         let recv = f.params.first().and_then(|p| salvo_backend::emit_util::type_base_name(&p.ty));
-        // [op-pow] Two `pow` overloads share a `Double` base: the key is
-        // `base^exponent`.
-        let pow_key = (f.name.name == "pow")
-            .then(|| format!("{}^{}", recv.unwrap_or("?"), f.params.get(1).and_then(|p| salvo_backend::emit_util::type_base_name(&p.ty)).unwrap_or("?")));
-        let recv = pow_key.as_deref().or(recv);
         if name == "copy" {
             let v = self.expr(&args[0], indent);
             // [proj-opt-slot] A union copies arm by arm.
@@ -2968,7 +2963,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             };
         }
         // [kt-actor] a reply's answer travels encoded.
-        if name == "send" && recv == Some("Reply") && args.len() == 2 {
+        if name == "Reply.send" && recv == Some("Reply") && args.len() == 2 {
             if let Ty::Named { name: r, args: targs, .. } = args[0].ty.strip_quals() {
                 if r == "Reply" && targs.len() == 1 && salvo_core::wire_blocker(&self.s.env(), targs[0].strip_quals()).is_none() {
                     let codec = self.codec(&targs[0]);
@@ -3077,7 +3072,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let at = self.module_file().map(|f| salvo_core::ir::trap_location(self.s.program, f, e.span)).unwrap_or_else(|| self.module.path.to_string());
             a.push(format!("{at:?}"));
         }
-        if matches!((name, recv), ("range_step" | "swap" | "disjoint", Some("[]")) | ("slice", Some("List"))) {
+        if matches!((name, recv), ("Array.range_step" | "Mut.range_step" | "swap" | "disjoint", Some("[]")) | ("List.slice" | "Mut.slice", Some("List"))) {
             self.s.needs_index = true;
         }
         // [kt-option-box] An element read as a `T?`: boxed when the element is itself `None`.
@@ -3103,7 +3098,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &e.kind else { return None };
         let [arg] = args.as_slice() else { return None };
         let file_idx = self.s.decl_index.loc(*id).map(|l| l.file)?;
-        let is_to_str = matches!(self.s.program.modules[file_idx].items.get(self.s.decl_index.loc(*id).map_or(usize::MAX, |l| l.item)), Some(salvo_syntax::ast::Item::Fn(f)) if f.intrinsic && f.name.name == "to_str");
+        let is_to_str = matches!(self.s.program.modules[file_idx].items.get(self.s.decl_index.loc(*id).map_or(usize::MAX, |l| l.item)), Some(salvo_syntax::ast::Item::Fn(f)) if f.intrinsic && (f.name.name == "to_str" || f.name.name.ends_with(".to_str")));
         let scalar = matches!(arg.ty.strip_quals(), Ty::Named { name, .. } if matches!(name.as_str(), "Int" | "Long" | "Byte" | "Char" | "Bool" | "Double" | "Float" | "Str"));
         (is_to_str && scalar).then_some(arg)
     }
