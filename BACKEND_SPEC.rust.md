@@ -4955,7 +4955,11 @@ effects" keeps the history).
     a face takes, for each member, the handler method whose head serves it (`handler_method_serves`: the base name
     agrees and a prefix names this face's effect), then the parameter match as before. Each trait impl keeps the
     trait member's name, so `A.close` and `B.close` are two methods of two impls and nothing in the generated text
-    carries the head.
+    carries the head. A `send fn` member is picked the same way: the actor's and a mixed handler's own enums
+    (`__Cont_H_`, `__Priv_H_`) name a member by `handler_member_key` of its written name (`Counter.bump` is
+    `CounterBump`; a flat `bump` is `Bump`, as before), a parked continuation rebuilds the message of the first face that
+    the member serves, and a flat `send fn` that serves a member of two faces is one continuation answering both. The
+    message enums, codec names and protocol hashes are the effects' own and do not change.
   * **[effect-handler-multi] A handler of several effects is one actor with one
     dispatch function per protocol.** One `impl crate::__Stateful_E_ for H` (or
     `__Stateless_E_`) per face (a member that

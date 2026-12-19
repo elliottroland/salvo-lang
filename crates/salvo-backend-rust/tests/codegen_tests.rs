@@ -1164,6 +1164,37 @@ fn every_examples_checked_in_rust_is_current() {
     });
 }
 
+/// [handler-member-ns] [rs-handler-faces] The strings an actor program puts on
+/// the wire (a message type's key, each member's name in its codec, each
+/// protocol hash) are the same whether or not a handler writes its `send fn`s
+/// in an effect's namespace: they come from the effect and the member, not
+/// from how a handler answers them. `examples/actors` pins them, in the order
+/// the emitter writes them; a change here is a wire change.
+#[test]
+fn an_actor_programs_wire_names_are_pinned() {
+    let files = emit_example("actors");
+    let main = files.iter().find(|f| f.rel_path == Path::new("main.rs")).expect("main.rs");
+    let mut found: Vec<String> = Vec::new();
+    for line in main.content.lines() {
+        let t = line.trim();
+        if let Some((_, rest)) = t.split_once("crate::wire::__enc_name_(\"") {
+            found.push(rest.split('"').next().unwrap_or_default().to_string());
+        } else if t.ends_with("\".to_string()") && t.contains('§') {
+            found.push(t.trim_end_matches(".to_string()").trim_matches('"').to_string());
+        } else if let Some(rest) = t.strip_prefix("pub const __PROTO_") {
+            let (name, hash) = rest.split_once("_: &str = \"").unwrap_or_default();
+            found.push(format!("proto {name} {}", hash.trim_end_matches("\";")));
+        }
+    }
+    let pinned = [
+        "Counter.Bump§main", "Counter.Total§main", "Ledger.Report§main", "Ledger.Reported§main", "Desk.Ticket§main",
+        "Desk.Serve§main", "Desk.CloseUp§main", "Fragile.Crash§main", "bump", "total", "proto Counter f39d50f9ee8f9923",
+        "report", "reported", "proto Ledger 4a99401c8b66babf", "ticket", "serve", "close_up",
+        "proto Desk 10d96e788a117a71", "crash", "proto Fragile a8c912bc262644a0",
+    ];
+    assert_eq!(found, pinned, "the wire names of `examples/actors` moved");
+}
+
 // ===== the network sequence, step ①: `net` and `MemTransport` =====
 
 /// Two virtual nodes over one `MemNetwork`: an `Inbound` actor per node, a

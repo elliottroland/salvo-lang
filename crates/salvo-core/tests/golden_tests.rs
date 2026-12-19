@@ -76,6 +76,25 @@ export fn drops_it() -> Int { return attempt() ?: return 0 }\n";
     assert!(on_line, "the leak note is on the line that produced it:\n{text}");
 }
 
+/// [handler-member-ns] [actor-dispatch] A handler's dispatch names the member
+/// it calls by its effect and its name: two effects sharing a send member are
+/// two calls, `bump@Counter` and `bump@Logger`.
+#[test]
+fn a_handler_call_names_the_effect_of_its_member() {
+    let src = "\
+actor effect Counter { send fn bump(n: Int, out: Reply<Int>) => !out }\n\
+actor effect Logger { send fn bump(msg: Str, out: Reply<Int>) => !msg, !out }\n\
+handler Both() for Ordered Counter, Logger {\n    mailbox { capacity: 4 }\n    state { sum: Int = 0 }\n\
+    send fn Counter.bump(n: Int, out: Reply<Int>) { sum = sum + n\n        out.send(sum) }\n\
+    send fn Logger.bump(msg: Str, out: Reply<Int>) { out.send(sum) }\n}\n";
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
+    let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("the IR dumps");
+    assert!(errors.is_empty(), "{errors:?}");
+    assert!(text.contains("handler_call bump@Counter("), "{text}");
+    assert!(text.contains("handler_call bump@Logger("), "{text}");
+    insta::assert_snapshot!("ir_handler_call_names_its_effect", text.lines().filter(|l| l.contains("handler_call") || l.contains("__Cont_Both_") || l.contains("Counter_bump") || l.contains("Logger_bump")).collect::<Vec<_>>().join("\n"));
+}
+
 /// [proj-root-slot] [proj-handle] A pick of two positions in one container
 /// joins to a position in it (one root throughout keeps `ref`), so the IR
 /// types the pick and the write through it as a place in `squad`, as before

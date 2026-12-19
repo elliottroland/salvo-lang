@@ -23841,10 +23841,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         // effect the handler implements and a member of it.
         for f in &h.fns {
             let (Some(pin), base) = crate::handler_method_head(&f.name.name) else { continue };
-            if h.fns.iter().any(|g| g.is_send) {
-                self.error(f.name.span, messages::handler_member_ns_send(&f.name.name, &h.name.name));
-                continue;
-            }
             match decls.iter().find(|e| e.name.name == pin) {
                 None => self.error(f.name.span, messages::handler_member_ns_not_an_effect(&f.name.name, &pin, &h.name.name)),
                 Some(e) if crate::effect_members_named(e, base).is_empty() => {
@@ -23852,7 +23848,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 Some(e) => {
                     let Some(member) = crate::effect_member_index(e, f).and_then(|i| e.fns.get(i)) else { continue };
-                    if !self.same_handler_signature(h, f, e, member) {
+                    if f.is_send != member.is_send {
+                        self.error(f.name.span, messages::handler_member_ns_send(&f.name.name, &pin, f.is_send));
+                    } else if !self.same_handler_signature(h, f, e, member) {
                         let params: Vec<String> = member.params.iter().filter(|p| !p.implicit).map(|p| p.ty.to_string()).collect();
                         self.error(f.name.span, messages::handler_member_ns_signature(&f.name.name, &params.join(", ")));
                     }
@@ -24838,7 +24836,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(span, messages::actor_self_send_outside_member(&member.name, &detail));
             return Ty::Unknown;
         };
-        let targets: Vec<&'p FnDecl> = h.fns.iter().filter(|f| f.name.name == member.name).collect();
+        let targets: Vec<&'p FnDecl> = h.fns.iter().filter(|f| crate::handler_method_head(&f.name.name).1 == member.name).collect();
         let Some(first) = targets.first().copied() else {
             for a in args {
                 self.check_expr(a, None);
@@ -24859,16 +24857,16 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [fn-overload] The target and its arguments by the call's rule
         // (the pipeline record B3.7, D24 (a)).
         let arg_refs: Vec<&'p Expr> = args.iter().collect();
-        if self.own_send_target(h, &member.name, &targets, &arg_refs, &[], span).is_none() {
+        let Some(target) = self.own_send_target(h, &member.name, &targets, &arg_refs, &[], span) else {
             return Ty::none();
-        }
+        };
         self.record_def_ref(member.span, &member.name);
         // [actor-mixed-handler] Inside a mixed handler's **sync** member the
         // explicit spelling means what the bare call means — a send to the
         // servant through the façade value's addr — so it is the same
         // `Callee::OwnSend` and lowering (user decision 2026-09-19: `@self`
         // is the disambiguator, in both member kinds).
-        self.record_callee(self.key(span), Callee::OwnSend { member: member.name.clone() });
+        self.record_callee(self.key(span), Callee::OwnSend { member: target.name.name.clone() });
         // [actor-send-fn] A send answers nothing.
         Ty::none()
     }
@@ -25522,7 +25520,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             (None, true) => (self.own_handler?, true),
             _ => return None,
         };
-        let targets: Vec<&'p FnDecl> = h.fns.iter().filter(|f| f.is_send && f.name.name == id.name).collect();
+        let targets: Vec<&'p FnDecl> = h.fns.iter().filter(|f| f.is_send && crate::handler_method_head(&f.name.name).1 == id.name).collect();
         if targets.is_empty() {
             return None;
         }
@@ -25552,14 +25550,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.record_def_ref(id.span, &id.name);
         // [fn-overload] The target and the arguments by the call's rule
         // (the pipeline record B3.7, user decision 2026-10-28: D24 (a)).
-        if self.own_send_target(h, &id.name, &targets, args, &[], span).is_none() {
+        let Some(target) = self.own_send_target(h, &id.name, &targets, args, &[], span) else {
             return Some(Ty::none());
-        }
+        };
         // [actor-self-send] A servant's bare sibling call *is* a self-send,
         // and a façade's a send to the servant: the same callee, which each
         // backend spells for where it is emitted.
         let _ = servant;
-        self.record_callee(self.key(span), Callee::OwnSend { member: id.name.clone() });
+        self.record_callee(self.key(span), Callee::OwnSend { member: target.name.name.clone() });
         Some(Ty::none())
     }
 
@@ -26117,7 +26115,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(span, messages::actor_replyto_outside_member(&form, &detail));
             return Ty::Unknown;
         };
-        let targets: Vec<&'p FnDecl> = h.fns.iter().filter(|f| f.name.name == member.name).collect();
+        // [handler-member-ns] A method in an effect's namespace is named by its base name here.
+        let targets: Vec<&'p FnDecl> = h.fns.iter().filter(|f| crate::handler_method_head(&f.name.name).1 == member.name).collect();
         // [actor-sent] Nor can a reply be continued at `sent`.
         if targets.iter().any(|f| is_sent_shape(f)) {
             for c in captures {
@@ -26241,7 +26240,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         self.out
             .replyto_targets
-            .insert(self.key(span), ReplyTarget::Member(member.name.clone()));
+            .insert(self.key(span), ReplyTarget::Member(target.name.name.clone()));
         // [actor-replyto] This handler parks, so it may only be spawned: the
         // continuation needs a mailbox to arrive on and a dispatcher to run
         // it, and a synchronously bound instance has neither. Refused at the

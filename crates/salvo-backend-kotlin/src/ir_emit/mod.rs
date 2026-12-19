@@ -1347,10 +1347,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.face_objects(h);
         }
         for m in &h.members {
-            if split || (mixed && !m.send) {
+            let private = privs.contains(&m.name);
+            // A split handler's face members are in its face objects.
+            if (split && !private) || (mixed && !m.send) {
                 continue;
             }
-            let private = privs.contains(&m.name);
             let name = self.impl_member_name_of(h, &m.name, Some(m));
             self.fn_decl(m, 1, Some(name), !private);
         }
@@ -1425,6 +1426,34 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
+    /// [kt-handler-faces] `inst`, a value of the handler type `ty`, as the face
+    /// the interface `interface` declares: the face object of a split handler.
+    fn as_interface(&self, inst: String, ty: &Ty, interface: &salvo_core::ir::DeclId) -> String {
+        let Ty::Named { name: hn, .. } = ty.strip_quals() else { return inst };
+        let Some(h) = self.s.ir.modules.iter().flat_map(|m| &m.decls).find_map(|d| match d {
+            Decl::Impl(h) if h.name == salvo_core::typekey::plain(hn) => Some(h),
+            _ => None,
+        }) else {
+            return inst;
+        };
+        match self.face_field_of(h, interface) {
+            Some(field) => format!("{inst}.{field}"),
+            None => inst,
+        }
+    }
+
+    /// [kt-handler-faces] The property holding the face object of the interface
+    /// `interface` in the split handler `h`; `None` for a handler that is not split.
+    pub(crate) fn face_field_of(&self, h: &ImplDecl, interface: &salvo_core::ir::DeclId) -> Option<String> {
+        if !Self::is_split(h) {
+            return None;
+        }
+        h.faces.iter().find_map(|f| match f.strip_quals() {
+            Ty::Named { name, .. } if self.interface_by_key(name).is_some_and(|i| i.id == *interface) => Some(Self::face_field(name)),
+            _ => None,
+        })
+    }
+
     /// [kt-handler-faces] `inst`, a value of the handler type `ty`, as its face `face`:
     /// the face object of a split handler, the instance itself otherwise.
     pub(crate) fn as_face(&self, inst: String, ty: &Ty, face: &Ty) -> String {
@@ -1446,7 +1475,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [kt-handler-faces] The method of `h` implementing the member `m` of the
     /// effect `effect`: those that serve the name, then the one whose parameters match.
     fn method_for<'h>(h: &'h ImplDecl, effect: &str, m: &salvo_core::ir::Member) -> Option<&'h FnDecl> {
-        let served: Vec<&FnDecl> = h.members.iter().filter(|f| !f.send && salvo_core::handler_method_serves(&f.name, effect, &m.name)).collect();
+        let served: Vec<&FnDecl> = h.members.iter().filter(|f| f.send == m.send && salvo_core::handler_method_serves(&f.name, effect, &m.name)).collect();
         let own = |f: &FnDecl| -> Vec<Ty> { f.params.iter().skip(f.effect_params).take(f.params.len() - f.effect_params - f.implicit_params).map(|p| p.ty.strip_quals().clone()).collect() };
         let want: Vec<Ty> = m.params.iter().map(|p| p.ty.strip_quals().clone()).collect();
         match served.as_slice() {
@@ -1952,9 +1981,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::Call { target, type_args, args, .. } => self.call(e, target, type_args, args, indent),
             // [actor-dispatch] A member of a handler instance, called directly.
             ExprKind::HandlerCall { instance, member, args } => {
-                let inst = self.expr(instance, indent);
+                let mut inst = self.expr(instance, indent);
                 let name = match member {
-                    salvo_core::ir::HandlerMember::Face(m) => self.member_name(m),
+                    salvo_core::ir::HandlerMember::Face(m) => {
+                        inst = self.as_interface(inst, &instance.ty, &m.interface);
+                        self.member_name(m)
+                    }
                     salvo_core::ir::HandlerMember::Own(n) => kt_ident(n),
                 };
                 let a = self.exprs(args, indent);
@@ -2526,7 +2558,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         for f in &h.faces {
             if let Ty::Named { name, .. } = f.strip_quals() {
                 if let Some(i) = self.interface_by_key(name) {
-                    let same: Vec<&salvo_core::ir::Member> = i.members.iter().filter(|m| m.name == member).collect();
+                    let same: Vec<&salvo_core::ir::Member> = i.members.iter().filter(|m| salvo_core::handler_method_serves(member, &i.name, &m.name)).collect();
                     // [effect-member-overload] several members of the name:
                     // the one whose parameters match.
                     let pick = match (same.as_slice(), &declared) {

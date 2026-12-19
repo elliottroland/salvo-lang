@@ -4067,10 +4067,11 @@ messages! {
         "`fn {method}` does not have the signature of the member it implements: write its parameters \
          and result as the effect declares them (`({params})`)"
     );
-    /// A method in an effect's namespace in a handler that holds `send fn` members.
-    handler_member_ns_send = "handler-member-ns:send" (method: &dyn std::fmt::Display, handler: &dyn std::fmt::Display) => format!(
-        "`fn {method}` is written in an effect's namespace in handler `{handler}`, which holds `send fn` \
-         members: methods in an effect's namespace are for handlers without `send fn` members"
+    /// A method in an effect's namespace that is a `send fn` for a plain member, or a plain method for a `send` one.
+    handler_member_ns_send = "handler-member-ns:send" (method: &dyn std::fmt::Display, effect: &dyn std::fmt::Display, is_send: bool) => format!(
+        "`{}{method}` implements a member of `{effect}` that {}: a `send` member is answered by a `send fn` and a plain member by a plain `fn`",
+        if is_send { "send fn " } else { "fn " },
+        if is_send { "is not a `send fn`" } else { "is a `send fn`" }
     );
     /// Two methods for one member of one effect, one of them written in the effect's namespace.
     handler_member_ns_duplicate = "handler-member-ns:duplicate" (effect: &dyn std::fmt::Display, member: &dyn std::fmt::Display, first: &dyn std::fmt::Display, second: &dyn std::fmt::Display) => format!(

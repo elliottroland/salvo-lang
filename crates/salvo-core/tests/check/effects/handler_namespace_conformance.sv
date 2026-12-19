@@ -52,11 +52,7 @@ handler Wrong for A, B {
     }
 }
 
-//--- a_handler_with_send_members_takes_flat_names_only
-actor effect Tick {
-    send fn after(n: Int)
-}
-
+//--- a_handler_with_send_members_writes_a_plain_method_in_a_namespace
 effect Plain {
     fn total() -> Int
 }
@@ -64,10 +60,24 @@ effect Plain {
 handler Mixed() for Plain {
     mailbox { capacity: 4 }
     send fn extra(n: Int) {}
-    //~ error[handler-member-ns:send]
     fn Plain.total() -> Int {
         return 0
     }
+}
+
+//--- a_missing_send_member_is_listed_by_its_full_name
+actor effect Counter {
+    send fn bump(n: Int)
+}
+
+actor effect Logger {
+    send fn bump(msg: Str) => !msg
+}
+
+//~ error[effect-handler-multi:missing-member]
+handler Half() for Ordered Counter, Logger {
+    mailbox { capacity: 4 }
+    send fn Counter.bump(n: Int) {}
 }
 
 //--- a_result_left_out_is_none_on_either_side

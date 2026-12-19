@@ -292,8 +292,11 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
             if faces.is_empty() && !mixed {
                 continue;
             }
-            let face_sends = |name: &str| faces.iter().any(|i| ifaces[*i].sends.iter().any(|s| s == name));
-            let privs: Vec<&FnDecl> = h.members.iter().filter(|x| x.send && !face_sends(&x.name)).collect();
+            // [handler-member-ns] A method serves the send members of its effect's namespace, or by
+            // its bare name those of any face.
+            let serves = |x: &FnDecl, i: usize, s: &str| crate::handler_method_serves(&x.name, &ifaces[i].name, s);
+            let face_sends = |x: &FnDecl| faces.iter().any(|i| ifaces[*i].sends.iter().any(|s| serves(x, *i, s)));
+            let privs: Vec<&FnDecl> = h.members.iter().filter(|x| x.send && !face_sends(x)).collect();
             // Every send member that can be resumed: those with a declared
             // parameter (the answer is the last).
             let mut parking: Vec<&FnDecl> = Vec::new();
@@ -304,8 +307,8 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                 // backends' resume tables skip it alike.
                 let sends = &ifaces[*i].sends;
                 for s in sends.iter().filter(|s| sends.iter().filter(|o| o == s).count() == 1) {
-                    if let Some(x) = h.members.iter().find(|x| &x.name == s) {
-                        if !declared_params(x).is_empty() {
+                    if let Some(x) = h.members.iter().find(|x| x.send && serves(x, *i, s)) {
+                        if !declared_params(x).is_empty() && !parking.iter().any(|p| std::ptr::eq(*p, x)) {
                             parking.push(x);
                         }
                     }
@@ -317,13 +320,13 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                 private.push(Variant { name: "Init".into(), member: None, fields: Vec::new(), allow: Vec::new() });
             }
             for x in &privs {
-                private.push(Variant { name: msg_variant_name(&x.name), member: Some(x.name.clone()), fields: declared_params(x).iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect(), allow: Vec::new() });
+                private.push(Variant { name: msg_variant_name(&crate::naming::handler_member_key(&x.name)), member: Some(x.name.clone()), fields: declared_params(x).iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect(), allow: Vec::new() });
             }
             let cont: Vec<Variant> = parking
                 .iter()
                 .map(|x| {
                     let ps = declared_params(x);
-                    Variant { name: msg_variant_name(&x.name), member: Some(x.name.clone()), fields: ps[..ps.len() - 1].iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect(), allow: Vec::new() }
+                    Variant { name: msg_variant_name(&crate::naming::handler_member_key(&x.name)), member: Some(x.name.clone()), fields: ps[..ps.len() - 1].iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect(), allow: Vec::new() }
                 })
                 .collect();
             made.push((mi, EnumDecl { id: next_id(&m.path, &format!("__Cont_{}_", h.name)), name: format!("__Cont_{}_", h.name), kind: EnumKind::Continuation { handler: h.id.clone() }, variants: cont, protocol_hash: None, span: h.span }));

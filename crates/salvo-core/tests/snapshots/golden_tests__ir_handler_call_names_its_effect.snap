@@ -1,0 +1,7 @@
+---
+source: crates/salvo-core/tests/golden_tests.rs
+expression: "text.lines().filter(|l| l.contains(\"handler_call\") ||\nl.contains(\"__Cont_Both_\") || l.contains(\"Counter_bump\") ||\nl.contains(\"Logger_bump\")).collect::<Vec<_>>().join(\"\\n\")"
+---
+enum __Cont_Both_ {
+      handler_call bump@Counter(read __handler_, !read n, !read out)
+      handler_call bump@Logger(read __handler_, !read msg, !read out)

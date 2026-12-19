@@ -133,6 +133,14 @@ is given, and by the answer the position wants. When two fit equally it is an
 error, and `replyto finish@reports("row", out)` names the module whose
 `send fn` is meant.
 
+**Members in an effect's namespace.** A handler of several actor effects that
+share a member name writes each method in its effect's namespace, as a handler
+of plain effects does: `send fn Counter.bump(n: Int)` and `send fn
+Logger.bump(msg: Str)` are the methods for `Counter`'s and `Logger`'s `bump`
+([Effects and handlers](Effects-and-Handlers.md#two-effects-one-member-name)).
+A continuation minted with `replyto k(…)` or a sibling send `k@self(…)` names
+the member by its base name, which must name one method of the handler.
+
 **Private members.** Inside an actor, `replyto` more often targets one of the
 actor's **own** members, usually a private one. A `send fn` that no face
 declares is a private member: nothing outside the handler can send to it,

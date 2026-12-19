@@ -1643,6 +1643,37 @@ fn emit_example(example: &str) -> Vec<salvo_backend_kotlin::EmittedFile> {
 ///
 /// Added 2026-09-16, after `examples/effects/` was found broken since
 /// 2026-09-15 — nothing in the suite read the examples at all.
+/// [handler-member-ns] [kt-handler-faces] The names an actor program's codecs write
+/// (a codec object per message and per protocol, each member's name on the wire)
+/// do not depend on how a handler writes its `send fn`s: they come from the effect
+/// and the member. `examples/actors` pins them, in the order the emitter writes
+/// them; a change here is a wire change.
+#[test]
+fn an_actor_programs_codec_names_are_pinned() {
+    let files = emit_example("actors");
+    let main = files.iter().find(|f| f.rel_path == Path::new("main.kt")).expect("main.kt");
+    let mut found: Vec<String> = Vec::new();
+    for line in main.content.lines() {
+        if let Some(rest) = line.strip_prefix("object __Codec_") {
+            found.push(format!("__Codec_{}", rest.split(' ').next().unwrap_or_default()));
+        }
+        let mut rest = line;
+        while let Some(at) = rest.find("salvo.StrCodec.enc(\"") {
+            rest = &rest[at + "salvo.StrCodec.enc(\"".len()..];
+            if let Some(end) = rest.find("\", out)") {
+                found.push(rest[..end].to_string());
+            }
+        }
+    }
+    let pinned = [
+        "__Codec_Counter_Bump_", "__Codec_Counter_Total_", "__Codec_Ledger_Report_", "__Codec_Ledger_Reported_",
+        "__Codec_Desk_Ticket_", "__Codec_Desk_Serve_", "__Codec_Desk_CloseUp_", "__Codec_Fragile_Crash_",
+        "__Codec___Msg_Counter__", "bump", "total", "__Codec___Msg_Ledger__", "report", "reported", "__Codec___Msg_Desk__",
+        "ticket", "serve", "close_up", "__Codec___Msg_Fragile__", "crash",
+    ];
+    assert_eq!(found, pinned, "the codec names of `examples/actors` moved");
+}
+
 #[test]
 fn every_examples_checked_in_kotlin_is_current() {
     for_each_example(|example| {

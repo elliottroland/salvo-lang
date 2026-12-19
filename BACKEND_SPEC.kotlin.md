@@ -1897,7 +1897,11 @@ nothing but the monitor.
     methods that serve that effect's members (`handler_method_serves`, then the parameter match), their bodies
     reading and writing the class's state and constructor parameters as the enclosing class's members. A handler value
     becomes a face only in `Handle` and in a plain-effect `spawn`, which take the property (`as_face`). A generic face and
-    a handler with `send fn` members are refused (`kt-handler-faces:generic-face`; the checker refuses the latter).
+    a handler with `send fn` members is split as any other: an actor's face object holds the `send fn` methods that serve its
+    effect's members, and the dispatcher, `resume` and a self-send call them through `__face_E_`
+    (`face_field_of`); a private `send fn` stays a member of the class, and a self-send reaches it as `this@H` from
+    inside a face object. The handler's own continuation and private classes name a member by `handler_member_key` of its
+    written name, as the Rust backend does. A generic face is refused (`kt-handler-faces:generic-face`).
   * **The continuation class**, `sealed class __Cont_H_` (an IR enum), emitted beside the
     **handler** whose members it names — the handler, not the effect, because a
     mint is lexical ([effect-handler-multi]): one subclass per send member with

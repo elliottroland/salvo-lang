@@ -10692,12 +10692,20 @@ Conventions:
   * **Conformance** [effect-handler-multi]: a missing member is named in full (`B.close(Int)`); a method in an effect's
     namespace has its member's written signature, parameters and result as lowered types
     (`handler-member-ns:signature`; not compared for a generic effect or member); two methods for one member where one
-    is written in a namespace are `handler-member-ns:duplicate`. A dotted head in a handler with `send fn` members is
-    `handler-member-ns:send` (the actor and mixed lowerings name a handler's members by their base name).
+    is written in a namespace are `handler-member-ns:duplicate`. The kind must agree: a plain method in an effect's
+    namespace for a `send` member, or a `send fn` for a plain one, is `handler-member-ns:send`.
+  * **A `send fn` is written in its effect's namespace too** [actor-send-fn] (`send fn Counter.bump`), in an actor
+    and in a mixed handler: two actor effects sharing a send member's name are answered by one handler. A message is
+    its effect's (`Counter.Bump`, `Logger.Bump`), and the handler's own enums key a member by its written name
+    (`Counter_bump`; a flat member keeps its name), so the message structs, the mailbox dispatch and the parked
+    continuations never mix two effects' members. The wire names (a message's key, a member's name in its codec, the
+    protocol hash) come from the effect and the member and do not change with how a handler writes the method. A
+    sibling send `k@self(…)`, a bare sibling call and `replyto k(…)` name a method by its base name, and
+    `actor-send-fn:overloaded-own` refuses a base name two methods share.
   * **Callers** pick the face as before (`Fs.close(h)`, `close@Fs(h)`) and never see the head.
   * **Backends**: dispatch is by (effect, member), never by the method's name alone: the Rust trait impl of each face
     takes the method that serves its member; Kotlin gives a handler with such a method one object per face (the
-    backend specs).
+    backend specs). The same holds for `send fn` members of an actor or mixed handler, on both backends.
 * [effect-state-store] Assigning a value into a handler **state** field is a
   *store*: the field outlives every member call, so the handler takes
   ownership, exactly as a struct literal does ([deduce-consume]). Ordinary

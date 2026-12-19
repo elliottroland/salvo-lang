@@ -17,6 +17,19 @@ pub(crate) fn variant(member: &str) -> String {
     salvo_backend::emit_util::msg_variant_name(member)
 }
 
+/// [handler-member-ns] The variant of a handler's own member (its continuation
+/// or private message), keyed by the written name: `Counter.bump` is not
+/// `Logger.bump`.
+pub(crate) fn member_variant(written: &str) -> String {
+    variant(&salvo_core::naming::handler_member_key(written))
+}
+
+/// [handler-member-ns] Whether the handler member `m` answers the member
+/// `fm` of `face`.
+pub(crate) fn serves(m: &FnDecl, face: &InterfaceDecl, fm: &salvo_core::ir::Member) -> bool {
+    salvo_core::handler_method_serves(&m.name, &face.name, &fm.name)
+}
+
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// A declaration-relative path in the module of `id`.
     pub fn path_in(&self, m: &salvo_core::ModulePath, item: &str) -> String {
@@ -54,7 +67,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// [actor-private-send] The impl's `send fn`s no face declares.
     pub fn private_sends<'h>(h: &'h ImplDecl, faces: &[&InterfaceDecl]) -> Vec<&'h FnDecl> {
-        h.members.iter().filter(|m| m.send && !faces.iter().any(|f| f.members.iter().any(|fm| fm.name == m.name))).collect()
+        h.members.iter().filter(|m| m.send && !faces.iter().any(|f| f.members.iter().any(|fm| serves(m, f, fm)))).collect()
     }
 
     fn declared_params(m: &FnDecl) -> Vec<&salvo_core::ir::Param> {
@@ -64,15 +77,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// The send members that can be resumed: those with a declared
     /// parameter (the answer is the last).
     pub fn parking<'h>(&self, h: &'h ImplDecl, faces: &[&InterfaceDecl]) -> Vec<&'h FnDecl> {
-        let mut out = Vec::new();
+        let mut out: Vec<&'h FnDecl> = Vec::new();
         for face in faces {
             // [actor-send-fn] An overloaded send member cannot be a mint's
             // target (the checker refuses it, the pipeline record B3.7), so it has no
             // continuation — and a plain-named one would collide.
             let overloaded = |name: &str| face.members.iter().filter(|o| o.send && o.name == name).count() > 1;
             for fm in face.members.iter().filter(|m| m.send && !overloaded(&m.name)) {
-                if let Some(m) = h.members.iter().find(|m| m.name == fm.name) {
-                    if !Self::declared_params(m).is_empty() {
+                if let Some(m) = h.members.iter().find(|m| m.send && serves(m, face, fm)) {
+                    if !Self::declared_params(m).is_empty() && !out.iter().any(|o| std::ptr::eq(*o, m)) {
                         out.push(m);
                     }
                 }
@@ -273,18 +286,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let mut args = caps.clone();
                 args.push(format!("*value.downcast::<{at}>().expect(\"the awaited answer\")"));
                 // The message it rebuilds: the face's, or the private one.
-                let face = faces.iter().find(|f| f.members.iter().any(|fm| fm.name == m.name && fm.send));
+                let face = faces.iter().find(|f| f.members.iter().any(|fm| fm.send && serves(m, f, fm)));
                 let call = match face {
                     Some(face) => {
-                        let fm = face.members.iter().find(|fm| fm.name == m.name).unwrap();
+                        let fm = face.members.iter().find(|fm| fm.send && serves(m, face, fm)).unwrap();
                         let (msg, d) = dispatch_names.iter().find(|(msg, _)| msg.ends_with(&format!("__Msg_{}_", rs_ident(&face.name)))).cloned().unwrap();
                         format!("{d}(&mut self.handler, {msg}::{}({}))", variant(&fm.emitted_name), args.join(", "))
                     }
-                    None => format!("{}(&mut self.handler, {priv_enum}::{}({}))", priv_fn.clone().unwrap_or_default(), variant(&m.name), args.join(", ")),
+                    None => format!("{}(&mut self.handler, {priv_enum}::{}({}))", priv_fn.clone().unwrap_or_default(), member_variant(&m.name), args.join(", ")),
                 };
-                resume.push_str(&format!("            {cont}::{}{bind} => {call},\n", variant(&m.name)));
+                resume.push_str(&format!("            {cont}::{}{bind} => {call},\n", member_variant(&m.name)));
                 let dec = self.reply_decoder(&last.ty);
-                decode.push_str(&format!("            {cont}::{}{{ .. }} => {dec}(payload),\n", variant(&m.name)));
+                decode.push_str(&format!("            {cont}::{}{{ .. }} => {dec}(payload),\n", member_variant(&m.name)));
             }
             out.push_str(&format!(
                 "\n    fn resume(&mut self, _ctx: &crate::scheduler::SalvoCtx, slot: u64, value: crate::scheduler::SalvoMsg) {{\n        self.handler.__addr_ = Some(_ctx.addr);\n        let Some(__cont_) = self.handler.__parked_.remove(&slot) else {{\n            return; // a reply whose continuation is gone: nothing to run\n        }};\n        match __cont_ {{\n{resume}        }}\n    }}\n\n    fn decode_reply(&self, slot: u64, payload: &[u8]) -> Option<crate::scheduler::SalvoMsg> {{\n        match self.handler.__parked_.get(&slot)? {{\n{decode}        }}\n    }}\n"
@@ -489,7 +502,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     caps.push(self.value_into(c, &p.ty, indent));
                 }
                 let cont = format!("__Cont_{}_", rs_ident(&decl.name));
-                let built = if caps.is_empty() { format!("{cont}::{}", variant(member)) } else { format!("{cont}::{}({})", variant(member), caps.join(", ")) };
+                let built = if caps.is_empty() { format!("{cont}::{}", member_variant(member)) } else { format!("{cont}::{}({})", member_variant(member), caps.join(", ")) };
                 let mint = if gated { "salvo_mint_gated" } else { "salvo_mint" };
                 format!("{{ let (__r_, __s_) = crate::scheduler::{mint}(self.__addr_.expect(\"a parking handler runs as an actor\")); self.__parked_.insert(__s_, {built}); __r_ }}")
             }
@@ -570,8 +583,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let names: Vec<String> = (0..a.len()).map(|i| format!("__s{i}_")).collect();
         let lets: String = a.iter().zip(&names).map(|(c, n)| format!("let {n} = {c}; ")).collect();
-        if let Some(face) = faces.iter().find(|f| f.members.iter().any(|m| m.name == member)) {
-            let fm = face.members.iter().find(|m| m.name == member).unwrap();
+        let served = |m: &salvo_core::ir::Member, f: &InterfaceDecl| salvo_core::handler_method_serves(member, &f.name, &m.name);
+        if let Some(face) = faces.iter().find(|f| f.members.iter().any(|m| served(m, f))) {
+            let fm = face.members.iter().find(|m| served(m, face)).unwrap();
             let msg = self.path_in(face.id.module(), &format!("__Msg_{}_", rs_ident(&face.name)));
             let built = if names.is_empty() { format!("{msg}::{}", variant(&fm.emitted_name)) } else { format!("{msg}::{}({})", variant(&fm.emitted_name), names.join(", ")) };
             let send = self.send_call(face, "__a_", &built);
@@ -581,7 +595,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return format!("{{ {lets}match self.__addr_ {{ Some(__a_) => {send}, None => {tr}::{}({}) }} }}", member_ident(&fm.emitted_name), inline_args.join(", "));
         }
         let priv_enum = self.path_in(h.id.module(), &format!("__Priv_{}_", rs_ident(&h.name)));
-        let built = if names.is_empty() { format!("{priv_enum}::{}", variant(member)) } else { format!("{priv_enum}::{}({})", variant(member), names.join(", ")) };
+        let built = if names.is_empty() { format!("{priv_enum}::{}", member_variant(member)) } else { format!("{priv_enum}::{}({})", member_variant(member), names.join(", ")) };
         if self.f.in_facade {
             return format!("{{ {lets}crate::scheduler::salvo_send(self.__addr_, std::boxed::Box::new({built})) }}");
         }

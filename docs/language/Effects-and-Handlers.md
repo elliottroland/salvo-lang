@@ -707,10 +707,34 @@ effect's; the method has the member's signature. Each member has one method:
 a flat `close` that fits `A.close` beside `fn A.close` is an error, and a
 member left without a method is reported by its full name (`B.close(Int)`).
 A flat method keeps its meaning, implementing every member of the handler's
-effects that it fits. Methods in an effect's namespace are for handlers
-without `send fn` members. Callers still pick the face with `@` where two
-effects in scope declare the name, exactly as in
+effects that it fits. A `send fn` member of an `actor effect` is written the
+same way, and a handler that holds `send fn` members, an actor's or a mixed
+handler's, may write any of its methods in an effect's namespace. The head must
+agree with the member's kind: `fn Counter.bump` for a `send` member and
+`send fn Plain.total` for a plain one are errors. Callers still pick the face
+with `@` where two effects in scope declare the name, exactly as in
 [Two effects, one member name](#two-effects-one-member-name).
+
+```salvo
+actor effect Counter {
+    send fn bump(n: Int)
+}
+
+actor effect Logger {
+    send fn bump(msg: Str) => !msg
+}
+
+handler Both() for Ordered Counter, Logger {
+    mailbox { capacity: 8 }
+    state { sum: Int = 0, log: Str = "" }
+    send fn Counter.bump(n: Int) { sum = sum + n }
+    send fn Logger.bump(msg: Str) { log = "${log}${msg};" }
+}
+```
+
+Each effect's messages are its own (`Counter.Bump` and `Logger.Bump`), so the two
+`bump`s are two messages answered by two methods, with state shared as in any
+handler.
 
 ## Monitors: sharing a plain-effect handler
 

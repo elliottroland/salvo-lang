@@ -168,6 +168,37 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-21 — `send fn` methods in an effect's namespace (naming P4d) ([handler-member-ns] [actor-send-fn] [rs-handler-faces] [kt-handler-faces])
+
+User decision 2026-12-17 (NAMING.md decision 13). `handler-member-ns:send` (any dotted method in a handler with a `send fn`) is gone; the id now means a kind
+mismatch, a plain method in an effect's namespace for a `send` member or a `send fn` for a plain one.
+
+- **V24 (scratch in `tmp/nm4d`, both backends).** Two actor effects sharing `bump`, each with its own handler, flat: worked. One handler answering both,
+  flat names with different parameters: the checker accepted and both emitters failed (Rust `__Cont_H_::Bump` twice, Kotlin duplicate `class Bump`); with
+  identical parameters the same. Dotted: refused by the guard; with the guard off, the Rust emitter wrote `Counter.bump` as a variant name and Kotlin found
+  no method for any member. A mixed handler with a dotted plain method: refused by the guard; Kotlin dropped its private `send fn`s from a split class.
+  No language question came out of it (a flat `send fn` serving two effects' members is the same relation as for plain methods, and now works).
+- **One key.** `handler_method_serves(method, effect, member)` is the relation between a handler method and a face member everywhere a lowering used
+  `name ==`; `naming::handler_member_key` spells a handler member in its own enums (`Counter.bump` is `Counter_bump`, a flat name is unchanged, so no existing
+  program's `__Cont_H_`/`__Priv_H_` names moved). Builder (`ir/build/actors.rs`): private sends, parking, `Cont`/`Priv` variant names. Rust (`actors.rs`):
+  `private_sends`, `parking`, resume/decode, `replyto`, `self_send`. Kotlin (`actors.rs`): the same, plus `face_field_of`, the face object for a
+  continuation's resume and a self-send (`this@H` inside a face object), `HandlerCall` through `as_interface`; `mod.rs`: `method_for` takes `send` members,
+  `impl_member_name_of` reads a dotted head, a split class keeps its private `send fn`s. `body.rs`/`decls.rs` already selected by `serves` (P4b).
+- **Sites that still key a handler member by its written name alone, and why.** `HandlerMember::Own(name)` and `ReplyTarget::Member(name)`: the written
+  name is already the pair for a dotted method and the only name a private member has; `ir/build/actors.rs` dispatcher arms (`(Some(face), Some(member))` look the
+  face member up by its emitted name in that face). `HandlerMember::Face(MemberRef)` carries the effect (`MemberRef.interface`); the IR dump prints it as
+  `bump@Counter`, so `HandlerMember` itself is unchanged.
+- **Checker.** A sibling send `k@self(…)`, a bare sibling call and `replyto k(…)` find the handler's method by base name (`handler_method_head`) and record the
+  method's written name, so a dotted method with a unique base is reachable; two methods of one base name are `actor-send-fn:overloaded-own` as overloads are.
+- **Wire.** Nothing moved: `examples/*/rust` and `kotlin` are as checked in, and two new tests pin an actor program's wire names
+  (`an_actor_programs_wire_names_are_pinned` in the Rust crate: message keys, member names, protocol hashes; `an_actor_programs_codec_names_are_pinned` in the Kotlin one).
+- **Tests.** Check data `effects/handler_namespaces_send.sv` (new), `effects/handler_namespace_conformance.sv` (the P4b refusal case is now an accepted one, plus a missing
+  `send fn Logger.bump` listed in full); run data `actors/handler_namespaces_send.sv` (both backends: two effects, each with its handler; one handler, dotted; a flat method
+  serving two effects; parked continuations and state per effect; a mixed handler; a `replyto` to a dotted method; `Timer`-like effects sharing `after` and `ring`); emit data
+  `actors/handler_namespaces.sv` in each backend; `golden_tests::a_handler_call_names_the_effect_of_its_member` (snapshot `ir_handler_call_names_its_effect`).
+- **Left.** A `replyto` or `@self` that must pick one of two dotted methods sharing a base name has no spelling (a question for the user). A plain `fn bump` (flat) that answers a `send`
+  member is accepted today and runs; only the dotted form is refused. A mixed handler of several plain faces still cannot be spawned (`rs-mixed:several-plain-faces`, as before).
+
 ### 2026-12-21 — A block's dotted heads stay inside the block, and a block cannot share a type's name (naming P4f2) ([fn-dotted-head] [name-kind] [ctor-fn] [union-decl-namespace-name])
 
 User decisions 2026-12-17, after P4f.
