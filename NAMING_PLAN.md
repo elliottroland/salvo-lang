@@ -802,9 +802,9 @@ P0, P1 (parallel) ──> hard stop 1 ──> P2 ─┐
 | P4 | done | 1ccb1be88 | notes/NM-P4.md; handler methods in effect namespaces built later by P4b |
 | P4b | done | 2c7a059e4 | notes/NM-P4b.md; send-fn dotted heads refused, answered by decision 13 (P4d) |
 | P4c | done | b86f41a2a | notes/NM-P4c.md |
-| P4d | not started | | decision 13; entry P4b; before P6b; may run beside P4e |
-| P4e | running | | |
-| P4f | not started | | decision 14; entry P4e; before P5c and P6a; refusal off behind the T12 switch |
+| P4d | running (after P4f2) | | |
+| P4e | done | d597eca43 | notes/NM-P4e.md; namespaced-type constructors moved to P4f |
+| P4f | done | 282f71a93 | notes/NM-P4f.md; two follow-ups (block-local heads, block vs type name) in P4f2 |
 | P5 | done; hard stop 2 passed (decision 12) | f88d65a48 | notes/NM-P5.md; dry run notes/NM-P5-dryrun/ approved |
 | P5b | done | 9fc34e8dc | notes/NM-P5b.md; second dry run notes/NM-P5-dryrun2/ (1,764 edits) |
 | P5c | not started | | decision 14; entry P4f; the tool moves body members out; third dry run |
