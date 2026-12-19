@@ -118,6 +118,14 @@ These were settled in conversation after the review rounds; the sections below s
    - **Q-U (user, 2026-12-17): constructors reach bare names like any namespaced function, (a).** No exception: with `fn empty() -> Bool` in scope, `empty()` ranks against `List.empty`, `Set.empty` and the other constructors in scope (an ambiguity is an error naming them, written apart by the full name). Revisit if it bites in practice.
    - **A module and a same-named function (revises Q-R):** a module `m` that has a sub-module `m/k` and also declares a top-level function `k` is an error, reported at the function. So `import m/k` can never mean both, and no warning is needed. Decision 3's trailing `/` still marks a module where one is meant (`import m/k/`, `by auto/`). Checked 2026-12-17: no module in lib/, examples/ or modules/ has such a pair.
 
+13. **After P4b and P4c (user, 2026-12-17).**
+   - **Constructor names are `new` and `new_empty`** in each path (Q-U (a) stands): `List.new`, `List.new_empty`, `List.Mut.new`, `List.Mut.new_empty` (the `Mut` lives in the path, so no `new_mut`), and the same for `Map`, `Set`, `SortedSet`, `SortedMap`, `Deque`, `Str`, `Heap`. A user's `fn empty()` then meets no std constructor. Replaces decision 11's `empty`.
+   - **`send fn` methods may be written in an effect's namespace** in a handler, as any handler method can (no exception): the actor and mixed lowerings on both backends key members by effect and member. A package of its own.
+   - **Namespace blocks and dotted namespaces are one domain** and collide with each other; a type declared inside a `namespace` block takes constructors like any other type (`constructor fn Shapes.Pool.new`), its owner read as the longest prefix that names a declared type or qualifier.
+   - The constructor ambiguity check stays cautious (parameter types and arities, not `canbe` bounds); a key such as `Foo_Bar` that could mean the type `Foo_Bar` or the qualifier `Foo` on `Bar` stays refused as ambiguous.
+   - **`message[E]` stays as it is** (user, 2026-12-17): its arms are already named `Inventory.Reserve` in the effect's namespace; naming the union itself (`Inventory.Message`) is left for the user to reconsider later.
+   - **The type-call key becomes a structured path** (replacing the flat `Mut_List` string), so the sugar parses on a namespaced type (`Mut Shapes.Pool(…)`) and the `Foo_Bar` ambiguity disappears; the constructor owner is the longest prefix naming a declared type or qualifier.
+
 **Open questions these decisions raise** (added to section 7 as Q22–Q27):
 
 - **Q22. The constructor names.** `List.new` / `List.empty` / `List.mut` / `List.mut_empty`, or `List.of(...)`, `List.mut_of(...)`, `Mut.list(...)`? The same scheme for `Map("a": 1)` (today a call with key-value arguments), `Set`, `SortedSet`, `SortedMap` and `Mut Str`. Rust's `Vec::new()` / `vec![…]` and Kotlin's `listOf` / `mutableListOf` are the prior art.
