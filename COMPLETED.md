@@ -168,6 +168,18 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-19 — The migration tool after decisions 11 and 12 (naming P5b)
+
+Tooling only (`tools/naming-migrate/`, `tools/naming-table.py`, the regenerated `NAMING_STD_TABLE.md`); no compiler code changed.
+
+- **Constructor calls are no longer rewritten.** `List(1, 2)`, `Mut List<Int>()` and the rest of the type-named calls stay as written, in code, doc fences and Rust strings; the `mut-nonempty` note and the `heap_of` finding went with the rewrite.
+- **A user's type-named head becomes a `constructor fn`** in its type's namespace: `T.new`, or `T.new_empty` when it takes no explicit parameter, and `T.Mut.new` / `T.Mut.new_empty` for a `Mut T` head (the names are the user's choice of 2026-12-19; one constant in `syntax.rs`
+  and one in `naming-table.py`). A head of a type the file does not declare is reported (`foreign-head`); heads of one path with one base name are reported and left (`head-same-name`).
+- **`heap_of`, `deque_of` and `mut_deque_of`** are `ctor_fn` rows whose callers become `Heap(..)`, `Deque(..)`, `Mut Deque(..)` (group `renames`); the 13 std head rows use the same names (a capitalized `old` marks a head row).
+  The 10 comptime heads become dotted heads. Flat user `new`, `empty`, `new_empty` declarations and their checked calls are noted for P7b.
+- **Data files:** the text before the first `//---` header is a program (the harness reads it so); the tool skipped it before.
+- **Second dry run** (`notes/NM-P5-dryrun2/`): 1,764 edits (4,926 before), 10 user heads rewritten, 11 foreign heads reported. The `lib/` copy analyzes with the first run's errors minus the `heap_of` one; examples run on both backends; second runs are empty.
+
 ### 2026-12-19 — Constructors, dotted comptime heads and the module-and-function clash (naming P4c) ([ctor-fn] [ctor-sugar] [ctor-import] [mod-fn-clash])
 
 User decisions 2026-12-17 (NAMING.md 1a decisions 11 and 12, Q-U (a)). Additive: a type-named head keeps its key and its checks until P8a (T10), std is

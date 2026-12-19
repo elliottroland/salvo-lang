@@ -459,6 +459,8 @@ def decide(fns):
 # Sets the rules cannot decide, or decide badly.  Keyed by (module, base, line)
 # of the std source at the commit the table was written against; each is a
 # proposal for the user to approve (pick) or a rule applied by hand.
+# The base name of a constructor with no argument (NAMING.md decision 11, renamed by the user 2026-12-19).
+EMPTY = "new_empty"
 GEN = "std.test.random"
 OVERRIDES = {
     ("std.core.actor", "pool", 526): ([], "pool", "arity pair: the first keeps the name", False, "2"),
@@ -469,13 +471,13 @@ OVERRIDES = {
     ("std.core.range", "range", 71): ([], "range", "Q-M: the one `fn range(start: Int, end: Int, step: Int = 1)` covers the two- and three-argument forms", False, "2"),
     ("std.fs.path", "join", 95): (["Path"], "join_path", "second parameter is a `Path`, not a `Str`: rename", True, "2"),
     ("std.core.basic", "pow", 411): (["Double"], "pow_double", "second parameter is a `Double`, not an `Int`: rename", True, "2"),
-    ("std.core.deque", "deque_of", 92): (["Deque"], "empty", "constructor, decision 5's `empty` (Q-N: Deque follows List)", False, "6"),
-    ("std.core.deque", "deque_of", 97): (["Deque"], "new", "constructor, decision 5's `new` (non-empty; Q-N)", False, "6"),
-    ("std.core.deque", "mut_deque_of", 110): (["Deque"], "mut", "constructor, decision 5's `mut` (Q-N)", False, "6"),
-    ("std.core.deque", "mut_deque_of", 115): (["Deque"], "mut", "merged with the empty form into one `mut(...elems)`, as List's two `Mut List` heads are (Q-N)", False, "6"),
+    ("std.core.deque", "deque_of", 92): (["Deque"], EMPTY, "decision 11: `constructor fn Deque.new_empty`; callers write `Deque()`", False, "6"),
+    ("std.core.deque", "deque_of", 97): (["Deque"], "new", "decision 11: `constructor fn Deque.new` (non-empty); callers write `Deque(...)`", False, "6"),
+    ("std.core.deque", "mut_deque_of", 110): (["Deque", "Mut"], EMPTY, "decision 11: `constructor fn Deque.Mut.new_empty`; callers write `Mut Deque()`", False, "6"),
+    ("std.core.deque", "mut_deque_of", 115): (["Deque", "Mut"], "new", "decision 11: `constructor fn Deque.Mut.new` (non-empty); callers write `Mut Deque(...)`", False, "6"),
     ("std.heap", "heapify", 101): (["Heap"], "heapify", "Q-S: `Heap.heapify`, an author-chosen namespace, since it establishes a `Heap`", False, "2"),
-    ("std.heap", "heap_of", 69): (["Heap"], "empty", "decision 7: `Heap.empty`", False, "6"),
-    ("std.heap", "heap_of", 79): (["Heap"], "new", "decision 7: `Heap.new` (non-empty)", False, "6"),
+    ("std.heap", "heap_of", 69): (["Heap"], EMPTY, "decision 11: `constructor fn Heap.new_empty`; callers write `Heap()`", False, "6"),
+    ("std.heap", "heap_of", 79): (["Heap"], "new", "decision 11: `constructor fn Heap.new` (non-empty); callers write `Heap(...)`", False, "6"),
     (GEN, "gen", 280): (["Int"], "gen", "return-type set: namespace by the produced type", False, "2"),
     (GEN, "gen", 310): (["Long"], "gen", "return-type set: namespace by the produced type", False, "2"),
     (GEN, "gen", 339): (["Double"], "gen", "return-type set: namespace by the produced type", False, "2"),
@@ -512,30 +514,18 @@ def apply_overrides(rows):
 # ---------------------------------------------------- the other row kinds
 
 def type_named_rows(fns):
-    """Class 6: the type-named heads (decisions 4 to 7) and what replaces them."""
-    plan = {
-        ("List", False, 0): ("List.empty", "decision 5"),
-        ("List", False, 1): ("List.new", "decision 5: non-empty"),
-        ("List", True, 0): ("List.mut", "decision 5: `List.mut(...elems)`; also what `Mut List()` and `Mut List<Int>()` become"),
-        ("List", True, 1): ("List.mut", "merged into the one `List.mut(...elems)`: the non-empty mutable constructor is dropped (decision 5)"),
-        ("Str", True, 0): ("Str.mut", "decision 5"),
-    }
+    """Class 6: the type-named heads and the `constructor fn` each becomes
+    (decision 11): `T.new` or `T.new_empty`, and `T.Mut.new` or `T.Mut.new_empty` for a
+    `Mut T` head; `new_empty` when the head takes no explicit parameter."""
     out = []
-    counts = defaultdict(int)
     for f in fns:
         if not (f["typed"] and not f["owner"] and f["depth"] == 0):
             continue
-        key = (f["name"], f["mut"], counts[(f["name"], f["mut"])])
-        counts[(f["name"], f["mut"])] += 1
-        if key in plan:
-            full, why = plan[key]
-            pick = False
-        else:
-            kind = "mut" if f["mut"] else "new"
-            full = f["name"] + "." + kind
-            why = "decision 5: the same names as List (`new` / `empty` / `mut`); the head today takes `...elems`, so `new` + `empty` + `mut` replace one or two heads"
-            pick = False
-        out.append(dict(f=f, full=full, why=why, pick=pick))
+        explicit = [p for p in f["params"] if not p[0].startswith("?")]
+        path = [f["name"]] + (["Mut"] if f["mut"] else [])
+        full = ".".join(path + ["new" if explicit else EMPTY])
+        why = "decision 11: the head becomes `constructor fn %s`, a call `%s%s(...)` reaches it" % (full, "Mut " if f["mut"] else "", f["name"])
+        out.append(dict(f=f, full=full, why=why, pick=False))
     return out
 
 
@@ -691,7 +681,7 @@ def render():
     out = []
     w = out.append
     w("# Naming: the std table (P1)\n")
-    w("Generated by `tools/naming-table.py` from the non-test `.sv` files of `lib/std`; do not edit by hand (`python3 tools/naming-table.py --verify` fails when it is stale). It applies the approved rules (NAMING.md 1a decisions 4 to 10; NAMING_PLAN.md Q-G and Q-H): a type is the namespace of the functions on it, named after the first parameter's type; a claim-refined overload lives in its claim's namespace, nested under the type where a module has several receivers sharing the claim; return-type sets are told apart by the produced type; tuples are `Tuple2` to `Tuple6`; constructors are `new`, `empty`, `mut`; the `Streams` members are renamed. The user's answers to the plan's open questions (NAMING.md decision 10, Q-J to Q-S) are applied; rows marked **pick** are the proposals still open.\n")
+    w("Generated by `tools/naming-table.py` from the non-test `.sv` files of `lib/std`; do not edit by hand (`python3 tools/naming-table.py --verify` fails when it is stale). It applies the approved rules (NAMING.md 1a decisions 4 to 10; NAMING_PLAN.md Q-G and Q-H): a type is the namespace of the functions on it, named after the first parameter's type; a claim-refined overload lives in its claim's namespace, nested under the type where a module has several receivers sharing the claim; return-type sets are told apart by the produced type; tuples are `Tuple2` to `Tuple6`; constructors are `constructor fn`s named `new`, `new_empty`, `Mut.new`, `Mut.new_empty` in the type\'s namespace (decision 11); the `Streams` members are renamed. The user's answers to the plan's open questions (NAMING.md decision 10, Q-J to Q-S) are applied; rows marked **pick** are the proposals still open.\n")
     w("The scanner is a line scanner, not the parser (comments and strings blanked, braces counted, each `fn` head read to the end of its parameter list). A count can be off by one or two where a signature is unusual.\n")
     w("## 1. Counts against the plan\n")
     w("Scanned: %d `.sv` files, %d function heads, %d at module level (%d type-named heads among them). **%d overload sets, %d functions, in %d modules** (the plan's second pass: 86 sets, 271 functions, 21 modules).\n" % (len(std_files()), len(allf), toplevel, len(tn), nsets, len(ordered), nmods))
@@ -735,13 +725,13 @@ def render():
         w("| %s | %d | `%s` | %s | `%s` | %s | %s | %s |" % (modpath(f["module"]), f["line"], esc(f["sig"][:120]), r["cls"], esc(".".join((r["path"] or []) + [r["name"]])), "**pick**" if r["pick"] else "", host(f), esc(r["why"])))
 
     w("\n## 3. Type-named heads (class 6)\n")
-    w("Decisions 4 to 7: no type-named functions; constructors are `new`, `empty`, `mut` in the type's namespace. P6a adds them beside the heads; P8a deletes the heads.\n")
+    w("Decision 11: a type-named head becomes a `constructor fn` in the type's namespace (`T.new`, `T.new_empty`, `T.Mut.new`, `T.Mut.new_empty`; the path is the written qualifiers, the base name is `new_empty` for a head with no explicit parameter and `new` otherwise). P6a rewrites each std head in place; a call `T(...)` or `Mut T(...)` stays as written (the sugar).\n")
     w("| Module | Line | Current head | Proposed | Host | Why |")
     w("|---|---|---|---|---|---|")
     for r in tn:
         f = r["f"]
         w("| %s | %d | `%s` | `%s` | %s | %s |" % (modpath(f["module"]), f["line"], esc(f["sig"][:120]), r["full"], host(f), esc(r["why"])))
-    w("\nNew constructor functions: each of `List`, `Map`, `Set`, `SortedSet`, `SortedMap` gets `new`, `empty`, `mut` (15), plus `Str.mut`, `Heap.new`, `Heap.empty`, and `Deque.new`, `Deque.empty`, `Deque.mut`: 21 in all. `Map.new` takes key-value pairs; the heads today take `...elems` (or `...entries`), so `empty` is the zero-argument case and `new` requires one.\n")
+    w("\nThe 13 heads give 13 `constructor fn`s; `deque_of`, `mut_deque_of` and `heap_of` (class 6 in section 2) give `Deque.new`, `Deque.new_empty`, `Deque.Mut.new`, `Deque.Mut.new_empty`, `Heap.new` and `Heap.new_empty`: 19 in all. A head with a variadic parameter only (`Map`, `Set`, `SortedSet`, `SortedMap`, `Mut Str`) is `new`; the zero-argument call reaches it through the variadic.\n")
 
     w("## 4. `rename fn` aliases (class 4)\n")
     w("Removed with `rename fn` (Q-D). The plain overload moves to its type's namespace and the refined one to `NonEmpty`; the refined bodies call the plain one by its full name.\n")
@@ -790,11 +780,9 @@ def render():
         becomes[e["f"]["name"]].add(e["new"])
     for r in rf:
         becomes[r["alias"]].add("(removed: calls the plain overload by full name)")
-    for n in ctor_names:
-        becomes[n].add({"deque_of": "Deque.new / Deque.empty", "mut_deque_of": "Deque.mut", "heap_of": "Heap.new / Heap.empty"}[n])
-    becomes["deque_of"] = {"Deque.new / Deque.empty"}
-    becomes["mut_deque_of"] = {"Deque.mut"}
-    becomes["heap_of"] = {"Heap.new / Heap.empty"}
+    becomes["deque_of"] = {"Deque(...)"}
+    becomes["mut_deque_of"] = {"Mut Deque(...)"}
+    becomes["heap_of"] = {"Heap(...)"}
     grand = 0
     for n in count_names:
         c = cnt[n]
@@ -802,7 +790,7 @@ def render():
         grand += tot
         w("| `%s` | %s | " % (n, ", ".join("`%s`" % b for b in sorted(becomes[n]))) + " | ".join(str(c.get(a, 0)) for a in areas) + " | %d |" % tot)
     w("\nTotal over all renamed names: %d lines (upper bound).\n" % grand)
-    w("Type-named constructor callers are not in this table: the plan's section 5 counts them (`List(` and its kin: 528 lines in `lib/`, 45 in `examples/`, 2,388 in `crates/**/*.sv`).\n")
+    w("Type-named constructor callers (`List(1, 2)`, `Mut Set(...)`) are not in this table: they stay as written (decision 11), and `deque_of`, `mut_deque_of` and `heap_of` above become the type-named calls.\n")
     w("## 8. Picks\n")
     w("| Module | Line | Current head | Proposed | Why |")
     w("|---|---|---|---|---|")
@@ -818,9 +806,10 @@ def render():
 def rows_json():
     """The table as data for tools/naming-migrate: one object per declaration
     that changes. `kind` is `fn` (a function gets its proposed full name),
-    `ctor_fn` (a std function whose callers move to a constructor; its
-    declaration is P6a's), `typed` (a type-named head, left to P6a and P8a)
-    `effect` (an effect or handler member renamed) or `rename_fn` (an alias
+    `ctor_fn` (a `constructor fn` P6a declares: either a type-named head,
+    `old` capitalized, rewritten in place by P6a, or a lowercase function such
+    as `heap_of` whose callers become the type-named call; `new` is the full
+    name in the type's namespace, `Deque.Mut.new`), `effect` (an effect or handler member renamed) or `rename_fn` (an alias
     that goes with `rename fn`)."""
     import json
     allf, ordered, tn, rf, eff = build()
@@ -832,7 +821,7 @@ def rows_json():
         out.append(dict(kind=kind, file=f["file"], module=f["module"], line=f["line"], old=f["name"], new=new, owner=[n for _, n in f["owner"]], host=host(f)))
     for r in tn:
         f = r["f"]
-        out.append(dict(kind="typed", file=f["file"], module=f["module"], line=f["line"], old=f["name"], new=r["full"], mut=f["mut"], owner=[], host=host(f)))
+        out.append(dict(kind="ctor_fn", file=f["file"], module=f["module"], line=f["line"], old=f["name"], new=r["full"], mut=f["mut"], owner=[], host=host(f)))
     for e in eff:
         f = e["f"]
         out.append(dict(kind="effect", file=f["file"], module=f["module"], line=f["line"], old=f["name"], new=e["new"], owner=[n for _, n in f["owner"]], host=host(f)))

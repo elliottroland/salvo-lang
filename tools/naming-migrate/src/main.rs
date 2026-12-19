@@ -113,7 +113,7 @@ fn main() -> ExitCode {
         }
         for n in &r.notes {
             *note_kinds.entry(n.kind).or_insert(0) += 1;
-            if notes || !matches!(n.kind, "unchecked-name" | "case-unchecked" | "mut-nonempty") {
+            if notes || !matches!(n.kind, "unchecked-name" | "case-unchecked") {
                 println!("NOTE {} {} @{}: {}", r.rel, n.kind, n.offset, n.msg);
             }
         }

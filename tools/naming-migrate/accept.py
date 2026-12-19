@@ -43,43 +43,20 @@ def summary(text):
     return "\n".join(l for l in text.splitlines() if not l.startswith("NOTE"))
 
 
-# What P6a adds beside the old type-named heads, as declarations only (bodies are
-# `unreachable!()`): enough for the rewritten callers of the constructors to check.
+# What P6a adds, as declarations only (bodies are `unreachable!()`): enough for the rewritten
+# callers of `deque_of`, `mut_deque_of` and `heap_of` (`Deque(..)`, `Mut Deque(..)`, `Heap(..)`) to
+# check. The constructors of the type-named heads are not shimmed: a head and a constructor of one
+# form are an error together, and the callers of a head stay as they are.
 SHIMS = {
-    "std/core/list.sv": """
-export fn List.empty<T canbe linear>() [] -> List<T> { return unreachable!() }
-export fn List.new<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty List<T> => !first, !rest { return unreachable!() }
-export fn List.mut<T canbe linear>(...elems: Array<T>) [] -> Mut List<T> => !elems { return unreachable!() }
-""",
-    "std/core/map.sv": """
-export fn Map.empty<K !canbe Mut, V canbe linear>(?Hashed<K>) [] -> Map<K, V>(?hash, ?eq) { return unreachable!() }
-export fn Map.new<K !canbe Mut, V canbe linear>(...entries: Array<(K, V)>, ?Hashed<K>) [] -> Map<K, V>(?hash, ?eq) => !entries { return unreachable!() }
-export fn Map.mut<K !canbe Mut, V canbe linear>(...entries: Array<(K, V)>, ?Hashed<K>) [] -> Mut Map<K, V>(?hash, ?eq) => !entries { return unreachable!() }
-""",
-    "std/core/set.sv": """
-export fn Set.empty<T !canbe Mut>(?Hashed<T>) [] -> Set<T>(?hash, ?eq) { return unreachable!() }
-export fn Set.new<T !canbe Mut>(...elems: Array<T>, ?Hashed<T>) [] -> Set<T>(?hash, ?eq) => !elems { return unreachable!() }
-export fn Set.mut<T !canbe Mut>(...elems: Array<T>, ?Hashed<T>) [] -> Mut Set<T>(?hash, ?eq) => !elems { return unreachable!() }
-""",
-    "std/core/sorted.sv": """
-export fn SortedSet.empty<T !canbe Mut>(?Ordered<T>) [] -> SortedSet<T>(?cmp) { return unreachable!() }
-export fn SortedSet.new<T !canbe Mut>(...elems: Array<T>, ?Ordered<T>) [] -> SortedSet<T>(?cmp) => !elems { return unreachable!() }
-export fn SortedSet.mut<T !canbe Mut>(...elems: Array<T>, ?Ordered<T>) [] -> Mut SortedSet<T>(?cmp) => !elems { return unreachable!() }
-export fn SortedMap.empty<K !canbe Mut, V>(?Ordered<K>) [] -> SortedMap<K, V>(?cmp) { return unreachable!() }
-export fn SortedMap.new<K !canbe Mut, V>(...entries: Array<(K, V)>, ?Ordered<K>) [] -> SortedMap<K, V>(?cmp) => !entries { return unreachable!() }
-export fn SortedMap.mut<K !canbe Mut, V>(...entries: Array<(K, V)>, ?Ordered<K>) [] -> Mut SortedMap<K, V>(?cmp) => !entries { return unreachable!() }
-""",
-    "std/core/string.sv": """
-export fn Str.mut(...parts: Array<Str>) [] -> Mut Str => parts { return unreachable!() }
-""",
     "std/core/deque.sv": """
-export fn Deque.empty<T canbe linear>() [] -> Deque<T> { return unreachable!() }
-export fn Deque.new<T canbe linear>(first: T, ...rest: Array<T>) [] -> +NonEmpty Deque<T> => !first, !rest { return unreachable!() }
-export fn Deque.mut<T canbe linear>(...elems: Array<T>) [] -> Mut Deque<T> => !elems { return unreachable!() }
+export constructor fn Deque.new_empty<T canbe linear>() [] -> Deque<T> { return unreachable!() }
+export constructor fn Deque.new<T canbe linear>(first: T, ...rest: Array<T>) [] -> +NonEmpty Deque<T> => !first, !rest { return unreachable!() }
+export constructor fn Deque.Mut.new_empty<T canbe linear>() [] -> Mut Deque<T> { return unreachable!() }
+export constructor fn Deque.Mut.new<T canbe linear>(first: T, ...rest: Array<T>) [] -> +NonEmpty Mut Deque<T> => !first, !rest { return unreachable!() }
 """,
     "std/heap.sv": """
-export fn Heap.empty<T>(?Ordered<T>) -> +Heap<T>(?cmp) Mut List<T> { return unreachable!() }
-export fn Heap.new<T>(first: T, ...elems: Array<T>, ?Ordered<T>) -> Heap<T>(?cmp) NonEmpty Mut List<T> => !first, !elems { return unreachable!() }
+export constructor fn Heap.new_empty<T>(?Ordered<T>) -> +Heap<T>(?cmp) Mut List<T> { return unreachable!() }
+export constructor fn Heap.new<T>(first: T, ...elems: Array<T>, ?Ordered<T>) -> Heap<T>(?cmp) NonEmpty Mut List<T> => !first, !elems { return unreachable!() }
 """,
 }
 
@@ -96,7 +73,7 @@ def lib(work, groups):
     shutil.copytree(os.path.join(ROOT, "lib"), os.path.join(work, "lib"))
     rc, out = run([TOOL, os.path.join(work, "lib"), "--table", table(work), "--only", groups, "--write"], out=os.path.join(work, "run.txt"))
     print(summary(out))
-    if "ctors" in groups or groups == "all":
+    if "renames" in groups or groups == "all":
         shim(os.path.join(work, "lib"))
     rc, out = run([SALVO, "analyze"], cwd=os.path.join(work, "lib"))
     print(out[-3000:])
@@ -139,7 +116,7 @@ def examples_after(work, groups):
     shutil.copytree(os.path.join(ROOT, "lib"), libdir)
     tpath = table(work)
     run([TOOL, libdir, "--table", tpath, "--only", groups, "--write"], out=os.path.join(work, "run-lib.txt"))
-    if "ctors" in groups or groups == "all":
+    if "renames" in groups or groups == "all":
         shim(libdir)
     dst = os.path.join(work, "examples")
     shutil.copytree(os.path.join(ROOT, "examples"), dst)

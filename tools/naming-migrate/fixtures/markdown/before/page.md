@@ -9,6 +9,19 @@ fn main() {
 }
 ```
 
+```salvo
+struct Crate {
+    size: Int
+}
+
+fn Crate<T>(first: T) -> Crate<T> { return first }
+
+fn main() {
+    let c = Crate(1)
+    let xs = List(1, 2)
+}
+```
+
 ```text
 import std.not.rewritten
 List(1, 2)

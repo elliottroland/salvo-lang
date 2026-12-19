@@ -14,9 +14,9 @@ cargo run -p naming-migrate -- --only paths,selectors --write examples    # in p
 |---|---|
 | `paths` | `import a.b.c` to `import a/b/c`, `by @auto` and `by auto@m` to `by auto/` and `by m/auto`, `refn name@m`, `replyto k@m` |
 | `selectors` | `name@module` to `module/name` (`x.name@m()` to `x.(m/name)()`), `name@Type` and `name@Effect` to `Type.name` (`h.(Effect.name)()`), `Cancelled@errors` to `errors/Cancelled`; `@[site]`, `k@self` and `self@Face` stay |
-| `ctors` | `List(1)` to `List.new(1)`, `List()` to `List.empty()`, `Mut List(1)` to `List.mut(1)`, `Mut Str(..)` to `Str.mut(..)` (and `Map`, `Set`, `SortedSet`, `SortedMap`); a user's `fn Good<T>` to `fn Good.new<T>`; the callers of the table's constructor functions (`deque_of`, `heap_of`) |
-| `namespaces` | the table's dotted heads, `fn tag(..)` to `fn Int.tag(..)`, and an alias use (`min_opt`) to the full name |
-| `renames` | the table's base-name changes (declaration and callers), `range(n)` to `range(0, n)`, the dropped declarations and `rename fn` aliases |
+| `ctors` | a user's type-named head becomes a `constructor fn` in its type's namespace: `fn Good<T>(..)` to `constructor fn Good.new<T>(..)`, `fn Mut Pool<T>()` to `constructor fn Pool.Mut.new` or `.new_empty` (by whether it has parameters). A head of a type the file does not declare is reported (`foreign-head`); two heads of one path with one base name are reported (`head-same-name`) and left. A constructor call (`List(1)`, `Mut List<Int>()`) is never rewritten |
+| `namespaces` | the table's dotted heads (comptime functions included: `comptime fn Struct.cmp`), `fn tag(..)` to `fn Int.tag(..)`, and an alias use (`min_opt`) to the full name |
+| `renames` | the table's base-name changes (declaration and callers), `range(n)` to `range(0, n)`, the dropped declarations and `rename fn` aliases, and the callers of `heap_of`, `deque_of` and `mut_deque_of` (`Heap(..)`, `Deque(..)`, `Mut Deque(..)`, the arguments untouched) |
 
 **Which overload a call chose.** The tree is analyzed first, before any declaration changes. The checker's call table (`Checked::calls`, one `Callee` per call
 expression: a declared fn, or an effect's member) gives each call its declaration; the table's rows are bound to declarations by module, line and name; a call of a

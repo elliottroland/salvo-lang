@@ -1,10 +1,16 @@
 // A data file: several programs, each with files of its own.
+// The text before the first header is a program too.
+struct Crate {
+    size: Int
+}
+
+constructor fn Crate.new<T>(first: T) -> Crate<T> { return first }
 
 //--- two_files
 import std/heap
 
 fn main() {
-    let a = List.mut(1)
+    let a = Mut List(1)
     //~ error[anything]
     let b = core/list/size(a)
     let c = help()
@@ -13,12 +19,12 @@ fn main() {
 import std/json
 
 fn help() {
-    let a = List.new(1)
+    let a = List(1)
 }
 //= stdout
 //= Mut List(1)
 
 //--- second
 fn main() {
-    let x = Set.empty()
+    let x = Set()
 }

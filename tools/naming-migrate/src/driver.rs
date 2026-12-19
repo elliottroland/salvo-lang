@@ -20,7 +20,7 @@ pub struct Groups {
     pub paths: bool,
     /// `name@module`, `name@Type`, `Type@module`.
     pub selectors: bool,
-    /// Constructors and a user's type-named heads.
+    /// A user's type-named heads, written as `constructor fn`s.
     pub ctors: bool,
     /// The std renames of the table that change a base name (declarations and callers).
     pub renames: bool,
@@ -53,9 +53,9 @@ impl Groups {
         match k {
             Kind::ImportPath | Kind::By | Kind::RefnSelector | Kind::ReplyTo => self.paths,
             Kind::ModuleSelector | Kind::TypeSelector | Kind::ModuleType => self.selectors,
-            Kind::CtorNew | Kind::CtorEmpty | Kind::CtorMut | Kind::TypeHead => self.ctors,
+            Kind::TypeHead => self.ctors,
             Kind::DeclNamespace => self.namespaces,
-            Kind::RangeEnd | Kind::DeclRename | Kind::CallRename | Kind::DeclDrop | Kind::DeclEdit => self.renames,
+            Kind::RangeEnd | Kind::DeclRename | Kind::CallRename | Kind::CtorCaller | Kind::DeclDrop | Kind::DeclEdit => self.renames,
         }
     }
 }

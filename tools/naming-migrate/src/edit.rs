@@ -24,13 +24,9 @@ pub enum Kind {
     RefnSelector,
     /// `replyto k@module` to `replyto module/k`.
     ReplyTo,
-    /// `List(1, 2)` to `List.new(1, 2)`.
-    CtorNew,
-    /// `List()` to `List.empty()`.
-    CtorEmpty,
-    /// `Mut List(1)` and `Mut Str(..)` to `List.mut(1)` and `Str.mut(..)`.
-    CtorMut,
-    /// A user's type-named head, `fn Good<T>` to `fn Good.new<T>`.
+    /// `heap_of(..)`, `deque_of(..)` and `mut_deque_of(..)` to `Heap(..)`, `Deque(..)` and `Mut Deque(..)`.
+    CtorCaller,
+    /// A user's type-named head, `fn Good<T>` to `constructor fn Good.new<T>` (`Good.new_empty` when it takes no parameter).
     TypeHead,
     /// `range(n)` to `range(0, n)`.
     RangeEnd,
@@ -56,9 +52,7 @@ impl Kind {
             Kind::By => "by clause",
             Kind::RefnSelector => "refn selector",
             Kind::ReplyTo => "replyto selector",
-            Kind::CtorNew => "constructor new",
-            Kind::CtorEmpty => "constructor empty",
-            Kind::CtorMut => "constructor mut",
+            Kind::CtorCaller => "caller of heap_of / deque_of / mut_deque_of",
             Kind::TypeHead => "type-named head (user)",
             Kind::RangeEnd => "range(n) to range(0, n)",
             Kind::DeclNamespace => "std declaration: namespace",

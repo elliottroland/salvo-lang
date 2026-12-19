@@ -32,8 +32,12 @@ pub fn is_data_file(text: &str) -> bool {
 fn split(text: &str) -> Vec<Case> {
     let mut cases: Vec<Case> = Vec::new();
     let mut offset = 0usize;
-    let mut current: Option<Case> = None;
-    let mut open: Option<CaseFile> = None;
+    // The text before the first header is a program of its own (the harness reads it so).
+    let first = text.lines().position(|l| l.trim().starts_with("//---")).unwrap_or(0);
+    let head_len: usize = text.split_inclusive('\n').take(first).map(str::len).sum();
+    let has_head = !text[..head_len].trim().is_empty();
+    let mut current: Option<Case> = has_head.then(|| Case { name: "(before the first header)".to_string(), files: Vec::new() });
+    let mut open: Option<CaseFile> = has_head.then(|| CaseFile { name: "main.sv".to_string(), start: 0, end: 0 });
     let close = |open: &mut Option<CaseFile>, case: &mut Option<Case>, at: usize| {
         if let (Some(mut f), Some(c)) = (open.take(), case.as_mut()) {
             f.end = at;

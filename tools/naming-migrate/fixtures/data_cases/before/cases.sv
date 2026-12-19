@@ -1,4 +1,10 @@
 // A data file: several programs, each with files of its own.
+// The text before the first header is a program too.
+struct Crate {
+    size: Int
+}
+
+fn Crate<T>(first: T) -> Crate<T> { return first }
 
 //--- two_files
 import std.heap

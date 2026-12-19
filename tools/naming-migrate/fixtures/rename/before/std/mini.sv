@@ -49,3 +49,24 @@ export fn use_them(xs: List<Int>) [Chan] -> Int => xs {
     let ws = range(5, 0)
     return a + b + c
 }
+
+export fn mut_pile_of<T canbe linear>() [] -> Mut List<T> {
+    return Mut List()
+}
+
+export fn pile_of<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty List<T> => !first, !rest {
+    return List(first, ...rest)
+}
+
+export comptime fn width<T is Struct>(value: T) [] -> Int => value {
+    return 0
+}
+
+export fn use_piles() [] -> Int {
+    let a: Mut List<Int> = mut_pile_of<Int>()
+    let b = pile_of(1, 2, 3)
+    let c = List(4, 5)
+    let d = Mut List<Int>()
+    let e = pile_of@mini(7)
+    return size(b) + size(c)
+}

@@ -1,7 +1,7 @@
 //! Salvo inside other files: fenced blocks of Markdown, strings of Rust sources.
 //!
 //! No checker sees these, so only the rules that need none apply (imports,
-//! selectors, the constructor names by their written form). A snippet that
+//! selectors, a user's type-named heads by their written form). A snippet that
 //! is a statement fragment is parsed inside a wrapper function; one that does
 //! not parse either way is reported and left alone.
 

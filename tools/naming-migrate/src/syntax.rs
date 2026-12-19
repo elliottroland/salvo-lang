@@ -18,8 +18,9 @@ use salvo_syntax::Span;
 use crate::edit::{line_of, Edit, Kind};
 use crate::table::{Row, RowKind};
 
-/// The std type-named heads the constructor rule knows without a checker.
-const STD_CTORS: &[&str] = &["List", "Map", "Set", "SortedSet", "SortedMap", "Str"];
+/// The base name of a constructor with no argument (`Pool.new_empty`); the other is `new`.
+const CTOR_EMPTY: &str = "new_empty";
+const CTOR_NEW: &str = "new";
 
 /// What the checker resolved a name token to.
 #[derive(Clone, Debug)]
@@ -46,7 +47,7 @@ pub struct View<'a> {
     pub decls: HashMap<(u32, u32), DeclInfo>,
     /// The table rows of this file's module, when it is a std file the table covers.
     pub rows: Vec<Row>,
-    /// Apply constructor rules (the standard library of this tree has `List.new`).
+    /// Rewrite a user's type-named heads into `constructor fn`s.
     pub ctors: bool,
     /// Apply the std renames (declarations and callers).
     pub renames: bool,
@@ -71,7 +72,7 @@ pub struct Out {
 
 /// Runs every rule over `module`, which was parsed from `view.text`.
 pub fn rewrite(view: &View, module: &mut Module, out: &mut Out) {
-    let mut pass = Pass { view, out, handled: HashSet::new(), tokens: HashSet::new(), head_spans: HashSet::new(), std_heads: Vec::new(), local_heads: HashMap::new() };
+    let mut pass = Pass { view, out, handled: HashSet::new(), tokens: HashSet::new(), head_spans: HashSet::new(), heads: Vec::new(), declared: HashSet::new() };
     pass.collect(&module.items);
     pass.items(&module.items);
     node_id::walk_module(&mut pass, module);
@@ -87,10 +88,10 @@ struct Pass<'v, 'o> {
     tokens: HashSet<(u32, u32)>,
     /// The name tokens of this file's own declarations: not callers, whatever the call table says of them.
     head_spans: HashSet<(u32, u32)>,
-    /// Spans of std type-named heads: constructor calls inside them stay.
-    std_heads: Vec<(u32, u32)>,
-    /// Type-named functions this file declares.
-    local_heads: HashMap<String, Vec<usize>>,
+    /// The type-named heads this file declares: where the name starts, the namespace path they would take, and the base name.
+    heads: Vec<(u32, String, &'static str)>,
+    /// The types and qualifiers this file declares: a head of any other type is a foreign head.
+    declared: HashSet<String>,
 }
 
 fn is_ident(s: &str) -> bool {
@@ -115,17 +116,48 @@ impl<'v, 'o> Pass<'v, 'o> {
 
     fn collect(&mut self, items: &[Item]) {
         for it in items {
+            if let Item::Namespace(n) = it {
+                self.collect(&n.items);
+                continue;
+            }
+            match it {
+                Item::Type(t) => {
+                    self.declared.insert(t.name.name.clone());
+                }
+                Item::Struct(s) => {
+                    self.declared.insert(s.name.name.clone());
+                }
+                Item::Qualifier(q) => {
+                    self.declared.insert(q.name.name.clone());
+                }
+                _ => {}
+            }
             self.each_fn(it, &mut |this, f| {
                 this.head_spans.insert((f.name.span.start, f.name.span.end));
-                if f.type_name.is_some() && f.name.name.starts_with(|c: char| c.is_uppercase()) {
-                    let base = f.name.name.strip_prefix("Mut_").unwrap_or(&f.name.name).to_string();
-                    this.local_heads.entry(base).or_default().push(f.params.len());
-                    if this.view.std_tree {
-                        this.std_heads.push((f.span.start, f.span.end));
-                    }
+                if matches!(f.name.name.as_str(), "new" | "empty" | "new_empty") && f.type_name.is_none() {
+                    this.note("user-fn-new", f.name.span.start, format!("`fn {}` is a flat name; std's `constructor fn`s are `T.new` and `T.new_empty`, candidates for the bare `new` and `new_empty` once bare names reach them (a call of `new` or `new_empty` may become ambiguous; `empty` is not one of them)", f.name.name));
+                }
+                if let Some((path, method)) = this.head_plan(f) {
+                    this.heads.push((f.name.span.start, path, method));
                 }
             });
         }
+    }
+
+    /// The namespace path and base name a type-named head would take as a `constructor fn`; none for a head written some other way.
+    fn head_plan(&self, f: &FnDecl) -> Option<(String, &'static str)> {
+        f.type_name.as_ref()?;
+        if !f.name.name.starts_with(|c: char| c.is_uppercase()) || f.is_constructor || f.compfn.is_some() {
+            return None;
+        }
+        let text = self.slice(f.name.span);
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let (base, quals) = words.split_last()?;
+        if !words.iter().all(|w| is_ident(w)) || f.name.name != words.join("_") {
+            return None;
+        }
+        let path = std::iter::once(*base).chain(quals.iter().copied()).collect::<Vec<_>>().join(".");
+        Some((path, if f.params.iter().any(|p| !p.implicit) { CTOR_NEW } else { CTOR_EMPTY }))
     }
 
     /// Calls `f` for every function declaration `item` holds, however nested.
@@ -266,10 +298,6 @@ impl<'v, 'o> Pass<'v, 'o> {
             return;
         }
         self.head_spans.insert((f.name.span.start, f.name.span.end));
-        if f.compfn.is_some() && row.new.contains('.') && self.view.namespaces {
-            self.note("comptime-head", f.name.span.start, format!("`comptime fn {}` cannot be written `{}`: dotted heads are not accepted on comptime functions; left as it is", f.name.name, row.new));
-            return;
-        }
         if row.module == "std.core.range" && row.old == "range" {
             if self.view.renames {
                 self.range_decl(f, &row);
@@ -304,25 +332,37 @@ impl<'v, 'o> Pass<'v, 'o> {
         }
     }
 
-    /// A user's `fn Good<T>(..)` or `fn Mut List<T>(..)` head, in the type's namespace.
+    /// A user's `fn Good<T>(..)` or `fn Mut Pool<T>(..)` head becomes a `constructor fn` in the type's namespace:
+    /// `constructor fn Good.new<T>(..)`, `constructor fn Pool.Mut.new<T>(..)`, `.new_empty` when it takes no parameter.
     fn type_head(&mut self, f: &FnDecl) {
-        let name = f.name.name.as_str();
-        let (is_mut, base) = match name.strip_prefix("Mut_") {
-            Some(b) => (true, b),
-            None => (false, name),
+        let at = f.name.span.start;
+        let Some((path, method)) = self.head_plan(f) else {
+            if f.type_name.is_some() && f.name.name.starts_with(|c: char| c.is_uppercase()) && !f.is_constructor {
+                self.note("head-written", at, format!("the head `fn {}` is not written as qualifiers and a type name: left; write its `constructor fn` by hand", self.slice(f.name.span)));
+            }
+            return;
         };
-        let text = self.slice(f.name.span);
-        if text != base && text != format!("Mut {base}") {
+        let base = path.split('.').next().unwrap_or_default().to_string();
+        if !self.declared.contains(&base) {
+            self.note("foreign-head", at, format!("`fn {}` is a head of `{base}`, a type this file does not declare: constructors live in the declaring module, so no `constructor fn` is written", self.slice(f.name.span)));
             return;
         }
-        let method = if is_mut {
-            "mut"
-        } else if f.params.is_empty() {
-            "empty"
-        } else {
-            "new"
-        };
-        self.push(f.name.span.start, f.name.span.end, format!("{base}.{method}"), Kind::TypeHead);
+        let twins: Vec<u32> = self.heads.iter().filter(|(_, p, m)| *p == path && *m == method).map(|(s, _, _)| *s).collect();
+        if twins.len() > 1 {
+            if twins[0] != at {
+                return;
+            }
+            let lines: Vec<String> = twins.iter().map(|s| line_of(self.view.text, *s as usize).to_string()).collect();
+            self.note("head-same-name", at, format!("the heads at lines {} become `{path}.{method}`, and one path holds one constructor of a base name: left as heads; give all but one another name by hand", lines.join(", ")));
+            return;
+        }
+        let text = self.view.text;
+        let before = text[..f.name.span.start as usize].trim_end();
+        if !before.ends_with("fn") {
+            return;
+        }
+        let fn_at = before.len() - 2;
+        self.push(fn_at as u32, f.name.span.end, format!("constructor fn {path}.{method}"), Kind::TypeHead);
     }
 
     /// Deletes a whole declaration: the comment block directly above it, its text, its line end.
@@ -371,11 +411,13 @@ impl<'v, 'o> Pass<'v, 'o> {
             self.tokens.insert((t.start, t.end));
         }
         match callee {
-            Expr::Ident(id) => self.ctor(id, info, args, named),
+            Expr::Ident(id) => self.ctor_caller(id, info),
             Expr::Scoped { .. } => self.scoped(callee, true, info),
             Expr::EffectScoped { .. } => self.effect_scoped(callee, true, info),
             Expr::Field { field, .. } => {
-                if let Some((new, kind)) = info.and_then(|i| self.rename_text(i, field.span)) {
+                if let Some(callee) = info.and_then(|i| i.row.as_ref()).and_then(|r| r.ctor_callee()) {
+                    self.note("ctor-method", field.span.start, format!("`x.{}(..)` is a dot call of a function that becomes `{callee}(x, ..)`: rewrite by hand", self.slice(field.span)));
+                } else if let Some((new, kind)) = info.and_then(|i| self.rename_text(i, field.span)) {
                     if new.contains('.') {
                         self.note("alias-method", field.span.start, format!("`x.{}()` goes through an alias that becomes `{new}`; write `x.({new})()` by hand", self.slice(field.span)));
                     } else {
@@ -392,6 +434,9 @@ impl<'v, 'o> Pass<'v, 'o> {
             }
             return;
         };
+        if matches!(info.name.as_str(), "new" | "empty" | "new_empty") && !info.module.starts_with("std.") {
+            self.note("user-call-new", t.start, format!("a call of the flat `{}` declared in `{}`: it ranks beside std's constructors once they are bare candidates", info.name, info.module));
+        }
         if let Expr::Ident(id) = callee {
             if let Some((new, kind)) = self.rename_text(info, id.span) {
                 self.push(id.span.start, id.span.end, new, kind);
@@ -410,53 +455,18 @@ impl<'v, 'o> Pass<'v, 'o> {
         }
     }
 
-    fn ctor(&mut self, id: &Ident, info: Option<&DeclInfo>, args: &[Expr], named: &[NamedArg]) {
-        if !self.view.ctors {
+    /// A call of `heap_of`, `deque_of` or `mut_deque_of` becomes the type-named call (`Heap(..)`, `Mut Deque(..)`); the arguments stay.
+    fn ctor_caller(&mut self, id: &Ident, info: Option<&DeclInfo>) {
+        if !self.view.renames {
             return;
         }
-        let name = id.name.as_str();
-        let (is_mut, base) = match name.strip_prefix("Mut_") {
-            Some(b) => (true, b),
-            None => (false, name),
-        };
-        let known = if self.view.checks {
-            info.is_some_and(|d| d.is_fn && d.name.rsplit('.').next().is_some_and(|t| t.starts_with(|c: char| c.is_uppercase())))
+        let Some(row) = info.and_then(|i| i.row.as_ref()) else { return };
+        let Some(callee) = row.ctor_callee() else { return };
+        if self.slice(id.span) == row.old {
+            self.push(id.span.start, id.span.end, callee, Kind::CtorCaller);
         } else {
-            (STD_CTORS.contains(&base) && (is_mut || base != "Str")) || self.local_heads.contains_key(base)
-        };
-        if !known {
-            return;
+            self.note("ctor-alias", id.span.start, format!("`{}` goes through an alias of `{}`: write `{callee}(..)` by hand", self.slice(id.span), row.old));
         }
-        let text = self.slice(id.span);
-        if text != base && text != format!("Mut {base}") {
-            return;
-        }
-        if self.std_heads.iter().any(|(s, e)| *s <= id.span.start && id.span.end <= *e) {
-            return;
-        }
-        if is_mut && base == "List" && !args.is_empty() {
-            self.note("mut-nonempty", id.span.start, "`Mut List(x, ..)` was known non-empty; `List.mut(x, ..)` is not (decision 5): a use that needs the claim must add or check");
-        }
-        let (method, kind) = if is_mut {
-            ("mut", Kind::CtorMut)
-        } else if args.is_empty() && named.is_empty() {
-            // A user's head with parameters only (a variadic one) is declared `new`, so its bare call is too.
-            let user_heads = if self.view.checks {
-                info.filter(|d| !d.module.starts_with("std.")).map(|d| vec![param_count(&d.sig)])
-            } else {
-                self.local_heads.get(base).cloned()
-            };
-            match user_heads {
-                Some(counts) if !counts.contains(&0) => {
-                    self.note("ctor-variadic", id.span.start, format!("`{base}()` calls a head with parameters only; written `{base}.new()`, the name its head gets"));
-                    ("new", Kind::CtorNew)
-                }
-                _ => ("empty", Kind::CtorEmpty),
-            }
-        } else {
-            ("new", Kind::CtorNew)
-        };
-        self.push(id.span.start, id.span.end, format!("{base}.{method}"), kind);
     }
 
     /// The text a name token becomes when the table moves it, else its own.
@@ -475,16 +485,6 @@ impl<'v, 'o> Pass<'v, 'o> {
             return None;
         }
         match row.kind {
-            RowKind::CtorFn if self.view.ctors => {
-                let kind = if row.new.ends_with(".empty") {
-                    Kind::CtorEmpty
-                } else if row.new.ends_with(".mut") {
-                    Kind::CtorMut
-                } else {
-                    Kind::CtorNew
-                };
-                Some((row.new.clone(), kind))
-            }
             RowKind::Fn | RowKind::Effect if self.view.renames => {
                 if written == row.old {
                     (row.new_base() != row.old).then(|| (row.new_base().to_string(), Kind::CallRename))
@@ -509,6 +509,13 @@ impl<'v, 'o> Pass<'v, 'o> {
         }
         self.handled.insert(name.span.start);
         let module_text = module.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join("/");
+        if let Some(callee) = info.and_then(|i| i.row.as_ref()).and_then(|r| r.ctor_callee()) {
+            match base {
+                None if self.view.renames => self.push(name.span.start, last.span.end, callee, Kind::CtorCaller),
+                _ => self.note("ctor-scoped", name.span.start, format!("`{}@{module_text}` becomes the type-named call `{callee}(..)`: rewrite by hand", name.name)),
+            }
+            return;
+        }
         let new = self.new_name(info, name.span, &name.name);
         match base {
             None => self.push(name.span.start, last.span.end, format!("{module_text}/{new}"), Kind::ModuleSelector),
@@ -577,6 +584,10 @@ impl<'v, 'o> Pass<'v, 'o> {
             }
             let sp = Span { start, end, ..Span::default() };
             let info = &self.view.decls[&(start, end)];
+            if let Some(callee) = info.row.as_ref().and_then(|r| r.ctor_callee()) {
+                self.note("ctor-value", start, format!("`{}` used as a value: a constructor is not a value, rewrite it by hand (`{callee}(..)` in a lambda)", self.slice(sp)));
+                continue;
+            }
             if let Some((new, kind)) = self.rename_text(info, sp) {
                 self.push(start, end, new, kind);
             }

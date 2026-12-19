@@ -6,6 +6,10 @@ fn Good<T canbe linear>(value: T) [] -> +Good T => !value {
 
 type Shape = Circle Int | Square Int
 
+fn new(n: Int) [] -> Int {
+    return n
+}
+
 fn main() [use] {
     use StdConsole()
     let xs = List(1, 2)
@@ -15,7 +19,8 @@ fn main() [use] {
     let s = Circle(2)
     let t: Shape = Square(3)
     let i = range(3)
-    println("${n} ${size(ys)} ${g}")
+    let fresh = new(n)
+    println("${n} ${size(ys)} ${g} ${fresh}")
     for k in i {
         println("${k}")
     }

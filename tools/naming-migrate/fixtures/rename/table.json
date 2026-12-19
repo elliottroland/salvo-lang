@@ -89,7 +89,7 @@
   "kind": "ctor_fn",
   "line": 27,
   "module": "std.mini",
-  "new": "Ring.empty",
+  "new": "Ring.new_empty",
   "old": "ring_of",
   "owner": []
  },
@@ -121,6 +121,36 @@
   "module": "std.core.range",
   "new": "(dropped)",
   "old": "range",
+  "owner": []
+ },
+ {
+  "file": "x",
+  "host": "-",
+  "kind": "ctor_fn",
+  "line": 53,
+  "module": "std.mini",
+  "new": "Deque.Mut.new_empty",
+  "old": "mut_pile_of",
+  "owner": []
+ },
+ {
+  "file": "x",
+  "host": "-",
+  "kind": "ctor_fn",
+  "line": 57,
+  "module": "std.mini",
+  "new": "Deque.new",
+  "old": "pile_of",
+  "owner": []
+ },
+ {
+  "file": "x",
+  "host": "-",
+  "kind": "fn",
+  "line": 61,
+  "module": "std.mini",
+  "new": "Struct.width",
+  "old": "width",
   "owner": []
  }
 ]

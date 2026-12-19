@@ -6,9 +6,9 @@ use std::collections::HashMap;
 pub enum RowKind {
     /// A function that gets its proposed full name.
     Fn,
-    /// A std function whose callers move to a constructor; its declaration is P6a's.
+    /// A lowercase std function a `constructor fn` replaces (`heap_of`): its callers become the type-named call; its declaration is P6a's.
     CtorFn,
-    /// A type-named head: its callers are the constructor rule's, its declaration P6a's.
+    /// A std type-named head (a `ctor_fn` row with a capitalized `old`): P6a rewrites it in place; its callers are the sugar and do not change.
     Typed,
     /// An effect or handler member renamed.
     Effect,
@@ -54,6 +54,19 @@ impl Row {
         }
     }
 
+    /// For a `CtorFn` row: the type-named callee its callers write, `Mut Deque` for `Deque.Mut.new`.
+    pub fn ctor_callee(&self) -> Option<String> {
+        if self.kind != RowKind::CtorFn {
+            return None;
+        }
+        let mut parts: Vec<&str> = self.new.split('.').collect();
+        parts.pop()?;
+        let ty = *parts.first()?;
+        let mut words: Vec<&str> = parts[1..].to_vec();
+        words.push(ty);
+        Some(words.join(" "))
+    }
+
     /// Whether a caller's name changes: the base name moves, or the row is a constructor.
     pub fn changes_callers(&self) -> bool {
         match self.kind {
@@ -82,8 +95,8 @@ impl Table {
             let field = |k: &str| item.get(k).and_then(|v| v.as_str()).ok_or(format!("table: row without `{k}`: {item}"));
             let kind = match field("kind")? {
                 "fn" => RowKind::Fn,
+                "ctor_fn" if item.get("old").and_then(|v| v.as_str()).is_some_and(|o| o.starts_with(|c: char| c.is_uppercase())) => RowKind::Typed,
                 "ctor_fn" => RowKind::CtorFn,
-                "typed" => RowKind::Typed,
                 "effect" => RowKind::Effect,
                 "rename_fn" => RowKind::RenameFn,
                 other => return Err(format!("table: unknown kind `{other}`")),
