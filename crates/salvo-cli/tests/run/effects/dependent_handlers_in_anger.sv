@@ -351,9 +351,9 @@ handler MemStore<T> for Store<T> {
     }
 }
 
-handler Twice<T> [Store<T>] for Store<T> {
+handler Twice<T> [inner: Store<T>] for Store<T> {
     fn keep(value: T) -> Str => value {
-        return "${keep(value)} twice"
+        return "${inner.keep(value)} twice"
     }
 }
 

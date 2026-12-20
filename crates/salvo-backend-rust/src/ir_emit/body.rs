@@ -871,7 +871,7 @@ pub(crate) fn walk_expr<'b>(e: &'b Expr, fs: &mut impl FnMut(&'b Stmt), fe: &mut
                 }
             }
         }
-        ExprKind::Call { args, .. } | ExprKind::Op { args, .. } | ExprKind::Tuple(args) | ExprKind::List(args) | ExprKind::Array(args) | ExprKind::Concat(args) | ExprKind::SelfSend { args, .. } => {
+        ExprKind::Call { args, .. } | ExprKind::Op { args, .. } | ExprKind::Tuple(args) | ExprKind::List(args) | ExprKind::Array(args) | ExprKind::Concat(args) | ExprKind::SelfSend { args, .. } | ExprKind::OwnCall { args, .. } => {
             args.iter().for_each(&mut sub)
         }
         ExprKind::MemberCall { instance, args, .. } => {
@@ -4172,6 +4172,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::WaitFor { local, token_ty, body } => self.waitfor(local, token_ty, body, indent),
             ExprKind::SelfAddr => "self.__addr_.expect(\"an actor's own addr\")".to_string(),
             ExprKind::SelfSend { member, args } => self.self_send(member, args, indent),
+            ExprKind::OwnCall { member, args } => self.own_call(member, args, indent),
             ExprKind::AddrInstance { addr } => self.addr_instance(e, addr, indent),
             ExprKind::Throw { message } => {
                 let mt = message.ty.clone();
@@ -6438,7 +6439,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             } else {
                 let mut effects = false;
                 walk_expr(a, &mut |_| {}, &mut |e| {
-                    if matches!(e.kind, ExprKind::Call { .. } | ExprKind::MemberCall { .. } | ExprKind::Send { .. } | ExprKind::SelfSend { .. }) {
+                    if matches!(e.kind, ExprKind::Call { .. } | ExprKind::MemberCall { .. } | ExprKind::Send { .. } | ExprKind::SelfSend { .. } | ExprKind::OwnCall { .. }) {
                         effects = true;
                     }
                 });

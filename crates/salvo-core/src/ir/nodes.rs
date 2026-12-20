@@ -953,6 +953,10 @@ pub enum ExprKind {
     AddrInstance { addr: Box<Expr> },
     /// [actor-self-send] a message to the enclosing actor.
     SelfSend { member: String, args: Vec<Expr> },
+    /// [handler-own-call] A call of one of the enclosing handler's own
+    /// members, run inline in the current activation, by the name the
+    /// handler's members are found by (as `SelfSend`'s).
+    OwnCall { member: String, args: Vec<Expr> },
     /// [actor-dispatch] A call of a member of a handler *instance* (not
     /// through a handle): a face's member, or one of the handler's own
     /// (`init`, a private `send fn`).

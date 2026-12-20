@@ -1460,6 +1460,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             generic_not_canbe,
             params: ps,
             effects,
+            effect_names: _,
             of,
             of_claims: _,
             init,

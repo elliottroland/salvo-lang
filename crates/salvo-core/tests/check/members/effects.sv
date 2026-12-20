@@ -140,15 +140,11 @@ handler H3 [Counter, Counter] for Logger {
     }
 }
 
-// [effect-handler-deps] A handler member cannot call **its own** effect's
-// members: self-dispatch does not exist, and the diagnostic says so rather than
-// naming two remedies a member cannot use (a member may not declare effects
-// [effect-member-no-effects] and may not `use`). Recorded as a gap in
-// ROADMAP.md.
+// [handler-own-call] A handler member calls **its own** members by their bare
+// names, inline: `bump()` here is the handler's member, not a dependency's.
+// Depending on the effect it implements needs a name [handler-dep-name].
 handler Twice for Counter {
     fn bump() -> Int {
-        //~ error[effect-available:own-effect]
-        //~ error[effect-available:own-effect]
         return bump() + bump()
     }
 }
@@ -156,9 +152,9 @@ handler Twice for Counter {
 // [effect-intercept] A handler *may* depend on the effect it implements — that
 // is interception — and the declaration alone says nothing about
 // availability: the binding rule lives at the `use`.
-handler Wrapper [Counter] for Counter {
+handler Wrapper [inner: Counter] for Counter {
     fn bump() -> Int {
-        return bump() + 1
+        return inner.bump() + 1
     }
 }
 

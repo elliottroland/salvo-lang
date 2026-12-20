@@ -499,7 +499,7 @@ fn expr(x: &Expr, e: &mut impl FnMut(&Expr), t: &mut impl FnMut(&Ty)) {
             type_args.iter().for_each(&mut *t);
             all(args, e, t);
         }
-        ExprKind::Op { args, .. } | ExprKind::SelfSend { args, .. } => all(args, e, t),
+        ExprKind::Op { args, .. } | ExprKind::SelfSend { args, .. } | ExprKind::OwnCall { args, .. } => all(args, e, t),
         ExprKind::MemberCall { instance, args, type_args, .. } => {
             type_args.iter().for_each(&mut *t);
             expr(instance, e, t);

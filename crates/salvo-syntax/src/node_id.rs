@@ -495,6 +495,7 @@ fn handler_decl<V: MutVisitor>(n: &mut V, h: &mut HandlerDecl) {
         generic_not_canbe,
         params,
         effects,
+        effect_names,
         of,
         of_claims,
         init: _,
@@ -515,6 +516,9 @@ fn handler_decl<V: MutVisitor>(n: &mut V, h: &mut HandlerDecl) {
         for e in effects {
             vm::walk_effect_ref(n, e);
         }
+    }
+    for name in effect_names.iter_mut().flatten() {
+        n.visit_ident(name);
     }
     for (t, claims) in of.iter_mut().zip(of_claims.iter_mut()) {
         for c in claims {

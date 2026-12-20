@@ -1902,6 +1902,16 @@ messages! {
          wherever a type is written"
     );
 
+    // [handler-dep-name]
+    /// A dependency's name outside a handler's effect list.
+    handler_dep_name_outside_handler = "handler-dep-name:outside-handler" (name: &dyn std::fmt::Display) => format!(
+        "`{name}:` names a dependency, which only a handler's effect list does \
+         (`handler H [{name}: Greeter] for Greeter`); a fn's list names effects alone"
+    );
+    /// `[x: use]` or `[x: spawn]` in a handler's list.
+    handler_dep_name_capability = "handler-dep-name:capability" (name: &dyn std::fmt::Display) => format!(
+        "`{name}:` cannot name a capability: `use` and `spawn` are not effects with members to call"
+    );
     // [waitfor-effect]
     /// `waitfor` in an effect list.
     waitfor_effect_declared = "waitfor-effect:declared" () =>
@@ -3880,9 +3890,9 @@ messages! {
     );
     /// A handler member calling a member of its own handler's effect.
     effect_available_own_effect = "effect-available:own-effect" (member: &dyn std::fmt::Display, of: &dyn std::fmt::Display, remedy: &dyn std::fmt::Display) => format!(
-        "a handler member cannot call `{member}`, a member of `{of}` — the effect its own \
-         handler implements: a handler cannot dispatch to itself, and declaring `{of}` \
-         as a dependency would bind to the handler registered *before* this one. {remedy}"
+        "`{member}` is a member of `{of}`, the effect this handler implements, and no other \
+         instance of it is in scope here: a dependency on `{of}` binds the handler registered \
+         *before* this one, named (`[inner: {of}]`). {remedy}"
     );
     /// A member call no handler in scope matches.
     effect_available_no_handler_matches = "effect-available:no-handler-matches" (effect: &dyn std::fmt::Display) => format!(
@@ -3942,6 +3952,44 @@ messages! {
     /// A handler declaring one dependency twice.
     effect_handler_deps_duplicate = "effect-handler-deps:duplicate" (handler: &dyn std::fmt::Display, effect: &dyn std::fmt::Display) => format!(
         "handler `{handler}` declares `{effect}` twice"
+    );
+
+    // [handler-dep-name]
+    /// A handler depending on an effect it implements, without a name.
+    handler_dep_name_interception = "handler-dep-name:interception" (handler: &dyn std::fmt::Display, effect: &dyn std::fmt::Display) => format!(
+        "handler `{handler}` depends on `{effect}`, which it implements: name the dependency \
+         (`handler {handler} [inner: {effect}] for {effect}`) and call it through the name \
+         (`inner.member(…)`), since a bare call of a member inside the handler means its own"
+    );
+    /// Two dependencies of a handler with one name.
+    handler_dep_name_duplicate = "handler-dep-name:duplicate" (name: &dyn std::fmt::Display, handler: &dyn std::fmt::Display) => format!(
+        "handler `{handler}` names two dependencies `{name}`"
+    );
+    /// A dependency's name that a parameter, state field or member parameter has too.
+    handler_dep_name_clash = "handler-dep-name:clash" (name: &dyn std::fmt::Display, handler: &dyn std::fmt::Display, what: &dyn std::fmt::Display) => format!(
+        "`{name}` names a dependency of handler `{handler}` and a {what}: a member body reads \
+         both by bare name, so one name is one thing"
+    );
+    /// `inner.k(…)` where the dependency's effect has no member `k`.
+    handler_dep_name_no_member = "handler-dep-name:no-member" (name: &dyn std::fmt::Display, effect: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
+        "`{name}` is the dependency `{effect}`, which has no member `{member}`"
+    );
+    /// A dependency's name used as a value.
+    handler_dep_name_value = "handler-dep-name:value" (name: &dyn std::fmt::Display) => format!(
+        "`{name}` names a dependency of the enclosing handler, which is not a value: call one of its members (`{name}.member(…)`)"
+    );
+
+    // [handler-own-call]
+    /// A bare call of an own member inside a lambda.
+    handler_own_call_in_lambda = "handler-own-call:in-lambda" (member: &dyn std::fmt::Display, handler: &dyn std::fmt::Display) => format!(
+        "`{member}` is a member of handler `{handler}`, which a lambda cannot call: a function value runs \
+         wherever it is called, and the member runs on this activation's handler. Call it outside the lambda \
+         and capture the result"
+    );
+    /// A bare call of an own member whose name two faces share.
+    handler_own_call_overloaded = "handler-own-call:overloaded" (member: &dyn std::fmt::Display, handler: &dyn std::fmt::Display) => format!(
+        "`{member}` names more than one member of handler `{handler}` (a method serving two faces, or one beside a \
+         namespaced one), so a bare call cannot say which: give the methods different base names"
     );
 
     // [effect-handler-generics]

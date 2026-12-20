@@ -6314,12 +6314,7 @@ better than the intrinsic.
   use obligation, so it cannot coexist with `Linear`. (Neither target offers it
   either.)
 
-Two related recorded items: a **handler cannot dispatch to itself** — inside a
-member the bare member name is already taken (it means the handler registered
-*before* this one [effect-intercept]), so self-dispatch needs a different
-spelling, and that spelling is a language call (`self.bump()`, `self.bump()`, …);
-the workaround (a free fn both members call) is what std does and has cost
-nothing. And **two cuts inside the effect fusion** stay *reported* rather than
+A related recorded item: **two cuts inside the effect fusion** stay *reported* rather than
 mis-emitted [rs-effect-fusion]: a dependent handler using its own generic
 parameters in a member signature, and a `use` whose effect instance is still
 generic.

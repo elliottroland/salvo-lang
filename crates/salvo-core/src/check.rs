@@ -889,6 +889,10 @@ pub enum Callee {
     /// member (its own mailbox) or a mixed handler's sync member (the
     /// façade's addr), which the backends tell apart where they emit.
     OwnSend { member: String },
+    /// [handler-own-call] A bare call of one of the enclosing handler's own
+    /// members: run inline, in the current activation. `member` is the name
+    /// the lowering finds it by, `decl` its declaration.
+    OwnCall { member: String, decl: DeclId },
     /// [throw] The `throw(message)` operation.
     Throw,
     /// [union-tag-apply] `Good(x)`, the call form of `Good x`: no function
@@ -1445,6 +1449,8 @@ struct ListedEffect {
     /// The written entry it came from.
     span: Span,
     origin: EffectOrigin,
+    /// [handler-dep-name] The name a handler's dependency is written with.
+    name: Option<String>,
 }
 
 /// [qual-depend] One qualifier of a predicate `is` check, with the places
@@ -4813,6 +4819,8 @@ struct FnSig {
 struct HandlerSig {
     of_tys: Vec<Ty>,
     deps: Vec<EffectAvail>,
+    /// [handler-dep-name] The dependencies written with a name, by it.
+    dep_names: Vec<(String, Ty)>,
     spawns: bool,
     mixed: bool,
     /// [generic-canbe-mut] The type parameters the header was refused for
@@ -4911,6 +4919,17 @@ struct Checker<'p, 'r> {
     /// elsewhere. A member may use them exactly as if it had declared them,
     /// which it may not ([effect-member-no-effects]).
     handler_deps: Vec<EffectAvail>,
+    /// [handler-dep-name] The dependencies of that handler written with a
+    /// name (`[inner: Greeter]`), by it, with the effect instance each is.
+    handler_dep_names: Vec<(String, Ty)>,
+    /// [handler-dep-name] The instance a `name.member(…)` call is pinned to,
+    /// from the call's resolution to the choice among the effect's instances.
+    pinned_dep: Option<Ty>,
+    /// [handler-own-call] The handler a lambda being checked is written in.
+    lambda_handler: Option<&'p ast::HandlerDecl>,
+    /// [handler-own-call] Set by a bare call by name: the handler's own
+    /// member of that name is the call's candidate before anything else.
+    bare_own_call: bool,
     /// [mod-use] The effects the module's own `use H()` lines bind: in scope
     /// in every function of the module, never declared by one.
     module_avails: Vec<EffectAvail>,
@@ -5867,6 +5886,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             call_fixed_params: HashSet::new(),
             slot_override_spans: HashSet::new(),
             handler_deps: Vec::new(),
+            handler_dep_names: Vec::new(),
+            pinned_dep: None,
+            bare_own_call: false,
+            lambda_handler: None,
             module_avails: Vec::new(),
             runtime_files: Vec::new(),
             handler_ofs: Vec::new(),
@@ -6471,7 +6494,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 ),
             }
         };
-        let HandlerSig { of_tys, deps: handler_deps, spawns, mixed, mut not_mut_reported } = sig;
+        let HandlerSig { of_tys, deps: handler_deps, dep_names, spawns, mixed, mut not_mut_reported } = sig;
         // [proj-root-slot] A constructor parameter is a parameter.
         if iface {
             self.refuse_unsaid_signature_roots(&h.params, None, true);
@@ -6524,6 +6547,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let saved_deps =
             std::mem::replace(&mut self.handler_deps, handler_deps);
+        let saved_dep_names = std::mem::replace(&mut self.handler_dep_names, dep_names);
         let saved_spawns = std::mem::replace(&mut self.handler_spawns, spawns);
         let saved_own_handler = std::mem::replace(&mut self.own_handler, Some(h));
         let owner = self.name_key(h.name.span).decl;
@@ -6686,6 +6710,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             } else {
                 Vec::new()
             };
+            let saved_facade_names = if facade {
+                std::mem::take(&mut self.handler_dep_names)
+            } else {
+                Vec::new()
+            };
             let member_state: &[ast::FieldDecl] =
                 if facade { &[] } else { &h.state };
             // [linear-group] A handler member
@@ -6732,9 +6761,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.confined_state = saved_confined;
             if facade {
                 self.handler_deps = saved_facade_deps;
+                self.handler_dep_names = saved_facade_names;
             }
         }
         self.handler_deps = saved_deps;
+        self.handler_dep_names = saved_dep_names;
         self.handler_spawns = saved_spawns;
         self.own_handler = saved_own_handler;
         self.actor_owner = saved_owner;
@@ -6901,6 +6932,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         self.out.handler_shapes.insert(self.name_key(h.name.span), shape);
         let binder = Binder::Dep(self.name_key(h.name.span));
+        let dep_names: Vec<(String, Ty)> =
+            dep_list.iter().filter_map(|e| e.name.as_ref().map(|n| (n.clone(), e.ty.clone()))).collect();
         let deps: Vec<EffectAvail> = dep_list
             .into_iter()
             .map(|e| EffectAvail { ty: e.ty, binder, declared: true, claims: e.claims })
@@ -6919,7 +6952,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // send members and the state form the servant; the sync
         // members form the façade.
         let mixed = self.handler_is_mixed(h);
-        HandlerSig { of_tys, deps, spawns, mixed, not_mut_reported: HashSet::new() }
+        HandlerSig { of_tys, deps, dep_names, spawns, mixed, not_mut_reported: HashSet::new() }
     }
 
 
@@ -6941,6 +6974,22 @@ impl<'p, 'r> Checker<'p, 'r> {
                         &p.name.name,
                     ),
                 );
+            }
+        }
+        // [handler-dep-name] A dependency's name is one more name a member
+        // body reads bare.
+        for n in h.effect_names.iter().flatten() {
+            let clash = if h.params.iter().any(|c| c.name.name == n.name) {
+                Some("constructor parameter")
+            } else if h.state.iter().any(|s| s.name.name == n.name) {
+                Some("state field")
+            } else if h.fns.iter().chain(h.init.iter()).any(|f| f.params.iter().any(|p| p.name.name == n.name)) {
+                Some("member parameter")
+            } else {
+                None
+            };
+            if let Some(what) = clash {
+                self.error(n.span, messages::handler_dep_name_clash(&n.name, &h.name.name, &what));
             }
         }
         for f in h.fns.iter().chain(h.init.iter()) {
@@ -15879,7 +15928,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         } else {
             self.lower_claims(claims, &ty)
         };
-        out.push(ListedEffect { ty, claims, span: site, origin });
+        out.push(ListedEffect { ty, claims, span: site, origin, name: None });
     }
 
     /// [effect-prereq] Adds, transitively, what the listed effects imply.
@@ -15892,7 +15941,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             i += 1;
             for (implied, by) in self.prerequisites_of(&ty) {
                 if !out.iter().any(|e| e.ty == implied) {
-                    out.push(ListedEffect { ty: implied, claims: Vec::new(), span, origin: EffectOrigin::Prereq(by) });
+                    out.push(ListedEffect { ty: implied, claims: Vec::new(), span, origin: EffectOrigin::Prereq(by), name: None });
                 }
             }
         }
@@ -16997,6 +17046,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         #[cfg(debug_assertions)]
         if self.lookup(&id.name).is_none() {
             self.check_value_members(id);
+        }
+        // [handler-dep-name] A dependency's name names an instance, not a value.
+        if self.dep_named(&id.name).is_some() {
+            self.error(id.span, messages::handler_dep_name_value(&id.name));
+            return Ty::Unknown;
         }
         // [let-const] Tooling shows a read of a `const` local as one.
         if self.lookup(&id.name).is_some_and(|v| self.const_locals.contains(&v.id)) {
@@ -24537,6 +24591,56 @@ impl<'p, 'r> Checker<'p, 'r> {
             .collect()
     }
 
+    /// [handler-dep-name] The effect instance the name `name` is, when a
+    /// handler member is being checked and nothing local shadows it.
+    fn dep_named(&self, name: &str) -> Option<Ty> {
+        if self.own_handler.is_none() && self.facade_handler.is_none() {
+            return None;
+        }
+        let ty = self.handler_dep_names.iter().find(|(n, _)| n == name).map(|(_, t)| t.clone())?;
+        self.lookup(name).is_none().then_some(ty)
+    }
+
+    /// [handler-dep-name] `inner.member(args)`: a call of `member` of the
+    /// effect the dependency `inner` is, answered by that instance alone
+    /// ([effect-intercept]'s own dependency included).
+    #[allow(clippy::too_many_arguments)]
+    fn check_dep_call(
+        &mut self,
+        base: &'p Ident,
+        ty: Ty,
+        field: &'p Ident,
+        type_args: &'p [ast::Type],
+        args: &'p [Expr],
+        named: &'p [ast::NamedArg],
+        expected: Option<&Ty>,
+        span: Span,
+    ) -> Ty {
+        let effect_key = match ty.strip_quals() {
+            Ty::Named { name, .. } => name.clone(),
+            _ => String::new(),
+        };
+        let Some(decl) = self.symbols.effects.get(effect_key.as_str()).copied() else {
+            for a in args {
+                self.check_expr(a, None);
+            }
+            return Ty::Unknown;
+        };
+        if crate::effect_members_named(decl, &field.name).is_empty() {
+            for a in args {
+                self.check_expr(a, None);
+            }
+            self.error(field.span, messages::handler_dep_name_no_member(&base.name, &decl.name.name, &field.name));
+            return Ty::Unknown;
+        }
+        self.record_def_ref(field.span, &field.name);
+        let arg_refs: Vec<&'p Expr> = args.iter().collect();
+        self.pinned_dep = Some(ty);
+        let out = self.resolve_named_call(&field.name, field.span, type_args, &arg_refs, named, expected, Some(Selector::Effect(decl)), span);
+        self.pinned_dep = None;
+        out
+    }
+
     /// [actor-self-send] `self.k(args)` — send a message to **the actor this
     /// member belongs to**: the one thing a member cannot say with an
     /// unqualified call, since that would be self-dispatch (a handler has no
@@ -31665,7 +31769,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     other => {
                         let ty = self.lower_type_subst(other, subst, depth);
                         if !listed.iter().any(|e| e.ty == ty) {
-                            listed.push(ListedEffect { ty, claims: Vec::new(), span: other.span(), origin: EffectOrigin::Written });
+                            listed.push(ListedEffect { ty, claims: Vec::new(), span: other.span(), origin: EffectOrigin::Written, name: None });
                         }
                     }
                 }
@@ -32951,7 +33055,11 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     fn handler_dep_list_here(&mut self, h: &'p ast::HandlerDecl) -> Vec<ListedEffect> {
         let mut out: Vec<ListedEffect> = Vec::new();
-        for eff in h.effects.iter().flatten() {
+        // [handler-dep-name] A dependency of an effect the handler implements
+        // is named, since its bare calls reach the handler's own members.
+        let faces: Vec<Ty> = h.of.iter().map(|t| self.lower_type(t)).collect();
+        for (at, eff) in h.effects.iter().flatten().enumerate() {
+            let dep_name = h.effect_names.get(at).and_then(|n| n.as_ref());
             let r = match eff {
                 EffectRef::Use(span) => {
                     self.error(*span, messages::effect_handler_deps_use(&h.name.name));
@@ -32986,6 +33094,21 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     continue;
                 }
+                let mut e = e;
+                if e.origin == EffectOrigin::Written {
+                    match dep_name {
+                        Some(n) => {
+                            if out.iter().any(|o| o.name.as_deref() == Some(n.name.as_str())) {
+                                self.error(n.span, messages::handler_dep_name_duplicate(&n.name, &h.name.name));
+                            }
+                            e.name = Some(n.name.clone());
+                        }
+                        None if faces.contains(&e.ty) => {
+                            self.error(r.span, messages::handler_dep_name_interception(&h.name.name, &e.ty));
+                        }
+                        None => {}
+                    }
+                }
                 out.push(e);
             }
         }
@@ -32997,7 +33120,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let faces: Vec<(Ty, Span)> = h.of.iter().map(|t| (self.lower_type(t), t.span())).collect();
             let mut implied: Vec<ListedEffect> = faces
                 .iter()
-                .map(|(ty, span)| ListedEffect { ty: ty.clone(), claims: Vec::new(), span: *span, origin: EffectOrigin::Written })
+                .map(|(ty, span)| ListedEffect { ty: ty.clone(), claims: Vec::new(), span: *span, origin: EffectOrigin::Written, name: None })
                 .collect();
             self.add_prerequisites(&mut implied);
             for e in implied.into_iter().filter(|e| e.origin != EffectOrigin::Written) {
@@ -42636,6 +42759,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // minted it — none of which travels with a function value.
         let saved_can_spawn = std::mem::replace(&mut self.can_spawn, false);
         let saved_own_handler = self.own_handler.take();
+        // [handler-own-call] Kept to refuse a bare call of one of its members
+        // by name: a function value runs wherever it is called.
+        let outer_handler = saved_own_handler.or(self.lambda_handler);
+        let saved_lambda_handler = std::mem::replace(&mut self.lambda_handler, outer_handler);
         let ret = match body {
             // [type-none-unit] `(v: Int) -> None` into a `(v: Int) -> Str?` slot
             // answers the slot's optional: typed as answering `None` alone,
@@ -42680,6 +42807,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         self.loop_stack = saved_loops;
         self.can_spawn = saved_can_spawn;
+        self.lambda_handler = saved_lambda_handler;
         self.own_handler = saved_own_handler;
         self.ret_ty = saved_ret;
         self.ret_refused = saved_ret_refused;
@@ -52853,6 +52981,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
             }
+            // [handler-dep-name] `inner.greet(name)`: a member of the effect a
+            // handler's named dependency is, on that instance.
+            if let (Expr::Ident(b), false) = (&**base, *grouped) {
+                if let Some(ty) = self.dep_named(&b.name) {
+                    return self.check_dep_call(b, ty, field, type_args, args, named, expected, span);
+                }
+            }
             // [fn-reach] `Fs.close(h)`: an effect is the namespace of its
             // members, so `Effect.member(args)` is `member@Effect(args)`.
             if let (Expr::Ident(e), false) = (&**base, *grouped) {
@@ -53015,6 +53150,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             self.written_fns = self.written_scope(id);
             self.type_callee_next = type_callee;
+            self.bare_own_call = true;
             return self.resolve_named_call(
                 &id.name, id.span, type_args, &arg_refs, named, expected, None, span,
             );
@@ -56299,6 +56435,35 @@ impl<'p, 'r> Checker<'p, 'r> {
             None => TypeCallee::of_name(&Ident { name: name.to_string(), span: name_span }),
         };
         let exclude_stamp = std::mem::take(&mut self.site_excludes_stamp);
+        // [handler-dep-name] The instance a named dependency's call is pinned to.
+        let pin = self.pinned_dep.take();
+        // [handler-own-call] A bare call inside a handler reaches the
+        // handler's own member of that name first, run inline; only
+        // when it has none does the name resolve as it does elsewhere.
+        let own_first = std::mem::take(&mut self.bare_own_call) && at.is_none();
+        let own_cands: Vec<CallCand<'p>> = match self.own_handler {
+            Some(h) if own_first => h
+                .fns
+                .iter()
+                .filter(|f| !f.is_send && crate::handler_method_head(&f.name.name).1 == name)
+                // A mixed handler's sync members are its façade's: the servant has none to run.
+                .filter(|_| self.facade_handler.is_some() || !self.handler_is_mixed(h))
+                .map(|decl| CallCand::Own { handler: h, decl })
+                .collect(),
+            _ => Vec::new(),
+        };
+        let own_called = !own_cands.is_empty();
+        if let Some(h) = self.lambda_handler.filter(|_| own_first && self.own_handler.is_none()) {
+            if h.fns.iter().any(|f| !f.is_send && crate::handler_method_head(&f.name.name).1 == name) {
+                if pre_typed.is_none() {
+                    for a in args {
+                        self.check_expr(a, None);
+                    }
+                }
+                self.error(span, messages::handler_own_call_in_lambda(&name, &h.name.name));
+                return Ty::Unknown;
+            }
+        }
         // 1. The candidates [fn-overload] [effect-member-overload]: the
         // visible fns of the name and the members of the available effects
         // declaring it, as **one set** ranked by one rule (R10 P4, the pipeline record
@@ -56318,10 +56483,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(e) = effect_sel {
             for f in crate::effect_members_named(e, name) {
                 if !self.shape_refused(f) {
-                    member_cands.push(self.member_cand(e, f));
+                    member_cands.push(match &pin {
+                        Some(ty) => CallCand::Member { effect: e, decl: f, instance: Some(ty.clone()) },
+                        None => self.member_cand(e, f),
+                    });
                 }
             }
-        } else if at.is_none() {
+        } else if at.is_none() && !own_called {
             if let Some(members) = self.effect_members_in(written, name) {
                 // [effect-available] **Availability decides first**
                 // (2026-09-14): a member call needs an instance, so only the
@@ -56385,7 +56553,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // 2. Function overloads [fn-overload] (fn declarations, else
         // signatures).
         let mut fn_entries: Vec<crate::resolve::FnEntry<'p>> =
-            if effect_sel.is_some() { Vec::new() } else { self.overloads_in(written, name) };
+            if effect_sel.is_some() || own_called { Vec::new() } else { self.overloads_in(written, name) };
         // [comptime-site-self] `[site]/name(…)` leaves out the fn being stamped, for this call's
         // own candidates only: what the picked fn's implicit fills reach is resolved apart.
         let mut left_out = false;
@@ -56421,7 +56589,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 ctor_forms = Some((callee_path.written(), join_forms(&forms)));
             }
         }
-        let candidates: Vec<CallCand<'p>> = fn_entries.into_iter().map(CallCand::Fn).chain(member_cands).collect();
+        let candidates: Vec<CallCand<'p>> = fn_entries.into_iter().map(CallCand::Fn).chain(member_cands).chain(own_cands).collect();
         if candidates.is_empty() {
             // 3. Handler constructor.
             let arg_tys: Vec<Ty> = match &pre_typed {
@@ -56533,9 +56701,23 @@ impl<'p, 'r> Checker<'p, 'r> {
             if self.for_site.is_none() {
                 self.record_def_ref(name_span, name);
             }
+            self.pinned_dep = pin;
             return self.finish_member_call(
                 effect, member, subst, type_args, args, &arg_tys, named, expected, typed_only, stand_in, span,
             );
+        }
+        if own_called && best.key.is_none() {
+            // [handler-own-call] The member, run inline.
+            if let Some(h) = self.own_handler {
+                match self.own_target_key(h, best.decl) {
+                    Some(member) => {
+                        let decl = self.name_key(best.decl.name.span).decl;
+                        self.record_def_ref(name_span, name);
+                        self.record_callee(self.key(span), Callee::OwnCall { member, decl });
+                    }
+                    None => self.error(span, messages::handler_own_call_overloaded(&name, &h.name.name)),
+                }
+            }
         }
         if let Some(key) = best.key {
             self.record_callee(self.key(span), Callee::Fn { decl: key, type_args: Vec::new() });
@@ -56824,7 +57006,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         self.call_fixed_params = fixed_names;
         let outer = std::mem::replace(&mut self.implicit_sources, sources);
-        self.resolve_implicits(decl, best_key, &mut subst, &callee_generics, named, span);
+        if best_key.is_none() && own_called {
+            // [handler-own-call] An own member's implicits, read off its declaration:
+            // a sibling's body may not be checked yet.
+            let implicits = self.collect_implicits(decl);
+            self.fill_implicits(&implicits, &decl.name.name, &mut subst, &callee_generics, named, span);
+        } else {
+            self.resolve_implicits(decl, best_key, &mut subst, &callee_generics, named, span);
+        }
         self.implicit_sources = outer;
         if let (Some(key), false) = (best_key, stand_in) {
             self.note_self_call(decl, key, args, named, span);
@@ -58580,6 +58769,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         span: Span,
     ) -> Ty {
         self.record_member_call(effect, member, span);
+        let pin = self.pinned_dep.take();
         self.record_root_bindings(member, args, named, arg_tys, !typed_only || !stand_in, span);
         // [throw] The throw effect has no handler: the delimiter is `try`.
         if effect.name.name == THROW_EFFECT {
@@ -58622,6 +58812,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .visible_avail()
             .into_iter()
             .filter(|a| matches!(&a.ty, Ty::Named { name, .. } if *name == effect_key))
+            .filter(|a| pin.as_ref().is_none_or(|p| a.ty == *p && matches!(a.binder, Binder::Dep(_))))
             .collect();
         let candidates: Vec<Ty> = avails.iter().map(|a| a.ty.clone()).collect();
         let resolved: Option<Ty> = if !type_args.is_empty() {
@@ -58937,8 +59128,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [effect-available] A member call with no instance of its effect in
-    /// scope, reported for what it is: inside a handler of that effect,
-    /// self-dispatch (whose remedy, for a send member, is `self.k(…)`); in a
+    /// scope, reported for what it is: inside a handler of that effect, a
+    /// call of its own effect through the effect (whose remedy is the bare
+    /// call [handler-own-call], or `self.k(…)` for a send member); in a
     /// façade member, one of the servant's dependencies; otherwise a missing
     /// handler.
     fn report_member_without_instance(&mut self, effect: &'p EffectDecl, member: &'p FnDecl, effect_key: &str, span: Span) {
@@ -58956,7 +59148,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                         member.name.name
                     )
                 } else {
-                    "Move the shared logic into a function both members call".to_string()
+                    format!(
+                        "Call it bare, `{}(…)`, to run this handler's own member",
+                        member.name.name
+                    )
                 };
                 self.error(span, messages::effect_available_own_effect(&member.name.name, &of, &remedy))
             }

@@ -73,6 +73,9 @@ pub struct Parser<'s> {
     /// Depth of explicit grouping (parens/brackets); newlines are ignored
     /// inside groups.
     group_depth: u32,
+    /// [handler-dep-name] Set while a handler's dependency list is parsed:
+    /// where the names its entries are written with go, parallel to the entries.
+    dep_names: Option<Vec<Option<Ident>>>,
     /// [type-array] How many `namespace` bodies enclose the item being
     /// parsed: a member is always named through its namespace (`Json.Array`),
     /// so it may take a name a bare type cannot.
@@ -389,6 +392,7 @@ impl<'s> Parser<'s> {
             line_starts,
             pending_deductions: Vec::new(),
             group_depth: 0,
+            dep_names: None,
             namespace_depth: 0,
             no_struct: false,
             in_compfn: false,
@@ -3102,8 +3106,12 @@ impl<'s> Parser<'s> {
         // exactly as a fn's: `handler Stamped [Logger, Clock] for Logger`.
         // They have no names because nothing can refer to them — a member
         // body calls their members like any other code.
+        let mut effect_names: Vec<Option<Ident>> = Vec::new();
         let effects = if self.at(&TokenKind::LBracket) {
-            Some(self.parse_effect_list()?)
+            self.dep_names = Some(Vec::new());
+            let list = self.parse_effect_list();
+            effect_names = self.dep_names.take().unwrap_or_default();
+            Some(list?)
         } else {
             None
         };
@@ -3292,6 +3300,7 @@ impl<'s> Parser<'s> {
             generic_not_canbe,
             params,
             effects,
+            effect_names,
             of,
             of_claims,
             init,
@@ -3791,7 +3800,21 @@ impl<'s> Parser<'s> {
         self.expect(&TokenKind::LBracket)?;
         self.group_depth += 1;
         let mut effects = Vec::new();
+        let mut names: Vec<Option<Ident>> = Vec::new();
         while !self.at(&TokenKind::RBracket) && !self.at_eof() {
+            // [handler-dep-name] `inner: Greeter`: a dependency's name, in a
+            // handler's list only.
+            let mut dep_name = None;
+            if matches!(self.kind(), TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase() || c == '_'))
+                && matches!(self.peek_at(1).kind, TokenKind::Colon)
+            {
+                let name = self.ident()?;
+                self.bump();
+                if self.dep_names.is_none() {
+                    self.error(messages::handler_dep_name_outside_handler(&name.name), name.span);
+                }
+                dep_name = Some(name);
+            }
             match self.kind() {
                 TokenKind::KwUse => {
                     let tok = self.bump();
@@ -3824,12 +3847,22 @@ impl<'s> Parser<'s> {
                     }
                 },
             }
+            if let Some(n) = &dep_name {
+                if matches!(effects.last(), Some(EffectRef::Use(_) | EffectRef::Spawn(_))) {
+                    self.error(messages::handler_dep_name_capability(&n.name), n.span);
+                }
+            }
+            names.push(dep_name);
+            names.resize(effects.len(), None);
             if self.eat(&TokenKind::Comma).is_none() {
                 break;
             }
         }
         self.group_depth -= 1;
         self.expect(&TokenKind::RBracket)?;
+        if let Some(out) = self.dep_names.as_mut() {
+            *out = names;
+        }
         Some(effects)
     }
 

@@ -552,7 +552,7 @@ fn each_operand(e: &Expr, f: &mut impl FnMut(&Expr)) {
                 f(a);
             }
         }
-        ExprKind::SelfSend { args, .. } => {
+        ExprKind::SelfSend { args, .. } | ExprKind::OwnCall { args, .. } => {
             for a in args {
                 f(a);
             }

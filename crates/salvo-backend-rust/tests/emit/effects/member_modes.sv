@@ -33,13 +33,13 @@ handler Direct for Sink {
     }
 }
 
-handler Doubling [Sink] for Sink {
+handler Doubling [inner: Sink] for Sink {
     fn take(t: Token) -> Int => !t {
-        return take(t) * 2
+        return inner.take(t) * 2
     }
     fn bump(t: Mut Token) -> None => t: Mut {
-        bump(t)
-        bump(t)
+        inner.bump(t)
+        inner.bump(t)
     }
 }
 

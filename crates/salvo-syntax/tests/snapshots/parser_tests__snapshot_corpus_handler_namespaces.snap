@@ -338,6 +338,7 @@ Module {
                     },
                 ],
                 effects: None,
+                effect_names: [],
                 of: [
                     Named {
                         qualifiers: [],

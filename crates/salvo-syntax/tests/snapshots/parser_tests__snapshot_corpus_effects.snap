@@ -317,6 +317,7 @@ Module {
                     },
                 ],
                 effects: None,
+                effect_names: [],
                 of: [
                     Named {
                         qualifiers: [],
@@ -555,6 +556,7 @@ Module {
                 generic_not_canbe: [],
                 params: [],
                 effects: None,
+                effect_names: [],
                 of: [
                     Named {
                         qualifiers: [],

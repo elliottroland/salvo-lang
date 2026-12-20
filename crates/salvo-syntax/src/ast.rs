@@ -1310,10 +1310,15 @@ pub struct HandlerDecl {
     pub params: Vec<Param>,
     /// The effects this handler *depends on*, written like a fn's
     /// ([effect-handler-deps]): `handler Stamped [Logger, Clock] for Logger`.
-    /// They are supplied by the compiler at the `use` site, so they are
-    /// unnamed — the members reach them by calling their members, exactly as
-    /// any other code does. `None` when the list is absent, as on a fn.
+    /// They are supplied by the compiler at the `use` site; a member reaches
+    /// one by calling its members, as any other code does, or through the
+    /// name the entry is written with ([handler-dep-name]). `None` when the
+    /// list is absent, as on a fn.
     pub effects: Option<Vec<EffectRef>>,
+    /// [handler-dep-name] Parallel to `effects`: the name a dependency is
+    /// written with (`[inner: Greeter]`), by which a member calls it
+    /// (`inner.greet(name)`). Empty when the list is absent.
+    pub effect_names: Vec<Option<Ident>>,
     /// [effect-handler-multi] The effects this handler *implements*, in
     /// declaration order: `handler ManualTime() for Timer, TimerCtl`. Always at
     /// least one, and one is the common case — several is how a handler wears

@@ -6,7 +6,9 @@
 
 use salvo_core::types::Ty;
 use salvo_syntax::known;
-use salvo_core::ir::{Decl, Expr, ExprKind, FnDecl, ImplDecl, InterfaceDecl, Local, ReplyTarget};
+use salvo_core::ir::{Decl, Expr, ExprKind, FnDecl, ImplDecl, InterfaceDecl, Local, Param, PassMode, ReplyTarget};
+
+use super::decls::FnPos;
 
 use super::body::rs_local;
 use super::{is_copy_ty, ModuleEmitter};
@@ -600,6 +602,64 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return format!("{{ {lets}crate::scheduler::salvo_send(self.__addr_, std::boxed::Box::new({built})) }}");
         }
         format!("{{ {lets}match self.__addr_ {{ Some(__a_) => crate::scheduler::salvo_send(__a_, std::boxed::Box::new({built})), None => self.{}({}) }} }}", rs_ident(member), names.join(", "))
+    }
+
+    /// [handler-own-call] A call of one of the enclosing handler's own
+    /// members, run inline: a face's member through its trait with the
+    /// handler itself as the instance, any other as an inherent method.
+    pub fn own_call(&mut self, member: &str, args: &[Expr], indent: usize) -> String {
+        let Some(hname) = self.f.current_impl.clone() else {
+            self.error(messages::rs_actor_self_send_outside_actor());
+            return "()".to_string();
+        };
+        let Some(h) = self.s.impl_decl(&hname) else { return "()".to_string() };
+        let faces: Vec<&InterfaceDecl> = h
+            .faces
+            .iter()
+            .filter_map(|f| match f.strip_quals() {
+                Ty::Named { name, .. } => self.s.interface(name),
+                _ => None,
+            })
+            .collect();
+        let served = |m: &salvo_core::ir::Member, f: &InterfaceDecl| salvo_core::handler_method_serves(member, &f.name, &m.name);
+        if let Some(face) = faces.iter().find(|f| f.members.iter().any(|m| served(m, f))) {
+            let fm = face.members.iter().find(|m| served(m, face)).unwrap();
+            // [rs-mixed] A façade wears the stateless trait.
+            let stateful = h.stateful && !self.f.in_facade;
+            let tr = self.path_in(face.id.module(), &if stateful { stateful_trait_name(&face.name) } else { stateless_trait_name(&face.name) });
+            let mut ps = self.s.unalias_params(&fm.params);
+            if fm.send {
+                ps.iter_mut().for_each(|p| p.mode = PassMode::Moved);
+            }
+            let a = self.args(&ps, args, FnPos::DynParam, indent);
+            let (lets, a) = Self::hoisted_own_args(args, a);
+            let all: Vec<String> = std::iter::once("self".to_string()).chain(a).collect();
+            let call = format!("{tr}::{}({})", member_ident(&fm.emitted_name), all.join(", "));
+            return if lets.is_empty() { call } else { format!("{{ {lets}{call} }}") };
+        }
+        let own = h.members.iter().find(|f| f.name == member);
+        let mut ps: Vec<Param> = own
+            .map(|f| self.fn_params(f).into_iter().skip(f.effect_params).take(f.params.len() - f.effect_params - f.implicit_params).collect())
+            .unwrap_or_default();
+        if own.is_some_and(|f| f.send) {
+            ps.iter_mut().for_each(|p| p.mode = PassMode::Moved);
+        }
+        let a = self.args(&ps, args, FnPos::Param, indent);
+        let (lets, a) = Self::hoisted_own_args(args, a);
+        let call = format!("self.{}({})", rs_ident(member), a.join(", "));
+        if lets.is_empty() { call } else { format!("{{ {lets}{call} }}") }
+    }
+
+    /// [handler-own-call] An argument that may itself use the handler (a call
+    /// of another own member) is evaluated ahead of the call, in order:
+    /// the call holds the handler mutably while its arguments are read.
+    fn hoisted_own_args(args: &[Expr], rendered: Vec<String>) -> (String, Vec<String>) {
+        if args.iter().all(|x| matches!(x.kind, ExprKind::Read { .. } | ExprKind::Int(_) | ExprKind::Long(_) | ExprKind::Bool(_) | ExprKind::Str(_))) {
+            return (String::new(), rendered);
+        }
+        let names: Vec<String> = (0..rendered.len()).map(|i| format!("__o{i}_")).collect();
+        let lets: String = rendered.iter().zip(&names).map(|(c, n)| format!("let {n} = {c}; ")).collect();
+        (lets, names)
     }
 
     /// [actor-protocol-hash] `salvo_set_protocols` at the top of `main`.

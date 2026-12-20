@@ -168,6 +168,30 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — Handlers call their own members by default; no `@` is left (naming P8c) ([handler-own-call] [handler-dep-name] [actor-self-send] [handler-init] [comptime-hygiene] [at-selector])
+
+NAMING_PLAN.md P8c, NAMING.md decision 18 (user, 2026-12-17). Built in slices, each its own commit.
+
+- **`[site]/name`** replaces `name@[site]` (and `[site canbe self]/name`): a module path of one segment no module can be named.
+- **`self.k(…)`** is the send to the handler's own mailbox (`k@self` before), `self.(Ask.arrived)(…)` where two methods share a base name; inline when the handler is `use`-bound.
+  **`self`** alone is the handler's address under all its actor faces, `eff[F1, …, Fn]`, fitting a place that wants one face by set-subsumption; `self[Face]` projects one
+  (`self@Face` before). A plain face is not in it, a handler with no actor face has no `self` (`actor-self-send:no-actor-face`), and naming it makes the handler spawn-only.
+  `self` is a keyword in an expression.
+- **A bare call inside a handler reaches its own member first** [handler-own-call]: `Callee::OwnCall`, IR `ExprKind::OwnCall`, run inline on the handler itself (Rust: the face's
+  trait with `self`, or the stateless trait in a mixed handler's façade, arguments evaluated ahead of the call since the call holds `&mut self`; Kotlin: `this` or the face object).
+  `send fn` members keep their rules (servant send in a mixed handler, `self.k(…)` elsewhere); a mixed handler's servant runs no sync member.
+- **Named dependencies** [handler-dep-name]: `handler Loud [inner: Greeter] for Greeter`, `inner.greet(n)` calls that instance alone (the call's candidate is pinned to it, and
+  `finish_member_call` filters the instances by it). An unnamed dependency of an implemented effect is `handler-dep-name:interception`; a name may not repeat or clash with a
+  constructor parameter, state field or member parameter. Named dependencies tell two instances of one generic effect apart. The AST keeps the names beside the entries,
+  `HandlerDecl::effect_names`.
+- **The rewrite**: two throwaway scripts, one for the `@self` and `self@` sites and one for the 14 interceptors (a handler `[E] for E` became `[inner: E]` and its calls of the effect's members
+  in the body `inner.k(…)`), across std (`RestrictedFs`), the examples (`effects`), run, check and emit data, the docs and this file. One run-data program called a free function a
+  member's name hid; it says `main/label(…)` now.
+- **Gone**: the "a handler cannot call itself" section and the ROADMAP gap; `effect-available:own-effect` now fires only for `E.m()` of the handler's own effect with nothing else in
+  scope, and names the bare call as the remedy.
+- **Tests** (across the slices' commits): check data `handlers/own_member_default.sv`, `handlers/named_dependency.sv`, `handlers/self_value.sv`, `comptime/site_slash.sv`; run data `effects/own_members.sv`,
+  `effects/named_dependencies.sv`, `actors/own_member_in_a_mixed_handler.sv`, `actors/self_value.sv`.
+
 ### 2026-12-30 — A full name is one function (naming P8b) ([fn-unique] [fn-overload-duplicate] [fn-overload-return] [effect-member-unique] [iter-fn] [fn-by])
 
 NAMING_PLAN.md P8b, after hard stop 3. Two functions with one module, one namespace and one base name are `fn-unique:duplicate-name`, naming both, whatever their parameters and
@@ -71649,7 +71673,7 @@ snapshot diffs.
   console, …)` and rustc caught the type mismatch. Whenever two tables are
   meant to agree position by position, test the positions, not just the sets.
 - **A handler member's parameter mode is the effect's, not the handler's**
-  (2026-09-28). `handler Twice [Store<Int>] for Store<Int> { fn keep(value:
+  (2026-09-28). `handler Twice [inner: Store<Int>] for Store<Int> { fn keep(value:
   Int) … }` implements `Store<T>`'s `fn keep(value: T)`; the trait method
   takes `&T` (a generic position is never Copy), so the handler's `keep` must
   take `&i32` even though `Int` is Copy in its own right. `member_param_mode`

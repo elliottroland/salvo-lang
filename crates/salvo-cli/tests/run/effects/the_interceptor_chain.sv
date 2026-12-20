@@ -32,10 +32,10 @@ handler PlainLogger [Console] for Logger {
     }
 }
 
-handler Shout [Logger, Counter] for Logger {
+handler Shout [inner: Logger, Counter] for Logger {
     fn log(m: Str) -> None => m {
         bump()
-        log("${m}!")
+        inner.log("${m}!")
     }
 }
 

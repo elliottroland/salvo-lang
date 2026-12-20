@@ -2108,8 +2108,18 @@ impl<'n> Printer<'n> {
             self.params(&h.params, &[], after_generics(h.name.span, &h.generics, &h.generic_not_canbe));
         }
         if let Some(effects) = &h.effects {
-            self.push(" ");
-            self.effect_list(effects);
+            self.push(" [");
+            for (i, e) in effects.iter().enumerate() {
+                if i > 0 {
+                    self.push(", ");
+                }
+                if let Some(Some(name)) = h.effect_names.get(i) {
+                    self.push(&name.name);
+                    self.push(": ");
+                }
+                self.effect_ref(e);
+            }
+            self.push("]");
         }
         self.push(" for ");
         for (i, face) in h.of.iter().enumerate() {

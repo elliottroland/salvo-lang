@@ -808,6 +808,10 @@ impl<'a> Dumper<'a> {
                 let _ = write!(self.out, "self_send {member}");
                 self.args(args, indent);
             }
+            ExprKind::OwnCall { member, args } => {
+                let _ = write!(self.out, "own_call {member}");
+                self.args(args, indent);
+            }
             ExprKind::Unsupported(what) => {
                 let _ = write!(self.out, "UNSUPPORTED({what})");
             }

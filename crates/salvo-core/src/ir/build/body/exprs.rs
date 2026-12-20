@@ -2272,6 +2272,15 @@ impl<'a, 'p> Lower<'a, 'p> {
                 return Expr { ty, span, kind: ExprKind::Send { addr: Box::new(addr), member: MemberRef { interface, index }, args: a } };
             }
         }
+        // [handler-own-call] A bare call of the handler's own member: inline.
+        if let Some(CalleeKind::OwnCall { member, decl }) = callee_kind.clone() {
+            let all_args: Vec<&AExpr> = args.iter().collect();
+            let own = self.ctx.fn_by_key(decl);
+            let (mut lowered, prelude) = self.args_for(own.map(|d| Callee::Fn(decl, d)), &all_args, named, span);
+            lowered.extend(self.implicit_list(&checked.implicit_args.get(&key).cloned().unwrap_or_default(), named, span));
+            let call = Expr { ty, span, kind: ExprKind::OwnCall { member, args: lowered } };
+            return if prelude.is_empty() { call } else { self.block_expr(prelude, call, span) };
+        }
         if let Some(CalleeKind::OwnSend { member }) = callee_kind.clone() {
             // [fn-uniform] `x.k(a)` reaching a servant send is `k(x, a)`.
             let mut a: Vec<Expr> = Vec::with_capacity(args.len() + 1);
@@ -5140,7 +5149,7 @@ fn visit_reads(e: &Expr, f: &mut dyn FnMut(&Local)) {
                 visit_reads(a, f);
             }
         }
-        ExprKind::SelfSend { args, .. } => {
+        ExprKind::SelfSend { args, .. } | ExprKind::OwnCall { args, .. } => {
             for a in args {
                 visit_reads(a, f);
             }

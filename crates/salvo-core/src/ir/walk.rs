@@ -131,7 +131,7 @@ fn expr(e: &mut Expr, f: &mut impl FnMut(&mut Expr)) {
         | ExprKind::Unsupported(_)
         | ExprKind::ProjProbe(_) => {}
         ExprKind::Read { place: p, .. } => place(p, f),
-        ExprKind::Call { args, .. } | ExprKind::Op { args, .. } | ExprKind::SelfSend { args, .. } => all(args, f),
+        ExprKind::Call { args, .. } | ExprKind::Op { args, .. } | ExprKind::SelfSend { args, .. } | ExprKind::OwnCall { args, .. } => all(args, f),
         ExprKind::MemberCall { instance, args, .. } | ExprKind::HandlerCall { instance, args, .. } => {
             expr(instance, f);
             all(args, f);
@@ -481,7 +481,7 @@ fn expr_tys(e: &mut Expr, f: &mut impl FnMut(&mut Ty)) {
             }
             exprs_tys(args, f);
         }
-        ExprKind::Op { args, .. } | ExprKind::SelfSend { args, .. } => exprs_tys(args, f),
+        ExprKind::Op { args, .. } | ExprKind::SelfSend { args, .. } | ExprKind::OwnCall { args, .. } => exprs_tys(args, f),
         ExprKind::MemberCall { instance, type_args, args, .. } => {
             expr_tys(instance, f);
             for t in type_args {

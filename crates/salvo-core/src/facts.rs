@@ -104,6 +104,7 @@ fn decl(out: &mut String, program: &Program, checked: &Checked, file: usize, id:
             Some(Callee::Computed { .. }) => row.push_str("  -> computed"),
             Some(Callee::Send { effect, index, .. }) => row.push_str(&format!("  -> send {}.#{index}", crate::typekey::shown_text(&effect.to_string()))),
             Some(Callee::OwnSend { member }) => row.push_str(&format!("  -> own send {member}")),
+            Some(Callee::OwnCall { member, .. }) => row.push_str(&format!("  -> own call {member}")),
             Some(Callee::Throw) => row.push_str("  -> throw"),
             Some(Callee::Tag) => row.push_str("  -> tag"),
             None => {}

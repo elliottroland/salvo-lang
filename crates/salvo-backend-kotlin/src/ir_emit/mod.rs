@@ -2366,6 +2366,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
             ExprKind::SelfSend { member, args } => self.self_send(member, args, indent),
+            ExprKind::OwnCall { member, args } => self.own_call(member, args, indent),
             ExprKind::Unsupported(what) => {
                 self.error(messages::kt_ir_unsupported_node(&what));
                 "kotlin.TODO()".to_string()

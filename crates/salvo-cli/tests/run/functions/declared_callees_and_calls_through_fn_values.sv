@@ -52,7 +52,7 @@ fn roots(salvo: Int) [] -> Str => salvo {
 
 handler LabelsH for Labels {
     fn label(n: Int) -> Str {
-        return "member, ${label(n)}, ${apply(label, n)}"
+        return "member, ${main/label(n)}, ${apply(label, n)}"
     }
 }
 

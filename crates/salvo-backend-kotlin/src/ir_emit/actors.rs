@@ -629,6 +629,41 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         format!("kotlin.run {{ val __a_ = __addr_; if (__a_ != null) salvo.SalvoSched.send(__a_, {built}) else {this_}.{kt}({a}) }}")
     }
 
+    /// [handler-own-call] A call of one of the enclosing handler's own
+    /// members, run inline.
+    pub(super) fn own_call(&mut self, member: &str, args: &[Expr], indent: usize) -> String {
+        let a = self.exprs(args, indent).join(", ");
+        let Some(hname) = self.current_impl.clone() else {
+            self.error(messages::kt_actor_self_send_outside_actor());
+            return "kotlin.TODO()".to_string();
+        };
+        let Some(h) = self.s.ir.modules.iter().flat_map(|m| &m.decls).find_map(|d| match d {
+            Decl::Impl(h) if h.name == hname => Some(h),
+            _ => None,
+        }) else {
+            self.error(messages::kt_actor_self_send_no_impl(&hname));
+            return "kotlin.TODO()".to_string();
+        };
+        let faces: Vec<&InterfaceDecl> = h
+            .faces
+            .iter()
+            .filter_map(|f| match f.strip_quals() {
+                Ty::Named { name, .. } => self.interface_by_key(name),
+                _ => None,
+            })
+            .collect();
+        let mut kt = self.impl_member_name(h, member);
+        let this_ = if Self::is_split(h) { format!("this@{hname}") } else { "this".to_string() };
+        let served = |m: &salvo_core::ir::Member, f: &InterfaceDecl| salvo_core::handler_method_serves(member, &f.name, &m.name);
+        if let Some(face) = faces.iter().find(|f| f.members.iter().any(|m| served(m, f))) {
+            let fm = face.members.iter().find(|m| served(m, face)).unwrap();
+            if let Some(field) = self.face_field_of(h, &face.id) {
+                kt = format!("{field}.{}", kt_ident(&fm.emitted_name));
+            }
+        }
+        format!("{this_}.{kt}({a})")
+    }
+
     /// [kt-actor] `spawn H(…) [on p] [in g]`: build the instance, spawn the
     /// actor around it, send `Init` first [handler-init], join the group,
     /// answer one addr per face [effect-handler-multi].

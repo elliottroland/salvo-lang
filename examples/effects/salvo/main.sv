@@ -108,22 +108,22 @@ handler QuietLogger for Logger {
 // from the *enclosing signature* as well as from a binding — which is what
 // lets the wiring live in `interception` below, a function that only
 // receives the effects it wires.
-handler Stamped [Logger, Clock] for Logger {
+handler Stamped [inner: Logger, Clock] for Logger {
     fn log(message: Str) -> None => message {
-        log("[t=${now()}] ${message}")
+        inner.log("[t=${now()}] ${message}")
     }
 }
 
 // A second one, with state of its own. Interceptors stack: registering this
 // over `Stamped` numbers the line the stamping logger will then print.
-handler Numbered [Logger] for Logger {
+handler Numbered [inner: Logger] for Logger {
     state {
         seen: Int = 0
     }
 
     fn log(message: Str) -> None => message {
         seen = seen + 1
-        log("#${seen} ${message}")
+        inner.log("#${seen} ${message}")
     }
 }
 

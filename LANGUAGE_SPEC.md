@@ -10769,9 +10769,9 @@ Conventions:
   * The handler's member bodies may use those effects, exactly as if they had
     declared them — which they may not ([effect-member-no-effects]): the
     dependency belongs to the implementation, so it is stated once.
-  * The entries are **unnamed**, because nothing could refer to one: a member
-    body reaches an effect by calling its members, like all Salvo code. So
-    the list says only what the handler needs in order to run.
+  * An entry **may be named**, `[inner: Greeter]`, and must be when the
+    handler implements the same effect [handler-dep-name]; an unnamed entry
+    is reached by calling its members, like all Salvo code.
   * `use` and `Throw` are refused in the list (a handler registers no
     handlers; a throw wants a delimiter, not a handler [throw]), as is the
     same effect twice.
@@ -10782,11 +10782,10 @@ Conventions:
   * A handler **may** depend on the effect it implements — that is
     *interception* — and the dependency binds **strictly outward**
     ([effect-intercept]).
-  * A handler member may **not** call another member of its *own* effect:
-    there is no self-dispatch, and declaring the effect as a dependency means
-    the handler registered before this one. Diagnosed as such (a member can
-    use neither remedy the general "no handler" message names), and recorded
-    as a gap in ROADMAP.md.
+  * A bare call of one of the handler's **own** members runs it inline, in
+    the current activation [handler-own-call]; declaring the effect as a
+    dependency means the handler registered before this one, which is then
+    reached through the dependency's name.
   * Dependency **cycles need no separate check**: a dependency must already
     be registered when its dependent is, so a cycle cannot be constructed
     in any order (verified both ways). The availability rule *is* the
@@ -11065,8 +11064,53 @@ Conventions:
     sets made an outer handler answer a call the inner one owned, which is
     a silent divergence rather than a diagnostic (found exactly that way in
     the Kotlin emitter, 2026-09-14).
-* [effect-intercept] A handler constructor parameter of the **same** effect
-  the handler implements is *interception*: `handler RestrictedFs(root: Str) [Fs] for Fs`. The dependency binds **strictly outward** — to the
+* [handler-own-call] **A bare call inside a handler reaches the handler's own
+  member first** (user decision 2026-12-17, the naming build's decision 18):
+  `k(args)` with a member `k` calls it inline, in the current activation, on
+  the same instance and state; a name the handler has no member for
+  resolves as it does elsewhere (effects in scope, then functions). A local
+  of the name still comes first, and `module/k(…)` names a function past the
+  member.
+  * It covers every member that is not a `send fn`: a face's member, one of
+    another face, a method in an effect's namespace by its base name
+    [handler-member-ns]. A base name two methods share is refused
+    (`handler-own-call:overloaded`).
+  * **Not from a lambda** (`handler-own-call:in-lambda`): a function value
+    runs wherever it is called, and the member runs on this activation's
+    handler, as [actor-no-closure] says of the asynchronous forms. A bare
+    call there that names one of the handler's members is refused rather
+    than resolved to something else of the name.
+  * An own member's implicit parameters are filled at the call as any
+    fn's are; a type mismatch is the call's error, never a fall-through to
+    a function of the name.
+  * A `send fn` keeps its own rules: in a mixed handler a bare call of one
+    is the servant send [actor-mixed-handler]; elsewhere it is sent with
+    `self.k(…)` [actor-self-send]. A mixed handler's servant runs no sync
+    member, so the rule applies in its façade only.
+  * `Checked::calls` records `Callee::OwnCall`, the IR `ExprKind::OwnCall`;
+    each backend calls the member on the handler itself (Rust through the
+    face's trait with `self`, its arguments evaluated first; Kotlin on
+    `this`, or the face object of a split handler).
+* [handler-dep-name] **A dependency may be named, and must be when the
+  handler implements the same effect** (user decision 2026-12-17):
+  `handler Loud [inner: Greeter] for Greeter { fn greet(name: Str) -> Str {
+  return "${inner.greet(name)}!" } }`. `inner.k(args)` calls `k` of that
+  dependency's effect on that instance alone.
+  * An unnamed dependency of an effect the handler implements is
+    `handler-dep-name:interception`, naming the fix: a bare `greet(name)`
+    inside `greet` now means the handler's own member
+    [handler-own-call], so it would otherwise become recursion silently.
+  * Named dependencies tell two instances of one generic effect apart:
+    `[ints: Store<Int>, flags: Store<Bool>]`.
+  * The name is one more name a member body reads bare, so it may not be a
+    constructor parameter's, a state field's or a member parameter's
+    (`handler-dep-name:clash`), and two entries may not share one
+    (`handler-dep-name:duplicate`). `use` and `spawn` take no name, and
+    only a handler's list names entries. A name is not a value.
+  * `Greeter.greet()` keeps its meaning (choosing between effects' members).
+* [effect-intercept] A dependency of the **same** effect the handler
+  implements is *interception*: `handler RestrictedFs(root: Str) [inner: Fs] for Fs`,
+  whose members call `inner.open_read(…)` [handler-dep-name]. The dependency binds **strictly outward** — to the
   instance in scope *before* this handler's own `use` — so an interceptor
   wraps the handler it shadows, and interceptors stack (an interceptor may
   wrap an interceptor). User decision 2026-09-14 (FILE_SYSTEM.md §5.1,
@@ -14060,9 +14104,8 @@ docs/language/ remains the source of truth for everything that does.
 
 * [actor-self-send] `self.k(args)` — send a message to **the actor the
   enclosing member belongs to** (user decision 2026-09-15, option (a) of
-  three). The one thing an unqualified call cannot say: that would be
-  self-dispatch, which a handler has no way to perform, and it would run `k`
-  *now* rather than as its own later activation. So the form's point is
+  three). The one thing an unqualified call cannot say: that runs a member
+  *now*, inline [handler-own-call], rather than as its own later activation. So the form's point is
   **ordering** — "finish this activation, then continue with `k`" — which is
   otherwise unwritable, since extracting a function runs the work
   immediately.
@@ -14096,8 +14139,9 @@ docs/language/ remains the source of truth for everything that does.
     list is refused (`actor-self-send:self-dot-call`): a member is not a
     value. `self` is a keyword in an expression (a local cannot be named
     `self`); it stays a contextual word in types (`<self>`, `canbe self`).
-  * The self-dispatch diagnostic names this form as the remedy when the member
-    it refused was a `send fn`.
+  * `effect-available:own-effect` (a member of the handler's own effect
+    called with no other instance in scope) names this form as the remedy
+    when the member is a `send fn`, and the bare call otherwise.
 * [actor-no-closure] **No first-pass form crosses a closure**: `spawn`,
   `waitfor` and `replyto` are all errors inside a lambda body, and so is
   `self.k(…)` — `self` names nothing there. A function

@@ -70,9 +70,9 @@ handler PlainLogger [Console] for Logger {
     fn log(m: Str) -> None => m { println("log: ${m}") }
 }
 
-handler Stamped [Logger, Clock] for Logger {
+handler Stamped [inner: Logger, Clock] for Logger {
     fn log(m: Str) -> None => m {
-        log("[t=${now()}] ${m}")
+        inner.log("[t=${now()}] ${m}")
     }
 }
 

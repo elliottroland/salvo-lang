@@ -340,10 +340,24 @@ fn main() [use] -> None {
 }
 ```
 
-The dependencies have no names, because there would be nothing to do with
-one: code inside a handler reaches an effect the way all Salvo code does, by
-calling its members. So the list says only *what the handler needs to run*,
-which is exactly what a function's effect list says.
+Code inside a handler reaches a dependency the way all Salvo code reaches an
+effect, by calling its members, so the list says only *what the handler
+needs to run*, which is exactly what a function's effect list says. A
+dependency may also be given a name, `[log: Logger]`, and then called through
+it, `log.log(message)`. The name is how a handler tells two instances of one
+generic effect apart:
+
+```salvo
+handler Splitting [ints: Store<Int>, flags: Store<Bool>] for Both {
+    fn both(n: Int, b: Bool) -> None {
+        ints.put(n)
+        flags.put(b)
+    }
+}
+```
+
+A dependency's name is read bare in the member bodies, like a constructor
+parameter or a state field, so it cannot share a name with either.
 
 The dependency is declared on the *handler*, not on the effect: two
 implementations of one effect need different things, and a `Logger` that
@@ -356,12 +370,16 @@ fails at whichever is registered first.
 ### Interception
 
 The list may name **the very effect the handler implements**. That is
-*interception*: a handler that wraps the one already in scope.
+*interception*: a handler that wraps the one already in scope. Such a
+dependency must be named, and the wrapped handler is called through the
+name, because a bare `greet(name)` inside the handler is the handler's own
+member (see the next section). An unnamed one is an error that shows the
+named form.
 
 ```salvo
-handler Loud [Greeter] for Greeter {
+handler Loud [inner: Greeter] for Greeter {
     fn greet(name: Str) -> Str => name {
-        return "${greet(name)}!"        // the *wrapped* greeter
+        return "${inner.greet(name)}!"        // the *wrapped* greeter
     }
 }
 
@@ -391,13 +409,33 @@ so intercepting `Store<Int>` leaves `Store<Str>` alone.
 Interception rests on [shadowing](#registering-a-handler-with-use): the
 interceptor shadows the handler it wraps for the rest of the block.
 
-### A handler cannot call itself
+### A handler calls its own members
 
-One thing a handler cannot do yet: call **its own** effect's other members.
-`Twice.greet` cannot call `greet` on itself: a handler does not dispatch to
-itself, and declaring the effect as a dependency means the handler
-*outside*, not this one. Move the shared logic into a function both members
-call; the diagnostic says as much.
+A bare call inside a handler reaches **the handler's own member** of that
+name first. It runs inline, in the current activation, on the same state:
+
+```salvo
+handler Counting for Calc {
+    state {
+        count: Int = 0
+    }
+    fn double(n: Int) -> Int {
+        count = count + 1
+        return n + n
+    }
+    fn quad(n: Int) -> Int {
+        return double(double(n))        // this handler's `double`, twice
+    }
+}
+```
+
+A name the handler has no member for resolves as it does anywhere else: the
+effects in scope, then functions. A local of the name still comes first, and
+`module/name(…)` reaches a function the member's name hides. This is the
+same rule as a method calling a sibling method in Kotlin or Java (an
+implicit `this`). A `send fn` is a message rather than a call, so it keeps
+its own spelling, `self.k(…)`
+([Concurrency](Concurrency.md)).
 
 ## Prerequisites: an effect that needs another in scope
 
