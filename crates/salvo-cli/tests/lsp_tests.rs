@@ -225,10 +225,10 @@ fn initialize(mut lsp: Lsp, root: &PathBuf, capabilities: serde_json::Value) -> 
     // [lsp-completion] `.` opens dot completion, `[` opens the doc-reference
     // list inside a comment, and `,` opens a struct literal's remaining
     // fields right after a field separator — all three auto-trigger as
-    // typed.
+    // typed; `/` continues a module path.
     let triggers = &response["result"]["capabilities"]["completionProvider"]["triggerCharacters"];
     assert!(
-        triggers == &json!([".", "[", ","]),
+        triggers == &json!([".", "[", ",", "/"]),
         "completion trigger characters: {response}"
     );
     // [lsp-format] The whole document; no range formatting.
@@ -4071,15 +4071,15 @@ fn hover_resolves_a_namespace_members_type_reference() {
     assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "unexpected diagnostics: {params}");
 
     // The bare union arms on line 4, never reached by a struct literal.
-    let at_int_arm = hover(&mut lsp, 10, &uri, 4, 17);
+    let at_int_arm = hover(&mut lsp, 10, &uri, 4, 24);
     assert!(at_int_arm.contains("Int"), "expected Option.Int's hover, got: {at_int_arm}");
-    let at_str_arm = hover(&mut lsp, 11, &uri, 4, 30);
+    let at_str_arm = hover(&mut lsp, 11, &uri, 4, 37);
     assert!(at_str_arm.contains("Str"), "expected Option.Str's hover, got: {at_str_arm}");
-    let at_bool_arm = hover(&mut lsp, 12, &uri, 4, 43);
+    let at_bool_arm = hover(&mut lsp, 12, &uri, 4, 50);
     assert!(at_bool_arm.contains("Bool"), "expected Option.Bool's hover, got: {at_bool_arm}");
 
     // The never-instantiated struct's field type on line 11.
-    let at_field_ty = hover(&mut lsp, 13, &uri, 11, 11);
+    let at_field_ty = hover(&mut lsp, 13, &uri, 11, 18);
     assert!(at_field_ty.contains("Type"), "expected Option.Type's hover, got: {at_field_ty}");
 
     send(&mut lsp.stdin, json!({"jsonrpc": "2.0", "id": 99, "method": "shutdown", "params": null}));
@@ -6095,4 +6095,162 @@ fn lsp_handler_dep_binder_and_nested_calls() {
         let refs = probe(&mut lsp, id, "textDocument/references", &uri, l, c);
         assert_eq!(refs.as_array().map(Vec::len), Some(3), "{refs}");
     }
+}
+
+/// [lsp-completion] [path-slash] [fn-reach] After a `/`: the modules a path continues into, then the
+/// members of the modules it names; a leading `/` offers this module's own names; inside
+/// `xs.( … )` the effects, the modules and an effect's members after its dot.
+#[test]
+fn lsp_slash_completion() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_slash_completion");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    let mut id = 1;
+    let mut labels_at = |lsp: &mut Lsp, snippet: &str| -> Vec<String> {
+        let t = format!("effect Net {{\n    fn close(n: Int) -> Int\n}}\n\nfn helper(n: Int) -> Int {{ return n }}\n\nfn main() -> Int {{\n    let xs = [1, 2]\n    let y = {snippet}\n    return 0\n}}\n");
+        id += 2;
+        let _ = set_text(lsp, &uri, id, &t);
+        completion_labels(lsp, id + 1, &uri, 8, (8 + 8 + snippet.len()) as u32)
+    };
+    let has = |labels: &[String], want: &[&str], at: &str| {
+        for w in want {
+            assert!(labels.iter().any(|l| l == w), "{at}: `{w}` in {labels:?}");
+        }
+    };
+    let l = labels_at(&mut lsp, "std/");
+    has(&l, &["core/", "fs/", "time/"], "the modules under `std/`");
+    assert!(!l.iter().any(|x| x == "helper"), "{l:?}");
+    let l = labels_at(&mut lsp, "core/");
+    has(&l, &["list/", "string/"], "a path in the middle of a module path");
+    let l = labels_at(&mut lsp, "core/list/");
+    has(&l, &["List", "List.get", "Idx.get", "size"], "the members of the module the path names");
+    assert!(!l.iter().any(|x| x.ends_with('/')), "a module with no children offers only members: {l:?}");
+    let l2 = labels_at(&mut lsp, "list/");
+    assert_eq!(l, l2, "the suffix rule: `list/` names the same module");
+    let l = labels_at(&mut lsp, "/");
+    assert_eq!(l, ["Net", "helper", "main"], "a leading `/` names this module's top level");
+    let l = labels_at(&mut lsp, "xs.(");
+    has(&l, &["Net", "list/", "string/"], "a selector's effects and module heads");
+    let l = labels_at(&mut lsp, "xs.(Net.");
+    assert_eq!(l, ["close"], "an effect's members after its dot");
+    let l = labels_at(&mut lsp, "xs.(core/list/");
+    has(&l, &["List.get", "size"], "a module path inside a selector");
+}
+
+/// [lsp-rename-module] A module is renamed from any segment of a path that writes it: the segment
+/// under the cursor changes in every import and `/` path (the ones that write a suffix of the path
+/// too), and the file or the directory it names is renamed.
+#[test]
+fn lsp_rename_module_segment() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_rename_module_segment");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("geo")).unwrap();
+    std::fs::write(root.join("geo/shapes.sv"), "export fn area(side: Int) -> Int {\n    return side * side\n}\n").unwrap();
+    let caps = json!({"workspace": {"workspaceEdit": {"documentChanges": true, "resourceOperations": ["rename"]}}});
+    let mut lsp = start_with(&root, caps);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    let text = "import geo/shapes/area\n\nfn go() -> Int {\n    return geo/shapes/area(2) + shapes/area(3)\n}\n";
+    let diags = set_text(&mut lsp, &uri, 1, text);
+    assert!(diags.iter().all(|d| d["severity"] != json!(1)), "{diags:?}");
+    let mut id = 1;
+    let mut rename = |lsp: &mut Lsp, needle: &str, nth: usize, shift: usize, to: &str| -> (String, Vec<(String, String)>) {
+        let (line, col) = pos_of(text, needle, nth, shift);
+        id += 1;
+        let result = rename_at(lsp, id, &uri, line, col, to);
+        let ops = result["result"]["documentChanges"].as_array().unwrap_or_else(|| panic!("{result}")).clone();
+        let edit = ops.iter().find(|o| o["textDocument"]["uri"] == json!(uri)).unwrap();
+        let main = apply_edits(text, &edit["edits"].as_array().unwrap().clone());
+        let renames = ops
+            .iter()
+            .filter(|o| o["kind"] == json!("rename"))
+            .map(|o| (o["oldUri"].as_str().unwrap().split("lsp_rename_module_segment/").nth(1).unwrap().to_string(), o["newUri"].as_str().unwrap().split("lsp_rename_module_segment/").nth(1).unwrap().to_string()))
+            .collect();
+        (main, renames)
+    };
+    // The first segment, from the import: the directory moves, every path that writes it follows.
+    let (main, renames) = rename(&mut lsp, "geo/shapes/area", 0, 1, "figures");
+    assert_eq!(main, "import figures/shapes/area\n\nfn go() -> Int {\n    return figures/shapes/area(2) + shapes/area(3)\n}\n");
+    assert_eq!(renames, [("geo".to_string(), "figures".to_string())]);
+    // The same segment from a call's path.
+    let (main, _) = rename(&mut lsp, "geo/shapes/area(2)", 0, 1, "figures");
+    assert!(main.starts_with("import figures/shapes/area\n"), "{main}");
+    // The last segment, from a path that writes only a suffix of the module's.
+    let (main, renames) = rename(&mut lsp, "shapes/area(3)", 0, 2, "solids");
+    assert_eq!(main, "import geo/solids/area\n\nfn go() -> Int {\n    return geo/solids/area(2) + solids/area(3)\n}\n");
+    assert_eq!(renames, [("geo/shapes.sv".to_string(), "geo/solids.sv".to_string())]);
+}
+
+/// [lsp-namespace] A namespace is a target from its header and from every segment of a full name that
+/// goes through it: hover shows its path and docs, definition goes to the header, references and
+/// rename reach the headers and the names written through it, and renaming the type at the end of
+/// a full name changes only that segment.
+#[test]
+fn lsp_namespace_hover() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_namespace_target");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    let t = "// The JSON types.\nnamespace Json {\n    struct Str { value: Str }\n\n    namespace Deep {\n        struct Leaf {}\n        fn make() -> Json.Deep.Leaf { return Json.Deep.Leaf {} }\n    }\n}\n\nfn wrap(leaf: Json.Deep.Leaf, s: Str) -> Json.Str {\n    return Json.Str { value: s.copy() }\n}\n";
+    let diags = set_text(&mut lsp, &uri, 1, t);
+    assert!(diags.iter().all(|d| d["severity"] != json!(1)), "{diags:?}");
+    let mut id = 1;
+    let (l, c) = pos_of(t, "fn wrap(leaf: Json.Deep.Leaf", 0, 15);
+    let h = hover(&mut lsp, id, &uri, l, c);
+    assert!(h.contains("namespace Json\n") && h.contains("The JSON types."), "{h}");
+    let (l, c) = pos_of(t, "fn wrap(leaf: Json.Deep.Leaf", 0, 20);
+    id += 1;
+    let h = hover(&mut lsp, id, &uri, l, c);
+    assert!(h.contains("namespace Json.Deep"), "{h}");
+    let (l, c) = pos_of(t, "fn wrap(leaf: Json.Deep.Leaf", 0, 26);
+    id += 1;
+    let h = hover(&mut lsp, id, &uri, l, c);
+    assert!(h.contains("struct Json.Deep.Leaf"), "the last segment is the type: {h}");
+    // Definition goes to the header.
+    let (l, c) = pos_of(t, "fn wrap(leaf: Json.Deep.Leaf", 0, 20);
+    id += 1;
+    let def = probe(&mut lsp, id, "textDocument/definition", &uri, l, c);
+    let at = pos_of(t, "namespace Deep", 0, 10);
+    assert_eq!((def[0]["range"]["start"]["line"].as_u64().unwrap() as u32, def[0]["range"]["start"]["character"].as_u64().unwrap() as u32), at, "{def}");
+    // Rename `Deep` from its header: the header and both full names follow.
+    let (l, c) = pos_of(t, "namespace Deep", 0, 11);
+    id += 1;
+    let r = rename_at(&mut lsp, id, &uri, l, c, "Nested");
+    let edits = r["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("{r}")).clone();
+    let renamed = apply_edits(t, &edits);
+    assert_eq!(renamed, t.replace("namespace Deep", "namespace Nested").replace("Json.Deep.", "Json.Nested."));
+    // `Json` from the header: every full name, relative paths untouched.
+    let (l, c) = pos_of(t, "namespace Json", 0, 11);
+    id += 1;
+    let refs = probe(&mut lsp, id, "textDocument/references", &uri, l, c);
+    assert_eq!(refs.as_array().map(Vec::len), Some(6), "{refs}");
+    // The type at the end of a full name: only its segment changes.
+    let (l, c) = pos_of(t, "fn wrap(leaf: Json.Deep.Leaf", 0, 26);
+    id += 1;
+    let r = rename_at(&mut lsp, id, &uri, l, c, "Tip");
+    let edits = r["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("{r}")).clone();
+    let renamed = apply_edits(t, &edits);
+    assert!(renamed.contains("fn wrap(leaf: Json.Deep.Tip, s: Str)") && renamed.contains("struct Tip {}") && renamed.contains("-> Json.Deep.Tip {"), "{renamed}");
+}
+
+/// [lsp-organize-imports] [path-slash] Whole-module imports (`import geo/shapes/`, with the trailing `/`)
+/// are sorted among the item imports and dropped when unused; the `/` spelling survives.
+#[test]
+fn lsp_organize_imports_slash() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_organize_slash");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("geo")).unwrap();
+    std::fs::write(root.join("geo/shapes.sv"), "export fn area(side: Int) -> Int {\n    return side * side\n}\n").unwrap();
+    std::fs::write(root.join("geo/extras.sv"), "export fn unit() -> Int {\n    return 1\n}\n").unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    let text = "import geo/shapes/\nimport std/time/\nimport geo/extras/unit\nimport geo/shapes/\n\nfn main() -> Int {\n    return area(unit())\n}\n";
+    let diags = set_text(&mut lsp, &uri, 1, text);
+    assert!(diags.iter().all(|d| d["severity"] != json!(1)), "{diags:?}");
+    let actions = code_actions(&mut lsp, 2, &uri, &[], Some(json!(["source.organizeImports"])));
+    let action = actions.iter().find(|a| a["title"] == json!("Organize imports")).unwrap_or_else(|| panic!("{actions:?}"));
+    let fixed = apply_edits(text, action["edit"]["changes"][&uri].as_array().unwrap());
+    assert_eq!(fixed, "import geo/extras/unit\nimport geo/shapes/\n\nfn main() -> Int {\n    return area(unit())\n}\n");
 }

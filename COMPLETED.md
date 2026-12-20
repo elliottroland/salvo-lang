@@ -168,6 +168,20 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-03 — The language server completes and renames the new names (naming P9, slice 4) ([lsp-completion] [lsp-rename-module] [lsp-namespace] [path-slash])
+
+NAMING_PLAN.md P9.
+
+- **Completion**: `/` is a trigger character. After `a/b/` the modules the path continues into (`list/`), then the exported items of the modules it ends (suffix rule); a leading `/` the module's own names. `xs.(Net.` offers `Net`'s members, `xs.(` the fitting functions plus effects and module heads. One item reader (`module_item_kind`) serves import and `/` completion.
+- **Rename of a module from any segment** (`rename.rs`): the cursor's segment is aligned to the end of the module's full path, every import and `/` path under the prefix follows, and the files and the directory are renamed (the earlier "submodules in a directory: by hand" refusal is gone).
+- **Namespaces are targets** (`lsp/namespace.rs`): headers are read from the text (flattening drops them); hover, definition, references and rename from a header or a non-final segment of a full name. Relative namespace paths do not exist in the language, so only full names are matched.
+- **A bug found and fixed**: renaming a type written through its namespace (`Json.Deep.Leaf`) replaced the whole path with the new name; only the last segment changes now.
+- **Already right, now tested**: organize imports with `/` and a trailing `/`, import quickfixes `module/name`, doc links by full name (`[List.get]`, `[Idx.get]`, `[std/json/]`).
+- **Cleaned**: the `@module` wording in `lsp.rs`/`lsp/comptime.rs`, signature help's `name@module` branch.
+- **Review findings fixed (slice 3)**: `Ref::Dotted` records the member's offset after the last dot; the call hover narrows by a module path only when it matches.
+- **Completion order**: the per-file list sorts by name, then declaration; base names tie (`Int.bit_not`, `Long.bit_not`) and the order of ties had followed hash order, which the warm-cache analysis tests (seven in `analysis.rs`) caught.
+- **Tests**: `lsp_slash_completion`, `lsp_rename_module_segment`, `lsp_namespace_hover`, `lsp_organize_imports_slash`.
+
 ### 2027-01-02 — The language server follows the new names (naming P9, slices 2–3) ([lsp-definition] [lsp-rename] [lsp-hover] [handler-dep-name] [fn-reach])
 
 NAMING_PLAN.md P9. The ten LSP tests red since P6b are green.

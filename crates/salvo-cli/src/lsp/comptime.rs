@@ -446,7 +446,7 @@ impl Server<'_> {
     }
 
     /// Go-to-definition for a call in a comptime body: the fns of that name
-    /// in scope (`@module` narrowing them), a type-named constructor included.
+    /// in scope (a `module/` path narrowing them), a type-named constructor included.
     pub(super) fn comptime_definition(
         &self,
         analysis: &Analysis,
@@ -525,7 +525,7 @@ impl Server<'_> {
 
 /// The declarations a call's candidate keys name: those in scope in `file`,
 /// else any exported one in the program (a std module not imported, whose
-/// functions a template reaches by `@module` or by constructor).
+/// functions a template reaches by `module/` path or by constructor).
 pub(super) fn sites_by_keys(analysis: &Analysis, file: usize, keys: &[String]) -> Vec<salvo_core::DefSite> {
     if let Some(by_name) = analysis.overloads.get(file) {
         for key in keys {

@@ -811,7 +811,9 @@ fn completion_index<'p>(resolution: &salvo_core::Resolution<'p>, symbols: &salvo
                     });
                 }
             }
-            out.sort_by(|a, b| a.name.cmp(&b.name));
+            // Base names tie (`Int.bit_not`, `Long.bit_not`): the declaration orders them, so two
+            // analyses of one program list them alike.
+            out.sort_by_cached_key(|f| (f.name.clone(), f.key.map(|k| k.to_string()), f.detail.clone()));
             out
         })
         .collect()

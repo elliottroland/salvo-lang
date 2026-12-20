@@ -23729,6 +23729,23 @@ replaced the working document TESTING.md).
     `TextEdit` list per `Url`), reusing [lsp-definition]'s `site_location`
     for the URI and range of each occurrence, including into a std-shadow
     copy on disk.
+* [lsp-rename-module] **A module is renamed from any segment of a path that writes it**
+  (naming P9): the segment under the cursor, in an `import` path or a `/` path (which may write
+  only a suffix of the module's path, so its segments are aligned to the end), renames that
+  segment of every path under the same prefix, the module's files (`shapes.sv`, its annex and
+  backend companions) and, when the segment is a directory, the directory. A module of the
+  embedded standard library is refused.
+* [lsp-namespace] **A namespace is an editor target** (naming P9): the checker sees only the
+  flattened dotted names, so the headers (`namespace Json {`) are read from the files' text. From
+  a header, or from a non-final segment of a full name through it (`Json.Deep.Leaf`), hover shows
+  `namespace Json.Deep` with its docs and module, go-to-definition goes to the header, references
+  and rename reach the headers and every full name through the namespace. Renaming the declaration
+  at the end of a full name changes only that last segment.
+* [lsp-completion] **After a `/` that joins a module path** (`std/`, `core/list/`) completion offers
+  the modules the path continues into (`list/`), then the exported items of the modules it ends
+  [mod-suffix]; a leading `/` offers this module's top level [path-slash]. After an effect's dot
+  (`xs.(Net.`) it offers the effect's members, and inside `xs.( … )` the functions that fit the
+  receiver, the effects and the modules a full name may begin with.
 * [lsp-references] **`textDocument/references` and `documentHighlight`**
   (user request 2026-11-05) answer with the occurrences [lsp-rename] finds,
   std's included: references across the program with the declaration when

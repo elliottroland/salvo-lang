@@ -57,6 +57,7 @@ use salvo_syntax::Span;
 
 mod actions;
 mod comptime;
+mod namespace;
 mod rename;
 
 /// [lsp-stub] The command behind "Generate platform host skeletons".
@@ -262,7 +263,7 @@ pub fn serve_connection(
             // already covered this position; only the auto-trigger was
             // missing, so writing `Person { name: "a", ` offers the rest
             // without a manual completion request.
-            trigger_characters: Some(vec![".".to_string(), "[".to_string(), ",".to_string()]),
+            trigger_characters: Some(vec![".".to_string(), "[".to_string(), ",".to_string(), "/".to_string()]),
             ..Default::default()
         }),
         // [lsp-signature-help] The parameter list of the call being written,
@@ -1008,6 +1009,10 @@ impl Server<'_> {
             hover.range = hover.range.map(|r| host_range(&analysis, example.file, view.content, r));
             return Some(hover);
         }
+        // [lsp-namespace] A namespace's name, in its header or in a full name that goes through it.
+        if let Some(hover) = self.namespace_hover(&analysis, &view, offset) {
+            return Some(hover);
+        }
         let hover = self.hover_at(&analysis, checked, &view, offset);
         // [union-decl] [lsp-hover] A bare type written as an arm of a union says so beneath its own hover.
         match analysis.arm_hovers.get(view.file).into_iter().flatten().find(|h| h.note && h.span.holds(offset)) {
@@ -1072,7 +1077,7 @@ impl Server<'_> {
             return Some(markdown_hover(text, view.range(h.span)));
         }
 
-        // [doc-module] A module *name*: an `@module` selector the checker
+        // [doc-module] A module *name*: a `/` path the checker
         // resolved, or the module part of an `import` path. Its hover is the
         // module's own documentation — the file's leading comment — and where
         // the module lives.
@@ -1896,7 +1901,7 @@ impl Server<'_> {
                 return here(hover);
             }
         }
-        // A call: the fns of this name in scope, a `@module` narrowing them.
+        // A call: the fns of this name in scope, a `module/` path narrowing them.
         if let Some(selector) = comptime::call_selector(text, start, end) {
             let keys = comptime::call_keys(text, start, end);
             let mut sites = comptime::sites_by_keys(analysis, file_idx, &keys);
@@ -1986,6 +1991,12 @@ impl Server<'_> {
             Some((example, at)) => (example.file, at),
             None => (view.file, offset),
         };
+        // [lsp-namespace] A namespace's name goes to its header.
+        if file_idx == view.file {
+            if let Some(found) = self.namespace_definitions(&analysis, &view, offset) {
+                return Some(GotoDefinitionResponse::Array(found));
+            }
+        }
 
         // The smallest name span containing the cursor wins, whichever
         // table it comes from.
@@ -2188,6 +2199,21 @@ impl Server<'_> {
         let checked = analysis.checked.as_ref()?;
         let view = doc_view(&analysis, &path)?;
         let offset = view.offset(doc.position);
+        // [lsp-namespace] A namespace: its headers and every name that goes through it.
+        if let Some((path, _)) = namespace::namespace_at(&analysis, view.file, view.content, offset) {
+            let headers = namespace::headers(&analysis);
+            let mut out = Vec::new();
+            for (file, span) in namespace::occurrences(&analysis, &path) {
+                let is_header = headers.iter().any(|h| h.file == file && h.name == span);
+                if is_header && !params.context.include_declaration {
+                    continue;
+                }
+                if let Some((uri, range)) = self.site_location(&analysis, file, span) {
+                    out.push(Location { uri, range });
+                }
+            }
+            return Some(out);
+        }
         let (_, target) = resolve_rename_target(&analysis, checked, view.file, offset)?;
         let declaration = match target {
             RenameTarget::Fn(key) => fn_def_site(&analysis.program, checked, key),
@@ -2250,7 +2276,8 @@ impl Server<'_> {
         match self.other_rename_target(&analysis, checked, &view, offset) {
             Some(rename::Other::TestName(range)) => return Some(PrepareRenameResponse::Range(range)),
             Some(rename::Other::Tag { range, .. }) => return Some(PrepareRenameResponse::Range(range)),
-            Some(rename::Other::Module { segment }) if self.file_renames => {
+            Some(rename::Other::Namespace { range, .. }) => return Some(PrepareRenameResponse::Range(range)),
+            Some(rename::Other::Module { segment, .. }) if self.file_renames => {
                 return Some(PrepareRenameResponse::Range(segment))
             }
             _ => {}
@@ -2280,7 +2307,7 @@ impl Server<'_> {
             .ok_or_else(|| "this document is not part of the analyzed program".to_string())?;
         let offset = view.offset(doc.position);
         if let Some(other) = self.other_rename_target(&analysis, checked, &view, offset) {
-            return self.rename_other(&analysis, checked, &view, offset, other, &params.new_name);
+            return self.rename_other(&analysis, checked, &view, other, &params.new_name);
         }
         let (_, target) = resolve_rename_target(&analysis, checked, view.file, offset)
             .ok_or_else(|| "nothing renameable at this position".to_string())?;
@@ -2293,10 +2320,15 @@ impl Server<'_> {
         let mut changes: HashMap<Url, Vec<TextEdit>> = HashMap::new();
         let mut covered: Vec<(usize, u32, u32)> = Vec::new();
         for (file, span) in sites {
+            let written = analysis.program.files.get(file).map(|f| span_text(&f.content, span)).unwrap_or("");
+            // [lsp-rename] A name written through its namespace (`Json.Deep.Leaf`) changes only its last segment.
+            let (span, written) = match (&arm, written.rsplit_once('.')) {
+                (None, Some((_, last))) => (Span::new(span.end - last.len() as u32, span.end), last),
+                _ => (span, written),
+            };
             let (uri, range) = self
                 .site_location(&analysis, file, span)
                 .ok_or_else(|| "one occurrence has no editable location".to_string())?;
-            let written = analysis.program.files.get(file).map(|f| span_text(&f.content, span)).unwrap_or("");
             // The arm as written: `Reserve`, `.Reserve` or `Inventory.Reserve`.
             let new_text = match &arm {
                 Some((old, _)) => {
@@ -2399,7 +2431,20 @@ impl Server<'_> {
         while word > 0 && (bytes[word - 1].is_ascii_alphanumeric() || bytes[word - 1] == b'_') {
             word -= 1;
         }
-        let dot = word > 0 && bytes[word - 1] == b'.';
+        // [lsp-completion] [path-slash] The cursor right after a `/` that joins a module path
+        // (`list/`, `std/core/`) or leads a name of this module (`/cmp`).
+        let slash = if word > 0 && bytes[word - 1] == b'/' { slash_path_before(&text, word - 1) } else { None };
+        // [lsp-completion] [fn-member-call] The dot of the receiver: written (`xs.|`), or the
+        // one before the parenthesized selector (`xs.(|`).
+        let recv_paren = word >= 2 && &bytes[word - 2..word] == b".(";
+        let dot_pos = if word > 0 && bytes[word - 1] == b'.' {
+            Some(word - 1)
+        } else if recv_paren {
+            Some(word - 2)
+        } else {
+            None
+        };
+        let dot = dot_pos.is_some();
         // [lsp-completion] The cursor may sit mid-token: completion
         // triggered right after the dot of `arg.description` (cursor before
         // the already-typed `description`) has nothing between the dot and
@@ -2437,14 +2482,19 @@ impl Server<'_> {
         // probe drops `.word` after a path (`Map<Str, Json>` still parses)
         // and writes `None` for a leading dot, so the declaration around it
         // still parses.
-        let namespace_path = if dot { namespace_path_before(&text, word - 1) } else { None };
-        let leading_dot = dot && namespace_path.is_none() && leading_dot_at(&text, word - 1);
+        let namespace_path = if bytes.get(word.wrapping_sub(1)) == Some(&b'.') { namespace_path_before(&text, word - 1) } else { None };
+        let leading_dot = !recv_paren && dot && namespace_path.is_none() && leading_dot_at(&text, word - 1);
+        if recv_paren && bytes.get(patch_end) == Some(&b')') {
+            patch_end += 1;
+        }
         let patched = if let Some((head, end, true)) = arm_head {
             format!("{}{}", &text[..head], &text[end..])
+        } else if let Some((start, _)) = &slash {
+            format!("{}None{}", &text[..*start], &text[patch_end..])
         } else if leading_dot {
             format!("{}None{}", &text[..word - 1], &text[patch_end..])
-        } else if dot {
-            format!("{}{}", &text[..word - 1], &text[patch_end..])
+        } else if let Some(dp) = dot_pos {
+            format!("{}{}", &text[..dp], &text[patch_end..])
         } else {
             format!("{}{}", &text[..word], &text[patch_end..])
         };
@@ -2458,6 +2508,11 @@ impl Server<'_> {
         let analysis = self.analysis_with(&path, &overlay)?;
         let checked = analysis.checked.as_ref()?;
         let view = doc_view(&analysis, &path)?;
+        // [lsp-completion] [path-slash] After a `/`: the modules a path continues into, then the
+        // members of the modules it names.
+        if let Some((_, written)) = &slash {
+            return Some(CompletionResponse::Array(slash_completions(&analysis, written, view.file)));
+        }
         // [lsp-comptime-help] Inside a comptime fn's body: its constructs and
         // the compile-time model's members.
         if let Some(items) = self.comptime_completion(&analysis, &text, word, dot) {
@@ -2521,7 +2576,7 @@ impl Server<'_> {
                 .collect()
         };
         // The receiver: the smallest typed expression ending at the dot.
-        let receiver_ty = if dot { dot_receiver(checked, view.file, (word - 1) as u32) } else { None };
+        let receiver_ty = dot_pos.and_then(|dp| dot_receiver(checked, view.file, dp as u32));
         let receiver: Option<String> = receiver_ty.and_then(receiver_name);
         let receiver_effect = receiver_ty.and_then(addr_effect_key);
         // Whether `receiver` is a key (the checker's type) rather than a
@@ -2541,6 +2596,7 @@ impl Server<'_> {
                 None => leading_dot_items(types, enclosing_namespace(&text, word).as_deref()),
             };
             if let Some(path) = &namespace_path {
+                items.extend(effect_member_items(fns, path));
                 items.extend(union_arm_items(analysis.tag_completions.get(view.file).map(Vec::as_slice).unwrap_or(&[]), path));
             }
             if !items.is_empty() {
@@ -2740,6 +2796,21 @@ impl Server<'_> {
                 ..Default::default()
             });
         }
+        // [lsp-completion] [fn-member-call] Inside `xs.(…)` a function is named in full: the
+        // effects and modules it is written through come beside the functions that fit.
+        if recv_paren {
+            for (name, kind) in analysis.type_completions.get(view.file).into_iter().flatten() {
+                if matches!(kind, crate::analysis::TypeKind::Effect) {
+                    items.push(CompletionItem {
+                        label: name.clone(),
+                        kind: Some(CompletionItemKind::INTERFACE),
+                        sort_text: Some(format!("3{name}")),
+                        ..Default::default()
+                    });
+                }
+            }
+            items.extend(module_head_items(&analysis));
+        }
         Some(CompletionResponse::Array(items))
     }
 
@@ -2761,8 +2832,8 @@ impl Server<'_> {
         };
         let cursor = position_to_offset(&text, doc.position) as usize;
         let (name_end, written) = enclosing_call(&text, cursor.min(text.len()))?;
-        // The callee name immediately before the `(`, or before the `@` of a
-        // selected one (`name@module(…)`).
+        // The callee name immediately before the `(`; a module path before it
+        // (`list/size(`) is not part of the name.
         let bytes = text.as_bytes();
         let ident_start = |end: usize| {
             let mut start = end;
@@ -2771,11 +2842,7 @@ impl Server<'_> {
             }
             start
         };
-        let (mut start, mut name_end) = (ident_start(name_end), name_end);
-        if start > 0 && bytes[start - 1] == b'@' && ident_start(start - 1) < start - 1 {
-            name_end = start - 1;
-            start = ident_start(name_end);
-        }
+        let start = ident_start(name_end);
         if start == name_end {
             return None;
         }
@@ -3202,11 +3269,139 @@ fn sees_inside(program: &salvo_core::Program, declaring: &salvo_core::ModulePath
             && here.module.0[..declaring.0.len()] == declaring.0[..])
 }
 
+/// [lsp-completion] The name and kind a module's item is offered under, when it is offered:
+/// its exported ones, or all of them (`all`).
+fn module_item_kind(item: &salvo_syntax::ast::Item, all: bool) -> Option<(String, CompletionItemKind)> {
+    use salvo_syntax::ast::Item;
+    let (name, kind) = match item {
+        Item::Fn(f) if f.exported || all => (f.name.name.clone(), CompletionItemKind::FUNCTION),
+        Item::Struct(s) if s.exported || all => (s.name.name.clone(), CompletionItemKind::STRUCT),
+        Item::Effect(e) if e.exported || all => (e.name.name.clone(), CompletionItemKind::INTERFACE),
+        Item::Handler(h) if h.exported || all => (h.name.name.clone(), CompletionItemKind::CLASS),
+        Item::Type(t) if t.exported || all => (t.name.name.clone(), CompletionItemKind::CLASS),
+        Item::Qualifier(q) if q.exported || all => (q.name.name.clone(), CompletionItemKind::TYPE_PARAMETER),
+        _ => return None,
+    };
+    (!name.starts_with("__")).then_some((name, kind))
+}
+
+/// [lsp-completion] [path-slash] The module path written before the `/` at `slash`
+/// (`std/core` of `std/core/`), with where it starts, read off the text: touching segments, or none
+/// for a leading `/` (`/cmp`, a name of this module) that does not follow an operand.
+fn slash_path_before(text: &str, slash: usize) -> Option<(usize, Vec<String>)> {
+    let bytes = text.as_bytes();
+    let mut start = slash;
+    while start > 0 && (bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_' || bytes[start - 1] == b'/') {
+        start -= 1;
+    }
+    let path = &text[start..slash];
+    if path.is_empty() {
+        let after_operand = text[..start].trim_end().chars().next_back().is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | ')' | ']' | '"' | '\''));
+        return (!after_operand).then_some((start, Vec::new()));
+    }
+    let segs: Vec<String> = path.split('/').map(str::to_string).collect();
+    let module_seg = |s: &String| s.chars().next().is_some_and(|c| c.is_ascii_lowercase() || c == '_');
+    segs.iter().all(module_seg).then_some((start, segs))
+}
+
+/// [lsp-completion] [path-slash] What follows `written/`: the next segment of every module path
+/// that holds `written` as a run of its segments (`core/` offers `list/`, `string/`), then the
+/// items of the modules it ends (the suffix rule [mod-suffix]); with no segments, the items of
+/// this module, private ones too.
+fn slash_completions(analysis: &Analysis, written: &[String], file_idx: usize) -> Vec<CompletionItem> {
+    let mut out: Vec<CompletionItem> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut push = |out: &mut Vec<CompletionItem>, label: String, filter: String, kind: CompletionItemKind, rank: &str| {
+        if seen.insert(format!("{rank}{label}")) {
+            out.push(CompletionItem {
+                filter_text: Some(filter.clone()),
+                insert_text: Some(label.clone()),
+                label,
+                kind: Some(kind),
+                sort_text: Some(format!("{rank}{filter}")),
+                ..Default::default()
+            });
+        }
+    };
+    if written.is_empty() {
+        if let Some(module) = analysis.program.modules.get(file_idx) {
+            for item in &module.items {
+                if let Some((name, kind)) = module_item_kind(item, true) {
+                    push(&mut out, name.clone(), name, kind, "1");
+                }
+            }
+        }
+        return out;
+    }
+    for (idx, (file, ast)) in analysis.program.files.iter().zip(&analysis.program.modules).enumerate() {
+        if file.is_test {
+            continue;
+        }
+        let m = &file.module.0;
+        let n = written.len();
+        for i in 0..m.len().saturating_sub(n - 1) {
+            if i + n > m.len() || m[i..i + n] != *written {
+                continue;
+            }
+            if i + n < m.len() {
+                let seg = &m[i + n];
+                push(&mut out, format!("{seg}/"), seg.clone(), CompletionItemKind::MODULE, "0");
+            } else {
+                for item in &ast.items {
+                    if let Some((name, kind)) = module_item_kind(item, idx == file_idx) {
+                        push(&mut out, name.clone(), name, kind, "1");
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// [lsp-completion] [path-slash] The short name of every module with its `/`: where a full name
+/// may begin.
+fn module_head_items(analysis: &Analysis) -> Vec<CompletionItem> {
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut out = Vec::new();
+    for file in &analysis.program.files {
+        if file.is_test {
+            continue;
+        }
+        let Some(last) = file.module.0.last() else { continue };
+        if seen.insert(last.clone()) {
+            out.push(CompletionItem {
+                label: format!("{last}/"),
+                filter_text: Some(last.clone()),
+                kind: Some(CompletionItemKind::MODULE),
+                sort_text: Some(format!("4{last}")),
+                ..Default::default()
+            });
+        }
+    }
+    out
+}
+
+/// [lsp-completion] [fn-reach] The members of the effect written as `path` before a dot
+/// (`Net.`): an effect is the namespace of its members.
+fn effect_member_items(fns: &[crate::analysis::CompletionFn], path: &str) -> Vec<CompletionItem> {
+    let mut seen: HashSet<String> = HashSet::new();
+    fns.iter()
+        .filter(|f| f.effect.as_deref().is_some_and(|e| salvo_core::typekey::plain(e) == path))
+        .filter(|f| seen.insert(f.name.clone()))
+        .map(|f| CompletionItem {
+            label: f.name.clone(),
+            kind: Some(CompletionItemKind::METHOD),
+            detail: f.detail.clone(),
+            sort_text: Some(format!("1{}", f.name)),
+            ..Default::default()
+        })
+        .collect()
+}
+
 /// [lsp-completion] [path-slash] What may follow `import <written>`: the next segment of
 /// every module path extending `written`'s module part, and — when that part
 /// names a module — its exported items.
 fn import_completions(analysis: &Analysis, written: &str) -> Vec<CompletionItem> {
-    use salvo_syntax::ast::Item;
     let (parent, _) = written.rsplit_once(['.', '/']).unwrap_or(("", written));
     let parent: Vec<&str> = if parent.is_empty() { Vec::new() } else { parent.split(['.', '/']).collect() };
     let mut out: Vec<CompletionItem> = Vec::new();
@@ -3235,16 +3430,8 @@ fn import_completions(analysis: &Analysis, written: &str) -> Vec<CompletionItem>
         }
         if !parent.is_empty() && m.len() == parent.len() && m.iter().zip(&parent).all(|(a, b)| a == b) {
             for item in &ast.items {
-                let (name, kind) = match item {
-                    Item::Fn(f) if f.exported => (f.name.name.clone(), CompletionItemKind::FUNCTION),
-                    Item::Struct(s) if s.exported => (s.name.name.clone(), CompletionItemKind::STRUCT),
-                    Item::Effect(e) if e.exported => (e.name.name.clone(), CompletionItemKind::INTERFACE),
-                    Item::Handler(h) if h.exported => (h.name.name.clone(), CompletionItemKind::CLASS),
-                    Item::Type(t) if t.exported => (t.name.name.clone(), CompletionItemKind::CLASS),
-                    Item::Qualifier(q) if q.exported => (q.name.name.clone(), CompletionItemKind::TYPE_PARAMETER),
-                    _ => continue,
-                };
-                if !name.starts_with("__") && seen.insert(format!("i:{name}")) {
+                let Some((name, kind)) = module_item_kind(item, false) else { continue };
+                if seen.insert(format!("i:{name}")) {
                     out.push(CompletionItem {
                         label: name.clone(),
                         kind: Some(kind),
@@ -4461,12 +4648,12 @@ fn module_file(analysis: &Analysis, module: &ModulePath) -> Option<usize> {
 }
 
 /// [doc-module] The module *named* under the cursor, with the span of the
-/// name: an `@module` selector the checker resolved (`Checked::refs`
+/// name: a `/` module path the checker resolved (`Checked::refs`
 /// [fn-overload-at]), or the module part of an `import` path — every
 /// segment of a whole-module import [mod-import-module], the segments before
 /// the item of a named one. The module part is one name however many
-/// segments it has, so the hover covers all of it: `fs.mem` in
-/// `import std.fs.mem.MemFs`, whichever segment the cursor is on.
+/// segments it has, so the hover covers all of it: `std/fs/mem` in
+/// `import std/fs/mem/MemFs`, whichever segment the cursor is on.
 fn module_at(
     analysis: &Analysis,
     checked: &Checked,
