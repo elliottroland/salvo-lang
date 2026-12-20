@@ -27,7 +27,7 @@ handler CyclicRandom(seed: Int) for Random {
     }
 
     fn next_two() -> Int {
-        return self.next() + self.next()
+        return next() + next()
     }
 }
 

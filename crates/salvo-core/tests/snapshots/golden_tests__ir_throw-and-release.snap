@@ -8,32 +8,32 @@ linear struct FileHandle wire {
   name: Str
 }
 
-fn open_file@main(lent console_: Console; moved name: Str) -> FileHandle@main {
-  call println(Str)@std.core.console(read console_, concat("1. open ", read name))
-  return construct FileHandle@main { name: !read name }
+fn main/open_file(lent console_: Console; moved name: Str) -> main/FileHandle {
+  call std/core/console/Str.println(read console_, concat("1. open ", read name))
+  return construct main/FileHandle { name: !read name }
 }
 
-fn close@main(lent console_: Console; moved handle: FileHandle@main) -> None {
-  call println(Str)@std.core.console(read console_, concat("1. close ", read handle.name))
+fn main/close(lent console_: Console; moved handle: main/FileHandle) -> None {
+  call std/core/console/Str.println(read console_, concat("1. close ", read handle.name))
 }
 
-fn read_size@main(lent console_: Console; moved name: Str, lent want: Int) -> Int {
-  bind#1 let there_is: Int = call size@std.core.string(read name)
-  bind#2 let handle: FileHandle@main = call open_file@main(read console_, !read name)
+fn main/read_size(lent console_: Console; moved name: Str, lent want: Int) -> Int {
+  bind#1 let there_is: Int = call std/core/string/size(read name)
+  bind#2 let handle: main/FileHandle = call main/open_file(read console_, !read name)
   obligation gain [handle]
   branch#3 cond#0 (read want > read there_is) {
-    call println(Str)@std.core.console(read console_, "1. asked for more than there is")
+    call std/core/console/Str.println(read console_, "1. asked for more than there is")
     obligation release [handle]
-    call close@main(read console_, !read handle)
+    call main/close(read console_, !read handle)
     return !read there_is
   }
   obligation release [handle]
-  call close@main(read console_, !read handle)
+  call main/close(read console_, !read handle)
   return read want
 }
 
-fn parse_port@main(lent text: Str) -> Int throws Str {
-  bind#1 let n: Int? = call parse_int@std.core.string(read text)
+fn main/parse_port(lent text: Str) -> Int throws Str {
+  bind#1 let n: Int? = call std/core/string/parse_int(read text)
   branch#2 cond#0 check#3 (read n is none) {
     throw(concat("not a number: ", read text))
   }
@@ -44,45 +44,45 @@ fn parse_port@main(lent text: Str) -> Int throws Str {
   return !read n_some
 }
 
-fn port_of@main(lent config: Str) -> Int throws Str {
-  bind#1 let port: Int = call parse_port@main(read config)
+fn main/port_of(lent config: Str) -> Int throws Str {
+  bind#1 let port: Int = call main/parse_port(read config)
   return (read port * 1)
 }
 
-fn port_from_file@main(lent console_: Console; moved name: Str, lent text: Str) -> Int throws Str {
-  bind#1 let handle: FileHandle@main = call open_file@main(read console_, !read name)
+fn main/port_from_file(lent console_: Console; moved name: Str, lent text: Str) -> Int throws Str {
+  bind#1 let handle: main/FileHandle = call main/open_file(read console_, !read name)
   obligation gain [handle]
-  bind#2 let from: Str = call copy@std.core.basic<Str>(read handle.name)
+  bind#2 let from: Str = call std/core/basic/copy<Str>(read handle.name)
   obligation release [handle]
-  call close@main(read console_, !read handle)
-  call println(Str)@std.core.console(read console_, concat("2. reading a port out of ", read from))
-  return call parse_port@main(read text)
+  call main/close(read console_, !read handle)
+  call std/core/console/Str.println(read console_, concat("2. reading a port out of ", read from))
+  return call main/parse_port(read text)
 }
 
-fn strict_port@main(lent text: Str) -> Int throws Str | Int {
-  branch#1 cond#0 (call size@std.core.string(read text) == 0) {
+fn main/strict_port(lent text: Str) -> Int throws Str | Int {
+  branch#1 cond#0 (call std/core/string/size(read text) == 0) {
     throw("empty")
   }
-  bind#2 let n: Int? = call parse_int@std.core.string(read text)
+  bind#2 let n: Int? = call std/core/string/parse_int(read text)
   branch#3 cond#0 check#4 (read n is none) {
-    throw(call size@std.core.string(read text))
+    throw(call std/core/string/size(read text))
   }
   narrow#5[held arm 0] n_some2: Int = n
   return !read n_some2
 }
 
-fn report@main(lent console_: Console; lent label: Str, lent config: Str) -> None {
+fn main/report(lent console_: Console; lent label: Str, lent config: Str) -> None {
   bind#1 let outcome: Int | Str = try[Int | Str] {
-    value call port_of@main(read config)
+    value call main/port_of(read config)
   }
   switch#2 read outcome {
     arm#0 (arm 0) {
       narrow#3[switch#2.arm#0] outcome_ok: Int = outcome
-      call println(Str)@std.core.console(read console_, concat("3. ", read label, ": port ", call to_str(Int)@std.core.basic(read outcome_ok)))
+      call std/core/console/Str.println(read console_, concat("3. ", read label, ": port ", call std/core/basic/Int.to_str(read outcome_ok)))
     }
     arm#1 (arm 1) {
       narrow#4[switch#2.arm#1] outcome_err: Str = outcome
-      call println(Str)@std.core.console(read console_, concat("3. ", read label, ": rejected — ", read outcome_err))
+      call std/core/console/Str.println(read console_, concat("3. ", read label, ": rejected — ", read outcome_err))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:117:5
@@ -90,38 +90,38 @@ fn report@main(lent console_: Console; lent label: Str, lent config: Str) -> Non
   }
 }
 
-fn main@main() -> None {
+fn main/main() -> None {
   bind#1 let __use~1: StdConsole = construct StdConsole { }
   bind#2 let __handle~2: Console = read __use~1
-  bind#3 let small: Int = call read_size@main(read __handle~2, "notes.txt", 3)
-  call println(Str)@std.core.console(read __handle~2, concat("1. read ", call to_str(Int)@std.core.basic(read small)))
-  bind#4 let clamped: Int = call read_size@main(read __handle~2, "notes.txt", 99)
-  call println(Str)@std.core.console(read __handle~2, concat("1. read ", call to_str(Int)@std.core.basic(read clamped)))
-  call report@main(read __handle~2, "good", "8080")
-  call report@main(read __handle~2, "bad", "http")
+  bind#3 let small: Int = call main/read_size(read __handle~2, "notes.txt", 3)
+  call std/core/console/Str.println(read __handle~2, concat("1. read ", call std/core/basic/Int.to_str(read small)))
+  bind#4 let clamped: Int = call main/read_size(read __handle~2, "notes.txt", 99)
+  call std/core/console/Str.println(read __handle~2, concat("1. read ", call std/core/basic/Int.to_str(read clamped)))
+  call main/report(read __handle~2, "good", "8080")
+  call main/report(read __handle~2, "bad", "http")
   bind#5 let guarded: Int | Str = try[Int | Str] {
-    value call port_from_file@main(read __handle~2, "ports.txt", "-1")
+    value call main/port_from_file(read __handle~2, "ports.txt", "-1")
   }
   switch#6 read guarded {
     arm#0 (arm 0) {
       narrow#7[switch#6.arm#0] guarded_ok: Int = guarded
-      call println(Str)@std.core.console(read __handle~2, concat("3. guarded: ", call to_str(Int)@std.core.basic(read guarded_ok)))
+      call std/core/console/Str.println(read __handle~2, concat("3. guarded: ", call std/core/basic/Int.to_str(read guarded_ok)))
     }
     arm#1 (arm 1) {
       narrow#8[switch#6.arm#1] guarded_err: Str = guarded
-      call println(Str)@std.core.console(read __handle~2, concat("3. guarded: rejected — ", read guarded_err))
+      call std/core/console/Str.println(read __handle~2, concat("3. guarded: rejected — ", read guarded_err))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:144:5
     }
   }
   bind#9 let mixed: Int | (Str | Int) = try[Int | (Str | Int)] {
-    value call strict_port@main("")
+    value call main/strict_port("")
   }
   switch#10 read mixed {
     arm#0 (arm 0) {
       narrow#11[switch#10.arm#0] mixed_ok: Int = mixed
-      call println(Str)@std.core.console(read __handle~2, concat("3. mixed: ", call to_str(Int)@std.core.basic(read mixed_ok)))
+      call std/core/console/Str.println(read __handle~2, concat("3. mixed: ", call std/core/basic/Int.to_str(read mixed_ok)))
     }
     arm#1 (arm 1) {
       narrow#12[switch#10.arm#1] mixed_err: Str | Int = mixed
@@ -129,11 +129,11 @@ fn main@main() -> None {
       switch#14 read why {
         arm#0 (arm 0) {
           narrow#15[switch#14.arm#0] why_str: Str = why
-          call println(Str)@std.core.console(read __handle~2, concat("3. mixed: message ", read why_str))
+          call std/core/console/Str.println(read __handle~2, concat("3. mixed: message ", read why_str))
         }
         arm#1 (arm 1) {
           narrow#16[switch#14.arm#1] why_int: Int = why
-          call println(Str)@std.core.console(read __handle~2, concat("3. mixed: length ", call to_str(Int)@std.core.basic(read why_int)))
+          call std/core/console/Str.println(read __handle~2, concat("3. mixed: length ", call std/core/basic/Int.to_str(read why_int)))
         }
         arm#2 (else) {
           unreachable("unhandled union arm") at main:164:13
@@ -146,7 +146,7 @@ fn main@main() -> None {
   }
   bind#22 let outer: Int | Str = try[Int | Str] {
     bind#17 let inner: Int | Str = try[Int | Str] {
-      value call parse_port@main("nope")
+      value call main/parse_port("nope")
     }
     value switch#18 read inner {
       arm#0 (arm 0) {
@@ -156,8 +156,8 @@ fn main@main() -> None {
       }
       arm#1 (arm 1) {
         narrow#21[switch#18.arm#1] inner_err: Str = inner
-        call println(Str)@std.core.console(read __handle~2, concat("3. inner caught: ", read inner_err))
-        value call parse_port@main("also nope")
+        call std/core/console/Str.println(read __handle~2, concat("3. inner caught: ", read inner_err))
+        value call main/parse_port("also nope")
       }
       arm#2 (else) {
         unreachable("unhandled union arm") at main:181:9
@@ -167,11 +167,11 @@ fn main@main() -> None {
   switch#23 read outer {
     arm#0 (arm 0) {
       narrow#24[switch#23.arm#0] outer_ok: Int = outer
-      call println(Str)@std.core.console(read __handle~2, concat("3. outer: ", call to_str(Int)@std.core.basic(read outer_ok)))
+      call std/core/console/Str.println(read __handle~2, concat("3. outer: ", call std/core/basic/Int.to_str(read outer_ok)))
     }
     arm#1 (arm 1) {
       narrow#25[switch#23.arm#1] outer_err: Str = outer
-      call println(Str)@std.core.console(read __handle~2, concat("3. outer caught: ", read outer_err))
+      call std/core/console/Str.println(read __handle~2, concat("3. outer caught: ", read outer_err))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:192:5

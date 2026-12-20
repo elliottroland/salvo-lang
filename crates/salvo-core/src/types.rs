@@ -319,7 +319,7 @@ pub enum FnId {
     /// filled from one calls that declaration wherever the value is read
     /// (found 2026-10-20: they compared equal by name, and the reading
     /// module's `my_hash` was the one called). `qualify` says whether it
-    /// prints as `name@module`: only when the name is declared by more than
+    /// prints as `module/name`: only when the name is declared by more than
     /// one module of the program, so the usual case reads as written.
     Named { name: String, at: Option<String>, module: Option<String>, qualify: bool },
     /// [cmp-binder] `?cmp` — the **binder**: one binding per signature, in the identity
@@ -357,8 +357,9 @@ impl FnId {
 impl fmt::Display for FnId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            FnId::Named { name, at: Some(at), .. } => write!(f, "{name}@{at}"),
-            FnId::Named { name, module: Some(m), qualify: true, .. } => write!(f, "{name}@{m}"),
+            FnId::Named { name, at: Some(at), .. } if at.starts_with(|c: char| c.is_uppercase()) => write!(f, "{at}.{name}"),
+            FnId::Named { name, at: Some(at), .. } => write!(f, "{}/{name}", at.replace('.', "/")),
+            FnId::Named { name, module: Some(m), qualify: true, .. } => write!(f, "{}/{name}", m.replace('.', "/")),
             FnId::Named { name, .. } => write!(f, "{name}"),
             FnId::Binder(name) => write!(f, "?{name}"),
         }
@@ -5579,8 +5580,7 @@ impl fmt::Display for Qual {
         // [qual-identity] A key is shown as the name it was written as; in a
         // dump, with its module [dump-spelling].
         match crate::typekey::module_of(&self.name) {
-            Some(module) if SHOW_KEYS.with(|s| s.get()) == KEYS_AS_DUMP => write!(f, "{}@{module}", crate::typekey::plain(&self.name))?,
-            Some(module) if SHOW_KEYS.with(|s| s.get()) == KEYS_AS_SOURCE => write!(f, "{}/{}", module.replace('.', "/"), crate::typekey::plain(&self.name))?,
+            Some(module) if SHOW_KEYS.with(|s| s.get()) => write!(f, "{}/{}", module.replace('.', "/"), crate::typekey::plain(&self.name))?,
             _ => write!(f, "{}", crate::typekey::plain(&self.name))?,
         }
         fmt_args(f, &self.args)
@@ -5590,7 +5590,7 @@ impl fmt::Display for Qual {
 thread_local! {
     /// [dump-spelling] Whether `Ty`'s `Display` spells a keyed type with its
     /// module (`Point@app.shapes`): a dump's reading, never a diagnostic's.
-    static SHOW_KEYS: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+    static SHOW_KEYS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// [proj-type] Whether `Ty`'s `Display` leaves out roots: a key's
     /// reading ([`Ty::key_display`]), never a diagnostic's.
     static LINKS_HIDDEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -5605,24 +5605,12 @@ pub fn with_links_hidden<R>(f: impl FnOnce() -> R) -> R {
     out
 }
 
-const KEYS_AS_DUMP: u8 = 1;
-const KEYS_AS_SOURCE: u8 = 2;
-
 /// [dump-spelling] Runs `f` with every keyed type a `Ty` prints spelled
-/// `Name@module`, as the dumps spell a declaration (the pipeline record §II.10 P22).
-/// A plain key — std's first declaration of a name — stays bare.
+/// `module/Name`, as source writes a type through its module: the dumps' and the
+/// round trip's reading, which is Salvo. A plain key — std's first declaration
+/// of a name — stays bare.
 pub fn with_keys_shown<R>(f: impl FnOnce() -> R) -> R {
-    let was = SHOW_KEYS.with(|s| s.replace(KEYS_AS_DUMP));
-    let out = f();
-    SHOW_KEYS.with(|s| s.set(was));
-    out
-}
-
-/// [round-trip] Runs `f` with every keyed type a `Ty` prints spelled
-/// `module/Name`, as source writes a type through its module: the round trip's
-/// reading, which is Salvo.
-pub fn with_keys_as_source<R>(f: impl FnOnce() -> R) -> R {
-    let was = SHOW_KEYS.with(|s| s.replace(KEYS_AS_SOURCE));
+    let was = SHOW_KEYS.with(|s| s.replace(true));
     let out = f();
     SHOW_KEYS.with(|s| s.set(was));
     out
@@ -5790,8 +5778,7 @@ impl fmt::Display for Ty {
                 // [union-struct-arm] A struct-like arm's struct reads as the arm.
                 let shown = salvo_syntax::desugar::struct_arm_spelling(crate::typekey::plain(name)).unwrap_or_else(|| crate::typekey::plain(name).to_string());
                 match crate::typekey::module_of(name) {
-                    Some(module) if SHOW_KEYS.with(|s| s.get()) == KEYS_AS_DUMP => write!(f, "{shown}@{module}")?,
-                    Some(module) if SHOW_KEYS.with(|s| s.get()) == KEYS_AS_SOURCE => write!(f, "{}/{shown}", module.replace('.', "/"))?,
+                    Some(module) if SHOW_KEYS.with(|s| s.get()) => write!(f, "{}/{shown}", module.replace('.', "/"))?,
                     _ => write!(f, "{shown}")?,
                 }
                 // [proj-type] A struct's roots lead its value block, as
@@ -6499,7 +6486,7 @@ mod tests {
             module: None,
             qualify: false,
         };
-        assert_eq!(heap(canonical.clone()).to_string(), "Heap(cmp@Person) List<Person>");
+        assert_eq!(heap(canonical.clone()).to_string(), "Heap(Person.cmp) List<Person>");
         assert_eq!(
             heap(FnId::named("max_by_age")).to_string(),
             "Heap(max_by_age) List<Person>"

@@ -3,35 +3,35 @@ source: crates/salvo-core/tests/golden_tests.rs
 expression: text
 ---
 module main (main.sv)
-describe_container(List<Int>) -> None@main
+main/describe_container(List<Int>) -> None
   14:23   `xs`                           List<Int>
   15:9    `sum`                          Int
   15:15   `0`                            Int
   16:5    `for n in xs {…`               None
   16:9    `n`                            Int
   16:14   `xs`                           List<Int>
-  17:15   `sum + n`                      Int  -> std.core.basic::plus(Int, Int)
+  17:15   `sum + n`                      Int  -> std/core/basic/Int.plus
   17:15   `sum`                          Int
   17:21   `n`                            Int
-  19:5    `println("1. list of ${size…`  None  -> std.core.console::println(Str)  [passes Console (param)]
+  19:5    `println("1. list of ${size…`  None  -> std/core/console/Str.println  [passes Console (param)]
   19:13   `"1. list of ${size(xs)} su…`  Str
-  19:27   `size(xs)`                     Int  -> std.core.list::size
+  19:27   `size(xs)`                     Int  -> std/core/list/size
   19:32   `xs`                           List<Int>
   19:47   `sum`                          Int
   21:9    `letters`                      Mut Str
-  21:19   `Mut Str()`                    Mut Str  -> std.core.string::Mut_Str
+  21:19   `Mut Str()`                    Mut Str  -> std/core/string/Str.Mut.new
   22:5    `for c in "salvo" {…`          None
   22:9    `c`                            Char
   22:14   `"salvo"`                      Str
-  23:9    `append(letters, "${c}.")`     None  -> std.core.string::append(Mut Str, Str)
+  23:9    `append(letters, "${c}.")`     None  -> std/core/string/Str.append
   23:16   `letters`                      Mut Str
   23:25   `"${c}."`                      Str
   23:28   `c`                            Char
-  25:5    `println("1. string: ${lett…`  None  -> std.core.console::println(Str)  [passes Console (param)]
+  25:5    `println("1. string: ${lett…`  None  -> std/core/console/Str.println  [passes Console (param)]
   25:13   `"1. string: ${letters}"`      Str
   25:27   `letters`                      Mut Str #{as Str}
   27:9    `arr`                          Mut Array<Int>
-  27:15   `array_of(10, 20, 30)`         Mut Array<Int>  -> std.core.array::array_of
+  27:15   `array_of(10, 20, 30)`         Mut Array<Int>  -> std/core/array/array_of
   27:24   `10`                           Int
   27:28   `20`                           Int
   27:32   `30`                           Int
@@ -40,60 +40,60 @@ describe_container(List<Int>) -> None@main
   29:5    `for n in arr {…`              None
   29:9    `n`                            Int
   29:14   `arr`                          Mut Array<Int>
-  30:22   `from_array + n`               Int  -> std.core.basic::plus(Int, Int)
+  30:22   `from_array + n`               Int  -> std/core/basic/Int.plus
   30:22   `from_array`                   Int
   30:35   `n`                            Int
-  32:5    `println("1. array sums to …`  None  -> std.core.console::println(Str)  [passes Console (param)]
+  32:5    `println("1. array sums to …`  None  -> std/core/console/Str.println  [passes Console (param)]
   32:13   `"1. array sums to ${from_a…`  Str
   32:33   `from_array`                   Int
-countdown(Int) -> Mut Countdown@main
+main/countdown(Int) -> Mut Countdown
   48:14   `from`                         Int
   49:5    `return Mut Countdown { at:…`  Never
   49:12   `Mut Countdown { at: from }`   Mut Countdown
   49:32   `from`                         Int
-next(Mut Countdown) -> Int?@main
-  54:9    `p`                            Mut Countdown
+main/Countdown.next(Mut Countdown) -> Int?
+  54:19   `p`                            Mut Countdown
   55:5    `if p.at <= 0 {…`              None
-  55:8    `p.at <= 0`                    Bool  -> std.core.basic::cmp(Int, Int)
+  55:8    `p.at <= 0`                    Bool  -> std/core/basic/Int.cmp
   55:8    `p.at`                         Int
   55:8    `p`                            Mut Countdown
   55:16   `0`                            Int
   56:9    `return None`                  Never
   56:16   `None`                         None
   58:9    `now`                          Int
-  58:15   `copy(p.at)`                   Int  -> std.core.basic::copy
+  58:15   `copy(p.at)`                   Int  -> std/core/basic/copy
   58:20   `p.at`                         Int
   58:20   `p`                            Mut Countdown
   59:5    `p.at`                         Int
   59:5    `p`                            Mut Countdown
-  59:12   `p.at - 1`                     Int  -> std.core.basic::minus(Int, Int)
+  59:12   `p.at - 1`                     Int  -> std/core/basic/Int.minus
   59:12   `p.at`                         Int
   59:12   `p`                            Mut Countdown
   59:19   `1`                            Int
   60:5    `return now`                   Never
   60:12   `now`                          Int #{as Int?}
-skip(Mut Countdown) -> Int?@main
+main/skip(Mut Countdown) -> Int?
   66:9    `p`                            Mut Countdown
   67:5    `if p.at <= 1 {…`              None
-  67:8    `p.at <= 1`                    Bool  -> std.core.basic::cmp(Int, Int)
+  67:8    `p.at <= 1`                    Bool  -> std/core/basic/Int.cmp
   67:8    `p.at`                         Int
   67:8    `p`                            Mut Countdown
   67:16   `1`                            Int
   68:9    `return None`                  Never
   68:16   `None`                         None
   70:9    `now`                          Int
-  70:15   `copy(p.at)`                   Int  -> std.core.basic::copy
+  70:15   `copy(p.at)`                   Int  -> std/core/basic/copy
   70:20   `p.at`                         Int
   70:20   `p`                            Mut Countdown
   71:5    `p.at`                         Int
   71:5    `p`                            Mut Countdown
-  71:12   `p.at - 2`                     Int  -> std.core.basic::minus(Int, Int)
+  71:12   `p.at - 2`                     Int  -> std/core/basic/Int.minus
   71:12   `p.at`                         Int
   71:12   `p`                            Mut Countdown
   71:19   `2`                            Int
   72:5    `return now`                   Never
   72:12   `now`                          Int #{as Int?}
-take(Mut Countdown, Int) -> None@main
+main/take(Mut Countdown, Int) -> None
   77:9    `p`                            Mut Countdown
   77:27   `count`                        Int
   78:9    `seen`                         Int
@@ -101,56 +101,56 @@ take(Mut Countdown, Int) -> None@main
   79:5    `for n in p {…`                None
   79:9    `n`                            Int
   79:14   `p`                            Mut Countdown
-  80:9    `println("2. got ${n}")`       None  -> std.core.console::println(Str)  [passes Console (param)]
+  80:9    `println("2. got ${n}")`       None  -> std/core/console/Str.println  [passes Console (param)]
   80:17   `"2. got ${n}"`                Str
   80:27   `n`                            Int
-  81:16   `seen + 1`                     Int  -> std.core.basic::plus(Int, Int)
+  81:16   `seen + 1`                     Int  -> std/core/basic/Int.plus
   81:16   `seen`                         Int
   81:23   `1`                            Int
   82:9    `if seen == count {…`          None
-  82:12   `seen == count`                Bool  -> std.core.basic::eq(Int, Int)
+  82:12   `seen == count`                Bool  -> std/core/basic/Int.eq
   82:12   `seen`                         Int
   82:20   `count`                        Int
   83:13   `break`                        Never
-halving(Int) -> Mut Halving@main
+main/halving(Int) -> Mut Halving
   97:6    `fn halving(start: Int) -> …`  Never
   97:6    `fn halving(start: Int) -> …`  Mut Halving
   97:6    `fn halving(start: Int) -> …`  Int
   97:17   `start`                        Int
   101:19  `start`                        Int
-next(Mut Halving) -> Int?@main
+main/Halving.next(Mut Halving) -> Int?
   97:6    `fn halving(start: Int) -> …`  Mut Halving
   97:9    `halving`                      Mut Halving
   103:5   `if at <= 0 {…`                None
-  103:8   `at <= 0`                      Bool  -> std.core.basic::cmp(Int, Int)
+  103:8   `at <= 0`                      Bool  -> std/core/basic/Int.cmp
   103:8   `at`                           Int
   103:14  `0`                            Int
   104:9   `return None`                  Never
   104:16  `None`                         None
   106:9   `now`                          Int
-  106:15  `copy(at)`                     Int  -> std.core.basic::copy
+  106:15  `copy(at)`                     Int  -> std/core/basic/copy
   106:20  `at`                           Int
   107:5   `at`                           Int
-  107:10  `at / 2`                       Int  -> std.core.basic::divide(Int, Int)
+  107:10  `at / 2`                       Int  -> std/core/basic/Int.divide
   107:10  `at`                           Int
   107:15  `2`                            Int
   108:5   `return now`                   Never
   108:12  `now`                          Int #{as Int?}
-halving_from_ten() -> Mut Halving@main
+main/halving_from_ten() -> Mut Halving
   113:5   `return halving(10)`           Never
-  113:12  `halving(10)`                  Mut Halving  -> main::halving
+  113:12  `halving(10)`                  Mut Halving  -> main/halving
   113:20  `10`                           Int
-iter(Bag) -> Mut BagIter@main
+main/Bag.iter(Bag) -> Mut BagIter
   126:6   `fn iter(bag: Bag) -> Int {…`  Never
   126:6   `fn iter(bag: Bag) -> Int {…`  Mut BagIter(bag)
   126:6   `fn iter(bag: Bag) -> Int {…`  Bag
   126:14  `bag`                          Bag
   128:19  `0`                            Int
-next(Mut BagIter) -> Int?@main
+main/BagIter.next(Mut BagIter) -> Int?
   126:6   `fn iter(bag: Bag) -> Int {…`  Mut BagIter
   126:9   `iter`                         Mut BagIter
   130:9   `e`                            Int?
-  130:13  `get(bag.items, at)`           Int?  -> std.core.list::get(List<T>, Int)  [view of arg 0]
+  130:13  `get(bag.items, at)`           Int?  -> std/core/list/List.get  [view of arg 0]
   130:17  `bag.items`                    List<Int>
   130:17  `bag`                          Bag in __p_
   130:28  `at`                           Int
@@ -160,15 +160,15 @@ next(Mut BagIter) -> Int?@main
   132:9   `return None`                  Never
   132:16  `None`                         None
   134:5   `at`                           Int
-  134:10  `at + 1`                       Int  -> std.core.basic::plus(Int, Int)
+  134:10  `at + 1`                       Int  -> std/core/basic/Int.plus
   134:10  `at`                           Int
   134:15  `1`                            Int
   135:14  `e_some`                       Int
   135:23  `e`                            Option.Some Int  [narrowed from Int?]
   136:5   `return copy(e_some)`          Never
-  136:12  `copy(e_some)`                 Int #{as Int?}  -> std.core.basic::copy
+  136:12  `copy(e_some)`                 Int #{as Int?}  -> std/core/basic/copy
   136:17  `e_some`                       Int
-fibs(Int) -> Mut Fibs@main
+main/fibs(Int) -> Mut Fibs
   143:6   `fn fibs(count: Int) [Conso…`  Never
   143:6   `fn fibs(count: Int) [Conso…`  Mut Fibs
   143:6   `fn fibs(count: Int) [Conso…`  Int
@@ -176,79 +176,79 @@ fibs(Int) -> Mut Fibs@main
   145:18  `0`                            Int
   146:18  `1`                            Int
   147:21  `0`                            Int
-next(Mut Fibs) -> Int?@main
+main/Fibs.next(Mut Fibs) -> Int?
   143:6   `fn fibs(count: Int) [Conso…`  Mut Fibs
   143:9   `fibs`                         Mut Fibs
   149:5   `if made >= count {…`          None
-  149:8   `made >= count`                Bool  -> std.core.basic::cmp(Int, Int)
+  149:8   `made >= count`                Bool  -> std/core/basic/Int.cmp
   149:8   `made`                         Int
   149:16  `count`                        Int
-  150:9   `println("3. finished")`       None  -> std.core.console::println(Str)  [passes Console (param)]
+  150:9   `println("3. finished")`       None  -> std/core/console/Str.println  [passes Console (param)]
   150:17  `"3. finished"`                Str
   151:9   `return None`                  Never
   151:16  `None`                         None
   153:9   `now`                          Int
-  153:15  `copy(a)`                      Int  -> std.core.basic::copy
+  153:15  `copy(a)`                      Int  -> std/core/basic/copy
   153:20  `a`                            Int
   154:9   `sum`                          Int
-  154:15  `a + b`                        Int  -> std.core.basic::plus(Int, Int)
+  154:15  `a + b`                        Int  -> std/core/basic/Int.plus
   154:15  `a`                            Int
   154:19  `b`                            Int
   155:5   `a`                            Int
-  155:9   `copy(b)`                      Int  -> std.core.basic::copy
+  155:9   `copy(b)`                      Int  -> std/core/basic/copy
   155:14  `b`                            Int
   156:5   `b`                            Int
-  156:9   `copy(sum)`                    Int  -> std.core.basic::copy
+  156:9   `copy(sum)`                    Int  -> std/core/basic/copy
   156:14  `sum`                          Int
   157:5   `made`                         Int
-  157:12  `made + 1`                     Int  -> std.core.basic::plus(Int, Int)
+  157:12  `made + 1`                     Int  -> std/core/basic/Int.plus
   157:12  `made`                         Int
   157:19  `1`                            Int
   158:5   `return now`                   Never
   158:12  `now`                          Int #{as Int?}
-naturals(Int) -> Mut Naturals@main
+main/naturals(Int) -> Mut Naturals
   163:6   `fn naturals(from: Int) -> …`  Never
   163:6   `fn naturals(from: Int) -> …`  Mut Naturals
   163:6   `fn naturals(from: Int) -> …`  Int
   163:18  `from`                         Int
   165:19  `from`                         Int
-next(Mut Naturals) -> Int?@main
+main/Naturals.next(Mut Naturals) -> Int?
   163:6   `fn naturals(from: Int) -> …`  Mut Naturals
   163:9   `naturals`                     Mut Naturals
   167:9   `now`                          Int
-  167:15  `copy(at)`                     Int  -> std.core.basic::copy
+  167:15  `copy(at)`                     Int  -> std/core/basic/copy
   167:20  `at`                           Int
   168:5   `at`                           Int
-  168:10  `at + 1`                       Int  -> std.core.basic::plus(Int, Int)
+  168:10  `at + 1`                       Int  -> std/core/basic/Int.plus
   168:10  `at`                           Int
   168:15  `1`                            Int
   169:5   `return now`                   Never
   169:12  `now`                          Int #{as Int?}
-sum_of(Mut #0) -> Int@main
+main/sum_of(Mut #0) -> Int
   178:15  `it`                           Mut It
   179:9   `total`                        Int
   179:17  `0`                            Int
   180:5   `for n in it {…`               None
   180:9   `n`                            Int
   180:14  `it`                           Mut It
-  181:17  `total + n`                    Int  -> std.core.basic::plus(Int, Int)
+  181:17  `total + n`                    Int  -> std/core/basic/Int.plus
   181:17  `total`                        Int
   181:25  `n`                            Int
   183:5   `return total`                 Never
   183:12  `total`                        Int
-total(#0) -> Int@main
+main/total(#0) -> Int
   189:17  `c`                            C
   190:9   `total`                        Int
   190:17  `0`                            Int
   191:5   `for n in c {…`                None
   191:9   `n`                            Int
   191:14  `c`                            C
-  192:17  `total + n`                    Int  -> std.core.basic::plus(Int, Int)
+  192:17  `total + n`                    Int  -> std/core/basic/Int.plus
   192:17  `total`                        Int
   192:25  `n`                            Int
   194:5   `return total`                 Never
   194:12  `total`                        Int
-first(Mut #0) -> Int@main
+main/first(Mut #0) -> Int
   199:14  `it`                           Mut It
   200:5   `for n in it {…`               None
   200:9   `n`                            Int
@@ -256,208 +256,208 @@ first(Mut #0) -> Int@main
   201:9   `return n`                     Never
   201:16  `n`                            Int
   203:5   `return -1`                    Never
-  203:12  `-1`                           Int  -> std.core.basic::neg(Int)
+  203:12  `-1`                           Int  -> std/core/basic/Int.neg
   203:13  `1`                            Int
-main() -> None@main
+main/main() -> None
   209:9   `xs`                           NonEmpty List<Int>
-  209:14  `List(1, 2, 3, 4)`             NonEmpty List<Int>  -> std.core.list::List(T, Array<T>)
+  209:14  `List(1, 2, 3, 4)`             NonEmpty List<Int>  -> std/core/list/List.new
   209:19  `1`                            Int
   209:22  `2`                            Int
   209:25  `3`                            Int
   209:28  `4`                            Int
-  210:5   `describe_container(xs)`       None  -> main::describe_container  [passes Console (use 207:5)]
+  210:5   `describe_container(xs)`       None  -> main/describe_container  [passes Console (use 207:5)]
   210:24  `xs`                           NonEmpty List<Int>
   214:9   `p`                            Mut Countdown
-  214:13  `countdown(5)`                 Mut Countdown  -> main::countdown
+  214:13  `countdown(5)`                 Mut Countdown  -> main/countdown
   214:23  `5`                            Int
-  215:5   `take(p, 2)`                   None  -> main::take  [passes Console (use 207:5)]
+  215:5   `take(p, 2)`                   None  -> main/take  [passes Console (use 207:5)]
   215:10  `p`                            Mut Countdown
   215:13  `2`                            Int
-  216:5   `println("2. rest sums to $…`  None  -> std.core.console::println(Str)  [passes Console (use 207:5)]
+  216:5   `println("2. rest sums to $…`  None  -> std/core/console/Str.println  [passes Console (use 207:5)]
   216:13  `"2. rest sums to ${sum_of(…`  Str
-  216:32  `sum_of(p)`                    Int  -> main::sum_of
+  216:32  `sum_of(p)`                    Int  -> main/sum_of
   216:39  `p`                            Mut Countdown
   217:9   `q`                            Mut Countdown
-  217:13  `countdown(6)`                 Mut Countdown  -> main::countdown
+  217:13  `countdown(6)`                 Mut Countdown  -> main/countdown
   217:23  `6`                            Int
   218:5   `for n in skip(q) {…`          None
   218:9   `n`                            Int
-  218:14  `skip(q)`                      Int?  -> main::skip
+  218:14  `skip(q)`                      Int?  -> main/skip
   218:19  `q`                            Mut Countdown
-  219:9   `println("2. skip ${n}")`      None  -> std.core.console::println(Str)  [passes Console (use 207:5)]
+  219:9   `println("2. skip ${n}")`      None  -> std/core/console/Str.println  [passes Console (use 207:5)]
   219:17  `"2. skip ${n}"`               Str
   219:28  `n`                            Int
   224:5   `for n in halving(20) {…`      None
   224:9   `n`                            Int
-  224:14  `halving(20)`                  Mut Halving  -> main::halving
+  224:14  `halving(20)`                  Mut Halving  -> main/halving
   224:22  `20`                           Int
-  225:9   `println("2b. halving ${n}"…`  None  -> std.core.console::println(Str)  [passes Console (use 207:5)]
+  225:9   `println("2b. halving ${n}"…`  None  -> std/core/console/Str.println  [passes Console (use 207:5)]
   225:17  `"2b. halving ${n}"`           Str
   225:32  `n`                            Int
   227:9   `hp`                           Mut Halving
-  227:14  `halving(20)`                  Mut Halving  -> main::halving
+  227:14  `halving(20)`                  Mut Halving  -> main/halving
   227:22  `20`                           Int
-  228:5   `println("2b. summed from a…`  None  -> std.core.console::println(Str)  [passes Console (use 207:5)]
+  228:5   `println("2b. summed from a…`  None  -> std/core/console/Str.println  [passes Console (use 207:5)]
   228:13  `"2b. summed from a held it…`  Str
-  228:49  `sum_of(hp)`                   Int  -> main::sum_of
+  228:49  `sum_of(hp)`                   Int  -> main/sum_of
   228:56  `hp`                           Mut Halving
-  229:5   `println("2b. first from a …`  None  -> std.core.console::println(Str)  [passes Console (use 207:5)]
+  229:5   `println("2b. first from a …`  None  -> std/core/console/Str.println  [passes Console (use 207:5)]
   229:13  `"2b. first from a fn retur…`  Str
-  229:51  `first(halving_from_ten())`    Int  -> main::first
-  229:57  `halving_from_ten()`           Mut Halving  -> main::halving_from_ten
+  229:51  `first(halving_from_ten())`    Int  -> main/first
+  229:57  `halving_from_ten()`           Mut Halving  -> main/halving_from_ten
   233:9   `bag`                          Bag
   233:15  `Bag { items: List(7, 8) }`    Bag
-  233:28  `List(7, 8)`                   NonEmpty List<Int>  -> std.core.list::List(T, Array<T>)
+  233:28  `List(7, 8)`                   NonEmpty List<Int>  -> std/core/list/List.new
   233:33  `7`                            Int
   233:36  `8`                            Int
   234:5   `for n in bag {…`              None
   234:9   `n`                            Int
   234:14  `bag`                          Bag
-  235:9   `println("2c. bag ${n}")`      None  -> std.core.console::println(Str)  [passes Console (use 207:5)]
+  235:9   `println("2c. bag ${n}")`      None  -> std/core/console/Str.println  [passes Console (use 207:5)]
   235:17  `"2c. bag ${n}"`               Str
   235:28  `n`                            Int
-  237:5   `println("2c. total of a ba…`  None  -> std.core.console::println(Str)  [passes Console (use 207:5)]
+  237:5   `println("2c. total of a ba…`  None  -> std/core/console/Str.println  [passes Console (use 207:5)]
   237:13  `"2c. total of a bag ${tota…`  Str
-  237:35  `total(bag)`                   Int  -> main::total
+  237:35  `total(bag)`                   Int  -> main/total
   237:41  `bag`                          Bag
-  237:60  `total(xs)`                    Int  -> main::total
+  237:60  `total(xs)`                    Int  -> main/total
   237:66  `xs`                           NonEmpty List<Int>
   242:5   `for n in fibs(6) {…`          None
   242:9   `n`                            Int
-  242:14  `fibs(6)`                      Mut Fibs  -> main::fibs
+  242:14  `fibs(6)`                      Mut Fibs  -> main/fibs
   242:19  `6`                            Int
-  243:9   `println("3. fib ${n}")`       None  -> std.core.console::println(Str)  [passes Console (use 207:5)]
+  243:9   `println("3. fib ${n}")`       None  -> std/core/console/Str.println  [passes Console (use 207:5)]
   243:17  `"3. fib ${n}"`                Str
   243:27  `n`                            Int
   247:5   `for n in naturals(10) {…`     None
   247:9   `n`                            Int
-  247:14  `naturals(10)`                 Mut Naturals  -> main::naturals
+  247:14  `naturals(10)`                 Mut Naturals  -> main/naturals
   247:23  `10`                           Int
   248:9   `if n > 12 {…`                 None
-  248:12  `n > 12`                       Bool  -> std.core.basic::cmp(Int, Int)
+  248:12  `n > 12`                       Bool  -> std/core/basic/Int.cmp
   248:12  `n`                            Int
   248:16  `12`                           Int
   249:13  `break`                        Never
-  251:9   `println("3. natural ${n}")`   None  -> std.core.console::println(Str)  [passes Console (use 207:5)]
+  251:9   `println("3. natural ${n}")`   None  -> std/core/console/Str.println  [passes Console (use 207:5)]
   251:17  `"3. natural ${n}"`            Str
   251:31  `n`                            Int
   259:9   `doubled`                      Mut List<Int>
-  259:19  `map(xs, (n) -> n * 2)`        Mut List<Int>  -> std.core.seq::map(List<T>, (T) [E] -> U)  [passes ]
+  259:19  `map(xs, (n) -> n * 2)`        Mut List<Int>  -> std/core/seq/List.map  [passes ]
   259:23  `xs`                           NonEmpty List<Int>
   259:27  `(n) -> n * 2`                 (Int) -> Int  [stands for ]
   259:28  `n`                            Int
-  259:34  `n * 2`                        Int  -> std.core.basic::times(Int, Int)
+  259:34  `n * 2`                        Int  -> std/core/basic/Int.times
   259:34  `n`                            Int
   259:38  `2`                            Int
   260:9   `odd`                          Mut List<Int>
-  260:15  `filter(xs, (n) -> n % 2 ==…`  Mut List<Int>  -> std.core.seq::filter(List<T>, (T) [E] -> Bool)  [passes , holds arg 0]
+  260:15  `filter(xs, (n) -> n % 2 ==…`  Mut List<Int>  -> std/core/seq/List.filter  [passes , holds arg 0]
   260:22  `xs`                           NonEmpty List<Int>
   260:26  `(n) -> n % 2 == 1`            (Int) -> Bool  [stands for ]
   260:27  `n`                            Int
-  260:33  `n % 2 == 1`                   Bool  -> std.core.basic::eq(Int, Int)
-  260:33  `n % 2`                        Int  -> std.core.basic::rem(Int, Int)
+  260:33  `n % 2 == 1`                   Bool  -> std/core/basic/Int.eq
+  260:33  `n % 2`                        Int  -> std/core/basic/Int.rem
   260:33  `n`                            Int
   260:37  `2`                            Int
   260:42  `1`                            Int
   261:9   `total`                        Int
-  261:17  `reduce(xs, 0, (acc, n) -> …`  Int  -> std.core.seq::reduce(List<T>, A, (A, T) [E] -> A)  [passes ]
+  261:17  `reduce(xs, 0, (acc, n) -> …`  Int  -> std/core/seq/List.reduce  [passes ]
   261:24  `xs`                           NonEmpty List<Int>
   261:28  `0`                            Int
   261:31  `(acc, n) -> acc + n`          (Int, Int) -> Int  [stands for ]
   261:32  `acc`                          Int
   261:37  `n`                            Int
-  261:43  `acc + n`                      Int  -> std.core.basic::plus(Int, Int)
+  261:43  `acc + n`                      Int  -> std/core/basic/Int.plus
   261:43  `acc`                          Int
   261:49  `n`                            Int
-  262:5   `println("5. list: ${size(d…`  None  -> std.core.console::println(Str)  [passes Console (use 207:5)]
+  262:5   `println("5. list: ${size(d…`  None  -> std/core/console/Str.println  [passes Console (use 207:5)]
   262:13  `"5. list: ${size(doubled)}…`  Str
-  262:25  `size(doubled)`                Int  -> std.core.list::size
+  262:25  `size(doubled)`                Int  -> std/core/list/size
   262:30  `doubled`                      Mut List<Int> #{as List<Int>}
-  262:51  `size(odd)`                    Int  -> std.core.list::size
+  262:51  `size(odd)`                    Int  -> std/core/list/size
   262:56  `odd`                          Mut List<Int> #{as List<Int>}
   262:75  `total`                        Int
   264:9   `words`                        NonEmpty List<Str>
-  264:17  `List("ann", "bo", "carol")`   NonEmpty List<Str>  -> std.core.list::List(T, Array<T>)
+  264:17  `List("ann", "bo", "carol")`   NonEmpty List<Str>  -> std/core/list/List.new
   264:22  `"ann"`                        Str
   264:29  `"bo"`                         Str
   264:35  `"carol"`                      Str
   265:9   `lengths`                      Mut List<Int>
-  265:19  `map(iter(words), (w) -> si…`  Mut List<Int>  -> std.core.seq::map(Mut It, (T) [E] -> U)  [passes ]
-  265:23  `iter(words)`                  Mut ListIter<Str>(words)  -> std.core.list::iter  [holds arg 0]
+  265:19  `map(iter(words), (w) -> si…`  Mut List<Int>  -> std/core/seq/map  [passes ]
+  265:23  `iter(words)`                  Mut ListIter<Str>(words)  -> std/core/list/iter  [holds arg 0]
   265:28  `words`                        NonEmpty List<Str>
   265:36  `(w) -> size(w)`               (Str in words) -> Int  [stands for ]
   265:37  `w`                            Str in words
-  265:43  `size(w)`                      Int  -> std.core.string::size
+  265:43  `size(w)`                      Int  -> std/core/string/size
   265:48  `w`                            Str in words #{as Str}
-  266:5   `println("5. lengths: ${red…`  None  -> std.core.console::println(Str)  [passes Console (use 207:5)]
+  266:5   `println("5. lengths: ${red…`  None  -> std/core/console/Str.println  [passes Console (use 207:5)]
   266:13  `"5. lengths: ${reduce(iter…`  Str
-  266:28  `reduce(iter(lengths), 0, (…`  Int  -> std.core.seq::reduce(Mut It, A, (A, T) [E] -> A)  [passes ]
-  266:35  `iter(lengths)`                Mut ListIter<Int>(lengths)  -> std.core.list::iter  [holds arg 0]
+  266:28  `reduce(iter(lengths), 0, (…`  Int  -> std/core/seq/reduce  [passes ]
+  266:35  `iter(lengths)`                Mut ListIter<Int>(lengths)  -> std/core/list/iter  [holds arg 0]
   266:40  `lengths`                      Mut List<Int> #{as List<Int>}
   266:50  `0`                            Int
   266:53  `(acc, n) -> acc + n`          (Int, Int) -> Int  [stands for ]
   266:54  `acc`                          Int
   266:59  `n`                            Int
-  266:65  `acc + n`                      Int  -> std.core.basic::plus(Int, Int)
+  266:65  `acc + n`                      Int  -> std/core/basic/Int.plus
   266:65  `acc`                          Int
   266:71  `n`                            Int
   270:9   `word`                         Str
   270:16  `"iteration"`                  Str
   271:9   `vowels`                       Mut List<Char>
-  271:18  `filter(iter(word), (c) -> …`  Mut List<Char>  -> std.core.seq::filter(Mut It, (T) [E] -> Bool)  [passes ]
-  271:25  `iter(word)`                   Mut StrIter(word)  -> std.core.string::iter  [holds arg 0]
+  271:18  `filter(iter(word), (c) -> …`  Mut List<Char>  -> std/core/seq/filter  [passes ]
+  271:25  `iter(word)`                   Mut StrIter(word)  -> std/core/string/iter  [holds arg 0]
   271:30  `word`                         Str
   271:37  `(c) -> c == 'i' || c == 'o…`  (Char) -> Bool  [stands for ]
   271:38  `c`                            Char
   271:44  `c == 'i' || c == 'o'`         Bool
-  271:44  `c == 'i'`                     Bool  -> std.core.basic::eq(Char, Char)
+  271:44  `c == 'i'`                     Bool  -> std/core/basic/Char.eq
   271:44  `c`                            Char
   271:49  `'i'`                          Char
-  271:56  `c == 'o'`                     Bool  -> std.core.basic::eq(Char, Char)
+  271:56  `c == 'o'`                     Bool  -> std/core/basic/Char.eq
   271:56  `c`                            Char
   271:61  `'o'`                          Char
-  272:5   `println("5. vowels: ${size…`  None  -> std.core.console::println(Str)  [passes Console (use 207:5)]
+  272:5   `println("5. vowels: ${size…`  None  -> std/core/console/Str.println  [passes Console (use 207:5)]
   272:13  `"5. vowels: ${size(vowels)…`  Str
-  272:27  `size(vowels)`                 Int  -> std.core.list::size
+  272:27  `size(vowels)`                 Int  -> std/core/list/size
   272:32  `vowels`                       Mut List<Char> #{as List<Char>}
-  275:5   `println("5. halving total …`  None  -> std.core.console::println(Str)  [passes Console (use 207:5)]
+  275:5   `println("5. halving total …`  None  -> std/core/console/Str.println  [passes Console (use 207:5)]
   275:13  `"5. halving total ${reduce…`  Str
-  275:33  `reduce(halving(20), 0, (ac…`  Int  -> std.core.seq::reduce(Mut It, A, (A, T) [E] -> A)  [passes ]
-  275:40  `halving(20)`                  Mut Halving  -> main::halving
+  275:33  `reduce(halving(20), 0, (ac…`  Int  -> std/core/seq/reduce  [passes ]
+  275:40  `halving(20)`                  Mut Halving  -> main/halving
   275:48  `20`                           Int
   275:53  `0`                            Int
   275:56  `(acc, n) -> acc + n`          (Int, Int) -> Int  [stands for ]
   275:57  `acc`                          Int
   275:62  `n`                            Int
-  275:68  `acc + n`                      Int  -> std.core.basic::plus(Int, Int)
+  275:68  `acc + n`                      Int  -> std/core/basic/Int.plus
   275:68  `acc`                          Int
   275:74  `n`                            Int
   282:9   `collected`                    Mut List<Int>
-  282:21  `map_to(Mut List<Int>(), co…`  Mut List<Int>  -> std.core.seq::map_to
-  282:28  `Mut List<Int>()`              Mut List<Int>  -> std.core.list::Mut_List()
-  282:45  `countdown(3)`                 Mut Countdown  -> main::countdown
+  282:21  `map_to(Mut List<Int>(), co…`  Mut List<Int>  -> std/core/seq/map_to
+  282:28  `Mut List<Int>()`              Mut List<Int>  -> std/core/list/List.Mut.new_empty
+  282:45  `countdown(3)`                 Mut Countdown  -> main/countdown
   282:55  `3`                            Int
   282:59  `(n: Int) -> n * 10`           (Int) -> Int
   282:60  `n`                            Int
-  282:71  `n * 10`                       Int  -> std.core.basic::times(Int, Int)
+  282:71  `n * 10`                       Int  -> std/core/basic/Int.times
   282:71  `n`                            Int
   282:75  `10`                           Int
-  283:5   `println("6. collected ${si…`  None  -> std.core.console::println(Str)  [passes Console (use 207:5)]
+  283:5   `println("6. collected ${si…`  None  -> std/core/console/Str.println  [passes Console (use 207:5)]
   283:13  `"6. collected ${size(colle…`  Str
-  283:29  `size(collected)`              Int  -> std.core.list::size
+  283:29  `size(collected)`              Int  -> std/core/list/size
   283:34  `collected`                    Mut List<Int> #{as List<Int>}
   289:9   `evens`                        Mut Str
-  289:17  `Mut Str()`                    Mut Str  -> std.core.string::Mut_Str
+  289:17  `Mut Str()`                    Mut Str  -> std/core/string/Str.Mut.new
   290:5   `for i in range(0, 10, 2) {…`  None
   290:9   `i`                            Int
-  290:14  `range(0, 10, 2)`              Mut RangeIter  -> std.core.range::range(Int, Int, Int)
+  290:14  `range(0, 10, 2)`              Mut RangeIter  -> std/core/range/range
   290:20  `0`                            Int
   290:23  `10`                           Int
   290:27  `2`                            Int
-  291:9   `append(evens, "${i} ")`       None  -> std.core.string::append(Mut Str, Str)
+  291:9   `append(evens, "${i} ")`       None  -> std/core/string/Str.append
   291:16  `evens`                        Mut Str
   291:23  `"${i} "`                      Str
   291:26  `i`                            Int
-  293:5   `println("7. evens ${evens}…`  None  -> std.core.console::println(Str)  [passes Console (use 207:5)]
+  293:5   `println("7. evens ${evens}…`  None  -> std/core/console/Str.println  [passes Console (use 207:5)]
   293:13  `"7. evens ${evens}"`          Str
   293:25  `evens`                        Mut Str #{as Str}

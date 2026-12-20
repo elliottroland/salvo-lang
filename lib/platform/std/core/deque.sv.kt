@@ -90,7 +90,7 @@ fun<T, E> drain(e_: E, d: kotlin.collections.ArrayDeque<T>, each: (E, T) -> Unit
                     __kept1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.deque:282:33")
+                    throw AssertionError("salvo: unreachable at std/core/deque:282:33")
                 }
             }
         })

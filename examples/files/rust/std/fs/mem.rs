@@ -277,7 +277,7 @@ impl crate::std_stream::__Stateful_Streams_ for MemFs {
             crate::std_core_bytes::append_platform_(&mut *buf, data);
             return crate::std_core_result::Result::Ok(crate::std_core_bytes::size_platform_(data));
         } else {
-            panic!("salvo: unhandled union arm at std.fs.mem:278:9");
+            panic!("salvo: unhandled union arm at std/fs/mem:278:9");
         };
     }
     fn read_to_str(&mut self, s: &crate::std_stream::InStream, buf: &mut String) -> crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
@@ -291,7 +291,7 @@ impl crate::std_stream::__Stateful_Streams_ for MemFs {
             crate::std_core_string::Str_append_platform_(&mut *buf, text);
             return crate::std_core_result::Result::Ok(crate::std_core_string::byte_size_platform_(text));
         } else {
-            panic!("salvo: unhandled union arm at std.fs.mem:292:9");
+            panic!("salvo: unhandled union arm at std/fs/mem:292:9");
         };
     }
     fn read_line_to(&mut self, s: &crate::std_stream::InStream, buf: &mut String) -> bool {
@@ -303,7 +303,7 @@ impl crate::std_stream::__Stateful_Streams_ for MemFs {
         } else if line.is_none() {
             return false;
         } else {
-            panic!("salvo: unhandled union arm at std.fs.mem:306:9");
+            panic!("salvo: unhandled union arm at std/fs/mem:306:9");
         };
     }
     fn in_position(&mut self, s: &crate::std_stream::InStream) -> i64 {
@@ -367,7 +367,7 @@ impl crate::std_stream::__Stateful_Streams_ for MemFs {
             };
             (reply).send(std::boxed::Box::<crate::std_stream::Read<crate::std_stream::Packet, crate::std_core_checked::Checked<crate::std_stream::StreamError>>>::new(crate::std_stream::Read::Ok(crate::std_stream::Packet { bytes: data, stream: s })));
         } else {
-            panic!("salvo: unhandled union arm at std.fs.mem:340:9");
+            panic!("salvo: unhandled union arm at std/fs/mem:340:9");
         };
     }
     fn from_bytes(&mut self, data: crate::std_core_bytes::Bytes) -> crate::std_stream::InStream {
@@ -409,7 +409,7 @@ pub fn mem_find_newline(data: &crate::std_core_bytes::Bytes, mut from: i32) -> i
                 let mut __kept1_ = __pick1_.unwrap();
                 __kept1_
             } else {
-                panic!("salvo: unreachable at std.fs.mem:418:35")
+                panic!("salvo: unreachable at std/fs/mem:418:35")
             }
         }) as i32) == 10i32) {
             return i;
@@ -431,7 +431,7 @@ pub fn mem_append(writes: &mut crate::std_core_map::Map<i64, crate::std_fs_mem::
 pub fn mem_read_state(reads: &crate::std_core_map::Map<i64, crate::std_fs_mem::MemRead>, mut handle: i64) -> crate::std_fs_mem::MemRead {
     let mut open: Option<&crate::std_fs_mem::MemRead> = { match crate::std_core_map::Map_get_platform_(reads, handle, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_))) { Some(__l1__) => Some(&reads[__l1__]), None => None } };
     if open.is_none() {
-        panic!("salvo: {} at std.fs.mem:445:9", format!("stream handle {} was not opened by this MemFs: a stream belongs to the provider that minted it [stream-provider]", handle));
+        panic!("salvo: {} at std/fs/mem:445:9", format!("stream handle {} was not opened by this MemFs: a stream belongs to the provider that minted it [stream-provider]", handle));
     };
     let mut open_some = open.unwrap();
     return crate::std_fs_mem::MemRead { source: (open_some.source).to_string(), data: (open_some.data).clone(), at: open_some.at, failed: open_some.failed };
@@ -440,7 +440,7 @@ pub fn mem_read_state(reads: &crate::std_core_map::Map<i64, crate::std_fs_mem::M
 pub fn mem_write_state(writes: &crate::std_core_map::Map<i64, crate::std_fs_mem::MemWrite>, mut handle: i64) -> crate::std_fs_mem::MemWrite {
     let mut open: Option<&crate::std_fs_mem::MemWrite> = { match crate::std_core_map::Map_get_platform_(writes, handle, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_))) { Some(__l1__) => Some(&writes[__l1__]), None => None } };
     if open.is_none() {
-        panic!("salvo: {} at std.fs.mem:454:9", format!("stream handle {} was not opened by this MemFs: a stream belongs to the provider that minted it [stream-provider]", handle));
+        panic!("salvo: {} at std/fs/mem:454:9", format!("stream handle {} was not opened by this MemFs: a stream belongs to the provider that minted it [stream-provider]", handle));
     };
     let mut open_some2 = open.unwrap();
     return crate::std_fs_mem::MemWrite { path: (open_some2.path).to_string(), buffer: (open_some2.buffer).clone() };
@@ -464,7 +464,7 @@ pub fn mem_read_line(reads: &mut crate::std_core_map::Map<i64, crate::std_fs_mem
             let mut __kept2_ = __pick2_.unwrap();
             __kept2_
         } else {
-            panic!("salvo: unreachable at std.fs.mem:479:42")
+            panic!("salvo: unreachable at std/fs/mem:479:42")
         }
     };
     let mut next_at: i32 = stop;
@@ -495,7 +495,7 @@ pub fn mem_read_all(reads: &mut crate::std_core_map::Map<i64, crate::std_fs_mem:
             let mut __kept3_ = __pick3_.unwrap();
             __kept3_
         } else {
-            panic!("salvo: unreachable at std.fs.mem:507:46")
+            panic!("salvo: unreachable at std/fs/mem:507:46")
         }
     };
     let mut text: Option<String> = crate::std_core_bytes::str_of_bytes_platform_(&rest);
@@ -529,7 +529,7 @@ pub fn mem_read_bytes(reads: &mut crate::std_core_map::Map<i64, crate::std_fs_me
             let mut __kept4_ = __pick4_.unwrap();
             __kept4_
         } else {
-            panic!("salvo: unreachable at std.fs.mem:538:48")
+            panic!("salvo: unreachable at std/fs/mem:538:48")
         }
     };
     crate::std_core_map::put_platform_::<i64, crate::std_fs_mem::MemRead>(&mut *reads, handle, crate::std_fs_mem::MemRead { source: (source).to_string(), data: bytes, at: stop, failed: false }, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));

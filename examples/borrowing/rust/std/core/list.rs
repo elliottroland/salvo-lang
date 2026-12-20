@@ -119,7 +119,7 @@ pub fn drain<T: crate::lent::Lent, E: crate::lent::Own>(e_: &E, mut list: Vec<T>
                 let mut __kept1_ = __pick1_.unwrap();
                 __kept1_
             } else {
-                panic!("salvo: unreachable at std.core.list:611:32")
+                panic!("salvo: unreachable at std/core/list:611:32")
             }
         }; each(e_, __arg1__) };
     }
@@ -143,7 +143,7 @@ pub fn List_first<T: crate::lent::Lent + crate::seq::Placed<__M_>, __M_>(list: &
 }
 
 pub fn NonEmpty_first<T: crate::lent::Lent + crate::seq::Placed<__M_>, __M_>(list: &Vec<T>) -> T::Place<usize> {
-    return crate::std_core_list::List_get_platform_::<_, __M_>(list, 0i32).expect("salvo: value is absent at std.core.list:656:28");
+    return crate::std_core_list::List_get_platform_::<_, __M_>(list, 0i32).expect("salvo: value is absent at std/core/list:656:28");
 }
 
 pub fn size_platform_<T: crate::lent::Lent>(list: &Vec<T>) -> i32 {
@@ -179,7 +179,7 @@ pub fn remove_front_while<'i_, T: crate::lent::Lent + 'i_, E: crate::lent::Own +
                 let __h2__ = __h1__.expect("salvo: value is absent");
                 &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:726:50")
+                panic!("salvo: unreachable at std/core/list:726:50")
             }
         }))))) {
             break;
@@ -198,7 +198,7 @@ pub fn remove_back_while<'i_, T: crate::lent::Lent + 'i_, E: crate::lent::Own + 
                 let __h2__ = __h1__.expect("salvo: value is absent");
                 &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:745:47")
+                panic!("salvo: unreachable at std/core/list:745:47")
             }
         }))))) {
             break;
@@ -209,11 +209,11 @@ pub fn remove_back_while<'i_, T: crate::lent::Lent + 'i_, E: crate::lent::Own + 
 }
 
 pub fn List_slice_all<T: crate::lent::Own>(list: &Vec<T>) -> &[T] {
-    return { let __r_ = crate::index::salvo_range(0i32, crate::std_core_list::size_platform_::<T>(list), (list).len(), "std.core.list:788:12"); &(list)[__r_.0..__r_.1] };
+    return { let __r_ = crate::index::salvo_range(0i32, crate::std_core_list::size_platform_::<T>(list), (list).len(), "std/core/list:788:12"); &(list)[__r_.0..__r_.1] };
 }
 
 pub fn Mut_slice_all<T: crate::lent::Own>(list: &Vec<T>) -> (usize, usize) {
-    return crate::index::salvo_range(0i32, crate::std_core_list::size_platform_::<T>(list), (list).len(), "std.core.list:793:12");
+    return crate::index::salvo_range(0i32, crate::std_core_list::size_platform_::<T>(list), (list).len(), "std/core/list:793:12");
 }
 
 pub fn find_first<'i_, T: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, list: &Vec<T>, pick: &'i_ mut dyn FnMut(&E, crate::lent::Ref<'_, T>) -> bool) -> Option<i32> {
@@ -296,7 +296,7 @@ pub fn contains<'i_, T: crate::lent::Own + 'i_>(list: &Vec<T>, mut elem: crate::
                 let __h2__ = __h1__.expect("salvo: value is absent");
                 &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:875:31")
+                panic!("salvo: unreachable at std/core/list:875:31")
             }
         })), elem) {
             return true;
@@ -322,7 +322,7 @@ pub fn all<'i_, T: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, li
                 let __h2__ = __h1__.expect("salvo: value is absent");
                 &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:903:34")
+                panic!("salvo: unreachable at std/core/list:903:34")
             }
         })))) {
             return false;
@@ -345,7 +345,7 @@ pub fn count<'i_, T: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, 
                 let __h2__ = __h1__.expect("salvo: value is absent");
                 &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:922:33")
+                panic!("salvo: unreachable at std/core/list:922:33")
             }
         }))) {
             n = i32::wrapping_add(n, 1i32);
@@ -363,7 +363,7 @@ pub fn partition<'i_, T: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: 
         if !((i < crate::std_core_list::size_platform_::<T>(list))) {
             break;
         };
-        let __h1__: usize = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(list, i).expect("salvo: value is absent at std.core.list:947:33");
+        let __h1__: usize = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(list, i).expect("salvo: value is absent at std/core/list:947:33");
         if pick(e_, crate::lent::LentAt::lend(crate::lent::Peel::<'_, T>::peel(&list[__h1__]))) {
             crate::std_core_list::add_platform_::<T>(&mut yes, copy(crate::lent::LentAt::lend(crate::lent::Peel::<'_, T>::peel(&list[__h1__]))));
         } else {

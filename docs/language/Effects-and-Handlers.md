@@ -439,8 +439,10 @@ the handler is spawned and the inline call when it is `use`-bound
 
 `self.k(…)` names the handler's own member `k` of any kind: a plain member
 runs inline, a `send fn` is scheduled. A bare `k(…)` where the handler has a
-member `k` and a function `k` is in scope is ambiguous, and the error names
-both spellings:
+member `k` and a function `k` in scope that could take the call's arguments is
+ambiguous, and the error names both spellings (a function of the name that
+takes other argument types does not compete, so a member named like a std
+function needs no `self.`):
 
 ```salvo
 fn width(n: Int) -> Str { return "free${n}" }

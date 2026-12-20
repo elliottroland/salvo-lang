@@ -69,7 +69,7 @@ pub fn Number_to_str(value: &crate::std_core_basic::Number) -> String {
         let mut value__4_ = match &value { crate::std_core_basic::Number::Float(__v_) => *__v_, _ => unreachable!() };
         crate::strings::salvo_f32_text(value__4_)
     } else {
-        panic!("salvo: unreachable at std.core.basic:75:12")
+        panic!("salvo: unreachable at std/core/basic:75:12")
     };
 }
 

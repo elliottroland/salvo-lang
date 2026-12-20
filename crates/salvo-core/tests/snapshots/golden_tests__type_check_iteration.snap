@@ -19,22 +19,22 @@ expression: text
 fn describe_container(xs: List<Int>) [Console] -> None => xs {
     let sum: Int = 0
     for n in xs {
-        sum = plus@std.core.basic(sum, n)
+        sum = std/core/basic/Int.plus(sum, n)
     }
-    println@std.core.console("1. list of ${to_str@std.core.basic(size@std.core.list<Int>(xs))} sums to ${to_str@std.core.basic(sum)}")
+    std/core/console/Str.println("1. list of ${std/core/basic/Int.to_str(std/core/list/size<Int>(xs))} sums to ${std/core/basic/Int.to_str(sum)}")
 
     let letters: Mut Str = Mut Str()
     for c in "salvo" {
-        append@std.core.string(letters, "${to_str@std.core.basic(c)}.")
+        std/core/string/Str.append(letters, "${std/core/basic/Char.to_str(c)}.")
     }
-    println@std.core.console("1. string: ${to_str@std.core.string(letters#{as Str})}")
+    std/core/console/Str.println("1. string: ${std/core/string/to_str(letters#{as Str})}")
 
-    let arr: Mut Array<Int> = array_of@std.core.array<Int>(10, 20, 30)
+    let arr: Mut Array<Int> = std/core/array/array_of<Int>(10, 20, 30)
     let from_array: Int = 0
     for n in arr {
-        from_array = plus@std.core.basic(from_array, n)
+        from_array = std/core/basic/Int.plus(from_array, n)
     }
-    println@std.core.console("1. array sums to ${to_str@std.core.basic(from_array)}")
+    std/core/console/Str.println("1. array sums to ${std/core/basic/Int.to_str(from_array)}")
 }
 
 // ===== 2. an iterator struct of your own, written out =====
@@ -56,12 +56,12 @@ fn countdown(from: Int) -> Mut Countdown {
 
 // Advancing is a mutation of the position, which is why the parameter is
 // `Mut` and is handed back with `=> p: Mut`.
-fn next(p: Mut Countdown) -> Int? => p: Mut {
-    if cmp@std.core.basic(p.at, 0) <= 0 {
+fn Countdown.next(p: Mut Countdown) -> Int? => p: Mut {
+    if std/core/basic/Int.cmp(p.at, 0) <= 0 {
         return None
     }
-    let now: Int = copy@std.core.basic<Int>(p.at)
-    p.at = minus@std.core.basic(p.at, 1)
+    let now: Int = std/core/basic/copy<Int>(p.at)
+    p.at = std/core/basic/Int.minus(p.at, 1)
     return now#{as Int?}
 }
 
@@ -69,11 +69,11 @@ fn next(p: Mut Countdown) -> Int? => p: Mut {
 // canonical one `for p in …` drives; this one is driven by naming the call:
 // `for n in skip(p)`.
 fn skip(p: Mut Countdown) -> Int? => p: Mut {
-    if cmp@std.core.basic(p.at, 1) <= 0 {
+    if std/core/basic/Int.cmp(p.at, 1) <= 0 {
         return None
     }
-    let now: Int = copy@std.core.basic<Int>(p.at)
-    p.at = minus@std.core.basic(p.at, 2)
+    let now: Int = std/core/basic/copy<Int>(p.at)
+    p.at = std/core/basic/Int.minus(p.at, 2)
     return now#{as Int?}
 }
 
@@ -81,10 +81,10 @@ fn skip(p: Mut Countdown) -> Int? => p: Mut {
 // iterator where the `break` found it, and the caller carries on from there.
 fn take(p: Mut Countdown, count: Int) [Console] -> None => p: Mut {
     let seen: Int = 0
-    for n in p #{next@main} {
-        println@std.core.console("2. got ${to_str@std.core.basic(n)}")
-        seen = plus@std.core.basic(seen, 1)
-        if eq@std.core.basic(seen, count) {
+    for n in p #{main/Countdown.next} {
+        std/core/console/Str.println("2. got ${std/core/basic/Int.to_str(n)}")
+        seen = std/core/basic/Int.plus(seen, 1)
+        if std/core/basic/Int.eq(seen, count) {
             break
         }
     }
@@ -115,18 +115,18 @@ fn halving(start: Int) [] -> Mut Halving {
 }
 
 // The step of `iter fn halving`, generated from its body [iter-fn].
-fn next(__p_: Mut Halving) -> Int? => __p_: Mut {
-    if cmp@std.core.basic(__p_.at, 0) <= 0 {
+fn Halving.next(__p_: Mut Halving) -> Int? => __p_: Mut {
+    if std/core/basic/Int.cmp(__p_.at, 0) <= 0 {
         return None
     }
-    let now: Int = copy@std.core.basic<Int>(__p_.at)
-    __p_.at = divide@std.core.basic(__p_.at, 2)
+    let now: Int = std/core/basic/copy<Int>(__p_.at)
+    __p_.at = std/core/basic/Int.divide(__p_.at, 2)
     return now#{as Int?}
 }
 
 // The struct is an ordinary type, so a fn handing one out names it.
 fn halving_from_ten() -> Mut Halving {
-    return halving@main(10)
+    return main/halving(10)
 }
 
 // ===== 2c. a source: `Iter` =====
@@ -148,19 +148,19 @@ struct BagIter(bag) : Next<self, Int> canbe Mut {
 
 //
 // Mints a fresh `BagIter` — generated from `iter fn iter` [iter-fn].
-fn iter(bag: Bag) [] -> Mut BagIter(bag) => bag {
+fn Bag.iter(bag: Bag) [] -> Mut BagIter(bag) => bag {
     return Mut BagIter { bag: bag, at: 0 }
 }
 
 // The step of `iter fn iter`, generated from its body [iter-fn].
-fn next(__p_: Mut BagIter(?bag)) -> Int? => __p_: Mut {
-    let e: Int? = get@std.core.list<Int>(__p_.bag.items, __p_.at)
+fn BagIter.next(__p_: Mut BagIter(?bag)) -> Int? => __p_: Mut {
+    let e: Int? = std/core/list/List.get<Int>(__p_.bag.items, __p_.at)
     if e is None {
         return None
     }
-    __p_.at = plus@std.core.basic(__p_.at, 1)
+    __p_.at = std/core/basic/Int.plus(__p_.at, 1)
     let Some e_some = e#{narrowed from Int?}
-    return copy@std.core.basic<Int>(e_some)#{as Int?}
+    return std/core/basic/copy<Int>(e_some)#{as Int?}
 }
 
 // The iterator struct of `iter fn fibs`, generated from it [iter-fn].
@@ -183,16 +183,16 @@ fn fibs(count: Int) [] -> Mut Fibs {
 }
 
 // The step of `iter fn fibs`, generated from its body [iter-fn].
-fn next(__p_: Mut Fibs) [Console] -> Int? => __p_: Mut {
-    if cmp@std.core.basic(__p_.made, __p_.count) >= 0 {
-        println@std.core.console("3. finished")
+fn Fibs.next(__p_: Mut Fibs) [Console] -> Int? => __p_: Mut {
+    if std/core/basic/Int.cmp(__p_.made, __p_.count) >= 0 {
+        std/core/console/Str.println("3. finished")
         return None
     }
-    let now: Int = copy@std.core.basic<Int>(__p_.a)
-    let sum: Int = plus@std.core.basic(__p_.a, __p_.b)
-    __p_.a = copy@std.core.basic<Int>(__p_.b)
-    __p_.b = copy@std.core.basic<Int>(sum)
-    __p_.made = plus@std.core.basic(__p_.made, 1)
+    let now: Int = std/core/basic/copy<Int>(__p_.a)
+    let sum: Int = std/core/basic/Int.plus(__p_.a, __p_.b)
+    __p_.a = std/core/basic/copy<Int>(__p_.b)
+    __p_.b = std/core/basic/copy<Int>(sum)
+    __p_.made = std/core/basic/Int.plus(__p_.made, 1)
     return now#{as Int?}
 }
 
@@ -212,9 +212,9 @@ fn naturals(from: Int) [] -> Mut Naturals {
 }
 
 // The step of `iter fn naturals`, generated from its body [iter-fn].
-fn next(__p_: Mut Naturals) -> Int? => __p_: Mut {
-    let now: Int = copy@std.core.basic<Int>(__p_.at)
-    __p_.at = plus@std.core.basic(__p_.at, 1)
+fn Naturals.next(__p_: Mut Naturals) -> Int? => __p_: Mut {
+    let now: Int = std/core/basic/copy<Int>(__p_.at)
+    __p_.at = std/core/basic/Int.plus(__p_.at, 1)
     return now#{as Int?}
 }
 
@@ -227,7 +227,7 @@ fn next(__p_: Mut Naturals) -> Int? => __p_: Mut {
 fn sum_of<It>(it: Mut It, ?Next<It, Int>) -> Int => it: Mut {
     let total: Int = 0
     for n in it #{local next} {
-        total = plus@std.core.basic(total, n)
+        total = std/core/basic/Int.plus(total, n)
     }
     return total
 }
@@ -238,7 +238,7 @@ fn sum_of<It>(it: Mut It, ?Next<It, Int>) -> Int => it: Mut {
 fn total<C, It>(c: C, ?Iter<C, It in ?i, Int>) -> Int => c {
     let total: Int = 0
     for n in c #{local iter, local next} {
-        total = plus@std.core.basic(total, n)
+        total = std/core/basic/Int.plus(total, n)
     }
     return total
 }
@@ -255,49 +255,49 @@ fn first<It>(it: Mut It, ?Next<It, Int>) -> Int => it: Mut {
 fn main() [use] {
     use StdConsole()
 
-    let xs: NonEmpty List<Int> = List@std.core.list<Int>(1, 2, 3, 4)
-    describe_container@main(xs)
+    let xs: NonEmpty List<Int> = List(1, 2, 3, 4)
+    main/describe_container(xs)
 
     // 2. a hand-written iterator, driven in two stages, then through a step
     // under another name: `for n in skip(p)` re-invokes the call each turn.
-    let p: Mut Countdown@main = countdown@main(5)
-    take@main(p, 2)
-    println@std.core.console("2. rest sums to ${to_str@std.core.basic(sum_of@main<Countdown@main>(p, next = next@main))}")
-    let q: Mut Countdown@main = countdown@main(6)
-    for n in skip@main(q) {
-        println@std.core.console("2. skip ${to_str@std.core.basic(n)}")
+    let p: Mut main/Countdown = main/countdown(5)
+    main/take(p, 2)
+    std/core/console/Str.println("2. rest sums to ${std/core/basic/Int.to_str(main/sum_of<main/Countdown>(p, next = main/Countdown.next))}")
+    let q: Mut main/Countdown = main/countdown(6)
+    for n in main/skip(q) {
+        std/core/console/Str.println("2. skip ${std/core/basic/Int.to_str(n)}")
     }
 
     // 2b. the generated iterator: one declaration, and `halving(20)` mints one
     // — driven straight away, or held and driven by anything that takes one.
-    for n in halving@main(20) #{next@main} {
-        println@std.core.console("2b. halving ${to_str@std.core.basic(n)}")
+    for n in main/halving(20) #{main/Halving.next} {
+        std/core/console/Str.println("2b. halving ${std/core/basic/Int.to_str(n)}")
     }
-    let hp: Mut Halving@main = halving@main(20)
-    println@std.core.console("2b. summed from a held iterator: ${to_str@std.core.basic(sum_of@main<Halving@main>(hp, next = next@main))}")
-    println@std.core.console("2b. first from a fn returning one: ${to_str@std.core.basic(first@main<Halving@main>(halving_from_ten@main(), next = next@main))}")
+    let hp: Mut main/Halving = main/halving(20)
+    std/core/console/Str.println("2b. summed from a held iterator: ${std/core/basic/Int.to_str(main/sum_of<main/Halving>(hp, next = main/Halving.next))}")
+    std/core/console/Str.println("2b. first from a fn returning one: ${std/core/basic/Int.to_str(main/first<main/Halving>(main/halving_from_ten(), next = main/Halving.next))}")
 
     // 2c. a source: `for` over it mints with its `iter`, and so does a
     // combinator over any source.
-    let bag: Bag@main = Bag { items: List@std.core.list<Int>(7, 8) }
-    for n in bag #{iter@main, next@main} {
-        println@std.core.console("2c. bag ${to_str@std.core.basic(n)}")
+    let bag: main/Bag = Bag { items: List(7, 8) }
+    for n in bag #{main/Bag.iter, main/BagIter.next} {
+        std/core/console/Str.println("2c. bag ${std/core/basic/Int.to_str(n)}")
     }
-    println@std.core.console("2c. total of a bag ${to_str@std.core.basic(total@main<Bag@main, BagIter@main(bag)>(bag, iter = iter@main, next = next@main))}, of a list ${to_str@std.core.basic(total@main<NonEmpty List<Int>, ListIter<Int>(xs)>(xs, iter = iter@std.core.list, next = next@std.core.list))}")
+    std/core/console/Str.println("2c. total of a bag ${std/core/basic/Int.to_str(main/total<main/Bag, main/BagIter(bag)>(bag, iter = main/Bag.iter, next = main/BagIter.next))}, of a list ${std/core/basic/Int.to_str(main/total<NonEmpty List<Int>, ListIter<Int>(xs)>(xs, iter = std/core/list/iter, next = std/core/list/ListIter.next))}")
 
     // 3. an effectful iterator: `for` supplies the handler per turn. It cannot
     // fill a *pure* `?Next` position, so a combinator over it would have to
     // declare `[Console]` too — the ordinary effect rule.
-    for n in fibs@main(6) #{next@main} {
-        println@std.core.console("3. fib ${to_str@std.core.basic(n)}")
+    for n in main/fibs(6) #{main/Fibs.next} {
+        std/core/console/Str.println("3. fib ${std/core/basic/Int.to_str(n)}")
     }
 
     // An unbounded one, stopped by the consumer.
-    for n in naturals@main(10) #{next@main} {
-        if cmp@std.core.basic(n, 12) > 0 {
+    for n in main/naturals(10) #{main/Naturals.next} {
+        if std/core/basic/Int.cmp(n, 12) > 0 {
             break
         }
-        println@std.core.console("3. natural ${to_str@std.core.basic(n)}")
+        std/core/console/Str.println("3. natural ${std/core/basic/Int.to_str(n)}")
     }
 
     // ===== 5. the sequence functions =====
@@ -305,39 +305,39 @@ fn main() [use] {
     // `map`/`filter`/`reduce` are eager and take an *iterator*: a container is
     // iterated by writing its `iter`. A `List` has a fast path under the same
     // name, which is why `map(xs, f)` still reads well.
-    let doubled: Mut List<Int> = map@std.core.seq<Int, Int, ()>(xs, (n: Int) -> times@std.core.basic(n, 2))
-    let odd: Mut List<Int> = filter@std.core.seq<Int, ()>(xs, (n: Int) -> eq@std.core.basic(n % 2, 1))
-    let total: Int = reduce@std.core.seq<Int, Int, ()>(xs, 0, (acc: Int, n: Int) -> plus@std.core.basic(acc, n))
-    println@std.core.console("5. list: ${to_str@std.core.basic(size@std.core.list<Int>(doubled#{as List<Int>}))} doubled, ${to_str@std.core.basic(size@std.core.list<Int>(odd#{as List<Int>}))} odd, total ${to_str@std.core.basic(total)}")
+    let doubled: Mut List<Int> = std/core/seq/List.map<Int, Int, ()>(xs, (n: Int) -> std/core/basic/Int.times(n, 2))
+    let odd: Mut List<Int> = std/core/seq/List.filter<Int, ()>(xs, (n: Int) -> std/core/basic/Int.eq(n % 2, 1))
+    let total: Int = std/core/seq/List.reduce<Int, Int, ()>(xs, 0, (acc: Int, n: Int) -> std/core/basic/Int.plus(acc, n))
+    std/core/console/Str.println("5. list: ${std/core/basic/Int.to_str(std/core/list/size<Int>(doubled#{as List<Int>}))} doubled, ${std/core/basic/Int.to_str(std/core/list/size<Int>(odd#{as List<Int>}))} odd, total ${std/core/basic/Int.to_str(total)}")
 
-    let words: NonEmpty List<Str> = List@std.core.list<Str>("ann", "bo", "carol")
-    let lengths: Mut List<Int> = map@std.core.seq<ListIter<Str>(words), Str in words, Int, ()>(iter@std.core.list<Str>(words), (w: Str in words) -> size@std.core.string(w#{as Str}), next = next@std.core.list)
-    println@std.core.console("5. lengths: ${to_str@std.core.basic(reduce@std.core.seq<ListIter<Int>(lengths), Int, Int, ()>(iter@std.core.list<Int>(lengths#{as List<Int>}), 0, (acc: Int, n: Int) -> plus@std.core.basic(acc, n), next = next@std.core.list))}")
+    let words: NonEmpty List<Str> = List("ann", "bo", "carol")
+    let lengths: Mut List<Int> = std/core/seq/map<ListIter<Str>(words), Str in words, Int, ()>(std/core/list/iter<Str>(words), (w: Str in words) -> std/core/string/size(w#{as Str}), next = std/core/list/ListIter.next)
+    std/core/console/Str.println("5. lengths: ${std/core/basic/Int.to_str(std/core/seq/reduce<ListIter<Int>(lengths), Int, Int, ()>(std/core/list/iter<Int>(lengths#{as List<Int>}), 0, (acc: Int, n: Int) -> std/core/basic/Int.plus(acc, n), next = std/core/list/ListIter.next))}")
 
     // `filter` returns a *view* of the elements it keeps, so what it walks
     // has to outlive the result: a literal would die at the end of the line.
     let word: Str = "iteration"
-    let vowels: Mut List<Char> = filter@std.core.seq<StrIter(word), Char, ()>(iter@std.core.string(word), (c: Char) -> eq@std.core.basic(c, 'i') || eq@std.core.basic(c, 'o'), next = next@std.core.string)
-    println@std.core.console("5. vowels: ${to_str@std.core.basic(size@std.core.list<Char>(vowels#{as List<Char>}))}")
+    let vowels: Mut List<Char> = std/core/seq/filter<StrIter(word), Char, ()>(std/core/string/iter(word), (c: Char) -> std/core/basic/Char.eq(c, 'i') || std/core/basic/Char.eq(c, 'o'), next = std/core/string/next)
+    std/core/console/Str.println("5. vowels: ${std/core/basic/Int.to_str(std/core/list/size<Char>(vowels#{as List<Char>}))}")
 
     // An `iter fn`'s iterator composes with them exactly like a container's.
-    println@std.core.console("5. halving total ${to_str@std.core.basic(reduce@std.core.seq<Halving@main, Int, Int, ()>(halving@main(20), 0, (acc: Int, n: Int) -> plus@std.core.basic(acc, n), next = next@main))}")
+    std/core/console/Str.println("5. halving total ${std/core/basic/Int.to_str(std/core/seq/reduce<main/Halving, Int, Int, ()>(main/halving(20), 0, (acc: Int, n: Int) -> std/core/basic/Int.plus(acc, n), next = main/Halving.next))}")
 
     // ===== 6. mapping into a collection you provide =====
     //
     // `map_to` maps into a collection you provide and hands it back, reached
     // through an `add` the call site resolves — so the destination need not be
     // a `List`.
-    let collected: Mut List<Int> = map_to@std.core.seq<List<Int>, Countdown@main, Int, Int>(Mut List<Int>(), countdown@main(3), (n: Int) -> times@std.core.basic(n, 10), add = add@std.core.list, next = next@main)
-    println@std.core.console("6. collected ${to_str@std.core.basic(size@std.core.list<Int>(collected#{as List<Int>}))}")
+    let collected: Mut List<Int> = std/core/seq/map_to<List<Int>, main/Countdown, Int, Int>(Mut List<Int>(), main/countdown(3), (n: Int) -> std/core/basic/Int.times(n, 10), add = std/core/list/add, next = main/Countdown.next)
+    std/core/console/Str.println("6. collected ${std/core/basic/Int.to_str(std/core/list/size<Int>(collected#{as List<Int>}))}")
 
     // ===== 7. ranges =====
     //
     // std's `range` is an `iter fn` with three parameters and two delegating
     // overloads returning its `Range`.
     let evens: Mut Str = Mut Str()
-    for i in range@std.core.range(0, 10, 2) #{next@std.core.range} {
-        append@std.core.string(evens, "${to_str@std.core.basic(i)} ")
+    for i in std/core/range/range(0, 10, 2) #{std/core/range/next} {
+        std/core/string/Str.append(evens, "${std/core/basic/Int.to_str(i)} ")
     }
-    println@std.core.console("7. evens ${to_str@std.core.string(evens#{as Str})}")
+    std/core/console/Str.println("7. evens ${std/core/string/to_str(evens#{as Str})}")
 }

@@ -4934,6 +4934,12 @@ struct Checker<'p, 'r> {
     /// handler's own members are candidates, and no function of the name
     /// competes.
     self_own_only: bool,
+    /// [handler-own-call] Set beside a call's candidates when a function of the
+    /// member's name is among them as a rival: (member, handler).
+    /// The selection refuses the call as ambiguous when a rival is viable.
+    rival_check: Option<(String, String)>,
+    /// [handler-own-call] The rivals of a bare call of an own `send fn`, for `own_send_target`.
+    send_rivals: Vec<CallCand<'p>>,
     /// [mod-use] The effects the module's own `use H()` lines bind: in scope
     /// in every function of the module, never declared by one.
     module_avails: Vec<EffectAvail>,
@@ -5894,6 +5900,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             pinned_dep: None,
             bare_own_call: false,
             self_own_only: false,
+            rival_check: None,
+            send_rivals: Vec::new(),
             lambda_handler: None,
             module_avails: Vec::new(),
             runtime_files: Vec::new(),
@@ -25367,9 +25375,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             return None;
         }
         let written = self.written_scope(id);
-        if self.own_call_ambiguous(&id.name, &h.name.name, written, args, span) {
-            return Some(Ty::Unknown);
-        }
         let claimed: Vec<String> = self
             .effect_members_here(id.name.as_str())
             .map(|ms| {
@@ -25394,6 +25399,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return Some(Ty::Unknown);
         }
         self.record_def_ref(id.span, &id.name);
+        self.send_rivals = self.own_rivals(&id.name, written);
         // [fn-overload] The target and the arguments by the call's rule
         // (the pipeline record B3.7, user decision 2026-10-28: D24 (a)).
         let Some(target) = self.own_send_target(h, &id.name, &targets, args, &[], span) else {
@@ -25407,26 +25413,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         Some(Ty::none())
     }
 
-    /// [handler-own-call] A bare call of the name of one of the handler's own
-    /// members, where a function of the name is also in scope, is refused
-    /// naming both spellings. `true` once reported (the arguments are checked
-    /// here, so nothing cascades from them).
-    fn own_call_ambiguous(
-        &mut self,
-        name: &str,
-        handler: &str,
-        written: Option<&ModuleScope<'p>>,
-        args: &[&'p Expr],
-        span: Span,
-    ) -> bool {
-        let Some(module) = self.overloads_in(written, name).first().map(|e| e.module.to_string().replace('.', "/")) else {
-            return false;
-        };
-        for a in args {
-            self.check_expr(a, None);
-        }
-        self.error(span, messages::handler_own_call_ambiguous(&name, &handler, &module));
-        true
+    /// [handler-own-call] The functions of an own member's name that compete with
+    /// it for a bare call: they join its candidates, and the call is refused as
+    /// ambiguous when one of them takes the arguments.
+    fn own_rivals(&mut self, name: &str, written: Option<&ModuleScope<'p>>) -> Vec<CallCand<'p>> {
+        self.overloads_in(written, name).into_iter().map(CallCand::Fn).collect()
     }
 
     /// [handler-own-call] [actor-self-send] A bare call naming one of the
@@ -25443,11 +25434,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             return None;
         }
         let written = self.written_fns.take();
-        let arg_refs: Vec<&'p Expr> = args.iter().collect();
-        if self.own_call_ambiguous(&id.name, &h.name.name, written, &arg_refs, span) {
-            return Some(Ty::Unknown);
-        }
-        Some(self.check_self_send(id, args, expected, span))
+        self.send_rivals = self.own_rivals(&id.name, written);
+        let ty = self.check_self_send(id, args, expected, span);
+        self.send_rivals.clear();
+        Some(ty)
     }
 
     /// [actor-self-send] [actor-mixed-handler] A send to one of the
@@ -25465,6 +25455,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         named: &'p [ast::NamedArg],
         span: Span,
     ) -> Option<&'p FnDecl> {
+        // [handler-own-call] A bare call's rivals, taken whatever the call comes to.
+        let rivals = std::mem::take(&mut self.send_rivals);
         // [actor-sent] `sent` is how the handler is written, not a member a
         // send can reach: the IR replaces it with one member per message.
         if targets.iter().any(|f| is_sent_shape(f)) {
@@ -25481,10 +25473,15 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(span, messages::actor_send_fn_overloaded_own(&name, &h.name.name));
             return None;
         }
-        let cands: Vec<CallCand<'p>> = targets.iter().map(|d| CallCand::Own { handler: h, decl: d }).collect();
+        let mut cands: Vec<CallCand<'p>> = targets.iter().map(|d| CallCand::Own { handler: h, decl: d }).collect();
+        if !rivals.is_empty() {
+            self.rival_check = Some((name.to_string(), h.name.name.clone()));
+            cands.extend(rivals);
+        }
         let site = std::mem::replace(&mut self.arg_site, CoerceSite::SendPayload);
         let selected = self.select_among(name, &cands, &[], args, named, None, None, None, span);
         self.arg_site = site;
+        self.rival_check = None;
         let (best, arg_tys) = selected?;
         let target = best.decl;
         self.send_payload(target, &best, args, &arg_tys, named, "sending it onward", span);
@@ -55290,6 +55287,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [ctor-sugar] Taken before the arguments are typed: a call nested in
         // one is no type-call of this one's.
         let ctor_forms = self.ctor_forms.take();
+        // [handler-own-call] Likewise the rival check.
+        let rival_check = self.rival_check.take();
         // Type the arguments once, then match candidates against them.
         // The **lead** candidate's parameter types flow into the arguments
         // as expected types — which is what lets lambda literals infer
@@ -56329,6 +56328,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             viable = kept;
         }
 
+        // [handler-own-call] A function of the member's name that takes these arguments makes the
+        // bare call ambiguous.
+        if let Some((member, handler)) = rival_check {
+            if let Some(rival) = viable.iter().find(|v| v.key.is_some()) {
+                let module = rival.module.replace('.', "/");
+                self.error(span, messages::handler_own_call_ambiguous(&member, &handler, &module));
+                return None;
+            }
+        }
+
         if viable.is_empty() {
             let shown: Vec<String> = arg_tys.iter().map(|t| t.to_string()).collect();
             // [union-derive] A union instance holding a free union has no `eq`, `hash`, `cmp` or
@@ -56528,14 +56537,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             return Ty::Unknown;
         }
-        if own_called && !self_only {
-            // [handler-own-call] A function of the name in scope is as much the call's meaning as the member.
-            let handler = self.own_handler.map(|h| h.name.name.clone()).unwrap_or_default();
-            let arg_refs: &[&'p Expr] = if pre_typed.is_none() { args } else { &[] };
-            if self.own_call_ambiguous(&name, &handler, written, arg_refs, span) {
-                return Ty::Unknown;
-            }
-        }
         if let Some(h) = self.lambda_handler.filter(|_| own_first && self.own_handler.is_none()) {
             if h.fns.iter().any(|f| crate::handler_method_head(&f.name.name).1 == name) {
                 if pre_typed.is_none() {
@@ -56636,7 +56637,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // 2. Function overloads [fn-overload] (fn declarations, else
         // signatures).
         let mut fn_entries: Vec<crate::resolve::FnEntry<'p>> =
-            if effect_sel.is_some() || own_called { Vec::new() } else { self.overloads_in(written, name) };
+            if effect_sel.is_some() || (own_called && self_only) { Vec::new() } else { self.overloads_in(written, name) };
+        // [handler-own-call] A function of the member's name competes only where it could take the
+        // call's arguments: the selection refuses the call then, and the member answers otherwise.
+        let own_rival = own_called && !self_only && !fn_entries.is_empty();
         // [comptime-site-self] `[site]/name(…)` leaves out the fn being stamped, for this call's
         // own candidates only: what the picked fn's implicit fills reach is resolved apart.
         let mut left_out = false;
@@ -56755,7 +56759,12 @@ impl<'p, 'r> Checker<'p, 'r> {
 
         let saved_left_out = std::mem::replace(&mut self.stamp_left_out, left_out);
         self.ctor_forms = ctor_forms;
+        if own_rival {
+            let handler = self.own_handler.map(|h| h.name.name.clone()).unwrap_or_default();
+            self.rival_check = Some((name.to_string(), handler));
+        }
         let selected = self.select_among(name, &candidates, type_args, args, named, expected, at, pre_typed, span);
+        self.rival_check = None;
         self.ctor_forms = None;
         self.stamp_left_out = saved_left_out;
         let Some((best, arg_tys)) = selected else {

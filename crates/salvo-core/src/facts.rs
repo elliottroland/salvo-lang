@@ -44,7 +44,7 @@ pub fn dump(program: &Program, symbols: &Symbols<'_>, checked: &Checked, wanted:
         if !out.is_empty() {
             out.push('\n');
         }
-        out.push_str(&format!("module {} ({})\n", file.module, file.name));
+        out.push_str(&format!("module {} ({})\n", file.module.slashed(), file.name));
         // In declaration order: the file's own nodes first, as they are
         // numbered, then each item, its members after it.
         decls.sort_by_key(|(id, _)| {
@@ -61,7 +61,7 @@ pub fn dump(program: &Program, symbols: &Symbols<'_>, checked: &Checked, wanted:
 fn decl(out: &mut String, program: &Program, checked: &Checked, file: usize, id: DeclId, part: &Checked) {
     let source = program.files[file].content.as_str();
     if id.kind() == DeclKind::File {
-        out.push_str(&format!("(file)@{}\n", id.module()));
+        out.push_str(&format!("(file) {}/\n", id.module().to_string().replace('.', "/")));
     } else {
         out.push_str(&format!("{id}\n"));
     }
@@ -181,21 +181,15 @@ fn decl(out: &mut String, program: &Program, checked: &Checked, file: usize, id:
     }
 }
 
-/// `module::name`, with the parameter types when the module declares the
-/// name more than once.
+/// The fn's full name with its module path, as source writes it:
+/// `std/core/basic/Int.plus`.
 fn fn_name(program: &Program, decls: &crate::decl_id::DeclIndex, key: DeclId) -> String {
     let Some(loc) = decls.loc(key) else { return "?".to_string() };
     let (Some(file), Some(module)) = (program.files.get(loc.file), program.modules.get(loc.file)) else {
         return "?".to_string();
     };
     let Some(Item::Fn(f)) = module.items.get(loc.item) else { return "?".to_string() };
-    let overloads = module.items.iter().filter(|i| matches!(i, Item::Fn(g) if g.name.name == f.name.name)).count();
-    if overloads > 1 {
-        let params: Vec<String> = f.params.iter().filter(|p| !p.implicit).map(|p| p.ty.to_string()).collect();
-        format!("{}::{}({})", file.module, f.name.name, params.join(", "))
-    } else {
-        format!("{}::{}", file.module, f.name.name)
-    }
+    format!("{}{}", crate::decl_id::spelled_module(&file.module.to_string()), f.name.name)
 }
 
 /// [effect-instance] An instance as the binding that put it in scope: a

@@ -5,15 +5,15 @@
 //! place, placed by the printer's node map.
 //!
 //! Salvo where Salvo can spell it, `#{…}` where it cannot [dump-spelling]:
-//! - a name meaning one declaration takes its module, `Point@app.shapes` —
-//!   the declaration's own name where an import renamed it — and a callee
-//!   or fn value its selector, `show@app.svc` or `greet@Greeter`; a name
-//!   whose every declaration is std's (a type's key plain) stays bare;
-//! - a name meaning several (a qualifier over several subjects, an
-//!   overloaded fn across modules) lists them: `#{@std.core.list,
-//!   @std.core.sorted}`, the first three unless every one is asked for;
+//! - a name meaning one declaration is spelled as its full name with its
+//!   module path, as source writes it, `app/shapes/Point` and `app/svc/show`
+//!   (a member by its effect, `Greeter.greet`); a name whose every
+//!   declaration is std's (a type's key plain) stays bare;
+//! - a name meaning several (a qualifier over several subjects, a fn
+//!   across modules or namespaces) lists their full names: `describe#{main/describe,
+//!   shapes/Shape.describe}`, the first three unless every one is asked for;
 //! - a variable names the line and column of its binding: `p#{32:9}`;
-//! - a selector written as a type gets its module, `cmp@Person#{app.main}`;
+//! - a type naming a namespace in a path gets its module, `Person#{app/main}`;
 //! - a leading-dot name is the type phase's, `#{deferred}`; a name nothing
 //!   answers, `#{???}`.
 //!
@@ -48,6 +48,18 @@ struct Decl {
     name: String,
     module: String,
     bare: bool,
+}
+
+impl Decl {
+    /// The full name: its module path and its name, `app/shapes/Point`. A
+    /// member's module is its effect, which is not a path: `Greeter.greet`.
+    fn full(&self) -> String {
+        if self.module.starts_with(|c: char| c.is_uppercase()) {
+            format!("{}.{}", self.module, self.name)
+        } else {
+            format!("{}{}", crate::decl_id::spelled_module(&self.module), self.name)
+        }
+    }
 }
 
 /// [dump-resolve] File `file` of `program` — its expanded tree, printed
@@ -109,7 +121,7 @@ pub fn dump_file(program: &Program, resolution: &Resolution<'_>, symbols: &Symbo
                 let decls = type_decls(program, resolution, symbols, m);
                 if let [d] = decls.as_slice() {
                     if !d.bare && (m.structure.is_some() || m.opaque.is_some() || m.alias.is_some()) {
-                        edits.push(at_end(format!("#{{{}}}", d.module)));
+                        edits.push(at_end(format!("#{{{}}}", d.module.replace('.', "/"))));
                     }
                 }
             }
@@ -131,6 +143,10 @@ pub fn dump_file(program: &Program, resolution: &Resolution<'_>, symbols: &Symbo
                 // handle, a lambda): the type phase may find a member.
                 if decls.is_empty() && w.dynamic {
                     edits.push(at_end("#{deferred}".into()));
+                    continue;
+                }
+                // [ctor-sugar] A type-call's owner names a namespace of constructors, no declaration.
+                if decls.is_empty() && resolution.scopes[file].has_constructors(name.rsplit(' ').next().unwrap_or(name)) {
                     continue;
                 }
                 if let Some(e) = spell(&decls, name, at, all) {
@@ -163,7 +179,7 @@ fn spell(decls: &[Decl], name: &str, span: Placed, all: bool) -> Option<Edit> {
         [d] if d.bare && d.name == name => None,
         [d] if d.bare => Some(Edit { start: span.start, end: span.end, text: d.name.clone() }),
         // An import alias reads as the declaration's own name.
-        [d] => Some(Edit { start: span.start, end: span.end, text: format!("{}@{}", d.name, d.module) }),
+        [d] => Some(Edit { start: span.start, end: span.end, text: d.full() }),
         many if many.iter().all(|d| d.bare) => None,
         many => {
             // The program's own first: std's are the common case.
@@ -171,14 +187,14 @@ fn spell(decls: &[Decl], name: &str, span: Placed, all: bool) -> Option<Edit> {
             sorted.sort_by_key(|d| d.bare);
             let mut sel: Vec<String> = Vec::new();
             for d in sorted {
-                let s = format!("@{}", d.module);
+                let s = d.full();
                 if !sel.contains(&s) {
                     sel.push(s);
                 }
             }
             if let [one] = sel.as_slice() {
-                // Overloads of one module: the selector says it all.
-                return Some(Edit { start: span.end, end: span.end, text: one.clone() });
+                // One full name for them all: the name says which module and namespace.
+                return Some(Edit { start: span.start, end: span.end, text: one.clone() });
             }
             let shown = if all || sel.len() <= SHOWN { sel.join(", ") } else { format!("{}, … {} more", sel[..SHOWN].join(", "), sel.len() - SHOWN) };
             Some(Edit { start: span.end, end: span.end, text: format!("#{{{shown}}}") })

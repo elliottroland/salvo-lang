@@ -180,7 +180,7 @@ fun<T> NonEmpty_min(set: salvo.platform.std.core.sorted.SortedSet<T>): T {
                 __kept1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.sorted:456:34")
+                throw AssertionError("salvo: unreachable at std/core/sorted:456:34")
             }
         }
     }
@@ -196,7 +196,7 @@ fun<T> NonEmpty_max(set: salvo.platform.std.core.sorted.SortedSet<T>): T {
                 __kept2_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.sorted:461:34")
+                throw AssertionError("salvo: unreachable at std/core/sorted:461:34")
             }
         }
     }
@@ -212,7 +212,7 @@ fun<K, V> NonEmpty_first_key(map: salvo.platform.std.core.sorted.SortedMap<K, V>
                 __kept3_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.sorted:466:40")
+                throw AssertionError("salvo: unreachable at std/core/sorted:466:40")
             }
         }
     }
@@ -228,7 +228,7 @@ fun<K, V> NonEmpty_last_key(map: salvo.platform.std.core.sorted.SortedMap<K, V>)
                 __kept4_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.sorted:471:39")
+                throw AssertionError("salvo: unreachable at std/core/sorted:471:39")
             }
         }
     }

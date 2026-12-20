@@ -42,7 +42,7 @@ fn example_facts_are_stable() {
     let checked = salvo_testkit::front::check_with("kt", &program, &resolution, &symbols);
     assert!(!checked.errors.iter().any(|d| d.is_error()));
     let text = salvo_core::facts::dump(&program, &symbols, &checked, &|f| !program.files[f].is_std);
-    assert!(text.contains("-> std.core.list::size"), "{text}");
+    assert!(text.contains("-> std/core/list/size"), "{text}");
     insta::assert_snapshot!("facts_iteration", text);
 }
 
@@ -62,7 +62,7 @@ export fn drops_it() -> Int { return attempt() ?: return 0 }\n";
     // Dumps rather than erroring (the leak is an IR-reliant check, not a type
     // error): returns `Ok` with the IR text.
     let (text, _errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("dump should succeed despite the leak");
-    assert!(text.contains("fn drops_it@main"), "the IR body is dumped:\n{text}");
+    assert!(text.contains("fn main/drops_it"), "the IR body is dumped:\n{text}");
     assert!(text.contains("!!! main:"), "the leak is inlined with a location:\n{text}");
     assert!(text.contains("still owns a linear value"), "the leak message is inlined:\n{text}");
     // The arm is named by its type, not a bare index.
@@ -78,7 +78,7 @@ export fn drops_it() -> Int { return attempt() ?: return 0 }\n";
 
 /// [handler-member-ns] [actor-dispatch] A handler's dispatch names the member
 /// it calls by its effect and its name: two effects sharing a send member are
-/// two calls, `bump@Counter` and `bump@Logger`.
+/// two calls, `Counter.bump` and `Logger.bump`.
 #[test]
 fn a_handler_call_names_the_effect_of_its_member() {
     let src = "\
@@ -90,8 +90,8 @@ handler Both() for Ordered Counter, Logger {\n    mailbox { capacity: 4 }\n    s
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("the IR dumps");
     assert!(errors.is_empty(), "{errors:?}");
-    assert!(text.contains("handler_call bump@Counter("), "{text}");
-    assert!(text.contains("handler_call bump@Logger("), "{text}");
+    assert!(text.contains("handler_call Counter.bump("), "{text}");
+    assert!(text.contains("handler_call Logger.bump("), "{text}");
     insta::assert_snapshot!("ir_handler_call_names_its_effect", text.lines().filter(|l| l.contains("handler_call") || l.contains("__Cont_Both_") || l.contains("Counter_bump") || l.contains("Logger_bump")).collect::<Vec<_>>().join("\n"));
 }
 
@@ -108,7 +108,7 @@ fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {\n    return todo!()
 fn one(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {\n    let a = get(squad, 0) ?: return\n    let b = get(squad, 1) ?: return\n    let w = pick(a, b, c)\n    w.hp = 3\n}\n";
     let program = salvo_testkit::front::program("kt", &[("main.sv", src)]).program;
     let (text, _errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("the IR dumps");
-    let one: String = text.lines().skip_while(|l| !l.contains("fn one@main")).take_while(|l| !l.trim().is_empty()).collect::<Vec<_>>().join("\n");
+    let one: String = text.lines().skip_while(|l| !l.contains("fn main/one")).take_while(|l| !l.trim().is_empty()).collect::<Vec<_>>().join("\n");
     assert!(!one.is_empty(), "the IR of `one` is dumped:\n{text}");
     insta::assert_snapshot!("ir_pick_of_two_positions_in_one_container", one);
 }
@@ -131,7 +131,7 @@ fn example_type_check_dump_is_stable() {
 }
 
 /// [dump-type-check] [round-trip] What each kind of choice reads as in the
-/// typed dump: a callee with its selector and inferred type arguments, an
+/// typed dump: a callee by its full name and inferred type arguments, an
 /// implicit by name, an operator as its call (a comparison as `cmp(…) < 0`,
 /// `!=` as `!eq(…)`, grouping parentheses kept), an interpolated part as its
 /// `to_str`, an unannotated binding's and a lambda's types, a generic
@@ -152,15 +152,15 @@ fn the_type_check_dump_spells_each_kind_of_choice() {
     let file = program.files.iter().position(|f| f.name == "main.sv").unwrap();
     let text = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, false);
     for want in [
-        "let b: Box@main<Int> = Box<Int> { v: 1 }",
-        "return cmp@std.core.basic(cmp(a, b), 0) < 0",
-        "= (a: Int) -> Int {\n        return times@std.core.basic(a, 2)\n    }",
-        "let s: Int = times@std.core.basic((plus@std.core.basic(2, 3)), b.v)",
+        "let b: main/Box<Int> = Box<Int> { v: 1 }",
+        "return std/core/basic/Int.cmp(cmp(a, b), 0) < 0",
+        "= (a: Int) -> Int {\n        return std/core/basic/Int.times(a, 2)\n    }",
+        "let s: Int = std/core/basic/Int.times((std/core/basic/Int.plus(2, 3)), b.v)",
         "let o: Int? = x#{narrowed from Int?}#{as Int?}",
-        "for y in range@std.core.range(0, 2) #{next@std.core.range}",
-        "let z: Str = \"${to_str@std.core.basic(plus@std.core.basic(y, 1))}\"",
-        "let w: Long = plus@std.core.basic(n, 1#{as Long})",
-        "return least@main<Int>(1, 2, cmp = cmp@std.core.basic)",
+        "for y in std/core/range/range(0, 2) #{std/core/range/next}",
+        "let z: Str = \"${std/core/basic/Int.to_str(std/core/basic/Int.plus(y, 1))}\"",
+        "let w: Long = std/core/basic/Long.plus(n, 1#{as Long})",
+        "return main/least<Int>(1, 2, cmp = std/core/basic/Int.cmp)",
     ] {
         assert!(text.contains(want), "missing `{want}` in:\n{text}");
     }
@@ -183,6 +183,19 @@ fn example_resolve_dump_is_stable() {
     insta::assert_snapshot!("resolve_iteration", text);
 }
 
+/// [dump-spelling] A bare name several namespaced functions of one module answer lists their
+/// full names, the program's own first: `get#{main/A.get, main/B.get, …}`.
+#[test]
+fn a_bare_name_two_namespaces_answer_lists_both_full_names() {
+    let src = "struct A { n: Int }\nstruct B { n: Int }\nfn A.get(a: A) -> Int { return a.n }\nfn B.get(b: B) -> Int { return b.n }\nfn f(a: A) -> Int { return get(a) }\n";
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
+    let symbols = salvo_core::Symbols::collect(&program);
+    let resolution = salvo_core::resolve(&program);
+    let file = program.files.iter().position(|f| f.name == "main.sv").unwrap();
+    let text = salvo_core::names::dump::dump_file(&program, &resolution, &symbols, file, false);
+    assert!(text.contains("get#{main/A.get, main/B.get, "), "{text}");
+}
+
 /// [dump-resolve] [dump-spelling] What each kind of name reads as in the
 /// resolve dump: another module's declaration with its module (an import
 /// alias as the declaration's own name), a callee by its selector, a name of
@@ -202,10 +215,10 @@ fn the_resolve_dump_spells_each_kind_of_name() {
     let file = program.files.iter().position(|f| f.name == "main.sv").unwrap();
     let text = salvo_core::names::dump::dump_file(&program, &resolution, &symbols, file, false);
     for want in [
-        "let p: Point@shapes = Point@shapes { x: 1 }",
-        "println(show@shapes(p#{15:9}))",
-        "println(describe#{@main, @shapes}(1))",
-        "println(describe@main(\"a\"))",
+        "let p: shapes/Point = shapes/Point { x: 1 }",
+        "println(shapes/show(p#{15:9}))",
+        "println(describe#{main/describe, shapes/describe}(1))",
+        "println(main/describe(\"a\"))",
         "return cmp#{9:26}(a#{9:13}, b#{9:19}) < 0",
         "let n = size(List(1, 2))",
         "println(\"${n#{19:9}}\")",
@@ -229,7 +242,7 @@ fn the_resolve_dump_spells_each_kind_of_name() {
     for want in [
         "i: Idx(xs#{3:6}) Int",
         "let k = () -> later#{deferred}()",
-        "return i#{3:21} is InRange(0, 9) && now@Clock() > 0",
+        "return i#{3:21} is InRange(0, 9) && Clock.now() > 0",
     ] {
         assert!(text.contains(want), "missing `{want}` in:\n{text}");
     }
@@ -305,7 +318,7 @@ fn main() [use] {
 
 /// [dump-resolve] [ast-print] The resolve dump prints the expanded tree: a
 /// stamped fn's body, with what each name in it resolved to (the stamp's
-/// `[site]/to_json` as the site's `to_json@main`), and the hidden fn a
+/// `[site]/to_json` as `main/to_json`), and the hidden fn a
 /// comptime call stamped, each under a comment saying what produced it; the
 /// templates are gone.
 #[test]
@@ -316,11 +329,11 @@ fn the_resolve_dump_shows_what_the_expansion_produced() {
     let file = program.files.iter().position(|f| f.name == "main.sv").unwrap();
     let text = salvo_core::names::dump::dump_file(&program, &resolution, &symbols, file, false);
     for want in [
-        "// stamped from comptime fn `to_json` (main.sv:8) at `Person`, for the `by` at main.sv:5\nfn Person.to_json(t: Person@main) -> Str {",
-        "json#{8:9}.append@string(to_json@main(t#{7:19}.name))",
-        "json#{8:9}.append@string(__salvo_comptime_main_to_json_0_@main(t#{7:19}.pair))",
+        "// stamped from comptime fn `to_json` (main.sv:8) at `Person`, for the `by` at main.sv:5\nfn Person.to_json(t: main/Person) -> Str {",
+        "json#{8:9}.(string/append)(to_json#{main/to_json, main/Person.to_json}(t#{7:19}.name))",
+        "json#{8:9}.(string/append)(main/__salvo_comptime_main_to_json_0_(t#{7:19}.pair))",
         "// hidden fn for a comptime call `[to_json(…)]` at `(Str, Int)`, made stamping the `by` at main.sv:5: stamped from comptime fn `to_json` (main.sv:27)\nfn __salvo_comptime_main_to_json_0_(t: (Str, Int)) -> Str {",
-        "json#{33:9}.append@string(to_json@main(t#{32:37}.1))",
+        "json#{33:9}.(string/append)(to_json#{main/to_json, main/Person.to_json}(t#{32:37}.1))",
     ] {
         assert!(text.contains(want), "missing `{want}` in:\n{text}");
     }
@@ -329,7 +342,7 @@ fn the_resolve_dump_shows_what_the_expansion_produced() {
 
 /// [dump-type-check] [ast-print] The type-check dump prints the expanded
 /// tree too: in a stamped body and a comptime call's hidden fn, each call
-/// with the overload it chose (the stamp's `[site]/to_json` as `to_json@main`,
+/// with the overload it chose (the stamp's `[site]/to_json` as `main/to_json`,
 /// the hidden fn by its name), each binding with its inferred type, and the
 /// conversions the checker made.
 #[test]
@@ -342,16 +355,16 @@ fn the_type_check_dump_shows_what_the_expansion_produced() {
     let text = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, false);
     for want in [
         "// stamped from comptime fn `to_json` (main.sv:8) at `Person`, for the `by` at main.sv:5\nfn Person.to_json(t: Person) -> Str {\n    let json: Mut Str = Mut Str(\"{\")",
-        "json.append@string(to_json@main(t.name))",
-        "json.append@string(__salvo_comptime_main_to_json_0_@main(t.pair))",
+        "json.(string/append)(main/to_json(t.name))",
+        "json.(string/append)(main/__salvo_comptime_main_to_json_0_(t.pair))",
         "return json#{as Str}",
         "fn __salvo_comptime_main_to_json_0_(t: (Str, Int)) -> Str {\n    let json: Mut Str = Mut Str(\"[\")",
-        "json.append@string(to_json@main(t.1))",
+        "json.(string/append)(main/to_json(t.1))",
     ] {
         assert!(text.contains(want), "missing `{want}` in:\n{text}");
     }
     let typed = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, true);
-    assert!(typed.contains("to_json@main(t#{: (Str, Int)}.0#{: Str})#{: Str}"), "{typed}");
+    assert!(typed.contains("main/to_json(t#{: (Str, Int)}.0#{: Str})#{: Str}"), "{typed}");
 }
 
 /// A program with each lowered operator [when-lowered]: a pick over a call
@@ -396,7 +409,7 @@ fn the_resolve_dump_shows_a_lowered_pick_as_its_when() {
     let text = salvo_core::names::dump::dump_file(&program, &resolution, &symbols, file, false);
     for want in [
         // [pick-kept-binder] The kept branch reads its generated binder.
-        "    let a = when __pick1_ = f@main() {\n        // desugared from `f() ?: 0`\n        is #{kept} __kept1_ {\n            __kept1_#{12:20}\n        }\n        is #{last} {\n            0\n        }\n    }",
+        "    let a = when __pick1_ = main/f() {\n        // desugared from `f() ?: 0`\n        is #{kept} __kept1_ {\n            __kept1_#{12:20}\n        }\n        is #{last} {\n            0\n        }\n    }",
         "    let n = when __nav2_ = p#{9:24}.name {\n        // desugared from `p.name?.size()`\n        is #{kept} __kept2_ {\n            __kept2_#{21:20}.size()\n        }\n        is #{last} {\n            __nav2_#{19:18}\n        }\n    }",
         "    let c = when __safe3_ = y#{9:15} {\n        // desugared from `y ?> _ + 1`\n        is #{kept} __kept3_ {\n            __kept3_#{30:20} + 1\n        }\n        is #{last} {\n            __safe3_#{28:18}\n        }\n    }",
         // A place is matched where it is: no temporary.
@@ -470,9 +483,9 @@ fn the_type_check_dump_shows_a_lowered_pick_as_its_when() {
     let file = program.files.iter().position(|f| f.name == "main.sv").unwrap();
     let text = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, false);
     for want in [
-        "    let a: Int = when __pick1_ = f@main() {\n        // desugared from `f() ?: 0`\n        is #{kept: Option.Some Int} __kept1_ {\n            __kept1_\n        }\n        is #{last: None} {\n            0\n        }\n    }",
-        "    let n: Int? = when __nav2_ = p.name {\n        // desugared from `p.name?.size()`\n        is #{kept: Option.Some Str} __kept2_ {\n            __kept2_.size@std.core.string()#{as Int?}\n        }\n        is #{last: None} {\n            __nav2_#{narrowed from Str?}\n        }\n    }",
-        "    let c: Int? = when __safe3_ = y {\n        // desugared from `y ?> _ + 1`\n        is #{kept: Option.Some Int} __kept3_ {\n            plus@std.core.basic(__kept3_, 1)#{as Int?}\n        }\n        is #{last: None} {\n            __safe3_#{narrowed from Int?}\n        }\n    }",
+        "    let a: Int = when __pick1_ = main/f() {\n        // desugared from `f() ?: 0`\n        is #{kept: Option.Some Int} __kept1_ {\n            __kept1_\n        }\n        is #{last: None} {\n            0\n        }\n    }",
+        "    let n: Int? = when __nav2_ = p.name {\n        // desugared from `p.name?.size()`\n        is #{kept: Option.Some Str} __kept2_ {\n            __kept2_.(std/core/string/size)()#{as Int?}\n        }\n        is #{last: None} {\n            __nav2_#{narrowed from Str?}\n        }\n    }",
+        "    let c: Int? = when __safe3_ = y {\n        // desugared from `y ?> _ + 1`\n        is #{kept: Option.Some Int} __kept3_ {\n            std/core/basic/Int.plus(__kept3_, 1)#{as Int?}\n        }\n        is #{last: None} {\n            __safe3_#{narrowed from Int?}\n        }\n    }",
         "    let s: Str = when p.name {\n        // desugared from `p.name ?: \"none\"`\n        is #{kept: Option.Some Str} __kept4_ {\n            __kept4_\n        }\n        is #{last: None} {\n            \"none\"\n        }\n    }",
         "    let b: Int = when x {\n        // desugared from `x ?: (return 2)`\n        is #{kept: Option.Some Int} __kept5_ {\n            __kept5_\n        }\n        is #{last: None} {\n            return 2\n        }\n    }",
     ] {
@@ -482,10 +495,10 @@ fn the_type_check_dump_shows_a_lowered_pick_as_its_when() {
     assert!(typed.contains("is #{kept: Option.Some Int} __kept1_ {\n            __kept1_#{: Int}\n        }"), "{typed}");
     // [op-elvis-last] Every arm but the last is kept, `None` the last; the join of the kept arm's
     // `Int | Str` and the `0` is the subset of the one union holding them [union-join].
-    assert!(text.contains("    let _k: IntOrStr@main = when t {\n        // desugared from `t ?: 0`\n        is #{kept: Option.Some IntOrStr@main} __kept6_ {\n            __kept6_\n        }\n        is #{last: None} {\n            0#{as IntOrStr@main}\n        }\n    }"), "{text}");
+    assert!(text.contains("    let _k: main/IntOrStr = when t {\n        // desugared from `t ?: 0`\n        is #{kept: Option.Some main/IntOrStr} __kept6_ {\n            __kept6_\n        }\n        is #{last: None} {\n            0#{as main/IntOrStr}\n        }\n    }"), "{text}");
     // The round trip writes the operators, which parse and check back.
     let source = salvo_core::round_trip::write_out(&program, &symbols, &checked, file).text;
-    for want in ["let a: Int = main/f() ?: 0", "let n: Int? = p.name?.size()", "y ?> std/core/basic/plus(_, 1)", "p.name ?: \"none\"", "x ?: (return 2)"] {
+    for want in ["let a: Int = main/f() ?: 0", "let n: Int? = p.name?.size()", "y ?> std/core/basic/Int.plus(_, 1)", "p.name ?: \"none\"", "x ?: (return 2)"] {
         assert!(source.contains(want), "missing `{want}` in:\n{source}");
     }
     assert!(!source.contains("#{") && !source.contains("__pick"), "{source}");
@@ -504,7 +517,7 @@ fn the_ir_of_a_pick_tests_its_kept_arms_and_elses_the_last() {
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", PICKS)]);
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(errors.is_empty(), "{errors:?}");
-    let h = &text[text.find("fn h@main").expect("h")..];
+    let h = &text[text.find("fn main/h").expect("h")..];
     let want = "read t {\n    arm#0 (arms [0, 1]) {\n      narrow#2[switch#1.arm#0] __kept6_: Int | Str = t\n      value read __kept6_\n    }\n    arm#1 (else) {\n      value make_union[Int | Str]#0=IntOrStr§main.Int(0)\n    }";
     assert!(h.contains(want), "missing `{want}` in:\n{h}");
 }
@@ -565,8 +578,8 @@ type IntOrStr = Int | Str
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(errors.is_empty(), "{errors:?}");
-    let k = &text[text.find("fn k@main").expect("k")..];
-    for want in ["(read u is arm 0)", "u~1: A@main = u\n", "call A.f@main(read u~1)", "u~2: B@main = u\n", "call B.f@main(read u~2)"] {
+    let k = &text[text.find("fn main/k").expect("k")..];
+    for want in ["(read u is arm 0)", "u~1: main/A = u\n", "call main/A.f(read u~1)", "u~2: main/B = u\n", "call main/B.f(read u~2)"] {
         assert!(k.contains(want), "missing `{want}` in:\n{k}");
     }
 }
@@ -635,11 +648,11 @@ fn the_dumps_show_what_was_written() {
     let errors: Vec<String> = checked.errors.iter().filter(|d| d.is_error()).map(|d| d.render(&program.files)).collect();
     assert!(errors.is_empty(), "{errors:?}");
     let typed = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, false);
-    for want in ["let y: Int = ((x))", "let z: Bool = (a && b) || a", "if (z) {", "times@std.core.basic((plus@std.core.basic(y, 1_000)), 2)", "${to_str@std.core.basic((x))}", "let c: Char = '\\\"'", "let d: Double = 0.500_5"] {
+    for want in ["let y: Int = ((x))", "let z: Bool = (a && b) || a", "if (z) {", "std/core/basic/Int.times((std/core/basic/Int.plus(y, 1_000)), 2)", "${std/core/basic/Int.to_str((x))}", "let c: Char = '\\\"'", "let d: Double = 0.500_5"] {
         assert!(typed.contains(want), "type-check dump, spellings: missing `{want}` in:\n{typed}");
     }
     for (name, dump) in [("resolve", &resolved), ("type-check", &typed)] {
-        for want in ["    x: Int // the x\n    y: Int\n}", "{\n    // a leading comment\n    let q", "} // trailing\n\n    println", "\n    // closing show\n}"] {
+        for want in ["    x: Int // the x\n    y: Int\n}", "{\n    // a leading comment\n    let q", "} // trailing\n\n    ", "\n    // closing show\n}"] {
             assert!(dump.contains(want), "{name} dump, comments: missing `{want}` in:\n{dump}");
         }
         assert!(!dump.contains("in the template"), "{name} dump, comments: the template's comment:\n{dump}");

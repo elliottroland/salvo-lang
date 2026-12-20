@@ -177,7 +177,7 @@ impl crate::std_runtime_timers::__Stateful_DeadlineTable_ for Deadlines {
                     let mut __kept1_ = __pick1_.unwrap();
                     __kept1_
                 } else {
-                    panic!("salvo: unreachable at std.runtime.timers:120:32")
+                    panic!("salvo: unreachable at std/runtime/timers:120:32")
                 }
             } <= now) {
                 let mut _at: Option<i64> = crate::std_core_list::remove_at_platform_::<i64>(&mut self.ats, i);
@@ -314,7 +314,7 @@ impl crate::std_runtime_timers::__Stateless_Wheel_ for Wheeling {
                 crate::std_runtime::park_nanos_platform_(&crate::std_runtime::this_parker_platform_(), wait);
             };
         }
-        panic!("salvo: unreachable at std.runtime.timers:172:9");
+        panic!("salvo: unreachable at std/runtime/timers:172:9");
     }
 }
 

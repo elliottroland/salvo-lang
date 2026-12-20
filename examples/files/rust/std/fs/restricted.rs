@@ -34,7 +34,7 @@ pub fn fs_resolve(root: &str, path: &str) -> Option<String> {
                 let mut __kept1_ = __pick1_.unwrap();
                 __kept1_
             } else {
-                panic!("salvo: unreachable at std.fs.restricted:78:35")
+                panic!("salvo: unreachable at std/fs/restricted:78:35")
             }
         };
         if (&seg[..] == &String::from("..")[..]) {
@@ -66,7 +66,7 @@ pub fn fs_resolve(root: &str, path: &str) -> Option<String> {
                 let mut __kept2_ = __pick2_.unwrap();
                 (__kept2_).to_string()
             } else {
-                panic!("salvo: unreachable at std.fs.restricted:101:40")
+                panic!("salvo: unreachable at std/fs/restricted:101:40")
             }
         });
         j = i32::wrapping_sub(j, 1i32);

@@ -1166,7 +1166,7 @@ fn dump_prints_the_resolve_phase() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{stderr}");
     assert!(stdout.starts_with("// main.sv — module main\n"), "{stdout}");
-    assert!(stdout.contains("let p = Point@shapes { x: 1 }"), "{stdout}");
+    assert!(stdout.contains("let p = shapes/Point { x: 1 }"), "{stdout}");
     assert!(stdout.contains("println(\"${p#{5:9}.x} ${missing#{???}}\")"), "{stdout}");
     assert!(!stdout.contains("shapes.sv"), "only the module asked for: {stdout}");
     assert!(stderr.contains("missing"), "the error is reported: {stderr}");
@@ -1187,12 +1187,12 @@ fn dump_prints_the_parse_ast_and_generate_ir_phases() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(stdout.starts_with("// main.sv — module main\nModule {"), "{stdout}");
     assert!(stdout.contains("name: \"twice\""), "{stdout}");
-    let out = salvo(&["dump", "--phase", "parse-ast", "--src", src, "--module", "std.core.list"]);
-    assert!(String::from_utf8_lossy(&out.stdout).starts_with("// std/core/list.sv — module std.core.list\n"));
+    let out = salvo(&["dump", "--phase", "parse-ast", "--src", src, "--module", "std/core/list"]);
+    assert!(String::from_utf8_lossy(&out.stdout).starts_with("// std/core/list.sv — module std/core/list\n"));
     let out = salvo(&["dump", "--phase", "generate-ir", "--src", src]);
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    assert!(stdout.contains("fn twice@main("), "{stdout}");
+    assert!(stdout.contains("fn main/twice("), "{stdout}");
     fs::write(dir.join("main.sv"), "fn twice(n: Int) -> Int {\n    return \"no\"\n}\n").unwrap();
     let out = salvo(&["dump", "--phase", "generate-ir", "--src", src]);
     assert!(!out.status.success());
@@ -1220,8 +1220,8 @@ fn dump_prints_the_type_check_phase() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(stdout.starts_with("// main.sv — module main\n"), "{stdout}");
-    assert!(stdout.contains("let n: Int = plus@std.core.basic(1, 2)\n    type?(n)\n    type!(n: Int)\n"), "{stdout}");
-    assert!(stdout.contains("println@std.core.console(\"${to_str@std.core.basic(n)}\")"), "{stdout}");
+    assert!(stdout.contains("let n: Int = std/core/basic/Int.plus(1, 2)\n    type?(n)\n    type!(n: Int)\n"), "{stdout}");
+    assert!(stdout.contains("std/core/console/Str.println(\"${std/core/basic/Int.to_str(n)}\")"), "{stdout}");
     let out = salvo(&["dump", "--phase", "resolve", "--src", src]);
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("type?(n#{3:9})\n    type!(n#{3:9}: Int)"), "{stdout}");
@@ -1231,7 +1231,7 @@ fn dump_prints_the_type_check_phase() {
     assert!(!stdout.contains("type?") && !stdout.contains("type!"), "nothing is lowered: {stdout}");
     let out = salvo(&["dump", "--phase", "type-check", "--expr-types", "--src", src]);
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains("plus@std.core.basic(1#{: Int}, 2#{: Int})#{: Int}"), "{stdout}");
+    assert!(stdout.contains("std/core/basic/Int.plus(1#{: Int}, 2#{: Int})#{: Int}"), "{stdout}");
     let out = salvo(&["dump", "--phase", "type-check", "--rows", "--src", src]);
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.starts_with("module main (main.sv)\n"), "{stdout}");

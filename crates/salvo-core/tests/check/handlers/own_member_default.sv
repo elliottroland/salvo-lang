@@ -18,6 +18,37 @@ fn run() [use] -> Int {
     return quad(2)
 }
 
+//--- a_function_of_the_name_that_cannot_take_the_arguments_leaves_the_member_the_call
+effect Walk {
+    fn next(it: Mut MyIter) -> Int => it
+    fn twice(it: Mut MyIter) -> Int => it
+}
+
+struct MyIter canbe Mut { at: Int }
+
+fn width(s: Str) -> Int { return 0 }
+
+handler Walking for Walk {
+    fn next(it: Mut MyIter) -> Int { return it.at }
+    fn twice(it: Mut MyIter) -> Int { return next(it) + next(it) }
+}
+
+//--- a_function_of_the_name_that_takes_the_arguments_makes_a_bare_call_ambiguous
+effect Calc {
+    fn label(n: Int) -> Str
+    fn twice(n: Int) -> Str
+}
+
+fn label(n: Int) -> Str { return "free${n}" }
+
+handler Plain for Calc {
+    fn label(n: Int) -> Str { return "own${n}" }
+    fn twice(n: Int) -> Str {
+        //~ error[handler-own-call:ambiguous]
+        return label(n)
+    }
+}
+
 //--- a_function_of_the_name_makes_a_bare_call_ambiguous
 effect Calc {
     fn width(n: Int) -> Int
@@ -207,7 +238,7 @@ effect Random {
     fn pair() -> Int
 }
 
-fn advance(n: Int) -> Int { return n }
+fn advance(out: Reply<Int>) -> Int { return 0 }
 
 handler Cyclic for Random {
     mailbox { capacity: 8 }

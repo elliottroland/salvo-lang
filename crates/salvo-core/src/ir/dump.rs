@@ -23,13 +23,13 @@ impl<'a> Dumper<'a> {
     /// Dump `module`, inlining each leak in `leaks` on the line whose statement
     /// shares its span.
     pub fn module_with_leaks(program: &'a Program, module: &Module, leaks: &'a [(Span, String)]) -> String {
-        // [dump-spelling] A keyed type reads `Name@module` here.
+        // [dump-spelling] A keyed type reads `module/Name` here.
         crate::types::with_keys_shown(|| Self::module_in(program, module, leaks))
     }
 
     fn module_in(program: &'a Program, module: &Module, leaks: &'a [(Span, String)]) -> String {
         let mut d = Dumper { program, out: String::new(), leaks };
-        let _ = writeln!(d.out, "module {}", module.path.0.join("."));
+        let _ = writeln!(d.out, "module {}", module.path.slashed());
         for decl in &module.decls {
             d.out.push('\n');
             d.decl(decl);

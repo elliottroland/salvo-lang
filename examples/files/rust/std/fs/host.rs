@@ -323,7 +323,7 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
             let mut r_err = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r_err));
         } else {
-            panic!("salvo: unhandled union arm at std.fs.host:105:9");
+            panic!("salvo: unhandled union arm at std/fs/host:105:9");
         };
     }
     fn open_read_at(&self, path: &crate::std_fs_path::Path, offset: i64) -> crate::std_core_result::Result<crate::std_stream::InStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
@@ -336,7 +336,7 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
             let mut r_err2 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r_err2));
         } else {
-            panic!("salvo: unhandled union arm at std.fs.host:118:9");
+            panic!("salvo: unhandled union arm at std/fs/host:118:9");
         };
     }
     fn open_write(&self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<crate::std_stream::OutStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
@@ -349,7 +349,7 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
             let mut r_err3 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r_err3));
         } else {
-            panic!("salvo: unhandled union arm at std.fs.host:131:9");
+            panic!("salvo: unhandled union arm at std/fs/host:131:9");
         };
     }
     fn open_append(&self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<crate::std_stream::OutStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
@@ -362,7 +362,7 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
             let mut r_err4 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r_err4));
         } else {
-            panic!("salvo: unhandled union arm at std.fs.host:144:9");
+            panic!("salvo: unhandled union arm at std/fs/host:144:9");
         };
     }
     fn exists(&self, path: &crate::std_fs_path::Path) -> bool {
@@ -379,7 +379,7 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
             let mut r_err5 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r_err5));
         } else {
-            panic!("salvo: unhandled union arm at std.fs.host:162:9");
+            panic!("salvo: unhandled union arm at std/fs/host:162:9");
         };
     }
     fn list_dir(&self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<Vec<String>, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
@@ -392,7 +392,7 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
             let mut r_err6 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r_err6));
         } else {
-            panic!("salvo: unhandled union arm at std.fs.host:175:9");
+            panic!("salvo: unhandled union arm at std/fs/host:175:9");
         };
     }
     fn create_dirs(&self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_fs::FsError>> {
@@ -405,7 +405,7 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
             let mut r_err7 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r_err7));
         } else {
-            panic!("salvo: unhandled union arm at std.fs.host:188:9");
+            panic!("salvo: unhandled union arm at std/fs/host:188:9");
         };
     }
     fn delete(&self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_fs::FsError>> {
@@ -418,7 +418,7 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
             let mut r_err8 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r_err8));
         } else {
-            panic!("salvo: unhandled union arm at std.fs.host:201:9");
+            panic!("salvo: unhandled union arm at std/fs/host:201:9");
         };
     }
     fn rename_path(&self, from: &crate::std_fs_path::Path, to: &crate::std_fs_path::Path) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_fs::FsError>> {
@@ -432,7 +432,7 @@ impl crate::std_fs::__Stateless_Fs_ for DefaultFs {
             let mut r_err9 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(r_err9));
         } else {
-            panic!("salvo: unhandled union arm at std.fs.host:215:9");
+            panic!("salvo: unhandled union arm at std/fs/host:215:9");
         };
     }
 }

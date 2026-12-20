@@ -180,7 +180,7 @@ pub fn NetError_to_str(e: &crate::std_net::NetError) -> String {
         let mut e_wirefailed = match &e { crate::std_net::NetError::WireFailed(__v_) => __v_, _ => unreachable!() };
         return format!("wire failed to {}: {}", crate::std_net::NodeEndpoint_to_str(&e_wirefailed.to), e_wirefailed.reason);
     } else {
-        panic!("salvo: unhandled union arm at std.net:191:5");
+        panic!("salvo: unhandled union arm at std/net:191:5");
     };
 }
 
@@ -1054,7 +1054,7 @@ pub fn handshake(transport_: &crate::std_net::Transport, group: &str, mut from: 
     } else if msg.is_none() {
         return None;
     } else {
-        panic!("salvo: unhandled union arm at std.net:765:5");
+        panic!("salvo: unhandled union arm at std/net:765:5");
     };
 }
 
@@ -1139,7 +1139,7 @@ impl StaticNodeGroup {
             let mut event__1_ = match &event { Some(crate::std_net::HandshakeReply::PeerIntro(__v_)) => __v_, _ => unreachable!() };
         } else if event.is_none() {
         } else {
-            panic!("salvo: unhandled union arm at std.net:893:9");
+            panic!("salvo: unhandled union arm at std/net:893:9");
         };
     }
 }
@@ -1328,7 +1328,7 @@ impl GossipNodeGroup {
             }
         } else if event.is_none() {
         } else {
-            panic!("salvo: unhandled union arm at std.net:1006:9");
+            panic!("salvo: unhandled union arm at std/net:1006:9");
         };
     }
 }

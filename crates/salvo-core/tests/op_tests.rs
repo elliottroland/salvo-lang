@@ -68,10 +68,10 @@ fn arithmetic_on_a_user_type_calls_its_functions() {
          fn probe(a: V, b: V) -> Scaled {\n    let d = (a + b - a) / 2\n    return d * 3\n}\n",
     );
     let shown = callees(&out);
-    for want in ["plus(V, V) -> V@main", "minus(V, V) -> V@main", "times(V, Int) -> Scaled@main", "divide(V, Int) -> V@main"] {
+    for want in ["main/plus(V, V) -> V", "main/minus(V, V) -> V", "main/times(V, Int) -> Scaled", "main/divide(V, Int) -> V"] {
         assert!(shown.iter().any(|s| s == want), "{want} among {shown:?}");
     }
-    assert!(shown.iter().any(|s| s.starts_with("Int.plus(Int, Int)")), "{shown:?}");
+    assert!(shown.iter().any(|s| s.starts_with("std/core/basic/Int.plus(Int, Int)")), "{shown:?}");
 }
 
 /// [op-arith] [implicit-resolve-body] The enclosing fn's own `?plus` takes
@@ -105,7 +105,7 @@ fn power_goes_to_stds_pow() {
          let _d: Double = 2.0 ** 0.5",
     ));
     let shown = callees(&out);
-    for want in ["Int.pow(Int, Int)", "Long.pow(Long, Int)", "Double.pow(Double, Int)", "Double.pow_double(Double, Double)"] {
+    for want in ["std/core/basic/Int.pow(Int, Int)", "std/core/basic/Long.pow(Long, Int)", "std/core/basic/Double.pow(Double, Int)", "std/core/basic/Double.pow_double(Double, Double)"] {
         assert!(shown.iter().any(|s| s.starts_with(want)), "{want} among {shown:?}");
     }
 }
@@ -118,7 +118,7 @@ fn power_on_a_user_type_is_its_pow() {
         "struct Person {\n    name: Str\n    age: Int\n}\n\nfn Person.pow(p: Person, power: Int) -> Person {\n    return Person { name: p.name, age: p.age ** power }\n}\n\n\
          fn probe(p: Person) -> Int {\n    let q = p ** 2\n    return q.age\n}\n",
     );
-    assert!(callees(&out).iter().any(|s| s.starts_with("Person.pow(Person, Int)")), "{:?}", callees(&out));
+    assert!(callees(&out).iter().any(|s| s.starts_with("main/Person.pow(Person, Int)")), "{:?}", callees(&out));
 }
 
 /// [type-lit-adopt] An adopted literal's type is recorded for the emitters.

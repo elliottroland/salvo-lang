@@ -168,6 +168,25 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-02 — Dumps spell full names; the own-call ambiguity counts viable functions (naming P9, slice 1) ([dump-spelling] [handler-own-call] [fn-reach] [round-trip])
+
+NAMING_PLAN.md P9, NAMING.md decision 9 (Q-E).
+
+- **Orchestrator's call, to confirm: `handler-own-call:ambiguous` counts only the functions that could take the call.** The functions of the member's name join the member's candidates in
+  one selection (`rival_check`, `send_rivals`; `select_among_typed` refuses the call when a viable candidate is a function), so a handler member `next(it: Mut MyIter)` beside std's `next`
+  for other types needs no `self.`, and a free `label(n: Int)` beside a member `label(n: Int)` stays ambiguous. P8d's two `self.` rewrites (`actors/own_member_in_a_mixed_handler.sv`,
+  `actors/mut_payloads.sv`) pass bare and are reverted. Check data `handlers/own_member_default.sv`: the no-error case, the ambiguous case, the mixed handler's case rewritten so the free function
+  takes a `Reply<Int>`.
+- **A dump spells a declaration the way source does**: its full name with its module path, `std/core/basic/Int.to_str`, `main/Point`, an effect's member `Counter.bump`; no parameter list (a full
+  name is unique), a candidate set `describe#{main/describe, shapes/Shape.describe}`. One machinery: `types::with_keys_shown` is the only keyed-type reading (the round trip's `with_keys_as_source`
+  is gone), `round_trip.rs` writes the dump and the written-out program with one spelling (the callee's full name, `xs.(std/core/list/List.get)(i)` after a dot), `ir/build.rs` names,
+  `names/dump.rs`, `facts.rs` rows and `DeclId`'s display (`main/f(Int) -> Int#1`) follow. `print.rs` has no `Reading::Dump` spelling of `@`, dotted imports or dotted `by` left.
+- **A bare name reaches the namespaced functions in the name table**: `Meaning::of` takes `scope.reach(name)`, so the resolve dump lists `List.get` and `Idx.get` for `get`, and the LSP finds them.
+- **The module path is `/` everywhere a person reads it**: trap locations (`salvo: unreachable at std/core/list:153:12`, both backends, the checked-in `lib/platform` host project, the
+  examples), the dump headers (`module std/core/list`), `--module std/core/list`, the facts' `(file) main/`.
+- **Tests**: 20 insta snapshots respelled and reviewed (the diffs are the spelling and the fuller `bare name` candidate lists), `golden_tests`, `decl_id_tests`, `op_tests`, `over_tests`, `seq_tests`,
+  `stamp_signature_tests`, `flow_tests`, `ir_*_tests`, `node_id_tests`, `borrow_as_tests`, `analyze_tests` dump cases, the two backends' goldens (trap text only).
+
 ### 2026-12-31 — Own calls through `self` (naming P8d) ([handler-own-call] [actor-self-send] [actor-free-send-fn])
 
 NAMING_PLAN.md P8d, NAMING.md decision 19 (user, 2026-12-17).
@@ -186,7 +205,7 @@ NAMING_PLAN.md P8d, NAMING.md decision 19 (user, 2026-12-17).
 - **Review fixes**: the ambiguity also covers a mixed handler's bare send (`check_servant_send`); an own member comes before a dependency's member of the name, as decision 18 says for
   plain members (a check case records it for a send member); `self.k(…)` on a plain member from a mixed handler's servant is `actor-self-send:servant-plain`; the own-effect remedy
   names `self.k(…)` for both kinds. The remedy's `module/k(…)` names the first visible function of the name.
-- **Open question for the user**: should the ambiguity count only the functions the call's arguments could reach? Today a handler member named like any visible std function is flagged.
+- **Open question for the user**, answered by the orchestrator in P9: the ambiguity counts only the functions the call's arguments could reach (see P9, slice 1).
 
 ### 2026-12-31 — Handlers call their own members by default; no `@` is left (naming P8c) ([handler-own-call] [handler-dep-name] [actor-self-send] [handler-init] [comptime-hygiene] [at-selector])
 

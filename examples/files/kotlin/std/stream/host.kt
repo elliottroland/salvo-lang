@@ -115,7 +115,7 @@ fun hostReceived(reply: salvo.SalvoReply, handle: Long, got: salvo.std.stream.Re
             reply.send(salvo.std.stream.Read.Err<salvo.std.stream.Packet, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(gotErr)))
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream.host:126:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream/host:126:5"))
         }
     }
 }
@@ -302,7 +302,7 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
                 return salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream.host:367:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream/host:367:9"))
             }
         }
     }
@@ -319,7 +319,7 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
                 return salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr2))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream.host:379:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream/host:379:9"))
             }
         }
     }
@@ -336,7 +336,7 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
                 return salvo.std.core.result.Result.Err<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr3))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream.host:391:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream/host:391:9"))
             }
         }
     }
@@ -353,7 +353,7 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
                 return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr4))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream.host:403:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream/host:403:9"))
             }
         }
     }
@@ -376,7 +376,7 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
                 return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr5))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream.host:423:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream/host:423:9"))
             }
         }
     }
@@ -413,7 +413,7 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
                 return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr6))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream.host:464:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream/host:464:9"))
             }
         }
     }
@@ -430,7 +430,7 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
                 return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr7))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream.host:476:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream/host:476:9"))
             }
         }
     }

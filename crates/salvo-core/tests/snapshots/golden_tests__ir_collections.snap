@@ -9,170 +9,170 @@ struct Point wire {
   y: Int
 }
 
-struct Note wire {
-  text: Str
-}
-
-fn by_len@main(lent a: Str, lent b: Str) -> Int {
-  return call cmp(Int, Int)@std.core.basic(call size@std.core.string(read a), call size@std.core.string(read b))
-}
-
-fn count_unique@main(lent xs: List<Int>) -> Int {
-  return call size@std.core.list<Int>(read xs)
-}
-
-fn main@main() -> None {
-  bind#1 let __use~1: StdConsole = construct StdConsole { }
-  bind#2 let __handle~2: Console = read __use~1
-  bind#3 let primes: List<Int> = call List(T, Array<T>)@std.core.list<Int>(2, array[Array<Int>](3, 5, 7))
-  bind#4 let vowels: Set<Str>(hash, eq) = call Set@std.core.set<Str>(array[Array<Str>]("a", "e", "i", "o", "u"), fn hash(Str)@std.core.compare, fn eq@std.core.string)
-  bind#5 let ages: Map<Str, Int>(hash, eq) = call Map@std.core.map<Str, Int>(array[Array<(Str, Int)>](tuple("ada", 36), tuple("grace", 45)), fn hash(Str)@std.core.compare, fn eq@std.core.string)
-  call println(Str)@std.core.console(read __handle~2, concat("1. list ", call to_str@std.core.list<Int>(read primes, fn to_str(Int)@std.core.basic)))
-  call println(Str)@std.core.console(read __handle~2, concat("1. set ", call to_str@std.core.set<Str>(read vowels, fn to_str@std.core.string), " of ", call to_str(Int)@std.core.basic(call size@std.core.set<Str>(read vowels))))
-  call println(Str)@std.core.console(read __handle~2, concat("1. map ", call to_str@std.core.map<Str, Int>(read ages, fn to_str@std.core.string, fn to_str(Int)@std.core.basic, fn hash(Str)@std.core.compare, fn eq@std.core.string)))
-  bind#6 let note: Note@main = construct Note@main { text: "still a struct literal" }
-  call println(Str)@std.core.console(read __handle~2, concat("1. struct ", read note.text))
-  bind#7 let seen: Mut Set<Str> = call Mut_Set@std.core.set<Str>(array[Array<Str>](), fn hash(Str)@std.core.compare, fn eq@std.core.string)
-  call add@std.core.set<Str>(read seen, "first", fn hash(Str)@std.core.compare, fn eq@std.core.string)
-  call println(Str)@std.core.console(read __handle~2, concat("1. empty then filled ", call to_str@std.core.set<Str>(drop_mut(read seen), fn to_str@std.core.string)))
-  bind#8 let tally: Mut Map<Str, Int> = call Mut_Map@std.core.map<Str, Int>(array[Array<(Str, Int)>](tuple("pear", 1), tuple("apple", 2)), fn hash(Str)@std.core.compare, fn eq@std.core.string)
-  call put@std.core.map<Str, Int>(read tally, "fig", 3, fn hash(Str)@std.core.compare, fn eq@std.core.string)
-  call put@std.core.map<Str, Int>(read tally, "pear", 99, fn hash(Str)@std.core.compare, fn eq@std.core.string)
-  call println(Str)@std.core.console(read __handle~2, concat("2. insertion order kept ", call to_str@std.core.map<Str, Int>(drop_mut(read tally), fn to_str@std.core.string, fn to_str(Int)@std.core.basic, fn hash(Str)@std.core.compare, fn eq@std.core.string)))
-  bind#9 let ranked: Mut SortedSet<Str> = call Mut_SortedSet@std.core.sorted<Str>(array[Array<Str>]("pear", "apple", "fig"), fn cmp@std.core.string)
-  call println(Str)@std.core.console(read __handle~2, concat("2. key order ", call to_str(SortedSet<T>)@std.core.sorted<Str>(drop_mut(read ranked), fn to_str@std.core.string)))
-  bind#10 let smallest: Str? = call min(SortedSet<T>)@std.core.sorted<Str>(drop_mut(read ranked))
-  branch#11 cond#0 check#12 (read smallest is arm 0) {
-    narrow#13[check#12] smallest_str: Str = smallest
-    call println(Str)@std.core.console(read __handle~2, concat("2. min is cheap here ", read smallest_str))
-  }
-  bind#14 let corners: Mut Set<Point@main> = call Mut_Set@std.core.set<Point@main>(array[Array<Point@main>](), fn hash@main, fn eq(Point, Point)@main)
-  call add@std.core.set<Point@main>(read corners, construct Point@main { x: 0, y: 0 }, fn hash@main, fn eq(Point, Point)@main)
-  bind#15 let again: Bool = call add@std.core.set<Point@main>(read corners, construct Point@main { x: 0, y: 0 }, fn hash@main, fn eq(Point, Point)@main)
-  call println(Str)@std.core.console(read __handle~2, concat("3. struct key: size ", call to_str(Int)@std.core.basic(call size@std.core.set<Point@main>(drop_mut(read corners))), ", second add ", call to_str(Bool)@std.core.basic(read again)))
-  bind#16 let labels: Mut Map<Point@main, Str> = call Mut_Map@std.core.map<Point@main, Str>(array[Array<(Point@main, Str)>](), fn hash@main, fn eq(Point, Point)@main)
-  call put@std.core.map<Point@main, Str>(read labels, construct Point@main { x: 1, y: 1 }, "diagonal", fn hash@main, fn eq(Point, Point)@main)
-  bind#17 let found: (Str in labels)? = call get(Map<K, V>(?hash, ?eq), K)@std.core.map<Point@main, Str>(drop_mut(read labels), construct Point@main { x: 1, y: 1 }, fn hash@main, fn eq(Point, Point)@main)
-  branch#18 cond#0 check#19 (read found is arm 0) {
-    narrow#20[check#19] found_str: Str in labels = found
-    call println(Str)@std.core.console(read __handle~2, concat("3. looked up by value ", read found_str))
-  }
-  bind#21 let a: Point@main = construct Point@main { x: 1, y: 2 }
-  bind#22 let b: Point@main = construct Point@main { x: 1, y: 2 }
-  bind#23 let c: Point@main = construct Point@main { x: 1, y: 9 }
-  bind#24 let same: Bool = call eq(Point, Point)@main(read a, read b)
-  bind#25 let before: Bool = (call cmp@main(read a, read c) < 0)
-  call println(Str)@std.core.console(read __handle~2, concat("4. equal ", call to_str(Bool)@std.core.basic(read same), ", ordered ", call to_str(Bool)@std.core.basic(read before)))
-  bind#26 let n1: Note@main = construct Note@main { text: "same" }
-  bind#27 let n2: Note@main = construct Note@main { text: "same" }
-  bind#28 let notes_equal: Bool = call eq(Note, Note)@main(read n1, read n2)
-  call println(Str)@std.core.console(read __handle~2, concat("4. plain struct equality ", call to_str(Bool)@std.core.basic(read notes_equal)))
-  bind#29 let squares: List<Int> = call list_by@std.core.list<Int, ()>(tuple(), 4, lambda(lent __leff0_: (), lent i: Int) -> Int {
-    value (read i * read i)
-  })
-  call println(Str)@std.core.console(read __handle~2, concat("5. generated ", call to_str@std.core.list<Int>(read squares, fn to_str(Int)@std.core.basic)))
-  bind#30 let deduped: Set<Int>(hash, eq@Int) = call to_set@std.core.set<Int>(read primes, fn hash(Int)@std.core.compare, fn eq(Int, Int)@std.core.basic)
-  call println(Str)@std.core.console(read __handle~2, concat("5. to_set ", call to_str@std.core.set<Int>(read deduped, fn to_str(Int)@std.core.basic)))
-  bind#31 let words: List<Str> = call List(T, Array<T>)@std.core.list<Str>("alpha", array[Array<Str>]("be"))
-  bind#34 let lengths: Map<Str, Int>(hash, eq) = call to_map(List<T>, (T) [E] -> (K, V))@std.core.map<Str, Str, Int, ()>(tuple(), read words, lambda(lent __leff0_: (), lent w: Str) -> (Str, Int) {
-    value branch#33 cond#0 true {
-      bind#32 let __part~3: Int = call size@std.core.string(read w)
-      value tuple(!read w, !read __part~3)
-    }
-  }, fn hash(Str)@std.core.compare, fn eq@std.core.string)
-  call println(Str)@std.core.console(read __handle~2, concat("5. to_map with a rule ", call to_str@std.core.map<Str, Int>(read lengths, fn to_str@std.core.string, fn to_str(Int)@std.core.basic, fn hash(Str)@std.core.compare, fn eq@std.core.string)))
-  bind#35 let filled: List<Str> = call List(T, Array<T>)@std.core.list<Str>("ada", array[Array<Str>]("grace"))
-  call println(Str)@std.core.console(read __handle~2, concat("6. first is ", call first(NonEmpty List<T>)@std.core.list<Str>(read filled), ", no optional"))
-  bind#36 let growing: Mut List<Int> = call Mut_List()@std.core.list<Int>()
-  call add@std.core.list<Int>(read growing, 7)
-  call println(Str)@std.core.console(read __handle~2, concat("6. after add, first is ", call to_str(Int)@std.core.basic(call first(NonEmpty List<T>)@std.core.list<Int>(drop_mut(read growing)))))
-  bind#37 let ordered: List<Int> = call sort@std.core.list<Int>(call List(T, Array<T>)@std.core.list<Int>(40, array[Array<Int>](10, 30, 20)), fn cmp(Int, Int)@std.core.basic)
-  call println(Str)@std.core.console(read __handle~2, concat("6. sorted ", call to_str@std.core.list<Int>(read ordered, fn to_str(Int)@std.core.basic)))
-  bind#40 let __subject~4: Int? = call binary_search@std.core.list<Int>(read ordered, 30, fn cmp(Int, Int)@std.core.basic)
-  branch#38 cond#0 check#39 (read __subject~4 is arm 0) {
-    narrow#41[check#39] at: Int = __subject~4
-    call println(Str)@std.core.console(read __handle~2, concat("6. found 30 at ", call to_str(Int)@std.core.basic(read at)))
-  }
-  bind#42 let live: Mut List<Int> = call mut_sort@std.core.list<Int>(call List(T, Array<T>)@std.core.list<Int>(10, array[Array<Int>](30)), fn cmp(Int, Int)@std.core.basic)
-  call add_sorted@std.core.list<Int>(read live, 20, fn cmp(Int, Int)@std.core.basic)
-  call add_sorted@std.core.list<Int>(read live, 5, fn cmp(Int, Int)@std.core.basic)
-  call println(Str)@std.core.console(read __handle~2, concat("6. still sorted ", call to_str@std.core.list<Int>(drop_mut(read live), fn to_str(Int)@std.core.basic)))
-  bind#43 let bylen: List<Str> = call sort@std.core.list<Str>(call List(T, Array<T>)@std.core.list<Str>("alpha", array[Array<Str>]("be", "z")), fn by_len@main)
-  call println(Str)@std.core.console(read __handle~2, concat("6. by length ", call to_str@std.core.list<Str>(read bylen, fn to_str@std.core.string)))
-  bind#46 let __subject~5: Int? = call binary_search@std.core.list<Str>(read bylen, "hi", fn by_len@main)
-  branch#44 cond#0 check#45 (read __subject~5 is arm 0) {
-    narrow#47[check#45] at_len: Int = __subject~5
-    call println(Str)@std.core.console(read __handle~2, concat("6. a two-letter word at ", call to_str(Int)@std.core.basic(read at_len)))
-  }
-  bind#48 let unique: List<Int> = call to_list@std.core.set<Int>(read deduped)
-  call println(Str)@std.core.console(read __handle~2, concat("6. distinct ", call to_str@std.core.list<Int>(read unique, fn to_str(Int)@std.core.basic), " of ", call to_str(Int)@std.core.basic(call count_unique@main(read unique))))
-  bind#50 let __pass~6: Mut SetIter<Str> = call iter@std.core.set<Str>(read vowels)
-  loop#49 {
-    bind#51 let __step~7: Str? = call next@std.core.set(read __pass~6)
-    switch#52 read __step~7 {
-      arm#0 (arm 0) {
-        narrow#53[switch#52.arm#0] __emitted~8: Str = __step~7
-        bind#54 let v: Str = !read __emitted~8
-        member print@Console(read __handle~2, read v)
-      }
-      arm#1 (else) {
-        break
-      }
-    }
-  }
-  call println(Str)@std.core.console(read __handle~2, "")
-  bind#56 let __pass~9: Mut MapEntriesIter<Str, Int>(ages) = call iter@std.core.map(read ages)
-  loop#55 {
-    bind#57 let __step~10: MapEntry<Str, Int>(ages)? = call next(Mut MapEntriesIter<K, V>(?l))@std.core.map(read __pass~9)
-    switch#58 read __step~10 {
-      arm#0 (arm 0) {
-        narrow#59[switch#58.arm#0] __emitted~11: MapEntry<Str, Int>(ages) = __step~10
-        bind#60 let __elem~12: MapEntry<Str, Int>(ages) = !read __emitted~11
-        bind#61 let name: Str in ages = !read __elem~12.key
-        bind#62 let age: Int = !read __elem~12.value
-        call println(Str)@std.core.console(read __handle~2, concat("7. ", read name, " is ", call to_str(Int)@std.core.basic(read age)))
-      }
-      arm#1 (else) {
-        break
-      }
-    }
-  }
-}
-
-fn cmp@main(lent a: Point@main, lent b: Point@main) -> Int {
-  bind#1 let c: Int = call cmp(Int, Int)@std.core.basic(read a.x, read b.x)
+fn main/Point.cmp(lent a: main/Point, lent b: main/Point) -> Int {
+  bind#1 let c: Int = call std/core/basic/Int.cmp(read a.x, read b.x)
   branch#2 cond#0 (read c != 0) {
     return !read c
   }
-  bind#3 let c~1: Int = call cmp(Int, Int)@std.core.basic(read a.y, read b.y)
+  bind#3 let c~1: Int = call std/core/basic/Int.cmp(read a.y, read b.y)
   branch#4 cond#0 (read c~1 != 0) {
     return !read c~1
   }
   return 0
 }
 
-fn hash@main(lent value: Point@main) -> Long {
+fn main/Point.hash(lent value: main/Point) -> Long {
   bind#1 let h: Long = 17L
-  assign h = call mix_hash@std.core.compare(read h, call hash(Int)@std.core.compare(read value.x))
-  assign h = call mix_hash@std.core.compare(read h, call hash(Int)@std.core.compare(read value.y))
+  assign h = call std/core/compare/mix_hash(read h, call std/core/compare/Int.hash(read value.x))
+  assign h = call std/core/compare/mix_hash(read h, call std/core/compare/Int.hash(read value.y))
   return !read h
 }
 
-fn eq(Point, Point)@main(lent a: Point@main, lent b: Point@main) -> Bool {
-  branch#1 cond#0 !(call eq(Int, Int)@std.core.basic(read a.x, read b.x)) {
+fn main/Point.eq(lent a: main/Point, lent b: main/Point) -> Bool {
+  branch#1 cond#0 !(call std/core/basic/Int.eq(read a.x, read b.x)) {
     return false
   }
-  branch#2 cond#0 !(call eq(Int, Int)@std.core.basic(read a.y, read b.y)) {
+  branch#2 cond#0 !(call std/core/basic/Int.eq(read a.y, read b.y)) {
     return false
   }
   return true
 }
 
-fn eq(Note, Note)@main(lent a: Note@main, lent b: Note@main) -> Bool {
-  branch#1 cond#0 !(call eq@std.core.string(read a.text, read b.text)) {
+struct Note wire {
+  text: Str
+}
+
+fn main/Note.eq(lent a: main/Note, lent b: main/Note) -> Bool {
+  branch#1 cond#0 !(call std/core/string/eq(read a.text, read b.text)) {
     return false
   }
   return true
+}
+
+fn main/by_len(lent a: Str, lent b: Str) -> Int {
+  return call std/core/basic/Int.cmp(call std/core/string/size(read a), call std/core/string/size(read b))
+}
+
+fn main/count_unique(lent xs: List<Int>) -> Int {
+  return call std/core/list/size<Int>(read xs)
+}
+
+fn main/main() -> None {
+  bind#1 let __use~1: StdConsole = construct StdConsole { }
+  bind#2 let __handle~2: Console = read __use~1
+  bind#3 let primes: List<Int> = call std/core/list/List.new<Int>(2, array[Array<Int>](3, 5, 7))
+  bind#4 let vowels: Set<Str>(Str.hash, eq) = call std/core/set/Set.new<Str>(array[Array<Str>]("a", "e", "i", "o", "u"), fn std/core/compare/Str.hash, fn std/core/string/eq)
+  bind#5 let ages: Map<Str, Int>(Str.hash, eq) = call std/core/map/Map.new<Str, Int>(array[Array<(Str, Int)>](tuple("ada", 36), tuple("grace", 45)), fn std/core/compare/Str.hash, fn std/core/string/eq)
+  call std/core/console/Str.println(read __handle~2, concat("1. list ", call std/core/list/to_str<Int>(read primes, fn std/core/basic/Int.to_str)))
+  call std/core/console/Str.println(read __handle~2, concat("1. set ", call std/core/set/to_str<Str>(read vowels, fn std/core/string/to_str), " of ", call std/core/basic/Int.to_str(call std/core/set/size<Str>(read vowels))))
+  call std/core/console/Str.println(read __handle~2, concat("1. map ", call std/core/map/to_str<Str, Int>(read ages, fn std/core/string/to_str, fn std/core/basic/Int.to_str, fn std/core/compare/Str.hash, fn std/core/string/eq)))
+  bind#6 let note: main/Note = construct main/Note { text: "still a struct literal" }
+  call std/core/console/Str.println(read __handle~2, concat("1. struct ", read note.text))
+  bind#7 let seen: Mut Set<Str> = call std/core/set/Set.Mut.new<Str>(array[Array<Str>](), fn std/core/compare/Str.hash, fn std/core/string/eq)
+  call std/core/set/add<Str>(read seen, "first", fn std/core/compare/Str.hash, fn std/core/string/eq)
+  call std/core/console/Str.println(read __handle~2, concat("1. empty then filled ", call std/core/set/to_str<Str>(drop_mut(read seen), fn std/core/string/to_str)))
+  bind#8 let tally: Mut Map<Str, Int> = call std/core/map/Map.Mut.new<Str, Int>(array[Array<(Str, Int)>](tuple("pear", 1), tuple("apple", 2)), fn std/core/compare/Str.hash, fn std/core/string/eq)
+  call std/core/map/put<Str, Int>(read tally, "fig", 3, fn std/core/compare/Str.hash, fn std/core/string/eq)
+  call std/core/map/put<Str, Int>(read tally, "pear", 99, fn std/core/compare/Str.hash, fn std/core/string/eq)
+  call std/core/console/Str.println(read __handle~2, concat("2. insertion order kept ", call std/core/map/to_str<Str, Int>(drop_mut(read tally), fn std/core/string/to_str, fn std/core/basic/Int.to_str, fn std/core/compare/Str.hash, fn std/core/string/eq)))
+  bind#9 let ranked: Mut SortedSet<Str> = call std/core/sorted/SortedSet.Mut.new<Str>(array[Array<Str>]("pear", "apple", "fig"), fn std/core/string/cmp)
+  call std/core/console/Str.println(read __handle~2, concat("2. key order ", call std/core/sorted/SortedSet.to_str<Str>(drop_mut(read ranked), fn std/core/string/to_str)))
+  bind#10 let smallest: Str? = call std/core/sorted/SortedSet.min<Str>(drop_mut(read ranked))
+  branch#11 cond#0 check#12 (read smallest is arm 0) {
+    narrow#13[check#12] smallest_str: Str = smallest
+    call std/core/console/Str.println(read __handle~2, concat("2. min is cheap here ", read smallest_str))
+  }
+  bind#14 let corners: Mut Set<main/Point> = call std/core/set/Set.Mut.new<main/Point>(array[Array<main/Point>](), fn main/Point.hash, fn main/Point.eq)
+  call std/core/set/add<main/Point>(read corners, construct main/Point { x: 0, y: 0 }, fn main/Point.hash, fn main/Point.eq)
+  bind#15 let again: Bool = call std/core/set/add<main/Point>(read corners, construct main/Point { x: 0, y: 0 }, fn main/Point.hash, fn main/Point.eq)
+  call std/core/console/Str.println(read __handle~2, concat("3. struct key: size ", call std/core/basic/Int.to_str(call std/core/set/size<main/Point>(drop_mut(read corners))), ", second add ", call std/core/basic/Bool.to_str(read again)))
+  bind#16 let labels: Mut Map<main/Point, Str> = call std/core/map/Map.Mut.new<main/Point, Str>(array[Array<(main/Point, Str)>](), fn main/Point.hash, fn main/Point.eq)
+  call std/core/map/put<main/Point, Str>(read labels, construct main/Point { x: 1, y: 1 }, "diagonal", fn main/Point.hash, fn main/Point.eq)
+  bind#17 let found: (Str in labels)? = call std/core/map/Map.get<main/Point, Str>(drop_mut(read labels), construct main/Point { x: 1, y: 1 }, fn main/Point.hash, fn main/Point.eq)
+  branch#18 cond#0 check#19 (read found is arm 0) {
+    narrow#20[check#19] found_str: Str in labels = found
+    call std/core/console/Str.println(read __handle~2, concat("3. looked up by value ", read found_str))
+  }
+  bind#21 let a: main/Point = construct main/Point { x: 1, y: 2 }
+  bind#22 let b: main/Point = construct main/Point { x: 1, y: 2 }
+  bind#23 let c: main/Point = construct main/Point { x: 1, y: 9 }
+  bind#24 let same: Bool = call main/Point.eq(read a, read b)
+  bind#25 let before: Bool = (call main/Point.cmp(read a, read c) < 0)
+  call std/core/console/Str.println(read __handle~2, concat("4. equal ", call std/core/basic/Bool.to_str(read same), ", ordered ", call std/core/basic/Bool.to_str(read before)))
+  bind#26 let n1: main/Note = construct main/Note { text: "same" }
+  bind#27 let n2: main/Note = construct main/Note { text: "same" }
+  bind#28 let notes_equal: Bool = call main/Note.eq(read n1, read n2)
+  call std/core/console/Str.println(read __handle~2, concat("4. plain struct equality ", call std/core/basic/Bool.to_str(read notes_equal)))
+  bind#29 let squares: List<Int> = call std/core/list/list_by<Int, ()>(tuple(), 4, lambda(lent __leff0_: (), lent i: Int) -> Int {
+    value (read i * read i)
+  })
+  call std/core/console/Str.println(read __handle~2, concat("5. generated ", call std/core/list/to_str<Int>(read squares, fn std/core/basic/Int.to_str)))
+  bind#30 let deduped: Set<Int>(Int.hash, Int.Int.eq) = call std/core/set/to_set<Int>(read primes, fn std/core/compare/Int.hash, fn std/core/basic/Int.eq)
+  call std/core/console/Str.println(read __handle~2, concat("5. to_set ", call std/core/set/to_str<Int>(read deduped, fn std/core/basic/Int.to_str)))
+  bind#31 let words: List<Str> = call std/core/list/List.new<Str>("alpha", array[Array<Str>]("be"))
+  bind#34 let lengths: Map<Str, Int>(Str.hash, eq) = call std/core/map/List.to_map_by<Str, Str, Int, ()>(tuple(), read words, lambda(lent __leff0_: (), lent w: Str) -> (Str, Int) {
+    value branch#33 cond#0 true {
+      bind#32 let __part~3: Int = call std/core/string/size(read w)
+      value tuple(!read w, !read __part~3)
+    }
+  }, fn std/core/compare/Str.hash, fn std/core/string/eq)
+  call std/core/console/Str.println(read __handle~2, concat("5. to_map with a rule ", call std/core/map/to_str<Str, Int>(read lengths, fn std/core/string/to_str, fn std/core/basic/Int.to_str, fn std/core/compare/Str.hash, fn std/core/string/eq)))
+  bind#35 let filled: List<Str> = call std/core/list/List.new<Str>("ada", array[Array<Str>]("grace"))
+  call std/core/console/Str.println(read __handle~2, concat("6. first is ", call std/core/list/NonEmpty.first<Str>(read filled), ", no optional"))
+  bind#36 let growing: Mut List<Int> = call std/core/list/List.Mut.new_empty<Int>()
+  call std/core/list/add<Int>(read growing, 7)
+  call std/core/console/Str.println(read __handle~2, concat("6. after add, first is ", call std/core/basic/Int.to_str(call std/core/list/NonEmpty.first<Int>(drop_mut(read growing)))))
+  bind#37 let ordered: List<Int> = call std/core/list/sort<Int>(call std/core/list/List.new<Int>(40, array[Array<Int>](10, 30, 20)), fn std/core/basic/Int.cmp)
+  call std/core/console/Str.println(read __handle~2, concat("6. sorted ", call std/core/list/to_str<Int>(read ordered, fn std/core/basic/Int.to_str)))
+  bind#40 let __subject~4: Int? = call std/core/list/binary_search<Int>(read ordered, 30, fn std/core/basic/Int.cmp)
+  branch#38 cond#0 check#39 (read __subject~4 is arm 0) {
+    narrow#41[check#39] at: Int = __subject~4
+    call std/core/console/Str.println(read __handle~2, concat("6. found 30 at ", call std/core/basic/Int.to_str(read at)))
+  }
+  bind#42 let live: Mut List<Int> = call std/core/list/mut_sort<Int>(call std/core/list/List.new<Int>(10, array[Array<Int>](30)), fn std/core/basic/Int.cmp)
+  call std/core/list/add_sorted<Int>(read live, 20, fn std/core/basic/Int.cmp)
+  call std/core/list/add_sorted<Int>(read live, 5, fn std/core/basic/Int.cmp)
+  call std/core/console/Str.println(read __handle~2, concat("6. still sorted ", call std/core/list/to_str<Int>(drop_mut(read live), fn std/core/basic/Int.to_str)))
+  bind#43 let bylen: List<Str> = call std/core/list/sort<Str>(call std/core/list/List.new<Str>("alpha", array[Array<Str>]("be", "z")), fn main/by_len)
+  call std/core/console/Str.println(read __handle~2, concat("6. by length ", call std/core/list/to_str<Str>(read bylen, fn std/core/string/to_str)))
+  bind#46 let __subject~5: Int? = call std/core/list/binary_search<Str>(read bylen, "hi", fn main/by_len)
+  branch#44 cond#0 check#45 (read __subject~5 is arm 0) {
+    narrow#47[check#45] at_len: Int = __subject~5
+    call std/core/console/Str.println(read __handle~2, concat("6. a two-letter word at ", call std/core/basic/Int.to_str(read at_len)))
+  }
+  bind#48 let unique: List<Int> = call std/core/set/to_list<Int>(read deduped)
+  call std/core/console/Str.println(read __handle~2, concat("6. distinct ", call std/core/list/to_str<Int>(read unique, fn std/core/basic/Int.to_str), " of ", call std/core/basic/Int.to_str(call main/count_unique(read unique))))
+  bind#50 let __pass~6: Mut SetIter<Str> = call std/core/set/iter<Str>(read vowels)
+  loop#49 {
+    bind#51 let __step~7: Str? = call std/core/set/next(read __pass~6)
+    switch#52 read __step~7 {
+      arm#0 (arm 0) {
+        narrow#53[switch#52.arm#0] __emitted~8: Str = __step~7
+        bind#54 let v: Str = !read __emitted~8
+        member Console.print(read __handle~2, read v)
+      }
+      arm#1 (else) {
+        break
+      }
+    }
+  }
+  call std/core/console/Str.println(read __handle~2, "")
+  bind#56 let __pass~9: Mut MapEntriesIter<Str, Int>(ages) = call std/core/map/iter(read ages)
+  loop#55 {
+    bind#57 let __step~10: MapEntry<Str, Int>(ages)? = call std/core/map/MapEntriesIter.next(read __pass~9)
+    switch#58 read __step~10 {
+      arm#0 (arm 0) {
+        narrow#59[switch#58.arm#0] __emitted~11: MapEntry<Str, Int>(ages) = __step~10
+        bind#60 let __elem~12: MapEntry<Str, Int>(ages) = !read __emitted~11
+        bind#61 let name: Str in ages = !read __elem~12.key
+        bind#62 let age: Int = !read __elem~12.value
+        call std/core/console/Str.println(read __handle~2, concat("7. ", read name, " is ", call std/core/basic/Int.to_str(read age)))
+      }
+      arm#1 (else) {
+        break
+      }
+    }
+  }
 }
 
 union Option<Int>

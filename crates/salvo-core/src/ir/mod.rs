@@ -32,7 +32,7 @@ pub fn trap_location(program: &crate::Program, file: usize, span: salvo_syntax::
     let (at, span) = crate::origin::landing(&program.modules, file, span);
     let f = &program.files[at];
     let (line, col) = salvo_syntax::span::span_line_col(&f.content, span);
-    format!("{}:{line}:{col}", f.module)
+    format!("{}:{line}:{col}", f.module.slashed())
 }
 
 /// Checks `program` the way a build does, builds the IR of its modules and
@@ -94,7 +94,7 @@ pub fn dump_program_over(
     let wanted: std::collections::HashSet<&crate::ModulePath> = program
         .units()
         .filter(|u| match module {
-            Some(m) => u.file.module.0.join(".") == m,
+            Some(m) => u.file.module.slashed() == m,
             None => (all && reachable.contains(&u.file.module)) || (!u.file.is_std && !u.file.is_test),
         })
         .map(|u| &u.file.module)
@@ -123,9 +123,9 @@ pub fn dump_program_over(
         match landing(&m.file_name, span) {
             Some((f, at)) => {
                 let (line, col) = salvo_syntax::span::span_line_col(&f.content, at);
-                format!("{}:{line}:{col}", f.module)
+                format!("{}:{line}:{col}", f.module.slashed())
             }
-            None => format!("{}:{}", m.path.0.join("."), span.start),
+            None => format!("{}:{}", m.path.slashed(), span.start),
         }
     };
     let mut text = String::new();

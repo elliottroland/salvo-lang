@@ -96,7 +96,7 @@ fn plain() [] -> Str {
     // (That it checks clean, and that `between = ` is refused, is
     // `check/stamp_signature/names.sv`.)
     let dump = ir(&[("derive.sv", LABEL), ("main.sv", main)]);
-    assert!(dump.contains("fn P.label@main(lent value: P@main, lent sep: Str)"), "{dump}");
+    assert!(dump.contains("fn main/P.label(lent value: main/P, lent sep: Str)"), "{dump}");
     assert!(dump.contains("value.x"), "{dump}");
     // The declared default, not the template's.
     assert!(dump.contains(r#"y: "a" }, " ")"#), "{dump}");
@@ -126,8 +126,8 @@ fn probe(p: P, q: P) [] -> Long {
 "#;
     // (That it checks clean is `check/stamp_signature/written.sv`.)
     let dump = ir(&[("main.sv", src)]);
-    assert!(dump.contains("fn P.hash@main(lent value: P@main)") && dump.contains("value.x") && !dump.contains("__p"), "{dump}");
-    assert!(dump.contains("fn P.eq@main(lent a: P@main, lent b: P@main)") && dump.contains("a.x"), "{dump}");
+    assert!(dump.contains("fn main/P.hash(lent value: main/P)") && dump.contains("value.x") && !dump.contains("__p"), "{dump}");
+    assert!(dump.contains("fn main/P.eq(lent a: main/P, lent b: main/P)") && dump.contains("a.x"), "{dump}");
 }
 
 /// [comptime-generic] [obligation-by] At a generic target the member's
@@ -156,7 +156,7 @@ fn probe() [] -> Int {
 "#;
     // (That it checks clean is `check/stamp_signature/generic.sv`.)
     let dump = ir(&[("derive.sv", derive), ("main.sv", main)]);
-    assert!(dump.contains("fn W.cmp@main<T>(lent a: W@main<T>, lent b: W@main<T>; ?lent cmp: (T, T) -> Int)"), "{dump}");
+    assert!(dump.contains("fn main/W.cmp<T>(lent a: main/W<T>, lent b: main/W<T>; ?lent cmp: (T, T) -> Int)"), "{dump}");
     assert!(dump.contains("a.item"), "{dump}");
 }
 
@@ -254,5 +254,5 @@ struct Q : Ranked<self> by derive/ { y: Int }
     let files = [("derive.sv", derive), ("main.sv", main)];
     assert!(errors_in(&files).is_empty(), "{:?}", errors_in(&files));
     let dump = ir(&files);
-    assert!(dump.contains("fn Q.cmp@main(lent cmp: Q@main, lent other: Q@main)") && dump.contains("cmp.y"), "{dump}");
+    assert!(dump.contains("fn main/Q.cmp(lent cmp: main/Q, lent other: main/Q)") && dump.contains("cmp.y"), "{dump}");
 }

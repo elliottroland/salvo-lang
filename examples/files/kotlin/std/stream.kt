@@ -53,7 +53,7 @@ fun toStr(kind: StreamError): String {
             return "stream failed: ${kindStreamfailed.source}: ${kindStreamfailed.message}"
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:136:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream:136:5"))
         }
     }
 }
@@ -228,7 +228,7 @@ fun pipeStep(streams_: Streams, to: OutStream, done: salvo.SalvoReply, moved: Lo
                     salvo.SalvoSched.replyWire(done, salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<StreamError>>(closed__4_), salvo.unions.salvo_std_core_result_ResultCodec(salvo.LongCodec, salvo.std.core.checked.__Codec_Checked_(salvo.unions.salvo_std_stream_StreamErrorCodec())))
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:386:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream:386:13"))
                 }
             }
         }
@@ -244,13 +244,13 @@ fun pipeStep(streams_: Streams, to: OutStream, done: salvo.SalvoReply, moved: Lo
                     salvo.std.core.checked.ignore(closedErr)
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:397:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream:397:13"))
                 }
             }
             salvo.SalvoSched.replyWire(done, salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<StreamError>>(got__5_), salvo.unions.salvo_std_core_result_ResultCodec(salvo.LongCodec, salvo.std.core.checked.__Codec_Checked_(salvo.unions.salvo_std_stream_StreamErrorCodec())))
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:378:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream:378:5"))
         }
     }
 }
@@ -274,7 +274,7 @@ fun Lines_next(streams_: Streams, p: Lines): String? {
             return null
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:454:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream:454:5"))
         }
     }
 }
@@ -310,7 +310,7 @@ fun Chunks_next(streams_: Streams, p: Chunks): salvo.platform.std.core.bytes.Byt
             return data
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:521:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream:521:5"))
         }
     }
 }
@@ -346,7 +346,7 @@ fun fillFrom(streams_: Streams, s: InStream, buf: salvo.platform.std.core.bytes.
                 }
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:584:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream:584:9"))
             }
         }
     }
@@ -379,7 +379,7 @@ fun copyStream(streams_: Streams, s: InStream, w: OutStream): salvo.std.core.res
                 }
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:616:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream:616:9"))
             }
         }
     }
@@ -417,7 +417,7 @@ fun readInt(streams_: Streams, s: InStream): Read<Int, salvo.std.core.checked.Ch
             return Read.Err<Int, salvo.std.core.checked.Checked<StreamError>>(r__2_)
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:703:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream:703:5"))
         }
     }
 }
@@ -462,12 +462,12 @@ fun<T> readValue(streams_: Streams, s: InStream, decode: (salvo.platform.std.cor
                     return Read.Ok<T, salvo.std.core.checked.Checked<StreamError>>(value)
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:783:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream:783:13"))
                 }
             }
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:776:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream:776:5"))
         }
     }
 }
@@ -502,7 +502,7 @@ fun fixedBytes(v: Long, width: Int): salvo.platform.std.core.bytes.Bytes {
                     __kept1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.stream:835:34")
+                    throw AssertionError("salvo: unreachable at std/stream:835:34")
                 }
             }
         })
@@ -537,7 +537,7 @@ fun readFixed(streams_: Streams, s: InStream, width: Int): Read<Long, salvo.std.
                         __kept2_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.stream:859:56")
+                        throw AssertionError("salvo: unreachable at std/stream:859:56")
                     }
                 }
             }).toInt()).toLong()
@@ -558,7 +558,7 @@ fun readFixed(streams_: Streams, s: InStream, width: Int): Read<Long, salvo.std.
                             __kept3_
                         }
                         else -> {
-                            throw AssertionError("salvo: unreachable at std.stream:866:63")
+                            throw AssertionError("salvo: unreachable at std/stream:866:63")
                         }
                     }
                 }).toInt()).toLong())
@@ -567,7 +567,7 @@ fun readFixed(streams_: Streams, s: InStream, width: Int): Read<Long, salvo.std.
             return Read.Ok<Long, salvo.std.core.checked.Checked<StreamError>>(v)
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.stream:844:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream:844:5"))
         }
     }
 }

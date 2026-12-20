@@ -239,7 +239,7 @@ pub fn NonEmpty_min<T: crate::lent::Own>(set: &crate::std_core_sorted::SortedSet
             let mut __kept1_ = __pick1_.unwrap();
             __kept1_
         } else {
-            panic!("salvo: unreachable at std.core.sorted:456:34")
+            panic!("salvo: unreachable at std/core/sorted:456:34")
         }
     };
 }
@@ -251,7 +251,7 @@ pub fn NonEmpty_max<T: crate::lent::Own>(set: &crate::std_core_sorted::SortedSet
             let mut __kept2_ = __pick2_.unwrap();
             __kept2_
         } else {
-            panic!("salvo: unreachable at std.core.sorted:461:34")
+            panic!("salvo: unreachable at std/core/sorted:461:34")
         }
     };
 }
@@ -263,7 +263,7 @@ pub fn NonEmpty_first_key<K: crate::lent::Own, V: crate::lent::Own>(map: &crate:
             let mut __kept3_ = __pick3_.unwrap();
             __kept3_
         } else {
-            panic!("salvo: unreachable at std.core.sorted:466:40")
+            panic!("salvo: unreachable at std/core/sorted:466:40")
         }
     };
 }
@@ -275,7 +275,7 @@ pub fn NonEmpty_last_key<K: crate::lent::Own, V: crate::lent::Own>(map: &crate::
             let mut __kept4_ = __pick4_.unwrap();
             __kept4_
         } else {
-            panic!("salvo: unreachable at std.core.sorted:471:39")
+            panic!("salvo: unreachable at std/core/sorted:471:39")
         }
     };
 }

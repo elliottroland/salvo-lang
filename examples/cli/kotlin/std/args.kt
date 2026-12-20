@@ -219,7 +219,7 @@ fun message(e: ArgError): String {
             return "help was requested"
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:399:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/args:399:5"))
         }
     }
 }
@@ -325,7 +325,7 @@ object __Codec_CmdSpec_ : salvo.WireCodec<CmdSpec> {
 
 fun mergeGroup(opts: salvo.platform.std.core.list.MutList<OptSpec>, groups: salvo.platform.std.core.list.MutList<GroupSpec>, child: Spec, key: String, kind: String, heading: String?) {
     if (!(salvo.std.core.list.isEmpty(child.args))) {
-        throw AssertionError(("salvo: " + ("`${key}` is a group of options, and `${child.name}` takes positionals") + " at std.args:569:9"))
+        throw AssertionError(("salvo: " + ("`${key}` is a group of options, and `${child.name}` takes positionals") + " at std/args:569:9"))
     }
     salvo.std.core.list.addPlatform_(groups, GroupSpec(key = key, kind = kind, required = false, heading = when {
         (heading != null) -> {
@@ -458,7 +458,7 @@ fun scan(spec: Spec, args: List<String>): Found {
                     __kept2_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.args:721:40")
+                    throw AssertionError("salvo: unreachable at std/args:721:40")
                 }
             }
         }
@@ -484,7 +484,7 @@ fun scan(spec: Spec, args: List<String>): Found {
                                         __kept3_
                                     }
                                     else -> {
-                                        throw AssertionError("salvo: unreachable at std.args:732:60")
+                                        throw AssertionError("salvo: unreachable at std/args:732:60")
                                     }
                                 }
                             })
@@ -556,7 +556,7 @@ fun scan(spec: Spec, args: List<String>): Found {
                                 __kept5_
                             }
                             else -> {
-                                throw AssertionError("salvo: unreachable at std.args:785:52")
+                                throw AssertionError("salvo: unreachable at std/args:785:52")
                             }
                         }
                     }
@@ -578,7 +578,7 @@ fun scan(spec: Spec, args: List<String>): Found {
                                             __kept6_
                                         }
                                         else -> {
-                                            throw AssertionError("salvo: unreachable at std.args:801:109")
+                                            throw AssertionError("salvo: unreachable at std/args:801:109")
                                         }
                                     }
                                 }))
@@ -600,7 +600,7 @@ fun scan(spec: Spec, args: List<String>): Found {
                 }
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:723:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/args:723:9"))
             }
         }
     }
@@ -672,7 +672,7 @@ fun scan(spec: Spec, args: List<String>): Found {
                             __kept7_
                         }
                         else -> {
-                            throw AssertionError("salvo: unreachable at std.args:892:84")
+                            throw AssertionError("salvo: unreachable at std/args:892:84")
                         }
                     }
                 }))
@@ -688,7 +688,7 @@ fun scan(spec: Spec, args: List<String>): Found {
                             __kept8_
                         }
                         else -> {
-                            throw AssertionError("salvo: unreachable at std.args:898:88")
+                            throw AssertionError("salvo: unreachable at std/args:898:88")
                         }
                     }
                 }))
@@ -711,7 +711,7 @@ fun scan(spec: Spec, args: List<String>): Found {
                     __kept9_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.args:909:63")
+                    throw AssertionError("salvo: unreachable at std/args:909:63")
                 }
             }
         })))
@@ -1081,7 +1081,7 @@ fun helpRows(out: salvo.platform.std.core.string.MutStr, lefts: List<String>, ri
                     __kept10_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.args:1353:34")
+                    throw AssertionError("salvo: unreachable at std/args:1353:34")
                 }
             }
         }
@@ -1093,7 +1093,7 @@ fun helpRows(out: salvo.platform.std.core.string.MutStr, lefts: List<String>, ri
                     __kept11_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.args:1354:35")
+                    throw AssertionError("salvo: unreachable at std/args:1354:35")
                 }
             }
         }
@@ -1179,7 +1179,7 @@ fun<T> argsOrExit(console_: salvo.std.core.console.Console, process_: salvo.std.
             salvo.std.args.exitWith(console_, process_, parsedErr, argSpec, fromFound)
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:1732:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/args:1732:5"))
         }
     }
 }
@@ -1224,12 +1224,12 @@ fun<T, V> parseValid(args: List<String>, validate: (T) -> V, argSpec: () -> Spec
                     return salvo.std.core.result.Result.Err<V, List<ArgError>>(salvo.std.core.list.List_new(e, mutableListOf<ArgError>()))
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:1812:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/args:1812:13"))
                 }
             }
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:1804:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/args:1804:5"))
         }
     }
 }
@@ -1247,7 +1247,7 @@ fun<T, V> validArgsOrExit(console_: salvo.std.core.console.Console, process_: sa
             salvo.std.args.exitWith(console_, process_, parsedErr2, argSpec, fromFound)
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:1869:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/args:1869:5"))
         }
     }
 }
@@ -1275,20 +1275,20 @@ fun checkSpec(spec: Spec) {
     val fields: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
     for (o in salvo.platform.std.core.list.each(spec.opts)) {
         if (salvo.std.core.list.contains(fields, o.field, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })) {
-            throw AssertionError(("salvo: " + ("two options of `${spec.name}` are spelled `${salvo.std.args.longName(o.field)}`") + " at std.args:1911:13"))
+            throw AssertionError(("salvo: " + ("two options of `${spec.name}` are spelled `${salvo.std.args.longName(o.field)}`") + " at std/args:1911:13"))
         }
         salvo.std.core.list.addPlatform_(fields, o.field)
         if (((o.field) == ("help"))) {
-            throw AssertionError(("salvo: " + ("`--help` is the parser's own: name the field of `${spec.name}` something else") + " at std.args:1915:13"))
+            throw AssertionError(("salvo: " + ("`--help` is the parser's own: name the field of `${spec.name}` something else") + " at std/args:1915:13"))
         }
         val s: Char? = o.short
         if ((s != null)) {
             val sSome: Char = s!!
             if ((sSome == 'h')) {
-                throw AssertionError(("salvo: " + ("`Short('h')` on `${o.field}` takes help's short name") + " at std.args:1920:17"))
+                throw AssertionError(("salvo: " + ("`Short('h')` on `${o.field}` takes help's short name") + " at std/args:1920:17"))
             }
             if (salvo.std.core.list.contains(shorts, sSome, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })) {
-                throw AssertionError(("salvo: " + ("two options of `${spec.name}` have the short name `-${sSome}`") + " at std.args:1923:17"))
+                throw AssertionError(("salvo: " + ("two options of `${spec.name}` have the short name `-${sSome}`") + " at std/args:1923:17"))
             }
             salvo.std.core.list.addPlatform_(shorts, sSome)
         }
@@ -1304,20 +1304,20 @@ fun checkSpec(spec: Spec) {
                 }
             }
             if ((((count > 0) && !(required)) && !(((count == 1) && !(salvo.std.args.optTakesValue(spec, g.key)))))) {
-                throw AssertionError(("salvo: " + ("every option of `${g.key}` is optional, so nothing chooses that arm: make one required") + " at std.args:1941:17"))
+                throw AssertionError(("salvo: " + ("every option of `${g.key}` is optional, so nothing chooses that arm: make one required") + " at std/args:1941:17"))
             }
         }
     }
     if ((!(salvo.std.core.list.isEmpty(spec.commands)) && !(salvo.std.core.list.isEmpty(spec.args)))) {
-        throw AssertionError(("salvo: " + ("`${spec.name}` takes a sub-command and positionals: whether a word is one or the other would depend on its spelling") + " at std.args:1947:9"))
+        throw AssertionError(("salvo: " + ("`${spec.name}` takes a sub-command and positionals: whether a word is one or the other would depend on its spelling") + " at std/args:1947:9"))
     }
     if ((spec.commandFields > 1)) {
-        throw AssertionError(("salvo: " + ("`${spec.name}` has more than one `Subcommand` field") + " at std.args:1950:9"))
+        throw AssertionError(("salvo: " + ("`${spec.name}` has more than one `Subcommand` field") + " at std/args:1950:9"))
     }
     val names: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
     for (c in salvo.platform.std.core.list.each(spec.commands)) {
         if (salvo.std.core.list.contains(names, c.name, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })) {
-            throw AssertionError(("salvo: " + ("two sub-commands of `${spec.name}` are named `${c.name}`") + " at std.args:1955:13"))
+            throw AssertionError(("salvo: " + ("two sub-commands of `${spec.name}` are named `${c.name}`") + " at std/args:1955:13"))
         }
         salvo.std.core.list.addPlatform_(names, c.name)
     }
@@ -1325,10 +1325,10 @@ fun checkSpec(spec: Spec) {
     var many: Boolean = false
     for (a in salvo.platform.std.core.list.each(spec.args)) {
         if (many) {
-            throw AssertionError(("salvo: " + ("positional `${a.field}` follows one that takes every remaining word") + " at std.args:1963:13"))
+            throw AssertionError(("salvo: " + ("positional `${a.field}` follows one that takes every remaining word") + " at std/args:1963:13"))
         }
         if ((a.required && optional)) {
-            throw AssertionError(("salvo: " + ("required positional `${a.field}` follows an optional one") + " at std.args:1966:13"))
+            throw AssertionError(("salvo: " + ("required positional `${a.field}` follows an optional one") + " at std/args:1966:13"))
         }
         optional = (optional || !(a.required))
         many = a.many
@@ -1362,13 +1362,13 @@ fun<B, Q> readValue(found: Found, field: String, default: Q?, refine: (B) -> Q?,
                 return qSome
             }
         }
-        throw AssertionError(("salvo: " + ("`${field}`'s value was checked") + " at std.args:2007:9"))
+        throw AssertionError(("salvo: " + ("`${field}`'s value was checked") + " at std/args:2007:9"))
     }
     if ((default != null)) {
         val defaultSome: Q = (salvo.unsome((default as Any?)!!) as Q)
         return defaultSome
     }
-    return throw AssertionError(("salvo: " + ("`${field}` was checked as required") + " at std.args:2012:5"))
+    return throw AssertionError(("salvo: " + ("`${field}` was checked as required") + " at std/args:2012:5"))
 }
 
 fun<E> readOptional(found: Found, field: String, fromStr: (String) -> E?): E? {
@@ -1444,10 +1444,10 @@ fun<C> built(r: salvo.std.core.result.Result<C, List<ArgError>>): C {
         }
         (r is salvo.std.core.result.Result.Err<*, *>) -> {
             val r__1_: List<ArgError> = ((r as salvo.std.core.result.Result.Err<*, *>).value as List<ArgError>)
-            throw AssertionError(("salvo: " + ("a group failed after its checks passed") + " at std.args:2106:13"))
+            throw AssertionError(("salvo: " + ("a group failed after its checks passed") + " at std/args:2106:13"))
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:2101:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/args:2101:5"))
         }
     }
 }

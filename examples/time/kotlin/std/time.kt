@@ -433,7 +433,7 @@ class ManualTime : Timer, TimerCtl {
                         __kept1_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.time:694:55")
+                        throw AssertionError("salvo: unreachable at std/time:694:55")
                     }
                 }
             }
@@ -505,7 +505,7 @@ fun earliestDue(deadlines: List<Long>, target: Long): Int? {
                     __kept2_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.time:719:44")
+                    throw AssertionError("salvo: unreachable at std/time:719:44")
                 }
             }
         }

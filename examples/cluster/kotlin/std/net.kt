@@ -95,7 +95,7 @@ fun NetError_to_str(e: NetError): String {
             return "wire failed to ${salvo.std.net.NodeEndpoint_to_str(eWirefailed.to)}: ${eWirefailed.reason}"
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.net:191:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/net:191:5"))
         }
     }
 }
@@ -672,7 +672,7 @@ fun handshake(transport_: Transport, group: String, from: NodeId, data: salvo.pl
             return null
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.net:765:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/net:765:5"))
         }
     }
 }
@@ -775,7 +775,7 @@ class StaticNodeGroup(private val name: String, private val all: List<NodeEndpoi
             (event == null) -> {
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.net:893:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/net:893:9"))
             }
         }
     }
@@ -944,7 +944,7 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
             (event == null) -> {
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.net:1006:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/net:1006:9"))
             }
         }
     }

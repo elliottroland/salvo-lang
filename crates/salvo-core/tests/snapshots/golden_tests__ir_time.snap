@@ -4,16 +4,16 @@ expression: text
 ---
 module main
 
-fn verdict@main(lent started: Tick, lent at: Tick, lent budget: Duration) -> Str {
-  bind#1 let took: Duration = call between(Tick, Tick)@std.time(read started, read at)
-  branch#2 cond#0 (call cmp(Duration, Duration)@std.time(read took, read budget) > 0) {
-    return concat("late by ", call to_str@std.time(call minus(Duration, Duration)@std.time(read took, read budget)))
+fn main/verdict(lent started: Tick, lent at: Tick, lent budget: Duration) -> Str {
+  bind#1 let took: Duration = call std/time/Tick.between(read started, read at)
+  branch#2 cond#0 (call std/time/Duration.cmp(read took, read budget) > 0) {
+    return concat("late by ", call std/time/to_str(call std/time/Duration.minus(read took, read budget)))
   }
-  return concat("in time, ", call to_str@std.time(call minus(Duration, Duration)@std.time(read budget, read took)), " to spare")
+  return concat("in time, ", call std/time/to_str(call std/time/Duration.minus(read budget, read took)), " to spare")
 }
 
-fn overdue@main(lent ticker_: Ticker; lent started: Tick, lent budget: Duration) -> Bool {
-  return (call cmp(Duration, Duration)@std.time(call elapsed@std.time(read ticker_, read started), read budget) > 0)
+fn main/overdue(lent ticker_: Ticker; lent started: Tick, lent budget: Duration) -> Bool {
+  return (call std/time/Duration.cmp(call std/time/elapsed(read ticker_, read started), read budget) > 0)
 }
 
 impl SteppingTicker(lent step: Duration) for Ticker stateful {
@@ -29,17 +29,17 @@ actor interface Session {
   send fn expire(moved started: Tick, moved budget: Duration, moved out: Reply<Str>, moved f: Fired) -> None
 }
 
-impl Sessions() for Session@main deps [Timer] stateful {
+impl Sessions() for main/Session deps [Timer] stateful {
   mailbox construct Mailbox { capacity: 8 }
   fn open(moved started: Tick, moved budget: Duration, moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    member after@Timer(read __dep0_, call plus(Duration, Duration)@std.time(read budget, call seconds@std.time(1L)), replyto expire(!read started, !read budget, !read out))
+    member Timer.after(read __dep0_, call std/time/Duration.plus(read budget, call std/time/seconds(1L)), replyto expire(!read started, !read budget, !read out))
   }
   fn expire(moved started: Tick, moved budget: Duration, moved out: Reply<Str>, moved f: Fired) -> None {
     obligation gain-params [out]
     obligation release [out]
-    call send(Reply<T>, T)@std.core.actor<Str>(!read out, call verdict@main(read started, read f.at, read budget))
+    call std/core/actor/Reply.send<Str>(!read out, call main/verdict(read started, read f.at, read budget))
   }
 }
 
@@ -48,7 +48,7 @@ impl TestTicker(lent timer: eff[Timer]) for Ticker {
     bind#1 let fired: Fired = waitfor answer: Reply<Fired> {
       obligation gain [answer]
       obligation release [answer]
-      send after@Timer(read timer, call nanos@std.time(0L), !read answer)
+      send Timer.after(read timer, call std/time/nanos(0L), !read answer)
     }
     return read fired.at
   }
@@ -59,69 +59,69 @@ actor interface Sleeper {
   send fn woke(moved started: Tick, moved out: Reply<Str>, moved f: Fired) -> None
 }
 
-impl Napping() for Sleeper@main deps [Timer, Ticker] stateful {
+impl Napping() for main/Sleeper deps [Timer, Ticker] stateful {
   mailbox construct Mailbox { capacity: 8 }
   fn nap(moved wait: Duration, moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    member after@Timer(read __dep0_, !read wait, replyto woke(member tick@Ticker(read __dep1_), !read out))
+    member Timer.after(read __dep0_, !read wait, replyto woke(member Ticker.tick(read __dep1_), !read out))
   }
   fn woke(moved started: Tick, moved out: Reply<Str>, moved f: Fired) -> None {
     obligation gain-params [out]
     obligation release [out]
-    call send(Reply<T>, T)@std.core.actor<Str>(!read out, concat("napped ", call to_str@std.time(call elapsed@std.time(read __dep1_, read started))))
+    call std/core/actor/Reply.send<Str>(!read out, concat("napped ", call std/time/to_str(call std/time/elapsed(read __dep1_, read started))))
   }
 }
 
-fn main@main() -> None {
+fn main/main() -> None {
   bind#1 let __use~1: StdConsole = construct StdConsole { }
   bind#2 let __handle~2: Console = read __use~1
-  bind#3 let budget: Duration = call millis@std.time(1500L)
-  call println(Str)@std.core.console(read __handle~2, concat("budget ", call to_str@std.time(read budget), ", doubled ", call to_str@std.time(call times@std.time(read budget, 2L)), ", in millis ", call to_str(Long)@std.core.basic(call to_millis@std.time(read budget))))
-  bind#4 let stamp: Instant = call epoch_milli@std.time(1700000000000L)
-  call println(Str)@std.core.console(read __handle~2, concat("stamp ", call to_str(Long)@std.core.basic(call to_epoch_second@std.time(read stamp)), "s, a minute later ", call to_str(Long)@std.core.basic(call to_epoch_second@std.time(call plus(Instant, Duration)@std.time(read stamp, call minutes@std.time(1L)))), "s"))
+  bind#3 let budget: Duration = call std/time/millis(1500L)
+  call std/core/console/Str.println(read __handle~2, concat("budget ", call std/time/to_str(read budget), ", doubled ", call std/time/to_str(call std/time/times(read budget, 2L)), ", in millis ", call std/core/basic/Long.to_str(call std/time/to_millis(read budget))))
+  bind#4 let stamp: Instant = call std/time/epoch_milli(1700000000000L)
+  call std/core/console/Str.println(read __handle~2, concat("stamp ", call std/core/basic/Long.to_str(call std/time/to_epoch_second(read stamp)), "s, a minute later ", call std/core/basic/Long.to_str(call std/time/to_epoch_second(call std/time/Instant.plus(read stamp, call std/time/minutes(1L)))), "s"))
   bind#5 let __use~3: DefaultClock = construct DefaultClock { }
   bind#6 let __handle~4: Clock = handle[Clock](read __use~3)
   bind#7 let __use~5: DefaultTicker = construct DefaultTicker { }
   bind#8 let __handle~6: Ticker = handle[Ticker](read __use~5)
-  call println(Str)@std.core.console(read __handle~2, concat("wall clock is set: ", call to_str(Bool)@std.core.basic((call to_epoch_second@std.time(member now@Clock(read __handle~4)) > 1600000000L))))
-  bind#9 let __use~7: SteppingTicker@main = construct SteppingTicker@main { step: call millis@std.time(500L) }
+  call std/core/console/Str.println(read __handle~2, concat("wall clock is set: ", call std/core/basic/Bool.to_str((call std/time/to_epoch_second(member Clock.now(read __handle~4)) > 1600000000L))))
+  bind#9 let __use~7: main/SteppingTicker = construct main/SteppingTicker { step: call std/time/millis(500L) }
   bind#10 let __handle~8: Ticker = handle[Ticker](read __use~7)
-  bind#11 let started: Tick = member tick@Ticker(read __handle~8)
-  call println(Str)@std.core.console(read __handle~2, concat("overdue after one more read: ", call to_str(Bool)@std.core.basic(call overdue@main(read __handle~8, read started, read budget))))
-  call println(Str)@std.core.console(read __handle~2, concat("overdue after three: ", call to_str(Bool)@std.core.basic(call overdue@main(read __handle~8, read started, read budget)), " ", call to_str(Bool)@std.core.basic(call overdue@main(read __handle~8, read started, read budget)), " ", call to_str(Bool)@std.core.basic(call overdue@main(read __handle~8, read started, read budget))))
-  call println(Str)@std.core.console(read __handle~2, call verdict@main(construct Tick { nanos: 0L }, construct Tick { nanos: 1000000000L }, read budget))
-  call println(Str)@std.core.console(read __handle~2, call verdict@main(construct Tick { nanos: 0L }, construct Tick { nanos: 2000000000L }, read budget))
-  bind#12 let p: Pool = call pool(Int)@std.core.actor(1)
+  bind#11 let started: Tick = member Ticker.tick(read __handle~8)
+  call std/core/console/Str.println(read __handle~2, concat("overdue after one more read: ", call std/core/basic/Bool.to_str(call main/overdue(read __handle~8, read started, read budget))))
+  call std/core/console/Str.println(read __handle~2, concat("overdue after three: ", call std/core/basic/Bool.to_str(call main/overdue(read __handle~8, read started, read budget)), " ", call std/core/basic/Bool.to_str(call main/overdue(read __handle~8, read started, read budget)), " ", call std/core/basic/Bool.to_str(call main/overdue(read __handle~8, read started, read budget))))
+  call std/core/console/Str.println(read __handle~2, call main/verdict(construct Tick { nanos: 0L }, construct Tick { nanos: 1000000000L }, read budget))
+  call std/core/console/Str.println(read __handle~2, call main/verdict(construct Tick { nanos: 0L }, construct Tick { nanos: 2000000000L }, read budget))
+  bind#12 let p: Pool = call std/core/actor/pool(1)
   bind#13 let __destructured~9: (eff[Timer], eff[TimerCtl]) = spawn[(eff[Timer], eff[TimerCtl])](construct ManualTime { }, on: read p) serves [Timer, TimerCtl]
   bind#14 let timer: eff[Timer] = !read __destructured~9.0
   bind#15 let ctl: eff[TimerCtl] = !read __destructured~9.1
-  bind#16 let sessions: eff[Session@main] = spawn[eff[Session@main]](construct Sessions@main { __dep0_: instance_at(read timer) }, on: read p) serves [Session@main]
+  bind#16 let sessions: eff[main/Session] = spawn[eff[main/Session]](construct main/Sessions { __dep0_: instance_at(read timer) }, on: read p) serves [main/Session]
   bind#17 let outcome: Str = waitfor answer: Reply<Str> {
     obligation gain [answer]
     obligation release [answer]
-    send open@Session(read sessions, construct Tick { nanos: 0L }, !read budget, !read answer)
+    send Session.open(read sessions, construct Tick { nanos: 0L }, !read budget, !read answer)
     waitfor settled: Reply<Idle> {
       obligation gain [settled]
       obligation release [settled]
-      call on_idle@std.core.actor(read p, !read settled)
+      call std/core/actor/on_idle(read p, !read settled)
     }
-    send advance@TimerCtl(read ctl, call millis@std.time(2500L))
+    send TimerCtl.advance(read ctl, call std/time/millis(2500L))
   }
-  call println(Str)@std.core.console(read __handle~2, concat("session: ", read outcome))
-  bind#18 let sleeper: eff[Sleeper@main] = spawn[eff[Sleeper@main]](construct Napping@main { __dep0_: instance_at(read timer), __dep1_: handle[Ticker](construct TestTicker@main { timer: !read timer }) }, on: call thread@std.core.actor()) serves [Sleeper@main]
+  call std/core/console/Str.println(read __handle~2, concat("session: ", read outcome))
+  bind#18 let sleeper: eff[main/Sleeper] = spawn[eff[main/Sleeper]](construct main/Napping { __dep0_: instance_at(read timer), __dep1_: handle[Ticker](construct main/TestTicker { timer: !read timer }) }, on: call std/core/actor/thread()) serves [main/Sleeper]
   bind#19 let napped: Str = waitfor answer: Reply<Str> {
     obligation gain [answer]
     obligation release [answer]
-    send nap@Sleeper(read sleeper, call seconds@std.time(2L), !read answer)
+    send Sleeper.nap(read sleeper, call std/time/seconds(2L), !read answer)
     waitfor settled: Reply<Idle> {
       obligation gain [settled]
       obligation release [settled]
-      call on_idle@std.core.actor(read p, !read settled)
+      call std/core/actor/on_idle(read p, !read settled)
     }
-    send advance@TimerCtl(read ctl, call seconds@std.time(2L))
+    send TimerCtl.advance(read ctl, call std/time/seconds(2L))
   }
-  call println(Str)@std.core.console(read __handle~2, read napped)
+  call std/core/console/Str.println(read __handle~2, read napped)
 }
 
 linear struct Session.Open wire {
@@ -168,62 +168,62 @@ enum __Cont_Napping_ {
   Woke(started: Tick, out: Reply<Str>)
 }
 
-impl __Stub_Session_(moved addr_: eff[Session@main]) for Session@main {
+impl __Stub_Session_(moved addr_: eff[main/Session]) for main/Session {
   fn open(moved started: Tick, moved budget: Duration, moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send open@Session(read addr_, !read started, !read budget, !read out)
+    send Session.open(read addr_, !read started, !read budget, !read out)
   }
   fn expire(moved started: Tick, moved budget: Duration, moved out: Reply<Str>, moved f: Fired) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send expire@Session(read addr_, !read started, !read budget, !read out, !read f)
+    send Session.expire(read addr_, !read started, !read budget, !read out, !read f)
   }
 }
 
-impl __Stub_Sleeper_(moved addr_: eff[Sleeper@main]) for Sleeper@main {
+impl __Stub_Sleeper_(moved addr_: eff[main/Sleeper]) for main/Sleeper {
   fn nap(moved wait: Duration, moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send nap@Sleeper(read addr_, !read wait, !read out)
+    send Sleeper.nap(read addr_, !read wait, !read out)
   }
   fn woke(moved started: Tick, moved out: Reply<Str>, moved f: Fired) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send woke@Sleeper(read addr_, !read started, !read out, !read f)
+    send Sleeper.woke(read addr_, !read started, !read out, !read f)
   }
 }
 
-fn __dispatch_Sessions_Session_(lent_mut __handler_: Sessions@main, moved __msg_: __Msg_Session_@main) -> None {
+fn __dispatch_Sessions_Session_(lent_mut __handler_: main/Sessions, moved __msg_: main/__Msg_Session_) -> None {
   switch#1 read __msg_ {
     arm#0 (arm 0) {
       unpack#2 (started: Tick, budget: Duration, out: Reply<Str>) = __msg_ as variant 0
       obligation gain [out]
       obligation release [out]
-      handler_call open@Session(read __handler_, !read started, !read budget, !read out)
+      handler_call Session.open(read __handler_, !read started, !read budget, !read out)
     }
     arm#1 (arm 1) {
       unpack#3 (started: Tick, budget: Duration, out: Reply<Str>, f: Fired) = __msg_ as variant 1
       obligation gain [out]
       obligation release [out]
-      handler_call expire@Session(read __handler_, !read started, !read budget, !read out, !read f)
+      handler_call Session.expire(read __handler_, !read started, !read budget, !read out, !read f)
     }
   }
 }
 
-fn __dispatch_Napping_Sleeper_(lent_mut __handler_: Napping@main, moved __msg_: __Msg_Sleeper_@main) -> None {
+fn __dispatch_Napping_Sleeper_(lent_mut __handler_: main/Napping, moved __msg_: main/__Msg_Sleeper_) -> None {
   switch#1 read __msg_ {
     arm#0 (arm 0) {
       unpack#2 (wait: Duration, out: Reply<Str>) = __msg_ as variant 0
       obligation gain [out]
       obligation release [out]
-      handler_call nap@Sleeper(read __handler_, !read wait, !read out)
+      handler_call Sleeper.nap(read __handler_, !read wait, !read out)
     }
     arm#1 (arm 1) {
       unpack#3 (started: Tick, out: Reply<Str>, f: Fired) = __msg_ as variant 1
       obligation gain [out]
       obligation release [out]
-      handler_call woke@Sleeper(read __handler_, !read started, !read out, !read f)
+      handler_call Sleeper.woke(read __handler_, !read started, !read out, !read f)
     }
   }
 }

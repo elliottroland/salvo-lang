@@ -55,9 +55,9 @@ fn dump(src: &str) -> String {
 #[test]
 fn a_borrow_at_a_kept_position_is_a_borrow_as_arm_by_arm() {
     let ir = dump(SRC);
-    assert!(ir.contains("borrow_as[Mut A@main in xs<List<Mut A@main>> -> A@main]("), "{ir}");
-    assert!(ir.contains("borrow_as[Mut A@main in xs<List<Mut A@main>> -> Mut A@main]("), "{ir}");
+    assert!(ir.contains("borrow_as[Mut main/A in xs<List<Mut main/A>> -> main/A]("), "{ir}");
+    assert!(ir.contains("borrow_as[Mut main/A in xs<List<Mut main/A>> -> Mut main/A]("), "{ir}");
     // A declared union over the root holds a borrow beside an owned value, arm by arm.
-    assert!(ir.contains("make_union[Mut A@main in xs | B@main]#0=Lend§main<Mut A in xs, B>.Lent("), "{ir}");
-    assert!(ir.contains("make_union[Mut A@main in xs | B@main]#1=Lend§main<Mut A in xs, B>.Own("), "{ir}");
+    assert!(ir.contains("make_union[Mut main/A in xs | main/B]#0=Lend§main<Mut A in xs, B>.Lent("), "{ir}");
+    assert!(ir.contains("make_union[Mut main/A in xs | main/B]#1=Lend§main<Mut A in xs, B>.Own("), "{ir}");
 }

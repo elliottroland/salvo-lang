@@ -66,19 +66,19 @@ fn label<T>(v: T) -> Str { \"v\" }
 
 #[test]
 fn every_kind_has_an_id_named_by_its_module_and_signature() {
-    let shown: Vec<(String, DeclKind)> = ids(&program(&[("main.sv", MAIN)])).into_iter().filter(|(s, _, _)| s.ends_with("@main")).map(|(s, k, _)| (s, k)).collect();
+    let shown: Vec<(String, DeclKind)> = ids(&program(&[("main.sv", MAIN)])).into_iter().filter(|(s, _, _)| s.starts_with("main/")).map(|(s, k, _)| (s, k)).collect();
     assert_eq!(
         shown,
         vec![
-            ("Log.log(Str) -> None@main".to_string(), DeclKind::EffectMember),
-            ("Log@main".to_string(), DeclKind::Effect),
-            ("Point@main".to_string(), DeclKind::Struct),
-            ("Quiet.log(Str) -> None@main".to_string(), DeclKind::HandlerMember),
-            ("Quiet@main".to_string(), DeclKind::Handler),
+            ("main/Log".to_string(), DeclKind::Effect),
+            ("main/Log.log(Str) -> None".to_string(), DeclKind::EffectMember),
+            ("main/Point".to_string(), DeclKind::Struct),
+            ("main/Quiet".to_string(), DeclKind::Handler),
+            ("main/Quiet.log(Str) -> None".to_string(), DeclKind::HandlerMember),
             // [fn-overload-duplicate] Type parameters are positional.
-            ("label(#0) -> Str@main".to_string(), DeclKind::Fn),
-            ("size(Point) -> Int@main".to_string(), DeclKind::Fn),
-            ("size(Str) -> Int@main".to_string(), DeclKind::Fn),
+            ("main/label(#0) -> Str".to_string(), DeclKind::Fn),
+            ("main/size(Point) -> Int".to_string(), DeclKind::Fn),
+            ("main/size(Str) -> Int".to_string(), DeclKind::Fn),
         ]
     );
 }
@@ -102,7 +102,7 @@ struct Point { x: Int }
         program(&[("main.sv", reordered)]),
         program(&[("lib/other.sv", other), ("main.sv", MAIN)]),
     ] {
-        for shown in ["size(Point) -> Int@main", "size(Str) -> Int@main", "label(#0) -> Str@main", "Point@main", "Quiet.log(Str) -> None@main"] {
+        for shown in ["main/size(Point) -> Int", "main/size(Str) -> Int", "main/label(#0) -> Str", "main/Point", "main/Quiet.log(Str) -> None"] {
             assert_eq!(id_of(&before, shown), id_of(&after, shown), "`{shown}` moved");
         }
     }
@@ -112,7 +112,7 @@ struct Point { x: Int }
 fn overloads_by_return_type_are_distinct() {
     // [fn-overload-return]
     let p = program(&[("main.sv", "fn parse(s: Str) -> Int { 1 }\nfn parse(s: Str) -> Bool { true }\n")]);
-    assert_ne!(id_of(&p, "parse(Str) -> Int@main"), id_of(&p, "parse(Str) -> Bool@main"));
+    assert_ne!(id_of(&p, "main/parse(Str) -> Int"), id_of(&p, "main/parse(Str) -> Bool"));
 }
 
 #[test]
@@ -120,8 +120,8 @@ fn only_a_duplicate_takes_an_ordinal() {
     // [fn-overload-duplicate] refuses the second; it still has an id of its
     // own, so the checker can go on past the error.
     let p = program(&[("main.sv", "fn f(a: Int) -> Int { a }\nfn f(b: Int) -> Int { b }\n")]);
-    let first = id_of(&p, "f(Int) -> Int@main");
-    let second = id_of(&p, "f(Int) -> Int@main#1");
+    let first = id_of(&p, "main/f(Int) -> Int");
+    let second = id_of(&p, "main/f(Int) -> Int#1");
     assert_ne!(first, second);
     assert_eq!((first.ordinal(), second.ordinal()), (0, 1));
     let resolution = resolve(&p);

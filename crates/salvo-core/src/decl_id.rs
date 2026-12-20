@@ -167,16 +167,17 @@ impl DeclId {
     }
 }
 
-/// `Counter.get(Int) -> None@main`, `#1` after it for a second identical
-/// signature: the `name@module` form dumps use (the pipeline record §II.7).
+/// `main/Counter.get(Int) -> None`, `#1` after it for a second identical
+/// signature: the `module/name` form dumps use, as source writes a full name
+/// (the pipeline record §II.7).
 impl fmt::Display for DeclId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let p = self.0;
+        write!(f, "{}", spelled_module(&p.module.to_string()))?;
         write!(f, "{}", p.path.join("."))?;
         if let Some(sig) = &p.sig {
             write!(f, "{sig}")?;
         }
-        write!(f, "@{}", p.module)?;
         if p.ordinal > 0 {
             write!(f, "#{}", p.ordinal)?;
         }
@@ -497,4 +498,9 @@ impl DeclIndex {
             _ => None,
         }
     }
+}
+
+/// [dump-spelling] A module's path as source writes it before a name: `std/core/basic/`.
+pub(crate) fn spelled_module(module: &str) -> String {
+    if module.is_empty() { String::new() } else { format!("{}/", module.replace('.', "/")) }
 }

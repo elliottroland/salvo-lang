@@ -169,7 +169,7 @@ fn a_copied_node_is_listed_where_it_lands() {
     let file = main_file(&program);
     let symbols = Symbols::collect(&program);
     let dump = salvo_core::facts::dump(&program, &symbols, &checked, &|f| f == file);
-    let hash = dump.split("\nPair.hash(").nth(1).expect("the stamped `hash`");
+    let hash = dump.split("\nmain/Pair.hash(").nth(1).expect("the stamped `hash`");
     assert!(hash.contains("`a: Int`") && hash.contains("`by auto/`"), "{dump}");
     assert!(!hash.contains("`…`"), "a copied row has no text of its own only when nothing places it:\n{dump}");
 }

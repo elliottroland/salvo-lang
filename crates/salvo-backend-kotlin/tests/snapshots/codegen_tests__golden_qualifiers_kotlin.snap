@@ -29,7 +29,7 @@ fun Number_to_str(value: Number): String {
         val value__4_: Float = ((value as Number.Float).value as Float)
         (value__4_).toString()
     } else {
-        throw AssertionError("salvo: unreachable at std.core.basic:75:12")
+        throw AssertionError("salvo: unreachable at std/core/basic:75:12")
     })
 }
 
@@ -453,7 +453,7 @@ fun<T, E> drain(e_: E, list: List<T>, each: (E, T) -> Unit) {
                     __kept1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:611:32")
+                    throw AssertionError("salvo: unreachable at std/core/list:611:32")
                 }
             }
         })
@@ -481,7 +481,7 @@ fun<T> NonEmpty_first(list: List<T>): T {
                 __kept2_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.list:656:28")
+                throw AssertionError("salvo: unreachable at std/core/list:656:28")
             }
         }
     }
@@ -521,7 +521,7 @@ fun<T, E> removeFrontWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>,
                     __kept3_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:726:50")
+                    throw AssertionError("salvo: unreachable at std/core/list:726:50")
                 }
             }
         })))) {
@@ -544,7 +544,7 @@ fun<T, E> removeBackWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>, 
                     __kept4_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:745:47")
+                    throw AssertionError("salvo: unreachable at std/core/list:745:47")
                 }
             }
         })))) {
@@ -556,11 +556,11 @@ fun<T, E> removeBackWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>, 
 }
 
 fun<T> List_slice_all(list: List<T>): MutableList<T> {
-    return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std.core.list:788:12")
+    return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std/core/list:788:12")
 }
 
 fun<T> Mut_slice_all(list: salvo.platform.std.core.list.MutList<T>): MutableList<T> {
-    return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std.core.list:793:12")
+    return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std/core/list:793:12")
 }
 
 fun<T, E> findFirst(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
@@ -658,7 +658,7 @@ fun<T> contains(list: List<T>, elem: T, eq: (T, T) -> Boolean): Boolean {
                     __kept5_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:875:31")
+                    throw AssertionError("salvo: unreachable at std/core/list:875:31")
                 }
             }
         }, elem)) {
@@ -688,7 +688,7 @@ fun<T, E> all(e_: E, list: List<T>, pick: (E, T) -> Boolean): Boolean {
                     __kept6_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:903:34")
+                    throw AssertionError("salvo: unreachable at std/core/list:903:34")
                 }
             }
         }))) {
@@ -715,7 +715,7 @@ fun<T, E> count(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int {
                     __kept7_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:922:33")
+                    throw AssertionError("salvo: unreachable at std/core/list:922:33")
                 }
             }
         })) {
@@ -743,7 +743,7 @@ fun<T, E> partition(e_: E, list: List<T>, pick: (E, T) -> Boolean, copy: (T) -> 
                     __kept8_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:947:33")
+                    throw AssertionError("salvo: unreachable at std/core/list:947:33")
                 }
             }
         }
@@ -993,7 +993,7 @@ fun<T, E> toStr(r: Result<T, E>, toStr: (T) -> String, toStr__1: (E) -> String):
             toStr__1(rErr)
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:151:12"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:151:12"))
         }
     }
 }
@@ -1015,7 +1015,7 @@ fun<A, B, E> both(a: Result<A, List<E>>, b: Result<B, List<E>>, copy: (E) -> E):
                     return Result.Err<kotlin.Pair<A, B>, List<E>>(bErr)
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:184:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:184:13"))
                 }
             }
         }
@@ -1031,12 +1031,12 @@ fun<A, B, E> both(a: Result<A, List<E>>, b: Result<B, List<E>>, copy: (E) -> E):
                     return Result.Err<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.joined(aErr, bErr2, copy))
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:196:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:196:13"))
                 }
             }
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:182:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:182:5"))
         }
     }
 }
@@ -1058,7 +1058,7 @@ fun<A, B, C, E, Fx> map2(fx_: Fx, a: Result<A, List<E>>, b: Result<B, List<E>>, 
                     return Result.Err<C, List<E>>(bErr3)
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:227:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:227:13"))
                 }
             }
         }
@@ -1074,12 +1074,12 @@ fun<A, B, C, E, Fx> map2(fx_: Fx, a: Result<A, List<E>>, b: Result<B, List<E>>, 
                     return Result.Err<C, List<E>>(salvo.std.core.result.joined(aErr2, bErr4, copy))
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:239:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:239:13"))
                 }
             }
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:225:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:225:5"))
         }
     }
 }
@@ -1095,7 +1095,7 @@ fun<X> joined(a: List<X>, b: List<X>, copy: (X) -> X): List<X> {
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
         return errors
     }
-    return throw AssertionError(("salvo: " + ("two non-empty lists joined are not empty") + " at std.core.result:266:5"))
+    return throw AssertionError(("salvo: " + ("two non-empty lists joined are not empty") + " at std/core/result:266:5"))
 }
 
 
@@ -1120,7 +1120,7 @@ fun Str_char_at_platform_(str: String, index: Int): Char? = salvo.platform.std.c
 
 fun Idx_char_at(str: String, index: Int): Char {
     val char: Char? = salvo.std.core.string.Str_char_at_platform_(str, index)
-    (if (!((char != null))) throw AssertionError("salvo: assertion failed at std.core.string:170:5") else Unit)
+    (if (!((char != null))) throw AssertionError("salvo: assertion failed at std/core/string:170:5") else Unit)
     val charSome: Char = char!!
     return charSome
 }
@@ -1198,7 +1198,7 @@ fun SpanOf_substr(str: String, at: Span): String {
                 __kept1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.string:362:45")
+                throw AssertionError("salvo: unreachable at std/core/string:362:45")
             }
         }
     }

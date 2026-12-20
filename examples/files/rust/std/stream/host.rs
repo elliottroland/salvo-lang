@@ -205,7 +205,7 @@ pub fn host_received(mut reply: crate::scheduler::SalvoReply, mut handle: i64, m
         let mut got_err = match got { crate::std_stream::Read::Err(__v_) => __v_, _ => unreachable!() };
         (reply).send(std::boxed::Box::<crate::std_stream::Read<crate::std_stream::Packet, crate::std_core_checked::Checked<crate::std_stream::StreamError>>>::new(crate::std_stream::Read::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(got_err))));
     } else {
-        panic!("salvo: unhandled union arm at std.stream.host:126:5");
+        panic!("salvo: unhandled union arm at std/stream/host:126:5");
     };
 }
 
@@ -413,7 +413,7 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
             let mut r_err = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err));
         } else {
-            panic!("salvo: unhandled union arm at std.stream.host:367:9");
+            panic!("salvo: unhandled union arm at std/stream/host:367:9");
         };
     }
     fn read_bytes(&self, s: &crate::std_stream::InStream, max: i32) -> crate::std_core_result::Result<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
@@ -425,7 +425,7 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
             let mut r_err2 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err2));
         } else {
-            panic!("salvo: unhandled union arm at std.stream.host:379:9");
+            panic!("salvo: unhandled union arm at std/stream/host:379:9");
         };
     }
     fn read_to_bytes(&self, s: &crate::std_stream::InStream, buf: &mut crate::std_core_bytes::Bytes, max: i32) -> crate::std_core_result::Result<i32, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
@@ -437,7 +437,7 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
             let mut r_err3 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err3));
         } else {
-            panic!("salvo: unhandled union arm at std.stream.host:391:9");
+            panic!("salvo: unhandled union arm at std/stream/host:391:9");
         };
     }
     fn read_to_str(&self, s: &crate::std_stream::InStream, buf: &mut String) -> crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
@@ -449,7 +449,7 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
             let mut r_err4 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err4));
         } else {
-            panic!("salvo: unhandled union arm at std.stream.host:403:9");
+            panic!("salvo: unhandled union arm at std/stream/host:403:9");
         };
     }
     fn read_line_to(&self, s: &crate::std_stream::InStream, buf: &mut String) -> bool {
@@ -467,7 +467,7 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
             let mut r_err5 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err5));
         } else {
-            panic!("salvo: unhandled union arm at std.stream.host:423:9");
+            panic!("salvo: unhandled union arm at std/stream/host:423:9");
         };
     }
     fn write(&self, s: &crate::std_stream::OutStream, text: &str) -> i64 {
@@ -491,7 +491,7 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
             let mut r_err6 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err6));
         } else {
-            panic!("salvo: unhandled union arm at std.stream.host:464:9");
+            panic!("salvo: unhandled union arm at std/stream/host:464:9");
         };
     }
     fn out_close(&self, s: crate::std_stream::OutStream) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
@@ -503,7 +503,7 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
             let mut r_err7 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err7));
         } else {
-            panic!("salvo: unhandled union arm at std.stream.host:476:9");
+            panic!("salvo: unhandled union arm at std/stream/host:476:9");
         };
     }
     fn receive(&self, s: crate::std_stream::InStream, reply: crate::scheduler::SalvoReply) {

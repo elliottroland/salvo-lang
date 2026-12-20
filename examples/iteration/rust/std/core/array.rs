@@ -31,19 +31,19 @@ pub fn drain<T: crate::lent::Lent, E: crate::lent::Own>(e_: &E, mut items: crate
 }
 
 pub fn Array_slice<T: crate::lent::Own>(array: &[T], mut from: i32, mut to: i32) -> &[T] {
-    return { let __r_ = crate::index::salvo_range(from, to, (array).len(), "std.core.array:197:12"); &(array)[__r_.0..__r_.1] };
+    return { let __r_ = crate::index::salvo_range(from, to, (array).len(), "std/core/array:197:12"); &(array)[__r_.0..__r_.1] };
 }
 
 pub fn Mut_slice<T: crate::lent::Own>(array: &[T], mut from: i32, mut to: i32) -> (usize, usize) {
-    return crate::index::salvo_range(from, to, (array).len(), "std.core.array:202:12");
+    return crate::index::salvo_range(from, to, (array).len(), "std/core/array:202:12");
 }
 
 pub fn Array_slice_all<T: crate::lent::Own>(array: &[T]) -> &[T] {
-    return { let __r_ = crate::index::salvo_range(0i32, (array.len() as i32), (array).len(), "std.core.array:208:12"); &(array)[__r_.0..__r_.1] };
+    return { let __r_ = crate::index::salvo_range(0i32, (array.len() as i32), (array).len(), "std/core/array:208:12"); &(array)[__r_.0..__r_.1] };
 }
 
 pub fn Mut_slice_all<T: crate::lent::Own>(array: &[T]) -> (usize, usize) {
-    return crate::index::salvo_range(0i32, (array.len() as i32), (array).len(), "std.core.array:213:12");
+    return crate::index::salvo_range(0i32, (array.len() as i32), (array).len(), "std/core/array:213:12");
 }
 
 pub fn sort<'i_, T: crate::lent::Own + 'i_>(array: &mut [T], cmp: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> i32) {
@@ -57,7 +57,7 @@ pub fn reverse<T: crate::lent::Own>(array: &mut [T]) {
         if !((i < j)) {
             break;
         };
-        crate::index::salvo_swap(&mut (array)[..], i, j, "std.core.array:275:9");
+        crate::index::salvo_swap(&mut (array)[..], i, j, "std/core/array:275:9");
         i = i32::wrapping_add(i, 1i32);
         j = i32::wrapping_sub(j, 1i32);
     }
@@ -69,7 +69,7 @@ pub fn fill<'i_, T: crate::lent::Own + 'i_>(array: &mut [T], mut value: crate::l
         if !((i < (array.len() as i32))) {
             break;
         };
-        array[crate::index::SalvoIx(((i) as usize), "std.core.array:294:15")] = copy(value);
+        array[crate::index::SalvoIx(((i) as usize), "std/core/array:294:15")] = copy(value);
         i = i32::wrapping_add(i, 1i32);
     }
 }
@@ -90,9 +90,9 @@ pub fn split_at<T: crate::lent::Own>(xs: &mut [T], mut at: i32) -> crate::std_co
     } else {
         at
     };
-    let __h1__: (usize, usize) = crate::index::salvo_range(0i32, cut, (xs).len(), "std.core.array:345:16");
-    let __h2__: (usize, usize) = crate::index::salvo_range(cut, (xs.len() as i32), (xs).len(), "std.core.array:346:17");
-    if !(crate::index::salvo_disjoint(&xs[__h1__.0..__h1__.1], &xs[__h2__.0..__h2__.1])) { panic!("salvo: {} at std.core.array:347:5", String::from("the value is not Disjoint(left)")) };
+    let __h1__: (usize, usize) = crate::index::salvo_range(0i32, cut, (xs).len(), "std/core/array:345:16");
+    let __h2__: (usize, usize) = crate::index::salvo_range(cut, (xs.len() as i32), (xs).len(), "std/core/array:346:17");
+    if !(crate::index::salvo_disjoint(&xs[__h1__.0..__h1__.1], &xs[__h2__.0..__h2__.1])) { panic!("salvo: {} at std/core/array:347:5", String::from("the value is not Disjoint(left)")) };
     return crate::std_core_array::Split { left: __h1__, right: __h2__, __of_: std::marker::PhantomData };
 }
 

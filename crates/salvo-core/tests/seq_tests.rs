@@ -17,7 +17,7 @@ fn callees(src: &str, callee: &str) -> Vec<String> {
         .filter(|(k, _)| k.file() >= user)
         .filter_map(|(_, c)| c.decl())
         .map(|d| d.to_string())
-        .filter(|d| d.split('(').next().is_some_and(|head| head == callee || head.ends_with(&format!(".{callee}"))))
+        .filter(|d| d.split('(').next().is_some_and(|head| head.rsplit('/').next().is_some_and(|name| name == callee || name.ends_with(&format!(".{callee}")))))
         .collect();
     found.sort();
     assert!(!found.is_empty(), "no call to `{callee}` was resolved");
@@ -28,7 +28,7 @@ fn callees(src: &str, callee: &str) -> Vec<String> {
 /// …)`) rather than the generic body (`map(Mut It, …)`).
 fn picked_fast_path(src: &str) -> bool {
     let found = callees(src, "map");
-    let fast = found.iter().filter(|d| d.starts_with("List.map(List<")).count();
+    let fast = found.iter().filter(|d| d.contains("/List.map(List<")).count();
     assert!(fast == 0 || fast == found.len(), "mixed picks: {found:?}");
     fast == found.len()
 }

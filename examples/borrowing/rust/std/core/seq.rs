@@ -177,7 +177,7 @@ pub fn Filtering_next<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent
             return Some(x__1_.clone());
         };
     }
-    panic!("salvo: unreachable at std.core.seq:378:5");
+    panic!("salvo: unreachable at std/core/seq:378:5");
     return None;
 }
 
@@ -351,7 +351,7 @@ pub fn SkippingWhile_next<It: crate::lent::Lent, T: crate::lent::Own, E: crate::
             return Some(x__1_.clone());
         };
     }
-    panic!("salvo: unreachable at std.core.seq:607:5");
+    panic!("salvo: unreachable at std/core/seq:607:5");
     return None;
 }
 

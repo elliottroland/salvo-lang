@@ -1762,8 +1762,7 @@ impl<'n> Printer<'n> {
         self.push("import ");
         // [path-slash] Modules by `/`; what follows a capitalized segment,
         // a namespace's member, by `.`.
-        // A dump keeps the dotted module path [dump-resolve].
-        let mut dotted = self.reading == Reading::Dump;
+        let mut dotted = false;
         for (n, id) in i.path.iter().enumerate() {
             if n > 0 {
                 self.push(if dotted { "." } else { "/" });
@@ -1771,7 +1770,7 @@ impl<'n> Printer<'n> {
             dotted = dotted || id.name.starts_with(|c: char| c.is_uppercase());
             self.ident(id);
         }
-        if i.module_mark && self.reading == Reading::Source {
+        if i.module_mark {
             self.push("/");
         }
         if let Some(a) = &i.alias {
@@ -1877,17 +1876,6 @@ impl<'n> Printer<'n> {
     fn by(&mut self, by: &ByRef) {
         self.push(" by ");
         // [path-slash] `by auto/` the module, `by mymod/auto` the fn.
-        if self.reading == Reading::Dump {
-            if matches!(by.at, Some(ByAt::Module(_))) {
-                self.push("@");
-            }
-            self.list(&by.path, ".", |p, id| p.ident(id));
-            if let Some(ByAt::Fn(path)) = &by.at {
-                self.push("@");
-                self.list(path, ".", |p, id| p.ident(id));
-            }
-            return;
-        }
         if let Some(ByAt::Fn(path)) = &by.at {
             self.list(path, "/", |p, id| p.ident(id));
             self.push("/");
@@ -2277,16 +2265,12 @@ impl<'n> Printer<'n> {
         let s = self.at();
         self.push("refn ");
         // [path-slash] `refn core/list/size(…)`: a module before the name.
-        let module_at = r.at.as_ref().filter(|a| self.reading == Reading::Source && a.name.starts_with(|c: char| c.is_lowercase()));
+        let module_at = r.at.as_ref().filter(|a| a.name.starts_with(|c: char| c.is_lowercase()));
         if let Some(at) = module_at {
             self.ident_as(at, &at.name.replace('.', "/"));
             self.push("/");
         }
         self.ident(&r.name);
-        if let Some(at) = r.at.as_ref().filter(|_| module_at.is_none()) {
-            self.push("@");
-            self.ident(at);
-        }
         self.generics(&r.generics, None, &[], &[], &[]);
         self.push("(");
         self.list(&r.params, ", ", |p, param| p.param(param));
@@ -3086,9 +3070,8 @@ impl<'n> Printer<'n> {
             // before the name.
             // `/by_len` and `Person.cmp` name a fn by its full name, the
             // same place the selector `@` took.
-            let source = self.reading == Reading::Source;
-            let full_at = r.at.as_ref().filter(|a| source && !a.name.starts_with(|c: char| c.is_lowercase()));
-            let module_at = r.at.as_ref().filter(|a| source && a.name.starts_with(|c: char| c.is_lowercase()));
+            let full_at = r.at.as_ref().filter(|a| !a.name.starts_with(|c: char| c.is_lowercase()));
+            let module_at = r.at.as_ref().filter(|a| a.name.starts_with(|c: char| c.is_lowercase()));
             if let Some(at) = module_at {
                 self.ident_as(at, &at.name.replace('.', "/"));
                 self.push("/");
@@ -3123,10 +3106,6 @@ impl<'n> Printer<'n> {
             if let Some(alias) = &r.alias {
                 self.push(": ");
                 self.ident(alias);
-            }
-            if let Some(at) = r.at.as_ref().filter(|_| !source) {
-                self.push("@");
-                self.ident(at);
             }
             if !r.from.is_empty() {
                 self.push("(");
@@ -3678,10 +3657,9 @@ impl<'n> Printer<'n> {
             Expr::Scoped { base, name, module, .. } => {
                 // [path-slash] `module/name`, `x.(module/name)` after a
                 // receiver, `/name` for the file's own module.
-                let slash = self.reading == Reading::Source;
                 if let Some(b) = base {
                     self.expr(b, POSTFIX);
-                    self.push(if slash { ".(" } else { "." });
+                    self.push(".(");
                 }
                 // [comptime-hygiene] `[site]/name` in a stamped body is the
                 // stamping site's `name`: the file it is printed in, where a
@@ -3699,18 +3677,13 @@ impl<'n> Printer<'n> {
                         self.ident_as(m, "/");
                         self.ident(name);
                     }
-                    _ if slash => {
+                    _ => {
                         self.list(module, "/", |p, m| p.ident(m));
                         self.push("/");
                         self.ident(name);
                     }
-                    _ => {
-                        self.ident(name);
-                        self.push("@");
-                        self.list(module, ".", |p, m| p.ident(m));
-                    }
                 }
-                if base.is_some() && slash {
+                if base.is_some() {
                     self.push(")");
                 }
             }
@@ -3722,7 +3695,7 @@ impl<'n> Printer<'n> {
                         self.push("[");
                         // [path-slash] `to_json@demo` is written `demo/to_json`.
                         let text = match text.split_once('@') {
-                            Some((name, module)) if self.reading == Reading::Source => format!("{}/{name}", module.replace('.', "/")),
+                            Some((name, module)) => format!("{}/{name}", module.replace('.', "/")),
                             _ => text.to_string(),
                         };
                         self.ident_as(id, &text);
@@ -4154,16 +4127,11 @@ impl<'n> Printer<'n> {
             }
             Expr::ReplyTo { member, module, captures, gated, pool, .. } => {
                 self.push(if *gated { "replyto! " } else { "replyto " });
-                let slash = self.reading == Reading::Source;
-                if let Some(m) = module.as_ref().filter(|_| slash) {
+                if let Some(m) = module.as_ref() {
                     self.list(m, "/", |p, id| p.ident(id));
                     self.push("/");
                 }
                 self.ident(member);
-                if let Some(m) = module.as_ref().filter(|_| !slash) {
-                    self.push("@");
-                    self.list(m, ".", |p, id| p.ident(id));
-                }
                 let after = module.as_ref().and_then(|m| m.last()).map_or(member.span.end, |m| m.span.end);
                 self.args_after(captures, &[], member.span, after);
                 if let Some(p) = pool {

@@ -9148,7 +9148,8 @@ Conventions:
   tuples use constant positions ([expr-tuple-index]).
 * [col-index-trap] A subscript out of range — past the end, or negative —
   is a **trap** [assert-trap], `salvo: index out of range at
-  <module>:<line>:<col>` at the index, the same on both backends, for a read
+  <module>:<line>:<col>` at the index (the module as source writes it,
+  `std/core/list`), the same on both backends, for a read
   and a write alike (user, 2026-10-28; built 2026-10-30, ROADMAP 0ar). It
   was the host's failure before: Rust's `index out of bounds` panic and the
   JVM's `ArrayIndexOutOfBoundsException`. The location is core's
@@ -11095,9 +11096,13 @@ Conventions:
     no effect member of the name competes. A name the handler has no member
     of is `actor-self-send:no-member`.
   * **A member and a function of the name** (`handler-own-call:ambiguous`):
-    a bare `k(…)` with an own member `k` (of any kind) and a function `k` in
-    scope is refused, naming `self.k(…)` and `module/k(…)`. A local of the name
-    still comes first.
+    a bare `k(…)` with an own member `k` (of any kind) is refused, naming
+    `self.k(…)` and `module/k(…)`, when a function `k` in scope could take the
+    call's arguments (it is a viable candidate of the ordinary overload filter,
+    counted in the same selection as the member). A function of the name that
+    cannot take them leaves the member the call: a handler member `next(it: Mut
+    MyIter)` beside std's `next` for other types needs no `self.`. A local of
+    the name still comes first.
   * `Checked::calls` records `Callee::OwnCall`, the IR `ExprKind::OwnCall`;
     each backend calls the member on the handler itself (Rust through the
     face's trait with `self`, its arguments evaluated first; Kotlin on
@@ -20373,11 +20378,11 @@ between endpoints and delivers what arrives into the scheduler.
   * **Ordinal**: the tie-break among textually identical signatures, in
     program order. A module's top-level fns never reach it in an accepted
     program — [fn-overload-duplicate] refuses the second — but the refused
-    one still has an id of its own (`f(Int) -> Int@main#1`), so checking
+    one still has an id of its own (`main/f(Int) -> Int#1`), so checking
     goes on past the error.
   * **Representation** (`decl_id.rs`): interned for the process, so a
     `DeclId` is one pointer, hashed and compared as such; its order is by
-    content. It displays as `name(sig)@module` (the pipeline record §II.7).
+    content. It displays as `module/name(sig)` (the pipeline record §II.7).
   * **Position is derived, never the key**: `Resolution::decls` and
     `Checked::decls` (a `DeclIndex`) answer where an id is declared (file,
     item, member) and which id is at a position, for what still needs the
@@ -21002,9 +21007,10 @@ replaced the working document TESTING.md).
   P24). `salvo_core::round_trip` prints a checked file's expanded tree back
   [ast-print] with each choice spelled out as the typed dump does
   [dump-type-check], Salvo only:
-  the callee as `name@module` (`name@Effect` for a member), the inferred
-  type arguments where each has a source form (a type the program declares
-  as `Name@module`), the implicit arguments by name (`cmp = cmp@main`), an
+  the callee as its full name with its module path (`std/core/list/List.get`;
+  `Effect.member` for a member), the inferred type arguments where each has a
+  source form (a type the program declares as `module/Name`), the implicit
+  arguments by name (`cmp = main/cmp`), an
   operator as its call, an interpolated part as its `to_str`, and the types
   of unannotated bindings, lambdas and generic struct literals — and the
   re-check must check clean, make the same choices and give the written
@@ -22473,21 +22479,20 @@ replaced the working document TESTING.md).
 * [dump-spelling] **How a dump names a declaration** (the pipeline record §II.10 P22,
   user decisions 2026-10-29): Salvo's own spelling where Salvo has one,
   `#{…}` where it has not.
-  * A declaration is `name@module` — Salvo's selector — with its written
-    parameter types when its file declares the name more than once:
-    `to_str(Int)@std.core.basic`, `far@main`, a qualifier's fn
-    `InRange.qualifies@main` (`ir::Program::ref_name`). An effect member is
-    `member@Effect` (`greet@Greeter`), with its parameter types when the
-    effect overloads it (`ir::Program::member_name`).
-  * A type another module could also declare reads `Name@module`
-    (`Point@app.shapes`): a keyed type [type-identity], printed so by `Ty`
+  * A declaration is its full name with its module path, as source writes it:
+    `std/core/basic/Int.to_str`, `main/far`, a qualifier's fn
+    `main/InRange.qualifies` (`ir::Program::ref_name`). The name is unique in
+    its module, so no parameter list follows. An effect member is
+    `Effect.member` (`Greeter.greet`, `ir::Program::member_name`).
+  * A type another module could also declare reads `module/Name`
+    (`app/shapes/Point`): a keyed type [type-identity], printed so by `Ty`
     inside `types::with_keys_shown`. std's first declaration of a name — a
     plain key — stays bare (`Int`, `List<Int>`).
   * `#{…}` holds what Salvo cannot spell: where a variable's binding is
     written (`p#{12:9}`), a name several declarations answer
-    (`#{@main, @std.core.list, … 2 more}`, the program's own first and three
-    at most unless everything is asked for), a selector's module
-    (`cmp@Person#{app.main}`), a name only the type phase can resolve
+    (`#{main/f, std/core/list/List.f, … 2 more}`, the program's own first and
+    three at most unless everything is asked for), a type naming a namespace
+    in a path, with its module (`Person#{app/main}`), a name only the type phase can resolve
     (`#{deferred}`), and a name nothing answers (`#{???}`: three, since a
     lone `?` is Salvo's optional). The IR's `#n` node ids are a different
     thing, and its reads of a local stay plain (a name is its binding within
@@ -23876,7 +23881,8 @@ replaced the working document TESTING.md).
   --emit-ast`, `salvo facts` and `salvo ir` (the pipeline record D4). The
   resolve and type-check dumps print the program each phase reads, after
   the expansions and desugarings [ast-print] (user decision 2026-11-09);
-  each file starts with a header line `// main.sv — module main`. `--expr-types`
+  each file starts with a header line `// main.sv — module main`. `--module`
+  takes the module path as source writes it (`std/core/list`). `--expr-types`
   and `--rows` with another phase are an error. A program's errors in the dumped modules go to stderr; the dump
   is printed regardless.
 * [dump-resolve] The **resolve dump** (`names::dump::dump_file`) is each
@@ -23884,9 +23890,9 @@ replaced the working document TESTING.md).
   as Salvo [ast-print], what an expansion wrote under a comment saying what
   produced it (user decision 2026-11-09) — with what resolution bound every
   name to spelled in place, placed by the printer's node map
-  [dump-spelling] [name-table]: `Point@app.shapes` for a declaration
-  (an import alias as the declaration's own name), `show@app.svc` or
-  `greet@Greeter` for a callee with one selector, `#{@a, @b}` for several,
+  [dump-spelling] [name-table]: `app/shapes/Point` for a declaration
+  (an import alias as the declaration's own name), `app/svc/show` or
+  `Greeter.greet` for a callee by its full name, `#{a/f, b/Shape.f}` for several,
   `p#{12:9}` for a variable — the line and column of its binding in the
   printed module, the header not counted (an implicit group's member at
   its spread, a `?cmp` binder at the parameter writing it) — `#{???}` for
@@ -23898,7 +23904,7 @@ replaced the working document TESTING.md).
   wrote (a stamped body's, a comptime call's hidden fn's) is spelled like
   any other. A place
   in a value block (`Idx(xs)`) is a variable [qual-depend]; an effect
-  member the body has from its written effects reads `now@Clock`
+  member the body has from its written effects reads `Clock.now`
   [effect-available]; a name nothing answers where a type decides what is
   available (a `use` of a handle, a lambda) reads `#{deferred}`. `the_resolve_dump_spells_each_kind_of_name` pins the
   spellings, `the_resolve_dump_shows_what_the_expansion_produced` a stamped
@@ -23919,10 +23925,10 @@ replaced the working document TESTING.md).
   resolve dump prints it [ast-print] [dump-resolve] (a lowered `?:`, `?.`
   or `?>` as its `when`), with every choice the
   checker made written out by the writer the round trip uses [round-trip]
-  — in a stamped body and a hidden fn too: a callee as `name@module` (`name@Effect`),
+  — in a stamped body and a hidden fn too: a callee by its full name (`Effect.member` for a member),
   its inferred type arguments, its implicit arguments by name; an operator
-  as the call it resolved to (`plus@std.core.basic(a, b)`, `eq@…(a, b)`,
-  `!eq@…(a, b)` for `!=`, `cmp@…(a, b) < 0` for a comparison; grouping
+  as the call it resolved to (`std/core/basic/Int.plus(a, b)`, `Int.eq(a, b)`,
+  `!Int.eq(a, b)` for `!=`, `Int.cmp(a, b) < 0` for a comparison; grouping
   parentheses kept); an interpolated part as its `to_str` call inside `${}`
   (the parts' join is the IR's `Concat`, not a std fn [interp-to-str]); the
   type of an unannotated `let`, a lambda's parameters and block return, and
@@ -23945,8 +23951,8 @@ replaced the working document TESTING.md).
 * [dump-rows] `salvo dump --phase type-check --rows` prints the
   checker's facts before the IR is built (the pipeline record D1, the pre-IR), by
   declaration [decl-rows]: each declaration of a file in declaration order,
-  under its id [decl-id] (`total(#0) -> Int@main`; a file's own nodes under
-  `(file)@module`), one line per node it typed in source order — its
+  under its id [decl-id] (`main/total(#0) -> Int`; a file's own nodes under
+  `(file) module/`), one line per node it typed in source order — its
   position and text, its type, the declaration a call resolved to, and the
   marks `dot`, `linear-move`, `takes E, F` (the effects a
   callable takes as leading parameters), `passes E, F` / `receiver E` (what

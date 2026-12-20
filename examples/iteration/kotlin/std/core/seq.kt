@@ -174,7 +174,7 @@ fun<It, T, E> Filtering_next(e_: E, t: Filtering<It, T, E>): T? {
             return (salvo.some(x__1_) as T?)
         }
     }
-    throw AssertionError("salvo: unreachable at std.core.seq:378:5")
+    throw AssertionError("salvo: unreachable at std/core/seq:378:5")
     return null
 }
 
@@ -300,7 +300,7 @@ fun<It, T, E> SkippingWhile_next(e_: E, t: SkippingWhile<It, T, E>): T? {
             return (salvo.some(x__1_) as T?)
         }
     }
-    throw AssertionError("salvo: unreachable at std.core.seq:607:5")
+    throw AssertionError("salvo: unreachable at std/core/seq:607:5")
     return null
 }
 

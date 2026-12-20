@@ -78,7 +78,7 @@ fn shown(u: Json | Str) [] -> Str {{ return show(u) over Json | Str }}
     let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
     let symbols = salvo_core::Symbols::collect(&out.program);
     let dump = salvo_core::round_trip::dump_file(&out.program, &symbols, &out.checked, user, false);
-    assert!(dump.contains("#{over: (Json@main) show@main: Str, (Str) show@main: Str, else: unreachable}"), "{dump}");
+    assert!(dump.contains("#{over: (main/Json) main/Json.show: Str, (Str) main/Str.show: Str, else: unreachable}"), "{dump}");
 }
 
 /// [call-over-cells] The IR is the condition chain: one arm test per leaf,
@@ -98,10 +98,10 @@ fn shown(u: Json | Str) [] -> Str {{ return show(u) over Json | Str }}
         Err(errors) => panic!("{errors:#?}"),
     };
     assert!(errors.is_empty(), "{errors:#?}");
-    let shown = &dump[dump.find("fn shown").expect("shown")..];
+    let shown = &dump[dump.find("fn main/shown").expect("shown")..];
     let shown = &shown[..shown.find("\n}").expect("end")];
     assert_eq!(shown.matches(" is arm").count(), 2, "{shown}");
-    assert!(shown.contains("call Json.show@main(") && shown.contains("call Str.show@main("), "{shown}");
+    assert!(shown.contains("call main/Json.show(") && shown.contains("call main/Str.show("), "{shown}");
     assert!(shown.contains("unreachable"), "{shown}");
 }
 
@@ -131,9 +131,9 @@ type IntOrStr = Int | Str
     let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
     let symbols = salvo_core::Symbols::collect(&out.program);
     let dump = salvo_core::round_trip::dump_file(&out.program, &symbols, &out.checked, user, false);
-    assert!(dump.contains("show over Json | Str#{over: (Json@main) show@main: Str, (Str) show@main: Str, else: unreachable}"), "{dump}");
+    assert!(dump.contains("show over Json | Str#{over: (main/Json) main/Json.show: Str, (Str) main/Str.show: Str, else: unreachable}"), "{dump}");
     let some = &dump[dump.find("fn some").expect("some")..];
-    assert!(some.contains("#{over: (Int) text@main: Str, (Str): Str, else: unreachable}"), "{some}");
+    assert!(some.contains("#{over: (Int) main/Int.text: Str, (Str): Str, else: unreachable}"), "{some}");
 }
 
 /// [over-fn-value] It is not the function passed by name: by name one
@@ -157,6 +157,6 @@ fn carved(a: Json | Str, b: Json | Str) [] -> Bool {{ return same(a, b, eq = ali
     let symbols = salvo_core::Symbols::collect(&out.program);
     let dump = salvo_core::round_trip::dump_file(&out.program, &symbols, &out.checked, user, false);
     let carved = &dump[dump.find("fn carved").expect("carved")..];
-    assert!(carved.contains("#{over: (Json@main, Json@main) alike@main: Bool, (Str, Str) alike@main: Bool}"), "{carved}");
+    assert!(carved.contains("#{over: (main/Json, main/Json) main/Json.alike: Bool, (Str, Str) main/Str.alike: Bool}"), "{carved}");
     assert_eq!(out.checked.over_fn_arity.iter().filter(|(k, _)| k.file() == user).map(|(_, n)| *n).collect::<Vec<_>>(), vec![2]);
 }

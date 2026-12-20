@@ -20,11 +20,11 @@
 //! * **The typed dump** (`salvo dump --phase type-check`, `dump_file`): the
 //!   same, plus what has no surface spelling, marked `#{…}`: a coercion
 //!   (`#{as T}`), a narrowing (`#{narrowed from T}`), the calls a `for`
-//!   names (`#{next@std.core.list}`), the arms a lowered `?:`, `?.` or `?>`
+//!   names (`#{std/core/list/next}`), the arms a lowered `?:`, `?.` or `?>`
 //!   took in each hole (`is #{kept: Int}`, `is #{last: None}`: the dump
 //!   prints the `when` it became, the round trip the operator), and with
 //!   `--expr-types` every expression's type (`#{: T}`). Types are spelled as the dumps spell
-//!   them (`Point@app.shapes`) [dump-spelling].
+//!   them (`app/shapes/Point`) [dump-spelling].
 //!
 //! What has no surface spelling is skipped by the round trip: a call through
 //! a local or an implicit of the enclosing fn, sends, a renamed name, a type
@@ -113,7 +113,7 @@ const STARTS: u8 = 2;
 /// Writes `file` of a checked `program` back with its choices spelled out:
 /// the round trip's source.
 pub fn write_out(program: &Program, symbols: &Symbols<'_>, checked: &Checked, file: usize) -> Rewrite {
-    crate::types::with_keys_as_source(|| Writer::new(program, symbols, checked, file, Mode::Source).run())
+    crate::types::with_keys_shown(|| Writer::new(program, symbols, checked, file, Mode::Source).run())
 }
 
 /// [dump-type-check] File `file` of a checked `program` as the typed dump
@@ -172,7 +172,7 @@ fn collect_fns<'a>(items: &'a [Item], out: &mut Vec<&'a FnDecl>) {
 /// qualifier, borrow, identity or unknown part.
 fn spellable(t: &Ty) -> bool {
     match t.walk_form() {
-        // [dump-spelling] A keyed type is written `Name@module`, as the
+        // [dump-spelling] A keyed type is written `module/Name`, as the
         // dumps spell it; an internal name (`_`) has no spelling.
         UnionForm::One(Ty::Named { name, args, .. }) => !crate::typekey::plain(name).contains('_') && args.iter().all(spellable),
         UnionForm::One(Ty::Qualified { quals, base }) => {
@@ -321,7 +321,7 @@ impl<'a, 'p> Writer<'a, 'p> {
     /// name.
     fn callee_parts(&self, callee: &Callee) -> Option<(String, String)> {
         match callee {
-            Callee::Fn { decl, .. } => Some(spelled_parts(decl.name(), &decl.module().0)),
+            Callee::Fn { decl, .. } => Some(spelled_parts(&decl.path().join("."), &decl.module().0)),
             Callee::Member { effect, index, .. } => {
                 let decl = self.symbols.effects.get(effect.as_str())?;
                 if decl.name.name == crate::THROW_EFFECT {
@@ -333,21 +333,15 @@ impl<'a, 'p> Writer<'a, 'p> {
         }
     }
 
-    /// The callee as a whole: the round trip writes Salvo (`std/core/basic/plus`,
-    /// `Fs.close`), the dump the selector reading (`plus@std.core.basic`,
-    /// `close@Fs`) [dump-spelling].
+    /// The callee as a whole, as Salvo writes it in the round trip and the dump
+    /// alike (`std/core/basic/plus`, `Fs.close`) [dump-spelling].
     fn callee_text(&self, callee: &Callee) -> Option<String> {
         let (qualifier, name) = self.callee_parts(callee)?;
         Some(self.joined(&qualifier, &name))
     }
 
     fn joined(&self, qualifier: &str, name: &str) -> String {
-        if !self.dump() {
-            return format!("{qualifier}{name}");
-        }
-        let selector = qualifier.trim_end_matches(['/', '.']);
-        let selector = if qualifier.ends_with('.') { selector.to_string() } else { selector.replace('/', ".") };
-        format!("{name}@{selector}")
+        format!("{qualifier}{name}")
     }
 
     /// [call-type-args] The inferred type arguments of a fn call, written
@@ -376,7 +370,7 @@ impl<'a, 'p> Writer<'a, 'p> {
                 // written: the argument already gives it.
                 ImplicitArg::Resolved { carried: true, .. } => continue,
                 ImplicitArg::Resolved { name, key, .. } => {
-                    let (qualifier, base) = spelled_parts(key.name(), &key.module().0);
+                    let (qualifier, base) = spelled_parts(&key.path().join("."), &key.module().0);
                     (name.clone(), self.joined(&qualifier, &base), key.to_string())
                 }
                 ImplicitArg::Member { name, effect, index, .. } => {
@@ -432,6 +426,9 @@ impl<'a, 'p> Writer<'a, 'p> {
             }
         }
         let Some((qualifier, base)) = self.callee_parts(&call.callee) else { return };
+        // The written name is the full name's last segment: what goes before it is the module
+        // path and the namespace (`std/core/list/List.` before `get`).
+        let qualifier = format!("{qualifier}{}", base.strip_suffix(name).unwrap_or_default());
         let mut type_text = String::new();
         // [call-type-args] Where the call wrote none. A member's pin its
         // instance, so they are left to it.
@@ -440,13 +437,7 @@ impl<'a, 'p> Writer<'a, 'p> {
                 type_text = t;
             }
         }
-        let anchor = if self.dump() {
-            // The selector after the name: `plus@std.core.basic<Int>(…)`.
-            let spelled = self.joined(&qualifier, &base);
-            let selector = &spelled[spelled.find('@').unwrap_or(0)..];
-            self.suffix(name_at.end, name_at.start, format!("{selector}{type_text}"));
-            Anchor::Orig(placed.start)
-        } else if matches!(callee.as_ref(), Expr::Field { .. }) {
+        let anchor = if matches!(callee.as_ref(), Expr::Field { .. }) {
             // `xs.(std/core/list/size)<Int>()`: the qualified name in
             // parentheses after the receiver dot [name-recv-qual].
             self.opener(name_at.start, name_at.end, format!("({qualifier}"));
@@ -479,8 +470,8 @@ impl<'a, 'p> Writer<'a, 'p> {
     }
 
     /// [op-equality] [op-order] [op-arith] [op-pow] An operator written as the
-    /// call it resolved to: `plus@m(a, b)`, `eq@m(a, b)`, `!eq@m(a, b)`,
-    /// `cmp@m(a, b) < 0`.
+    /// call it resolved to: `m/plus(a, b)`, `m/eq(a, b)`, `!m/eq(a, b)`,
+    /// `m/cmp(a, b) < 0`.
     fn operator(&mut self, e: &Expr) {
         let Expr::Binary { op, lhs, rhs, span } = e else { return };
         let (lspan, rspan) = (lhs.span(), rhs.span());
@@ -801,7 +792,7 @@ impl<'a, 'p> Writer<'a, 'p> {
 /// when the round trip holds.
 pub fn compare(program: &Program, checked: &Checked, file: usize, rewrite: &Rewrite) -> Vec<String> {
     // Spelled as the expectations were.
-    crate::types::with_keys_as_source(|| compare_spelled(program, checked, file, rewrite))
+    crate::types::with_keys_shown(|| compare_spelled(program, checked, file, rewrite))
 }
 
 fn compare_spelled(program: &Program, checked: &Checked, file: usize, rewrite: &Rewrite) -> Vec<String> {
@@ -885,10 +876,9 @@ fn compare_spelled(program: &Program, checked: &Checked, file: usize, rewrite: &
     out
 }
 
-/// A fn named as a call writes it with its module: `std/core/list/` and the
-/// base name `size`. A namespaced fn (`Int.plus`) answers to its base name,
-/// which the module path reaches [fn-reach].
+/// A fn named as a call writes it by its full name with its module: `std/core/list/`
+/// and the name `List.size`.
 fn spelled_parts(name: &str, module: &[String]) -> (String, String) {
-    (format!("{}/", module.join("/")), name.rsplit('.').next().unwrap_or(name).to_string())
+    (format!("{}/", module.join("/")), name.to_string())
 }
 
