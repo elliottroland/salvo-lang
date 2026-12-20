@@ -842,8 +842,8 @@ P0, P1 (parallel) ──> hard stop 1 ──> P2 ─┐
 | P6b | done | da646c388 | notes/NM-P6b.md; batch 1: 61 red, all P7a–c/P9 (notes/NM-batch1.md) |
 | P7a to P7d | P7a done (4fcc3d249); P7b done (174719d4a); P4h done (790230dcb); P7c done (d6bb1f37a); P7d done (d79c4324a) | | sequential in the main tree, not lanes |
 | P8a | done | be35a23a4, b2f901106, 4453e223a | batch 2 green but P9; hard stop 3 passed (decision 18) |
-| P8b | running | | |
-| P8c | not started | | decision 18 |
+| P8b | done | 479e08c3e | notes/NM-P8b.md |
+| P8c | running | | decision 18 |
 | P9 | not started | | |
 | P10 | not started | | |
 
