@@ -16,7 +16,7 @@ export struct Pt { x: Int }
 export struct PtNext canbe Mut { at: Int }
 
 // FILE: other.sv
-import pt
+import pt/
 
 //~ error[op-unique-shape:outside-home]
 export fn eq(a: Pt, b: Pt) [] -> Bool => a, b { return true }

@@ -1,6 +1,6 @@
 // [comptime-hygiene] A template's names mean what they mean where it is
 // written (user decision 2026-10-30). A fn name its file can see is refused
-// bare — the template says `name@module` for that one, or `name@[site]` for
+// bare — the template says `module/name` for that one, or `name@[site]` for
 // the stamping site's — and one it cannot see is the site's. Types, effects
 // and qualifiers are the template's, and a site's same-named one does not
 // capture them.
@@ -19,7 +19,7 @@ fn weight(t: Tag) [] -> Int => t {
 
 export comptime fn tag<T is Struct>(value: T) [] -> Int => value {
     let t = Tag { n: 1 }
-    let total = weight@deriv(t) + size@list(List(1, 2))
+    let total = deriv/weight(t) + list/size(List(1, 2))
     [for field in T.fields] {
         let v: [field.type] = value.[field]
         total = total + rank@[site](v) + bonus(v)
@@ -28,7 +28,7 @@ export comptime fn tag<T is Struct>(value: T) [] -> Int => value {
     return total + weight(t)
 }
 // FILE: main.sv
-import deriv
+import deriv/
 
 // The site's own `Tag` and `weight` mean nothing to the template.
 struct Tag {
@@ -51,7 +51,7 @@ fn bonus(i: Inner) [] -> Int => i {
     return 1
 }
 
-struct Point : Tagged<self> by deriv {
+struct Point : Tagged<self> by deriv/ {
     inner: Inner
 }
 
@@ -108,19 +108,19 @@ export comptime fn weigh<T is Struct>(value: T) [] -> Int => value {
     let total = 0
     [for field in T.fields] {
         [if field.type is Item] {
-            total = total + weight@deriv(value.[field])
+            total = total + deriv/weight(value.[field])
         }
     }
     return total
 }
 // FILE: main.sv
-import deriv
+import deriv/
 
 struct Item {
     s: Str
 }
 
-struct Box : Weighed<self> by deriv {
+struct Box : Weighed<self> by deriv/ {
     item: Item
 }
 
@@ -147,7 +147,7 @@ export comptime fn fields<T is Struct>(value: T) [] -> Int => value {
     return total
 }
 // FILE: main.sv
-import geo.Pt
-import deriv
+import geo/Pt
+import deriv/
 
-fn fields(value: Pt) -> Int by deriv
+fn fields(value: Pt) -> Int by deriv/

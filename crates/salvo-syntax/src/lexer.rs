@@ -235,6 +235,7 @@ impl<'s> Lexer<'s> {
             let next = self.peek_at(1);
             if next.is_some_and(|c| c.is_alphabetic() || c == '_') {
                 self.bump();
+                let seg_start = self.offset();
                 let mut seg = String::new();
                 while let Some(c) = self.peek() {
                     if c.is_alphanumeric() || c == '_' {
@@ -243,6 +244,10 @@ impl<'s> Lexer<'s> {
                     } else {
                         break;
                     }
+                }
+                // [name-reserved] A segment of a path is a name written too.
+                if !self.reserved_ok && crate::is_reserved_name(&seg) {
+                    self.error(messages::name_reserved_trailing_underscore(&seg), Span::new(seg_start, self.offset()));
                 }
                 let upper = seg.starts_with(|c: char| c.is_uppercase());
                 segments.push(seg);

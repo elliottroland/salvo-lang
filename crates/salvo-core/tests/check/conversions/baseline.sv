@@ -160,5 +160,5 @@ fn kinds(u: A | B, m: A | B | None, l: Int | Long) [use] -> None {
     let _m = rs.map(show)
 }
 
-type StrOrInt = Str | Int : ToStr<self> by auto
-type AOrB = A | B : ToStr<self> by auto
+type StrOrInt = Str | Int : ToStr<self> by auto/
+type AOrB = A | B : ToStr<self> by auto/

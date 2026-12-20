@@ -19,7 +19,7 @@ export fn double(n: Int) -> Int {
     return n * 2
 }
 // FILE: main.sv
-import a
+import a/
 import b/
 
 fn twice(f: (Int) -> Int) -> Int {
@@ -31,7 +31,7 @@ fn calls(xs: List<Int>) -> Int {
 }
 
 fn spelled_both_ways(xs: List<Int>) -> Int {
-    return a/tally(xs) + tally@a(xs) + xs.(a/tally)() + xs.tally@a()
+    return a/tally(xs) + a/tally(xs) + xs.(a/tally)() + xs.(a/tally)()
 }
 
 fn values() -> Int {
@@ -44,7 +44,7 @@ export fn weigh(n: Int) -> Int {
     return n + 1
 }
 // FILE: main.sv
-import shop/util
+import shop/util/
 
 fn run() -> Int {
     //~ warning[fn-overload-at:not-needed]
@@ -62,8 +62,8 @@ export fn weigh(n: Int) -> Int {
     return n + 2
 }
 // FILE: main.sv
-import p/util
-import q/util
+import p/util/
+import q/util/
 
 fn run() -> Int {
     //~ error[fn-overload-at:ambiguous-suffix]
@@ -120,7 +120,7 @@ export fn inner(n: Int) -> Int {
     return n + 1
 }
 // FILE: main.sv
-import shop/list
+import shop/list/
 
 fn run() -> Int {
     return inner(1)

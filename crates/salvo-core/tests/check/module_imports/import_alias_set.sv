@@ -1,4 +1,4 @@
-// [mod-import] `import m.peek as look` aliases every function named `peek`
+// [mod-import] `import m/peek as look` aliases every function named `peek`
 // that `m` exports, the flat one and the namespaced ones together; a call of
 // `look` ranks them as a call of `peek` would.
 
@@ -16,7 +16,7 @@ export fn Heap.peek(s: Str) -> Str => !s {
     return s
 }
 // FILE: main.sv
-import m.peek as look
+import m/peek as look
 
 fn run() [] -> Int {
     let n = look(1)

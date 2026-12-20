@@ -3,7 +3,7 @@
 // `Result<Long, Checked<StreamError>>`, not a structural provenance set.
 
 //--- a_claim_on_the_err_payload_is_part_of_the_argument
-import std.stream.StreamError
+import std/stream/StreamError
 
 fn a(r: Ok Long | Err Checked<StreamError>) [] -> Result<Long, Checked<StreamError>> => !r {
     //~ type[Result<Long, Checked<StreamError>>]

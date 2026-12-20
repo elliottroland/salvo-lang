@@ -1,6 +1,6 @@
 // [fn-reach] An effect is the namespace of its members: `Fs.close(h)` calls
 // the member `close` of `Fs`, and the argument types choose among the
-// overloads inside it, as `close@Fs(h)` does. A member written in full is
+// overloads inside it, as `Fs.close(h)` does. A member written in full is
 // also a value at a fn-typed position.
 
 struct InFile {
@@ -32,7 +32,7 @@ fn shut(a: InFile, b: OutFile) [Fs, Net] -> Str => !a, !b {
 // [fn-reach] The same member through the receiver dot with its selector, still
 // valid beside it.
 fn shut_dot(a: InFile) [Fs] -> Str => !a {
-    return a.close@Fs()
+    return a.(Fs.close)()
 }
 
 // [fn-reach] A member that no overload takes is the call's error, naming what

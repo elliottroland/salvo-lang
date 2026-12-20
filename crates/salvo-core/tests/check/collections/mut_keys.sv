@@ -165,7 +165,7 @@ qualifier Member<T !canbe Mut>(set: Set<T>) for T {
 struct Bag<T !canbe Mut> { items: Set<T> }
 
 //~ error[generic-canbe-mut:not-declared]
-fn Bag<T>() -> Bag<T> {
+constructor fn Bag.new_empty<T>() -> Bag<T> {
     //~ warning[assert-fn:todo]
     return todo!()
 }

@@ -277,13 +277,13 @@ fn go_total_written() -> Int {
     return total(b)
 }
 
-// [implicit-infer] A written `iter = iter@main` teaches `It` as the bare
+// [implicit-infer] A written `iter = main/iter` teaches `It` as the bare
 // `iter = iter` does, among the fns its selector names, so the `next` written
 // beside it resolves at `Mut BagNext` (found by the round trip, PIPELINE B4:
-// the written-out form left `It` unknown and `next@main` took `Countdown`'s).
+// the written-out form left `It` unknown and `main/next` took `Countdown`'s).
 fn go_total_scoped() -> Int {
     let b = Bag1 { items: List(4, 5) }
-    return total(b, iter = iter@main, next = next@main)
+    return total(b, iter = main/iter, next = main/next)
 }
 
 // And the ambiguity the user accepted as the price (2026-09-10): when nothing

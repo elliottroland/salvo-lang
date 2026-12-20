@@ -140,7 +140,7 @@ fn inference_reads_a_member() [Conv] -> Str {
 //--- a member and a fn tie at an implicit
 // [effect-member-overload] [fn-overload-ambiguous] A member and a fn of one
 // signature tie, and the remedies name both — the member as a value,
-// `describe@Fmt`, included ("`describe = describe@Fmt` or `describe = describe@main`")
+// `Fmt.describe`, included ("`describe = Fmt.describe` or `describe = main/describe`")
 // — which then settle it. A program of its own: the fn `describe(Point)` would
 // tie every other fill of `?describe`.
 struct Point { x: Int }
@@ -159,6 +159,6 @@ fn show(p: Point) [Fmt] -> Str => p {
 }
 
 fn show_settled(p: Point) [Fmt] -> Str => p {
-    let _a = render(p, describe = describe@Fmt)
-    return render(p, describe = describe@main)
+    let _a = render(p, describe = Fmt.describe)
+    return render(p, describe = main/describe)
 }

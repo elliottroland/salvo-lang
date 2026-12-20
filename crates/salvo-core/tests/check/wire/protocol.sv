@@ -2,7 +2,7 @@
 // `noremote` payload for a group is refused at `protocol<E>()`, by member and
 // type — the protocol itself stays a legal local one (user decision
 // 2026-09-26: the check lands at the binding, not the declaration).
-import std.net
+import std/net/
 
 noremote struct Canvas { n: Int }
 

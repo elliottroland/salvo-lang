@@ -28,7 +28,7 @@ place into `fn X.f`. Reported and left: a body in a file that does not check (`m
 top-level `fn T.f` of the same signature (`member-duplicate`), a type that is also a block's name (`member-block-name`), a `by` clause naming a bare comptime fn or module the parser
 cannot tell apart (`member-by`), a block that holds types (`block-with-types`), a type-named or already dotted head (`member-odd-head`). The edits are made against the original text, and
 edits another group made inside a moved member go with it, so `--only members` and `--only all` give one result. Moved members in a doc example are written into its comment, prefixes
-included, all or none. Proof on `lib/`: `python3 tools/naming-migrate/accept.py lib WORK members` analyzes the rewritten copy with `SALVO_REFUSE_BODY_MEMBERS=1`: no body member is left.
+included, all or none. `NAMING_MIGRATE_UNCHECKED_MEMBERS=1` lifts the `member-unchecked` gate (test data whose programs annotate an error on purpose); read the diff and run the data after. Proof on `lib/`: `python3 tools/naming-migrate/accept.py lib WORK members` analyzes the rewritten copy with `SALVO_REFUSE_BODY_MEMBERS=1`: no body member is left.
 
 **Which overload a call chose.** The tree is analyzed first, before any declaration changes. The checker's call table (`Checked::calls`, one `Callee` per call
 expression: a declared fn, or an effect's member) gives each call its declaration; the table's rows are bound to declarations by module, line and name; a call of a

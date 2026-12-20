@@ -2,7 +2,7 @@
 // parentheses, `h.(Net.close)()`: the call `Net.close(h)` with its first
 // argument before the dot. A namespace member and an effect member are
 // reached by their full name, and a module path inside the parentheses is the
-// `x.f@m()` selector. The form shares `.( … )` with the field tuple `p.(a, b)`.
+// `x.(m/f)()` form. The form shares `.( … )` with the field tuple `p.(a, b)`.
 
 //--- an effect member and a namespace member
 effect Net {

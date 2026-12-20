@@ -40,10 +40,10 @@ fn no_plus_for_v_and_int(a: V) -> V {
 struct Person {
     name: Str
     age: Int
+}
 
-    fn pow(p: Person, power: Int) -> Person {
-        return Person { name: p.name, age: p.age ** power }
-    }
+fn Person.pow(p: Person, power: Int) -> Person {
+    return Person { name: p.name, age: p.age ** power }
 }
 
 fn squared(p: Person) -> Int {

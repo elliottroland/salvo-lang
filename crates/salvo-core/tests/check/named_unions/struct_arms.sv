@@ -92,10 +92,10 @@ type Dup = A | B { x: Int, x: Int }
 
 //--- a_field_and_a_function_of_the_union_with_one_name
 //~ error[union-struct-arm:field-fn-collision]
-type G = A | Pos { pos: Int } {
-    fn pos(g: G) -> Int {
-        return 1
-    }
+type G = A | Pos { pos: Int }
+
+fn G.pos(g: G) -> Int {
+    return 1
 }
 
 //--- a_struct_named_like_the_arms_struct
@@ -151,7 +151,7 @@ fn through_the_name(s: Shapes) [] -> None {
 }
 
 //--- derived_functions_cover_the_fields
-type Token = Done | Word { text: Str, at: Int } : ToStr<self> by auto, Eq<self> by auto
+type Token = Done | Word { text: Str, at: Int } : ToStr<self> by auto/, Eq<self> by auto/
 
 fn show(t: Token) [] -> Str {
     return "${t}"

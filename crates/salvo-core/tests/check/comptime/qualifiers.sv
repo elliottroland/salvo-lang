@@ -58,7 +58,7 @@ comptime fn on_an_arm() [] -> Int {
 // claim is generic — and `None` by `None`; calling a `None` arm is refused.
 struct Two { n: Int, m: Int }
 provenance qualifier Tag<T> for T
-fn Tag<T>(value: T) [] -> +Tag T => !value {
+constructor fn Tag.new<T>(value: T) [] -> +Tag T => !value {
     return value
 }
 type Pick = Two | Tag Int | None

@@ -31,14 +31,14 @@ comptime fn to_json<T is Struct>(t: T) [] -> Str {
     let out = Mut Str("{")
     [for field in T.fields] {
         [when field.type.kind] {
-            is Struct { append@string(out, [to_json(t.[field])]) }
-            is Tuple { append@string(out, [to_json(t.[field])]) }
-            is Union { append@string(out, [to_json(t.[field])]) }
-            is Opaque { append@string(out, to_json@[site](t.[field])) }
-            is FnType { append@string(out, "?") }
+            is Struct { string/append(out, [to_json(t.[field])]) }
+            is Tuple { string/append(out, [to_json(t.[field])]) }
+            is Union { string/append(out, [to_json(t.[field])]) }
+            is Opaque { string/append(out, to_json@[site](t.[field])) }
+            is FnType { string/append(out, "?") }
         }
     }
-    append@string(out, "}")
+    string/append(out, "}")
     return out
 }
 
@@ -48,15 +48,15 @@ comptime fn to_json<T is Tuple>(t: T) [] -> Str {
         [when index.type.kind] {
             is Tuple {
                 let x: [index.type] = t.[index]
-                append@string(out, [to_json(x)])
+                string/append(out, [to_json(x)])
             }
-            is Struct { append@string(out, [to_json(t.[index])]) }
-            is Union { append@string(out, "?") }
-            is Opaque { append@string(out, to_json@[site](t.[index])) }
-            is FnType { append@string(out, "?") }
+            is Struct { string/append(out, [to_json(t.[index])]) }
+            is Union { string/append(out, "?") }
+            is Opaque { string/append(out, to_json@[site](t.[index])) }
+            is FnType { string/append(out, "?") }
         }
     }
-    append@string(out, "]")
+    string/append(out, "]")
     return out
 }
 
@@ -108,11 +108,11 @@ comptime fn show<T is Struct>(t: T) [] -> Str {
     let out = Mut Str("")
     [for field in T.fields] {
         [when field.type.kind] {
-            is Union { append@string(out, [show(t.[field])]) }
-            is Opaque { append@string(out, show@[site](t.[field])) }
-            is Struct { append@string(out, [show(t.[field])]) }
-            is Tuple { append@string(out, "?") }
-            is FnType { append@string(out, "?") }
+            is Union { string/append(out, [show(t.[field])]) }
+            is Opaque { string/append(out, show@[site](t.[field])) }
+            is Struct { string/append(out, [show(t.[field])]) }
+            is Tuple { string/append(out, "?") }
+            is FnType { string/append(out, "?") }
         }
     }
     return out
@@ -188,7 +188,7 @@ fn kinds(t: Point) [] -> Str by kinds
 
 // An argument whose type the expansion cannot tell; no argument.
 comptime fn unknown<T is Struct>(t: T) [] -> Str {
-    return [unknown(make@main())]
+    return [unknown(main/make())]
 }
 
 //~ error[comptime-call:unknown-type]
@@ -223,7 +223,7 @@ fn nested(t: Point) [] -> Str by nested
 
 //--- the_bracketed_name_is_no_call
 // A bracketed name and then arguments is a splice call, of a binder's local
-// or a test's generated fn: `[old](…)` names no binder, and `[old@main](…)`
+// or a test's generated fn: `[old](…)` names no binder, and `[main/old](…)`
 // could not, so neither stamps a template (the error says to write the
 // whole call in the brackets).
 struct Point {
@@ -232,7 +232,7 @@ struct Point {
 
 comptime fn old<T is Struct>(t: T) [] -> Str {
     //~ error[comptime-access:not-a-binder]
-    return [old@main](t)
+    return [main/old](t)
 }
 
 comptime fn old_bare<T is Struct>(t: T) [] -> Str {
@@ -248,7 +248,7 @@ fn old_bare(t: Point) [] -> Str by old_bare
 comptime fn to_json<T is Tuple>(t: T) [] -> Str {
     let out = Mut Str("")
     [for index in T.indices] {
-        append@string(out, [to_json(t.[index])])
+        string/append(out, [to_json(t.[index])])
     }
     return out
 }
@@ -258,8 +258,8 @@ fn to_json<A>(t: (A, A), ?to_json: (x: A) -> Str) [] -> Str by to_json
 
 //--- two_modules_declare_it
 // Two visible templates of the kind: the call says which with `@module`.
-import one
-import two
+import one/
+import two/
 
 struct Holder {
     pair: (Int, Int)
@@ -268,7 +268,7 @@ struct Holder {
 comptime fn pick<T is Struct>(t: T) [] -> Str {
     let out = Mut Str("")
     [for field in T.fields] {
-        append@string(out, [show(t.[field])])
+        string/append(out, [show(t.[field])])
     }
     return out
 }
@@ -279,7 +279,7 @@ fn pick(t: Holder) [] -> Str by pick
 comptime fn chosen<T is Struct>(t: T) [] -> Str {
     let out = Mut Str("")
     [for field in T.fields] {
-        append@string(out, [show@two(t.[field])])
+        string/append(out, [two/show(t.[field])])
     }
     return out
 }

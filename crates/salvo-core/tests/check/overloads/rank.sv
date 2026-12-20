@@ -11,9 +11,8 @@
 //   slot, so one argument's gain never pays for another's loss;
 // * [fn-overload-ambiguous] no single most specific candidate is an error
 //   naming the remedies — never a pick;
-// * [fn-overload-at] `add@core.list(x)` names the module whose overload is
-//   meant, and [fn-rename] `rename fn add2 = add(...)` gives one overload a
-//   name of its own, taking it *out* of the shared one (`rename.sv`).
+// * [fn-overload-at] `core/list/add(x)` names the module whose overload is
+//   meant.
 //
 // This file: [fn-overload-rank], the specificity ladder. Each old test's
 // overload set has a name of its own here, so they share one program.
@@ -90,7 +89,7 @@ fn any_accepts_everything() -> None {
 
 // **More qualifiers say more**, and the *kind* of qualifier never ranks:
 // two candidates with one qualifier each are unrankable, which is an
-// ambiguity the caller settles with a rename (`rename.sv`).
+// ambiguity the caller settles by naming one of them.
 qualifier Even for Int {
     fn qualifies(n: Int) -> Bool { return true }
 }
@@ -111,7 +110,7 @@ fn superset_wins() -> None {
 }
 
 // Different single qualifiers do not ("ambiguous call to
-// `badge(Even Small Int)`", naming `rename fn`), once.
+// `badge(Even Small Int)`"), once.
 fn badge(n: Even Int) [] -> Bool => n { return true }
 fn badge(n: Small Int) [] -> Str => n { return "small" }
 
@@ -137,7 +136,7 @@ fn fixed_beats_variadic() -> None {
 
 // Ranking is **per argument slot**: two candidates that each win one slot
 // are an ambiguity, not a sum to be totted up — once, naming
-// `mix(T, Int) -> Bool`, `mix(Int, T) -> Bool` and `rename fn`.
+// `mix(T, Int) -> Bool` and `mix(Int, T) -> Bool`.
 fn mix<T>(a: T, b: Int) [] -> Bool => !a { return true }
 fn mix<T>(a: Int, b: T) [] -> Bool => !b { return true }
 

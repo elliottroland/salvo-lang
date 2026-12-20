@@ -4878,8 +4878,6 @@ repros are over the real std.
     `when-exhaustive:missing-arms` for the arm the `else` meant to cover;
   - `use Echo<Str>(1)` reports `effect-handler-generics:arg-mismatch` beside
     `:conflict` (`implicit_tests::written_type_arguments_must_agree_…`);
-  - `list_size@core.list(xs)` on a renamed fn warns `fn-overload-at:not-needed`
-    beside `fn-rename:at-on-renamed` (`overload_tests::a_renamed_name_takes_…`);
   - in a parameter type, a local as an identity adds the annotation
     mismatch and warns the local unused; `fn bad<T, ?cmp: …>` reports two
     slot errors; `to_set(List())` reports `call-type-args:cannot-infer`

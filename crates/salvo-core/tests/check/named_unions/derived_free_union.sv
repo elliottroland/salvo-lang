@@ -7,8 +7,8 @@
 // and an interpolation writes its `over *` too (`"${to_str(r) over *}"`). [free-union] A plain type variable never binds a free union.
 
 //--- an_instance_with_a_free_union_has_no_derived_functions
-struct A : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto, ToStr<self> by auto { n: Int }
-struct B : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto, ToStr<self> by auto { n: Int }
+struct A : Eq<self> by auto/, Hashed<self> by auto/, Ordered<self> by auto/, ToStr<self> by auto/ { n: Int }
+struct B : Eq<self> by auto/, Hashed<self> by auto/, Ordered<self> by auto/, ToStr<self> by auto/ { n: Int }
 type Bag<T, ...E> = Has T ?| Lost ...E
 type Holder = Got Result<Int, A | B> | Nul
 
@@ -47,8 +47,8 @@ fn a_row_of_one_type(one: Result<Int, A>, two: Result<Int, A>) [] -> Bool => one
 }
 
 //--- a_set_or_an_expectation_fills_nothing_for_it
-struct A : Eq<self> by auto, Hashed<self> by auto { n: Int }
-struct B : Eq<self> by auto, Hashed<self> by auto { n: Int }
+struct A : Eq<self> by auto/, Hashed<self> by auto/ { n: Int }
+struct B : Eq<self> by auto/, Hashed<self> by auto/ { n: Int }
 
 fn keys(r: Result<Int, A | B>) [] -> Int => !r {
     //~ error[implicit-resolve:no-fit]
@@ -58,14 +58,14 @@ fn keys(r: Result<Int, A | B>) [] -> Int => !r {
 }
 
 //--- declared_per_instance_with_a_stamp
-struct A : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto, ToStr<self> by auto { n: Int }
-struct B : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto, ToStr<self> by auto { n: Int }
+struct A : Eq<self> by auto/, Hashed<self> by auto/, Ordered<self> by auto/, ToStr<self> by auto/ { n: Int }
+struct B : Eq<self> by auto/, Hashed<self> by auto/, Ordered<self> by auto/, ToStr<self> by auto/ { n: Int }
 type Bag<T, ...E> = Has T ?| Lost ...E
 
-fn eq(a: Bag<Int, A | B>, b: Bag<Int, A | B>) [] -> Bool => a, b by eq@auto
-fn hash(value: Bag<Int, A | B>) [] -> Long => value by hash@auto
-fn cmp(a: Bag<Int, A | B>, b: Bag<Int, A | B>) [] -> Int => a, b by cmp@auto
-fn to_str(value: Bag<Int, A | B>) [] -> Str => value by to_str@auto
+fn eq(a: Bag<Int, A | B>, b: Bag<Int, A | B>) [] -> Bool => a, b by auto/eq
+fn hash(value: Bag<Int, A | B>) [] -> Long => value by auto/hash
+fn cmp(a: Bag<Int, A | B>, b: Bag<Int, A | B>) [] -> Int => a, b by auto/cmp
+fn to_str(value: Bag<Int, A | B>) [] -> Str => value by auto/to_str
 
 fn same<T>(a: T, b: T, ?eq: (T, T) -> Bool) [] -> Bool => a, b { return eq(a, b) }
 
@@ -78,15 +78,15 @@ fn uses(g: Bag<Int, A | B>, h: Bag<Int, A | B>) [] -> Bool => g, h {
 }
 
 //--- a_stamp_or_a_field_needing_a_free_union_instance_is_refused
-struct A : Eq<self> by auto { n: Int }
-struct B : Eq<self> by auto { n: Int }
+struct A : Eq<self> by auto/ { n: Int }
+struct B : Eq<self> by auto/ { n: Int }
 type Holder = Got Result<Int, A | B> | Nul
 
 //~ error[union-derive:free-union]
-type Keyed = Kept Result<Int, A | B> | Nul : Eq<self> by auto
+type Keyed = Kept Result<Int, A | B> | Nul : Eq<self> by auto/
 
 //~ error[union-derive:free-union]
-struct Box : Eq<self> by auto { r: Result<Int, A | B> }
+struct Box : Eq<self> by auto/ { r: Result<Int, A | B> }
 
 //--- a_set_led_by_a_tag_no_union_holds_is_none_beside_ok
 struct Eof {}
@@ -100,19 +100,19 @@ fn mixed(n: Int) [] -> Ok Int | Eof | Bad Str {
 //--- an_instance_of_stds_result_declares_nothing
 // The functions of an instance of std's `Result` are not declared in a program's file (std's
 // union is no union of the file's); a use goes through `over`.
-struct A : Eq<self> by auto { n: Int }
-struct B : Eq<self> by auto { n: Int }
+struct A : Eq<self> by auto/ { n: Int }
+struct B : Eq<self> by auto/ { n: Int }
 
 //~ error[union-arm-home:foreign-arm]
-fn eq(a: Result<Int, A | B>, b: Result<Int, A | B>) [] -> Bool => a, b by eq@auto
+fn eq(a: Result<Int, A | B>, b: Result<Int, A | B>) [] -> Bool => a, b by auto/eq
 
 fn same(r: Result<Int, A | B>, s: Result<Int, A | B>) [] -> Bool => r, s {
     return eq(r, s) over * else { false }
 }
 
 //--- a_plain_type_variable_binds_no_free_union
-struct A : Eq<self> by auto { n: Int }
-struct B : Eq<self> by auto { n: Int }
+struct A : Eq<self> by auto/ { n: Int }
+struct B : Eq<self> by auto/ { n: Int }
 
 fn first<T, E>(a: Result<T, E>, b: Result<T, E>) [] -> Int => a, b { return 1 }
 fn rowed<T, ...E>(a: Result<T, ...E>, b: Result<T, ...E>) [] -> Int => a, b { return 2 }

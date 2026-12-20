@@ -251,7 +251,7 @@ handler SaysTick() [Tick] for Peek {
     }
 
     send fn relay() {
-        poke@Tick()
+        Tick.poke()
     }
 
     fn peek() -> Int {

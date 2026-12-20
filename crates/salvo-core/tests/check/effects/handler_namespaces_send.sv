@@ -20,8 +20,8 @@ handler Both() for Ordered Counter, Logger {
 fn main() [use, spawn] -> None {
     let both = spawn Both() on pool(1)
     use both
-    bump@Counter(1)
-    bump@Logger("x")
+    Counter.bump(1)
+    Logger.bump("x")
 }
 
 //--- a_dotted_send_method_beside_a_flat_one_for_a_unique_member

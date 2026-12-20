@@ -5,9 +5,9 @@
 // [mod-std-internal] A program cannot import the runtime module, whole or by
 // name, even what it exports.
 //~ error[mod-std-internal:import]
-import std.runtime
+import std/runtime/
 //~ error[mod-std-internal:import]
-import std.runtime.now_nanos
+import std/runtime/now_nanos
 
 fn f() [] -> Int {
     return 1
@@ -18,7 +18,7 @@ fn f() [] -> Int {
 // would have named: std's own module, not a path to correct towards (no
 // `std-root` diagnostic).
 //~ error[mod-std-internal:import]
-import runtime
+import runtime/
 
 fn f() [] -> Int {
     return 1

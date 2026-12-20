@@ -154,19 +154,19 @@ fn text(s: Str) [] -> Str { return "s" }
 // A `@` no leaf needs is said once.
 fn scoped(u: Int | Str) [] -> Str {
     //~ warning[fn-overload-at:not-needed]
-    return text@main(u) over Int | Str
+    return main/text(u) over Int | Str
 }
 
 // One said of the `else`, checked once, is said.
 fn scoped_else(u: Int | Str | None) [] -> Str {
     return text(u) over Int | Str else {
         //~ warning[fn-overload-at:not-needed]
-        text@main(1)
+        main/text(1)
     }
 }
 
 fn member(u: Int | Str) [Pipe] -> Str {
-    return shut@Pipe(u) over Int | Str
+    return Pipe.shut(u) over Int | Str
 }
 
 fn spaced(u: Int | Str) [] -> Int {

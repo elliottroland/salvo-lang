@@ -1,7 +1,7 @@
 // [union-tag-type] [net-noremote] A tag travels as its payload, so a message with a
 // tag over a `noremote` payload keeps the payload's blocker at the crossing
 // site.
-import std.net
+import std/net/
 
 type Verdict<T, E> = Good T | Bad E
 

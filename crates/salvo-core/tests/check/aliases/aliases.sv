@@ -121,8 +121,8 @@ export handler Ticking() for Clock {
 export effects App = [Console, Clock]
 
 // FILE: consumer.sv
-import caps.App
-import caps.Ticking
+import caps/App
+import caps/Ticking
 
 fn report(label: Str) [App] -> None => label {
     print(label)

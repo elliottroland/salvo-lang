@@ -5,7 +5,7 @@
 // declared union's arm order [type-union-arm-identity], never the type one
 // path narrowed it to.
 
-import std.throw
+import std/throw/
 
 struct P {
     x: Int | Str

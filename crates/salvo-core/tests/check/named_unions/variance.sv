@@ -53,11 +53,13 @@ fn f(xs: Mut Deque<Int | Long>) [] -> None {
 struct A { n: Int }
 struct B { n: Int }
 struct C { n: Int }
-type Key = A | B | C {
-    fn eq(x: Key, y: Key) -> Bool { return true }
-    fn hash(x: Key) -> Long { return 1 }
-    fn cmp(x: Key, y: Key) -> Int { return 0 }
-}
+type Key = A | B | C
+
+fn Key.eq(x: Key, y: Key) -> Bool { return true }
+
+fn Key.hash(x: Key) -> Long { return 1 }
+
+fn Key.cmp(x: Key, y: Key) -> Int { return 0 }
 fn count(xs: Set<Key>) [] -> Int { return 0 }
 fn f(xs: Set<Key.(A | B)>) [] -> Int { return count(xs) }
 fn sorted_count(xs: SortedSet<Key>) [] -> Int { return 0 }
@@ -67,10 +69,11 @@ fn g(xs: SortedSet<Key.(A | B)>) [] -> Int { return sorted_count(xs) }
 struct A { n: Int }
 struct B { n: Int }
 struct C { n: Int }
-type Key = A | B | C {
-    fn eq(x: Key, y: Key) -> Bool { return true }
-    fn hash(x: Key) -> Long { return 1 }
-}
+type Key = A | B | C
+
+fn Key.eq(x: Key, y: Key) -> Bool { return true }
+
+fn Key.hash(x: Key) -> Long { return 1 }
 fn other_hash(x: Key) -> Long { return 2 }
 fn count(xs: Set<Key>) [] -> Int { return 0 }
 fn f(xs: Set<Key.(A | B)>(other_hash)) [] -> Int {
@@ -82,10 +85,11 @@ fn f(xs: Set<Key.(A | B)>(other_hash)) [] -> Int {
 struct A { n: Int }
 struct B { n: Int }
 struct C { n: Int }
-type Key = A | B | C {
-    fn eq(x: Key, y: Key) -> Bool { return true }
-    fn hash(x: Key) -> Long { return 1 }
-}
+type Key = A | B | C
+
+fn Key.eq(x: Key, y: Key) -> Bool { return true }
+
+fn Key.hash(x: Key) -> Long { return 1 }
 fn grow(xs: Mut Set<Key>) [] -> None {}
 fn f(xs: Mut Set<Key.(A | B)>) [] -> None {
     //~ error[call-resolve:no-overload]
@@ -107,10 +111,11 @@ fn f(xs: Mut Map<Str, Int | Long>) [] -> None {
 struct A { n: Int }
 struct B { n: Int }
 struct C { n: Int }
-type Key = A | B | C {
-    fn eq(x: Key, y: Key) -> Bool { return true }
-    fn hash(x: Key) -> Long { return 1 }
-}
+type Key = A | B | C
+
+fn Key.eq(x: Key, y: Key) -> Bool { return true }
+
+fn Key.hash(x: Key) -> Long { return 1 }
 fn count(xs: Map<Key, Str>) [] -> Int { return 0 }
 fn f(xs: Map<Key.(A | B), Str>) [] -> Int {
     //~ error[call-resolve:no-overload]
@@ -125,9 +130,9 @@ fn f(xs: SortedMap<Str, Int | Long>) [] -> Int { return sum(xs) }
 struct A { n: Int }
 struct B { n: Int }
 struct C { n: Int }
-type Key = A | B | C {
-    fn cmp(x: Key, y: Key) -> Int { return 0 }
-}
+type Key = A | B | C
+
+fn Key.cmp(x: Key, y: Key) -> Int { return 0 }
 fn count(xs: SortedMap<Key, Str>) [] -> Int { return 0 }
 fn f(xs: SortedMap<Key.(A | B), Str>) [] -> Int {
     //~ error[call-resolve:no-overload]

@@ -85,7 +85,7 @@ fn override_of_the_wrong_type() -> Int {
 }
 
 // It fits as it would by name: a fn reading a borrow of its parameter fits a
-// position passing that parameter, so `copy = copy@std.core.basic` is what
+// position passing that parameter, so `copy = std/core/basic/copy` is what
 // resolution would have filled (found by the round trip, PIPELINE B4: the
 // override was held to plain subtyping, and refused `(Str in _) -> Str`).
 fn duplicate<T>(v: T, ?copy: (v: T) -> T) -> T => v {
@@ -93,7 +93,7 @@ fn duplicate<T>(v: T, ?copy: (v: T) -> T) -> T => v {
 }
 
 fn override_reading_a_borrow() -> Str {
-    return duplicate("a", copy = copy@std.core.basic)
+    return duplicate("a", copy = std/core/basic/copy)
 }
 
 // ===== [implicit-forward] generic code passes its own implicits on =====
@@ -180,9 +180,8 @@ fn more_specific_wins() -> Int {
 }
 
 // [implicit-resolve] [fn-overload-ambiguous] No single most specific
-// candidate is an ambiguity naming the candidates and the remedies an
-// implicit has — the override naming the place, or `rename fn` — rather than
-// a guess. (`tie` was a second `order`.)
+// candidate is an ambiguity naming the candidates and the remedy an
+// implicit has — the override naming the place — rather than a guess. (`tie` was a second `order`.)
 struct P { n: Int }
 struct Q { n: Int }
 struct R { n: Int }

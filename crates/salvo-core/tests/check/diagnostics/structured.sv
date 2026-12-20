@@ -9,4 +9,4 @@ export fn fine() -> Int {
 
 // FILE: b.sv
 //~ error[mod-import:unresolved]
-import nope.thing
+import nope/thing

@@ -140,8 +140,8 @@ handler MemFs for Fs {
 // FILE: fake.sv
 // [linear-group] The handler may live anywhere — a test double in another
 // module discharges too, because discharger status is the *member's*.
-import main.Sink
-import main.Token
+import main/Sink
+import main/Token
 
 handler Fake for Sink {
     fn close(t: Token) -> Str => !t {
@@ -164,7 +164,7 @@ export fn close(t: Ticket) -> None => !t {
 }
 
 // FILE: office.sv
-import ticket.Ticket
+import ticket/Ticket
 
 effect Desk {
     fn take(t: Ticket) -> None => !t

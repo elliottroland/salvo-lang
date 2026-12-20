@@ -166,7 +166,7 @@ fn put_is_refused_for_obligations() [] -> None {
 // insertion deduplicates, and dedup is a silent drop no API reshaping can
 // fix. The wording is the point — this is semantics, not a fence. `Ticket` is
 // hashable, so linearity is the only thing wrong with it as an element.
-linear struct Ticket : Hashed<self> by auto {
+linear struct Ticket : Hashed<self> by auto/ {
     id: Int
 }
 

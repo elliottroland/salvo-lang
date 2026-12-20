@@ -105,7 +105,7 @@ fn use_chain(words: List<Str>, units: List<Mut Unit>) [Console] -> None {
 // `cmp` reads each place as the value it is, and the host's `sort_by` holds
 // the places opaque. A user's platform fn with an implicit group over `T`
 // takes places too.
-struct Rank : Ordered<self> by auto canbe Mut { n: Int }
+struct Rank : Ordered<self> by auto/ canbe Mut { n: Int }
 
 fn use_std_sort(ranks: List<Mut Rank>, fixed: List<Rank>) [Console] -> None {
     let low = filter(ranks, (r) -> r.n < 5)
@@ -125,7 +125,7 @@ fn use_std_sort(ranks: List<Mut Rank>, fixed: List<Rank>) [Console] -> None {
 // identity, so a container keyed by a Salvo function is refused: a struct's
 // stamped pair, and the floats' IEEE `cmp`, which no host ordering is. A
 // key the host hashes itself crosses.
-struct Pt : Hashed<self> by auto { x: Int }
+struct Pt : Hashed<self> by auto/ { x: Int }
 
 platform fn plain_keys() [] -> Set<Str>
 //~ error[platform-check:custom-key]
@@ -137,7 +137,7 @@ platform fn float_keys() [] -> SortedSet<Double>
 export qualifier Clean for Str
 
 // FILE: other.sv
-import lib.Clean
+import lib/Clean
 
 //~ error[platform-check:foreign-constructive]
 platform fn scrub(s: Str) [] -> Clean Str => s

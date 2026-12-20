@@ -80,8 +80,8 @@ fn go() [use, spawn] {
 }
 
 //--- a comptime call names the module of its template
-import one
-import two
+import one/
+import two/
 
 struct Holder {
     pair: (Int, Int)
@@ -110,9 +110,9 @@ export comptime fn show<T is Tuple>(t: T) [] -> Str {
 }
 
 //--- a refinement names the module of its target
-export qualifier Filled<T> for List<T> {
-    refn core/list/add(list: Mut List<T>, elem: T) => list: +Filled
-}
+export qualifier Filled<T> for List<T>
+
+refn core/list/add<T>(list: Mut List<T>, elem: T) => list: +Filled
 
 fn fill(xs: Mut List<Int>) [] -> None => !xs {
     add(xs, 1)

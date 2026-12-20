@@ -102,8 +102,8 @@ export fn show(i: Item) -> Str {
     return "${i.n}"
 }
 // FILE: main.sv
-import svc.make
-import svc.show
+import svc/make
+import svc/show
 
 fns Item<T> {
     fn size(x: T) -> Int

@@ -177,7 +177,7 @@ fn to_str(json: Json.Array) -> Str {
 }
 
 // FILE: other.sv
-import json
+import json/
 
 //~ error[op-unique-shape:outside-home]
 fn to_str(json: Json.Object) -> Str {
@@ -191,13 +191,14 @@ fn to_str(json: Array List<Json>) -> Str {
 }
 
 //--- an_over_leaf_of_a_unit_arm_is_answered_by_its_tag
-type Json = Array List<Json> | Str | Bool | Null : Eq<self>, ToStr<self> {
-    fn eq(a: Json, b: Json) -> Bool {
-        return eq(a, b) over * else { false }
-    }
-    fn to_str(json: Json) -> Str {
-        return to_str(json) over *
-    }
+type Json = Array List<Json> | Str | Bool | Null : Eq<self>, ToStr<self>
+
+fn Json.eq(a: Json, b: Json) -> Bool {
+    return eq(a, b) over * else { false }
+}
+
+fn Json.to_str(json: Json) -> Str {
+    return to_str(json) over *
 }
 
 type K = Str | Null
@@ -211,13 +212,13 @@ fn c(a: K, b: K) -> Int {
 }
 
 //--- a_unit_arm_is_its_own_unions
-type Json = Str | Bool | Null : Eq<self> {
-    fn eq(a: Json, b: Json) -> Bool {
-        return eq(a, b) over * else { false }
-    }
+type Json = Str | Bool | Null : Eq<self>
+
+fn Json.eq(a: Json, b: Json) -> Bool {
+    return eq(a, b) over * else { false }
 }
 
-type J2 = Int | Null : Eq<self> by auto
+type J2 = Int | Null : Eq<self> by auto/
 
 fn show(j: Json) -> Str { return "json" }
 fn show(j: J2) -> Str { return "j2" }
@@ -239,10 +240,10 @@ fn one(j: Json) -> Str {
 }
 
 //--- a_function_declared_for_the_unit_tag_is_called
-type Json = Str | Null : ToStr<self> {
-    fn to_str(json: Json) -> Str {
-        return to_str(json) over *
-    }
+type Json = Str | Null : ToStr<self>
+
+fn Json.to_str(json: Json) -> Str {
+    return to_str(json) over *
 }
 
 fn to_str(n: Json.Null) -> Str {

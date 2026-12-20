@@ -37,13 +37,13 @@ fn List<T>(first: T, second: T) -> Mut List<T> => !first, !second {
 provenance qualifier Good<T> for T
 provenance qualifier Bad<T> for T
 
-fn Good<T canbe linear>(value: T) [] -> +Good T => !value {
+constructor fn Good.new<T canbe linear>(value: T) [] -> +Good T => !value {
     return value
 }
 
 // The return carries a *different* provenance tag than the name demands.
-//~ error[fn-type-named:missing-provenance]
-fn Bad<T canbe linear>(value: T) [] -> +Good T => !value {
+//~ error[ctor-fn:return]
+constructor fn Bad.new<T canbe linear>(value: T) [] -> +Good T => !value {
     return value
 }
 

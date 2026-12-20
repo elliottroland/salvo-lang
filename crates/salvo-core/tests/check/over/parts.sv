@@ -134,9 +134,9 @@ export over Key = Json | *
 over Private = Json | *
 
 // FILE: main.sv
-import keys.Json
-import keys.Num
-import keys.Key
+import keys/Json
+import keys/Num
+import keys/Key
 
 fn show(j: Json) [] -> Str { return "json" }
 fn show(s: Str) [] -> Str { return "str" }
@@ -162,7 +162,7 @@ export over Key = Json | *
 // FILE: main.sv
 // Neither `Json` nor its arms are imported, and `Json` here is another type:
 // the list's `Json` is still the one its declaration sees.
-import keys.Key
+import keys/Key
 
 struct Json { value: Int }
 type JsonOrStr = Json | Str
@@ -180,7 +180,7 @@ fn shown(u: Json | Str) [] -> Str {
 export over Key = Str
 
 // FILE: main.sv
-import other.Key as OtherKey
+import other/Key as OtherKey
 
 over Key = OtherKey | Int
 
@@ -200,7 +200,7 @@ export over Other = Str
 
 // FILE: main.sv
 // A whole-module import never fights a declaration: its `Key` is left out.
-import other
+import other/
 
 over Key = Str | *
 struct Other {}
@@ -228,12 +228,12 @@ export struct Key {}
 export over Other = Str
 
 // FILE: main.sv
-import keys.Key
+import keys/Key
 //~ error[mod-collision:part-list]
-import other.Key
-import keys.Other
+import other/Key
+import keys/Other
 //~ error[mod-collision:part-list]
-import other.Other
+import other/Other
 
 //--- in_a_namespace
 namespace Ns {

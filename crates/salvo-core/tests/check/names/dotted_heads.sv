@@ -107,14 +107,6 @@ fn Nothing.f(n: Int) -> Int {
     return n
 }
 
-//--- a dotted head is not for a body
-struct Holder {
-    //~ error[fn-dotted-head:in-body]
-    fn Inner.make(n: Int) -> Int {
-        return n
-    }
-}
-
 //--- an effect member takes a plain name
 effect Counter {
     //~ error[fn-dotted-head:in-body]

@@ -4,7 +4,7 @@
 // `union-row:value-use`. A `...E` anywhere else is `union-row:spread-position`.
 
 //--- a_row_value_is_handed_on
-import std.throw
+import std/throw/
 
 struct A { x: Int }
 struct B { y: Int }

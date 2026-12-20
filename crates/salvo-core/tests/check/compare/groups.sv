@@ -165,9 +165,9 @@ fn eq(a: Point, b: Point) [] -> Bool => a, b {
 // the members written individually.
 struct Key {
     x: Int
-
-    fn hash(value: Key) [] -> Long => value by auto
 }
+
+fn Key.hash(value: Key) [] -> Long => value by auto/hash
 
 fn bucket_all<T>(v: T, ?Hashed<T>) [] -> Long => v {
     return hash(v)

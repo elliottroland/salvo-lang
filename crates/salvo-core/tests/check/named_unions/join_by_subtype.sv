@@ -90,7 +90,7 @@ fn main() -> None {
 }
 
 //--- an_expected_type_checks_each_branch
-import std.throw
+import std/throw/
 
 type E = Empty | Bad { pos: Int }
 
@@ -124,7 +124,7 @@ fn main() -> None {
     let _p = pick(Ok 1, Ok "s", c)
     //~ error[type-union:tag-payload-conflict]
     let _i = if c { Ok 1 } else { Ok "s" }
-    //~ error[call-resolve:no-overload]
+    //~ error[ctor-sugar:no-fit]
     let _l = List(Ok 1, Ok "s")
     let v: V.Good = Good 1
     let w: W.Bad2 = Bad2 "x"

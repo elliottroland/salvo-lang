@@ -5,10 +5,10 @@
 
 export struct Stack<T> canbe Mut {
     items: Mut List<T>
-
-    // Pushing makes the stack non-empty.
-    refn push(s: Mut Stack<T>, value: T) => s: +NonEmpty
 }
+
+// Pushing makes the stack non-empty.
+refn push<T>(s: Mut Stack<T>, value: T) => s: +NonEmpty
 
 export fn size<T>(s: Stack<T>) [] -> Int => s {
     return s.items.size()
@@ -61,7 +61,7 @@ fn main() [use] {
 // The trust is the type's file's, not every file's: the generic claim about a
 // type declared elsewhere is refused as before (a `-> +Q T` return is a
 // constructor of `Q` [qual-ctor-fn]).
-import q.Bag
+import q/Bag
 
 //~ error[qual-ctor-same-file:other-file]
 fn bag_of<T>(first: T) [] -> +NonEmpty Bag<T> => !first {
@@ -80,21 +80,21 @@ export fn size<T>(b: Bag<T>) [] -> Int => b {
 //--- a type speaks only about its own values
 export struct Box<T> canbe Mut {
     value: T
-
-    //~ error[qual-refn-type:other-subject]
-    refn add(list: Mut List<T>, elem: T) => list: +NonEmpty
 }
+
+//~ error[qual-refn-type:other-subject]
+refn add<T>(list: Mut List<T>, elem: T) => list: +NonEmpty
 
 //--- nor about a claim over a type declared elsewhere
 // `Filled` is about lists, and `q.sv` declares it: a `Box` has no say.
-import q.Filled
+import q/Filled
 
 export struct Box<T> canbe Mut {
     value: T
-
-    //~ error[qual-refn-type:foreign-qualifier]
-    refn put(b: Mut Box<T>, value: T) => b: +Filled
 }
+
+//~ error[qual-refn-type:foreign-qualifier]
+refn put<T>(b: Mut Box<T>, value: T) => b: +Filled
 
 export fn put<T>(b: Mut Box<T>, value: T) [] -> None => b: Mut, !value {
     b.value = value
@@ -119,10 +119,10 @@ platform type Cell<T> {
 // nothing about would read as no condition at all.
 export struct Text canbe Mut {
     chars: Mut Str
-
-    //~ error[qual-refn-narrow:other-param]
-    refn add(t: Mut Text, more: NonEmpty Str) => t: +NonEmpty
 }
+
+//~ error[qual-refn-narrow:other-param]
+refn add(t: Mut Text, more: NonEmpty Str) => t: +NonEmpty
 
 export fn size(t: Text) [] -> Int => t {
     return t.chars.size()
@@ -142,11 +142,11 @@ struct Line {}
 
 qualifier Seen<T> for T
 
-type Mark = Dot | Line {
-    refn see(m: Mark) => m: +Seen
+type Mark = Dot | Line
 
-    fn see(m: Mark) [] -> None => m {}
-}
+refn see(m: Mark) => m: +Seen
+
+fn Mark.see(m: Mark) [] -> None => m {}
 
 fn needs_seen(m: Seen Mark) [] -> Int => m {
     return 1
@@ -166,24 +166,22 @@ struct Held<T> {
     value: T
 }
 
-type Mark<T> = Dot | Held<T> {
-    //~ error[qual-refn-type:other-subject]
-    refn add(list: Mut List<T>, elem: T) => list: +NonEmpty
-}
+type Mark<T> = Dot | Held<T>
+
+//~ error[qual-refn-type:other-subject]
+refn add<T>(list: Mut List<T>, elem: T) => list: +NonEmpty
 
 //--- nor about a claim declared elsewhere about another type
-import q.Filled
+import q/Filled
+import q/Dot
+import q/Line
 
-struct Dot {}
+type Mark = Dot | Line
 
-struct Line {}
+//~ error[qual-refn-type:foreign-qualifier]
+refn see(m: Mark) => m: +Filled
 
-type Mark = Dot | Line {
-    //~ error[qual-refn-type:foreign-qualifier]
-    refn see(m: Mark) => m: +Filled
-
-    fn see(m: Mark) [] -> None => m {}
-}
+fn Mark.see(m: Mark) [] -> None => m {}
 
 // FILE: q.sv
 export qualifier Filled<T> for List<T> {
@@ -192,15 +190,20 @@ export qualifier Filled<T> for List<T> {
     }
 }
 
-//--- a named union's body holds fns and refns only
+export struct Dot {}
+
+export struct Line {}
+
+//--- a named union's functions are top level
 // [type-union-body] Its data is in its arms: `Line { at: Int }` declares them, and a
-// function among an arm's fields is refused, since a union's functions are its body's.
+// function among an arm's fields is refused, since a union's functions are written
+// at the top level.
 struct Dot {}
 
-type Mark = Dot | Line { at: Int } {
-    fn weight(m: Mark) [] -> Int => m {
-        return 1
-    }
+type Mark = Dot | Line { at: Int }
+
+fn Mark.weight(m: Mark) [] -> Int => m {
+    return 1
 }
 
 fn probe(m: Mark) [] -> Int => m {

@@ -3,7 +3,7 @@
 // beyond the effects the parameter's type names; inside the body it is
 // opaque — passed on, never performed.
 
-import std.throw.Throw
+import std/throw/Throw
 
 effect Say {
     fn say(s: Str) -> None => s

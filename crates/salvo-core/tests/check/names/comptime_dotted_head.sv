@@ -16,14 +16,14 @@ export comptime fn Union.count<T is Union>(value: T) [] -> Int => value {
     return 0
 }
 // FILE: main.sv
-import auto2
+import auto2/
 
 struct Pt {
     x: Int,
     y: Int
 }
 
-fn count(value: Pt) [] -> Int by auto2
+fn count(value: Pt) [] -> Int by auto2/
 
 fn run(p: Pt) [] -> Int {
     return count(p)

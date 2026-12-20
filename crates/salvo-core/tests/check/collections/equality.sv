@@ -8,7 +8,7 @@
 // equality is opt-in, and `Eq<self> by auto` is the one-token way to ask.)
 qualifier Tagged for Point
 
-struct Point : Eq<self> by auto {
+struct Point : Eq<self> by auto/ {
     x: Int,
     y: Int
 }
@@ -58,7 +58,7 @@ fn different_types(a: A, b: B) -> Bool => a, b {
 // error lands at the field, prefixed with what was being stamped. It does not
 // bar the *struct* from equality: declare an `eq` that ignores the field, and
 // the type is comparable (and hashable, with a `hash` to match).
-struct FnHolder : Eq<self> by auto {
+struct FnHolder : Eq<self> by auto/ {
     //~ error[call-resolve:no-overload]
     f: (Int) -> Int
 }
@@ -68,10 +68,10 @@ struct FnHolder : Eq<self> by auto {
 struct Holder {
     f: (Int) -> Int,
     tag: Int
+}
 
-    fn eq(a: Holder, b: Holder) [] -> Bool => a, b {
-        return eq(a.tag, b.tag)
-    }
+fn Holder.eq(a: Holder, b: Holder) [] -> Bool => a, b {
+    return eq(a.tag, b.tag)
 }
 
 fn compares_by_hand(a: Holder, b: Holder) -> Bool => a, b {
@@ -80,7 +80,7 @@ fn compares_by_hand(a: Holder, b: Holder) -> Bool => a, b {
 
 // [op-order] Ordering needs a `cmp` — generated or hand-written — and says so
 // when there is none.
-struct Ord1 : Ordered<self> by auto {
+struct Ord1 : Ordered<self> by auto/ {
     x: Int
 }
 
@@ -91,10 +91,10 @@ fn generated_cmp(a: Ord1, b: Ord1) -> Bool => a, b {
 // [fn-attached] Hand-written, declared inside the body.
 struct Ord2 {
     x: Int
+}
 
-    fn cmp(a: Ord2, b: Ord2) [] -> Int => a, b {
-        return cmp(a.x, b.x)
-    }
+fn Ord2.cmp(a: Ord2, b: Ord2) [] -> Int => a, b {
+    return cmp(a.x, b.x)
 }
 
 fn hand_written_cmp(a: Ord2, b: Ord2) -> Bool => a, b {
@@ -121,24 +121,24 @@ fn no_cmp(a: Ord3, b: Ord3) -> Bool => a, b {
 // refusal is the one error: the member is still declared, so the obligation
 // is not also reported unfulfilled (until 2026-10-30 it was, at the clause).
 //~ error[comptime-refuse:refused]
-struct KMut : Hashed<self> by auto canbe Mut {
+struct KMut : Hashed<self> by auto/ canbe Mut {
     v: Int
 }
 
 // A float field has no `hash` (by neither backend) — reported at the field,
 // in the stamped copy's terms.
-struct KFloatHash : Hashed<self> by auto {
+struct KFloatHash : Hashed<self> by auto/ {
     //~ error[call-resolve:no-overload]
     v: Double
 }
 
 // A `cmp` it has: IEEE comparison, as `<` (user decision 2026-10-30).
-struct KFloatOrd : Ordered<self> by auto {
+struct KFloatOrd : Ordered<self> by auto/ {
     v: Double
 }
 
 // A float field is fine for **equality**, which Salvo owns [op-equality].
-struct KFloatEq : Eq<self> by auto {
+struct KFloatEq : Eq<self> by auto/ {
     v: Double
 }
 
@@ -148,14 +148,14 @@ struct Inner {
     v: Int
 }
 
-struct KNested : Hashed<self> by auto {
+struct KNested : Hashed<self> by auto/ {
     //~ error[call-resolve:no-overload]
     //~ error[call-resolve:no-overload]
     i: Inner
 }
 
 // Lists and tuples qualify when their elements do (user, 2026-09-12).
-struct KContainers : Hashed<self> by auto, Ordered<self> by auto {
+struct KContainers : Hashed<self> by auto/, Ordered<self> by auto/ {
     parts: List<Int>,
     pair: (Str, Int)
 }

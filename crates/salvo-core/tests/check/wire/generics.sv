@@ -2,7 +2,7 @@
 // one position `E` may take, a generic instance is itself an effect inside
 // `Eff` (`eff[Reg<Ping>]`), and a phantom struct parameter (`Protocol<E>`)
 // types a value without occurring in it.
-import std.net
+import std/net/
 
 actor effect Ping { send fn ping(n: Int) }
 

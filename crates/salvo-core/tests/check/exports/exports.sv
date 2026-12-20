@@ -26,8 +26,8 @@ export fn both() [] -> Int {
 }
 
 // FILE: main.sv
-import lib.shown
-import lib.both
+import lib/shown
+import lib/both
 
 fn use_them() [] -> Int {
     return shown() + both()
@@ -61,7 +61,7 @@ struct Point {
 
 // FILE: main.sv
 //~ error[mod-export:not-exported]
-import lib.Point
+import lib/Point
 
 fn f() [] -> Int {
     return 1
@@ -137,18 +137,18 @@ export fn close(t: Ticket) [] -> None => !t {
 }
 
 // FILE: main.sv
-import lib.Shape
-import lib.Ticket
-import lib.Alias
-import lib.Tagged
-import lib.Vetted
-import lib.Logger
-import lib.Mailer
-import lib.Host
-import lib.HostTick
-import lib.Loud
-import lib.ToText
-import lib.plain
+import lib/Shape
+import lib/Ticket
+import lib/Alias
+import lib/Tagged
+import lib/Vetted
+import lib/Logger
+import lib/Mailer
+import lib/Host
+import lib/HostTick
+import lib/Loud
+import lib/ToText
+import lib/plain
 
 fn f() [] -> Int {
     return plain()
@@ -181,9 +181,9 @@ export iter fn iter(c: Countdown) [] -> Int {
 }
 
 // FILE: main.sv
-import lib.Countdown
-import lib.iter
-import lib.CountdownIter
+import lib/Countdown
+import lib/iter
+import lib/CountdownIter
 
 fn total() [] -> Int {
     let sum = 0
@@ -219,8 +219,8 @@ export iter fn iter(c: Countdown) [] -> Int {
 }
 
 // FILE: main.sv
-import lib.Countdown
-import lib.iter
+import lib/Countdown
+import lib/iter
 
 fn total() [] -> Int {
     let sum = 0

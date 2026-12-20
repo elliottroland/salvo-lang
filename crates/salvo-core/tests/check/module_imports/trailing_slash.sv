@@ -76,7 +76,7 @@ export fn weigh(n: Int) -> Int {
     return n + 1
 }
 // FILE: main.sv
-import shop/util
+import shop/util/
 
 fn run() -> Int {
     return weigh(1)

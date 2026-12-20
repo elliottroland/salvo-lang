@@ -7,10 +7,10 @@
 struct Person {
     name: Str,
     age: Int
+}
 
-    fn cmp(a: Person, b: Person) [] -> Int => a, b {
-        return cmp(a.age, b.age)
-    }
+fn Person.cmp(a: Person, b: Person) [] -> Int => a, b {
+    return cmp(a.age, b.age)
 }
 
 fn older(a: Person, b: Person) [] -> Bool => a, b {
@@ -33,9 +33,9 @@ fn older_fulfilled(a: Fulfilled, b: Fulfilled) [] -> Bool => a, b {
     return a.cmp(b) > 0
 }
 
-// [fn-attached] The selector still *reads* the attachment: `cmp@Person` names
+// [fn-attached] The selector still *reads* the attachment: `Person.cmp` names
 // the fn declared on `Person`, at a call and as a value, which is what
-// `cmp = cmp@Person` needs [implicit-override].
+// `cmp = Person.cmp` needs [implicit-override].
 fn min_of<T>(a: T, b: T, ?Ordered<T>) [] -> T
 => !a, !b {
     if cmp(a, b) <= 0 {
@@ -45,8 +45,8 @@ fn min_of<T>(a: T, b: T, ?Ordered<T>) [] -> T
 }
 
 fn pick(a: Person, b: Person) [] -> Person => !a, !b {
-    let _explicit = cmp@Person(a, b)
-    return min_of(a, b, cmp = cmp@Person)
+    let _explicit = Person.cmp(a, b)
+    return min_of(a, b, cmp = Person.cmp)
 }
 
 // [fn-attached] [mod-export] A **detached** fulfilment of an exported type's
@@ -86,13 +86,13 @@ fn cmp(a: Private, b: Private) [] -> Int => a, b {
 export struct Person {
     name: Str,
     age: Int
+}
 
-    fn cmp(a: Person, b: Person) [] -> Int => a, b {
-        return cmp(a.age, b.age)
-    }
+export fn Person.cmp(a: Person, b: Person) [] -> Int => a, b {
+    return cmp(a.age, b.age)
 }
 // FILE: main.sv
-import people.Person
+import people/Person
 
 fn min_of<T>(a: T, b: T, ?Ordered<T>) [] -> T
 => !a, !b {
@@ -118,7 +118,7 @@ export fn cmp(a: Person, b: Person) [] -> Int => a, b {
     return cmp(a.age, b.age)
 }
 // FILE: main.sv
-import people.Person
+import people/Person
 
 fn min_of<T>(a: T, b: T, ?Ordered<T>) [] -> T
 => !a, !b {
@@ -142,13 +142,13 @@ fn go(a: Person, b: Person) [] -> Person => !a, !b {
 export struct Person {
     name: Str,
     age: Int
+}
 
-    fn cmp(a: Person, b: Person) [] -> Int => a, b {
-        return cmp(a.age, b.age)
-    }
+export fn Person.cmp(a: Person, b: Person) [] -> Int => a, b {
+    return cmp(a.age, b.age)
 }
 // FILE: main.sv
-import people.Person
+import people/Person
 
 // This module's own `cmp` for the same shape.
 //~ error[op-unique-shape:outside-home]
@@ -159,7 +159,7 @@ fn cmp(a: Person, b: Person) [] -> Int => a, b {
 //--- a second ordering, named and passed
 // FILE: people.sv
 // [op-unique-shape] [implicit-override] The remedy the refusal names: a second
-// ordering is named for what it does and passed explicitly, and `cmp@Person`
+// ordering is named for what it does and passed explicitly, and `Person.cmp`
 // still names the one declared on the type [fn-attached]. And the canonical
 // is the **default selection** even where a nearer rung has a fitting
 // candidate of a *different* shape: only candidates that fit compete, so an
@@ -167,13 +167,13 @@ fn cmp(a: Person, b: Person) [] -> Int => a, b {
 export struct Person {
     name: Str,
     age: Int
+}
 
-    fn cmp(a: Person, b: Person) [] -> Int => a, b {
-        return cmp(a.age, b.age)
-    }
+export fn Person.cmp(a: Person, b: Person) [] -> Int => a, b {
+    return cmp(a.age, b.age)
 }
 // FILE: main.sv
-import people.Person
+import people/Person
 
 fn by_name(a: Person, b: Person) [] -> Int => a, b {
     return cmp(a.name, b.name)
@@ -188,7 +188,7 @@ fn min_of<T>(a: T, b: T, ?Ordered<T>) [] -> T
 }
 
 fn go(a: Person, b: Person) [] -> Person => !a, !b {
-    let _by_age = cmp@Person(a, b)
+    let _by_age = Person.cmp(a, b)
     let _named = by_name(a, b)
     let _by_default = cmp(a, b)
     return min_of(a, b, cmp = by_name)
@@ -204,19 +204,6 @@ fn cmp(a: Box, b: Box) [] -> Int => a, b {
 
 fn unrelated(a: Person, b: Person) [] -> Int => a, b {
     return cmp(a, b)
-}
-
-//--- a declaration takes no selector
-// [fn-attached] A `@` on a *declaration* is refused outright: attachment is
-// declaring the function on the type, not selecting from it. The diagnostic
-// names both routes. (A parse error.)
-struct Person {
-    name: Str
-}
-
-//~ error[fn-attached:at-selector]
-fn cmp@Person(a: Person, b: Person) -> Int => a, b {
-    return 0
 }
 
 //--- a hand-written member returning self
@@ -235,7 +222,7 @@ export fn default() [] -> Point {
     return Point { x: 0 }
 }
 // FILE: main.sv
-import shapes.Point
+import shapes/Point
 
 fn probe() [] -> Int {
     let p: Point = default()
@@ -255,9 +242,9 @@ export fns Shown<T> {
     fn eq(a: T, b: T) -> Bool
 }
 // FILE: main.sv
-import b.Shown
+import b/Shown
 
-struct P : Shown<self> by auto {
+struct P : Shown<self> by auto/ {
     a: Int
 }
 
@@ -278,16 +265,16 @@ struct Line {
     to: Int
 }
 
-type Mark = Dot | Line {
-    fn cmp(a: Mark, b: Mark) [] -> Int => a, b {
-        return cmp(weight(a), weight(b))
-    }
+type Mark = Dot | Line
 
-    fn weight(m: Mark in ?root) [] -> Int {
-        return when m {
-            is Dot { 1 }
-            is Line { m.to - m.from }
-        }
+fn Mark.cmp(a: Mark, b: Mark) [] -> Int => a, b {
+    return cmp(weight(a), weight(b))
+}
+
+fn Mark.weight(m: Mark in ?root) [] -> Int {
+    return when m {
+        is Dot { 1 }
+        is Line { m.to - m.from }
     }
 }
 
@@ -302,9 +289,9 @@ fn min_of<T>(a: T, b: T, ?Ordered<T>) [] -> T
 fn pick(a: Mark, b: Mark) [] -> Mark => !a, !b {
     let _bare = weight(a)
     let _dot = b.weight()
-    let _selected = cmp@Mark(a, b)
-    let _value = weight@Mark
-    return min_of(a, b, cmp = cmp@Mark)
+    let _selected = Mark.cmp(a, b)
+    let _value = Mark.weight
+    return min_of(a, b, cmp = Mark.cmp)
 }
 
 //--- a named union's fns travel with it
@@ -321,12 +308,12 @@ export struct Line {
     to: Int
 }
 
-export type Mark = Dot | Line {
-    fn weight(m: Mark in ?root) [] -> Int {
-        return when m {
-            is Dot { 1 }
-            is Line { m.to - m.from }
-        }
+export type Mark = Dot | Line
+
+export fn Mark.weight(m: Mark in ?root) [] -> Int {
+    return when m {
+        is Dot { 1 }
+        is Line { m.to - m.from }
     }
 }
 
@@ -334,17 +321,17 @@ export struct Tick {}
 
 export struct Tock {}
 
-type Beat = Tick | Tock {
-    fn length(b: Beat in ?root) [] -> Int {
-        return 1
-    }
+type Beat = Tick | Tock
+
+fn Beat.length(b: Beat in ?root) [] -> Int {
+    return 1
 }
 // FILE: main.sv
-import marks.Mark
-import marks.Tick
+import marks/Mark
+import marks/Tick
 
 fn total(a: Mark, b: Mark) [] -> Int => a, b {
-    return weight(a) + b.weight() + weight@Mark(a)
+    return weight(a) + b.weight() + Mark.weight(a)
 }
 
 fn beat(t: Tick) [] -> Int => t {
@@ -357,61 +344,47 @@ fn beat(t: Tick) [] -> Int => t {
 // is met as on a struct: a hand-written body fn, a `by` stamp of one body fn
 // keeping its signature, or a `by` on the clause, and a bare promise is
 // checked at the declaration.
-struct Dot : ToStr<self> by auto {
+struct Dot : ToStr<self> by auto/ {
     at: Int
 }
 
-struct Line : ToStr<self> by auto {
+struct Line : ToStr<self> by auto/ {
     from: Int,
     to: Int
 }
 
-struct Tick : Ordered<self> by auto, Eq<self> by auto {}
+struct Tick : Ordered<self> by auto/, Eq<self> by auto/ {}
 
-struct Tock : Ordered<self> by auto, Eq<self> by auto {}
+struct Tock : Ordered<self> by auto/, Eq<self> by auto/ {}
 
 struct Up {}
 
 struct Down {}
 
-type Mark = Dot | Line : Hashed<self>, ToStr<self> {
-    fn hash(m: Mark) [] -> Long => m {
-        return 1
-    }
+type Mark = Dot | Line : Hashed<self>, ToStr<self>
 
-    fn eq(a: Mark, b: Mark) [] -> Bool => a, b {
-        return true
-    }
-
-    fn to_str(value: Mark) -> Str by auto
+fn Mark.hash(m: Mark) [] -> Long => m {
+    return 1
 }
 
-type Beat = Tick | Tock : Ordered<self> by auto, Eq<self> by auto
+fn Mark.eq(a: Mark, b: Mark) [] -> Bool => a, b {
+    return true
+}
+
+fn Mark.to_str(value: Mark) -> Str by auto/to_str
+
+type Beat = Tick | Tock : Ordered<self> by auto/, Eq<self> by auto/
 
 //~ error[group-obligation:no-member]
-type Turn = Up | Down : ToStr<self> {
-    fn other(t: Turn) [] -> Int => t {
-        return 1
-    }
+type Turn = Up | Down : ToStr<self>
+
+fn Turn.other(t: Turn) [] -> Int => t {
+    return 1
 }
 
 fn probe(m: Mark, b: Beat, c: Beat) [] -> Bool => m, b, c {
-    let _h = hash@Mark(m)
+    let _h = Mark.hash(m)
     let _s = "${m}"
     let _o = cmp@Beat(b, c)
     return b < c
-}
-
-//--- a fn inside a named union's body takes the union's visibility
-// [type-union-body] [fn-attached] `export` on one is a parse error, as in a
-// struct body.
-struct Dot {}
-
-struct Line {}
-
-export type Mark = Dot | Line {
-    //~ error[fn-attached:export-inside-body]
-    export fn weight(m: Mark) [] -> Int => m {
-        return 1
-    }
 }

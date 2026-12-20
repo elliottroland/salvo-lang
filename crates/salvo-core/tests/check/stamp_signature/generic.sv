@@ -13,9 +13,9 @@ export comptime fn cmp<T is Struct>(a: T, b: T) [] -> Int => a, b {
 }
 
 // FILE: main.sv
-import derive
+import derive/
 
-struct W<T> : Ordered<self> by derive { item: T, n: Int }
+struct W<T> : Ordered<self> by derive/ { item: T, n: Int }
 
 fn probe() [] -> Int {
     return cmp(W { item: "a", n: 1 }, W { item: "b", n: 1 })

@@ -68,7 +68,7 @@ fn annotation_keeps_it() [] -> None {
 
 // An annotation that *does* name an ordering is a demand like any other, and
 // the wrong one is refused, naming both: "Sorted<Int>(by_size)" and
-// "Sorted<Int>(cmp@Int)" ([fn-attached] std's `cmp(Int, Int)` is declared
+// "Sorted<Int>(Int.cmp)" ([fn-attached] std's `cmp(Int, Int)` is declared
 // beside `Int` and fulfils its `Ordered<self>`, so it is shown as declared on
 // it, since [op-unique-shape] put it in `Int`'s file, 2026-10-27).
 fn by_size(a: Int, b: Int) [] -> Int => a, b {

@@ -6,5 +6,5 @@ fn main() [use] {
     let xs: Mut List<Int> = Mut List()
     add(xs, 1)
     //~ warning[fn-overload-at:not-needed]
-    let _n = size@core.list(xs)
+    let _n = core/list/size(xs)
 }

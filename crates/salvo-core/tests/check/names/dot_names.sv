@@ -100,7 +100,7 @@ export struct EnvironmentId {
 }
 
 // FILE: main.sv
-import other.EnvironmentId
+import other/EnvironmentId
 
 namespace Environment {
     //~ error[name-dot:flattened-collision]
@@ -125,15 +125,15 @@ export namespace Environment {
 }
 
 // FILE: main.sv
-import types.Environment
-import types.Holder
+import types/Environment
+import types/Holder
 
 fn read(e: Holder) -> Str {
     return e.id.value
 }
 
 // FILE: member.sv
-import types.Environment.Id
+import types/Environment.Id
 
 fn read(id: Environment.Id) -> Str {
     return id.value

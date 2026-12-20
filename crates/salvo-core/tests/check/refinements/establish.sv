@@ -25,10 +25,10 @@ export qualifier Stocked<T> for Store<T> {
     fn qualifies(s: Store<T>) -> Bool {
         return true
     }
-
-    // Pushing a value leaves the store non-empty.
-    refn push(s: Mut Store<T>, value: T) => s: +Stocked
 }
+
+// Pushing a value leaves the store non-empty.
+refn push<T>(s: Mut Store<T>, value: T) => s: +Stocked
 
 export fn needs_stocked<T>(s: Stocked Store<T>) -> Int => s {
     return 1
@@ -67,9 +67,9 @@ qualifier Fragile<T> for Store<T> {
     fn qualifies(s: Store<T>) -> Bool {
         return true
     }
-
-    refn read(s: Store<T>) => s: -Fragile
 }
+
+refn read<T>(s: Store<T>) => s: -Fragile
 
 fn read<T>(s: Store<T>) [] -> Int => s {
     return 0
@@ -103,9 +103,9 @@ qualifier Ordered<T> for Store<T> {
     fn qualifies(s: Store<T>) -> Bool {
         return true
     }
-
-    refn push(s: Mut Store<T>, value: T) => s: +Ordered
 }
+
+refn push<T>(s: Mut Store<T>, value: T) => s: +Ordered
 
 fn needs_both<T>(s: Stocked Ordered Store<T>) -> Int => s {
     return 3
@@ -130,9 +130,9 @@ fn compatible_refinements_both_apply(s: Mut Store<Int>) -> None {
 // may still carry refinements, which is what the move into the qualifier
 // needs: `Minted` is mint-only and has an insert to speak about. A body makes
 // a qualifier predicate only when it holds a `qualifies`.
-qualifier Minted<T> for Store<T> {
-    refn push(s: Mut Store<T>, value: T) => s: +Minted
-}
+qualifier Minted<T> for Store<T>
+
+refn push<T>(s: Mut Store<T>, value: T) => s: +Minted
 
 fn needs_minted<T>(s: Minted Store<T>) -> None {
 }

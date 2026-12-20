@@ -4,22 +4,22 @@
 // otherwise is refused, naming both spellings. A named union and its arms
 // written out in its order are one spelling; a named union among the arms of
 // another is one arm, spelled by its name.
-struct Manual : Ordered<self> by auto { note: Str }
-struct Imported : Ordered<self> by auto { feed: Str }
-struct Extra : Ordered<self> by auto { x: Int }
-type Source = Manual | Imported : Ordered<self> by auto
+struct Manual : Ordered<self> by auto/ { note: Str }
+struct Imported : Ordered<self> by auto/ { feed: Str }
+struct Extra : Ordered<self> by auto/ { x: Int }
+type Source = Manual | Imported : Ordered<self> by auto/
 type Wide = Source | Extra
 
-fn same(a: Source.(Manual | Imported), b: Source.(Manual | Imported)) [] -> Int => a, b by cmp@auto
-fn named_and_written(a: Source, b: Source.(Manual | Imported)) [] -> Int => a, b by cmp@auto
-fn nested(a: Wide, b: Wide.(Source | Extra)) [] -> Int => a, b by cmp@auto
+fn same(a: Source.(Manual | Imported), b: Source.(Manual | Imported)) [] -> Int => a, b by auto/cmp
+fn named_and_written(a: Source, b: Source.(Manual | Imported)) [] -> Int => a, b by auto/cmp
+fn nested(a: Wide, b: Wide.(Source | Extra)) [] -> Int => a, b by auto/cmp
 
 //~ error[fn-by:union-order]
-fn swapped(a: Source.(Manual | Imported), b: Source.(Imported | Manual)) [] -> Int => a, b by cmp@auto
+fn swapped(a: Source.(Manual | Imported), b: Source.(Imported | Manual)) [] -> Int => a, b by auto/cmp
 //~ error[fn-by:union-order]
-fn other_arms(a: Source.(Manual | Imported), b: Manual | Extra) [] -> Int => a, b by cmp@auto
+fn other_arms(a: Source.(Manual | Imported), b: Manual | Extra) [] -> Int => a, b by auto/cmp
 //~ error[fn-by:union-order]
-fn named_swapped(a: Source, b: Source.(Imported | Manual)) [] -> Int => a, b by cmp@auto
+fn named_swapped(a: Source, b: Source.(Imported | Manual)) [] -> Int => a, b by auto/cmp
 
 comptime fn pick<T is Union>(a: T, b: T) [] -> T => !a, !b {
     return a

@@ -28,9 +28,9 @@ fn main() [use] {
 //--- the same refinement written in the type's body states the same
 export struct Stack<T> canbe Mut {
     items: Mut List<T>
-
-    refn push(s: Mut Stack<T>, value: T) => s: +NonEmpty
 }
+
+refn push<T>(s: Mut Stack<T>, value: T) => s: +NonEmpty
 
 export fn push<T>(s: Mut Stack<T>, value: T) [] -> None => s: Mut, !value {
     s.items.add(value)
@@ -56,8 +56,8 @@ export fn push<T>(s: Mut Stack<T>, value: T) [] -> None => s: Mut, !value {
     s.items.add(value)
 }
 // FILE: main.sv
-import stack.Stack
-import stack.push
+import stack/Stack
+import stack/push
 
 //~ error[qual-refn-scope:top-level-refn]
 refn push<T>(s: Mut Stack<T>, value: T) => s: +NonEmpty
@@ -72,8 +72,8 @@ export fn push<T>(s: Mut Stack<T>, value: T) [] -> None => s: Mut, !value {
     s.items.add(value)
 }
 // FILE: main.sv
-import stack.Stack
-import stack.push
+import stack/Stack
+import stack/push
 
 struct Other {
     n: Int
@@ -90,7 +90,7 @@ export qualifier Filled<T> for List<T> {
     }
 }
 // FILE: main.sv
-import q.Filled
+import q/Filled
 
 struct Box<T> canbe Mut {
     value: T
@@ -121,8 +121,8 @@ export fn push<T>(s: Mut Store<T>, value: T) [] -> None => s: Mut, !value {
     s.value = value
 }
 // FILE: main.sv
-import store.Store
-import store.push
+import store/Store
+import store/push
 
 qualifier Stocked<T> for Store<T> {
     fn qualifies(s: Store<T>) -> Bool {
@@ -158,9 +158,9 @@ export qualifier Stocked<T> for Store<T> {
     }
 }
 // FILE: main.sv
-import store.Store
-import store.Stocked
-import store.push
+import store/Store
+import store/Stocked
+import store/push
 
 //~ error[qual-refn-scope:top-level-refn]
 refn push<T>(s: Mut Store<T>, value: T) => s: +Stocked
@@ -227,19 +227,19 @@ export fn needs_stocked<T>(s: Stocked Store<T>) [] -> Int => s {
 
 refn push<T>(s: Mut Store<T>, value: T) => s: +Stocked
 // FILE: with_claim.sv
-import lib.Store
-import lib.Stocked
-import lib.push
-import lib.needs_stocked
+import lib/Store
+import lib/Stocked
+import lib/push
+import lib/needs_stocked
 
 fn run(s: Mut Store<Int>) [] -> Int {
     push(s, 1)
     return needs_stocked(s)
 }
 // FILE: without_claim.sv
-import lib.Store
-import lib.push
-import lib.needs_stocked
+import lib/Store
+import lib/push
+import lib/needs_stocked
 
 fn run(s: Mut Store<Int>) [] -> Int {
     push(s, 1)
@@ -257,8 +257,8 @@ export fn is_empty<T>(s: Stack<T>) [] -> Bool {
     return s.items.size() == 0
 }
 // FILE: main.sv
-import stack.Stack
-import stack.is_empty
+import stack/Stack
+import stack/is_empty
 
 struct Other {
     n: Int

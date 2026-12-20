@@ -2,7 +2,7 @@
 // compile-time alias has no wire form, whether the alias is named directly, through another alias,
 // inside a tuple or a list, or as the alias of a `noremote` struct. The checker's lowering expands
 // the alias, so the block is read off the written names; the refusal names the type as written.
-import std.net
+import std/net/
 
 noremote type Local = Int
 type Again = Local

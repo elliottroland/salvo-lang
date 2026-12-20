@@ -1,7 +1,7 @@
 // [effect-member-overload] [fn-value-select] An available effect's member is
 // a value by its bare name, as a fn is (R10 D3, the pipeline record B3.6): at a
 // fn-typed position its members compete with the fns of the name, and the
-// winner is a closure over the instance in scope. Before, only `name@Effect`
+// winner is a closure over the instance in scope. Before, only `Effect.name`
 // made a member a value.
 
 struct Point { x: Int }
@@ -33,7 +33,7 @@ effect Logs {
 }
 
 // [effect-at] Detached from a fn-typed position a member names no closure,
-// as `note@Logs` does not.
+// as `Logs.note` does not.
 fn detached() [Logs] -> None {
     //~ error[fn-value-select:member-not-expected]
     let _v = note
@@ -47,7 +47,7 @@ fn passed() [Logs] -> Str {
 
 //--- a member and a fn of one type
 // [fn-overload-ambiguous] A member and a fn fitting the position alike are the
-// ordinary ambiguity, naming the selector forms (`note@Logs`, `note@main`).
+// ordinary ambiguity, naming the selector forms (`Logs.note`, `main/note`).
 effect Logs {
     fn note(s: Str) -> Str => s
 }
@@ -62,5 +62,5 @@ fn passed() [Logs] -> Str {
 }
 
 fn picked() [Logs] -> Str {
-    return "${on_str(note@Logs)}${on_str(note@main)}"
+    return "${on_str(Logs.note)}${on_str(main/note)}"
 }

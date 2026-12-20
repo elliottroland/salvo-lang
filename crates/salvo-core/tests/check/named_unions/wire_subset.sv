@@ -3,7 +3,7 @@
 // (`union-wire:subset-not-yet`): a `Reply` payload, a host result, a type argument of a struct or
 // a union, an array element, and `decode<T>` of a subset itself.
 //--- a_subset_in_a_message_is_accepted
-import std.codec
+import std/codec/
 
 struct Ping {
     n: Int
@@ -30,7 +30,7 @@ actor effect Sink {
 }
 
 //--- a_one_arm_subset_in_a_message_is_accepted
-import std.codec
+import std/codec/
 
 struct Ping {
     n: Int
@@ -56,7 +56,7 @@ actor effect Sink {
 }
 
 //--- a_subset_inside_a_struct_a_message_carries_is_accepted
-import std.codec
+import std/codec/
 
 struct Ping {
     n: Int
@@ -83,7 +83,7 @@ actor effect Sink {
 }
 
 //--- a_subset_in_a_list_or_an_option_is_accepted
-import std.codec
+import std/codec/
 
 struct Ping {
     n: Int
@@ -110,7 +110,7 @@ actor effect Sink {
 }
 
 //--- a_literal_subset_in_a_message_is_accepted
-import std.codec
+import std/codec/
 
 struct Ping {
     n: Int
@@ -139,7 +139,7 @@ actor effect Sink {
 }
 
 //--- a_subset_in_a_reply_is_refused
-import std.codec
+import std/codec/
 
 struct Ping {
     n: Int
@@ -166,7 +166,7 @@ actor effect Source {
 }
 
 //--- a_subset_as_a_struct_argument_in_a_message_is_placed
-import std.codec
+import std/codec/
 
 struct Ping {
     n: Int
@@ -192,7 +192,7 @@ actor effect Sink {
 }
 
 //--- decode_of_a_subset_is_placed
-import std.codec
+import std/codec/
 
 struct Ping {
     n: Int
@@ -218,7 +218,7 @@ fn read(b: Bytes) -> None {
 }
 
 //--- a_struct_a_message_carries_with_a_subset_argument_is_placed
-import std.codec
+import std/codec/
 
 struct Ping {
     n: Int
@@ -247,7 +247,7 @@ actor effect Sink {
 }
 
 //--- a_subset_of_a_union_whose_payload_is_a_subset_is_refused
-import std.codec
+import std/codec/
 
 struct Ping {
     n: Int
@@ -277,7 +277,7 @@ actor effect Sink {
 }
 
 //--- a_struct_with_a_subset_argument_is_placed_at_decode
-import std.codec
+import std/codec/
 
 struct Ping {
     n: Int
@@ -306,7 +306,7 @@ fn read(b: Bytes) -> None {
 }
 
 //--- a_union_that_mixes_a_literal_with_another_arm_is_refused
-import std.codec
+import std/codec/
 
 struct Ping {
     n: Int
@@ -334,7 +334,7 @@ actor effect Sink {
 }
 
 //--- a_subset_as_the_argument_of_a_named_union_is_refused
-import std.codec
+import std/codec/
 
 struct Ping {
     n: Int

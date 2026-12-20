@@ -3,7 +3,7 @@
 // (`throw-try:no-free-union`, asking for a named union).
 
 //--- one_type_is_the_error
-import std.throw
+import std/throw/
 
 fn f(n: Int) [Throw<Str>] -> Int {
     if n > 1 {
@@ -21,7 +21,7 @@ fn main() [] -> Int {
 }
 
 //--- several_structs_collect_into_a_free_union
-import std.throw
+import std/throw/
 
 struct A { x: Int }
 struct B { y: Int }
@@ -49,7 +49,7 @@ fn main() [] -> Int {
 }
 
 //--- a_named_union_row_is_the_error
-import std.throw
+import std/throw/
 
 type Failure = Text Str | Num Int
 
@@ -68,7 +68,7 @@ fn main() [] -> Int {
 }
 
 //--- plain_types_form_no_free_union
-import std.throw
+import std/throw/
 
 fn s(n: Int) [Throw<Str>] -> Int {
     if n > 1 {
@@ -91,7 +91,7 @@ fn main() [] -> Int {
 }
 
 //--- return_try_against_a_declared_result
-import std.throw
+import std/throw/
 
 fn f(n: Int) [Throw<Str>] -> Int {
     if n > 1 {
@@ -105,7 +105,7 @@ fn run(n: Int) [] -> Result<Int, Str> {
 }
 
 //--- a_body_that_always_throws_has_an_ok_none
-import std.throw
+import std/throw/
 
 fn f() [Throw<Str>] -> Int {
     throw("always")

@@ -4,7 +4,7 @@
 // a fn every path of which calls itself. No call is refused: each is a
 // warning, and resolution is what it always was.
 
-import std.throw
+import std/throw/
 
 // ===== (a) a call with the function's own values =====
 
@@ -448,10 +448,10 @@ struct B {
 //~ error[call-resolve:no-overload]
 //~ error[call-resolve:no-overload]
 //~ error[call-resolve:no-overload]
-type U = A | B : Eq<self> by auto, ToStr<self> by auto, Ordered<self> by auto, Hashed<self> by auto
+type U = A | B : Eq<self> by auto/, ToStr<self> by auto/, Ordered<self> by auto/, Hashed<self> by auto/
 
 // A recursive struct by auto compares its children, which are smaller.
-struct Tree : Eq<self> by auto {
+struct Tree : Eq<self> by auto/ {
     kids: List<Tree>
 }
 
@@ -464,7 +464,7 @@ struct D {
     w: Int
 }
 
-type V = C | D : Eq<self> by auto
+type V = C | D : Eq<self> by auto/
 
 fn eq(a: C, b: C) -> Bool {
     //~ warning[fn-recursion-cycle:same-values]

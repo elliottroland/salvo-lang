@@ -3676,8 +3676,12 @@ fn template_names(f: &FnDecl, names: &FileNames, bound: bool) -> (Vec<Diagnostic
             match expr {
                 // The dot form names a fn too: `xs.size()` is `size(xs)`.
                 Expr::Call { callee, .. } if self.bound => {
-                    if let Expr::Field { field, grouped: false, .. } = &**callee {
-                        self.written(field);
+                    if let Expr::Field { base, field, grouped: false, .. } = &**callee {
+                        // `Console.print(..)` writes the full name: no bare name to hide.
+                        let full_name = matches!(&**base, Expr::Ident(o) if o.name.starts_with(|c: char| c.is_uppercase()));
+                        if !full_name {
+                            self.written(field);
+                        }
                     }
                 }
                 Expr::Ident(id) if self.bound => self.written(id),

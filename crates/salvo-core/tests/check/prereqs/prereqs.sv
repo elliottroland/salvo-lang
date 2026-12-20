@@ -9,9 +9,9 @@
 // module that never imports `Streams` — and a handler of `Files` reaches it as
 // an unwritten dependency. A fn *type* expands the same way, so a fn declared
 // `[Files]` passes where `(Str) [Files] -> Str` is expected.
-import files.Files
-import files.MemFiles
-import streams.Counter
+import files/Files
+import files/MemFiles
+import streams/Counter
 
 fn work(f: (Str) [Files] -> Str) [Files] -> Str {
     return "${f("a")} ${next_id()}"
@@ -53,7 +53,7 @@ export handler Counter() for Streams {
 }
 
 // FILE: files.sv
-import streams.Streams
+import streams/Streams
 
 export effect Files [Streams] {
     fn open(path: Str) -> Str => path
@@ -73,7 +73,7 @@ export handler MemFiles() for Files {
 // `streams.Streams`, whose member is callable without an import. Before the
 // expansion moved into the checker it was an AST rewrite that injected the
 // name into the using file, and this program was a name clash.
-import files.Files
+import files/Files
 
 effect Streams {
     fn other() -> Int
@@ -147,7 +147,7 @@ export handler HX() for X {
 }
 
 // FILE: m.sv
-import x.X
+import x/X
 export effect Y {
     fn y() -> Int
 }
@@ -156,8 +156,8 @@ export handler HY() [X] for Y {
 }
 
 // FILE: deps.sv
-import m.HY
-import x.HX
+import m/HY
+import x/HX
 fn main() [use] {
     use HX()
     use HY()

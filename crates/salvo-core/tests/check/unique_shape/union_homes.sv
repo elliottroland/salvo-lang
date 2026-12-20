@@ -54,14 +54,14 @@ export fn eq<V>(a: Alias<V>, b: Alias<V>) [] -> Bool => a, b { return true }
 // A named union is its own home, a named union among its arms too: `Pair`
 // is declared here, so its `eq` is this file's.
 export type Pair = Json | Str
-export fn eq(a: Pair, b: Pair) [] -> Bool => a, b by eq@auto
+export fn eq(a: Pair, b: Pair) [] -> Bool => a, b by auto/eq
 
 //--- refused_where_an_arm_is_another_files
 // FILE: claims.sv
 export provenance qualifier Valid<T> for T
 
 // FILE: json.sv
-import claims
+import claims/
 
 export namespace Parse {
     export struct Number { value: Int }
@@ -83,10 +83,10 @@ export fn hash(j: Json) [] -> Long => j { return 0L }
 export fn to_str(a: Plain.(Json | Str)) [] -> Str => a { return "p" }
 // Each named union of the same arms is a type of its own, at home here: a
 // clause on one, or a written fn on another, is this file's.
-export type Key = Json | Str : Eq<self> by auto
-export type HashedKey = Json | Str : Hashed<self> by auto
+export type Key = Json | Str : Eq<self> by auto/
+export type HashedKey = Json | Str : Hashed<self> by auto/
 export type Plain = Json | Str
-export fn eq(a: Plain, b: Plain) [] -> Bool => a, b by auto
+export fn eq(a: Plain, b: Plain) [] -> Bool => a, b by auto/
 // Through aliases: an alias of one type is that type (`Id<Str>` is `Str`),
 // a qualified alias is its qualifier's (`Okish<V>` is `Valid V`, `claims`'),
 // and an argument of a concrete type is that type's (`Twice<Str>` holds
@@ -111,7 +111,7 @@ export fn to_str(g: G<Str>) [] -> Str => g { return "g" }
 // A clause on a generic named union is refused at its `by` site too.
 //~ error[union-decl:untagged-variable]
 //~ error[union-arm-home:by-clause]
-export type Opt<T> = T | Nul : Eq<self> by auto
+export type Opt<T> = T | Nul : Eq<self> by auto/
 // `Valid T` is `claims`'.
 //~ error[union-arm-home:foreign-arm]
 //~ error[union-set:none]
@@ -131,7 +131,7 @@ export fn cmp<T>(a: Good Valid T | Nul, b: Good Valid T | Nul) [] -> Int => a, b
 export fn to_str<T>(a: Mut T | Nul) [] -> Str => a { return "m" }
 
 // FILE: main.sv
-import json
+import json/
 
 // `None` alone is `std.core.union`'s.
 //~ error[union-arm-home:only-none]
@@ -175,10 +175,10 @@ fn eq(a: IdStr Id<Str> | IdInt Id<Int>, b: IdStr Id<Str> | IdInt Id<Int>) [] -> 
 // out in an importing file names the union (it holds the set), and `==` on
 // it is the union's.
 // FILE: lib.sv
-export type StrOrInt = Str | Int : Eq<self> by auto
+export type StrOrInt = Str | Int : Eq<self> by auto/
 
 // FILE: main.sv
-import lib.StrOrInt
+import lib/StrOrInt
 
 fn same(a: Str | Int, b: Str | Int) [] -> Bool => a, b {
     return a == b
@@ -188,12 +188,12 @@ fn same(a: Str | Int, b: Str | Int) [] -> Bool => a, b {
 // A function in the union's body is the union's own, declared in its file;
 // its operands lift into the union as any argument does.
 // FILE: lib.sv
-export type StrOrInt = Str | Int {
-    fn eq(a: StrOrInt, b: StrOrInt) [] -> Bool => a, b { return true }
-}
+export type StrOrInt = Str | Int
+
+export fn StrOrInt.eq(a: StrOrInt, b: StrOrInt) [] -> Bool => a, b { return true }
 
 // FILE: main.sv
-import lib.StrOrInt
+import lib/StrOrInt
 
 fn main() [use] {
     use StdConsole()

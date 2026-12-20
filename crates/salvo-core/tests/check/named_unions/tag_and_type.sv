@@ -1,6 +1,6 @@
 // [union-decl-self-qualified] A tag and a type of one name. In a declaration
 // a bare arm name is the type when a type of that name is in scope, and a tag otherwise; the
-// declaration's own name before a dot (`Stops.Cancelled`) always writes the tag; `Cancelled@errors`
+// declaration's own name before a dot (`Stops.Cancelled`) always writes the tag; `errors/Cancelled`
 // always names the type, in every type position.
 
 //--- a_bare_arm_is_the_type_when_a_type_of_its_name_is_in_scope
@@ -95,27 +95,27 @@ fn main() -> None {
 }
 
 //--- a_type_is_named_through_its_module_in_every_type_position
-import errors.Cancelled
+import errors/Cancelled
 
 struct Holder {
-    c: Cancelled@errors
+    c: errors/Cancelled
 }
 
 type Stops = Timeout | Stops.Cancelled Int
 
-type Either = Cancelled@errors | Int
+type Either = errors/Cancelled | Int
 
-fn fresh(why: Str) -> Cancelled@errors => !why {
-    return Cancelled@errors { why: why }
+fn fresh(why: Str) -> errors/Cancelled => !why {
+    return errors/Cancelled { why: why }
 }
 
-fn all(cs: List<Cancelled@errors>) -> Int {
+fn all(cs: List<errors/Cancelled>) -> Int {
     return cs.size()
 }
 
 fn test(v: Either) -> Int {
     return when v {
-        is Cancelled@errors { 1 }
+        is errors/Cancelled { 1 }
         is Int { 2 }
     }
 }
@@ -219,7 +219,7 @@ fn main() -> None {
 type AV = S Str | Bool Bool | Null Bool
 
 fn f(v: AV) -> Int {
-    if v is Bool@std.core.basic {
+    if v is std/core/basic/Bool {
         return 1
     }
     //~ error[is-union:no-arm-matches]

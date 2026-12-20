@@ -2,7 +2,7 @@
 // of another member leaves it as a `Failure` with the member's text. The conversion is the
 // test body's alone: any other fn still has to cover what it throws.
 
-import std.throw
+import std/throw/
 
 export struct Boom {
     code: Int
@@ -61,7 +61,7 @@ fn a_helper_is_no_test_body() [Throw<Failure>] -> None {
 
 // FILE: wrapped.sv
 
-import std.throw
+import std/throw/
 
 export struct Wrapped<T> {
     inner: T

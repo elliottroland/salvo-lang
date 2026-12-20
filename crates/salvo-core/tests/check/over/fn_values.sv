@@ -82,7 +82,7 @@ type IntOrStr = Int | Str
 type JsonOrStr = Json | Str
 
 //--- callees
-// `f@module`, an effect member, a namespaced fn, an implicit parameter of
+// `module/f`, an effect member, a namespaced fn, an implicit parameter of
 // the enclosing fn and a fn-typed local as the callee.
 namespace Geo {
     fn area(s: Int) [] -> Int { return s }
@@ -100,12 +100,12 @@ fn apply<T, R>(x: T, g: (v: T) -> R) [] -> R { return g(x) }
 
 fn scoped(u: Int | Str) [] -> Str {
     //~ warning[fn-overload-at:not-needed]
-    return apply(u, text@main over Int | Str)
+    return apply(u, main/text over Int | Str)
 }
 
 fn piped(u: Int | Str, g: (v: Int | Str) [Pipe] -> Str) -> Str { return g(u) }
 fn member(u: Int | Str) [Pipe] -> Str {
-    return piped(u, shut@Pipe over Int | Str)
+    return piped(u, Pipe.shut over Int | Str)
 }
 
 fn spaced(u: Int | Str) [] -> Int {

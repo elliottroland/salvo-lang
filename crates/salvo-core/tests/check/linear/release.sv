@@ -9,8 +9,8 @@
 // author is most likely to forget: an early `return`, a `break`, and a call
 // that may throw.
 
-import std.throw
-import std.process
+import std/throw/
+import std/process/
 
 linear struct Handle {
     fd: Int

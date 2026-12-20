@@ -77,7 +77,7 @@ fn flat_by_a_plain_binding() [] -> Int {
 //--- e_throw_a_union_try_and_thrown
 // (e) `Throw<Failure>` over a named union carries its arms, and `try` yields
 // `Result<T, M>` over the performed messages.
-import std.throw
+import std/throw/
 
 type Failure = Str | Int
 

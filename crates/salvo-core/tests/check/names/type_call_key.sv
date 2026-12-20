@@ -41,7 +41,7 @@ struct Foo_Bar {
 
 qualifier Foo for Bar
 
-fn Foo_Bar(n: Int) [] -> Foo_Bar {
+constructor fn Foo_Bar.new(n: Int) [] -> Foo_Bar {
     return Foo_Bar { size: n }
 }
 
@@ -62,7 +62,7 @@ struct Foo_Bar {
 
 qualifier Foo for Bar
 
-fn Foo_Bar(n: Int) [] -> Foo_Bar {
+constructor fn Foo_Bar.new(n: Int) [] -> Foo_Bar {
     return Foo_Bar { size: n }
 }
 

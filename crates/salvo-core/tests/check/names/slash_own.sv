@@ -100,7 +100,7 @@ export fn pick(n: Int) -> Int {
     return n
 }
 // FILE: main.sv
-import other
+import other/
 
 fn pick(n: Int) -> Int {
     return n + 1

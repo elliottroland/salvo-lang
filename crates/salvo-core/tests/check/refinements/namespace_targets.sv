@@ -36,9 +36,9 @@ qualifier Full for Bag {
     fn qualifies(b: Bag) -> Bool {
         return b.n > 0
     }
-
-    refn Bag.push(b: Mut Bag, n: Int) => b: +Full
 }
+
+refn Bag.push(b: Mut Bag, n: Int) => b: +Full
 
 fn take(b: Full Bag) [] -> Int {
     return b.n
@@ -100,9 +100,9 @@ qualifier Full for Bag {
     fn qualifies(b: Bag) -> Bool {
         return b.n > 0
     }
-
-    refn Inner.push(b: Mut Bag, n: Int) => b: +Full
 }
+
+refn Inner.push(b: Mut Bag, n: Int) => b: +Full
 
 fn take(b: Full Bag) [] -> Int {
     return b.n
@@ -157,9 +157,9 @@ qualifier Full for Bag {
     fn qualifies(b: Bag) -> Bool {
         return b.n > 0
     }
-
-    refn push(b: Mut Bag, n: Int) => b: +Full
 }
+
+refn push(b: Mut Bag, n: Int) => b: +Full
 
 fn take(b: Full Bag) [] -> Int {
     return b.n
@@ -218,10 +218,10 @@ qualifier Full for Bag {
     fn qualifies(b: Bag) -> Bool {
         return b.n > 0
     }
-
-    //~ error[qual-refn-match:no-function]
-    refn Basket.push(b: Mut Bag, n: Int) => b: +Full
 }
+
+//~ error[qual-refn-match:no-function]
+refn Basket.push(b: Mut Bag, n: Int) => b: +Full
 
 //--- a namespace whose functions the parameters do not fit is an error
 export struct Bag canbe Mut {
@@ -256,10 +256,10 @@ qualifier Full for Bag {
     fn qualifies(b: Bag) -> Bool {
         return b.n > 0
     }
-
-    //~ error[qual-refn-match:no-overload]
-    refn Bag.push(b: Mut Bag, n: Int, extra: Int) => b: +Full
 }
+
+//~ error[qual-refn-match:no-overload]
+refn Bag.push(b: Mut Bag, n: Int, extra: Int) => b: +Full
 
 //--- the same refinement twice in one owner is an error, one that differs is not
 export struct Bag canbe Mut {
@@ -294,13 +294,16 @@ qualifier Full for Bag {
     fn qualifies(b: Bag) -> Bool {
         return b.n > 0
     }
-
-    refn Bag.push(b: Mut Bag, n: Int) => b: +Full
-    //~ error[qual-refn:duplicate]
-    refn Bag.push(b: Mut Bag, n: Int) => b: +Full
-    refn Sack.push(b: Mut Bag, n: Int) => b: +Full
-    refn push(b: Mut Bag, n: Int) => b: +Full
 }
+
+refn Bag.push(b: Mut Bag, n: Int) => b: +Full
+
+//~ error[qual-refn:duplicate]
+refn Bag.push(b: Mut Bag, n: Int) => b: +Full
+
+refn Sack.push(b: Mut Bag, n: Int) => b: +Full
+
+refn push(b: Mut Bag, n: Int) => b: +Full
 
 //--- a module and a namespace together scope a target
 // FILE: shop.sv
@@ -327,9 +330,9 @@ qualifier Full for Bag {
     fn qualifies(b: Bag) -> Bool {
         return b.n > 0
     }
-
-    refn shop/Bag.push(b: Mut Bag, n: Int) => b: +Full
 }
+
+refn shop/Bag.push(b: Mut Bag, n: Int) => b: +Full
 
 fn take(b: Full Bag) [] -> Int {
     return b.n
@@ -364,7 +367,7 @@ qualifier Full for Bag {
     fn qualifies(b: Bag) -> Bool {
         return b.n > 0
     }
-
-    //~ error[qual-refn-match:no-overload]
-    refn other/Bag.push(b: Mut Bag, n: Int) => b: +Full
 }
+
+//~ error[qual-refn-match:no-overload]
+refn other/Bag.push(b: Mut Bag, n: Int) => b: +Full

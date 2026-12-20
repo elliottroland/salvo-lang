@@ -12,10 +12,10 @@
 // others (the frame-drop message moved to the IR analysis [ir-analyze],
 // but this `when` leaves `text` owned on one path, which the fate-conflict
 // check — kept in the AST checker — catches first).
-import std.fs
-import std.fs.path
-import std.fs.host
-import std.stream.host
+import std/fs/
+import std/fs/path/
+import std/fs/host/
+import std/stream/host/
 
 fn main() [use] -> None {
     use StdConsole()
@@ -33,10 +33,10 @@ fn main() [use] -> None {
 
 //--- an_ignored_fs_failure_is_acknowledged
 // `ignore` says the not-looking was deliberate.
-import std.fs
-import std.fs.path
-import std.fs.host
-import std.stream.host
+import std/fs/
+import std/fs/path/
+import std/fs/host/
+import std/stream/host/
 
 fn main() [use] -> None {
     use StdConsole()
@@ -54,10 +54,10 @@ fn main() [use] -> None {
 //--- a_detached_fs_failure_is_acknowledged
 // `detach` hands back the bare `FsError`, which `to_str` renders — the
 // shape that replaced a read of the old wrapper.
-import std.fs
-import std.fs.path
-import std.fs.host
-import std.stream.host
+import std/fs/
+import std/fs/path/
+import std/fs/host/
+import std/stream/host/
 
 fn main() [use] -> None {
     use StdConsole()

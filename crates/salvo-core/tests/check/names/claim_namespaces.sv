@@ -97,30 +97,6 @@ fn short_tail(p: Pt2, i: Idx(p) Int) [] -> Int {
     return Pt2.at(p, i)
 }
 
-//--- a qualifier body and a dotted head of its name are one namespace
-qualifier Odd for Int {
-    fn qualifies(n: Int) -> Bool {
-        return n % 2 == 1
-    }
-
-    fn twice(n: Int) -> Int {
-        return n * 2
-    }
-}
-
-//~ error[ns-claim:body-and-namespace]
-fn Odd.twice(n: Int) -> Int {
-    return n * 3
-}
-
-fn Odd.thrice(n: Int) -> Int {
-    return n * 3
-}
-
-fn use_thrice(n: Int) [] -> Int {
-    return Odd.thrice(n)
-}
-
 //--- a block of a qualifier's name is a second namespace of it
 //~ error[name-kind:block]
 qualifier Even2 for Int {

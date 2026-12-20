@@ -6,8 +6,8 @@
 //!
 //! - over the heap declarations and their prelude: a local named in a type's
 //!   slot (also warned unused, and the annotation mismatch); an unknown
-//!   identity, an unknown `cmp@Nothing` selector and a partial type-argument
-//!   list were each reported twice until 2026-10-30, and are asserted exact;
+//!   identity and a partial type-argument list were each reported twice until
+//!   2026-10-30, and are asserted exact;
 //! - over the prelude: a slot in a fn's `<…>` (two errors), and a bare value
 //!   two provenance arms accept (`type-union:no-arm`, "no arm accepts", beside
 //!   the return mismatch);
@@ -210,27 +210,6 @@ fn run(h: Heap<Person>(nowhere) Mut List<Person>) [] -> Int => h {
     assert!(
         errs == ["cmp-carry:unknown-fn"],
         "expected the unknown-function error: {errs:?}"
-    );
-}
-
-/// `cmp@Person` names the canonical [fn-attached]; `cmp@Nothing` names
-/// nowhere, and the error says where one would live.
-#[test]
-fn a_selector_must_name_a_declaration() {
-    let errs = errors_with_heap(
-        r#"
-import heap.Person
-import heap.Heap
-
-fn run(h: Heap<Person>(cmp@Nothing) Mut List<Person>) [] -> Int => h {
-    return 0
-}
-"#,
-    );
-    // Once (twice until 2026-10-30, ROADMAP 0ar).
-    assert!(
-        errs == ["fn-attached:no-identity-on-type"],
-        "expected the selector error: {errs:?}"
     );
 }
 

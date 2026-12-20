@@ -12602,7 +12602,8 @@ Conventions:
     template's file *can* see is an error at the template, once, wherever
     it is stamped (`comptime-hygiene:ambiguous-name`): the template has not
     said which it means. A selector written in a template is never "not
-    needed" [fn-overload-at].
+    needed" [fn-overload-at]. A full name says which as well: `module/name`
+    and `Type.name` or `Effect.member` (`Console.print(…)`) are not bare names.
   * Checked over the written template, before stamping, against what its
     file sees (`comptime::template_names`): a name some binding of the body
     has is taken as that local wherever it is written, which can miss an

@@ -79,7 +79,7 @@ fn same(a: U, b: U) [] -> Bool => a, b by same
 //--- the_next_function_takes_the_arm
 // `Pair`'s arm `Json` has no `eq` of its own: with the stamp left out,
 // `Json?`'s takes it.
-struct Num : Eq<self> by auto {
+struct Num : Eq<self> by auto/ {
     value: Int
 }
 
@@ -93,13 +93,13 @@ fn eq(a: Json?, b: Json?) [] -> Bool => a, b {
 
 type Pair = Json | Str
 
-fn eq(a: Pair, b: Pair) [] -> Bool => a, b by eq@auto
+fn eq(a: Pair, b: Pair) [] -> Bool => a, b by auto/eq
 
 //--- fills_through_a_container_still_reach_the_stamp
 // `weight@[site](t.kids)` picks the `List` function, whose implicit `weight(T)`
 // at `T = Tree` is the stamp: the exclusion is the call's own, so it recurses.
 // So does std's derived `eq` on `Tree`.
-struct Tree : Eq<self> by auto {
+struct Tree : Eq<self> by auto/ {
     kids: List<Tree>
 }
 

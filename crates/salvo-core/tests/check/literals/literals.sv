@@ -84,7 +84,7 @@ fn built(ys: Mut List<Cmd>) [] -> None => ys {
     let _ok = List<Cmd>("go", Move 3)
     add(ys, "stop")
     let _one = takes<Cmd>("go")
-    //~ error[call-resolve:no-overload]
+    //~ error[ctor-sugar:no-fit]
     let _bad = List<Cmd>("bogus")
     //~ error[call-resolve:no-overload]
     add(ys, "other")

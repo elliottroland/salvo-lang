@@ -14,12 +14,13 @@ export comptime fn cmp<T is Struct>(cmp: T, b: T) [] -> Int => cmp, b {
     return 0
 }
 // FILE: main.sv
-import derive
+import derive/
 
 struct P : Ordered<self> {
     x: Int
-    fn cmp(cmp: P, b: P) -> Int by derive
 }
+
+fn P.cmp(cmp: P, b: P) -> Int by derive/cmp
 
 fn probe() [] -> Int {
     return cmp(P { x: 1 }, P { x: 2 })

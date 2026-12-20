@@ -1,6 +1,6 @@
 // [mod-import] [fn-reach] An import of a base name brings every fn of the
 // module that has it, the flat ones and the namespaced ones alike, each a bare
-// candidate: `import m.peek` reaches `Heap.peek` and `Deque.peek`, and a call
+// candidate: `import m/peek` reaches `Heap.peek` and `Deque.peek`, and a call
 // ranks them by its arguments.
 
 // FILE: m.sv
@@ -35,10 +35,10 @@ fn hidden() -> Int {
 }
 
 // FILE: main.sv
-import m.Heap
-import m.Deque
-import m.peek
-import m.show
+import m/Heap
+import m/Deque
+import m/peek
+import m/show
 
 // [fn-reach] Both namespaced fns are candidates for the bare name; the
 // argument chooses.
@@ -80,7 +80,7 @@ export fn there() -> Int {
 
 // FILE: main.sv
 //~ error[mod-import:unresolved]
-import m.nothing
+import m/nothing
 
 //--- an unexported base name is not imported
 // FILE: m.sv
@@ -94,7 +94,7 @@ fn Heap.quiet(h: Heap) -> Int {
 
 // FILE: main.sv
 //~ error[mod-export:not-exported]
-import m.quiet
+import m/quiet
 
 //--- an aliased import of a base name names the whole set by the alias
 // FILE: m.sv
@@ -115,9 +115,9 @@ export fn Deque.peek(d: Deque) -> Int {
 }
 
 // FILE: main.sv
-import m.Heap
-import m.Deque
-import m.peek as look
+import m/Heap
+import m/Deque
+import m/peek as look
 
 fn aliased(h: Heap, d: Deque) [] -> Int {
     return look(h) + look(d)
@@ -142,9 +142,9 @@ fn Deque.peek(d: Deque) -> Int {
 }
 
 // FILE: main.sv
-import m.Heap
-import m.Deque
-import m.peek
+import m/Heap
+import m/Deque
+import m/peek
 
 fn only_the_exported(h: Heap, d: Deque) [] -> Int {
     //~ error[call-resolve:no-overload]

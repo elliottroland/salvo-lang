@@ -214,19 +214,19 @@ type Shape = (
     | Str
 )
 
-struct Pin : ToStr<self> by auto {}
-struct Flag : ToStr<self> by auto {}
+struct Pin : ToStr<self> by auto/ {}
+struct Flag : ToStr<self> by auto/ {}
 
 type Mark = (
     Pin
     | Flag
-) : ToStr<self> by auto
+) : ToStr<self> by auto/
 
 type Body = (Int
-    | Bool) {
-    fn size(b: Body) [] -> Int {
-        return 1
-    }
+    | Bool)
+
+fn Body.size(b: Body) [] -> Int {
+    return 1
 }
 
 effect Store {

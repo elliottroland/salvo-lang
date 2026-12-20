@@ -74,7 +74,7 @@ export namespace Attr {
 }
 
 // FILE: main.sv
-import lib.Attr
+import lib/Attr
 
 fn pick() [] -> Attr.S {
     return Attr.S { value: "x" }
@@ -88,7 +88,7 @@ namespace Attr {
 
 // FILE: main.sv
 //~ warning[mod-namespace:exports-nothing]
-import lib.Attr
+import lib/Attr
 
 //~ error[name-resolve:unknown-type]
 fn pick() [] -> Attr.S {
@@ -102,5 +102,5 @@ fn pick() [] -> Attr.S {
 // flattened, at parse time).
 namespace X {
     //~ error[mod-namespace:not-a-declaration]
-    import std.core.Str
+    import std/core/seq/map
 }

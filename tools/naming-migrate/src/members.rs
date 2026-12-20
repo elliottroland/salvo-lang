@@ -287,7 +287,7 @@ impl<'v, 'o> Pass<'v, 'o> {
     }
 
     fn unchecked(&self) -> bool {
-        !self.view.checks && !self.view.fragment
+        !self.view.checks && !self.view.fragment && std::env::var_os("NAMING_MIGRATE_UNCHECKED_MEMBERS").is_none()
     }
 
     #[allow(clippy::too_many_arguments)]

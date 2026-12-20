@@ -168,6 +168,21 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-26 — The check data is written in the new naming (naming P7b) ([comptime-hygiene] [name-reserved])
+
+NAMING_PLAN.md P7b. `crates/salvo-core/tests/check/` (449 files) went through the migration tool (`--only all`; a tool switch, `NAMING_MIGRATE_UNCHECKED_MEMBERS`, lets the
+`members` group move body members in programs that do not check, since most check data annotates an error on purpose), then by hand where the tool does not read.
+- **Result**: 133 files changed; every `import a.b`, `name@module`, `name@Type`, `name@Effect`, `by` clause and body member of the check data is in the new form, except what
+  `notes/NM-P7b.md` lists as kept: type-named heads that test head behaviour until P8a, body members in three refusal cases, and four selectors naming an obligation-stamped fn.
+  Check data is green with and without `SALVO_REFUSE_BODY_MEMBERS=1 SALVO_REFUSE_UNMARKED_MODULE_IMPORT=all`.
+- **Deleted with the feature** (the subject was a removed form): `overloads/rename.sv`, the four `rename fn` parse cases, `overload_tests.rs`, and the cases of the body forms
+  (`ns-claim:body-and-namespace`, `fn-dotted-head:in-body`, `qual-whynot:on-fn`, `actor-replyto:selector`, `effect-at:unknown-effect`).
+- **Two compiler fixes the data found**: a template's `Console.print(..)` is a full name, not the bare dot call `print` (`comptime-hygiene:ambiguous-name`); a later
+  segment of a `/` path is checked for the reserved trailing `_`.
+- **Batch-1 group B closed**: four cases expect `ctor-sugar:no-fit`; `names/namespaces.sv` imports a name of one module.
+- **Open, for the user**: an obligation-stamped fn (`: Ordered<self> by auto/`) has no dotted name, so `cmp@Point` has no new spelling; a dotted head on a literal union and a
+  dotted head beside a stamp are not refused (P8b's uniqueness covers the second).
+
 ### 2026-12-26 — The examples and the AWS module are written in the new naming (naming P7a)
 
 NAMING_PLAN.md P7a. `examples/**` and `modules/aws` went through the migration tool (`--only all`, with the std table; 28 files, 0 skipped, 0 not checking), then by hand

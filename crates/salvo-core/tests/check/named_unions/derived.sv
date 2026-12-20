@@ -4,7 +4,7 @@
 // stamped at an instance, where the row arm is one arm per member.
 
 //--- a_union_of_tags_derives_its_functions
-type Shape = Circle Int | Square Int | Gone | Labeled Str : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto, ToStr<self> by auto
+type Shape = Circle Int | Square Int | Gone | Labeled Str : Eq<self> by auto/, Hashed<self> by auto/, Ordered<self> by auto/, ToStr<self> by auto/
 
 fn same(a: Shape, b: Shape) [] -> Bool => a, b {
     return a == b
@@ -23,7 +23,7 @@ fn text(a: Shape) [] -> Str => a {
 }
 
 //--- a_generic_union_of_tags_derives_its_functions
-type Either<T> = Left T | Right Str | Nul : Eq<self> by auto, Hashed<self> by auto
+type Either<T> = Left T | Right Str | Nul : Eq<self> by auto/, Hashed<self> by auto/
 
 fn same(a: Either<Int>, b: Either<Int>) [] -> Bool => a, b {
     return a == b
@@ -32,17 +32,17 @@ fn same(a: Either<Int>, b: Either<Int>) [] -> Bool => a, b {
 //--- an_arm_without_the_function_is_reported_at_the_stamp
 struct Plain { n: Int }
 //~ error[call-resolve:no-overload]
-type Held = Some2 Plain | Nothing2 : Eq<self> by auto
+type Held = Some2 Plain | Nothing2 : Eq<self> by auto/
 
 //--- a_union_with_a_row_is_stamped_at_an_instance
-struct ParseError : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto { at: Int }
-struct HttpError : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto { code: Int }
+struct ParseError : Eq<self> by auto/, Hashed<self> by auto/, Ordered<self> by auto/ { at: Int }
+struct HttpError : Eq<self> by auto/, Hashed<self> by auto/, Ordered<self> by auto/ { code: Int }
 //~ error[union-derive:row-clause]
-type Outcome<T, ...E> = Done T ?| Fail ...E : Eq<self> by auto
+type Outcome<T, ...E> = Done T ?| Fail ...E : Eq<self> by auto/
 
-fn eq(a: Outcome<Int, ParseError | HttpError>, b: Outcome<Int, ParseError | HttpError>) [] -> Bool => a, b by eq@auto
-fn hash(value: Outcome<Int, ParseError | HttpError>) [] -> Long => value by hash@auto
-fn cmp(a: Outcome<Int, ParseError | HttpError>, b: Outcome<Int, ParseError | HttpError>) [] -> Int => a, b by cmp@auto
+fn eq(a: Outcome<Int, ParseError | HttpError>, b: Outcome<Int, ParseError | HttpError>) [] -> Bool => a, b by auto/eq
+fn hash(value: Outcome<Int, ParseError | HttpError>) [] -> Long => value by auto/hash
+fn cmp(a: Outcome<Int, ParseError | HttpError>, b: Outcome<Int, ParseError | HttpError>) [] -> Int => a, b by auto/cmp
 
 fn same(a: Outcome<Int, ParseError | HttpError>, b: Outcome<Int, ParseError | HttpError>) [] -> Bool => a, b {
     return a == b
@@ -51,9 +51,9 @@ fn same(a: Outcome<Int, ParseError | HttpError>, b: Outcome<Int, ParseError | Ht
 //--- a_named_union_arm_with_only_an_optionals_function_takes_it
 // [comptime-site-self] The arm `Json` of `Pair` has no `eq` of its own: the stamp's `eq@[site]`
 // leaves the stamp out, so `Json?`'s `eq` takes the arm.
-struct Num : Eq<self> by auto { value: Int }
+struct Num : Eq<self> by auto/ { value: Int }
 struct Nul {}
 type Json = Num | Nul
 fn eq(a: Json?, b: Json?) [] -> Bool => a, b { return true }
 type Pair = Json | Str
-fn eq(a: Pair, b: Pair) [] -> Bool => a, b by eq@auto
+fn eq(a: Pair, b: Pair) [] -> Bool => a, b by auto/eq

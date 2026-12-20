@@ -132,8 +132,9 @@ qualifier Held(box: Box) for Key {
     fn qualifies(key: Key, box: Box) -> Bool {
         return box.n > 0
     }
-    refn grow(box: Mut Box) => box: preserve Held
 }
+
+refn grow(box: Mut Box) => box: preserve Held
 
 fn grow(box: Mut Box) [] -> None => box: Mut {
     box.n = box.n + 1

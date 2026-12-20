@@ -44,8 +44,8 @@ effect Net {
 }
 
 fn shut_both(a: OutFile) [Fs, Net] -> Str => !a {
-    let code = close@Fs(a)
-    let msg = close@Net(7)
+    let code = Fs.close(a)
+    let msg = Net.close(7)
     return "${code}${msg}"
 }
 

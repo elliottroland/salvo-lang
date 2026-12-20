@@ -5,33 +5,33 @@
 // union's own body is at home there, whatever its arms are.
 
 //--- an_eq_over_its_arms_fills_itself
-type J = Arr List<J> | Str : Eq<self> {
-    fn eq(a: J, b: J) -> Bool {
-        return eq(a, b) over * else { false }
-    }
+type J = Arr List<J> | Str : Eq<self>
+
+fn J.eq(a: J, b: J) -> Bool {
+    return eq(a, b) over * else { false }
 }
 
 //--- a_derived_eq
-type J = Arr List<J> | Str : Eq<self> by auto
+type J = Arr List<J> | Str : Eq<self> by auto/
 
 //--- a_body_function_is_at_home_in_its_union
-type K = Brr List<K> | Str : Eq<self> {
-    fn eq(a: K, b: K) -> Bool {
-        return true
-    }
+type K = Brr List<K> | Str : Eq<self>
+
+fn K.eq(a: K, b: K) -> Bool {
+    return true
 }
 
 //--- a_to_str_over_its_containers
-type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Null : ToStr<self> {
-    fn to_str(json: Json) -> Str {
-        return when json {
-            is Object o { o.to_str() }
-            is Array a { a.to_str() }
-            is Str s { "\"${s}\"" }
-            is Number n { n.to_str() }
-            is Bool b { b.to_str() }
-            is Null { "null" }
-        }
+type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Null : ToStr<self>
+
+fn Json.to_str(json: Json) -> Str {
+    return when json {
+        is Object o { o.to_str() }
+        is Array a { a.to_str() }
+        is Str s { "\"${s}\"" }
+        is Number n { n.to_str() }
+        is Bool b { b.to_str() }
+        is Null { "null" }
     }
 }
 
@@ -39,10 +39,10 @@ type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Nul
 // The `Object` arm reaches `Map`'s `eq` (its identities are no part of the payload's type) and
 // the `Number` arm `Number`'s; `Null` has no payload, so its leaf is answered by the tag (two
 // `Null`s are equal) and never reaches this `eq` again [call-over-unit].
-type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Null : Eq<self> {
-    fn eq(a: Json, b: Json) -> Bool {
-        return eq(a, b) over * else { false }
-    }
+type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Null : Eq<self>
+
+fn Json.eq(a: Json, b: Json) -> Bool {
+    return eq(a, b) over * else { false }
 }
 
 //--- the_demo_to_json_folds_an_optional_into_json_null
@@ -55,8 +55,8 @@ fn none_of(j: Json?) -> Json { return j ?: Null }
 //--- two_recursive_unions_of_one_shape_are_two_types
 // [union-recursive] [union-nominal] Relating two unions that name themselves ends: neither is
 // the other, through their arms or as a whole.
-type Json = Array List<Json> | Number : Eq<self> by auto
-type J2 = Array List<J2> | Number : Eq<self> by auto
+type Json = Array List<Json> | Number : Eq<self> by auto/
+type J2 = Array List<J2> | Number : Eq<self> by auto/
 fn f(x: J2) [] -> Int { return 1 }
 fn g(y: Json) [] -> Int {
     //~ error[call-resolve:no-overload]
@@ -68,9 +68,9 @@ fn h(ys: List<Json>) [] -> List<J2> => !ys {
 }
 
 //--- a_generic_reached_for_the_union
-type Json = Object Map<Str, Json> | Array List<Json> | Str | Null {
-    fn to_json(j: Json) -> Json { return Null }
-}
+type Json = Object Map<Str, Json> | Array List<Json> | Str | Null
+
+fn Json.to_json(j: Json) -> Json { return Null }
 fn to_json<T>(value: T?, ?to_json: (T) -> Json) -> Json {
     if value is Some value_some {
         return to_json(value_some)
@@ -95,31 +95,31 @@ fn main() [use] {
 
 //--- an_implicit_wanted_at_an_uninferred_type_says_nothing_more
 // [type-unknown-lenient] `v` could not be typed: its `to_str` is not refused again as a cycle.
-type Json = Object Map<Str, Json> | Array List<Json> | Str | Null : ToStr<self> {
-    fn to_str(json: Json) -> Str {
-        return when json {
-            is Object o {
-                //~ error[struct-field-resolve:not-a-struct]
-                let v = o.value
-                v.to_str()
-            }
-            is Array a { a.to_str() }
-            is Str s { copy(s) }
-            is Null { "null" }
+type Json = Object Map<Str, Json> | Array List<Json> | Str | Null : ToStr<self>
+
+fn Json.to_str(json: Json) -> Str {
+    return when json {
+        is Object o {
+            //~ error[struct-field-resolve:not-a-struct]
+            let v = o.value
+            v.to_str()
         }
+        is Array a { a.to_str() }
+        is Str s { copy(s) }
+        is Null { "null" }
     }
 }
 
 //--- derived_hash_order_and_text_fill_themselves
 // [implicit-recursive] `hash`, `cmp` and `to_str` derived for a union that names itself fill the
 // `List<J>` implicits of their own arms with themselves, as `eq` does.
-type J = Arr List<J> | Str : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto, ToStr<self> by auto
+type J = Arr List<J> | Str : Eq<self> by auto/, Hashed<self> by auto/, Ordered<self> by auto/, ToStr<self> by auto/
 fn use_them(a: J, b: J) [] -> Str {
     return "${a} ${hash(a)} ${cmp(a, b)} ${a == b}"
 }
 
 //--- the_demo_json_derives_eq
-type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Null : Eq<self> by auto
+type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Null : Eq<self> by auto/
 
 //--- a_generic_recursive_union_at_two_arguments
 // [union-recursive] Two instances of one union that names itself are related by their arguments,

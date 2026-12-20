@@ -20,7 +20,7 @@
 // fulfils it — so `cmp` is declared on `Person` and travels with it.
 export struct Person : Ordered<self> { name: Str, age: Int }
 
-export fn cmp(a: Person, b: Person) [] -> Int => a, b {
+export fn Person.cmp(a: Person, b: Person) [] -> Int => a, b {
     return cmp(a.age, b.age)
 }
 
@@ -59,15 +59,15 @@ export fn heapify<T>(list: Mut List<T>, elem: T, ?cmp: (T, T) -> Int) [] -> None
 }
 
 // FILE: main.sv
-import heaps.Person
-import heaps.Heap
-import heaps.Ranked
-import heaps.by_name
-import heaps.empty_heap
-import heaps.empty_ranked
-import heaps.heap_push
-import heaps.heap_size
-import heaps.heapify
+import heaps/Person
+import heaps/Heap
+import heaps/Ranked
+import heaps/by_name
+import heaps/empty_heap
+import heaps/empty_ranked
+import heaps/heap_push
+import heaps/heap_size
+import heaps/heapify
 
 // The round trip: build under an ordering, push under the same one, read the
 // size without naming it. What the caller never writes is the ordering — it
@@ -83,7 +83,7 @@ fn round_trip() [] -> Int {
 fn written_again() [] -> Int {
     let h = empty_heap<Person>()
     //~ error[cmp-carry:override-carried]
-    let h2 = heap_push(h, Person {name: "a", age: 3}, cmp = cmp@Person)
+    let h2 = heap_push(h, Person {name: "a", age: 3}, cmp = Person.cmp)
     //~ error[cmp-carry:override-carried]
     let h3 = heap_push(h2, Person {name: "b", age: 4}, cmp = by_name)
     return heap_size(h3)
@@ -93,7 +93,7 @@ fn written_again() [] -> Int {
 // parameter demanding the canonical one, and the diagnostic reads the
 // identity out of the type ("Heap<Person>(by_name)") — which is the whole
 // reason it is in the type.
-fn wants_canonical(h: Heap<Person>(cmp@Person) Mut List<Person>) [] -> Int => h {
+fn wants_canonical(h: Heap<Person>(Person.cmp) Mut List<Person>) [] -> Int => h {
     return 0
 }
 
@@ -104,10 +104,10 @@ fn two_orderings() [] -> Int {
 }
 
 // And the other way round, where an annotation shows both sides
-// ("Heap<Person>(cmp@Person)" and "Heap<Person>(by_name)").
+// ("Heap<Person>(Person.cmp)" and "Heap<Person>(by_name)").
 fn two_orderings_annotated() [] -> Int {
     //~ error[var-let-infer:annotation-mismatch]
-    let _h: Heap<Person>(cmp@Person) Mut List<Person> = empty_heap<Person>(cmp = by_name)
+    let _h: Heap<Person>(Person.cmp) Mut List<Person> = empty_heap<Person>(cmp = by_name)
     return 0
 }
 
@@ -238,7 +238,7 @@ fn lambda_identity() [] -> Int {
 }
 
 // Nor does a local of fn type written in the type itself, a slot filled with
-// a name nothing declares, or a selector naming nowhere (`cmp@Nothing`); nor
+// a name nothing declares, or a selector naming nowhere (`Nothing.cmp`); nor
 // is a partial type-argument list accepted [qual-value-arg]. Those four stay
 // Rust tests, `carry_tests.rs`: over the real std each reports more than its
 // one diagnostic.

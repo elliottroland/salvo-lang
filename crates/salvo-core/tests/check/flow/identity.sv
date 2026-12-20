@@ -193,10 +193,10 @@ fn main() {}
 // An annotation may write a keyed type's identities; judging it records
 // nothing of them (a written identity is a reference of the program's, and
 // the program's own, written below, must still be recorded).
-import keyed.Key
-import keyed.key_hash
-import keyed.key_eq
-import keyed.keyed
+import keyed/Key
+import keyed/key_hash
+import keyed/key_eq
+import keyed/keyed
 
 fn a_keyed_identity_in_an_annotation() [] -> Int {
     let u = keyed()

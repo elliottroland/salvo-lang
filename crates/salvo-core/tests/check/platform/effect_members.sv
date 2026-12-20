@@ -21,7 +21,7 @@ effect Shelf {
 // [effect-member-overload] Two *different* effects may share a member
 // name (user decision 2026-09-14, lifting the 2026-09-05 program-wide
 // ban): a call disambiguates by which effect has a handler in scope, or
-// explicitly with `member@Effect(…)` [effect-at]. The declaration itself
+// explicitly with `Effect.member(…)` [effect-at]. The declaration itself
 // is legal.
 effect A {
     fn ping() [] -> None

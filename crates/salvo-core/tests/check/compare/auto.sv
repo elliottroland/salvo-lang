@@ -5,7 +5,7 @@
 // `: Ordered<self> by auto` writes the members: `cmp` resolves at the type,
 // fills a `?Ordered<T>` position, and is reached by the canonical selector
 // like a hand-written one [fn-attached].
-struct Point : Ordered<self> by auto, Hashed<self> by auto {
+struct Point : Ordered<self> by auto/, Hashed<self> by auto/ {
     x: Int,
     y: Int
 }
@@ -36,7 +36,7 @@ fn smaller(p: Point, q: Point) [] -> Point => !p, !q {
 // by auto` does not** (user decision 2026-09-22, revising decision 7): a hash
 // container buckets by `hash` and confirms by `eq`, so the pair is the unit —
 // while no sorted container consults equality at all.
-struct Key : Hashed<self> by auto {
+struct Key : Hashed<self> by auto/ {
     x: Int
 }
 
@@ -45,7 +45,7 @@ fn same_key(a: Key, b: Key) [] -> Bool => a, b {
 }
 
 // `Ordered<self> by auto` generates only `cmp`, so equality is a separate ask.
-struct OrderedOnly : Ordered<self> by auto {
+struct OrderedOnly : Ordered<self> by auto/ {
     x: Int
 }
 
@@ -58,11 +58,11 @@ fn same_ordered(a: OrderedOnly, b: OrderedOnly) [] -> Bool => a, b {
 // for: some members generated, others not.
 struct FnForm : Ordered<self>, Eq<self> {
     x: Int
-
-    fn eq(a: FnForm, b: FnForm) [] -> Bool => a, b by auto
-
-    fn cmp(a: FnForm, b: FnForm) [] -> Int => a, b by auto
 }
+
+fn FnForm.eq(a: FnForm, b: FnForm) [] -> Bool => a, b by auto/eq
+
+fn FnForm.cmp(a: FnForm, b: FnForm) [] -> Int => a, b by auto/cmp
 
 fn same_fn_form(a: FnForm, b: FnForm) [] -> Bool => a, b {
     return eq(a, b) && cmp(a, b) == 0
@@ -80,15 +80,15 @@ fn same_fn_form(a: FnForm, b: FnForm) [] -> Bool => a, b {
 struct Person : Ordered<self>, Hashed<self> {
     name: Str,
     age: Int
-
-    fn eq(a: Person, b: Person) [] -> Bool => a, b {
-        return cmp(a, b) == 0
-    }
-
-    fn hash(value: Person) [] -> Long => value by auto
-
-    fn cmp(a: Person, b: Person) [] -> Int => a, b by auto
 }
+
+fn Person.eq(a: Person, b: Person) [] -> Bool => a, b {
+    return cmp(a, b) == 0
+}
+
+fn Person.hash(value: Person) [] -> Long => value by auto/hash
+
+fn Person.cmp(a: Person, b: Person) [] -> Int => a, b by auto/cmp
 
 fn probe_person(a: Person, b: Person) [] -> Bool => a, b {
     return a == b && a < b && hash(a) == hash(b)
@@ -96,17 +96,17 @@ fn probe_person(a: Person, b: Person) [] -> Bool => a, b {
 
 // [cmp-auto] `Group<self> by auto` is sugar for exactly those declarations, so
 // the two spellings are interchangeable.
-struct A : Hashed<self> by auto {
+struct A : Hashed<self> by auto/ {
     x: Int
 }
 
 struct B {
     x: Int
-
-    fn eq(a: B, b: B) [] -> Bool => a, b by auto
-
-    fn hash(value: B) [] -> Long => value by auto
 }
+
+fn B.eq(a: B, b: B) [] -> Bool => a, b by auto/eq
+
+fn B.hash(value: B) [] -> Long => value by auto/hash
 
 fn probe_ab(p: A, q: A, r: B, s: B) [] -> Bool => p, q, r, s {
     return eq(p, q) && eq(r, s) && hash(p) == hash(r)
@@ -121,25 +121,25 @@ fn probe_ab(p: A, q: A, r: B, s: B) [] -> Bool => p, q, r, s {
 // A member `auto` has no comptime fn for.
 struct Described {
     x: Int
-
-    //~ error[obligation-by:module-lacks-member]
-    fn describe(p: Described) [] -> Str => p by auto
 }
+
+//~ error[obligation-by:module-lacks-member]
+fn Described.describe(p: Described) [] -> Str => p by auto/
 
 // The wrong shape for the comptime fn it names: its arity, and its return type.
 struct Shaped {
     x: Int
-
-    //~ error[fn-by:param-count]
-    fn hash(a: Shaped, b: Shaped) [] -> Long => a, b by auto
 }
+
+//~ error[fn-by:param-count]
+fn Shaped.hash(a: Shaped, b: Shaped) [] -> Long => a, b by auto/hash
 
 struct Returned {
     x: Int
-
-    //~ error[fn-by:return-type]
-    fn cmp(a: Returned, b: Returned) [] -> Bool => a, b by auto
 }
+
+//~ error[fn-by:return-type]
+fn Returned.cmp(a: Returned, b: Returned) [] -> Bool => a, b by auto/cmp
 
 // [comptime-generic] A generic struct **is** stamped at (ROADMAP §0j 6i): the
 // stamped `eq` is generic and asks for `?Eq<T>`, since a field of type `T`
@@ -147,7 +147,7 @@ struct Returned {
 // beside it still reaches its own `eq` — the implicit joins resolution
 // rather than shadowing [implicit-resolve-body]. Calls and operators fill
 // the stamp's implicits.
-struct Box<T> : Eq<self> by auto, Hashed<self> by auto {
+struct Box<T> : Eq<self> by auto/, Hashed<self> by auto/ {
     item: T,
     n: Int
 }
@@ -159,7 +159,7 @@ fn same_box(a: Box<Str>, b: Box<Str>) [] -> Bool => a, b {
 // [comptime-generic] [implicit-recursive] A generic stamp **fills an implicit
 // position** like std's `hash(List<T>, ?hash)` does: its `?Hashed<T>` spread
 // is filled in turn, so `?hash: (W<Int>) -> Long` takes it.
-struct W<T> : Hashed<self> by auto {
+struct W<T> : Hashed<self> by auto/ {
     v: T
 }
 
@@ -174,7 +174,7 @@ fn probe_digest() [] -> Long {
 // The obligation is still checked at the struct [group-obligation]: `by auto`
 // satisfies it by generating, and a bare `Eq<self>` with nothing to satisfy it
 // still fails — the two spellings answer the same question.
-struct Generated : Eq<self> by auto {
+struct Generated : Eq<self> by auto/ {
     x: Int
 }
 
@@ -189,17 +189,17 @@ struct Bare : Eq<self> {
 // placement first [op-unique-shape].) Its own program: a `hash(Int)` beside
 // std's makes every other `hash` at `Int` ambiguous.
 //~ error[fn-by:target-not-struct-or-union]
-fn hash(value: Int) [] -> Long => value by auto
+fn hash(value: Int) [] -> Long => value by auto/
 
 // The same, at a type with no fields to read: an intrinsic is not a target.
 //~ error[fn-by:target-not-struct-or-union]
-fn hash(value: Str) [] -> Long => value by auto
+fn hash(value: Str) [] -> Long => value by auto/
 
 //--- a stamp passed by name
 // [comptime-generic] [fn-value] Passing a stamp by name fills its implicits
 // exactly as an implicit is filled (refused until 2026-10-20, when the two
 // rules were made one).
-struct Box<T> : Eq<self> by auto {
+struct Box<T> : Eq<self> by auto/ {
     item: T
 }
 
@@ -214,33 +214,33 @@ fn pass() [] -> Bool {
 //--- the clause and the fn form on one member
 // [cmp-auto] Mixing the two spellings on one member is the ordinary duplicate.
 //~ error[obligation-by:stamped-and-written]
-struct A : Hashed<self> by auto {
+struct A : Hashed<self> by auto/ {
     x: Int
-
-    fn hash(value: A) [] -> Long => value by auto
 }
+
+fn hash(value: A) [] -> Long => value by auto/hash
 
 //--- a hand-written member beside a generated one
 // A hand-written member of the same shape beside a generated one is the
 // ordinary duplicate, with the message naming the half to delete.
 //~ error[obligation-by:stamped-and-written]
-struct Point : Eq<self> by auto {
+struct Point : Eq<self> by auto/ {
     x: Int
+}
 
-    fn eq(a: Point, b: Point) [] -> Bool => a, b {
-        return eq(a.x, b.x)
-    }
+fn eq(a: Point, b: Point) [] -> Bool => a, b {
+    return eq(a.x, b.x)
 }
 
 //--- a by fn with a body
 // [fn-by] A body, which the stamping was going to write: a parse error.
 struct Point {
     x: Int
+}
 
-    //~ error[fn-by:body]
-    fn cmp(a: Point, b: Point) [] -> Int => a, b by auto {
-        return 0
-    }
+//~ error[fn-by:body]
+fn Point.cmp(a: Point, b: Point) [] -> Int => a, b by auto/cmp {
+    return 0
 }
 
 //--- canbe hashed is no opt-in
