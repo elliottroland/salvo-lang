@@ -134,7 +134,7 @@ fun toStr(kind: FsError): String {
             return salvo.std.stream.toStr(kindStreaming.error)
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:205:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:205:5"))
         }
     }
 }
@@ -238,7 +238,7 @@ fun openLines(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
             return salvo.std.core.result.Result.Ok<salvo.std.stream.Lines, salvo.std.core.checked.Checked<FsError>>(salvo.std.stream.lines(openedOk))
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:347:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:347:5"))
         }
     }
 }
@@ -256,7 +256,7 @@ fun openChunks(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.p
             return salvo.std.core.result.Result.Ok<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<FsError>>(salvo.std.stream.chunks(openedOk2, size))
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:392:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:392:5"))
         }
     }
 }
@@ -293,12 +293,12 @@ fun readToStr(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
                     return salvo.std.core.result.Result.Ok<String, salvo.std.core.checked.Checked<FsError>>(contentOk)
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:436:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:436:13"))
                 }
             }
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:429:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:429:5"))
         }
     }
 }
@@ -337,7 +337,7 @@ fun readLines(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
             return salvo.std.core.result.Result.Ok<List<String>, salvo.std.core.checked.Checked<FsError>>(done)
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:482:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:482:5"))
         }
     }
 }
@@ -362,7 +362,7 @@ fun writeStr(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pat
             return salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<FsError>>(written)
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:522:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:522:5"))
         }
     }
 }
@@ -398,7 +398,7 @@ fun readToBytes(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.
             return salvo.std.core.result.Result.Ok<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(done)
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:558:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:558:5"))
         }
     }
 }
@@ -423,7 +423,7 @@ fun writeBytesTo(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs
             return salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<FsError>>(written)
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:600:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:600:5"))
         }
     }
 }
@@ -486,17 +486,17 @@ fun copyFile(fs_: Fs, streams_: salvo.std.stream.Streams, from: salvo.std.fs.pat
                             return salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<FsError>>(movedOk)
                         }
                         else -> {
-                            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:664:21"))
+                            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:664:21"))
                         }
                     }
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:648:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:648:13"))
                 }
             }
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs:641:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:641:5"))
         }
     }
 }

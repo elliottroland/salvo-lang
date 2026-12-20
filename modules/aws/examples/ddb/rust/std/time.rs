@@ -657,7 +657,7 @@ impl crate::std_time::__Stateful_TimerCtl_ for ManualTime {
                     let mut __kept1_ = __pick1_.unwrap();
                     __kept1_
                 } else {
-                    panic!("salvo: unreachable at std.time:694:55")
+                    panic!("salvo: unreachable at std/time:694:55")
                 }
             };
             crate::std_core_list::remove_at_platform_::<i64>(&mut self.deadlines, at);
@@ -741,7 +741,7 @@ pub fn earliest_due(deadlines: &Vec<i64>, mut target: i64) -> Option<i32> {
                 let mut __kept2_ = __pick2_.unwrap();
                 __kept2_
             } else {
-                panic!("salvo: unreachable at std.time:719:44")
+                panic!("salvo: unreachable at std/time:719:44")
             }
         };
         if ((at <= target) && ((best < 0i32) || (at < best_at))) {

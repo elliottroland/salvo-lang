@@ -284,7 +284,7 @@ pub fn to_str(kind: &crate::std_fs::FsError) -> String {
         let mut kind_streaming = match &kind { crate::std_fs::FsError::Streaming(__v_) => __v_, _ => unreachable!() };
         return crate::std_stream::to_str(&kind_streaming.error);
     } else {
-        panic!("salvo: unhandled union arm at std.fs:205:5");
+        panic!("salvo: unhandled union arm at std/fs:205:5");
     };
 }
 
@@ -444,7 +444,7 @@ pub fn open_lines(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams
         let mut opened_ok = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         return crate::std_core_result::Result::Ok(crate::std_stream::lines(opened_ok));
     } else {
-        panic!("salvo: unhandled union arm at std.fs:347:5");
+        panic!("salvo: unhandled union arm at std/fs:347:5");
     };
 }
 
@@ -457,7 +457,7 @@ pub fn open_chunks(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Stream
         let mut opened_ok2 = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         return crate::std_core_result::Result::Ok(crate::std_stream::chunks(opened_ok2, size));
     } else {
-        panic!("salvo: unhandled union arm at std.fs:392:5");
+        panic!("salvo: unhandled union arm at std/fs:392:5");
     };
 }
 
@@ -487,10 +487,10 @@ pub fn read_to_str(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Stream
             };
             return crate::std_core_result::Result::Ok(content_ok);
         } else {
-            panic!("salvo: unhandled union arm at std.fs:436:13");
+            panic!("salvo: unhandled union arm at std/fs:436:13");
         }
     } else {
-        panic!("salvo: unhandled union arm at std.fs:429:5");
+        panic!("salvo: unhandled union arm at std/fs:429:5");
     };
 }
 
@@ -521,7 +521,7 @@ pub fn read_lines(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams
         let mut done: Vec<String> = out.clone();
         return crate::std_core_result::Result::Ok(done);
     } else {
-        panic!("salvo: unhandled union arm at std.fs:482:5");
+        panic!("salvo: unhandled union arm at std/fs:482:5");
     };
 }
 
@@ -541,7 +541,7 @@ pub fn write_str(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams,
         };
         return crate::std_core_result::Result::Ok(written);
     } else {
-        panic!("salvo: unhandled union arm at std.fs:522:5");
+        panic!("salvo: unhandled union arm at std/fs:522:5");
     };
 }
 
@@ -572,7 +572,7 @@ pub fn read_to_bytes(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Stre
         let mut done: crate::std_core_bytes::Bytes = buf.clone();
         return crate::std_core_result::Result::Ok(done);
     } else {
-        panic!("salvo: unhandled union arm at std.fs:558:5");
+        panic!("salvo: unhandled union arm at std/fs:558:5");
     };
 }
 
@@ -592,7 +592,7 @@ pub fn write_bytes_to(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Str
         };
         return crate::std_core_result::Result::Ok(written);
     } else {
-        panic!("salvo: unhandled union arm at std.fs:600:5");
+        panic!("salvo: unhandled union arm at std/fs:600:5");
     };
 }
 
@@ -646,12 +646,12 @@ pub fn copy_file(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams,
                 };
                 return crate::std_core_result::Result::Ok(moved_ok);
             } else {
-                panic!("salvo: unhandled union arm at std.fs:664:21");
+                panic!("salvo: unhandled union arm at std/fs:664:21");
             }
         } else {
-            panic!("salvo: unhandled union arm at std.fs:648:13");
+            panic!("salvo: unhandled union arm at std/fs:648:13");
         }
     } else {
-        panic!("salvo: unhandled union arm at std.fs:641:5");
+        panic!("salvo: unhandled union arm at std/fs:641:5");
     };
 }

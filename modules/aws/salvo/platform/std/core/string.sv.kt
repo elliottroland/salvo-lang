@@ -22,7 +22,7 @@ fun Str_char_at_platform_(str: String, index: Int): Char? = salvo.platform.std.c
 
 fun Idx_char_at(str: String, index: Int): Char {
     val char: Char? = salvo.std.core.string.Str_char_at_platform_(str, index)
-    (if (!((char != null))) throw AssertionError("salvo: assertion failed at std.core.string:170:5") else Unit)
+    (if (!((char != null))) throw AssertionError("salvo: assertion failed at std/core/string:170:5") else Unit)
     val charSome: Char = char!!
     return charSome
 }
@@ -100,7 +100,7 @@ fun SpanOf_substr(str: String, at: Span): String {
                 __kept1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.string:362:45")
+                throw AssertionError("salvo: unreachable at std/core/string:362:45")
             }
         }
     }

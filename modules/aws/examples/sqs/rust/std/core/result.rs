@@ -63,7 +63,7 @@ pub fn to_str<'i_, T: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(r: &cra
         let mut r_err = match &r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
         to_str__1(crate::lent::LentAt::lend(&*r_err))
     } else {
-        panic!("salvo: unhandled union arm at std.core.result:151:12");
+        panic!("salvo: unhandled union arm at std/core/result:151:12");
     };
 }
 
@@ -79,7 +79,7 @@ pub fn both<'i_, A: crate::lent::Own, B: crate::lent::Own, E: crate::lent::Own +
             let mut b_err = match b { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(b_err);
         } else {
-            panic!("salvo: unhandled union arm at std.core.result:184:13");
+            panic!("salvo: unhandled union arm at std/core/result:184:13");
         }
     } else if matches!(a, crate::std_core_result::Result::Err(_)) {
         let mut a_err = match a { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
@@ -90,10 +90,10 @@ pub fn both<'i_, A: crate::lent::Own, B: crate::lent::Own, E: crate::lent::Own +
             let mut b_err2 = match b { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_core_result::joined::<E>(a_err, b_err2, &mut *copy));
         } else {
-            panic!("salvo: unhandled union arm at std.core.result:196:13");
+            panic!("salvo: unhandled union arm at std/core/result:196:13");
         }
     } else {
-        panic!("salvo: unhandled union arm at std.core.result:182:5");
+        panic!("salvo: unhandled union arm at std/core/result:182:5");
     };
 }
 
@@ -109,7 +109,7 @@ pub fn map2<'i_, A: crate::lent::Own, B: crate::lent::Own, C: crate::lent::Own, 
             let mut b_err3 = match b { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(b_err3);
         } else {
-            panic!("salvo: unhandled union arm at std.core.result:227:13");
+            panic!("salvo: unhandled union arm at std/core/result:227:13");
         }
     } else if matches!(a, crate::std_core_result::Result::Err(_)) {
         let mut a_err2 = match a { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
@@ -120,10 +120,10 @@ pub fn map2<'i_, A: crate::lent::Own, B: crate::lent::Own, C: crate::lent::Own, 
             let mut b_err4 = match b { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(crate::std_core_result::joined::<E>(a_err2, b_err4, &mut *copy));
         } else {
-            panic!("salvo: unhandled union arm at std.core.result:239:13");
+            panic!("salvo: unhandled union arm at std/core/result:239:13");
         }
     } else {
-        panic!("salvo: unhandled union arm at std.core.result:225:5");
+        panic!("salvo: unhandled union arm at std/core/result:225:5");
     };
 }
 
@@ -138,5 +138,5 @@ pub fn joined<'i_, X: crate::lent::Own + 'i_>(mut a: Vec<X>, mut b: Vec<X>, copy
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<X>>(&errors, &mut |__a0_: &Vec<X>| crate::std_core_list::size_platform_(__a0_)) {
         return errors;
     };
-    return panic!("salvo: two non-empty lists joined are not empty at std.core.result:266:5");
+    return panic!("salvo: two non-empty lists joined are not empty at std/core/result:266:5");
 }

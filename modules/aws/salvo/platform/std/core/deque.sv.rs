@@ -122,7 +122,7 @@ pub fn drain<T: crate::lent::Lent, E: crate::lent::Own>(e_: &E, mut d: std::coll
                 let mut __kept1_ = __pick1_.unwrap();
                 __kept1_
             } else {
-                panic!("salvo: unreachable at std.core.deque:282:33")
+                panic!("salvo: unreachable at std/core/deque:282:33")
             }
         }; each(e_, __arg1__) };
     }

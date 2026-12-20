@@ -26,7 +26,7 @@ test "trap_of answers the message of a body that trapped" {
     expect(contains(trap ?: unreachable!(), "n should exceed 100, was 7"), "it is the trap's own text")
     // [assert-trap] And it names where, in Salvo's terms.
     let Some text = trap
-    expect(contains(text, "test.test:"), "the message names the Salvo location")
+    expect(contains(text, "test/test:"), "the message names the Salvo location")
 }
 
 test "trap_of answers None for a body that completed" {

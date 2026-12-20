@@ -28,7 +28,7 @@ fun Number_to_str(value: Number): String {
         val value__4_: Float = ((value as Number.Float).value as Float)
         (value__4_).toString()
     } else {
-        throw AssertionError("salvo: unreachable at std.core.basic:75:12")
+        throw AssertionError("salvo: unreachable at std/core/basic:75:12")
     })
 }
 

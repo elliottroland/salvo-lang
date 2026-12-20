@@ -112,7 +112,7 @@ pub fn to_str(kind: &crate::std_stream::StreamError) -> String {
         let mut kind_streamfailed = match &kind { crate::std_stream::StreamError::StreamFailed(__v_) => __v_, _ => unreachable!() };
         return format!("stream failed: {}: {}", kind_streamfailed.source, kind_streamfailed.message);
     } else {
-        panic!("salvo: unhandled union arm at std.stream:136:5");
+        panic!("salvo: unhandled union arm at std/stream:136:5");
     };
 }
 
@@ -394,7 +394,7 @@ pub fn pipe_step(streams_: &crate::std_stream::Streams, mut to: crate::std_strea
             let mut closed__4_ = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>>>(done, crate::std_core_result::Result::Err(closed__4_));
         } else {
-            panic!("salvo: unhandled union arm at std.stream:386:13");
+            panic!("salvo: unhandled union arm at std/stream:386:13");
         };
     } else if matches!(got, crate::std_stream::Read::Err(_)) {
         let mut got__5_ = match got { crate::std_stream::Read::Err(__v_) => __v_, _ => unreachable!() };
@@ -405,11 +405,11 @@ pub fn pipe_step(streams_: &crate::std_stream::Streams, mut to: crate::std_strea
             let mut closed_err = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             crate::std_core_checked::ignore::<crate::std_stream::StreamError>(closed_err);
         } else {
-            panic!("salvo: unhandled union arm at std.stream:397:13");
+            panic!("salvo: unhandled union arm at std/stream:397:13");
         };
         crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>>>(done, crate::std_core_result::Result::Err(got__5_));
     } else {
-        panic!("salvo: unhandled union arm at std.stream:378:5");
+        panic!("salvo: unhandled union arm at std/stream:378:5");
     };
 }
 
@@ -431,7 +431,7 @@ pub fn Lines_next(streams_: &crate::std_stream::Streams, p: &mut crate::std_stre
     } else if line.is_none() {
         return None;
     } else {
-        panic!("salvo: unhandled union arm at std.stream:454:5");
+        panic!("salvo: unhandled union arm at std/stream:454:5");
     };
 }
 
@@ -464,7 +464,7 @@ pub fn Chunks_next(streams_: &crate::std_stream::Streams, p: &mut crate::std_str
         };
         return Some(data);
     } else {
-        panic!("salvo: unhandled union arm at std.stream:521:5");
+        panic!("salvo: unhandled union arm at std/stream:521:5");
     };
 }
 
@@ -495,7 +495,7 @@ pub fn fill_from(streams_: &crate::std_stream::Streams, s: &crate::std_stream::I
                 reading = false;
             };
         } else {
-            panic!("salvo: unhandled union arm at std.stream:584:9");
+            panic!("salvo: unhandled union arm at std/stream:584:9");
         };
     }
     return crate::std_core_result::Result::Ok(total);
@@ -523,7 +523,7 @@ pub fn copy_stream(streams_: &crate::std_stream::Streams, s: &crate::std_stream:
                 total = i64::wrapping_add(total, streams_.write_bytes(w, &buf));
             };
         } else {
-            panic!("salvo: unhandled union arm at std.stream:616:9");
+            panic!("salvo: unhandled union arm at std/stream:616:9");
         };
     }
     return crate::std_core_result::Result::Ok(total);
@@ -555,7 +555,7 @@ pub fn read_int(streams_: &crate::std_stream::Streams, s: &crate::std_stream::In
         let mut r__2_ = match r { crate::std_stream::Read::Err(__v_) => __v_, _ => unreachable!() };
         return crate::std_stream::Read::Err(r__2_);
     } else {
-        panic!("salvo: unhandled union arm at std.stream:703:5");
+        panic!("salvo: unhandled union arm at std/stream:703:5");
     };
 }
 
@@ -593,10 +593,10 @@ pub fn read_value<T: crate::lent::Own>(streams_: &crate::std_stream::Streams, s:
             let mut value = v.unwrap();
             return crate::std_stream::Read::Ok(value);
         } else {
-            panic!("salvo: unhandled union arm at std.stream:783:13");
+            panic!("salvo: unhandled union arm at std/stream:783:13");
         }
     } else {
-        panic!("salvo: unhandled union arm at std.stream:776:5");
+        panic!("salvo: unhandled union arm at std/stream:776:5");
     };
 }
 
@@ -628,7 +628,7 @@ pub fn fixed_bytes(mut v: i64, mut width: i32) -> crate::std_core_bytes::Bytes {
                 let mut __kept1_ = __pick1_.unwrap();
                 __kept1_
             } else {
-                panic!("salvo: unreachable at std.stream:835:34")
+                panic!("salvo: unreachable at std/stream:835:34")
             }
         });
         j = i32::wrapping_sub(j, 1i32);
@@ -657,7 +657,7 @@ pub fn read_fixed(streams_: &crate::std_stream::Streams, s: &crate::std_stream::
                 let mut __kept2_ = __pick2_.unwrap();
                 __kept2_
             } else {
-                panic!("salvo: unreachable at std.stream:859:56")
+                panic!("salvo: unreachable at std/stream:859:56")
             }
         }) as i32)) as i64);
         if (first >= 128i64) {
@@ -675,13 +675,13 @@ pub fn read_fixed(streams_: &crate::std_stream::Streams, s: &crate::std_stream::
                     let mut __kept3_ = __pick3_.unwrap();
                     __kept3_
                 } else {
-                    panic!("salvo: unreachable at std.stream:866:63")
+                    panic!("salvo: unreachable at std/stream:866:63")
                 }
             }) as i32)) as i64));
             i = i32::wrapping_add(i, 1i32);
         }
         return crate::std_stream::Read::Ok(v);
     } else {
-        panic!("salvo: unhandled union arm at std.stream:844:5");
+        panic!("salvo: unhandled union arm at std/stream:844:5");
     };
 }

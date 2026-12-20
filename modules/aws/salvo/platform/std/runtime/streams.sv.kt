@@ -219,7 +219,7 @@ class Streams : StreamTable {
                         __kept1_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime.streams:231:42")
+                        throw AssertionError("salvo: unreachable at std/runtime/streams:231:42")
                     }
                 }
             })
@@ -243,7 +243,7 @@ class Streams : StreamTable {
                         __kept2_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime.streams:245:43")
+                        throw AssertionError("salvo: unreachable at std/runtime/streams:245:43")
                     }
                 }
             })
@@ -275,7 +275,7 @@ class Streams : StreamTable {
                             __kept3_
                         }
                         else -> {
-                            throw AssertionError("salvo: unreachable at std.runtime.streams:265:36")
+                            throw AssertionError("salvo: unreachable at std/runtime/streams:265:36")
                         }
                     }
                 }
@@ -303,7 +303,7 @@ fun indexIn(keys: List<Long>, handle: Long): Int {
                     __kept4_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime.streams:279:29")
+                    throw AssertionError("salvo: unreachable at std/runtime/streams:279:29")
                 }
             }
         } == handle)) {
@@ -331,7 +331,7 @@ fun unbusy(busy: salvo.platform.std.core.list.MutList<Long>, waiting: salvo.plat
                     __kept5_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.runtime.streams:296:41")
+                    throw AssertionError("salvo: unreachable at std/runtime/streams:296:41")
                 }
             }
         })
@@ -372,7 +372,7 @@ fun checkoutIn(handle: Long): InEntry {
         }
         salvo.std.runtime.parkPlatform_(salvo.std.runtime.thisParkerPlatform_())
     }
-    throw AssertionError("salvo: unreachable at std.runtime.streams:357:5")
+    throw AssertionError("salvo: unreachable at std/runtime/streams:357:5")
     return salvo.std.runtime.streams.checkoutIn(handle)
 }
 
@@ -390,7 +390,7 @@ fun checkoutOut(handle: Long): OutEntry {
         }
         salvo.std.runtime.parkPlatform_(salvo.std.runtime.thisParkerPlatform_())
     }
-    throw AssertionError("salvo: unreachable at std.runtime.streams:373:5")
+    throw AssertionError("salvo: unreachable at std/runtime/streams:373:5")
     return salvo.std.runtime.streams.checkoutOut(handle)
 }
 
@@ -512,7 +512,7 @@ fun readLine(e: InEntry): Pulled {
                         __kept8_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime.streams:477:52")
+                        throw AssertionError("salvo: unreachable at std/runtime/streams:477:52")
                     }
                 }
             }).toInt() == 13))) {
@@ -545,7 +545,7 @@ fun readLine(e: InEntry): Pulled {
         }
         salvo.std.core.bytes.appendPlatform_((e.ahead as salvo.platform.std.core.bytes.MutBytes), got.data)
     }
-    throw AssertionError("salvo: unreachable at std.runtime.streams:472:5")
+    throw AssertionError("salvo: unreachable at std/runtime/streams:472:5")
     return salvo.std.runtime.streams.readLine(e)
 }
 
@@ -568,7 +568,7 @@ fun readAll(e: InEntry): Pulled {
         e.position = (e.position + (salvo.std.core.bytes.sizePlatform_(got.data)).toLong())
         salvo.std.core.bytes.appendPlatform_(out, got.data)
     }
-    throw AssertionError("salvo: unreachable at std.runtime.streams:506:5")
+    throw AssertionError("salvo: unreachable at std/runtime/streams:506:5")
     return salvo.std.runtime.streams.readAll(e)
 }
 

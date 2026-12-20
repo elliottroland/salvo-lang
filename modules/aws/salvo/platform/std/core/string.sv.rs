@@ -37,7 +37,7 @@ pub fn Str_char_at_platform_(str: &str, mut index: i32) -> Option<char> {
 
 pub fn Idx_char_at(str: &str, mut index: i32) -> char {
     let mut char: Option<char> = crate::std_core_string::Str_char_at_platform_(str, index);
-    if !(char.is_some()) { panic!("salvo: assertion failed at std.core.string:170:5") };
+    if !(char.is_some()) { panic!("salvo: assertion failed at std/core/string:170:5") };
     let mut char_some = char.unwrap();
     return char_some;
 }
@@ -153,7 +153,7 @@ pub fn SpanOf_substr<'a_>(str: &'a_ str, at: &crate::std_core_string::Span) -> &
             let mut __kept1_ = __pick1_.unwrap();
             __kept1_
         } else {
-            panic!("salvo: unreachable at std.core.string:362:45")
+            panic!("salvo: unreachable at std/core/string:362:45")
         }
     };
 }

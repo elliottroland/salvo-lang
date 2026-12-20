@@ -442,7 +442,7 @@ fn a_trapping_test_fails_and_the_run_continues() {
         stdout,
         "test calc :: before ... ok (N ms)\n\
          test calc :: traps ... FAILED\n\
-         \x20   salvo: n should exceed 100, was 6 at calc.test:7:5\n\
+         \x20   salvo: n should exceed 100, was 6 at calc/test:7:5\n\
          test calc :: after ... ok (N ms)\n\
          \n\
          3 tests: 2 passed, 1 failed\n",

@@ -88,7 +88,7 @@ fun<T, E> drain(e_: E, list: List<T>, each: (E, T) -> Unit) {
                     __kept1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:611:32")
+                    throw AssertionError("salvo: unreachable at std/core/list:611:32")
                 }
             }
         })
@@ -116,7 +116,7 @@ fun<T> NonEmpty_first(list: List<T>): T {
                 __kept2_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.list:656:28")
+                throw AssertionError("salvo: unreachable at std/core/list:656:28")
             }
         }
     }
@@ -156,7 +156,7 @@ fun<T, E> removeFrontWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>,
                     __kept3_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:726:50")
+                    throw AssertionError("salvo: unreachable at std/core/list:726:50")
                 }
             }
         })))) {
@@ -179,7 +179,7 @@ fun<T, E> removeBackWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>, 
                     __kept4_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:745:47")
+                    throw AssertionError("salvo: unreachable at std/core/list:745:47")
                 }
             }
         })))) {
@@ -191,11 +191,11 @@ fun<T, E> removeBackWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>, 
 }
 
 fun<T> List_slice_all(list: List<T>): MutableList<T> {
-    return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std.core.list:788:12")
+    return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std/core/list:788:12")
 }
 
 fun<T> Mut_slice_all(list: salvo.platform.std.core.list.MutList<T>): MutableList<T> {
-    return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std.core.list:793:12")
+    return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std/core/list:793:12")
 }
 
 fun<T, E> findFirst(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
@@ -293,7 +293,7 @@ fun<T> contains(list: List<T>, elem: T, eq: (T, T) -> Boolean): Boolean {
                     __kept5_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:875:31")
+                    throw AssertionError("salvo: unreachable at std/core/list:875:31")
                 }
             }
         }, elem)) {
@@ -323,7 +323,7 @@ fun<T, E> all(e_: E, list: List<T>, pick: (E, T) -> Boolean): Boolean {
                     __kept6_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:903:34")
+                    throw AssertionError("salvo: unreachable at std/core/list:903:34")
                 }
             }
         }))) {
@@ -350,7 +350,7 @@ fun<T, E> count(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int {
                     __kept7_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:922:33")
+                    throw AssertionError("salvo: unreachable at std/core/list:922:33")
                 }
             }
         })) {
@@ -378,7 +378,7 @@ fun<T, E> partition(e_: E, list: List<T>, pick: (E, T) -> Boolean, copy: (T) -> 
                     __kept8_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:947:33")
+                    throw AssertionError("salvo: unreachable at std/core/list:947:33")
                 }
             }
         }
