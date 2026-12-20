@@ -746,6 +746,12 @@ Every package: entry gate, code, grep checks, acceptance tests named in advance,
 - **Code:** handler-body name resolution (a bare call reaches the handler's own member first, inline); named dependencies in a handler's effect list (`[inner: Greeter]`, parser, resolve, the dependency binding, `inner.k(…)` as a call on the bound instance; required when the handler implements the same effect, with an error naming the fix); `self.k(…)` as the own-mailbox send replacing `k@self` (inline when `use`-bound), `self.(E.k)(…)` replacing `E.k@self`; `self` as a value of type `eff[actor faces]` replacing `self@Face` (spawn-only; no actor face, no `self`); `[site]/name` replacing `name@[site]`; the last `@` forms become parse errors. Both backends (self-send and address lowering unchanged in meaning; P4d's wire pins stay green). A script rewrites the ~168 `@` sites and every interceptor (named dependency + `inner.k`) across std, examples, modules/aws, test data, docs.
 - **Acceptance (named in advance):** check data `handlers/own_member_default.sv`, `handlers/named_dependency.sv` (interception named, the unnamed-interception error, two instances of a generic effect), `handlers/self_value.sv` (multi-face fit, projection, plain-face and no-face errors, spawn-only), `comptime/site_slash.sv`; run data on both backends for an interceptor, a self-send ordering case, a `self` hand-off; docs (Effects-and-Handlers.md, Concurrency.md, Compile-Time-Functions.md; present tense), spec, COMPLETED entry.
 
+### P8d. `self.k` for every member, own sends by bare call, member/function ambiguity (decision 19)
+
+- **Entry:** P8c landed (bf7717057).
+- **Code:** handler-body resolution ([handler-own-call]): a bare call of an own `send fn` schedules it (the old error pointing to `self.k(…)` goes); `self.k(…)` reaches a plain member inline as well as a send member scheduled (both backends: the plain-member case lowers like P8c's own call); a bare `k(…)` with a handler member `k` and a function `k` in scope is `handler-own-call:ambiguous`, naming `self.k(…)` and `module/k(…)`; rewrite what it flags (P8c's `functions/declared_callees_and_calls_through_fn_values.sv` `main/label` case stays, now as the explicit spelling, plus a check case for the ambiguity).
+- **Acceptance:** check data in `handlers/own_member_default.sv` (bare own send accepted, `self.k` on a plain member, the ambiguity and both remedies); run data on both backends (bare own send scheduled after the activation when spawned, inline when `use`d; `self.k` on a plain member); spec, docs (present tense), COMPLETED entry.
+
 ### P9. Tooling to finish
 
 - **Left by P4d2 (user, 2026-12-17: in scope before closing):** go-to-definition, references and rename link a dotted `replyto Ask.arrived(…)` and `Ask.arrived@self(…)` to the method `send fn Ask.arrived`, with LSP tests.
@@ -844,6 +850,7 @@ P0, P1 (parallel) ──> hard stop 1 ──> P2 ─┐
 | P8a | done | be35a23a4, b2f901106, 4453e223a | batch 2 green but P9; hard stop 3 passed (decision 18) |
 | P8b | done | 479e08c3e | notes/NM-P8b.md |
 | P8c | done | ce256de7c, 75294eeb0, 38ada0412, bf7717057 | notes/NM-P8c.md; no `@` left |
+| P8d | running | | decision 19 |
 | P9 | not started | | |
 | P10 | not started | | |
 

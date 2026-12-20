@@ -148,6 +148,8 @@ These were settled in conversation after the review rounds; the sections below s
    - So Salvo has no `@`. Built in package P8c, after P8b.
    - **Hard stop 3 passed (user, 2026-12-17):** P8b rewrites the 226 data programs and 3 examples the uniqueness rule refuses (per-type overloads to `Type.fn`, claim-refined pairs to claim namespaces per decision 8, arity-only pairs renamed, tests that only test overloading deleted and listed), changes `iter fn`'s desugaring to `XIter.next` / `X.iter`, gives the aws codegen and std's random test annex per-type namespaces, makes [fn-unique] unconditional and removes the switch.
 
+19. **After P8c (user, 2026-12-17).** A bare call of a handler's own `send fn` schedules it, as a plain call of a free `send fn` does ([actor-free-send-fn]): an enqueue on the actor's mailbox when spawned, inline when `use`-bound, the same as `self.k(…)`. `self.k(…)` names the handler's own member `k` of any kind (a plain member inline, a send member scheduled). A bare `k(…)` where both a handler member `k` and a function `k` are in scope is an ambiguity error naming `self.k(…)` and `module/k(…)`. An own call inside a lambda stays refused (`handler-own-call:in-lambda`). Built in package P8d, before P9.
+
 **Open questions these decisions raise** (added to section 7 as Q22–Q27):
 
 - **Q22. The constructor names.** `List.new` / `List.empty` / `List.mut` / `List.mut_empty`, or `List.of(...)`, `List.mut_of(...)`, `Mut.list(...)`? The same scheme for `Map("a": 1)` (today a call with key-value arguments), `Set`, `SortedSet`, `SortedMap` and `Mut Str`. Rust's `Vec::new()` / `vec![…]` and Kotlin's `listOf` / `mutableListOf` are the prior art.
