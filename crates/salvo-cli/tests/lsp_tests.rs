@@ -565,7 +565,7 @@ fn diagnostics_hover_and_shutdown() {
         (0, 29, 20, "v: T"),
         (5, 11, 21, "let n = 0"),
         // The `by auto` site: what it stamps, from where.
-        (7, 33, 14, "comptime fn cmp<T is Struct>(a: T, b: T) -> Int"),
+        (7, 33, 14, "comptime fn Struct.cmp<T is Struct>(a: T, b: T) -> Int"),
     ] {
         send(
             &mut lsp.stdin,
@@ -2262,7 +2262,7 @@ fn show() [Console] {
     // `shop.shapes`, and the header before the blank line is the module's
     // (not `label`'s).
     let value = hover(&mut lsp, 31, &uri, 1, 8);
-    assert!(value.starts_with("```salvo\nmodule shop.shapes\n```"), "{value}");
+    assert!(value.starts_with("```salvo\nmodule shop/shapes\n```"), "{value}");
     assert!(value.contains("Shapes for the shop."), "{value}");
     assert!(!value.contains("Labels"), "the fn's docs are not the module's: {value}");
     assert!(value.contains("In `shop/shapes.sv`."), "{value}");
@@ -2270,12 +2270,12 @@ fn show() [Console] {
     assert!(value.contains("**Functions**"), "{value}");
     assert!(value.contains("fn label(n: Int)"), "{value}");
     let value = hover(&mut lsp, 32, &uri, 1, 13);
-    assert!(value.starts_with("```salvo\nmodule shop.shapes\n```"), "{value}");
+    assert!(value.starts_with("```salvo\nmodule shop/shapes\n```"), "{value}");
 
     // A whole-module import of a std module: std's own header comment, and
     // the standard library named.
     let value = hover(&mut lsp, 33, &uri, 2, 8);
-    assert!(value.starts_with("```salvo\nmodule std.time\n```"), "{value}");
+    assert!(value.starts_with("```salvo\nmodule std/time\n```"), "{value}");
     assert!(value.contains("The standard library."), "{value}");
     // [doc-module] The first functions, then a count of the rest.
     assert!(value.contains("fn seconds("), "{value}");
@@ -2290,7 +2290,7 @@ fn show() [Console] {
 
     // A `module/name` selector, written as a suffix [mod-suffix]: the full path.
     let value = hover(&mut lsp, 34, &uri, 11, 14);
-    assert!(value.starts_with("```salvo\nmodule shop.shapes\n```"), "{value}");
+    assert!(value.starts_with("```salvo\nmodule shop/shapes\n```"), "{value}");
     assert!(value.contains("Shapes for the shop."), "{value}");
 
     // The item imported from the dependency hovers as usual, and its origin
@@ -2302,7 +2302,7 @@ fn show() [Console] {
     // The fn at `shapes/label(1)` is the other module's — the origin line
     // says so — and `main/` hovers as this file.
     let value = hover(&mut lsp, 36, &uri, 11, 21);
-    assert!(value.contains("From `shop.shapes`."), "{value}");
+    assert!(value.contains("From `shop/shapes`."), "{value}");
     let value = hover(&mut lsp, 38, &uri, 12, 14);
     assert!(value.starts_with("```salvo\nmodule main\n```"), "{value}");
     assert!(value.contains("This file."), "{value}");
@@ -2368,15 +2368,15 @@ fn show() [Console] {
 
     // The module part of an import written with `/`.
     let value = hover(&mut lsp, 30, &uri, 0, 8);
-    assert!(value.starts_with("```salvo\nmodule shop.shapes\n```"), "{value}");
+    assert!(value.starts_with("```salvo\nmodule shop/shapes\n```"), "{value}");
     assert!(value.contains("Shapes for the shop."), "{value}");
     let value = hover(&mut lsp, 31, &uri, 1, 9);
-    assert!(value.starts_with("```salvo\nmodule std.time\n```"), "{value}");
+    assert!(value.starts_with("```salvo\nmodule std/time\n```"), "{value}");
     // The module before a name, and the name after it.
     let value = hover(&mut lsp, 32, &uri, 8, 13);
-    assert!(value.starts_with("```salvo\nmodule shop.shapes\n```"), "{value}");
+    assert!(value.starts_with("```salvo\nmodule shop/shapes\n```"), "{value}");
     let value = hover(&mut lsp, 33, &uri, 8, 20);
-    assert!(value.contains("From `shop.shapes`."), "{value}");
+    assert!(value.contains("From `shop/shapes`."), "{value}");
     // A leading `/` names this module's own `label`; `main/label` hovers as this file.
     let value = hover(&mut lsp, 34, &uri, 9, 14);
     assert!(value.contains("label(n: Int)"), "{value}");
@@ -3825,10 +3825,8 @@ fn a_slow_pass_dumps_the_analysed_buffer() {
     lsp.child.wait().expect("failed to wait for salvo lsp");
 }
 
-/// [ctor-sugar] A type-named constructor hovers as its **readable** type
-/// (`fn Mut Map<K, V canbe linear>…`), not its canonical key (`Mut_Map`).
-/// Regression for the hover showing the mangled backend identifier after
-/// collection constructors became type-named functions.
+/// [ctor-sugar] A type-named call hovers as the constructor it calls, by its
+/// full name (`fn Map.Mut.new<K, V canbe linear>…`), not a backend identifier.
 #[test]
 fn hovering_a_type_named_constructor_shows_the_readable_name() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_type_named_hover");
@@ -3852,8 +3850,8 @@ fn hovering_a_type_named_constructor_shows_the_readable_name() {
     let r = expect_response(&lsp.rx, 2);
     let hover = r["result"]["contents"]["value"].as_str().unwrap_or("");
     assert!(
-        hover.contains("fn Mut Map<"),
-        "constructor hover should read `fn Mut Map<…>`, got: {hover}"
+        hover.contains("fn Map.Mut.new<"),
+        "constructor hover should read `fn Map.Mut.new<…>`, got: {hover}"
     );
     // [generic-canbe-mut] The key's `!canbe Mut` is part of the signature.
     assert!(hover.contains("K !canbe Mut"), "expected the key's `!canbe Mut`: {hover}");
@@ -4706,7 +4704,7 @@ fn comptime_bodies_hover_from_the_models_declarations() {
     let value = hover_at(&mut lsp, "field in", 0, 1);
     assert!(value.contains("field: Field") && value.contains("One field of a"), "{value}");
     let value = hover_at(&mut lsp, "(string/append)", 0, 9);
-    assert!(value.contains("fn append"), "a call with an `@module`: {value}");
+    assert!(value.contains("fn Str.append"), "a call with a module path: {value}");
     let value = hover_at(&mut lsp, "Str(\"{\")", 0, 1);
     assert!(value.contains("Str"), "a type-named constructor: {value}");
 }
@@ -4865,7 +4863,7 @@ fn read_char(str: Str, index: Int) [] -> Char? => str, index {
     return char_at(str, index)
 }
 
-fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
+fn Idx.read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
     let c = read_char(str, index :: Int)
     assert!(c is Char)
     let Some c_some = c
@@ -5000,14 +4998,17 @@ fn walk(cursor: Mut Cursor(?r)) [] -> None => cursor {{
     let diags = set_text(&mut lsp, &uri, 4, text);
     assert!(diags.is_empty(), "[union body] {diags:?}");
     let loc = definition(&mut lsp, 10, &uri, 10, 12);
-    assert_eq!(loc["range"]["start"], json!({"line": 4, "character": 7}), "[union body] the call: {loc}");
-    let loc = definition(&mut lsp, 11, &uri, 10, 39);
-    assert_eq!(loc["range"]["start"], json!({"line": 4, "character": 7}), "[union body] the selector: {loc}");
+    assert_eq!(loc["range"]["start"], json!({"line": 5, "character": 8}), "[union body] the call: {loc}");
+    let loc = definition(&mut lsp, 11, &uri, 10, 42);
+    assert_eq!(loc["range"]["start"], json!({"line": 5, "character": 8}), "[union body] the full name: {loc}");
+    // The namespace in a full name is the type.
+    let loc = definition(&mut lsp, 14, &uri, 10, 38);
+    assert_eq!(loc["range"]["start"], json!({"line": 3, "character": 5}), "[union body] the namespace: {loc}");
     let value = hover(&mut lsp, 12, &uri, 10, 12);
-    assert!(value.contains("fn weight(m: Mark in ?root)"), "[union body] {value}");
-    let result = rename_at(&mut lsp, 13, &uri, 4, 8, "heft");
+    assert!(value.contains("fn Mark.weight(m: Mark in ?root)"), "[union body] {value}");
+    let result = rename_at(&mut lsp, 13, &uri, 5, 9, "heft");
     let renamed = apply_edits(text, result["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("[union body] {result}")));
-    assert!(renamed.contains("    fn heft(m: Mark in ?root) -> Int {"), "[union body] {renamed}");
+    assert!(renamed.contains("fn Mark.heft(m: Mark in ?root) -> Int {"), "[union body] {renamed}");
     assert!(renamed.contains("return heft(m) + m.heft() + Mark.heft(m)"), "[union body] {renamed}");
     let diags = set_text(&mut lsp, &uri, 5, &renamed);
     assert!(diags.is_empty(), "[union body] the renamed program checks: {diags:?}\n{renamed}");
@@ -5042,7 +5043,7 @@ fn walk(cursor: Mut Cursor(?r)) [] -> None => cursor {{
     ] {
         let help = signature_help(&mut lsp, id, &uri, line, character);
         let label = help["signatures"][0]["label"].as_str().unwrap_or_else(|| panic!("[dot call] {at}: {help}"));
-        assert!(label.contains(&format!("fn {name}(")), "[dot call] {at}: {help}");
+        assert!(label.contains(&format!("{name}(")), "[dot call] {at}: {help}");
         assert_eq!(help["activeParameter"], json!(want), "[dot call] {at}: {help}");
     }
     let help = signature_help(&mut lsp, 28, &uri, 6, 29);
@@ -5774,7 +5775,7 @@ type IntOrStr = Int | Str
     send(
         &mut lsp.stdin,
         json!({"jsonrpc": "2.0", "id": 3, "method": "textDocument/references",
-               "params": {"textDocument": {"uri": uri}, "position": {"line": 1, "character": 4},
+               "params": {"textDocument": {"uri": uri}, "position": {"line": 1, "character": 8},
                           "context": {"includeDeclaration": false}}}),
     );
     let refs = expect_response(&lsp.rx, 3)["result"].as_array().cloned().unwrap_or_default();
@@ -5860,7 +5861,7 @@ type IntOrStr = Int | Str
         send(
             &mut lsp.stdin,
             json!({"jsonrpc": "2.0", "id": id, "method": "textDocument/references",
-                   "params": {"textDocument": {"uri": uri}, "position": {"line": line, "character": 4},
+                   "params": {"textDocument": {"uri": uri}, "position": {"line": line, "character": 8},
                               "context": {"includeDeclaration": false}}}),
         );
         let refs = expect_response(&lsp.rx, id)["result"].as_array().cloned().unwrap_or_default();
@@ -5869,7 +5870,7 @@ type IntOrStr = Int | Str
         assert_eq!(refs[0]["range"]["start"]["character"], json!(20), "{refs:?}");
     }
     let value = hover(&mut lsp, 4, &uri, 4, 21);
-    assert!(value.contains("fn pad"), "unexpected hover: {value}");
+    assert!(value.contains(".pad("), "unexpected hover: {value}");
 }
 
 /// [union-tag-scope] [lsp-hover] [lsp-completion] [lsp-rename] What the editor knows about the
@@ -6059,4 +6060,39 @@ fn at(e: JsonParseError) -> Int {
     assert!(!h.contains("JsonParseError_InvalidValue"), "{h}");
     let h = hover(&mut lsp, 6, &uri, 11, 15);
     assert!(h.contains("pos: Int"), "{h}");
+}
+
+fn probe(lsp: &mut Lsp, id: i64, method: &str, uri: &str, line: u32, ch: u32) -> Value {
+    let mut params = json!({"textDocument": {"uri": uri}, "position": {"line": line, "character": ch}});
+    if method == "textDocument/references" {
+        params["context"] = json!({"includeDeclaration": true});
+    }
+    send(&mut lsp.stdin, json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
+    expect_response(&lsp.rx, id)["result"].clone()
+}
+
+/// [handler-dep-name] [lsp-definition] A handler dependency's name is a target at its binder and at
+/// each `inner.member(…)`; a nested own call links at both calls.
+#[test]
+fn lsp_handler_dep_binder_and_nested_calls() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_handler_dep_binder");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    let t = "effect Greeter {\n    fn greet(n: Int) -> Int\n    fn twice(n: Int) -> Int\n}\n\nhandler Plain for Greeter {\n    fn greet(n: Int) -> Int { return n + 1 }\n    fn twice(n: Int) -> Int { return n }\n}\n\nhandler Loud [inner: Greeter] for Greeter {\n    fn greet(n: Int) -> Int { return inner.greet(n) * 2 }\n    fn twice(n: Int) -> Int { return double(double(n)) }\n    fn double(n: Int) -> Int { return n + n }\n}\n";
+    assert!(set_text(&mut lsp, &uri, 1, t).is_empty());
+    let (l, c) = pos_of(t, "inner: Greeter", 0, 2);
+    let refs = probe(&mut lsp, 2, "textDocument/references", &uri, l, c);
+    assert_eq!(refs.as_array().map(Vec::len), Some(2), "{refs}");
+    let (l, c) = pos_of(t, "inner.greet", 0, 1);
+    let def = probe(&mut lsp, 3, "textDocument/definition", &uri, l, c);
+    assert_eq!(def["range"]["start"]["line"], 10, "{def}");
+    let r = rename_at(&mut lsp, 4, &uri, pos_of(t, "inner: Greeter", 0, 2).0, pos_of(t, "inner: Greeter", 0, 2).1, "wrapped");
+    assert_eq!(r["result"]["changes"].as_object().map(|m| m.values().map(|v| v.as_array().unwrap().len()).sum::<usize>()), Some(2), "{r}");
+    for (id, shift) in [(5, 1), (6, 8)] {
+        let (l, c) = pos_of(t, "double(double(n", 0, shift);
+        let refs = probe(&mut lsp, id, "textDocument/references", &uri, l, c);
+        assert_eq!(refs.as_array().map(Vec::len), Some(3), "{refs}");
+    }
 }

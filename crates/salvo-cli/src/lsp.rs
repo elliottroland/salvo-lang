@@ -1091,7 +1091,7 @@ impl Server<'_> {
             let origin = self.module_origin(&analysis, module_file, file_idx);
             let exports = module_exports_section(ast, module_file, file_idx);
             return Some(markdown_hover(
-                docs::hover_markdown(&format!("module {module}"), &[docs, exports, origin]),
+                docs::hover_markdown(&format!("module {}", module.slashed()), &[docs, exports, origin]),
                 view.range(span),
             ));
         }
@@ -1190,7 +1190,8 @@ impl Server<'_> {
                     self.overload_section(
                         &analysis,
                         file_idx,
-                        &d.name.name,
+                        // [fn-reach] The base name: what a bare call of it reaches.
+                        d.name.name.rsplit('.').next().unwrap_or(&d.name.name),
                         DefSite {
                             file: key_file,
                             span: d.name.span,
@@ -1340,9 +1341,8 @@ impl Server<'_> {
 
     /// [lsp-fn-origin] Where a declaration came from, as a hover section: the
     /// module, and what kind of place that is — the standard library, another
-    /// file of the program, or the file being edited. The module path is what
-    /// an `@module` selector would name [fn-overload-at], so a reader can act
-    /// on it directly.
+    /// file of the program, or the file being edited. The module path is as
+    /// source writes it (`std/core/list`), so a reader can act on it directly.
     fn origin_section(
         &self,
         analysis: &Analysis,
@@ -1350,7 +1350,7 @@ impl Server<'_> {
         here: usize,
     ) -> Option<String> {
         let file = analysis.program.files.get(decl_file)?;
-        let module = file.module.to_string();
+        let module = file.module.slashed();
         if file.is_std {
             return Some(format!("From `{module}` — the standard library."));
         }
@@ -1414,7 +1414,7 @@ impl Server<'_> {
             modules: &analysis.program.modules,
             link,
         };
-        let mut out = format!("Module `{module}`");
+        let mut out = format!("Module `{}`", module.slashed());
         match self.module_origin(analysis, module_file, here) {
             Some(origin) => out.push_str(&format!(" — {}", lowercase_first(&origin))),
             None => out.push('.'),
@@ -1491,15 +1491,11 @@ impl Server<'_> {
         // or to a field (`refs`), else a declaration's
         // own name span in this file.
         let mut site: Option<(Span, DefSite)> = None;
-        for (k, target) in checked.refs.iter().filter_map(|(k, r)| Some((k, r.site()?))) {
-            let (file, span) = (&k.file(), &k.span);
-            if *file != file_idx {
-                continue;
-            }
+        for (span, target) in ref_parts(checked, file_idx) {
             if span.holds(offset)
                 && site.is_none_or(|(b, _)| (span.len(), span.node) < (b.len(), b.node))
             {
-                site = Some((*span, target));
+                site = Some((span, target));
             }
         }
         let (span, target) = match site {
@@ -1820,7 +1816,7 @@ impl Server<'_> {
                 .program
                 .files
                 .get(site.file)
-                .map(|f| f.module.to_string())
+                .map(|f| f.module.slashed())
                 .unwrap_or_default();
             let heading = match note {
                 Some(note) => format!("- `{signature}` — {note} *({module})*"),
@@ -1901,18 +1897,23 @@ impl Server<'_> {
             }
         }
         // A call: the fns of this name in scope, a `@module` narrowing them.
-        if let Some(selector) = comptime::call_selector(text, end) {
+        if let Some(selector) = comptime::call_selector(text, start, end) {
             let keys = comptime::call_keys(text, start, end);
-            let sites = comptime::sites_by_keys(analysis, file_idx, &keys);
+            let mut sites = comptime::sites_by_keys(analysis, file_idx, &keys);
+            // A `/` that is a division names no module: the selector narrows only when it matches.
+            if let Some(sel) = selector.as_deref().filter(|s| !s.starts_with('[')) {
+                let narrowed: Vec<_> = sites
+                    .iter()
+                    .filter(|s| analysis.program.files.get(s.file).is_some_and(|f| comptime::module_named(&f.module, sel)))
+                    .cloned()
+                    .collect();
+                if !narrowed.is_empty() {
+                    sites = narrowed;
+                }
+            }
             let mut parts: Vec<String> = Vec::new();
             for site in &sites {
                 let Some(module) = analysis.program.modules.get(site.file) else { continue };
-                if let Some(sel) = selector.as_deref().filter(|s| !s.starts_with('[')) {
-                    let from = analysis.program.files.get(site.file).map(|f| f.module.0.join(".")).unwrap_or_default();
-                    if !from.ends_with(sel) {
-                        continue;
-                    }
-                }
                 let Some(decl) = module.items.iter().find_map(|item| match item {
                     Item::Fn(d) if d.name.span == site.span => Some(d),
                     _ => None,
@@ -1925,7 +1926,7 @@ impl Server<'_> {
                 let source = &analysis.program.files.get(site.file)?.content;
                 let scope = docs::fn_scope(decl, site.file, source, &analysis.program.modules, link);
                 let docs = docs::render(&decl.docs, &scope);
-                let from = analysis.program.files.get(site.file).map(|f| f.module.to_string()).unwrap_or_default();
+                let from = analysis.program.files.get(site.file).map(|f| f.module.slashed()).unwrap_or_default();
                 let mut part = format!("```salvo\n{}\n```\n\n*({from})*", fn_decl_signature(decl, None));
                 if let Some(docs) = docs {
                     part.push_str("\n\n");
@@ -2007,12 +2008,8 @@ impl Server<'_> {
             }
         }
         // Declared names and fields alike [lsp-definition].
-        for (k, site) in checked.refs.iter().filter_map(|(k, r)| Some((k, r.site()?))) {
-            let (file, span) = (&k.file(), &k.span);
-            if *file != file_idx {
-                continue;
-            }
-            consider(*span, site, &mut best);
+        for (span, site) in ref_parts(checked, file_idx) {
+            consider(span, site, &mut best);
         }
 
         // [lsp-comptime-help] A call in a comptime fn's body: the checker has
@@ -3901,6 +3898,12 @@ fn fn_def_site(program: &Program, checked: &Checked, key: DeclId) -> Option<DefS
     })
 }
 
+/// [lsp-definition] Every written part of what the checker recorded a name in `file` to refer to:
+/// the range and the declaration, a dotted name's effect and member separately.
+fn ref_parts(checked: &Checked, file: usize) -> impl Iterator<Item = (Span, DefSite)> + '_ {
+    checked.refs.iter().filter(move |(k, _)| k.file() == file).flat_map(|(k, r)| r.parts(k.span))
+}
+
 /// [lsp-rename] What a rename affects: either a fn, identified precisely by
 /// its [`DeclId`] (overload-exact, since `fn_refs` already resolved it), or
 /// any other declaration, identified by its [`DefSite`]. Fns are kept
@@ -3942,12 +3945,8 @@ fn resolve_rename_target(
         }
         consider(*span, RenameTarget::Fn(*key), &mut best);
     }
-    for (k, site) in checked.refs.iter().filter_map(|(k, r)| Some((k, r.site()?))) {
-        let (file, span) = (&k.file(), &k.span);
-        if *file != file_idx {
-            continue;
-        }
-        consider(*span, RenameTarget::Def(site), &mut best);
+    for (span, site) in ref_parts(checked, file_idx) {
+        consider(span, RenameTarget::Def(site), &mut best);
     }
     if let Some(found) = best {
         return Some(found);
@@ -3975,7 +3974,15 @@ fn resolve_rename_target(
     if let Some((span, site)) = import_target(items, &hit, analysis) {
         return Some((span, RenameTarget::Def(site)));
     }
-    let name_span = decl_name_span_at(items, &hit)?;
+    // [handler-dep-name] The name a handler's dependency is written with.
+    let binder = items.iter().find_map(|item| match item {
+        Item::Handler(h) => h.effect_names.iter().flatten().find(|n| n.span.is_written() && hit(n.span)),
+        _ => None,
+    });
+    let name_span = match binder {
+        Some(n) => n.span,
+        None => decl_name_span_at(items, &hit)?,
+    };
     Some((
         name_span,
         RenameTarget::Def(DefSite { file: file_idx, span: name_span }),
@@ -4021,10 +4028,11 @@ fn all_occurrences(
         }
         RenameTarget::Def(site) => {
             sites.push((site.file, site.span));
-            for (k, s) in checked.refs.iter().filter_map(|(k, r)| Some((k, r.site()?))) {
-                let (file, span) = (&k.file(), &k.span);
-                if s == site && span.is_written() {
-                    sites.push((*file, span.uncopied()));
+            for (k, r) in checked.refs.iter() {
+                for (span, s) in r.parts(k.span) {
+                    if s == site && span.is_written() {
+                        sites.push((k.file(), span.uncopied()));
+                    }
                 }
             }
         }

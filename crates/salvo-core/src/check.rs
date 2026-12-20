@@ -933,21 +933,64 @@ pub enum Ref {
     /// resolved to. A selector that matched no module or two has none (it
     /// has its own diagnostic).
     Module(ModulePath),
+    /// [lsp-definition] A dotted name written through the effect that holds it
+    /// (`Ask.arrived` of a `replyto` or a self-send): the effect part, `head_len` bytes
+    /// from the start of the span, refers to `head`, the member part (from `member_at` bytes
+    /// in, after the last dot) to `tail`. A namespaced effect's middle segments refer to nothing.
+    Dotted { head: DefSite, head_len: u32, member_at: u32, tail: DefSite },
+    /// [lsp-definition] The written head of a declaration's dotted name (`Ask` of `fn Ask.arrived`),
+    /// recorded at the name's own span: the `len` bytes `back` bytes before it refer to `head`.
+    Head { head: DefSite, back: u32, len: u32 },
 }
 
 impl Ref {
     /// Where the declaration or field it names is written.
     pub fn site(&self) -> Option<DefSite> {
         match self {
-            Ref::Def(site) | Ref::Field(site) => Some(*site),
+            Ref::Def(site) | Ref::Field(site) | Ref::Dotted { tail: site, .. } | Ref::Head { head: site, .. } => Some(*site),
             Ref::Module(_) => None,
         }
     }
 
     pub fn site_mut(&mut self) -> Option<&mut DefSite> {
         match self {
-            Ref::Def(site) | Ref::Field(site) => Some(site),
+            Ref::Def(site) | Ref::Field(site) | Ref::Dotted { tail: site, .. } | Ref::Head { head: site, .. } => Some(site),
             Ref::Module(_) => None,
+        }
+    }
+
+    /// [`Ref::sites`], to move.
+    pub fn sites_mut(&mut self) -> Vec<&mut DefSite> {
+        match self {
+            Ref::Dotted { head, head_len, tail, .. } => {
+                if *head_len != 0 { vec![head, tail] } else { vec![tail] }
+            }
+            other => other.site_mut().into_iter().collect(),
+        }
+    }
+
+    /// Every declaration it names, the head of a dotted name too.
+    pub fn sites(&self) -> Vec<DefSite> {
+        match self {
+            Ref::Dotted { head, head_len, tail, .. } if *head_len != 0 => vec![*head, *tail],
+            Ref::Dotted { tail, .. } => vec![*tail],
+            other => other.site().into_iter().collect(),
+        }
+    }
+
+    /// Every declaration it names, each with the text it is written at: a dotted name's parts
+    /// are two ranges, the effect and the member after the dot.
+    pub fn parts(&self, span: Span) -> Vec<(Span, DefSite)> {
+        match self {
+            Ref::Dotted { head, head_len, member_at, tail } => {
+                let member = (span.at(span.start + member_at, span.end), *tail);
+                if *head_len == 0 { vec![member] } else { vec![(span.at(span.start, span.start + head_len), *head), member] }
+            }
+            Ref::Head { head, back, len } => {
+                let start = span.start.saturating_sub(*back);
+                vec![(span.at(start, start + len), *head)]
+            }
+            other => other.site().map(|site| (span, site)).into_iter().collect(),
         }
     }
 
@@ -6271,6 +6314,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let (iface, body) = (self.pass.interface(), self.pass == self.body_pass_of(f));
         if iface {
             self.out.fn_refs.insert(self.key(f.name.span), key);
+            self.record_head_ref(f);
             self.refuse_bare_rows(f.row.as_ref(), f.params.iter().map(|p| &p.ty).chain(f.return_type.as_ref()));
         }
         // [fate-move-mode] The fn's own effective contract
@@ -6649,6 +6693,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         for f in h.fns.iter().chain(h.init.iter()) {
             if iface {
+                self.record_head_ref(f);
                 self.reject_member_effects(f, "handler member functions");
                 // [actor-send-fn] A handler's `send fn` answers
                 // nothing, exactly as the effect's declaration does.
@@ -12160,6 +12205,71 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.scope.reaches(&flat).then_some(flat)
     }
 
+    /// [lsp-definition] The written head of a dotted declaration name (`Ask` of `fn Ask.arrived`,
+    /// `Idx` of `fn Idx.get`) refers to what it names; the whole head, `A.B`, by its first segment.
+    fn record_head_ref(&mut self, f: &FnDecl) {
+        let Some((head, _)) = f.name.name.rsplit_once('.') else { return };
+        if !f.name.span.is_written() || self.judging_annotation {
+            return;
+        }
+        let first = head.split('.').next().unwrap_or(head);
+        let Some(site) = self.scope.def_sites.get(first).copied() else { return };
+        if self.out.refs.contains_key(&self.key(f.name.span)) {
+            return;
+        }
+        self.record_ref(f.name.span, Ref::Head { head: site, back: head.len() as u32 + 1, len: first.len() as u32 });
+    }
+
+    /// [lsp-definition] A handler's own member written at `written` (`k`, or `Ask.arrived` of a
+    /// self-send or a `replyto`) refers to the method `target`: the member part to its name, the
+    /// effect part, when written, to the effect.
+    fn record_member_ref(&mut self, written: &Ident, target: &FnDecl) {
+        if !target.name.span.is_written() || !written.span.is_written() {
+            return;
+        }
+        let site = DefSite { file: self.file_idx, span: target.name.span };
+        match written.name.rsplit_once('.') {
+            Some((effect, member)) => {
+                let first = effect.split('.').next().unwrap_or(effect);
+                let head = self.scope.def_sites.get(first).copied();
+                let member_at = (written.name.len() - member.len()) as u32;
+                let r = match head {
+                    Some(head) => Ref::Dotted { head, head_len: first.len() as u32, member_at, tail: site },
+                    // Without the head's site the whole span would be the member's: refer only to the member.
+                    None => Ref::Dotted { head: site, head_len: 0, member_at, tail: site },
+                };
+                self.record_ref(written.span, r);
+            }
+            None => self.record_ref(written.span, Ref::Def(site)),
+        }
+    }
+
+    /// [lsp-definition] [fn-reach] The namespace a full name is written through (`Shapes.Pool` of
+    /// `Shapes.Pool.new`) refers to its declarations, each segment by its own name or by the path
+    /// to it, so go-to-definition, hover and rename reach the type or namespace.
+    fn record_namespace_refs(&mut self, base: &Expr) {
+        fn walk(this: &mut Checker<'_, '_>, e: &Expr) -> String {
+            match e {
+                Expr::Ident(id) => {
+                    this.record_def_ref(id.span, &id.name);
+                    id.name.clone()
+                }
+                Expr::Field { base, field, .. } => {
+                    let head = walk(this, base);
+                    let path = format!("{head}.{}", field.name);
+                    if this.scope.def_sites.contains_key(path.as_str()) {
+                        this.record_def_ref(field.span, &path);
+                    } else {
+                        this.record_def_ref(field.span, &field.name);
+                    }
+                    path
+                }
+                _ => String::new(),
+            }
+        }
+        walk(self, base);
+    }
+
     /// [fn-reach] `Idx.get`, `Person.cmp`, `Net.close` written as a value.
     fn namespace_member_value(&mut self, base: &'p Expr, field: &'p Ident, grouped: bool, expected: Option<&Ty>) -> Option<Ty> {
         if let (Expr::Ident(e), false) = (base, grouped) {
@@ -12169,6 +12279,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         let flat = self.namespaced_fn_path(base, field, grouped)?;
+        self.record_namespace_refs(base);
         self.written_fns = None;
         Some(self.fn_value_by_name(&flat, field.span, None, expected))
     }
@@ -24629,6 +24740,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         expected: Option<&Ty>,
         span: Span,
     ) -> Ty {
+        // [lsp-definition] The name refers to where the dependency is named.
+        if let Some(binder) = self.own_handler.or(self.facade_handler).and_then(|h| h.effect_names.iter().flatten().find(|n| n.name == base.name)) {
+            if binder.span.is_written() {
+                self.record_ref(base.span, Ref::Def(DefSite { file: self.file_idx, span: binder.span }));
+            }
+        }
         let effect_key = match ty.strip_quals() {
             Ty::Named { name, .. } => name.clone(),
             _ => String::new(),
@@ -24710,7 +24827,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(span, messages::actor_send_fn_overloaded_own(&member.name, &h.name.name));
             return Ty::none();
         };
-        self.record_def_ref(member.span, &member.name);
+        self.record_member_ref(member, target);
         // [actor-mixed-handler] Inside a mixed handler's **sync** member the
         // explicit spelling means what the bare call means — a send to the
         // servant through the façade value's addr — so it is the same
@@ -25398,7 +25515,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             );
             return Some(Ty::Unknown);
         }
-        self.record_def_ref(id.span, &id.name);
         self.send_rivals = self.own_rivals(&id.name, written);
         // [fn-overload] The target and the arguments by the call's rule
         // (the pipeline record B3.7, user decision 2026-10-28: D24 (a)).
@@ -25409,6 +25525,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // and a façade's a send to the servant: the same callee, which each
         // backend spells for where it is emitted.
         let _ = servant;
+        self.record_member_ref(id, target);
         self.record_callee(self.key(span), Callee::OwnSend { member: target.name.name.clone() });
         Some(Ty::none())
     }
@@ -26076,6 +26193,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             );
             return Ty::Unknown;
         };
+        self.record_member_ref(member, target);
         // A continuation is delivered by *sending*, so its target must be a
         // send member: an ordinary member would have to answer, and there is
         // nothing to answer to.
@@ -53074,6 +53192,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let Some(ns) = namespace_path_of(base) {
                     let flat = format!("{ns}.{name}");
                     if self.has_callable(&flat) {
+                        self.record_namespace_refs(base);
                         let arg_refs: Vec<&'p Expr> = args.iter().collect();
                         return self.resolve_named_call(
                             &flat, field.span, type_args, &arg_refs, named, expected, None, span,
@@ -56804,7 +56923,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 match self.own_target_key(h, best.decl) {
                     Some(member) => {
                         let decl = self.name_key(best.decl.name.span).decl;
-                        self.record_def_ref(name_span, name);
+                        if best.decl.name.span.is_written() {
+                            self.record_ref(name_span, Ref::Def(DefSite { file: self.file_idx, span: best.decl.name.span }));
+                        }
                         self.record_callee(self.key(span), Callee::OwnCall { member, decl });
                     }
                     None => self.error(span, messages::handler_own_call_overloaded(&name, &h.name.name)),

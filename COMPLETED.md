@@ -168,6 +168,17 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-01-02 — The language server follows the new names (naming P9, slices 2–3) ([lsp-definition] [lsp-rename] [lsp-hover] [handler-dep-name] [fn-reach])
+
+NAMING_PLAN.md P9. The ten LSP tests red since P6b are green.
+
+- **Hover and `From` text spell a module with `/`**; the overload index keys namespaced tails (`List.get`, `Idx.get`); constructors resolve through their `Str.Mut.*` keys; completion labels are base names.
+- **`call_selector`** reads `x.(m/f)(…)` and `[site]/f`.
+- **Two new `Ref` forms** link what one span names twice: `Ref::Dotted` (`replyto Ask.arrived`, `self.(Ask.arrived)`: effect part and member part, each its own target) and `Ref::Head` (the written head `Ask` of `fn Ask.arrived`, at the name's own span). Own bare calls, `self.k` and the namespace segments of a full-name call link the same way. Definition, references and rename read them through `Ref::parts`.
+- **A handler dependency's name is a target at its binder**: the cursor on `inner` in `[inner: Greeter]` gives references, definition from its uses, and rename (`resolve_rename_target` looks at `effect_names`).
+- **Checked, not a defect**: `double(double(n))` links both calls; the probe that returned null sat on the `n`.
+- **Test**: `lsp_handler_dep_binder_and_nested_calls` (+ the respelled LSP tests). Open for slice B: completion after `/`, module-segment and namespace rename, organize imports, `module/name` quickfixes, doc links by full name.
+
 ### 2027-01-02 — Dumps spell full names; the own-call ambiguity counts viable functions (naming P9, slice 1) ([dump-spelling] [handler-own-call] [fn-reach] [round-trip])
 
 NAMING_PLAN.md P9, NAMING.md decision 9 (Q-E).

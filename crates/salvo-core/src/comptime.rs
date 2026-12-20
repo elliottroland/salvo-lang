@@ -2041,7 +2041,7 @@ fn compfn_signature(decl: &FnDecl) -> String {
 
 fn compfn_hover_text(decl: &FnDecl, module: &ModulePath, at_type: Option<&str>) -> String {
     let mut text = format!("```salvo\n{}\n```\n\n", compfn_signature(decl));
-    text.push_str(&format!("From `{module}`"));
+    text.push_str(&format!("From `{}`", module.slashed()));
     if let Some(t) = at_type {
         text.push_str(&format!(", stamped at `{t}`"));
     }

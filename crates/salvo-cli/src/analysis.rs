@@ -759,8 +759,10 @@ fn completion_index<'p>(resolution: &salvo_core::Resolution<'p>, symbols: &salvo
                 }
                 for e in entries {
                     let (receiver, generic_receiver) = receiver_of(e.decl);
+                    // [fn-reach] A namespaced fn is written by its base name after a dot and
+                    // bare (`Str.char_at` as `s.char_at()`): the label is the base name.
                     out.push(CompletionFn {
-                        name: name.to_string(),
+                        name: name.rsplit('.').next().unwrap_or(name).to_string(),
                         key: Some(e.key),
                         receiver_key: key_at(Some(e.file), &receiver),
                         receiver,
@@ -838,7 +840,12 @@ fn overload_index(resolution: &salvo_core::Resolution<'_>, viewable: &[bool]) ->
                     span: e.decl.name.span,
                 })
                 .collect();
-            per_file.entry((*name).to_string()).or_default().extend(sites);
+            // [fn-reach] A name written short of the full name reaches the namespaced fns it
+            // ends: `get` is `List.get` and `Idx.get`, `Idx.get` is `IntBuffer.Idx.get` too.
+            let tails = name.match_indices('.').map(|(i, _)| &name[i + 1..]);
+            for written in std::iter::once(*name).chain(tails) {
+                per_file.entry(written.to_string()).or_default().extend(sites.iter().cloned());
+            }
         }
         for (name, members) in &scope.effect_members {
             for (owner, decl) in members {

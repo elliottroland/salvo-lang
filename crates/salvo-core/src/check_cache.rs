@@ -728,13 +728,13 @@ impl CheckCache {
                         s.written.iter().any(|(_, owner, _, _)| reshaped.contains(owner))
                             || s.errors.iter().any(|d| d.is_error() || !d.suggested_imports.is_empty())
                     })
-                    && !e.rows.refs.values().filter_map(Ref::site).any(|site| reshaped.contains(&site.file))
+                    && !e.rows.refs.values().flat_map(Ref::sites).any(|site| reshaped.contains(&site.file))
             });
         }
         let mut sound = true;
         for e in self.entries.values_mut() {
             let touches = e.steps.iter().any(|s| s.written.iter().any(|(_, owner, _, _)| moved.contains_key(owner)))
-                || (!changed.is_empty() && e.rows.refs.values().filter_map(Ref::site).any(|site| changed.contains_key(&site.file)));
+                || (!changed.is_empty() && e.rows.refs.values().flat_map(Ref::sites).any(|site| changed.contains_key(&site.file)));
             if !touches {
                 continue;
             }
@@ -915,7 +915,7 @@ impl CheckCache {
 /// sites, the files whose nodes its `written_types` rows are for, its
 /// diagnostics) is in a file `still` says has not moved.
 fn rows_place_only(e: &FileRows, still: &dyn Fn(usize) -> bool) -> bool {
-    e.rows.refs.values().filter_map(Ref::site).all(|site| still(site.file))
+    e.rows.refs.values().flat_map(Ref::sites).all(|site| still(site.file))
         && e.steps.iter().all(|s| s.written.iter().all(|(_, owner, _, _)| still(*owner)) && s.errors.iter().all(|d| still(d.file)))
 }
 
@@ -1181,7 +1181,7 @@ fn node_map(old: &Module, old_bodies: &[(u32, u32)], new: &Module, new_bodies: &
 /// files (`refs`). False when one cannot be moved.
 fn remap_sites(rows: &mut Checked, changed: &HashMap<usize, (Vec<(u32, u32)>, Vec<(u32, u32)>)>) -> bool {
     let mut ok = true;
-    for site in rows.refs.values_mut().filter_map(Ref::site_mut) {
+    for site in rows.refs.values_mut().flat_map(Ref::sites_mut) {
         let Some((old, new)) = changed.get(&site.file) else { continue };
         // [node-origin] A copied node's range is its template's: it does not move.
         if site.span.is_expanded() {
