@@ -490,7 +490,7 @@ fn a_stamped_body_keeps_the_template_spans() {
     let errors = out.errors();
     assert!(errors.is_empty(), "{errors:#?}");
     let auto = &out.program.files.iter().find(|f| f.is_std && f.name.ends_with("core/auto.sv")).expect("std.core.auto").content;
-    let (spans, stamp) = stamped_spans(&out.program, file, "cmp");
+    let (spans, stamp) = stamped_spans(&out.program, file, "Point.cmp");
     use salvo_syntax::ast::ExpansionKind;
     let template = stamp.expansions.iter().find(|e| e.kind == ExpansionKind::Template).expect("the template's copy");
     let copies: Vec<_> = stamp.expansions.iter().filter(|e| matches!(e.kind, ExpansionKind::Copy { .. })).collect();

@@ -3,8 +3,9 @@
 // type, and `fn cmp(…) by auto` [fn-by] stamps one member.
 
 // `: Ordered<self> by auto` writes the members: `cmp` resolves at the type,
-// fills a `?Ordered<T>` position, and is reached by the canonical selector
-// like a hand-written one [fn-attached].
+// fills a `?Ordered<T>` position, and is reached by its full name `Point.cmp`
+// (the stamp is written in the type's namespace) like a hand-written one
+// [fn-attached].
 struct Point : Ordered<self> by auto/, Hashed<self> by auto/ {
     x: Int,
     y: Int
@@ -22,14 +23,14 @@ fn go(p: Point, q: Point) [] -> Bool => p, q {
     let order = cmp(p, q)
     let _same = eq(p, q)
     let _digest = hash(p)
-    let selected = cmp@Point(p, q)
+    let selected = Point.cmp(p, q)
     return eq(order, selected)
 }
 
 // `min_of` answers one of its arguments, so it **moves** them [deduce-infer]:
 // filling its `?cmp` with the canonical is the point here.
 fn smaller(p: Point, q: Point) [] -> Point => !p, !q {
-    return min_of(p, q, cmp = cmp@Point)
+    return min_of(p, q, cmp = Point.cmp)
 }
 
 // [cmp-auto] **`Hashed<self> by auto` brings `eq` with it, and `Ordered<self>
@@ -213,22 +214,22 @@ fn pass() [] -> Bool {
 
 //--- the clause and the fn form on one member
 // [cmp-auto] Mixing the two spellings on one member is the ordinary duplicate.
-//~ error[obligation-by:stamped-and-written]
 struct A : Hashed<self> by auto/ {
     x: Int
 }
 
-fn hash(value: A) [] -> Long => value by auto/hash
+//~ error[obligation-by:stamped-and-written]
+fn A.hash(value: A) [] -> Long => value by auto/hash
 
 //--- a hand-written member beside a generated one
 // A hand-written member of the same shape beside a generated one is the
 // ordinary duplicate, with the message naming the half to delete.
-//~ error[obligation-by:stamped-and-written]
 struct Point : Eq<self> by auto/ {
     x: Int
 }
 
-fn eq(a: Point, b: Point) [] -> Bool => a, b {
+//~ error[obligation-by:stamped-and-written]
+fn Point.eq(a: Point, b: Point) [] -> Bool => a, b {
     return eq(a.x, b.x)
 }
 
@@ -256,3 +257,102 @@ struct Point canbe ordered {
     x: Int
 }
 
+
+//--- a stamp is in the type's namespace
+// [obligation-by] `: Ordered<self> by auto/` stamps `Point.cmp`: the full name,
+// the bare name and the name as a value reach the one function.
+struct Point : Ordered<self> by auto/ {
+    x: Int
+}
+
+fn smaller<T>(a: T, b: T, ?Ordered<T>) [] -> Int => a, b {
+    return cmp(a, b)
+}
+
+fn go(p: Point, q: Point) [] -> Bool => p, q {
+    let full = Point.cmp(p, q)
+    let bare = cmp(p, q)
+    let value = smaller(p, q, cmp = Point.cmp)
+    let by_name = smaller(p, q, cmp = cmp)
+    return full == bare && value == by_name
+}
+
+//--- a dotted eq on a literal union
+// [fn-attached] A function written in a literal union's namespace is an
+// ordinary function about the union.
+type Direction = "n" | "s"
+
+fn Direction.eq(a: Direction, b: Direction) [] -> Bool => a, b {
+    return true
+}
+
+fn go(a: Direction, b: Direction) [] -> Bool => a, b {
+    return Direction.eq(a, b)
+}
+
+//--- a flat fn beside a stamp is an overload
+// [obligation-by] A stamp is `A.hash`; a flat `fn hash(value: A)` is another
+// function, so the two are not a duplicate and a bare call sees both.
+struct A : Hashed<self> by auto/ {
+    x: Int
+}
+
+fn hash(value: A) [] -> Long => value {
+    return 0L
+}
+
+fn go(a: A) [] -> Long => a {
+    //~ error[fn-overload-return:ambiguous]
+    return hash(a)
+}
+
+fn named(a: A) [] -> Long => a {
+    return A.hash(a)
+}
+
+//--- a stamp on a generic type
+// [obligation-by] The stamp is `Stack.cmp` for the generic type too.
+struct Stack<T> : Ordered<self> by auto/ {
+    top: T,
+    depth: Int
+}
+
+fn go(a: Stack<Int>, b: Stack<Int>) [] -> Int => a, b {
+    let full = Stack.cmp(a, b)
+    return full + cmp(a, b)
+}
+
+//--- a stamp on a type in a namespace block
+// [obligation-by] A type in a `namespace` block is stamped in its own namespace
+// (`Shapes.Pool.cmp`), reached by the dotted full name or bare.
+namespace Shapes {
+    struct Pool : Ordered<self> by auto/, Hashed<self> by auto/ {
+        n: Int
+    }
+}
+
+fn go(a: Shapes.Pool, b: Shapes.Pool) [] -> Int => a, b {
+    let full = Shapes.Pool.cmp(a, b)
+    return full + cmp(a, b) + (if eq(a, b) { 1 } else { 0 })
+}
+
+//--- a stamp travels with its type across modules
+// FILE: shapes.sv
+export struct Point : Ordered<self> by auto/ {
+    x: Int
+}
+
+// FILE: main.sv
+import shapes/Point
+
+fn go(p: Point, q: Point) [] -> Int => p, q {
+    return Point.cmp(p, q) + cmp(p, q)
+}
+
+fn smaller<T>(a: T, b: T, ?Ordered<T>) [] -> Int => a, b {
+    return cmp(a, b)
+}
+
+fn use_it(p: Point, q: Point) [] -> Int => p, q {
+    return smaller(p, q)
+}

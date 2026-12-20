@@ -95,6 +95,7 @@ use crate::std_net::MemTransport;
 use crate::std_net::Node;
 use crate::std_net::NodeEndpoint;
 use crate::std_net::NodeId;
+use crate::std_net::NodeId_eq;
 use crate::std_net::Protocol;
 use crate::std_net::RouteConfig;
 use crate::std_net::RouteMember;
@@ -105,7 +106,6 @@ use crate::std_net::actor_group;
 use crate::std_core_deque::add_last_platform_;
 use crate::std_core_list::add_platform_;
 use crate::std_net::default_route_config;
-use crate::std_net::eq__NodeId_NodeId_;
 use crate::std_time::millis;
 use crate::std_net::new_node;
 use crate::std_net::node_of;
@@ -1475,7 +1475,7 @@ pub fn main() {
         crate::scheduler::salvo_send_wire(seq, crate::std_net::__Msg_ActorGroup_::Members(out), crate::std_net::__PROTO_ActorGroup_);
         *crate::scheduler::salvo_wait(__wid_).downcast::<Vec<usize>>().expect("the awaited answer")
     })));
-    crate::std_core_console::Str_println(&__handle__2_, &format!("singleton (b's sequencer is remote: {}):", !(crate::std_net::eq__NodeId_NodeId_(&crate::std_net::node_of(remote_seq), &crate::std_net::this_node()))));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("singleton (b's sequencer is remote: {}):", !(crate::std_net::NodeId_eq(&crate::std_net::node_of(remote_seq), &crate::std_net::this_node()))));
     let mut __use__5_: crate::LastHost = crate::LastHost::new(nodes, (a).clone());
     let __handle__6_ = crate::std_net::Leader::shared(__use__5_);
     crate::two_ids(&__handle__6_, &__handle__2_, seq);

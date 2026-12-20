@@ -385,6 +385,6 @@ fn Turn.other(t: Turn) [] -> Int => t {
 fn probe(m: Mark, b: Beat, c: Beat) [] -> Bool => m, b, c {
     let _h = Mark.hash(m)
     let _s = "${m}"
-    let _o = cmp@Beat(b, c)
+    let _o = Beat.cmp(b, c)
     return b < c
 }

@@ -468,7 +468,7 @@ type V = C | D : Eq<self> by auto/
 
 fn eq(a: C, b: C) -> Bool {
     //~ warning[fn-recursion-cycle:same-values]
-    return eq@V(a, b)
+    return V.eq(a, b)
 }
 
 fn eq(a: D, b: D) -> Bool {

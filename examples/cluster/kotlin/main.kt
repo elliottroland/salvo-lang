@@ -976,7 +976,7 @@ fun main() {
         salvo.SalvoSched.sendWire(seq, salvo.std.net.__Msg_ActorGroup_.Members(out), salvo.std.net.__PROTO_ActorGroup_, salvo.std.net.__Codec___Msg_ActorGroup__)
         salvo.SalvoSched.awaitReply(__wid_) as List<Int>
     })}")
-    salvo.std.core.console.Str_println(__handle__2_, "singleton (b's sequencer is remote: ${!(salvo.std.net.eq__NodeId_NodeId_(salvo.std.net.nodeOf(remoteSeq), salvo.std.net.thisNode()))}):")
+    salvo.std.core.console.Str_println(__handle__2_, "singleton (b's sequencer is remote: ${!(salvo.std.net.NodeId_eq(salvo.std.net.nodeOf(remoteSeq), salvo.std.net.thisNode()))}):")
     val __use__5_: LastHost = LastHost(nodes = nodes, me = a)
     val __lock___use__5__ = java.util.concurrent.locks.ReentrantLock()
     val __handle__6_: salvo.std.net.Leader = salvo.std.net.__Mon_Leader_(__use__5_, __lock___use__5__)

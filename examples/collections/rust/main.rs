@@ -100,6 +100,35 @@ impl crate::wire::__Wire_ for Point {
     }
 }
 
+pub fn Point_cmp(a: &crate::Point, b: &crate::Point) -> i32 {
+    let mut c: i32 = (Ord::cmp(&(a.x), &(b.x)) as i32);
+    if (c != 0i32) {
+        return c;
+    };
+    let mut c__1_: i32 = (Ord::cmp(&(a.y), &(b.y)) as i32);
+    if (c__1_ != 0i32) {
+        return c__1_;
+    };
+    return 0i32;
+}
+
+pub fn Point_hash(value: &crate::Point) -> i64 {
+    let mut h: i64 = 17i64;
+    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.x), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
+    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.y), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
+    return h;
+}
+
+pub fn Point_eq(a: &crate::Point, b: &crate::Point) -> bool {
+    if !(((a.x) == (b.x))) {
+        return false;
+    };
+    if !(((a.y) == (b.y))) {
+        return false;
+    };
+    return true;
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Note {
     pub text: String,
@@ -118,6 +147,13 @@ impl crate::wire::__Wire_ for Note {
             text: crate::wire::__Wire_::__dec_(r)?,
         })
     }
+}
+
+pub fn Note_eq(a: &crate::Note, b: &crate::Note) -> bool {
+    if !((&a.text[..] == &b.text[..])) {
+        return false;
+    };
+    return true;
 }
 
 pub fn by_len(a: &str, b: &str) -> i32 {
@@ -153,14 +189,14 @@ pub fn main() {
         let mut smallest_str = smallest.as_ref().unwrap();
         crate::std_core_console::Str_println(&__handle__2_, &format!("2. min is cheap here {}", smallest_str));
     };
-    let mut corners: crate::std_core_set::Set<crate::Point> = crate::std_core_set::Set_Mut_new_platform_::<crate::Point>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::Point| crate::hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::eq__Point_Point_(__a0_, __a1_));
-    crate::std_core_set::add_platform_::<crate::Point>(&mut corners, crate::Point { x: 0i32, y: 0i32 }, &mut |__a0_: &crate::Point| crate::hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::eq__Point_Point_(__a0_, __a1_));
-    let mut again: bool = crate::std_core_set::add_platform_::<crate::Point>(&mut corners, crate::Point { x: 0i32, y: 0i32 }, &mut |__a0_: &crate::Point| crate::hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::eq__Point_Point_(__a0_, __a1_));
+    let mut corners: crate::std_core_set::Set<crate::Point> = crate::std_core_set::Set_Mut_new_platform_::<crate::Point>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::Point| crate::Point_hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::Point_eq(__a0_, __a1_));
+    crate::std_core_set::add_platform_::<crate::Point>(&mut corners, crate::Point { x: 0i32, y: 0i32 }, &mut |__a0_: &crate::Point| crate::Point_hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::Point_eq(__a0_, __a1_));
+    let mut again: bool = crate::std_core_set::add_platform_::<crate::Point>(&mut corners, crate::Point { x: 0i32, y: 0i32 }, &mut |__a0_: &crate::Point| crate::Point_hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::Point_eq(__a0_, __a1_));
     crate::std_core_console::Str_println(&__handle__2_, &format!("3. struct key: size {}, second add {}", crate::std_core_set::size_platform_::<crate::Point>(&corners), again));
-    let mut labels: crate::std_core_map::Map<crate::Point, String> = crate::std_core_map::Map_Mut_new_platform_::<crate::Point, String>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::Point| crate::hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::eq__Point_Point_(__a0_, __a1_));
-    crate::std_core_map::put_platform_::<crate::Point, String>(&mut labels, crate::Point { x: 1i32, y: 1i32 }, String::from("diagonal"), &mut |__a0_: &crate::Point| crate::hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::eq__Point_Point_(__a0_, __a1_));
+    let mut labels: crate::std_core_map::Map<crate::Point, String> = crate::std_core_map::Map_Mut_new_platform_::<crate::Point, String>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::Point| crate::Point_hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::Point_eq(__a0_, __a1_));
+    crate::std_core_map::put_platform_::<crate::Point, String>(&mut labels, crate::Point { x: 1i32, y: 1i32 }, String::from("diagonal"), &mut |__a0_: &crate::Point| crate::Point_hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::Point_eq(__a0_, __a1_));
     let mut __tmp1__ = crate::Point { x: 1i32, y: 1i32 };
-    let mut found: Option<&str> = { match crate::std_core_map::Map_get_platform_(&labels, &__tmp1__, &mut |__a0_: &crate::Point| crate::hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::eq__Point_Point_(__a0_, __a1_)) { Some(__l2__) => Some(&labels[__l2__]), None => None } };
+    let mut found: Option<&str> = { match crate::std_core_map::Map_get_platform_(&labels, &__tmp1__, &mut |__a0_: &crate::Point| crate::Point_hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::Point_eq(__a0_, __a1_)) { Some(__l2__) => Some(&labels[__l2__]), None => None } };
     if found.is_some() {
         let mut found_str = found.unwrap();
         crate::std_core_console::Str_println(&__handle__2_, &format!("3. looked up by value {}", found_str));
@@ -168,12 +204,12 @@ pub fn main() {
     let mut a: crate::Point = crate::Point { x: 1i32, y: 2i32 };
     let mut b: crate::Point = crate::Point { x: 1i32, y: 2i32 };
     let mut c: crate::Point = crate::Point { x: 1i32, y: 9i32 };
-    let mut same: bool = crate::eq__Point_Point_(&a, &b);
-    let mut before: bool = (crate::cmp(&a, &c) < 0i32);
+    let mut same: bool = crate::Point_eq(&a, &b);
+    let mut before: bool = (crate::Point_cmp(&a, &c) < 0i32);
     crate::std_core_console::Str_println(&__handle__2_, &format!("4. equal {}, ordered {}", same, before));
     let mut n1: crate::Note = crate::Note { text: String::from("same") };
     let mut n2: crate::Note = crate::Note { text: String::from("same") };
-    let mut notes_equal: bool = crate::eq__Note_Note_(&n1, &n2);
+    let mut notes_equal: bool = crate::Note_eq(&n1, &n2);
     crate::std_core_console::Str_println(&__handle__2_, &format!("4. plain struct equality {}", notes_equal));
     let mut squares: Vec<i32> = crate::std_core_list::list_by::<i32, ()>(&(), 4i32, &mut |mut __leff0_, mut i| -> i32 {
         i32::wrapping_mul(i, i)
@@ -239,40 +275,4 @@ pub fn main() {
             break;
         };
     }
-}
-
-pub fn cmp(a: &crate::Point, b: &crate::Point) -> i32 {
-    let mut c: i32 = (Ord::cmp(&(a.x), &(b.x)) as i32);
-    if (c != 0i32) {
-        return c;
-    };
-    let mut c__1_: i32 = (Ord::cmp(&(a.y), &(b.y)) as i32);
-    if (c__1_ != 0i32) {
-        return c__1_;
-    };
-    return 0i32;
-}
-
-pub fn hash(value: &crate::Point) -> i64 {
-    let mut h: i64 = 17i64;
-    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.x), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
-    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.y), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
-    return h;
-}
-
-pub fn eq__Point_Point_(a: &crate::Point, b: &crate::Point) -> bool {
-    if !(((a.x) == (b.x))) {
-        return false;
-    };
-    if !(((a.y) == (b.y))) {
-        return false;
-    };
-    return true;
-}
-
-pub fn eq__Note_Note_(a: &crate::Note, b: &crate::Note) -> bool {
-    if !((&a.text[..] == &b.text[..])) {
-        return false;
-    };
-    return true;
 }

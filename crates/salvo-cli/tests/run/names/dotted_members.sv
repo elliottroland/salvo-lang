@@ -134,3 +134,34 @@ fn main() [use] -> None {
 }
 //= stdout
 //= 2
+
+//--- a_stamp_is_in_the_types_namespace
+// [obligation-by] `: Ordered<self> by auto/` stamps `Point.cmp`, reached by its full name, bare, and by name as a value.
+
+struct Point : Ordered<self> by auto/, Hashed<self> by auto/ {
+    x: Int,
+    y: Int
+}
+
+fn pick<T>(a: T, b: T, ?Ordered<T>) [] -> Int => a, b {
+    return cmp(a, b)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let p = Point { x: 1, y: 2 }
+    let q = Point { x: 1, y: 3 }
+    println(Point.cmp(p, q))
+    println(cmp(q, p))
+    println(pick(p, q, cmp = Point.cmp))
+    println(pick(p, q, cmp = cmp))
+    println(Point.eq(p, p))
+    println(eq(p, q))
+}
+//= stdout
+//= -1
+//= 1
+//= -1
+//= -1
+//= true
+//= false

@@ -7955,8 +7955,8 @@ Conventions:
     A `/` where an operand starts is this prefix; after an operand `/` is a division. `/` alone names nothing
     (`path-slash:own-no-name`), and `/a/b` is refused (`path-slash:own-is-one-name`).
   * **A slot's fn identity** is written by its full name (`Heap<Person>(Person.cmp)`, `SortedSet<Str>(/by_len)`,
-    `SortedSet<Str>(shop/by_len)`): `Person.cmp` is the namespaced function `Person.cmp` where no canonical `cmp`
-    is attached to `Person` [fn-attached] [cmp-carry].
+    `SortedSet<Str>(shop/by_len)`): `Person.cmp` is the namespaced function `Person.cmp`: a written one, or the one
+    `: Ordered<self> by auto/` stamps there [obligation-by] [fn-attached] [cmp-carry].
   * **A lowercase head written with `.` is always a value** (no module-versus-value rule, no two pools, no
     backticks). `@` keeps `k@self`, `self@Face` and `name@[site]`, and the selector spellings of the other forms
     are read as well.
@@ -11590,9 +11590,29 @@ Conventions:
   [fn-overload-at] reused. For each member of the group the comptime fn of that name
   **and of the type's kind** (`<T is Struct>` for a struct, `<T is Union>` for a
   named union) is instantiated at the type, and the result is an ordinary fn
-  **declared on the type** [fn-attached]: it travels with it, `cmp@Point`
-  names it, `?cmp` resolves to it by default, and it carries the type's own
-  `export`.
+  **declared on the type** [fn-attached]: it travels with it, `?cmp` resolves
+  to it by default, and it carries the type's own `export`.
+  * **A stamp lives in the type's namespace** (user decision 2026-12-17, naming
+    decision 17): what a clause stamps for `Point` is `Point.cmp` (and `Point.eq`,
+    `Point.hash`, `Point.to_str` for the groups that name them), a top-level
+    dotted head written for the type by the compiler. It is reached by its full
+    name, bare (`cmp(p, q)`, `cmp = cmp`, an implicit fill) as any namespaced
+    function is, and named by a slot's identity (`Heap<Point>(Point.cmp)`). It is
+    `Stamp`'s `at_type` plus `.` plus the member, set after the body is stamped,
+    so a diagnostic about the body still says `fn cmp`; at a type inside a
+    `namespace` block the head carries the block's path as a written head does
+    (`Shapes.Point.cmp`), and [fn-dotted-head] does not read it as written.
+    Emitted, it is `Point_cmp` on both backends [name-dot].
+  * **Stamped and written is the duplicate again** [fn-overload-duplicate]: the
+    two are compared by full name, so `: Hashed<self> by auto` beside `fn
+    A.hash(value: A) -> Long` is `obligation-by:stamped-and-written`. A flat
+    `fn hash(value: A)` is another function (an overload at a bare call), not a
+    duplicate.
+  * **A clause's stamp has the shape of its member** [op-unique-shape]: the
+    check reads the member name without the type's prefix, so a clause on a
+    union with a foreign arm is still refused at the `by`
+    (`union-arm-home:by-clause`). A *written* `fn Direction.eq(…)` on a literal
+    union is an ordinary function about the union, not refused.
   * **The clause is one `fn … by X` per member** (user decision 2026-10-14,
     ROADMAP §2c): each member is declared with **the group member's
     signature**, `self` substituted — `Ordered<self>` on `Point` declares

@@ -96,7 +96,7 @@ fn plain() [] -> Str {
     // (That it checks clean, and that `between = ` is refused, is
     // `check/stamp_signature/names.sv`.)
     let dump = ir(&[("derive.sv", LABEL), ("main.sv", main)]);
-    assert!(dump.contains("fn label@main(lent value: P@main, lent sep: Str)"), "{dump}");
+    assert!(dump.contains("fn P.label@main(lent value: P@main, lent sep: Str)"), "{dump}");
     assert!(dump.contains("value.x"), "{dump}");
     // The declared default, not the template's.
     assert!(dump.contains(r#"y: "a" }, " ")"#), "{dump}");
@@ -155,7 +155,7 @@ fn probe() [] -> Int {
 "#;
     // (That it checks clean is `check/stamp_signature/generic.sv`.)
     let dump = ir(&[("derive.sv", derive), ("main.sv", main)]);
-    assert!(dump.contains("fn cmp@main<T>(lent a: W@main<T>, lent b: W@main<T>; ?lent cmp: (T, T) -> Int)"), "{dump}");
+    assert!(dump.contains("fn W.cmp@main<T>(lent a: W@main<T>, lent b: W@main<T>; ?lent cmp: (T, T) -> Int)"), "{dump}");
     assert!(dump.contains("a.item"), "{dump}");
 }
 
@@ -205,12 +205,12 @@ fn probe(p: P, q: P) [] -> Str {
 struct P : Ordered<self>, Hashed<self>, ToStr<self> {
     x: Int,
     y: Str
-
-    fn cmp(a: P, b: P) -> Int by auto
-    fn hash(value: P) -> Long by auto
-    fn eq(a: P, b: P) -> Bool by auto
-    fn to_str(value: P) -> Str by auto
 }
+
+fn P.cmp(a: P, b: P) -> Int by auto/cmp
+fn P.hash(value: P) -> Long by auto/hash
+fn P.eq(a: P, b: P) -> Bool by auto/eq
+fn P.to_str(value: P) -> Str by auto/to_str
 
 fn probe(p: P, q: P) [] -> Str {
     if p == q && hash(p) != 0L {
@@ -253,5 +253,5 @@ struct Q : Ranked<self> by derive { y: Int }
     let files = [("derive.sv", derive), ("main.sv", main)];
     assert!(errors_in(&files).is_empty(), "{:?}", errors_in(&files));
     let dump = ir(&files);
-    assert!(dump.contains("fn cmp@main(lent cmp: Q@main, lent other: Q@main)") && dump.contains("cmp.y"), "{dump}");
+    assert!(dump.contains("fn Q.cmp@main(lent cmp: Q@main, lent other: Q@main)") && dump.contains("cmp.y"), "{dump}");
 }

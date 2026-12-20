@@ -71,6 +71,7 @@ pub mod platform_std_time;
 use crate::std_time::DefaultClock;
 use crate::std_time::DefaultTicker;
 use crate::std_time::Duration;
+use crate::std_time::Duration_cmp;
 use crate::std_time::Duration_minus;
 use crate::std_time::Duration_plus;
 use crate::std_time::Fired;
@@ -82,7 +83,6 @@ use crate::std_time::Tick;
 use crate::std_time::Tick_between;
 use crate::std_time::Ticker;
 use crate::std_time::Timer;
-use crate::std_time::cmp__Duration_Duration_;
 use crate::std_time::elapsed;
 use crate::std_time::epoch_milli;
 use crate::std_time::millis;
@@ -99,14 +99,14 @@ use crate::std_time::to_str;
 
 pub fn verdict(started: &crate::std_time::Tick, at: &crate::std_time::Tick, budget: &crate::std_time::Duration) -> String {
     let mut took: crate::std_time::Duration = crate::std_time::Tick_between(started, at);
-    if (crate::std_time::cmp__Duration_Duration_(&took, budget) > 0i32) {
+    if (crate::std_time::Duration_cmp(&took, budget) > 0i32) {
         return format!("late by {}", crate::std_time::to_str(&crate::std_time::Duration_minus(&took, budget)));
     };
     return format!("in time, {} to spare", crate::std_time::to_str(&crate::std_time::Duration_minus(budget, &took)));
 }
 
 pub fn overdue(ticker_: &crate::std_time::Ticker, started: &crate::std_time::Tick, budget: &crate::std_time::Duration) -> bool {
-    return (crate::std_time::cmp__Duration_Duration_(&crate::std_time::elapsed(ticker_, started), budget) > 0i32);
+    return (crate::std_time::Duration_cmp(&crate::std_time::elapsed(ticker_, started), budget) > 0i32);
 }
 
 pub struct SteppingTicker {

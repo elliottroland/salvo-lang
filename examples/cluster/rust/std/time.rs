@@ -27,6 +27,27 @@ impl crate::wire::__Wire_ for Duration {
     }
 }
 
+pub fn Duration_cmp(a: &crate::std_time::Duration, b: &crate::std_time::Duration) -> i32 {
+    let mut c: i32 = (Ord::cmp(&(a.nanos), &(b.nanos)) as i32);
+    if (c != 0i32) {
+        return c;
+    };
+    return 0i32;
+}
+
+pub fn Duration_hash(value: &crate::std_time::Duration) -> i64 {
+    let mut h: i64 = 17i64;
+    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.nanos), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
+    return h;
+}
+
+pub fn Duration_eq(a: &crate::std_time::Duration, b: &crate::std_time::Duration) -> bool {
+    if !(((a.nanos) == (b.nanos))) {
+        return false;
+    };
+    return true;
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Instant {
     pub nanos: i64,
@@ -47,6 +68,27 @@ impl crate::wire::__Wire_ for Instant {
     }
 }
 
+pub fn Instant_cmp(a: &crate::std_time::Instant, b: &crate::std_time::Instant) -> i32 {
+    let mut c: i32 = (Ord::cmp(&(a.nanos), &(b.nanos)) as i32);
+    if (c != 0i32) {
+        return c;
+    };
+    return 0i32;
+}
+
+pub fn Instant_hash(value: &crate::std_time::Instant) -> i64 {
+    let mut h: i64 = 17i64;
+    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.nanos), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
+    return h;
+}
+
+pub fn Instant_eq(a: &crate::std_time::Instant, b: &crate::std_time::Instant) -> bool {
+    if !(((a.nanos) == (b.nanos))) {
+        return false;
+    };
+    return true;
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tick {
     pub nanos: i64,
@@ -65,6 +107,27 @@ impl crate::wire::__Wire_ for Tick {
             nanos: crate::wire::__Wire_::__dec_(r)?,
         })
     }
+}
+
+pub fn Tick_cmp(a: &crate::std_time::Tick, b: &crate::std_time::Tick) -> i32 {
+    let mut c: i32 = (Ord::cmp(&(a.nanos), &(b.nanos)) as i32);
+    if (c != 0i32) {
+        return c;
+    };
+    return 0i32;
+}
+
+pub fn Tick_hash(value: &crate::std_time::Tick) -> i64 {
+    let mut h: i64 = 17i64;
+    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.nanos), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
+    return h;
+}
+
+pub fn Tick_eq(a: &crate::std_time::Tick, b: &crate::std_time::Tick) -> bool {
+    if !(((a.nanos) == (b.nanos))) {
+        return false;
+    };
+    return true;
 }
 
 pub fn nanos(mut n: i64) -> crate::std_time::Duration {
@@ -742,69 +805,6 @@ impl crate::wire::__Wire_ for TimerCtl_Advance {
             by: crate::wire::__Wire_::__dec_(r)?,
         })
     }
-}
-
-pub fn cmp__Duration_Duration_(a: &crate::std_time::Duration, b: &crate::std_time::Duration) -> i32 {
-    let mut c: i32 = (Ord::cmp(&(a.nanos), &(b.nanos)) as i32);
-    if (c != 0i32) {
-        return c;
-    };
-    return 0i32;
-}
-
-pub fn hash__Duration_(value: &crate::std_time::Duration) -> i64 {
-    let mut h: i64 = 17i64;
-    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.nanos), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
-    return h;
-}
-
-pub fn eq__Duration_Duration_(a: &crate::std_time::Duration, b: &crate::std_time::Duration) -> bool {
-    if !(((a.nanos) == (b.nanos))) {
-        return false;
-    };
-    return true;
-}
-
-pub fn cmp__Instant_Instant_(a: &crate::std_time::Instant, b: &crate::std_time::Instant) -> i32 {
-    let mut c: i32 = (Ord::cmp(&(a.nanos), &(b.nanos)) as i32);
-    if (c != 0i32) {
-        return c;
-    };
-    return 0i32;
-}
-
-pub fn hash__Instant_(value: &crate::std_time::Instant) -> i64 {
-    let mut h: i64 = 17i64;
-    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.nanos), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
-    return h;
-}
-
-pub fn eq__Instant_Instant_(a: &crate::std_time::Instant, b: &crate::std_time::Instant) -> bool {
-    if !(((a.nanos) == (b.nanos))) {
-        return false;
-    };
-    return true;
-}
-
-pub fn cmp__Tick_Tick_(a: &crate::std_time::Tick, b: &crate::std_time::Tick) -> i32 {
-    let mut c: i32 = (Ord::cmp(&(a.nanos), &(b.nanos)) as i32);
-    if (c != 0i32) {
-        return c;
-    };
-    return 0i32;
-}
-
-pub fn hash__Tick_(value: &crate::std_time::Tick) -> i64 {
-    let mut h: i64 = 17i64;
-    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.nanos), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
-    return h;
-}
-
-pub fn eq__Tick_Tick_(a: &crate::std_time::Tick, b: &crate::std_time::Tick) -> bool {
-    if !(((a.nanos) == (b.nanos))) {
-        return false;
-    };
-    return true;
 }
 
 pub enum __Msg_Timer_ {

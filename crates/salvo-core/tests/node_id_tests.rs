@@ -134,7 +134,7 @@ fn two_stamps_at_one_site_keep_their_own_references() {
         .collect();
     named.sort_by_key(|(_, t)| t.name());
     let names: Vec<&str> = named.iter().map(|(_, t)| t.name()).collect();
-    assert_eq!(names, ["eq", "hash"], "{named:?}");
+    assert_eq!(names, ["Pair.eq", "Pair.hash"], "{named:?}");
     // Each reference is its own stamped fn's name.
     for (owner, target) in &named {
         assert_eq!(owner, target);
@@ -169,7 +169,7 @@ fn a_copied_node_is_listed_where_it_lands() {
     let file = main_file(&program);
     let symbols = Symbols::collect(&program);
     let dump = salvo_core::facts::dump(&program, &symbols, &checked, &|f| f == file);
-    let hash = dump.split("\nhash(").nth(1).expect("the stamped `hash`");
+    let hash = dump.split("\nPair.hash(").nth(1).expect("the stamped `hash`");
     assert!(hash.contains("`a: Int`") && hash.contains("`by auto`"), "{dump}");
     assert!(!hash.contains("`…`"), "a copied row has no text of its own only when nothing places it:\n{dump}");
 }

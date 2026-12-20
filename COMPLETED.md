@@ -168,6 +168,26 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-27 — A clause's stamps live in the type's namespace (naming P4h) ([obligation-by] [fn-attached] [cmp-carry])
+
+NAMING_PLAN.md P4h, decision 17. What `: Ordered<self> by auto/` stamps for `Point` is named `Point.cmp` (`Point.eq`, `Point.hash`, `Point.to_str` for the groups that ask),
+a dotted head set where the stamp is built (`comptime.rs`, after `stamp_into`, so diagnostics about the body still say `fn cmp`). The stamp carries no `scoped_to` any more: it is
+exactly what `fn Point.cmp` written in the file would be, so travel with the type, fulfilment of the obligation and the canonical for `?cmp` come from the dotted-head route
+that P4f built, and there is one machinery for written and stamped.
+- **Where it sits**: the stamps follow their type in the module (`Item` order), as `fn Point.cmp` would be written; the printer then writes them at top level, and the print
+  round trip is stable (the arms the compiler declares come after the stamps on both sides).
+- **Reaching it**: full name, bare `cmp(p, q)`, by-name values (`cmp = cmp`, `cmp = Point.cmp`), implicit fills and slot identities (`Heap<Point>(Point.cmp)`) all resolve; P7b's four
+  `@Type` sites are `Point.cmp(…)`, `Beat.cmp(…)`, `V.eq(…)` in the check data.
+- **Duplicate**: `: Hashed<self> by auto/` beside `fn A.hash(…)` is `obligation-by:stamped-and-written` again, reported at the second declaration (the written fn, now that the stamp
+  sits at the type); a flat `fn hash(value: A)` is another function. `fn Direction.eq` on a literal union is accepted (case in `compare/auto.sv`).
+- **`[op-unique-shape]`** reads a clause stamp's member name without its type prefix (`unique_shape::shape_name`), so `union-arm-home:by-clause` still fires; written dotted heads have no shape.
+- **`[fn-dotted-head]`** does not read a clause stamp's head as written (a stamp inside a `namespace` block is `Shapes.Point.cmp`).
+- **Emitted names** are `Point_cmp`, `Point_eq`, `Point_hash` on both backends. No wire or codec name moved (`an_actor_programs_wire_names_are_pinned`, `an_actor_programs_codec_names_are_pinned`
+  green); the examples' checked-in output was regenerated (24 files, stamp names and the P6a flattening they had not caught up with).
+- **Tests**: check data `compare/auto.sv` (a stamp in the namespace, a dotted eq on a literal union, the two duplicate cases under full names); run data `names/dotted_members.sv`
+  (`a_stamp_is_in_the_types_namespace`, both backends); `compare_tests`, `node_id_tests`, `stamp_signature_tests` read the dotted name.
+- **Left red, owners**: see `notes/NM-P4h.md` (P7c: op/seq/sig/root_binding/ir_op tests, `a_stamped_error_names_the_stamped_fn`, LSP; P9: goldens; P7c: emit data of both backends).
+
 ### 2026-12-26 — The check data is written in the new naming (naming P7b) ([comptime-hygiene] [name-reserved])
 
 NAMING_PLAN.md P7b. `crates/salvo-core/tests/check/` (449 files) went through the migration tool (`--only all`; a tool switch, `NAMING_MIGRATE_UNCHECKED_MEMBERS`, lets the

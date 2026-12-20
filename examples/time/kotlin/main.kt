@@ -2,14 +2,14 @@ package salvo.main
 
 fun verdict(started: salvo.std.time.Tick, at: salvo.std.time.Tick, budget: salvo.std.time.Duration): String {
     val took: salvo.std.time.Duration = salvo.std.time.Tick_between(started, at)
-    if ((salvo.std.time.cmp__Duration_Duration_(took, budget) > 0)) {
+    if ((salvo.std.time.Duration_cmp(took, budget) > 0)) {
         return "late by ${salvo.std.time.toStr(salvo.std.time.Duration_minus(took, budget))}"
     }
     return "in time, ${salvo.std.time.toStr(salvo.std.time.Duration_minus(budget, took))} to spare"
 }
 
 fun overdue(ticker_: salvo.std.time.Ticker, started: salvo.std.time.Tick, budget: salvo.std.time.Duration): Boolean {
-    return (salvo.std.time.cmp__Duration_Duration_(salvo.std.time.elapsed(ticker_, started), budget) > 0)
+    return (salvo.std.time.Duration_cmp(salvo.std.time.elapsed(ticker_, started), budget) > 0)
 }
 
 class SteppingTicker(private val step: salvo.std.time.Duration) : salvo.std.time.Ticker {

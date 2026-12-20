@@ -384,8 +384,8 @@ fn run<M: crate::expand::ModuleSlot>(
                 // auto` is one `eq`.
                 members.retain(|m| {
                     !generated.iter().any(|g| matches!(g, Item::Fn(f)
-                        if f.name.name == m.name.name
-                            && f.scoped_to.as_ref().is_some_and(|t| t.name == name.name)))
+                        if f.name.name == format!("{}.{}", name.name, m.name.name)
+                            && f.stamped.as_ref().is_some_and(|s| s.at_type == name.name)))
                 });
                 let mut site_hover: Vec<String> = Vec::new();
                 let mut site_module: Option<ModulePath> = None;
@@ -411,7 +411,6 @@ fn run<M: crate::expand::ModuleSlot>(
                         }
                     };
                     f.exported = exported;
-                    f.scoped_to = Some(name.clone());
                     let stamp = Stamper::new(&world, &target, &template, by, &mut next_expn).at(template_file);
                     match stamp.stamp_into(&mut f, Declared::Member { group: &group.name.name }) {
                         Ok(()) => {
@@ -419,6 +418,7 @@ fn run<M: crate::expand::ModuleSlot>(
                                 s.template_file = template_file;
                                 s.site_names = world.site_names_of(template_file, &template);
                             }
+                            f.name.name = format!("{}.{}", name.name, f.name.name);
                             generated.push(Item::Fn(f));
                         }
                         // One mistake, one diagnostic: the member is still
@@ -429,6 +429,7 @@ fn run<M: crate::expand::ModuleSlot>(
                         Err(errs) => {
                             diags.extend(errs);
                             fallback_body(&mut f);
+                            f.name.name = format!("{}.{}", name.name, f.name.name);
                             generated.push(Item::Fn(f));
                         }
                     }
@@ -701,7 +702,31 @@ fn run<M: crate::expand::ModuleSlot>(
         if changed {
             interfaces.changed.insert(file.module.clone());
         }
-        module.items.extend(generated);
+        // [obligation-by] A clause's stamps follow their type, where
+        // `fn T.member` would be written; the rest go last.
+        for item in generated {
+            let owner = match &item {
+                Item::Fn(f) if f.stamped.as_ref().is_some_and(|s| s.site == f.span) => {
+                    f.stamped.as_ref().map(|s| s.at_type.clone())
+                }
+                _ => None,
+            };
+            let after = owner.and_then(|t| {
+                let mut at = module.items.iter().position(|i| match i {
+                    Item::Struct(s) => s.name.name == t,
+                    Item::Type(d) => d.name.name == t,
+                    _ => false,
+                })?;
+                while matches!(module.items.get(at + 1), Some(Item::Fn(g)) if g.stamped.as_ref().is_some_and(|s| s.site == g.span && s.at_type == t)) {
+                    at += 1;
+                }
+                Some(at + 1)
+            });
+            match after {
+                Some(at) => module.items.insert(at, item),
+                None => module.items.push(item),
+            }
+        }
         // [node-id] The file's tree is final.
         salvo_syntax::node_id::number(module);
         fresh.push((file_idx, diags.clone(), hovers[hovers_before..].to_vec(), when_arms[arms_before..].to_vec(), changed));

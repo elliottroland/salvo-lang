@@ -13,6 +13,35 @@ object __Codec_NodeEndpoint_ : salvo.WireCodec<NodeEndpoint> {
     override fun dec(inp: salvo.WireIn): NodeEndpoint = NodeEndpoint(salvo.StrCodec.dec(inp), salvo.IntCodec.dec(inp))
 }
 
+fun NodeEndpoint_cmp(a: NodeEndpoint, b: NodeEndpoint): Int {
+    val c: Int = salvo.__salvoCompare_(a.host, b.host)
+    if ((c != 0)) {
+        return c
+    }
+    val c__1_: Int = (a.port).compareTo(b.port)
+    if ((c__1_ != 0)) {
+        return c__1_
+    }
+    return 0
+}
+
+fun NodeEndpoint_hash(value: NodeEndpoint): Long {
+    var h: Long = 17L
+    h = salvo.std.core.compare.mixHash(h, (value.host).hashCode().toLong())
+    h = salvo.std.core.compare.mixHash(h, (value.port).hashCode().toLong())
+    return h
+}
+
+fun NodeEndpoint_eq(a: NodeEndpoint, b: NodeEndpoint): Boolean {
+    if (!(((a.host) == (b.host)))) {
+        return false
+    }
+    if (!(((a.port) == (b.port)))) {
+        return false
+    }
+    return true
+}
+
 fun NodeEndpoint_to_str(e: NodeEndpoint): String {
     return "${e.host}:${e.port}"
 }
@@ -167,6 +196,19 @@ object __Codec_NodeId_ : salvo.WireCodec<NodeId> {
         salvo.LongCodec.enc(v.value, out)
     }
     override fun dec(inp: salvo.WireIn): NodeId = NodeId(salvo.LongCodec.dec(inp))
+}
+
+fun NodeId_hash(value: NodeId): Long {
+    var h: Long = 17L
+    h = salvo.std.core.compare.mixHash(h, (value.value).hashCode().toLong())
+    return h
+}
+
+fun NodeId_eq(a: NodeId, b: NodeId): Boolean {
+    if (!(((a.value) == (b.value)))) {
+        return false
+    }
+    return true
 }
 
 fun thisNode(): NodeId {
@@ -361,6 +403,23 @@ object __Codec_Node_ : salvo.WireCodec<Node> {
         __Codec_NodeEndpoint_.enc(v.at, out)
     }
     override fun dec(inp: salvo.WireIn): Node = Node(__Codec_NodeId_.dec(inp), __Codec_NodeEndpoint_.dec(inp))
+}
+
+fun Node_hash(value: Node): Long {
+    var h: Long = 17L
+    h = salvo.std.core.compare.mixHash(h, salvo.std.net.NodeId_hash(value.id))
+    h = salvo.std.core.compare.mixHash(h, salvo.std.net.NodeEndpoint_hash(value.at))
+    return h
+}
+
+fun Node_eq(a: Node, b: Node): Boolean {
+    if (!(salvo.std.net.NodeId_eq(a.id, b.id))) {
+        return false
+    }
+    if (!(salvo.std.net.NodeEndpoint_eq(a.at, b.at))) {
+        return false
+    }
+    return true
 }
 
 interface NodeGroup {
@@ -645,14 +704,14 @@ class StaticNodeGroup(private val name: String, private val all: List<NodeEndpoi
     val __mailboxCapacity_: Int = 64
     var __addr_: Int? = null
     val __parked_: MutableMap<Long, __Cont_StaticNodeGroup_> = kotlin.collections.mutableMapOf()
-    var known: salvo.platform.std.core.map.MutMap<NodeId, Node> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<NodeId, Node>>(), { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+    var known: salvo.platform.std.core.map.MutMap<NodeId, Node> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<NodeId, Node>>(), { __a0_ -> salvo.std.net.NodeId_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeId_eq(__a0_, __a1_) })
     var watchers: salvo.platform.std.core.list.MutList<Int> = mutableListOf<Int>()
     fun init() {
         val me: NodeEndpoint = __dep0_.localEndpoint()
         val _connected: Boolean = salvo.std.net.NodeEndpoint_connect(__dep0_, me)
         salvo.SalvoSched.watchControl("", __addr_!!) { __n_, __d_ -> __Priv_StaticNodeGroup_.Control(NodeId(__n_), salvo.SalvoBytes(__d_)) }
         for (e in salvo.platform.std.core.list.each(all)) {
-            if (!(salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(e, me))) {
+            if (!(salvo.std.net.NodeEndpoint_eq(e, me))) {
                 val _sent: salvo.std.core.result.Result<Unit, NetError> = __dep0_.deliver(e, salvo.std.net.helloFrame(__dep0_, name))
             }
         }
@@ -668,7 +727,7 @@ class StaticNodeGroup(private val name: String, private val all: List<NodeEndpoi
                 (__step__2_ != null) -> {
                     val __emitted__3_: NodeId = __step__2_!!
                     val id: NodeId = __emitted__3_
-                    val n: Node? = salvo.std.core.map.Map_get_platform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+                    val n: Node? = salvo.std.core.map.Map_get_platform_(known, id, { __a0_ -> salvo.std.net.NodeId_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeId_eq(__a0_, __a1_) })
                     if (!((n == null))) {
                         val nSome: Node = n!!
                         salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Joined(nSome), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
@@ -690,18 +749,18 @@ class StaticNodeGroup(private val name: String, private val all: List<NodeEndpoi
         when {
             (event is HandshakeReply.PeerHello) -> {
                 val eventPeerhello: PeerHello = ((event as HandshakeReply.PeerHello).value as PeerHello)
-                if (salvo.std.core.map.containsKeyPlatform_(known, eventPeerhello.node, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })) {
+                if (salvo.std.core.map.containsKeyPlatform_(known, eventPeerhello.node, { __a0_ -> salvo.std.net.NodeId_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeId_eq(__a0_, __a1_) })) {
                     return
                 }
                 val n: Node = Node(id = eventPeerhello.node, at = eventPeerhello.at)
-                salvo.std.core.map.putPlatform_(known, eventPeerhello.node, n, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+                salvo.std.core.map.putPlatform_(known, eventPeerhello.node, n, { __a0_ -> salvo.std.net.NodeId_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeId_eq(__a0_, __a1_) })
                 for (w in salvo.platform.std.core.list.each(watchers)) {
                     salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Joined(n), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
                 }
             }
             (event is HandshakeReply.PeerGone) -> {
                 val eventPeergone: PeerGone = ((event as HandshakeReply.PeerGone).value as PeerGone)
-                val n: Node? = salvo.std.core.map.removePlatform_(known, eventPeergone.node, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+                val n: Node? = salvo.std.core.map.removePlatform_(known, eventPeergone.node, { __a0_ -> salvo.std.net.NodeId_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeId_eq(__a0_, __a1_) })
                 if ((n == null)) {
                     return
                 }
@@ -772,7 +831,7 @@ fun knownNodes(known: salvo.platform.std.core.map.Map<NodeId, Node>): List<Node>
             (__step__2_ != null) -> {
                 val __emitted__3_: NodeId = __step__2_!!
                 val id: NodeId = __emitted__3_
-                val n: Node? = salvo.std.core.map.Map_get_platform_(known, id, ::hash__NodeId_, ::eq__NodeId_NodeId_)
+                val n: Node? = salvo.std.core.map.Map_get_platform_(known, id, ::NodeId_hash, ::NodeId_eq)
                 if (!((n == null))) {
                     val nSome3: Node = n!!
                     salvo.std.core.list.addPlatform_(allKnown, nSome3)
@@ -790,7 +849,7 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
     val __mailboxCapacity_: Int = 64
     var __addr_: Int? = null
     val __parked_: MutableMap<Long, __Cont_GossipNodeGroup_> = kotlin.collections.mutableMapOf()
-    var known: salvo.platform.std.core.map.MutMap<NodeId, Node> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<NodeId, Node>>(), { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+    var known: salvo.platform.std.core.map.MutMap<NodeId, Node> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<NodeId, Node>>(), { __a0_ -> salvo.std.net.NodeId_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeId_eq(__a0_, __a1_) })
     var dialed: salvo.platform.std.core.set.MutSet<String> = salvo.std.core.set.Set_Mut_new_platform_(mutableListOf<String>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     var watchers: salvo.platform.std.core.list.MutList<Int> = mutableListOf<Int>()
     fun init() {
@@ -812,7 +871,7 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
                 (__step__2_ != null) -> {
                     val __emitted__3_: NodeId = __step__2_!!
                     val id: NodeId = __emitted__3_
-                    val n: Node? = salvo.std.core.map.Map_get_platform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+                    val n: Node? = salvo.std.core.map.Map_get_platform_(known, id, { __a0_ -> salvo.std.net.NodeId_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeId_eq(__a0_, __a1_) })
                     if (!((n == null))) {
                         val nSome4: Node = n!!
                         salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Joined(nSome4), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
@@ -834,7 +893,7 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
         when {
             (event is HandshakeReply.PeerHello) -> {
                 val eventPeerhello2: PeerHello = ((event as HandshakeReply.PeerHello).value as PeerHello)
-                if (salvo.std.core.map.containsKeyPlatform_(known, eventPeerhello2.node, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })) {
+                if (salvo.std.core.map.containsKeyPlatform_(known, eventPeerhello2.node, { __a0_ -> salvo.std.net.NodeId_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeId_eq(__a0_, __a1_) })) {
                     return
                 }
                 val others: salvo.platform.std.core.list.MutList<NodeEndpoint> = mutableListOf<NodeEndpoint>()
@@ -845,7 +904,7 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
                         (__step__2_ != null) -> {
                             val __emitted__3_: NodeId = __step__2_!!
                             val id: NodeId = __emitted__3_
-                            val n: Node? = salvo.std.core.map.Map_get_platform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+                            val n: Node? = salvo.std.core.map.Map_get_platform_(known, id, { __a0_ -> salvo.std.net.NodeId_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeId_eq(__a0_, __a1_) })
                             if (!((n == null))) {
                                 val nSome5: Node = n!!
                                 salvo.std.core.list.addPlatform_(others, nSome5.at)
@@ -860,14 +919,14 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
                 salvo.std.net.introduce(eventPeerhello2.node, others)
                 salvo.std.core.set.addPlatform_(dialed, salvo.std.net.NodeEndpoint_to_str(eventPeerhello2.at), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
                 val n: Node = Node(id = eventPeerhello2.node, at = eventPeerhello2.at)
-                salvo.std.core.map.putPlatform_(known, eventPeerhello2.node, n, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+                salvo.std.core.map.putPlatform_(known, eventPeerhello2.node, n, { __a0_ -> salvo.std.net.NodeId_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeId_eq(__a0_, __a1_) })
                 for (w in salvo.platform.std.core.list.each(watchers)) {
                     salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Joined(n), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
                 }
             }
             (event is HandshakeReply.PeerGone) -> {
                 val eventPeergone2: PeerGone = ((event as HandshakeReply.PeerGone).value as PeerGone)
-                val n: Node? = salvo.std.core.map.removePlatform_(known, eventPeergone2.node, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+                val n: Node? = salvo.std.core.map.removePlatform_(known, eventPeergone2.node, { __a0_ -> salvo.std.net.NodeId_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeId_eq(__a0_, __a1_) })
                 if ((n == null)) {
                     return
                 }
@@ -934,7 +993,7 @@ class __Actor_GossipNodeGroup_(private val handler: GossipNodeGroup) : salvo.Sal
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun dial(transport_: Transport, dialed: salvo.platform.std.core.set.MutSet<String>, group: String, e: NodeEndpoint) {
-    if ((salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(e, transport_.localEndpoint()) || salvo.std.core.set.containsPlatform_(dialed, salvo.std.net.NodeEndpoint_to_str(e), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }))) {
+    if ((salvo.std.net.NodeEndpoint_eq(e, transport_.localEndpoint()) || salvo.std.core.set.containsPlatform_(dialed, salvo.std.net.NodeEndpoint_to_str(e), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }))) {
         return
     }
     salvo.std.core.set.addPlatform_(dialed, salvo.std.net.NodeEndpoint_to_str(e), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
@@ -1081,7 +1140,7 @@ class ActorGrouping(private val name: String, private val proto: Protocol) : Act
     override fun left(n: Node, why: String) {
         val gone: salvo.platform.std.core.list.MutList<Int> = mutableListOf<Int>()
         for (m in salvo.platform.std.core.list.each(all)) {
-            if (salvo.std.net.eq__NodeId_NodeId_(salvo.std.net.nodeOf(m), n.id)) {
+            if (salvo.std.net.NodeId_eq(salvo.std.net.nodeOf(m), n.id)) {
                 salvo.std.core.list.addPlatform_(gone, m)
             }
         }
@@ -1200,7 +1259,7 @@ fun admit(list: salvo.platform.std.core.list.MutList<Int>, a: Int): Boolean {
 
 fun containsNode(list: List<NodeId>, n: NodeId): Boolean {
     for (x in salvo.platform.std.core.list.each(list)) {
-        if (salvo.std.net.eq__NodeId_NodeId_(x, n)) {
+        if (salvo.std.net.NodeId_eq(x, n)) {
             return true
         }
     }
@@ -1289,7 +1348,7 @@ fun routeView(group: Int): RouteView {
     val version: Long = salvo.std.net.viewVersion(group)
     val members: salvo.platform.std.core.list.MutList<RouteMember> = mutableListOf<RouteMember>()
     for (m in salvo.platform.std.core.list.each(salvo.std.net.viewMembers(group))) {
-        salvo.std.core.list.addPlatform_(members, RouteMember(addr = m, local = salvo.std.net.eq__NodeId_NodeId_(salvo.std.net.nodeOf(m), salvo.std.net.thisNode())))
+        salvo.std.core.list.addPlatform_(members, RouteMember(addr = m, local = salvo.std.net.NodeId_eq(salvo.std.net.nodeOf(m), salvo.std.net.thisNode())))
     }
     return RouteView(members = members.toMutableList(), version = version)
 }
@@ -1391,7 +1450,7 @@ fun onLeader(leader_: Leader, view: RouteView): Int? {
         }
     }
     for (a in salvo.platform.std.core.list.each(view.members)) {
-        if (salvo.std.net.eq__NodeId_NodeId_(salvo.std.net.nodeOf(a.addr), l)) {
+        if (salvo.std.net.NodeId_eq(salvo.std.net.nodeOf(a.addr), l)) {
             return a.addr
         }
     }
@@ -1537,23 +1596,23 @@ class MemNetwork : MemNet {
     val __mailboxCapacity_: Int = 64
     var __addr_: Int? = null
     val __parked_: MutableMap<Long, __Cont_MemNetwork_> = kotlin.collections.mutableMapOf()
-    var listeners: salvo.platform.std.core.map.MutMap<NodeEndpoint, Int> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<NodeEndpoint, Int>>(), { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
+    var listeners: salvo.platform.std.core.map.MutMap<NodeEndpoint, Int> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<NodeEndpoint, Int>>(), { __a0_ -> salvo.std.net.NodeEndpoint_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeEndpoint_eq(__a0_, __a1_) })
     var cuts: salvo.platform.std.core.set.MutSet<String> = salvo.std.core.set.Set_Mut_new_platform_(mutableListOf<String>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    var dead: salvo.platform.std.core.set.MutSet<NodeEndpoint> = salvo.std.core.set.Set_Mut_new_platform_(mutableListOf<NodeEndpoint>(), { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
+    var dead: salvo.platform.std.core.set.MutSet<NodeEndpoint> = salvo.std.core.set.Set_Mut_new_platform_(mutableListOf<NodeEndpoint>(), { __a0_ -> salvo.std.net.NodeEndpoint_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeEndpoint_eq(__a0_, __a1_) })
     var count: Int = 0
     override fun attach(at: NodeEndpoint, sink: Int) {
-        salvo.std.core.set.removePlatform_(dead, at, { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
-        salvo.std.core.map.putPlatform_(listeners, at, sink, { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
+        salvo.std.core.set.removePlatform_(dead, at, { __a0_ -> salvo.std.net.NodeEndpoint_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeEndpoint_eq(__a0_, __a1_) })
+        salvo.std.core.map.putPlatform_(listeners, at, sink, { __a0_ -> salvo.std.net.NodeEndpoint_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeEndpoint_eq(__a0_, __a1_) })
     }
     override fun detach(at: NodeEndpoint) {
-        salvo.std.core.map.removePlatform_(listeners, at, { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
+        salvo.std.core.map.removePlatform_(listeners, at, { __a0_ -> salvo.std.net.NodeEndpoint_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeEndpoint_eq(__a0_, __a1_) })
     }
     override fun route(from: NodeEndpoint, to: NodeEndpoint, out: salvo.SalvoReply) {
-        if ((salvo.std.core.set.containsPlatform_(dead, to, { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) }) || salvo.std.core.set.containsPlatform_(cuts, salvo.std.net.cutKey(from, to), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }))) {
+        if ((salvo.std.core.set.containsPlatform_(dead, to, { __a0_ -> salvo.std.net.NodeEndpoint_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeEndpoint_eq(__a0_, __a1_) }) || salvo.std.core.set.containsPlatform_(cuts, salvo.std.net.cutKey(from, to), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }))) {
             salvo.SalvoSched.replyWire(out, null, salvo.OptCodec(salvo.EffCodec))
             return
         }
-        val sink: Int? = salvo.std.core.map.Map_get_platform_(listeners, to, { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
+        val sink: Int? = salvo.std.core.map.Map_get_platform_(listeners, to, { __a0_ -> salvo.std.net.NodeEndpoint_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeEndpoint_eq(__a0_, __a1_) })
         if ((sink == null)) {
             salvo.SalvoSched.replyWire(out, null, salvo.OptCodec(salvo.EffCodec))
             return
@@ -1571,8 +1630,8 @@ class MemNetwork : MemNet {
         salvo.std.core.set.removePlatform_(cuts, salvo.std.net.cutKey(b, a), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     }
     override fun kill(node: NodeEndpoint) {
-        salvo.std.core.map.removePlatform_(listeners, node, { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
-        salvo.std.core.set.addPlatform_(dead, node, { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
+        salvo.std.core.map.removePlatform_(listeners, node, { __a0_ -> salvo.std.net.NodeEndpoint_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeEndpoint_eq(__a0_, __a1_) })
+        salvo.std.core.set.addPlatform_(dead, node, { __a0_ -> salvo.std.net.NodeEndpoint_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.net.NodeEndpoint_eq(__a0_, __a1_) })
     }
     override fun delivered(out: salvo.SalvoReply) {
         salvo.SalvoSched.replyWire(out, count, salvo.IntCodec)
@@ -1662,65 +1721,6 @@ sealed interface HandshakeReply {
     data class PeerHello(override val value: salvo.std.net.PeerHello) : HandshakeReply
     data class PeerGone(override val value: salvo.std.net.PeerGone) : HandshakeReply
     data class PeerIntro(override val value: salvo.std.net.PeerIntro) : HandshakeReply
-}
-
-fun cmp(a: NodeEndpoint, b: NodeEndpoint): Int {
-    val c: Int = salvo.__salvoCompare_(a.host, b.host)
-    if ((c != 0)) {
-        return c
-    }
-    val c__1_: Int = (a.port).compareTo(b.port)
-    if ((c__1_ != 0)) {
-        return c__1_
-    }
-    return 0
-}
-
-fun hash__NodeEndpoint_(value: NodeEndpoint): Long {
-    var h: Long = 17L
-    h = salvo.std.core.compare.mixHash(h, (value.host).hashCode().toLong())
-    h = salvo.std.core.compare.mixHash(h, (value.port).hashCode().toLong())
-    return h
-}
-
-fun eq__NodeEndpoint_NodeEndpoint_(a: NodeEndpoint, b: NodeEndpoint): Boolean {
-    if (!(((a.host) == (b.host)))) {
-        return false
-    }
-    if (!(((a.port) == (b.port)))) {
-        return false
-    }
-    return true
-}
-
-fun hash__NodeId_(value: NodeId): Long {
-    var h: Long = 17L
-    h = salvo.std.core.compare.mixHash(h, (value.value).hashCode().toLong())
-    return h
-}
-
-fun eq__NodeId_NodeId_(a: NodeId, b: NodeId): Boolean {
-    if (!(((a.value) == (b.value)))) {
-        return false
-    }
-    return true
-}
-
-fun hash__Node_(value: Node): Long {
-    var h: Long = 17L
-    h = salvo.std.core.compare.mixHash(h, salvo.std.net.hash__NodeId_(value.id))
-    h = salvo.std.core.compare.mixHash(h, salvo.std.net.hash__NodeEndpoint_(value.at))
-    return h
-}
-
-fun eq__Node_Node_(a: Node, b: Node): Boolean {
-    if (!(salvo.std.net.eq__NodeId_NodeId_(a.id, b.id))) {
-        return false
-    }
-    if (!(salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(a.at, b.at))) {
-        return false
-    }
-    return true
 }
 
 

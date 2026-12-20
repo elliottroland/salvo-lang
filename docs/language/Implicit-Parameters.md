@@ -365,7 +365,7 @@ qualifier Heap<T>(?Ordered<T>) for List<T>
 ```
 
 A use site fills the slot with a **function identity**: a bare name
-(`Heap<Person>(min_by_age)`), a canonical (`Heap<Person>(cmp@Person)`), or
+(`Heap<Person>(min_by_age)`), a canonical (`Heap<Person>(Person.cmp)`), or
 the signature's own binder (`Heap<T>(?cmp)`), which is how a generic
 function says "whatever this value carries". A bare name means what an
 implicit of that name would resolve to at the slot's type; if two functions

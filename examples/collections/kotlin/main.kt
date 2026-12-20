@@ -13,6 +13,35 @@ object __Codec_Point_ : salvo.WireCodec<Point> {
     override fun dec(inp: salvo.WireIn): Point = Point(salvo.IntCodec.dec(inp), salvo.IntCodec.dec(inp))
 }
 
+fun Point_cmp(a: Point, b: Point): Int {
+    val c: Int = (a.x).compareTo(b.x)
+    if ((c != 0)) {
+        return c
+    }
+    val c__1_: Int = (a.y).compareTo(b.y)
+    if ((c__1_ != 0)) {
+        return c__1_
+    }
+    return 0
+}
+
+fun Point_hash(value: Point): Long {
+    var h: Long = 17L
+    h = salvo.std.core.compare.mixHash(h, (value.x).hashCode().toLong())
+    h = salvo.std.core.compare.mixHash(h, (value.y).hashCode().toLong())
+    return h
+}
+
+fun Point_eq(a: Point, b: Point): Boolean {
+    if (!(((a.x) == (b.x)))) {
+        return false
+    }
+    if (!(((a.y) == (b.y)))) {
+        return false
+    }
+    return true
+}
+
 data class Note(
     val text: String,
 )
@@ -22,6 +51,13 @@ object __Codec_Note_ : salvo.WireCodec<Note> {
         salvo.StrCodec.enc(v.text, out)
     }
     override fun dec(inp: salvo.WireIn): Note = Note(salvo.StrCodec.dec(inp))
+}
+
+fun Note_eq(a: Note, b: Note): Boolean {
+    if (!(((a.text) == (b.text)))) {
+        return false
+    }
+    return true
 }
 
 fun byLen(a: String, b: String): Int {
@@ -57,13 +93,13 @@ fun main() {
         val smallestStr: String = smallest!!
         salvo.std.core.console.Str_println(__handle__2_, "2. min is cheap here ${smallestStr}")
     }
-    val corners: salvo.platform.std.core.set.MutSet<Point> = salvo.std.core.set.Set_Mut_new_platform_(mutableListOf<Point>(), ::hash, ::eq__Point_Point_)
-    salvo.std.core.set.addPlatform_(corners, Point(x = 0, y = 0), ::hash, ::eq__Point_Point_)
-    val again: Boolean = salvo.std.core.set.addPlatform_(corners, Point(x = 0, y = 0), ::hash, ::eq__Point_Point_)
+    val corners: salvo.platform.std.core.set.MutSet<Point> = salvo.std.core.set.Set_Mut_new_platform_(mutableListOf<Point>(), ::Point_hash, ::Point_eq)
+    salvo.std.core.set.addPlatform_(corners, Point(x = 0, y = 0), ::Point_hash, ::Point_eq)
+    val again: Boolean = salvo.std.core.set.addPlatform_(corners, Point(x = 0, y = 0), ::Point_hash, ::Point_eq)
     salvo.std.core.console.Str_println(__handle__2_, "3. struct key: size ${salvo.std.core.set.sizePlatform_(corners)}, second add ${again}")
-    val labels: salvo.platform.std.core.map.MutMap<Point, String> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<Point, String>>(), ::hash, ::eq__Point_Point_)
-    salvo.std.core.map.putPlatform_(labels, Point(x = 1, y = 1), "diagonal", ::hash, ::eq__Point_Point_)
-    val found: String? = salvo.std.core.map.Map_get_platform_(labels, Point(x = 1, y = 1), ::hash, ::eq__Point_Point_)
+    val labels: salvo.platform.std.core.map.MutMap<Point, String> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<Point, String>>(), ::Point_hash, ::Point_eq)
+    salvo.std.core.map.putPlatform_(labels, Point(x = 1, y = 1), "diagonal", ::Point_hash, ::Point_eq)
+    val found: String? = salvo.std.core.map.Map_get_platform_(labels, Point(x = 1, y = 1), ::Point_hash, ::Point_eq)
     if ((found != null)) {
         val foundStr: String = found!!
         salvo.std.core.console.Str_println(__handle__2_, "3. looked up by value ${foundStr}")
@@ -71,12 +107,12 @@ fun main() {
     val a: Point = Point(x = 1, y = 2)
     val b: Point = Point(x = 1, y = 2)
     val c: Point = Point(x = 1, y = 9)
-    val same: Boolean = salvo.main.eq__Point_Point_(a, b)
-    val before: Boolean = (salvo.main.cmp(a, c) < 0)
+    val same: Boolean = salvo.main.Point_eq(a, b)
+    val before: Boolean = (salvo.main.Point_cmp(a, c) < 0)
     salvo.std.core.console.Str_println(__handle__2_, "4. equal ${same}, ordered ${before}")
     val n1: Note = Note(text = "same")
     val n2: Note = Note(text = "same")
-    val notesEqual: Boolean = salvo.main.eq__Note_Note_(n1, n2)
+    val notesEqual: Boolean = salvo.main.Note_eq(n1, n2)
     salvo.std.core.console.Str_println(__handle__2_, "4. plain struct equality ${notesEqual}")
     val squares: List<Int> = salvo.std.core.list.listBy(Unit, 4, fun(__leff0_: Unit, i: Int): Int {
         return (i * i)
@@ -148,41 +184,5 @@ fun main() {
             }
         }
     }
-}
-
-fun cmp(a: Point, b: Point): Int {
-    val c: Int = (a.x).compareTo(b.x)
-    if ((c != 0)) {
-        return c
-    }
-    val c__1_: Int = (a.y).compareTo(b.y)
-    if ((c__1_ != 0)) {
-        return c__1_
-    }
-    return 0
-}
-
-fun hash(value: Point): Long {
-    var h: Long = 17L
-    h = salvo.std.core.compare.mixHash(h, (value.x).hashCode().toLong())
-    h = salvo.std.core.compare.mixHash(h, (value.y).hashCode().toLong())
-    return h
-}
-
-fun eq__Point_Point_(a: Point, b: Point): Boolean {
-    if (!(((a.x) == (b.x)))) {
-        return false
-    }
-    if (!(((a.y) == (b.y)))) {
-        return false
-    }
-    return true
-}
-
-fun eq__Note_Note_(a: Note, b: Note): Boolean {
-    if (!(((a.text) == (b.text)))) {
-        return false
-    }
-    return true
 }
 

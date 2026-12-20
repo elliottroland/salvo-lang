@@ -82,9 +82,11 @@ place](#a-comptime-fn-expanded-in-place)). What the standard groups mean is
 `by X` on an obligation clause says where the group's members come from. `X`
 is a module, and for each member the module's `comptime fn` of that name is
 **instantiated at this type** (stamped). The result is an ordinary function
-declared on the type, exactly as if you had written it inside the struct's
-body: it travels with the type, `cmp@Point` names it, an implicit `?cmp`
-resolves to it, and it carries the struct's own `export`.
+declared on the type, exactly as if you had written `fn Point.cmp` yourself: it
+is named in the type's namespace (`Point.cmp`, and `cmp(p, q)` reaches it bare),
+it travels with the type, an implicit `?cmp` resolves to it, and it carries the
+struct's own `export`. Writing `fn Point.cmp` with the same signature beside the
+clause is a duplicate.
 
 **A stamped function has the signature it is declared with.** For a clause
 that is the group's: `Ordered<self>` on `Point` declares `fn cmp(a: Point, b:

@@ -2065,6 +2065,11 @@ fn check_dotted_heads(
         if f.type_name.is_some() {
             continue;
         }
+        // [obligation-by] A clause's stamp is named for the declaration the
+        // clause stands on, which is resolved: its head is not written.
+        if f.stamped.as_ref().is_some_and(|s| s.site == f.span) {
+            continue;
+        }
         let name = f.name.name.as_str();
         let written = if f.block.is_empty() { Some(name) } else { name.strip_prefix(f.block.as_str()).and_then(|r| r.strip_prefix('.')) };
         let Some(written) = written else { continue };

@@ -171,13 +171,15 @@ Writing `export` on it is an error, because it is contained in the struct. A
 must say `export` too; otherwise the capability would be unreachable in the
 modules that can use the type.
 
-**Naming one.** `cmp@Person` names the `cmp` declared on `Person`, at a call
-and as a value:
+**Naming one.** `Person.cmp` names the `cmp` declared in `Person`'s
+namespace, at a call and as a value:
 
 ```salvo
-let by_age = cmp@Person(ada, bob)      // the one declared on the type
-let younger = min_of(ada, bob, cmp = cmp@Person)
+let by_age = Person.cmp(ada, bob)      // the one declared on the type
+let younger = min_of(ada, bob, cmp = Person.cmp)
 ```
+
+<!-- removed by naming P8a: the `cmp@Person` selector spelling -->
 
 ## Stamping them: `by auto`
 
@@ -193,8 +195,10 @@ struct Point : Ordered<self> by auto, Hashed<self> by auto { x: Int, y: Int }
 holding a `comptime fn` per member (`auto` is
 [`std.core.auto`](../../lib/std/core/auto.sv), nameable without an import
 because it is in `std.core`), and each is instantiated at this type. What
-comes out is an ordinary function declared on `Point`: `cmp@Point` names it,
-and it travels with the type. Its body is the per-field comparison you would
+comes out is an ordinary function in `Point`'s namespace: `Point.cmp` is its
+full name (a bare `cmp(p, q)` reaches it as it reaches any namespaced function),
+and it travels with the type. A function of the same name and signature written
+beside it (`fn Point.cmp`) is a duplicate. Its body is the per-field comparison you would
 have written: lexicographic by field declaration order (so field order is
 significant), with `cmp`, `eq` and `hash` walking the same fields, so they
 agree by construction.
