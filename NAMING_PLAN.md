@@ -654,6 +654,12 @@ Every package: entry gate, code, grep checks, acceptance tests named in advance,
 - **Gap:** two flat send methods serving two effects' same-named members with different parameters (`send fn put(n: Int)` for `A.put`, `send fn put(s: Str)` for `B.put`) stay ambiguous for `A.put@self(…)` and `replyto A.put(…)`, qualified or not, because P4d2's qualified lookup picks only among methods written in the effect's namespace. Fix: a qualified name picks the flat method that serves that effect's member (`handler_method_serves`), so `A.put@self(3)` resolves; the unqualified form stays ambiguous with the qualified forms named.
 - **Acceptance:** check data in `effects/handler_namespaces_send.sv`; run data on both backends; COMPLETED entry; [handler-member-ns].
 
+### P4h. Stamped functions in the type's namespace (decision 17)
+
+- **Entry:** P7b landed (174719d4a). Before P7c, so run data and snapshots are regenerated once.
+- **Code:** the comptime stamping of an obligation's `by` clause (`comptime.rs`, the stamp naming, [fn-attached], [obligation-by], [cmp-carry] slot identities `Heap<Point>(Point.cmp)`): a stamp for type `T` is the dotted `T.name`, not the flat `name`; bare reach keeps `cmp(p, q)` and by-name values (`cmp = cmp`) working; the stamped-and-written duplicate check restored under full names (`struct A : Hashed<self> by auto/` beside `fn A.hash(…)` refused); emitted names of stamped functions change on both backends (keep P4d's wire and codec pins: say if a codec name moves, and stop if it does — that is a question for the user). P7b's four `@Type` selectors on stamped fns (`compare/auto.sv:25`, `:32`, `compare/attached.sv:388`, `functions/recursion.sv:471`) become `Point.cmp(…)` and must resolve.
+- **Acceptance:** check data (stamped `Point.cmp` called by full and bare name and as a value; the duplicate refused; a literal union's `fn Direction.eq` accepted); run data on both backends; std analyze and tests; docs (Compile-Time-Functions.md, Comparison-and-Hashing.md; present tense), spec, COMPLETED entry.
+
 ### P5. The migration tool (done; dry run approved)
 
 - **State:** built and committed (f88d65a48, `tools/naming-migrate/`, a workspace member with a bin and a lib; notes `notes/NM-P5.md`); dry run into `notes/NM-P5-dryrun/` with its README (counts, acceptance, findings). Hard stop 2 was opened on it and passed (decision 12): the dry run is approved and its four questions are answered (section 0, "Decision 12 → changes").
@@ -828,7 +834,7 @@ P0, P1 (parallel) ──> hard stop 1 ──> P2 ─┐
 | P5c | done | c40bef3b0 | notes/NM-P5c.md; dry run notes/NM-P5c-dryrun/ (122 members moved) |
 | P6a | done | be3f33f02 | notes/NM-P6a.md; red tests listed with owners P7a–c/P9 |
 | P6b | done | da646c388 | notes/NM-P6b.md; batch 1: 61 red, all P7a–c/P9 (notes/NM-batch1.md) |
-| P7a to P7d | P7a done (4fcc3d249); P7b running; P7c, P7d next | | sequential in the main tree, not lanes |
+| P7a to P7d | P7a done (4fcc3d249); P7b done (174719d4a); P4h before P7c; P7c, P7d next | | sequential in the main tree, not lanes |
 | P8a | not started | | |
 | P8b | not started | | |
 | P9 | not started | | |
