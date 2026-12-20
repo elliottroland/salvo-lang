@@ -440,8 +440,6 @@ messages! {
         "a docs is tested for being there: `{binder}.docs is None` or `!is None`"
     );
 
-    // [comptime-fields]
-
     // [comptime-hygiene]
     /// A written name in the compiler's `_` namespace.
     comptime_hygiene_generated_name = "comptime-hygiene:generated-name" (name: &str) => format!(
@@ -478,7 +476,7 @@ messages! {
     /// [comptime-hygiene] `@[site]` in a comptime fn that is not a template.
     comptime_hygiene_site_in_place = "comptime-hygiene:site-in-place" (name: &str) => format!(
         "`{name}@[site]` names the site a template is stamped at, and an expanded-in-place \
-         `comptime fn` is not stamped anywhere: write `{name}` or `{name}@module`"
+         `comptime fn` is not stamped anywhere: write `{name}` or `module/{name}`"
     );
 
     // [comptime-call]
@@ -500,7 +498,7 @@ messages! {
     /// `[name(…)]` whose name has several templates of the argument's kind.
     comptime_call_ambiguous = "comptime-call:ambiguous" (call: &str, name: &str, kind: &str, places: &str) => format!(
         "`[{call}(…)]` could be the `comptime fn {name}<T is {kind}>` of {places}: write \
-         `[{name}@module(…)]` to say which"
+         `[module/{name}(…)]` to say which"
     );
     /// `[name()]` with no argument to stamp at.
     comptime_call_no_argument = "comptime-call:no-argument" (call: &str) => format!(
@@ -725,12 +723,6 @@ messages! {
          this function re-establishes) or a delta (`-Qual`), not both: an exhaustive list \
          already drops everything it does not name";
 
-    // [effect-at]
-    /// An effect `@` selector not after a member name.
-    effect_at_misplaced = "effect-at:misplaced" () =>
-        "`@` selects which effect's member a *name* means, so it follows a member name \
-         (`close@Fs(s)`) or a dot-notation call (`s.close@Fs()`)";
-
     // [effect-eff-handle]
     /// `Eff<…>` written as a type.
     // [actor-message]
@@ -884,17 +876,10 @@ messages! {
         "`{value}` is not a valid tuple index"
     );
 
-    // [fn-attached]
-    /// `export` on a function declared inside a struct's or a named union's body.
-    fn_attached_export_inside_body = "fn-attached:export-inside-body" () =>
-        "a function declared inside a type's body takes the type's own visibility: drop \
-         the `export` (export the type instead)";
-    /// A declaration written with a `@` selector.
-    fn_attached_at_selector = "fn-attached:at-selector" (target: &str) => format!(
-        "a declaration does not take a `@` selector: write the function inside \
-         `{target}`'s body to declare it on the type, or let it fulfil one of \
-         `{target}`'s obligations (`: Hashed<self>`) in this file"
-    );
+    // [at-selector]
+    /// An `@` that is none of the forms that remain.
+    at_selector_removed = "at-selector:removed" () =>
+        "expected `self`, `[site]` or a face after `@`: a module is written `module/name`, an owner `Type.name`";
 
     // [fn-dotted-head]
     /// A dotted head in a body that is not a namespace's.
@@ -988,11 +973,6 @@ messages! {
          specific: a call of the path would be ambiguous. Narrow one parameter, or give the \
          forms different arities"
     );
-    /// A constructor and a type-named head with the same parameters.
-    ctor_fn_head_duplicate = "ctor-fn:head-duplicate" (name: &dyn std::fmt::Display, params: &dyn std::fmt::Display, head: &dyn std::fmt::Display, module: &dyn std::fmt::Display) => format!(
-        "`{name}({params})` is declared as a type-named head (`fn {head}`) and as a \
-         constructor in module `{module}`: nothing at a call could tell them apart"
-    );
 
     // [ctor-sugar]
     /// A constructor call whose written qualifiers name no namespace of the type.
@@ -1031,10 +1011,10 @@ messages! {
         "named parameters are only meaningful in function types (expected `->` after `)`)";
 
     // [fn-overload-at]
-    /// A module `@` selector not after a function name.
+    /// A `@[site]` selector not after a function name.
     fn_overload_at_misplaced = "fn-overload-at:misplaced" () =>
-        "`@` selects which module's overload a *name* means, so it follows a function \
-         name (`add@core.list(x)`) or a dot-notation call (`xs.add@core.list(x)`)";
+        "`@[site]` selects the stamping site's function, so it follows a function \
+         name (`to_str@[site](x)`) or a dot-notation call";
 
     // [fn-param-default]
     /// A default value on a variadic parameter.
@@ -1044,23 +1024,6 @@ messages! {
     fn_param_default_implicit_default = "fn-param-default:implicit-default" () =>
         "an implicit parameter cannot have a default value: it is resolved automatically, \
          or overridden with `name = value`";
-
-    // [fn-rename]
-    /// A `rename fn` signature that names a `?Group`.
-    fn_rename_implicit_group = "fn-rename:implicit-group" (name: &str) => format!(
-        "`rename fn {name}` names an overload by its ordinary parameters: implicit \
-         parameters take no part in choosing one, so `?Group` does not belong here"
-    );
-    /// A `rename fn` signature with an effect or deduction clause.
-    fn_rename_effects_or_deductions = "fn-rename:effects-or-deductions" (name: &str) => format!(
-        "`rename fn {name}` names an overload by its parameters, so it takes no effect or \
-         deduction clause: neither takes part in choosing an overload"
-    );
-    /// A `rename fn` signature with a return type.
-    fn_rename_return_type = "fn-rename:return-type" (name: &str) => format!(
-        "`rename fn {name}` names an overload by its parameters, so it takes no return \
-         type: overloads are never chosen by what they return"
-    );
 
     // [handler-init]
     /// A handler with a second `init` block.
@@ -1142,11 +1105,11 @@ messages! {
     /// function's name.
     call_over_fn_value_callee = "call-over:fn-value-callee" () =>
         "`over` follows a call, `f(u) over A | B`, or, as a call's argument, a function's name \
-         (`f`, `f@module`, `m@Effect`, `Ns.f`), which stands for a lambda calling it: for \
+         (`f`, `module/f`, `Effect.m`, `Ns.f`), which stands for a lambda calling it: for \
          anything else write the lambda, `(x) -> g(x) over A | B`";
     /// `over` after a call whose callee is not a function's name.
     call_over_callee = "call-over:callee" () =>
-        "the call before `over` names its function: `f(x)`, `f@module(x)`, `m@Effect(x)`, \
+        "the call before `over` names its function: `f(x)`, `module/f(x)`, `Effect.m(x)`, \
          `x.f()` or `Ns.f(x)`; call a function value through a local named for it, or write \
          the `when` over the arguments by hand";
     /// `over` after an operator expression, or as an operand.
@@ -1354,10 +1317,6 @@ messages! {
     mod_export_export_refn = "mod-export:export-refn" () =>
         "`export` cannot precede a `refn`: a refinement travels with the qualifier whose \
          claim it is about, so it is visible wherever that qualifier is";
-    /// `export` before a `rename`.
-    mod_export_export_rename = "mod-export:export-rename" () =>
-        "`export` cannot precede a `rename`: a rename is a name for this file's own use, \
-         not a declaration — export the function it names instead";
 
     // [mod-namespace]
     /// A namespace name followed by neither `{` nor `...`.
@@ -1395,12 +1354,6 @@ messages! {
     net_noremote_not_before_type = "net-noremote:not-before-type" () =>
         "`noremote` keeps a *type* off the wire, so it precedes a `struct` or `type` \
          declaration — a function, handler or effect has no wire form to refuse";
-
-    // [obligation-by]
-    /// `by @x@y`, which says both readings of `by`.
-    obligation_by_double_at = "obligation-by:double-at" () =>
-        "`by @x@y` says both readings: `by @x` is the module `x`, `by x@y` the comptime \
-         fn `x` of module `y`";
 
     // [platform-fn]
     /// A top-level `fn` without a body.
@@ -1507,12 +1460,7 @@ messages! {
     qual_refn_type_foreign_qualifier = "qual-refn-type:foreign-qualifier" (ty: &str, verb: &str, q: &str) => format!(
         "`{ty}`'s body cannot {verb} `{q}`: a type may refine a generic claim (`for T`) \
          or one declared in its own file, and `{q}` is about one particular type \
-         declared elsewhere; state it in `{q}`'s body instead"
-    );
-    /// Something other than a `refn` in an opaque type's body.
-    qual_refn_type_only_refns = "qual-refn-type:only-refns" (found: &str) => format!(
-        "expected `refn` or `}}` in a type's body, found {found}: an opaque type's body \
-         holds refinements only"
+         declared elsewhere; state it in a top-level `refn` in the file that declares `{q}`"
     );
 
     // [type-union-body]
@@ -1522,10 +1470,10 @@ messages! {
          body is for a named union (`type {name} = A | B {{ … }}`), an opaque type or a \
          struct. Declare the functions at top level"
     );
-    /// Something other than a `fn` or a `refn` in a named union's body.
-    type_union_body_only_fns = "type-union-body:only-fns" (found: &str) => format!(
-        "expected `fn`, `refn` or `}}` in a named union's body, found {found}: the body \
-         holds the union's functions and refinements, and its data is in its arms"
+    /// Something other than a refused member in a type's body.
+    type_union_body_no_members = "type-union-body:no-members" (found: &str) => format!(
+        "expected `}}` in a type's body, found {found}: a named union's data is its arms, \
+         and the functions about it are written at the top level"
     );
 
     // [qual-value-arg]
@@ -2083,7 +2031,7 @@ messages! {
     );
 
     // [comptime-bound]
-    /// A `by @module` whose module has the member, but not for this kind.
+    /// A `by module/` whose module has the member, but not for this kind.
     comptime_bound_wrong_kind = "comptime-bound:wrong-kind" (module: &dyn std::fmt::Display, member: &str, kind: &str) => format!(
         "`{module}` has no `comptime fn {member}<T is {kind}>`: its `{member}` is not \
          written for a `{kind}`"
@@ -2409,19 +2357,18 @@ messages! {
         "`by` stamps the members for the type it is written on, so the group's argument \
          is `self`: write `: {group}<self> by {by}`"
     );
-    /// A `by x` where `x` is both a module and a comptime fn.
-    obligation_by_ambiguous_by = "obligation-by:ambiguous-by" (by: &str, module: &dyn std::fmt::Display, fn_module: &dyn std::fmt::Display) => format!(
-        "`by {by}` is ambiguous: `{by}` is a module (`{module}`) and a `comptime fn` (in \
-         `{fn_module}`). Write `by @{by}` for the module, or `by {by}@{fn_module}` for the \
-         function"
+    /// A `by x` where `x` is a module and no comptime fn.
+    obligation_by_unmarked_module = "obligation-by:unmarked-module" (by: &str) => format!(
+        "`by {by}` names a comptime fn, and there is none of that name: a module alone ends \
+         with `/`, write `by {by}/`"
     );
     /// A `by` path naming several modules.
     obligation_by_several_modules = "obligation-by:several-modules" (by: &str, count: usize, names: &str) => format!(
         "`by {by}` names {count} modules — {names}; write more of the path"
     );
-    /// A `by @x` naming no module the file can see; `unseen` ends it.
+    /// A `by x/` naming no module the file can see; `unseen` ends it.
     obligation_by_no_module = "obligation-by:no-module" (by: &str, unseen: &str) => format!(
-        "`by @{by}` names no module this file can see{unseen}"
+        "`by {by}/` names no module this file can see{unseen}"
     );
     /// A `by` module without the member's comptime fn.
     obligation_by_module_lacks_member = "obligation-by:module-lacks-member" (module: &dyn std::fmt::Display, member: &str, by: &str) => format!(
@@ -2459,14 +2406,6 @@ messages! {
          distinguished by parameter *types*, or by the return type among overloads whose \
          parameters agree, so this one could never be called. Parameter names take no \
          part in choosing an overload"
-    );
-
-    // [ns-claim]
-    /// A function of a qualifier's body and one of a namespace of that name.
-    ns_claim_body_and_namespace = "ns-claim:body-and-namespace" (name: &str, qualifier: &str) => format!(
-        "`{name}` is declared in the namespace `{qualifier}` and in the body of the qualifier \
-         `{qualifier}`, which are one namespace: a name is declared once in it. Keep one, or \
-         give the other another name"
     );
 
     // [fn-overload-same-union]
@@ -2544,9 +2483,9 @@ messages! {
     );
 
     // [mod-import]
-    /// An import path that is not `module.item`.
+    /// An import path that is not `module/item`.
     mod_import_path_shape = "mod-import:path-shape" () =>
-        "import path must be `module.item`";
+        "import path must be `module/item`";
     /// An import no module declares.
     mod_import_unresolved = "mod-import:unresolved" (prefix: &str, item: &str) => format!(
         "unresolved import: no module matching `{prefix}` declares `{item}`"
@@ -2567,9 +2506,10 @@ messages! {
     mod_import_module_two_bulk_imports = "mod-import-module:two-bulk-imports" (kind: &str, name: &str, existing: &dyn std::fmt::Display, module: &dyn std::fmt::Display) => format!(
         "{kind} `{name}` is carried by two whole-module imports (`{existing}` and \
          `{module}`); `{existing}`'s wins — import the other by name (`import \
-         {module}.{name} as …`) to pick it"
+         {}/{name} as …`) to pick it",
+        module.to_string().replace('.', "/")
     );
-    /// A whole-module import written without the trailing `/`, where the old spelling is refused.
+    /// A whole-module import written without the trailing `/`.
     mod_import_module_unmarked = "mod-import-module:unmarked" (path: &str) => format!(
         "`import {path}` names a module on its own: a module alone ends with `/`, write \
          `import {path}/` (an unmarked last segment is a member of the module before it)"
@@ -2579,11 +2519,11 @@ messages! {
         "no module `{prefix}` — it is a path prefix, not a module, and a whole-module \
          import names one module rather than the tree under it. Import the ones you want: \
          {}",
-        under.iter().map(|m| format!("`import {m}`")).collect::<Vec<_>>().join(", ")
+        under.iter().map(|m| format!("`import {}/`", m.replace('.', "/"))).collect::<Vec<_>>().join(", ")
     );
     /// A single-segment import naming no module; `known` are the importable ones.
     mod_import_module_unknown_module = "mod-import-module:unknown-module" (prefix: &str, known: &[String]) => format!(
-        "unknown module `{prefix}`: `import <module>` imports every name in a module{}",
+        "unknown module `{prefix}`: `import <module>/` imports every name in a module{}",
         if known.is_empty() {
             String::new()
         } else {
@@ -2707,7 +2647,7 @@ messages! {
     );
     /// An import of a std module without its `std.` root.
     std_root_bare_std_import = "std-root:bare-std-import" (root: &str, path: &str) => format!(
-        "the standard library's modules are under `{root}`: write `import {root}.{path}`"
+        "the standard library's modules are under `{root}`: write `import {root}/{path}`"
     );
 
     // [test-file]
@@ -2780,7 +2720,7 @@ messages! {
         "this `by` clause stamps `{sig}`, the `{shape}` of the union {union}, which {ops} {}, \
          but {why}: an operator on a union is declared only in a file that defines every arm, \
          and a stamp is a declaration too. Stamp it under another name with the member's \
-         signature (`fn my_{shape}(…) by {shape}@auto`) and pass it explicitly where it is \
+         signature (`fn my_{shape}(…) by auto/{shape}`) and pass it explicitly where it is \
          wanted (`{shape} = my_{shape}`)",
         if plural { "call" } else { "calls" }
     );
@@ -3893,33 +3833,29 @@ messages! {
     );
 
     // [effect-at]
-    /// A `member@Effect` value whose own implicits cannot be filled.
+    /// An `Effect.member` value whose own implicits cannot be filled.
     effect_at_value_incomplete = "effect-at:value-incomplete" (member: &dyn std::fmt::Display, effect: &dyn std::fmt::Display, want: &dyn std::fmt::Display, text: &dyn std::fmt::Display) => format!(
-        "`{member}@{effect}` fits `{want}` here, but cannot be completed: {text}"
+        "`{effect}.{member}` fits `{want}` here, but cannot be completed: {text}"
     );
-    /// A `member@Effect` value several candidates fit.
+    /// An `Effect.member` value several candidates fit.
     effect_at_value_ambiguous = "effect-at:value-ambiguous" (member: &dyn std::fmt::Display, effect: &dyn std::fmt::Display, want: &dyn std::fmt::Display, text: &dyn std::fmt::Display) => format!(
-        "`{member}@{effect}` is ambiguous at `{want}`: {text}"
+        "`{effect}.{member}` is ambiguous at `{want}`: {text}"
     );
-    /// A `member@Effect` value that does not fit, with the reason.
+    /// An `Effect.member` value that does not fit, with the reason.
     effect_at_value_near_miss = "effect-at:value-near-miss" (member: &dyn std::fmt::Display, effect: &dyn std::fmt::Display, want: &dyn std::fmt::Display, reason: &dyn std::fmt::Display) => format!(
-        "`{member}@{effect}` does not fit `{want}`: {reason}"
+        "`{effect}.{member}` does not fit `{want}`: {reason}"
     );
-    /// A `member@Effect` value that does not fit.
+    /// An `Effect.member` value that does not fit.
     effect_at_value_no_fit = "effect-at:value-no-fit" (member: &dyn std::fmt::Display, effect: &dyn std::fmt::Display, want: &dyn std::fmt::Display) => format!(
-        "`{member}@{effect}` does not fit `{want}`"
+        "`{effect}.{member}` does not fit `{want}`"
     );
-    /// A `member@Effect` value where no function type is expected.
+    /// An `Effect.member` value where no function type is expected.
     effect_at_value_not_expected = "effect-at:value-not-expected" (member: &dyn std::fmt::Display, effect: &dyn std::fmt::Display) => format!(
-        "`{member}@{effect}` selects an effect's member, which is a value only where a \
+        "`{effect}.{member}` selects an effect's member, which is a value only where a \
          function type is expected and a handler for it is in scope: call it \
-         (`{member}@{effect}(…)`), or pass it where a function is wanted"
+         (`{effect}.{member}(…)`), or pass it where a function is wanted"
     );
-    /// An `@Effect` naming no effect in scope.
-    effect_at_unknown_effect = "effect-at:unknown-effect" (effect: &dyn std::fmt::Display) => format!(
-        "no effect named `{effect}` is in scope"
-    );
-    /// An `@Effect` call naming no member of the effect.
+    /// An `Effect.member` call naming no member of the effect.
     effect_at_no_member = "effect-at:no-member" (effect: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
         "effect `{effect}` has no member named `{member}`"
     );
@@ -4086,15 +4022,11 @@ messages! {
          in scope, or the one you name with `with`"
     );
 
-    // [effect-member-call]
-
     // [effect-member-no-effects]
     /// Effect dependencies on a member.
     effect_member_no_effects_declared = "effect-member-no-effects:declared" (what: &dyn std::fmt::Display) => format!(
         "{what} cannot declare effect dependencies yet"
     );
-
-    // [effect-member-overload]
 
     // [effect-member-unique]
     /// Two members of an effect with one name and parameter types.
@@ -4330,19 +4262,14 @@ messages! {
     );
 
     // [fn-attached]
-    /// A function passed by name with an `@Type` that declares none.
+    /// A function passed by name as `Type.name` where the type declares none.
     fn_attached_no_fn_on_type = "fn-attached:no-fn-on-type" (name: &dyn std::fmt::Display, wanted: &dyn std::fmt::Display) => format!(
-        "no `fn {name}@{wanted}` is declared: `@{wanted}` names the canonical `{name}` \
-         for that type, which is declared in the type's own file"
+        "no `fn {wanted}.{name}` is declared: `{wanted}.{name}` names the `{name}` \
+         declared on that type, in the type's own file"
     );
-    /// An `@Type` call whose type declares no fitting fn.
-    fn_attached_no_fit_on_type = "fn-attached:no-fit-on-type" (name: &dyn std::fmt::Display, wanted: &dyn std::fmt::Display, args: &dyn std::fmt::Display) => format!(
-        "no `fn {name}@{wanted}` fits `{name}({args})`: `@{wanted}` names the canonical \
-         `{name}` for that type, declared in the type's own file"
-    );
-    /// A function identity `name@Type` whose type declares no such fn.
+    /// A function identity `Type.name` whose type declares no such fn.
     fn_attached_no_identity_on_type = "fn-attached:no-identity-on-type" (name: &dyn std::fmt::Display, at_name: &dyn std::fmt::Display) => format!(
-        "no `{name}@{at_name}` in scope: declare `fn {name}@{at_name}(…)` in the file \
+        "no `{at_name}.{name}` in scope: declare `fn {at_name}.{name}(…)` in the file \
          that declares `{at_name}`"
     );
 
@@ -4448,31 +4375,31 @@ messages! {
     );
 
     // [fn-overload-at]
-    /// An `@` selector that is a suffix of several modules.
+    /// A module selector that is a suffix of several modules.
     fn_overload_at_ambiguous_suffix = "fn-overload-at:ambiguous-suffix" (wanted: &dyn std::fmt::Display, modules: &dyn std::fmt::Display) => format!(
-        "`@{wanted}` is ambiguous: it is a suffix of {modules} — write more of the path"
+        "`{wanted}/` is ambiguous: it is a suffix of {modules} — write more of the path"
     );
-    /// A function passed by name with an `@module` that declares none.
+    /// A function passed by name as `module/name` where the module declares none.
     fn_overload_at_no_fn_in_module = "fn-overload-at:no-fn-in-module" (name: &dyn std::fmt::Display, wanted: &dyn std::fmt::Display) => format!(
         "no function named `{name}` is declared in module `{wanted}`"
     );
-    /// An `@module` call whose module declares no fitting overload.
+    /// A `module/name` call whose module declares no fitting overload.
     fn_overload_at_no_overload_in_module = "fn-overload-at:no-overload-in-module" (name: &dyn std::fmt::Display, args: &dyn std::fmt::Display, wanted: &dyn std::fmt::Display, modules: &dyn std::fmt::Display) => format!(
         "no overload of `{name}({args})` is declared in module `{wanted}`; the modules \
          that declare a fitting one are: {modules}"
     );
-    /// An `@` selector the call does not need (a warning).
+    /// A module selector the call does not need (a warning).
     fn_overload_at_not_needed = "fn-overload-at:not-needed" (written: &dyn std::fmt::Display, name: &dyn std::fmt::Display, args: &dyn std::fmt::Display) => format!(
         "the module `{written}` written before `{name}` is not needed: `{name}({args})` \
          resolves to the same function without it, and no refinement of it disagrees here"
     );
-    /// A function identity `name@module` whose module declares no such fn.
+    /// A function identity `module/name` whose module declares no such fn.
     fn_overload_at_no_identity_in_module = "fn-overload-at:no-identity-in-module" (name: &dyn std::fmt::Display, at_name: &dyn std::fmt::Display) => format!(
-        "no `{name}@{at_name}` in scope: module `{at_name}` declares no `{name}`"
+        "no `{at_name}/{name}` in scope: module `{at_name}` declares no `{name}`"
     );
     /// A receiver on a scope-selected fn value.
     fn_overload_at_value_receiver = "fn-overload-at:value-receiver" (name: &dyn std::fmt::Display, module: &dyn std::fmt::Display) => format!(
-        "`{name}` here is a *value*, so it takes no receiver: write `{name}@{module}` to \
+        "`{name}` here is a *value*, so it takes no receiver: write `{module}/{name}` to \
          name the function, or call it"
     );
 
@@ -4541,38 +4468,6 @@ messages! {
          default{dep_note}"
     );
 
-    // [fn-rename]
-    /// A rename whose new name is a function in scope.
-    fn_rename_name_is_fn = "fn-rename:name-is-fn" (new_name: &dyn std::fmt::Display, target: &dyn std::fmt::Display) => format!(
-        "`{new_name}` is already a function in scope, so it cannot name a renamed \
-         overload too: pick a name of its own (a rename is not an alias — the overload \
-         stops answering to `{target}`)"
-    );
-    /// A rename whose new name is an effect member in scope.
-    fn_rename_name_is_member = "fn-rename:name-is-member" (new_name: &dyn std::fmt::Display) => format!(
-        "`{new_name}` is already an effect member in scope"
-    );
-    /// Two renames with one new name.
-    fn_rename_name_taken = "fn-rename:name-taken" (new_name: &dyn std::fmt::Display, start: &dyn std::fmt::Display, end: &dyn std::fmt::Display) => format!(
-        "`{new_name}` already names a renamed overload in this scope (declared at \
-         {start}..{end})"
-    );
-    /// A rename of a function that is not visible.
-    fn_rename_no_target = "fn-rename:no-target" (target: &dyn std::fmt::Display) => format!(
-        "no function `{target}` is visible here, so there is nothing to rename"
-    );
-    /// A rename whose parameters match no overload.
-    fn_rename_no_overload = "fn-rename:no-overload" (target: &dyn std::fmt::Display, shapes: &dyn std::fmt::Display) => format!(
-        "this names no `{target}` in scope: a rename repeats one overload's parameters \
-         exactly — same names, same types (type parameters match by position). In scope: \
-         {shapes}"
-    );
-    /// An `@module` on a renamed overload.
-    fn_rename_at_on_renamed = "fn-rename:at-on-renamed" (name: &dyn std::fmt::Display) => format!(
-        "`{name}` is a renamed overload, so it already names one declaration: drop the \
-         `@module`"
-    );
-
     // [fn-return-none]
     /// A bare `return` in a fn that returns a value.
     fn_return_none_bare_return = "fn-return-none:bare-return" (expected: &dyn std::fmt::Display) => format!(
@@ -4585,40 +4480,13 @@ messages! {
         "expected return type `{expected}`, found `{vty}`"
     );
 
-    // [fn-type-named]
-    /// A type-named function without a return type.
-    fn_type_named_no_return = "fn-type-named:no-return" () =>
-        "a type-named function must declare a return type";
-    /// A type-named function whose return type lacks its qualifier.
-    fn_type_named_missing_qualifier = "fn-type-named:missing-qualifier" (fn_name: &dyn std::fmt::Display, named: &dyn std::fmt::Display, q: &dyn std::fmt::Display) => format!(
-        "`{fn_name}` is named after `{named}`, so its return type must carry the `{q}` \
-         qualifier"
-    );
-    /// A type-named function whose return type lacks its provenance qualifier.
-    fn_type_named_missing_provenance = "fn-type-named:missing-provenance" (fn_name: &dyn std::fmt::Display, bn: &dyn std::fmt::Display) => format!(
-        "`{fn_name}` is named after the provenance qualifier `{bn}`, so its return type \
-         must carry it (`-> +{bn} T`)"
-    );
-    /// A type-named function whose return type has another base.
-    fn_type_named_wrong_base = "fn-type-named:wrong-base" (fn_name: &dyn std::fmt::Display, named: &dyn std::fmt::Display, bn: &dyn std::fmt::Display, ret: &dyn std::fmt::Display) => format!(
-        "`{fn_name}` is named after `{named}`, so its return type's base must be `{bn}`, \
-         not `{ret}`"
-    );
-    /// A type-named function whose name has no base type.
-    fn_type_named_no_base = "fn-type-named:no-base" () =>
-        "a type-named function's name must have a base type";
-
     // [fn-value-select]
     /// An overloaded function passed by name with nothing to select by.
     fn_value_select_overloaded = "fn-value-select:overloaded" (name: &dyn std::fmt::Display, candidates: &dyn std::fmt::Display) => format!(
         "`{name}` is overloaded, so passing it by name is ambiguous: {candidates} all fit \
-         here. Annotate the position with the fn type you mean, or give one overload its \
-         own name with `rename fn <new> = {name}(...)`"
+         here. Annotate the position with the fn type you mean, or name the \
+         overload's module (`module/{name}`)"
     );
-    /// A mint naming its target with an effect or `self` selector.
-    actor_replyto_selector = "actor-replyto:selector" () =>
-        "a mint names a function, so its target takes only a module selector: \
-         `replyto k@module(…)`";
     /// A send whose arguments a message cannot carry as written yet.
     actor_send_fn_message_shape = "actor-send-fn:message-shape" (name: &dyn std::fmt::Display, what: &dyn std::fmt::Display) => format!(
         "`{name}` is sent as a message, which carries its arguments as written, and a \
@@ -5283,8 +5151,6 @@ messages! {
          hand-written `intrinsic fn`, so declare `{obligation}` without `by` and write \
          the `intrinsic fn`(s) it names"
     );
-    // [op-arith]
-
     // [assign-tuple]
     /// A tuple of places whose right side is not a tuple of as many values.
     assign_tuple_arity = "assign-tuple:arity" (count: &dyn std::fmt::Display, what: &dyn std::fmt::Display) => format!(
@@ -6022,7 +5888,7 @@ messages! {
     );
     /// [union-derive] A `by` clause on a union with a row parameter.
     union_derive_row_clause = "union-derive:row-clause" (union: &str, row: &str, by: &str) => format!(
-        "`{union}` has a row `...{row}`, and what its functions compare depends on the members an instance's row holds: write each one at an instance, as `fn eq(a: {union}<…>, b: {union}<…>) -> Bool by eq@{by}`, rather than one clause for every instance"
+        "`{union}` has a row `...{row}`, and what its functions compare depends on the members an instance's row holds: write each one at an instance, as `fn eq(a: {union}<…>, b: {union}<…>) -> Bool by {by}/eq`, rather than one clause for every instance"
     );
     /// [free-union] A tag two members of a free union both declare, tested bare.
     free_union_tag_ambiguous = "free-union:tag-ambiguous" (tag: &str, members: &str) => format!(
@@ -6145,7 +6011,7 @@ messages! {
     /// [union-tag-type-or-tag] A bare name at a use that is a declared tag and a type in scope,
     /// where the expected type does not decide.
     union_tag_scope_type_or_tag = "union-tag-scope:type-or-tag" (name: &str, tags: &str) => format!(
-        "`{name}` is a tag of a union in scope ({tags}) and also a type in scope, and nothing here picks the tag or the type: write the tag with its union, or the type as `{name}@<module>`"
+        "`{name}` is a tag of a union in scope ({tags}) and also a type in scope, and nothing here picks the tag or the type: write the tag with its union, or the type as `<module>/{name}`"
     );
     /// [union-row] A row parameter on a `type` that declares no union.
     union_row_not_a_union = "union-row:not-a-union" (name: &str) => format!(
@@ -6379,11 +6245,6 @@ messages! {
     qual_whynot_misplaced_tag = "qual-whynot:misplaced-tag" () =>
         "`@whynot` says why a value fails a predicate qualifier: it belongs on the \
          qualifier's `fn qualifies`";
-    /// A `whynot` fn in a qualifier.
-    qual_whynot_on_fn = "qual-whynot:on-fn" (qualifier: &dyn std::fmt::Display) => format!(
-        "a qualifier says why a value fails it in a doc tag, not a fn: write `// @whynot \
-         …` above `{qualifier}.qualifies`, with `[name]` for its parameters"
-    );
     /// An `@whynot` slot whose parameter type cannot be shown.
     qual_whynot_slot_type = "qual-whynot:slot-type" (name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
         "`@whynot` shows `[{name}]`, a `{ty}`: a slot shown in the message is an `Int`, \

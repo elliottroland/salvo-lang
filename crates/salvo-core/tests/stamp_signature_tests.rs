@@ -81,9 +81,9 @@ export comptime fn label<T is Struct>(value: T, sep: Str = ",") [] -> Str => val
 #[test]
 fn a_clause_member_takes_the_groups_parameter_names() {
     let main = r#"
-import derive
+import derive/
 
-struct P : Labelled<self> by derive { x: Int, y: Str }
+struct P : Labelled<self> by derive/ { x: Int, y: Str }
 
 fn probe() [] -> Str {
     return label(P { x: 1, y: "a" }, sep = "-")
@@ -146,9 +146,9 @@ export comptime fn cmp<T is Struct>(a: T, b: T) [] -> Int => a, b {
 }
 "#;
     let main = r#"
-import derive
+import derive/
 
-struct W<T> : Ordered<self> by derive { item: T, n: Int }
+struct W<T> : Ordered<self> by derive/ { item: T, n: Int }
 
 fn probe() [] -> Int {
     return cmp(W { item: "a", n: 1 }, W { item: "b", n: 1 })
@@ -243,13 +243,13 @@ export comptime fn cmp<T is Struct>(cmp: T, other: T) [] -> Int => cmp, other {
 }
 "#;
     let main = r#"
-import derive
+import derive/
 
 export fns Ranked<T> {
     fn cmp(cmp: T, other: T) -> Int
 }
 
-struct Q : Ranked<self> by derive { y: Int }
+struct Q : Ranked<self> by derive/ { y: Int }
 "#;
     let files = [("derive.sv", derive), ("main.sv", main)];
     assert!(errors_in(&files).is_empty(), "{:?}", errors_in(&files));

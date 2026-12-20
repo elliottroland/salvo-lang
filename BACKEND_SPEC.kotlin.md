@@ -374,12 +374,10 @@ Conventions:
   Everything else is a **pass**, driven by the `next` the checker resolved
   [kt-pass-loop]: there is no iterator type to map, since R5 deleted
   `Iter<T>`.
-* [fn-overload-at] [fn-rename] Both ways a caller can override overload
-  resolution are **erased**: the checker records which declaration a call
-  means, and mangling already keeps Kotlin from re-resolving it
-  [kt-fn-mangling]. A call written with a renamed name emits the
-  declaration's own (mangled) name — `renamed_calls` is what distinguishes
-  that from an *import alias*, which the emitter keeps [kt-imports].
+* [fn-overload-at] The caller-side override of overload resolution is
+  **erased**: the checker records which declaration a call means, and
+  mangling already keeps Kotlin from re-resolving it [kt-fn-mangling]. An
+  *import alias* is kept by the emitter [kt-imports].
   * A call reaching past a **local** of the same name is the declaration's
     package-qualified name, as every declared call is
     [kt-decl-call-qualified]. (Until 2026-10-27 this said Kotlin needed

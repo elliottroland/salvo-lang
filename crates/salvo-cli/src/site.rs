@@ -566,12 +566,9 @@ fn collect_module(analysis: &Analysis, i: usize) -> Page {
     Page { page: module_page(&path), module: path, docs: module.docs.clone(), entries }
 }
 
-/// A fn's documented name: a type-named constructor reads as its type.
+/// A fn's documented name.
 fn display_name(f: &FnDecl) -> String {
-    match &f.type_name {
-        Some(salvo_syntax::ast::Type::Named { base, .. }) => base.name.name.clone(),
-        _ => f.name.name.clone(),
-    }
+    f.name.name.clone()
 }
 
 fn fn_locals(f: &FnDecl) -> Vec<String> {
@@ -663,12 +660,8 @@ impl Links<'_> {
     /// documented (or several things, none of them on this page).
     fn resolve(&self, name: &str, page: &str) -> Option<String> {
         // [path-slash] A module on its own ends with `/`: `[std/json/]`.
-        // The dotted spelling without it is the old one, read until it goes.
         if let Some(module) = name.strip_suffix('/') {
             return self.modules.get(&module.replace('/', ".")).cloned();
-        }
-        if let Some(target) = self.modules.get(name) {
-            return Some(target.clone());
         }
         let all = self.targets.get(name)?;
         let here: Vec<&Target> = all.iter().filter(|t| t.page == page).collect();

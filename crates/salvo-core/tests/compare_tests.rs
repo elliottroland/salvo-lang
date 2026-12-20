@@ -249,13 +249,11 @@ struct P : Tagged<self> by tag canbe Mut {
     );
 }
 
-/// [obligation-by] A name that is both a module and a `comptime fn` is refused
-/// as ambiguous rather than defaulted, and each reading has a spelling: `by
-/// tag/` for the module, `by <module>/tag` for the function. Only a module the
-/// file can see is a reading at all (user decision 2026-10-14): without
-/// `import tag/` the module is not one, and `by tag` is the fn.
+/// [obligation-by] A name that is both a module and a `comptime fn` is the fn
+/// when it is written bare, and each reading has a spelling: `by tag` the
+/// function, `by tag/` the module, `by <module>/tag` a function of a module.
 #[test]
-fn a_by_name_that_is_both_a_module_and_a_fn_is_ambiguous() {
+fn a_bare_by_name_is_the_fn_and_a_slash_marks_the_module() {
     let files: &[(&str, &str)] = &[
         (
             "tag.sv",
@@ -285,10 +283,7 @@ struct P : Tagged<self> by tag {
         ),
     ];
     let errs = errors_in(files);
-    assert!(
-        errs.contains(&"obligation-by:ambiguous-by"),
-        "expected the two spellings: {errs:?}"
-    );
+    assert!(errs.is_empty(), "a bare `by tag` is the fn: {errs:?}");
 
     // Each selector settles it.
     let module_src = files[1].1.replace("by tag {", "by tag/ {");

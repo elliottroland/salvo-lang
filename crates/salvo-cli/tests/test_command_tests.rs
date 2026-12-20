@@ -858,7 +858,7 @@ export fn short_sum(xs: List<Int>) -> Int {
     .unwrap();
     fs::write(
         dir.join("sums.test.sv"),
-        r#"fn gen() -> Gen<Pair> by random
+        r#"fn gen() -> Gen<Pair> by random/
 
 test property(runs=3) "the sum adds everything"(xs: List<Int>) {
     let s = 0

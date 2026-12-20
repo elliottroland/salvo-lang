@@ -1,4 +1,4 @@
-// collection constructors [fn-type-named]
+// collection constructors [ctor-sugar]
 //
 // Compile-and-run data ([test-run-data]), moved from the codegen tests.
 

@@ -375,10 +375,10 @@ fn canbe_opts_a_type_parameter_in() {
 }
 
 // [generic-canbe-mut] `T !canbe Mut` is kept apart from the opt-ins, on a
-// fn, a struct and a type-named fn alike, and prints back as written.
+// fn, a struct and a constructor alike, and prints back as written.
 #[test]
 fn not_canbe_mut_parses_on_a_type_parameter() {
-    let source = "struct Keys<K !canbe Mut, V canbe linear> {\n    m: Map<K, V>\n}\n\nfn keyed<T !canbe Mut>(xs: List<T>) -> Int => xs {\n    return 0\n}\n\nfn Box<T !canbe Mut>() -> Box<T> {\n    return Box<T> {}\n}\n";
+    let source = "struct Keys<K !canbe Mut, V canbe linear> {\n    m: Map<K, V>\n}\n\nfn keyed<T !canbe Mut>(xs: List<T>) -> Int => xs {\n    return 0\n}\n\nconstructor fn Box.new<T !canbe Mut>() -> Box<T> {\n    return Box<T> {}\n}\n";
     let (module, diagnostics) = salvo_syntax::parse_module(source);
     let errors: Vec<_> = diagnostics.iter().filter(|d| d.is_error()).collect();
     assert!(errors.is_empty(), "unexpected errors: {errors:?}");
@@ -399,7 +399,7 @@ fn not_canbe_mut_parses_on_a_type_parameter() {
     let printed = salvo_syntax::fmt::format(source).expect("formats");
     assert!(printed.contains("struct Keys<K !canbe Mut, V canbe linear>"), "{printed}");
     assert!(printed.contains("fn keyed<T !canbe Mut>("), "{printed}");
-    assert!(printed.contains("fn Box<T !canbe Mut>("), "{printed}");
+    assert!(printed.contains("constructor fn Box.new<T !canbe Mut>("), "{printed}");
 }
 
 // [generic-canbe-mut] An effect's and a handler's type parameters take
@@ -629,21 +629,11 @@ fn dot_name_struct_literal_is_not_a_field_read() {
     );
 }
 
-// [fn-type-named] A capitalized `fn` name is a type: the fn is named after
-// the type it constructs. The canonical key joins qualifiers and base with
-// `_`; the type's generics become the fn's.
+// [ctor-sugar] A type-named call carries its structure and, as its callee
+// identifier, the call as written. A type-named function head is no longer
+// the language: it is a parse error, and a constructor is `constructor fn`.
 #[test]
-fn type_named_fn_parses() {
-    let (module, diagnostics) = salvo_syntax::parse_module(
-        "fn Mut List<T>(first: T) -> Mut List<T> => !first {\n    return Mut List(first)\n}\n",
-    );
-    assert!(!diagnostics.iter().any(|d| d.is_error()), "{diagnostics:?}");
-    let salvo_syntax::ast::Item::Fn(f) = &module.items[0] else { panic!() };
-    assert_eq!(f.name.name, "Mut_List", "the head registers under its derived flat key");
-    let head = salvo_syntax::ast::TypeCallee::of_type(f.type_name.as_ref().expect("type_name recorded")).unwrap();
-    assert_eq!(shape(&head), (vec!["Mut".to_string()], vec!["List".to_string()]));
-    assert_eq!(f.generics.len(), 1, "the type's `<T>` is the fn's generic");
-    // A call `Mut List(x)` resolves to the same canonical key.
+fn a_type_named_call_parses_and_a_type_named_head_does_not() {
     let (m2, d2) = salvo_syntax::parse_module(
         "fn g() -> None {\n    let x = Mut List(1, 2, 3)\n}\n",
     );
@@ -652,21 +642,19 @@ fn type_named_fn_parses() {
     let Some(salvo_syntax::ast::Stmt::Let { value, .. }) = g.body.as_ref().unwrap().stmts.first() else { panic!() };
     match value {
         salvo_syntax::ast::Expr::Call { callee, type_callee, args, .. } => {
-            assert!(matches!(&**callee, salvo_syntax::ast::Expr::Ident(id) if id.name == "Mut_List"), "the callee identifier holds the derived flat key, got {callee:?}");
+            assert!(matches!(&**callee, salvo_syntax::ast::Expr::Ident(id) if id.name == "Mut List"), "the callee identifier holds the call as written, got {callee:?}");
             assert_eq!(shape(type_callee.as_ref().unwrap()), (vec!["Mut".to_string()], vec!["List".to_string()]));
             assert_eq!(args.len(), 3);
         }
-        other => panic!("expected a type-fn call, got {other:?}"),
+        other => panic!("expected a type-named call, got {other:?}"),
     }
-    // [fn-type-named] A `canbe` opt-in on the type's generics is parsed and
-    // becomes the fn's `generic_canbe` (needed for provenance fns like
-    // `fn Ok<T canbe linear>`).
-    let (m3, d3) = salvo_syntax::parse_module(
+    for head in [
+        "fn Mut List<T>(first: T) -> Mut List<T> => !first {\n    return Mut List(first)\n}\n",
         "fn Mut List<T canbe linear>(first: T) -> Mut List<T> => !first {\n    return Mut List(first)\n}\n",
-    );
-    assert!(!d3.iter().any(|d| d.is_error()), "{d3:?}");
-    let salvo_syntax::ast::Item::Fn(f3) = &m3.items[0] else { panic!() };
-    assert_eq!(f3.generic_canbe.len(), 1, "the `<T canbe linear>` opt-in is recorded");
+        "fn Box(n: Int) -> Int {\n    return n\n}\n",
+    ] {
+        assert!(!errors_of(head).is_empty(), "a type-named head is a parse error: {head:?}");
+    }
 }
 
 // [ctor-fn] `constructor fn` is a contextual modifier before `fn`, after
@@ -1472,29 +1460,25 @@ fn conditional_response_negation_and_chain_parse() {
     assert!(!responses[1].negated && responses[1].subject.name == "b");
 }
 
-/// [qual-refn-match] A refn parses `@place`, a trailing `*`, and a
-/// Bool-conditional `-> subject is Q` response.
+/// [qual-refn-match] A refn parses a module path before its name, a trailing
+/// `*`, and a Bool-conditional `-> subject is Q` response.
 #[test]
-fn refn_at_wildcard_and_response_parse() {
-    let source = "qualifier Q<T> for List<T> {\n    \
-        fn qualifies(l: List<T>) -> Bool { return true }\n    \
-        refn add@core.list(l: Mut List<T>, *) => l: +Q\n    \
-        refn empty@core.list(l: List<T>, *) -> l !is Q\n}\n";
+fn refn_path_wildcard_and_response_parse() {
+    let source = "refn core/list/add(l: Mut List<T>, *) => l: +Q\n\
+        refn core/list/empty(l: List<T>, *) -> l !is Q\n";
     let (module, diagnostics) = salvo_syntax::parse_module(source);
     assert!(
         !diagnostics.iter().any(|d| d.is_error()),
         "unexpected errors: {:?}",
         diagnostics.iter().map(|d| &d.message).collect::<Vec<_>>()
     );
-    let salvo_syntax::ast::Item::Qualifier(q) = &module.items[0] else {
-        panic!("expected a qualifier");
-    };
-    assert_eq!(q.refns.len(), 2);
-    let add = &q.refns[0];
+    let refns: Vec<&salvo_syntax::ast::RefnDecl> = module.items.iter().filter_map(|i| if let salvo_syntax::ast::Item::Refn(r) = i { Some(r) } else { None }).collect();
+    assert_eq!(refns.len(), 2);
+    let add = refns[0];
     assert_eq!(add.at.as_ref().map(|i| i.name.as_str()), Some("core.list"));
     assert!(add.wildcard, "trailing * sets wildcard");
     assert_eq!(add.params.len(), 1);
-    let empty = &q.refns[1];
+    let empty = refns[1];
     assert!(empty.wildcard);
     let resp = empty.response.as_ref().expect("a response clause");
     assert_eq!(resp.len(), 1);
@@ -1503,16 +1487,16 @@ fn refn_at_wildcard_and_response_parse() {
 
 // --- Qualifier refinements [qual-refn] ---
 
-/// [qual-refn] A refinement in a qualifier body parses into the qualifier's
-/// own `refns` list, carrying its parameters (which pick the overload
-/// [qual-refn-match]) and a deduction list of additions and removals.
+/// [qual-refn] A refinement is a top-level item carrying its parameters (which
+/// pick the overload [qual-refn-match]) and a deduction list of additions and
+/// removals.
 #[test]
-fn a_refinement_parses_in_a_qualifier_body() {
+fn a_refinement_parses() {
     let source = "qualifier NonEmpty<T> for List<T> {\n    \
                   fn qualifies(list: List<T>) -> Bool {\n        \
-                  return true\n    }\n\n    \
-                  // Adding an element makes the list non-empty.\n    \
-                  refn add(list: Mut List<T>, elem: T) => list: +NonEmpty -Sorted\n}\n";
+                  return true\n    }\n}\n\n\
+                  // Adding an element makes the list non-empty.\n\
+                  refn add(list: Mut List<T>, elem: T) => list: +NonEmpty -Sorted\n";
     let (module, diagnostics) = salvo_syntax::parse_module(source);
     assert!(
         !diagnostics.iter().any(|d| d.is_error()),
@@ -1522,9 +1506,10 @@ fn a_refinement_parses_in_a_qualifier_body() {
     let salvo_syntax::ast::Item::Qualifier(q) = &module.items[0] else {
         panic!("expected a qualifier item");
     };
-    assert_eq!(q.fns.len(), 1, "the `qualifies` fn is still a fn");
-    assert_eq!(q.refns.len(), 1);
-    let refn = &q.refns[0];
+    assert!(q.qualifies.is_some(), "the `qualifies` fn is the body's");
+    let salvo_syntax::ast::Item::Refn(refn) = &module.items[1] else {
+        panic!("expected a refn item");
+    };
     assert_eq!(refn.name.name, "add");
     assert_eq!(refn.params.len(), 2);
     assert_eq!(refn.params[0].name.name, "list");
@@ -1561,13 +1546,13 @@ fn a_top_level_refinement_parses() {
     assert_eq!(r.name.name, "add");
 }
 
-// ===== [body-member] the refusal of member bodies on types =====
+// ===== [body-member] the refusal of member bodies on types: parse errors =====
 
 fn body_member_ids(source: &str) -> Vec<(&'static str, String)> {
-    let (module, diagnostics) = salvo_syntax::parse_module(source);
-    assert!(diagnostics.iter().all(|d| !d.is_error()), "the source parses: {diagnostics:?}");
-    salvo_syntax::desugar::body_member_refusals(&module)
-        .into_iter()
+    let (_, diagnostics) = salvo_syntax::parse_module(source);
+    diagnostics
+        .iter()
+        .filter(|d| d.is_error())
         .map(|d| (d.id.unwrap_or(""), d.message.clone()))
         .collect()
 }
@@ -1588,7 +1573,7 @@ fn fns_in_type_bodies_are_refused_naming_the_dotted_form() {
 
     let refused = body_member_ids("qualifier Positive for Int {\n    fn qualifies(n: Int) -> Bool {\n        return n > 0\n    }\n    fn half(n: Int) -> Int {\n        return n / 2\n    }\n}\n");
     assert_eq!(refused.len(), 1, "`qualifies` stays");
-    assert!(refused[0].1.contains("`qualifies` only") && refused[0].1.contains("fn Positive.half(…)"), "{}", refused[0].1);
+    assert!(refused[0].1.contains("`qualifies` and field overrides only") && refused[0].1.contains("fn Positive.half(…)"), "{}", refused[0].1);
 }
 
 /// [body-member] A `refn` in a struct, a named union's and an opaque
@@ -1631,57 +1616,36 @@ fn what_a_type_body_may_hold_is_not_refused() {
     assert_eq!(body_member_ids(source), []);
 }
 
-// ===== [fn-overload-at] the scope selector, [fn-rename] the rename =====
+// ===== the old spellings are parse errors =====
 
-/// [fn-overload-at] `f@core.list(x)` parses as a call whose callee names the
-/// module, in plain and dot form, and as a *value*.
+/// A module selector (`f@m`), an effect or type selector (`f@E`), a dotted
+/// import, a `by @module`, `rename fn` and a `refn` with a module selector are
+/// not the language: each is a plain parse error, and the new forms parse.
 #[test]
-fn a_scope_selector_parses_on_names_and_dot_calls() {
+fn the_old_spellings_are_parse_errors() {
     for source in [
         "fn probe() -> None {\n    let n = size@core.list(xs)\n}\n",
         "fn probe() -> None {\n    let n = xs.size@core.list()\n}\n",
         "fn probe() -> None {\n    let f = describe@main\n}\n",
-        "fn probe() -> None {\n    let n = size@a.b.c(xs)\n}\n",
-    ] {
-        let errors = errors_of(source);
-        assert!(errors.is_empty(), "unexpected errors for {source:?}: {errors:?}");
-    }
-}
-
-/// [effect-at] A *capitalized* name after `@` is an effect selector:
-/// `close@Fs(s)` parses as a call whose callee names the effect, in plain
-/// and dot form, and with the call's type arguments pinning a generic
-/// instance (`next_random@Random<Int>()`).
-#[test]
-fn an_effect_selector_parses_on_names_and_dot_calls() {
-    for source in [
         "fn probe() -> None {\n    let s = close@Fs(h)\n}\n",
         "fn probe() -> None {\n    let s = h.close@Fs()\n}\n",
         "fn probe() -> None {\n    let n = next_random@Random<Int>()\n}\n",
-    ] {
-        let errors = errors_of(source);
-        assert!(errors.is_empty(), "unexpected errors for {source:?}: {errors:?}");
-    }
-    // The AST shape: an `EffectScoped` callee carrying the effect's name.
-    let (module, diagnostics) =
-        salvo_syntax::parse_module("fn probe() -> None {\n    let s = close@Fs(h)\n}\n");
-    assert!(diagnostics.iter().all(|d| !d.is_error()));
-    let printed = format!("{module:?}");
-    assert!(
-        printed.contains("EffectScoped"),
-        "expected an EffectScoped callee: {printed}"
-    );
-}
-
-/// [fn-rename] `rename fn add2 = add(a: Int, b: Int)`, at module level and as
-/// a statement, with type parameters where the overload has them.
-#[test]
-fn a_rename_parses_at_module_and_statement_level() {
-    for source in [
+        "import std.json\n",
+        "import core.list\n",
+        "struct P : Ordered<self> by @auto {\n    a: Int\n}\n",
+        "struct P : Ordered<self> by std.core.auto {\n    a: Int\n}\n",
         "rename fn add2 = add(a: Int, b: Int)\n",
-        "rename fn list_size = size<T>(list: List<T>)\n",
         "fn probe() -> None {\n    rename fn tag2 = tag(v: Str)\n    let s = tag2(\"x\")\n}\n",
-        "fn probe() -> None {\n    for i in xs {\n        rename fn tag2 = tag(v: Int)\n    }\n}\n",
+        "refn add@core.list(list: Mut List<T>, elem: T) => list: +NonEmpty\n",
+        "fn cmp@Person(a: Person, b: Person) -> Int {\n    return 0\n}\n",
+        "fn probe() -> None {\n    let h = Heap<Person>(cmp@Person)\n}\n",
+    ] {
+        assert!(!errors_of(source).is_empty(), "the old spelling parses: {source:?}");
+    }
+    for source in [
+        "import std/json/\nimport shop/Person.cmp\n",
+        "fn probe() -> None {\n    let n = core/list/size(xs)\n    let s = Fs.close(h)\n    let t = h.(Fs.close)()\n}\n",
+        "struct P : Ordered<self> by auto/ {\n    a: Int\n}\n",
     ] {
         let errors = errors_of(source);
         assert!(errors.is_empty(), "unexpected errors for {source:?}: {errors:?}");
@@ -3589,7 +3553,7 @@ fn iter_fn_state_accepts_written_and_inferred() {
     }
 }
 
-/// [fn-type-named] A qualified type-fn call's `<…>` are type *arguments*, so
+/// [ctor-sugar] A qualified type-fn call's `<…>` are type *arguments*, so
 /// any type stands there: a tuple, a nested generic, an optional (fixed
 /// 2026-10-20 — the call shared the declaration's generic-*parameter* reader,
 /// and `Mut Set<(Int, Str)>()` fell apart into an unresolved `Mut`).
@@ -3743,14 +3707,14 @@ fn a_spliced_arm_type_is_a_constructor_call() {
     assert_eq!(args.len(), 1);
 }
 
-/// [comptime-call] `[to_json@demo(t.[field])]` / `[to_json(x)]`: a comptime
+/// [comptime-call] `[demo/to_json(t.[field])]` / `[to_json(x)]`: a comptime
 /// call, the whole call in the brackets, carried as a call of one identifier
 /// named with its brackets, its selector and `()` — which no splice name can
 /// be — whose arguments are ordinary.
 #[test]
 fn a_comptime_call_is_a_bracketed_call() {
     use salvo_syntax::ast::{Expr, Item, Stmt};
-    let source = "comptime fn f<T is Struct>(t: T) [] -> Str {\n    [for field in T.fields] {\n        let a = [to_json@std.demo(t.[field])]\n    }\n    let x: Str = [to_json(t)]\n    return x\n}\n";
+    let source = "comptime fn f<T is Struct>(t: T) [] -> Str {\n    [for field in T.fields] {\n        let a = [std/demo/to_json(t.[field])]\n    }\n    let x: Str = [to_json(t)]\n    return x\n}\n";
     let (module, diagnostics) = salvo_syntax::parse_module(source);
     assert!(diagnostics.iter().all(|d| !d.is_error()), "{diagnostics:?}");
     let Item::Fn(f) = &module.items[0] else { panic!() };
@@ -3767,14 +3731,14 @@ fn a_comptime_call_is_a_bracketed_call() {
 /// syntax, reported.
 #[test]
 fn a_comptime_call_outside_a_compfn_is_reported() {
-    assert_eq!(ids_of("fn g(p: Int) [] -> Str {\n    return [to_json@demo(p)]\n}\n"), vec!["comptime-inline:outside-compfn"]);
+    assert_eq!(ids_of("fn g(p: Int) [] -> Str {\n    return [demo/to_json(p)]\n}\n"), vec!["comptime-inline:outside-compfn"]);
     assert_eq!(ids_of("fn g(p: Int) [] -> Str {\n    return [to_json(p)]\n}\n"), vec!["comptime-inline:outside-compfn"]);
 }
 
 /// [comptime-call] [comptime-access] A bracketed name and then arguments is a
 /// splice call, never a comptime call: `[f](x)` calls the splice `[f]` (the
 /// expansion's to resolve, a binder's local or a test's generated fn), and
-/// `[f@m](x)`, a name no binder has, is reported with the new spelling.
+/// `[m/f](x)`, a name no binder has, is reported with the new spelling.
 #[test]
 fn a_bracketed_name_then_arguments_stamps_no_template() {
     use salvo_syntax::ast::{Expr, Item, Stmt};
@@ -3784,10 +3748,10 @@ fn a_bracketed_name_then_arguments_stamps_no_template() {
     let Stmt::Expr(Expr::Return { value: Some(v), .. }) = &f.body.as_ref().unwrap().stmts[0] else { panic!() };
     let Expr::Call { callee, .. } = &**v else { panic!("{v:?}") };
     assert!(matches!(&**callee, Expr::Ident(id) if id.name == "[to_json]"), "{callee:?}");
-    let (_, diagnostics) = salvo_syntax::parse_module("comptime fn f<T is Struct>(t: T) [] -> Str {\n    return [to_json@demo](t)\n}\n");
+    let (_, diagnostics) = salvo_syntax::parse_module("comptime fn f<T is Struct>(t: T) [] -> Str {\n    return [demo/to_json](t)\n}\n");
     let errors: Vec<_> = diagnostics.iter().filter(|d| d.is_error()).collect();
     assert_eq!(errors.iter().map(|d| d.id).collect::<Vec<_>>(), vec![Some("comptime-access:not-a-binder")]);
-    assert!(errors[0].message.contains("[to_json@demo(…)]"), "{}", errors[0].message);
+    assert!(errors[0].message.contains("[demo/to_json(…)]"), "{}", errors[0].message);
 }
 
 /// [comptime-kind] `[when field.type.kind]` is the kind dispatch over the
@@ -4294,14 +4258,14 @@ fn callee_of(call: &str) -> (Vec<String>, Vec<String>, String) {
 }
 
 /// [ctor-sugar] The callee is a structure: qualifiers in written order, then the owner as a
-/// dotted path; the identifier holds only the derived flat key.
+/// dotted path; the identifier holds only the call as written.
 #[test]
 fn a_type_call_callee_is_a_structure() {
     let v = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>();
-    assert_eq!(callee_of("Mut Shapes.Pool(1)"), (v(&["Mut"]), v(&["Shapes", "Pool"]), "Mut_Shapes.Pool".to_string()));
+    assert_eq!(callee_of("Mut Shapes.Pool(1)"), (v(&["Mut"]), v(&["Shapes", "Pool"]), "Mut Shapes.Pool".to_string()));
     assert_eq!(callee_of("Shapes.Pool<Int>()"), (v(&[]), v(&["Shapes", "Pool"]), "Shapes.Pool".to_string()));
-    assert_eq!(callee_of("Mut NonEmpty List(1)"), (v(&["Mut", "NonEmpty"]), v(&["List"]), "Mut_NonEmpty_List".to_string()));
-    // The same flat key, two structures.
+    assert_eq!(callee_of("Mut NonEmpty List(1)"), (v(&["Mut", "NonEmpty"]), v(&["List"]), "Mut NonEmpty List".to_string()));
+    // The same joined with `_`, two structures.
     assert_eq!(callee_of("Foo_Bar(1)"), (v(&[]), v(&["Foo_Bar"]), "Foo_Bar".to_string()));
-    assert_eq!(callee_of("Foo Bar(1)"), (v(&["Foo"]), v(&["Bar"]), "Foo_Bar".to_string()));
+    assert_eq!(callee_of("Foo Bar(1)"), (v(&["Foo"]), v(&["Bar"]), "Foo Bar".to_string()));
 }

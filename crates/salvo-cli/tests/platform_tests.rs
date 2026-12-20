@@ -278,7 +278,7 @@ export platform fn step(c: Mut Cursor) [] -> Int => c: Mut
 export platform fn close(c: Cursor) [] -> None => !c
 
 "#;
-    const MAIN_SV: &str = r#"import host
+    const MAIN_SV: &str = r#"import host/
 
 actor effect Holder {
     send fn hold(t: Tally, done: Reply<Int>) => !t, !done
@@ -378,7 +378,7 @@ pub fn close(c: Cursor) {
     let dir = work_dir("ptype_wire");
     project(&dir);
     fs::write(dir.join("host.sv"), HOST_SV).unwrap();
-    fs::write(dir.join("main.sv"), "import host\nimport std/codec/\n\nfn main() [] {\n    let _b = encode(new_tally(1))\n}\n").unwrap();
+    fs::write(dir.join("main.sv"), "import host/\nimport std/codec/\n\nfn main() [] {\n    let _b = encode(new_tally(1))\n}\n").unwrap();
     let out = salvo_in(&dir, &["analyze", "--src", "."]);
     let all = String::from_utf8_lossy(&out.stderr).to_string() + &String::from_utf8_lossy(&out.stdout);
     assert!(all.contains("`Tally` is declared `noremote`"), "{all}");
@@ -402,7 +402,7 @@ export effect Apply {
 
 export platform handler HostApply() for Apply
 "#;
-    const MAIN_SV: &str = r#"import host
+    const MAIN_SV: &str = r#"import host/
 
 fn main() [use] {
     use StdConsole()
@@ -445,7 +445,7 @@ fn a_platform_fn_keeps_a_named_fn() {
     const HOST_SV: &str = r#"export platform fn keep(hook: (n: Int, label: Str) -> Str) [] -> None => !hook
 export platform fn fire(n: Int) [] -> Str => n
 "#;
-    const MAIN_SV: &str = r#"import host
+    const MAIN_SV: &str = r#"import host/
 
 fn shout(n: Int, label: Str) [] -> Str => n, label {
     return "${label} ${n * 2}"
@@ -475,7 +475,7 @@ fn main() [use] {
     fs::write(dir.join("host.sv"), HOST_SV).unwrap();
     fs::write(
         dir.join("main.sv"),
-        "import host\n\nfn main() [] {\n    let k = 3\n    keep((n, label) -> \"${label} ${n + k}\")\n}\n",
+        "import host/\n\nfn main() [] {\n    let k = 3\n    keep((n, label) -> \"${label} ${n + k}\")\n}\n",
     )
     .unwrap();
     let out = salvo_in(&dir, &["analyze", "--src", "."]);
@@ -505,7 +505,7 @@ export iter fn iter(b: Bag) -> Int {
     return bag_at(b, at - 1)
 }
 "#;
-    const MAIN_SV: &str = r#"import host
+    const MAIN_SV: &str = r#"import host/
 
 fn main() [use] {
     use StdConsole()
@@ -542,7 +542,7 @@ fn generic_platform_skeletons_keep_their_t_opaque() {
 export platform fn cell_of<T canbe linear>(v: T) [] -> Cell<T> => !v
 export platform fn take<T canbe linear>(c: Cell<T>) [] -> T => !c
 "#;
-    const MAIN_SV: &str = r#"import host
+    const MAIN_SV: &str = r#"import host/
 
 fn main() [use] {
     use StdConsole()
@@ -1278,7 +1278,7 @@ fn a_dependencys_host_project_is_checked_before_its_code() {
          fn greet() -> Str { return \"plain\" }\n}\n",
     )
     .unwrap();
-    fs::write(lib.join("salvo/lib/host.sv"), "import lib\n\nexport platform handler HostGreet for Greet\n").unwrap();
+    fs::write(lib.join("salvo/lib/host.sv"), "import lib/\n\nexport platform handler HostGreet for Greet\n").unwrap();
     fs::write(
         lib.join("salvo/platform/lib/host.rs"),
         "use crate::lib::*;\npub struct HostGreet;\nimpl HostGreet { pub fn new() -> Self { HostGreet } }\n\
@@ -1297,13 +1297,13 @@ fn a_dependencys_host_project_is_checked_before_its_code() {
         (out.status.success(), String::from_utf8_lossy(&out.stderr).to_string())
     };
     // Not reached: nothing is checked.
-    fs::write(dir.join("salvo/main.sv"), "import lib\n\nfn main() [use] {\n    use StdConsole()\n    use Plain()\n    println(greet())\n}\n").unwrap();
+    fs::write(dir.join("salvo/main.sv"), "import lib/\n\nfn main() [use] {\n    use StdConsole()\n    use Plain()\n    println(greet())\n}\n").unwrap();
     let (ok, stderr) = compile();
     assert!(ok, "{stderr}");
     // Reached, with no host project.
     fs::write(
         dir.join("salvo/main.sv"),
-        "import lib\nimport lib/host\n\nfn main() [use] {\n    use StdConsole()\n    use HostGreet()\n    println(greet())\n}\n",
+        "import lib/\nimport lib/host/\n\nfn main() [use] {\n    use StdConsole()\n    use HostGreet()\n    println(greet())\n}\n",
     )
     .unwrap();
     let (ok, stderr) = compile();
@@ -1315,7 +1315,7 @@ fn a_dependencys_host_project_is_checked_before_its_code() {
     let (ok, stderr) = compile();
     assert!(ok, "{stderr}");
     // The signatures changed and nobody regenerated.
-    let host_sv = "import lib\n\nexport platform handler HostGreet for Greet\n";
+    let host_sv = "import lib/\n\nexport platform handler HostGreet for Greet\n";
     fs::write(lib.join("salvo/lib/host.sv"), format!("{host_sv}\nexport platform fn shout(s: Str) [] -> Str => s\n")).unwrap();
     let (ok, stderr) = compile();
     assert!(!ok && stderr.contains("generated from platform signatures that have changed since"), "{stderr}");

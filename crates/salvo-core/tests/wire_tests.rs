@@ -28,8 +28,8 @@ fn a_type_named_like_a_type_parameter_leaves_the_hash_alone() {
     let key = salvo_core::typekey::keyed("Grp", "grp");
     let own_group = |main: &str| hash_of(&[("grp.sv", grp), ("main.sv", main)], key);
     assert_eq!(
-        own_group("import grp\n"),
-        own_group("import grp\n\nstruct E { hp: Int }\n"),
+        own_group("import grp/\n"),
+        own_group("import grp/\n\nstruct E { hp: Int }\n"),
         "the parameter, not the struct"
     );
     // ROADMAP 0ab: and in the effect's own file, where the written name

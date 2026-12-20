@@ -700,7 +700,7 @@ impl<'s> Lexer<'s> {
             ('*', _) => TokenKind::Star,
             ('/', _) => TokenKind::Slash,
             ('%', _) => TokenKind::Percent,
-            // [fn-overload-at] `add@core.list(x)`: which module's overload.
+            // `self@Face`, `k@self`, `name@[site]`.
             ('@', _) => TokenKind::At,
             // [stmt-line] Salvo has no statement separator. The error names
             // the fix, and the `;` reads as a line break, so the statement

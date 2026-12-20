@@ -472,19 +472,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         let mut body = String::new();
         // [kt-nested-dot-name] [mod-namespace] Namespaced structs nest in their
-        // namespace, to any depth (`Outer.Inner.Thing`). A namespace segment
-        // is either a struct of that exact path (its `data class` reopens with
-        // a body) or a namespace alone, perhaps beside a `type` of its name
-        // (an `object`). The set of namespaces is authoritative from the AST
+        // namespace, to any depth (`Outer.Inner.Thing`), each namespace an
+        // `object`. The set of namespaces is authoritative from the AST
         // [mod-namespace].
         let all_structs: Vec<&StructDecl> = self.module.decls.iter().filter_map(|d| match d {
             Decl::Struct(s) => Some(s),
             _ => None,
         }).collect();
-        // Every namespace prefix that holds at least one struct, plus the
-        // declared namespaces — so an empty namespace still would not emit,
-        // but a struct's ancestor prefixes all count as namespace nodes.
-        let struct_exists = |path: &str| all_structs.iter().any(|s| s.name == path);
         // [kt-union-class] A union declared in a namespace nests, text and all, in the namespace's `object`.
         let mut ns_unions: Vec<(String, String)> = Vec::new();
         for d in &self.module.decls {
@@ -511,33 +505,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // it belongs to, once. `Outer.Inner.Thing` → root `Outer`.
                 Decl::Struct(s) if s.name.contains('.') => {
                     let root = s.name.split('.').next().unwrap().to_string();
-                    // When the root is itself a plain struct, that struct's
-                    // own decl drives the emission (the arm below); skip here
-                    // so the class is not emitted twice.
                     // [kt-message-arms] An effect's message arms nest in its
                     // interface, which `interface_decl` emits.
                     let in_interface = self.module.decls.iter().any(|x| matches!(x, Decl::Interface(i) if i.name == root));
-                    if !in_interface && !struct_exists(&root) && roots_done.insert(root.clone()) {
+                    if !in_interface && roots_done.insert(root.clone()) {
                         self.emit_struct_namespace(&root, &all_structs, &ns_unions, 0, &mut body);
                     }
-                }
-                // A plain struct that is also a namespace root (has dotted
-                // children): reopen its class with the nested tree.
-                Decl::Struct(s)
-                    if !s.name.contains('.')
-                        && (all_structs.iter().map(|x| x.name.as_str()).chain(ns_unions.iter().map(|(n, _)| n.as_str())))
-                            .any(|x| x.split('.').next() == Some(s.name.as_str()) && x.contains('.')) =>
-                {
-                    roots_done.insert(s.name.clone());
-                    self.emit_struct_namespace(&s.name, &all_structs, &ns_unions, 0, &mut body);
-                    continue;
                 }
                 // A namespaced union: the namespace it belongs to is emitted once, with it nested.
                 Decl::Union(u) if self.s.symbols.key_of_id(u.id).is_some_and(|k| ns_unions.iter().any(|(n, _)| n == salvo_core::typekey::plain(k))) => {
                     let key = self.s.symbols.key_of_id(u.id).map(str::to_string).unwrap_or_default();
                     let root = salvo_core::typekey::plain(&key).split('.').next().unwrap().to_string();
                     let in_interface = self.module.decls.iter().any(|x| matches!(x, Decl::Interface(i) if i.name == root));
-                    if !in_interface && !struct_exists(&root) && roots_done.insert(root.clone()) {
+                    if !in_interface && roots_done.insert(root.clone()) {
                         self.emit_struct_namespace(&root, &all_structs, &ns_unions, 0, &mut body);
                     }
                     // An effect's interface nests its namespace's direct members only: a deeper union has no place.
@@ -610,7 +590,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let name = match decl {
             Some(salvo_syntax::ast::Item::Fn(f)) => self.s.fn_names.get(f).unwrap_or(&f.name.name).to_string(),
             Some(salvo_syntax::ast::Item::Qualifier(q)) => {
-                let f = q.fns.get(self.s.decl_index.loc(*id).map_or(0, |l| l.sub as usize).wrapping_sub(1)).map(|f| f.name.name.clone()).unwrap_or_default();
+                let f = q.qualifies.as_ref().map(|f| f.name.name.clone()).unwrap_or_default();
                 salvo_backend::names::generated(&format!("{}_{}", q.name.name, f))
             }
             _ => self.s.ir.ref_name(id),
@@ -970,9 +950,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// inside, to any depth. Codecs cannot nest, so every nested struct's
     /// codec is appended at top level after the tree.
     ///
-    /// `path` names a struct → its `data class` is reopened with a body;
-    /// otherwise an `object` of the last segment is emitted. The class/object
-    /// line sits at `indent`.
+    /// An `object` of the last segment of `path` is emitted, its line at
+    /// `indent`: a namespace is never a struct of its own name.
     fn emit_struct_namespace<'b>(&mut self, path: &str, all: &[&'b StructDecl], unions: &[(String, String)], indent: usize, body: &mut String) {
         let mut codecs: Vec<&'b StructDecl> = Vec::new();
         let mut text = String::new();
@@ -1020,22 +999,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             seen
         };
-        let own_struct = all.iter().copied().find(|s| s.name == path);
         let last = path.rsplit('.').next().unwrap_or(path);
         let pad = "    ".repeat(indent);
         self.out.clear();
-        match own_struct {
-            Some(s) => {
-                // `struct_class` emits the class line at this indent; reopen it with a body.
-                self.struct_class(s, indent);
-                let trimmed = self.out.trim_end_matches('\n').to_string();
-                self.out = format!("{trimmed} {{\n");
-                if s.has_wire_form {
-                    codecs.push(s);
-                }
-            }
-            None => self.out.push_str(&format!("{pad}object {last} {{\n")),
-        }
+        self.out.push_str(&format!("{pad}object {last} {{\n"));
         for s in all.iter().copied() {
             if is_child(&s.name) && !child_namespaces.contains(&s.name) {
                 self.struct_class(s, indent + 1);

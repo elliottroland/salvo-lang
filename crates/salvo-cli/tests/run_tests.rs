@@ -1196,7 +1196,7 @@ fn a_dependency_brings_its_host_libraries_only_when_reached() {
     .unwrap();
     fs::write(lib.join("salvo/lib.sv"), "export effect Greet {\n    fn greet() -> Str\n}\n\n\
          export handler Plain() for Greet {\n    fn greet() -> Str { return \"plain\" }\n}\n").unwrap();
-    fs::write(lib.join("salvo/lib/host.sv"), "import lib\n\nexport platform handler HostGreet for Greet\n").unwrap();
+    fs::write(lib.join("salvo/lib/host.sv"), "import lib/\n\nexport platform handler HostGreet for Greet\n").unwrap();
     fs::write(lib.join("salvo/platform/lib/host.rs"), "use crate::lib::*;\npub struct HostGreet;\n\
          impl HostGreet { pub fn new() -> Self { HostGreet } }\n\
          impl crate::lib::GreetPlatform for HostGreet { fn greet(&mut self) -> String { \"host\".into() } }\n").unwrap();
@@ -1207,7 +1207,7 @@ fn a_dependency_brings_its_host_libraries_only_when_reached() {
          modules = \"salvo_modules\"\n\n[dependencies]\nlib = \"0.1.0\"\n",
     )
     .unwrap();
-    fs::write(dir.join("salvo/main.sv"), "import lib\n\nfn main() [use] {\n    use StdConsole()\n    \
+    fs::write(dir.join("salvo/main.sv"), "import lib/\n\nfn main() [use] {\n    use StdConsole()\n    \
          use Plain()\n    println(greet())\n}\n").unwrap();
     let out = salvo_in(&dir, &["run"]);
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -1218,7 +1218,7 @@ fn a_dependency_brings_its_host_libraries_only_when_reached() {
     // dependency checks in its host project first [platform-stamp].
     let out = salvo_in(&lib, &["platform", "generate", "--backend", "rust"]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    fs::write(dir.join("salvo/main.sv"), "import lib\nimport lib/host\n\nfn main() [use] {\n    \
+    fs::write(dir.join("salvo/main.sv"), "import lib/\nimport lib/host/\n\nfn main() [use] {\n    \
          use StdConsole()\n    use HostGreet()\n    println(greet())\n}\n").unwrap();
     let out = salvo_in(&dir, &["compile", "--target", "out"]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));

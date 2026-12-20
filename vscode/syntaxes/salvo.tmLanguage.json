@@ -166,7 +166,7 @@
         {
           "comment": "[comptime-fields] `type:` is a field name (`Field.type` in std.core.comptime), not the keyword; [type-query] [type-assert] `type?(` and `type!(` are the compiler forms",
           "name": "keyword.declaration.salvo",
-          "match": "\\b(fn|let|struct|qualifier|effect|handler|fns|type|intrinsic|platform|import|provenance|refn|rename|state|const)\\b(?!\\s*:|[?!]\\()"
+          "match": "\\b(fn|let|struct|qualifier|effect|handler|fns|type|intrinsic|platform|import|provenance|refn|state|const)\\b(?!\\s*:|[?!]\\()"
         },
         {
           "name": "keyword.other.salvo",

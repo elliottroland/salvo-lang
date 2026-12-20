@@ -164,7 +164,7 @@ impl<'p> Ctx<'p> {
                 let Some(id) = decls.item(file_idx, item) else { continue };
                 out.insert(id, name);
                 if let Item::Qualifier(q) = decl {
-                    for (i, f) in q.fns.iter().enumerate() {
+                    for (i, f) in q.qualifies.iter().enumerate() {
                         if let Some(id) = decls.member(file_idx, item, i + 1) {
                             out.insert(id, format!("{}.{}@{at}", q.name.name, f.name.name));
                         }

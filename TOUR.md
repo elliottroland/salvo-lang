@@ -131,7 +131,7 @@ By what you would come looking for.
   get a *key* (`Node§main`); `typekey.rs` is that scheme [type-identity].
 * `expand.rs`, `comptime.rs`: the expansions. `expand.rs` runs the per-file
   ones before resolution (`expand_file`: the namespace flattening and the
-  sugar lowering first, then the struct-body hoist, `iter fn`s, tests and
+  sugar lowering first, then `iter fn`s, tests and
   `?:`; the parse it starts from is the source as written); `comptime.rs` runs between the program's interfaces
   (`resolve::interfaces`: every file's scope by id) and its bodies, reading
   names off the interfaces. It stamps a `comptime fn` at a concrete type and

@@ -1531,32 +1531,7 @@ impl<'n> Printer<'n> {
             }
             self.newline();
         }
-        // [fn-attached] A struct's fns go back in its body, and a named
-        // union's [type-union-body].
-        let mut attached: HashMap<&str, Vec<&FnDecl>> = HashMap::new();
-        let structs: std::collections::HashSet<&str> = m
-            .items
-            .iter()
-            .filter_map(|i| match i {
-                Item::Struct(s) => Some(s.name.name.as_str()),
-                Item::Type(t) if t.is_named_union() => Some(t.name.name.as_str()),
-                _ => None,
-            })
-            .collect();
-        for item in &m.items {
-            if let Item::Fn(f) = item {
-                if let Some(owner) = &f.scoped_to {
-                    if structs.contains(owner.name.as_str()) {
-                        attached.entry(owner.name.as_str()).or_default().push(f);
-                    }
-                }
-            }
-        }
-        let items: Vec<&Item> = m
-            .items
-            .iter()
-            .filter(|item| !matches!(item, Item::Fn(f) if f.scoped_to.as_ref().is_some_and(|o| structs.contains(o.name.as_str()))))
-            .collect();
+        let items: Vec<&Item> = m.items.iter().collect();
         // The imports the file opens with, then its module-level `use`s; a
         // `use` placed in the source goes where it was written [fmt-comments].
         let leading = items.iter().take_while(|i| matches!(i, Item::Import(_))).count();
@@ -1581,7 +1556,7 @@ impl<'n> Printer<'n> {
         let mut prev: Option<(Top, bool)> = None;
         for e in elems {
             let span = e.span();
-            let one_line = self.declaration(&mut run, &e, &attached, |one_line, source| match prev {
+            let one_line = self.declaration(&mut run, &e, |one_line, source| match prev {
                 // [fmt-blank-lines] One blank line between declarations, but
                 // for one-line declarations the author wrote on consecutive
                 // lines (a group of imports, of aliases).
@@ -1591,7 +1566,7 @@ impl<'n> Printer<'n> {
                 Some((p, _)) => !(p.is_import_or_use() && e.is_import_or_use()),
                 None => false,
             }, |p| match e {
-                Top::Item(item) => p.namespaced(item, &m.blocks, &attached),
+                Top::Item(item) => p.namespaced(item, &m.blocks),
                 Top::Use(u) => {
                     let s = p.at();
                     p.push("use ");
@@ -1616,11 +1591,11 @@ impl<'n> Printer<'n> {
 
     /// [mod-namespace] A flattened declaration (`Outer.Inner.Thing`) back in
     /// the namespaces it was declared in.
-    fn namespaced(&mut self, item: &Item, namespaces: &[String], attached: &HashMap<&str, Vec<&FnDecl>>) {
+    fn namespaced(&mut self, item: &Item, namespaces: &[String]) {
         // A message or union arm's struct is the compiler's, shown as a comment
         // with no block around it: a block of its type's name is not source.
         if matches!(item, Item::Struct(st) if st.message_arm.is_some() || st.union_arm.is_some()) {
-            return self.item(item, None, attached);
+            return self.item(item, None);
         }
         let name = item_name(item);
         let prefix = name.and_then(|n| {
@@ -1630,7 +1605,7 @@ impl<'n> Printer<'n> {
                 .max_by_key(|ns| ns.len())
         });
         let Some(prefix) = prefix else {
-            return self.item(item, None, attached);
+            return self.item(item, None);
         };
         let segments: Vec<&str> = prefix.split('.').collect();
         for seg in &segments {
@@ -1640,7 +1615,7 @@ impl<'n> Printer<'n> {
             self.indent += 1;
             self.newline();
         }
-        self.item(item, Some(prefix.len() + 1), attached);
+        self.item(item, Some(prefix.len() + 1));
         for _ in &segments {
             self.indent -= 1;
             self.newline();
@@ -1649,17 +1624,11 @@ impl<'n> Printer<'n> {
     }
 
     /// One item; `strip` cuts a namespace prefix off its name.
-    fn item(&mut self, item: &Item, strip: Option<usize>, attached: &HashMap<&str, Vec<&FnDecl>>) {
+    fn item(&mut self, item: &Item, strip: Option<usize>) {
         match item {
             Item::Import(i) => self.import(i),
-            Item::Type(t) => {
-                let fns = attached.get(t.name.name.as_str()).cloned().unwrap_or_default();
-                self.type_decl(t, strip, &fns)
-            }
-            Item::Struct(s) => {
-                let fns = attached.get(s.name.name.as_str()).cloned().unwrap_or_default();
-                self.struct_decl(s, strip, &fns)
-            }
+            Item::Type(t) => self.type_decl(t, strip),
+            Item::Struct(s) => self.struct_decl(s, strip),
             Item::Qualifier(q) => self.qualifier(q, strip),
             Item::Effect(e) => self.effect(e, strip),
             Item::Handler(h) => self.handler(h, strip),
@@ -1702,13 +1671,13 @@ impl<'n> Printer<'n> {
                 if n.terminal {
                     self.push(" ...");
                     let mut run = Run { started: true, prev_end: self.anchored(n.name.span).then_some(n.name.span.end), ..Run::default() };
-                    self.namespace_items(&mut run, &n.items, attached, true);
+                    self.namespace_items(&mut run, &n.items, true);
                     return;
                 }
                 self.push(" {");
                 self.indent += 1;
                 let mut run = Run::default();
-                self.namespace_items(&mut run, &n.items, attached, false);
+                self.namespace_items(&mut run, &n.items, false);
                 if self.anchored(n.span) {
                     self.run_close(&mut run, n.span.end.saturating_sub(1));
                 }
@@ -1717,7 +1686,6 @@ impl<'n> Printer<'n> {
                 self.push("}");
             }
             Item::Refn(r) => self.refn(r),
-            Item::Rename(r) => self.rename(r),
             Item::Test(t) => self.test(t),
         }
     }
@@ -1726,16 +1694,16 @@ impl<'n> Printer<'n> {
     /// between them, but for consecutive one-line ones written so
     /// [fmt-blank-lines]. `terminal`: after a terminal `...`, where the
     /// first is a paragraph of its own.
-    fn namespace_items(&mut self, run: &mut Run, items: &[Item], attached: &HashMap<&str, Vec<&FnDecl>>, terminal: bool) {
+    fn namespace_items(&mut self, run: &mut Run, items: &[Item], terminal: bool) {
         let mut prev: Option<(Top, bool)> = None;
         for it in items {
             let e = Top::Item(it);
             let span = e.span();
-            let one_line = self.declaration(run, &e, attached, |one_line, source| match prev {
+            let one_line = self.declaration(run, &e, |one_line, source| match prev {
                 Some((_, p)) if source => !(p && one_line),
                 Some((p, _)) => !(p.is_import_or_use() && e.is_import_or_use()),
                 None => terminal,
-            }, |p| p.item(it, None, attached));
+            }, |p| p.item(it, None));
             self.elem_end(run, span);
             prev = Some((e, one_line));
         }
@@ -1747,9 +1715,9 @@ impl<'n> Printer<'n> {
     /// declaration the tree would print on one line that the width breaks
     /// is printed again as one that is not, so the blank line beside it is
     /// read from the printed shape.
-    fn declaration(&mut self, run: &mut Run, e: &Top, attached: &HashMap<&str, Vec<&FnDecl>>, blank: impl Fn(bool, bool) -> bool, mut print: impl FnMut(&mut Self)) -> bool {
+    fn declaration(&mut self, run: &mut Run, e: &Top, blank: impl Fn(bool, bool) -> bool, mut print: impl FnMut(&mut Self)) -> bool {
         let span = e.span();
-        let one_line = self.one_line(e, attached);
+        let one_line = self.one_line(e);
         self.units += 1;
         let snap = self.snapshot();
         let saved = *run;
@@ -1772,11 +1740,11 @@ impl<'n> Printer<'n> {
 
     /// [fmt-blank-lines] Whether a declaration prints on one line, its docs
     /// aside: no body with anything in it, and no comment inside it.
-    fn one_line(&self, e: &Top, attached: &HashMap<&str, Vec<&FnDecl>>) -> bool {
+    fn one_line(&self, e: &Top) -> bool {
         let span = e.span();
         let commented = self.anchored(span)
             && self.trivia.is_some_and(|t| t.comments[self.next_comment.min(t.comments.len())..].iter().take_while(|c| c.start < span.end).any(|c| c.start >= span.start));
-        e.one_line(attached) && !commented
+        e.one_line() && !commented
     }
 
     fn decl_name(&mut self, id: &Ident, strip: Option<usize>) {
@@ -1938,7 +1906,7 @@ impl<'n> Printer<'n> {
         self.list(quals, ", ", |p, q| p.type_ref(q));
     }
 
-    fn type_decl(&mut self, t: &TypeDecl, strip: Option<usize>, fns: &[&FnDecl]) {
+    fn type_decl(&mut self, t: &TypeDecl, strip: Option<usize>) {
         self.docs(&t.docs, t.span);
         let s = self.at();
         if t.exported {
@@ -1978,24 +1946,11 @@ impl<'n> Printer<'n> {
             }
         }
         self.obligations(&t.obligations);
-        // [type-union-body] A named union's fns and refinements, printed as
-        // `members` prints a struct body's (in written order, or fns then
-        // refinements with no source to follow); an opaque type's body is
-        // refinements only.
-        let own: Vec<&FnDecl> = t.fns.iter().chain(fns.iter().copied()).collect();
-        let mut members: Vec<Member> = own.iter().map(|f| Member::Fn(f, false)).collect();
-        members.extend(t.refns.iter().map(Member::Refn));
-        let close = t.span.end.saturating_sub(1);
-        if !members.is_empty() || (self.anchored(t.span) && t.alias.is_none() && self.comment_before(close).is_some()) {
-            self.push(" {");
-            self.members(members, t.span);
-            self.push("}");
-        }
         let e = self.at();
         self.record(t.span, s, e, s, e);
     }
 
-    fn struct_decl(&mut self, st: &StructDecl, strip: Option<usize>, fns: &[&FnDecl]) {
+    fn struct_decl(&mut self, st: &StructDecl, strip: Option<usize>) {
         self.docs(&st.docs, st.span);
         let note = self.notes.struct_note(st);
         self.comment_lines(&note);
@@ -2037,9 +1992,7 @@ impl<'n> Printer<'n> {
         self.obligations(&st.obligations);
         self.canbe(&st.auto_qualifiers);
         self.push(" {");
-        let mut members: Vec<Member> = st.fields.iter().map(Member::Field).collect();
-        members.extend(st.fns.iter().chain(fns.iter().copied()).map(|f| Member::Fn(f, false)));
-        members.extend(st.refns.iter().map(Member::Refn));
+        let members: Vec<Member> = st.fields.iter().map(Member::Field).collect();
         self.members(members, st.span);
         self.push("}");
         let e = self.at();
@@ -2100,8 +2053,7 @@ impl<'n> Printer<'n> {
         if q.has_body {
             self.push(" {");
             let mut members: Vec<Member> = q.field_overrides.iter().map(Member::Field).collect();
-            members.extend(q.fns.iter().map(|f| Member::Fn(f, true)));
-            members.extend(q.refns.iter().map(Member::Refn));
+            members.extend(q.qualifies.iter().map(|f| Member::Fn(f, true)));
             self.members(members, q.span);
             self.push("}");
         }
@@ -2249,7 +2201,6 @@ impl<'n> Printer<'n> {
             Member::Field(f) => self.field(f),
             Member::Fn(f, export) => self.fn_decl(f, None, *export),
             Member::Grouped(f) => self.fn_decl(f, None, true),
-            Member::Refn(r) => self.refn(r),
             Member::Mailbox(Expr::StructLit { fields, span, .. }) => {
                 let s = self.at();
                 self.push("mailbox ");
@@ -2378,18 +2329,6 @@ impl<'n> Printer<'n> {
         });
     }
 
-    fn rename(&mut self, r: &RenameDecl) {
-        self.docs(&r.docs, r.span);
-        let s = self.at();
-        self.push("rename fn ");
-        self.ident(&r.name);
-        self.push(" = ");
-        self.ident(&r.target);
-        self.generics(&r.generics, None, &[], &[], &[]);
-        self.params(&r.params, &[], after_generics(r.target.span, &r.generics, &[]));
-        let e = self.at();
-        self.record(r.span, s, e, s, e);
-    }
 
     fn test(&mut self, t: &TestDecl) {
         self.docs(&t.docs, t.span);
@@ -2472,27 +2411,16 @@ impl<'n> Printer<'n> {
             self.push("constructor ");
         }
         self.push("fn ");
-        match &f.type_name {
-            // [fn-type-named] `fn Mut List<T>(…)`: the type's own generics.
-            Some(t) => {
-                let s0 = self.at();
-                self.type_fn_name(t, &f.generic_canbe, &f.generic_not_canbe);
-                let e0 = self.at();
-                self.record(f.name.span, s0, e0, s0, e0);
+        self.decl_name(&f.name, strip);
+        match f.compfn.as_ref().and_then(|c| c.bound.as_ref()) {
+            Some((kind, param)) => {
+                self.push("<");
+                self.ident(param);
+                self.push(" is ");
+                self.push(kind.word());
+                self.push(">");
             }
-            None => {
-                self.decl_name(&f.name, strip);
-                match f.compfn.as_ref().and_then(|c| c.bound.as_ref()) {
-                    Some((kind, param)) => {
-                        self.push("<");
-                        self.ident(param);
-                        self.push(" is ");
-                        self.push(kind.word());
-                        self.push(">");
-                    }
-                    None => self.generics(&f.generics, f.row.as_ref(), &f.generic_canbe, &f.generic_not_canbe, &f.effect_generics),
-                }
-            }
+            None => self.generics(&f.generics, f.row.as_ref(), &f.generic_canbe, &f.generic_not_canbe, &f.effect_generics),
         }
         let bound = f.compfn.as_ref().and_then(|c| c.bound.as_ref()).map(|(_, p)| p.clone());
         let named = after_generics(f.name.span, &f.generics, &f.generic_canbe);
@@ -2586,41 +2514,6 @@ impl<'n> Printer<'n> {
         }
         let e = self.at();
         self.record(f.span, s, e, s, e);
-    }
-
-    /// [fn-type-named] `Mut List<T canbe linear>`.
-    fn type_fn_name(&mut self, t: &Type, canbe: &[(Ident, TypeRef)], not_canbe: &[(Ident, TypeRef)]) {
-        let Type::Named { qualifiers, base } = t else {
-            return self.ty(t);
-        };
-        for q in qualifiers {
-            self.type_ref(q);
-            self.push(" ");
-        }
-        self.ident(&base.name);
-        if !base.args.is_empty() {
-            self.push("<");
-            self.list(&base.args, ", ", |p, a| {
-                p.ty(a);
-                if let Type::Named { base: b, .. } = a {
-                    let mut first = true;
-                    for (n, q) in canbe {
-                        if n.name == b.name.name {
-                            p.push(if first { " canbe " } else { " | " });
-                            p.type_ref(q);
-                            first = false;
-                        }
-                    }
-                    for (n, q) in not_canbe {
-                        if n.name == b.name.name {
-                            p.push(" !canbe ");
-                            p.type_ref(q);
-                        }
-                    }
-                }
-            });
-            self.push(">");
-        }
     }
 
     /// A parameter list; `from`: where it starts in the source (the name
@@ -3314,7 +3207,7 @@ impl<'n> Printer<'n> {
         let outer = self.pending_rest.take();
         for st in stmts {
             let span = st.span();
-            self.elem_start(run, span, matches!(st, Stmt::Rename(_)), |_| false);
+            self.elem_start(run, span, false, |_| false);
             self.unit(&mut |p| p.stmt(st));
             // [expr-terminal-scope] The rest of the block a terminal `...`
             // in the statement stands for: the statements after it.
@@ -3371,7 +3264,6 @@ impl<'n> Printer<'n> {
                 let e = self.at();
                 self.record(*span, s, e, s, e);
             }
-            Stmt::Rename(r) => self.rename(r),
             // [alias] As written: `alias { str, pos: at } = parsing`.
             Stmt::Alias(a) => {
                 self.push("alias ");
@@ -3612,7 +3504,6 @@ impl<'n> Printer<'n> {
             Expr::Field { .. }
             | Expr::TupleIndex { .. }
             | Expr::Scoped { .. }
-            | Expr::EffectScoped { .. }
             | Expr::Call { .. }
             | Expr::Index { .. }
             | Expr::SafeNav { .. }
@@ -3812,15 +3703,6 @@ impl<'n> Printer<'n> {
                 if base.is_some() && slash {
                     self.push(")");
                 }
-            }
-            Expr::EffectScoped { base, name, effect, .. } => {
-                if let Some(b) = base {
-                    self.expr(b, POSTFIX);
-                    self.push(".");
-                }
-                self.ident(name);
-                self.push("@");
-                self.ident(effect);
             }
             Expr::Call { callee, type_callee, type_args, args, named, .. } => {
                 // [comptime-call] `[to_json@demo(x)]`: the whole call in the
@@ -5071,19 +4953,18 @@ impl Top<'_> {
 
     /// [fmt-blank-lines] Whether it prints on one line, its docs aside: no
     /// body with anything in it.
-    fn one_line(&self, attached: &HashMap<&str, Vec<&FnDecl>>) -> bool {
+    fn one_line(&self) -> bool {
         let Top::Item(item) = self else { return true };
-        let no_fns = |name: &str| attached.get(name).is_none_or(|v| v.is_empty());
         match item {
             Item::Import(_) => true,
-            Item::EffectAlias(_) | Item::OverParts(_) | Item::Rename(_) | Item::Refn(_) => true,
-            Item::Type(t) => t.fns.is_empty() && t.refns.is_empty() && no_fns(&t.name.name),
+            Item::EffectAlias(_) | Item::OverParts(_) | Item::Refn(_) => true,
+            Item::Type(_) => true,
             Item::Struct(st) => {
-                st.message_arm.is_none() && st.fields.is_empty() && st.fns.is_empty() && st.refns.is_empty() && no_fns(&st.name.name)
+                st.message_arm.is_none() && st.fields.is_empty()
             }
             Item::Fn(f) => f.body.as_ref().is_none_or(|b| b.stmts.is_empty()) && !f.is_iter,
             Item::Effect(e) => e.fns.is_empty(),
-            Item::Qualifier(q) => !q.has_body || (q.field_overrides.is_empty() && q.fns.is_empty() && q.refns.is_empty()),
+            Item::Qualifier(q) => !q.has_body || (q.field_overrides.is_empty() && q.qualifies.is_none()),
             Item::Fns(g) => g.fns.is_empty(),
             Item::Handler(_) | Item::Namespace(_) | Item::Test(_) => false,
         }
@@ -5135,7 +5016,6 @@ enum Member<'a> {
     Fn(&'a FnDecl, bool),
     /// A fn of a `fns` group.
     Grouped(&'a FnDecl),
-    Refn(&'a RefnDecl),
     /// A handler's `mailbox { … }`.
     Mailbox(&'a Expr),
     /// A handler's `state { … }`.
@@ -5148,7 +5028,6 @@ impl Member<'_> {
         match self {
             Member::Field(f) => f.span,
             Member::Fn(f, _) | Member::Grouped(f) | Member::Init(f) => f.span,
-            Member::Refn(r) => r.span,
             Member::Mailbox(m) => m.span(),
             // From its first field (or its name) to its `}`: what the
             // comments around it are placed by.

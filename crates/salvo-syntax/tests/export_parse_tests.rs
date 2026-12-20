@@ -135,14 +135,10 @@ actor effect Mailer {
 #[test]
 fn export_is_refused_on_non_declarations() {
     for (src, want) in [
-        ("export import core.Str\n", "there is no re-export"),
+        ("export import core/Str\n", "there is no re-export"),
         (
             "qualifier NonEmpty for Int\nexport refn add(x: Mut Int) => x: +NonEmpty\n",
             "travels with the qualifier",
-        ),
-        (
-            "fn add(a: Int) [] -> Int {\n    return a\n}\nexport rename fn add2 = add(a: Int)\n",
-            "not a declaration",
         ),
     ] {
         let (_m, diagnostics) = salvo_syntax::parse_module(src);

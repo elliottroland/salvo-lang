@@ -192,5 +192,5 @@ fn unresolved_call_suggests_imports() {
         .iter()
         .find(|d| d.id == Some("call-resolve:unknown-fn"))
         .unwrap_or_else(|| panic!("got {:?}", out.checked.errors));
-    assert_eq!(diag.suggested_imports, vec!["lib.helper".to_string()]);
+    assert_eq!(diag.suggested_imports, vec!["lib/helper".to_string()]);
 }

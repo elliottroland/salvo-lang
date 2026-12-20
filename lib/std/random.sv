@@ -3,7 +3,7 @@
 // depends on it, and a test can bind a handler of its own that answers fixed
 // values.
 //
-// Not part of `std.core`, so it is imported: `import std.random`.
+// Not part of `std.core`, so it is imported: `import std/random/`.
 //
 // ```
 // fn roll() [Random] -> Int {

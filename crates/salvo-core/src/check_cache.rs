@@ -1004,10 +1004,8 @@ pub(crate) fn interface_of(content: &str, module: &Module) -> (Vec<(u32, u32)>, 
     for item in &module.items {
         match item {
             Item::Fn(f) => push(f),
-            Item::Struct(s) => s.fns.iter().for_each(&mut push),
-            Item::Type(t) => t.fns.iter().for_each(&mut push),
             Item::Handler(h) => h.fns.iter().for_each(&mut push),
-            Item::Qualifier(q) => q.fns.iter().for_each(&mut push),
+            Item::Qualifier(q) => q.qualifies.iter().for_each(&mut push),
             _ => {}
         }
     }
@@ -1248,8 +1246,6 @@ fn func<V: Visitor>(c: &mut V, f: &ast::FnDecl) {
         is_constructor: _,
         block: _,
         name: _,
-        type_name,
-        scoped_to: _,
         compfn: _,
         by: _,
         stamped: _,
@@ -1273,9 +1269,6 @@ fn func<V: Visitor>(c: &mut V, f: &ast::FnDecl) {
     // [effect-var] Which of them are effect variables.
     c.enter_effect_generics(effect_generics);
     v::walk_fn(c, f);
-    if let Some(t) = type_name {
-        v::walk_type(c, t);
-    }
     for r in response.iter().flatten() {
         v::walk_type_ref(c, &r.qual);
     }
@@ -1335,7 +1328,6 @@ pub(crate) fn walk_item<V: Visitor>(c: &mut V, it: &Item) {
         Item::Effect(d) => (&d.generics, &[]),
         Item::Handler(d) => (&d.generics, &[]),
         Item::Fns(d) => (&d.generics, &[]),
-        Item::Rename(d) => (&d.generics, &[]),
         _ => (&[], &[]),
     };
     c.enter_generics(generics, canbe_list);
@@ -1371,8 +1363,6 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             auto_qualifiers,
             alias,
             obligations: obs,
-            fns,
-            refns,
             span: _,
         }) => {
             canbe(c, generic_canbe);
@@ -1385,13 +1375,6 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
                 v::walk_type(c, a);
             }
             obligations(c, obs);
-            for r in refns {
-                refn(c, r);
-            }
-            // [type-union-body] Empty once hoisted, as a struct's are.
-            for f in fns {
-                func(c, f);
-            }
         }
         Item::Struct(ast::StructDecl {
             docs: _,
@@ -1406,8 +1389,6 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             obligations: obs,
             auto_qualifiers,
             fields,
-            fns,
-            refns,
             linear: _,
             opaque: _,
             noremote: _,
@@ -1416,9 +1397,6 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             union_arm: _,
             span: _,
         }) => {
-            for r in refns {
-                refn(c, r);
-            }
             for a in annotations.iter().chain(auto_qualifiers) {
                 v::walk_type_ref(c, a);
             }
@@ -1428,9 +1406,6 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             obligations(c, obs);
             for f in fields {
                 field(c, f);
-            }
-            for f in fns {
-                func(c, f);
             }
         }
         Item::Qualifier(ast::QualifierDecl {
@@ -1446,8 +1421,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             value_slots,
             of,
             field_overrides,
-            fns,
-            refns,
+            qualifies,
             has_body: _,
             comptime: _,
             span: _,
@@ -1462,11 +1436,8 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             for f in field_overrides {
                 field(c, f);
             }
-            for f in fns {
+            if let Some(f) = qualifies {
                 func(c, f);
-            }
-            for r in refns {
-                refn(c, r);
             }
         }
         Item::Effect(ast::EffectDecl { docs: _, exported: _, is_actor: _, name: _, generics: _, row: _, generic_not_canbe, prereqs, fns, span: _ }) => {
@@ -1544,7 +1515,6 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             }
         }
         Item::Refn(r) => refn(c, r),
-        Item::Rename(ast::RenameDecl { docs: _, name: _, target: _, generics: _, params: ps, span: _ }) => params(c, ps),
         Item::Test(ast::TestDecl { docs: _, name: _, name_span: _, kind: _, args, params: ps, body, span: _ }) => {
             for (_, value) in args {
                 v::walk_expr(c, value);

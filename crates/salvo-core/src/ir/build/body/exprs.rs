@@ -418,7 +418,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 self.named_value(field, span)
             }
             AExpr::Field { .. } | AExpr::TupleIndex { .. } | AExpr::Index { .. } => self.read(e),
-            AExpr::Scoped { name, .. } | AExpr::EffectScoped { name, .. } => self.named_value(name, span),
+            AExpr::Scoped { name, .. } => self.named_value(name, span),
             AExpr::Call { callee, type_args: _, args, named, .. } => self.call(callee, args, named, span),
             AExpr::Tuple { elems, .. } => {
                 let mut es: Vec<Expr> = elems.iter().map(|x| self.expr(x)).collect();
@@ -2281,7 +2281,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         // [fn-overload-at] [effect-at] the dot form of a scoped name: the
         // receiver is the first argument.
-        if let AExpr::Scoped { base: Some(base), .. } | AExpr::EffectScoped { base: Some(base), .. } = callee {
+        if let AExpr::Scoped { base: Some(base), .. } = callee {
             all_args.push(base);
         }
         all_args.extend(args.iter());
@@ -3382,7 +3382,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             .loc(target)
             .and_then(|l| match self.ctx.program.modules[l.file].items.get(l.item) {
                 // [effect-alias] [effect-prereq] As the checker expanded it.
-                Some(ast::Item::Qualifier(q)) => q.fns.get((l.sub as usize).wrapping_sub(1)).map(|f| {
+                Some(ast::Item::Qualifier(q)) => q.qualifies.as_ref().filter(|_| l.sub == 1).map(|f| {
                     self.ctx.checked.effects_taken_by(l.file, f).map(|l| self.ctx.ir_tys(l)).unwrap_or_default()
                 }),
                 _ => None,
@@ -3588,7 +3588,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     .or_else(|| candidates.first().copied())?
             }
         };
-        let fi = decl.fns.iter().position(|f| f.name.name == member)?;
+        let fi = decl.qualifies.iter().position(|f| f.name.name == member)?;
         for (file_idx, m) in self.ctx.program.modules.iter().enumerate() {
             if let Some(item) = m.items.iter().position(|i| matches!(i, ast::Item::Qualifier(q) if std::ptr::eq(q, decl))) {
                 return self.ctx.resolution.decls.member(file_idx, item, fi + 1);
@@ -3794,7 +3794,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     fn decl_fn(&self, target: &DeclId) -> Option<(usize, ast::FnDecl)> {
         let l = self.ctx.resolution.decls.loc(*target)?;
         match self.ctx.program.modules[l.file].items.get(l.item) {
-            Some(ast::Item::Qualifier(q)) => q.fns.get((l.sub as usize).wrapping_sub(1)).map(|f| (l.file, f.clone())),
+            Some(ast::Item::Qualifier(q)) => q.qualifies.as_ref().filter(|_| l.sub == 1).map(|f| (l.file, f.clone())),
             _ => None,
         }
     }

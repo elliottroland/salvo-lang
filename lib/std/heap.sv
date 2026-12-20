@@ -6,7 +6,7 @@
 //
 // [push] and [pop] take O(log n), [peek] O(1), and [heapify] arranges a
 // whole list in O(n). Not part of `std.core`, so it arrives by asking:
-// `import std.heap`.
+// `import std/heap/`.
 //
 // ```
 // let tasks = Heap<Int>()

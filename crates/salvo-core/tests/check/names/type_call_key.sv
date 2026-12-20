@@ -72,19 +72,3 @@ fn calls() [] -> Int {
     return a.size
 }
 
-//--- a head of a namespaced type is called with its qualifiers and dotted owner
-namespace Shapes {
-    struct Pool canbe Mut {
-        n: Int
-    }
-}
-
-fn Mut Shapes.Pool(n: Int) [] -> Mut Shapes.Pool {
-    return Mut Shapes.Pool { n: n }
-}
-
-fn calls() [] -> Int {
-    let a = Mut Shapes.Pool(1)
-    type!(a: Mut Shapes.Pool)
-    return a.n
-}

@@ -50,9 +50,9 @@
 // an `Exit`, senders waiting for credit stop, and later sends do nothing.
 //
 // ```no-check
-// import std.net
-// import std.codec
-// import std.time
+// import std/net/
+// import std/codec/
+// import std/time/
 //
 // actor effect Counter {
 //     send fn bump(n: Int)

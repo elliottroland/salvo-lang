@@ -15,8 +15,8 @@
 //     y: Int
 // }
 //
-// // Written by `by random` from the fields' own generators.
-// fn gen() -> Gen<Point> by random
+// // Written by `by random/` from the fields' own generators.
+// fn gen() -> Gen<Point> by random/
 //
 // // Or by hand, from std's generators and combinators.
 // fn small_points() -> Gen<Point> {
@@ -537,7 +537,7 @@ export fn Idx.gen<T>(list: NonEmpty List<T>) [] -> Gen<Idx(list) Int> => list {
 // ===== derived generators
 
 // The generator of a struct, from its fields' own: `fn gen() -> Gen<Point>
-// by random`. Each field is drawn by [draw] at its type, in declaration
+// by random/`. Each field is drawn by [draw] at its type, in declaration
 // order, so every field's type needs a `gen` of its own.
 // @compilerrules [prop-derive, fn-by]
 export comptime fn Struct.gen<T is Struct>() [] -> Gen<T> {

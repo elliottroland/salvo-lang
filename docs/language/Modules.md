@@ -134,11 +134,6 @@ shop/Person` brings `Person.rank`, `Person.new` and every other exported functio
 of the namespace `Person`, qualified and as candidates for their bare names, and
 the type-call `Person(…)` calls the constructors among them
 ([Names and modules](Names-and-Modules.md#constructors)).
-<!-- removed by naming P8a -->
-An unmarked path that names a module and no member of the module before it
-(`import shop/util`, `import std/json`) is still read as that module; it is the
-old whole-module spelling and becomes an error naming the `/` form.
-<!-- end removed by naming P8a -->
 
 ### The `std` root
 
@@ -542,11 +537,6 @@ namespace Environment {
 }
 ```
 
-<!-- removed by naming P8a -->
-A `namespace` block is the only way to write a dotted name: `struct
-Environment.Id { … }` is a syntax error. A declaration's own name is always
-one segment, and the namespace around it supplies the rest.
-<!-- end removed by naming P8a -->
 
 A `namespace` block is the way to write a dotted name for a type, a qualifier or
 an effect: `struct Environment.Id { … }` is a syntax error. A *function* may
@@ -571,11 +561,6 @@ import env/types/Environment      // the whole namespace: Environment.Id, .Name,
 import env/types/Environment as Env   // aliased: Env.Id, Env.Name …
 ```
 
-<!-- removed by naming P8a -->
-A whole-namespace import brings the members under the namespace's prefix (or
-the alias's). It does *not* flood your scope with their bare names the way a
-whole-*module* import does.
-<!-- end removed by naming P8a -->
 
 A whole-namespace import brings the members under the namespace's prefix (or
 the alias's). For *functions* it also brings the bare name as a candidate

@@ -465,7 +465,7 @@ impl<'p> Walk<'_, '_, 'p> {
                 }
                 Some(out)
             }
-            Expr::Scoped { .. } | Expr::EffectScoped { .. } | Expr::FieldDefault { .. } | Expr::Error { .. } => None,
+            Expr::Scoped { .. } | Expr::FieldDefault { .. } | Expr::Error { .. } => None,
             // [syntax-lowered] Lowered before resolution.
             Expr::Sugar(_) => None,
         }
@@ -486,7 +486,7 @@ impl<'p> Walk<'_, '_, 'p> {
                 v.extend(args.iter());
                 (field.name.clone(), v)
             }
-            Expr::Scoped { name, base, .. } | Expr::EffectScoped { name, base, .. } => {
+            Expr::Scoped { name, base, .. } => {
                 let mut v: Vec<&Expr> = Vec::new();
                 if let Some(b) = base {
                     v.push(b);

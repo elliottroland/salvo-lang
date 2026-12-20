@@ -52,58 +52,36 @@ fn ids_are_shown_only_under_verbose() {
     assert!(!json.contains("\"id\""), "{json}");
 }
 
-/// [body-member] A member left in a type's body is accepted unless the test-only
-/// switch `SALVO_REFUSE_BODY_MEMBERS` is set, which turns the refusal on through
-/// `expand_file`, for a body inside a `namespace` block too.
+/// [body-member] A member left in a type's body is refused, at the member, for a
+/// body inside a `namespace` block too.
 #[test]
-fn the_body_member_switch_refuses_members_in_type_bodies() {
-    let dir = src_dir("body_member_switch");
+fn a_member_in_a_type_body_is_refused() {
+    let dir = src_dir("body_member_refused");
     fs::write(
         dir.join("main.sv"),
         "struct Json {\n    text: Str\n\n    fn to_str(json: Json) -> Str {\n        return json.text\n    }\n}\n\nnamespace Shapes {\n    struct Pool {\n        n: Int\n\n        fn size(p: Shapes.Pool) -> Int {\n            return p.n\n        }\n    }\n}\n",
     )
     .unwrap();
     let src = dir.to_str().unwrap();
-    let off = String::from_utf8_lossy(&salvo(&["analyze", "--src", src]).stderr).to_string();
-    assert!(off.contains("no errors"), "{off}");
-    let on = Command::new(env!("CARGO_BIN_EXE_salvo"))
-        .env("SALVO_CACHE_DIR", concat!(env!("CARGO_TARGET_TMPDIR"), "/salvo-cache"))
-        .env("SALVO_REFUSE_BODY_MEMBERS", "1")
-        .args(["-v", "analyze", "--src", src])
-        .output()
-        .expect("failed to run salvo");
-    let on = String::from_utf8_lossy(&on.stderr).to_string();
-    assert!(on.contains("error[body-member:fn]") && on.contains("fn Json.to_str(…)") && on.contains("fn Pool.size(…)"), "{on}");
+    let out = String::from_utf8_lossy(&salvo(&["-v", "analyze", "--src", src]).stderr).to_string();
+    assert!(out.contains("error[body-member:fn]") && out.contains("fn Json.to_str(…)") && out.contains("fn Pool.size(…)"), "{out}");
 }
 
-/// [path-slash] A module named on its own without the trailing `/` is accepted
-/// unless the test-only switch `SALVO_REFUSE_UNMARKED_MODULE_IMPORT` is set,
-/// which makes it an error naming the `/` form; a marked import and an import
-/// of a member pass either way.
+/// [path-slash] A module named on its own without the trailing `/` is an error
+/// naming the `/` form; a marked import and an import of a member pass.
 #[test]
-fn the_unmarked_module_import_switch_names_the_slash_form() {
-    let dir = src_dir("unmarked_module_switch");
+fn an_unmarked_module_import_names_the_slash_form() {
+    let dir = src_dir("unmarked_module_refused");
     fs::create_dir_all(dir.join("shop")).unwrap();
     fs::write(dir.join("shop/util.sv"), "export fn weigh(n: Int) -> Int {\n    return n + 1\n}\n").unwrap();
     fs::write(dir.join("shop.sv"), "export fn count(n: Int) -> Int {\n    return n\n}\n").unwrap();
     fs::write(dir.join("main.sv"), "import shop/util\nimport shop/count\n\nfn run() -> Int {\n    return weigh(count(1))\n}\n").unwrap();
     let src = dir.to_str().unwrap();
-    let off = String::from_utf8_lossy(&salvo(&["analyze", "--src", src]).stderr).to_string();
-    assert!(off.contains("no errors"), "{off}");
-    let refuse = |src: &str| {
-        let out = Command::new(env!("CARGO_BIN_EXE_salvo"))
-            .env("SALVO_CACHE_DIR", concat!(env!("CARGO_TARGET_TMPDIR"), "/salvo-cache"))
-            .env("SALVO_REFUSE_UNMARKED_MODULE_IMPORT", "1")
-            .args(["-v", "analyze", "--src", src])
-            .output()
-            .expect("failed to run salvo");
-        String::from_utf8_lossy(&out.stderr).to_string()
-    };
-    let on = refuse(src);
+    let on = String::from_utf8_lossy(&salvo(&["-v", "analyze", "--src", src]).stderr).to_string();
     assert!(on.contains("error[mod-import-module:unmarked]") && on.contains("write `import shop/util/`"), "{on}");
-    assert!(!on.contains("import shop/count"), "{on}");
+    assert!(!on.contains("`import shop/count`"), "{on}");
     fs::write(dir.join("main.sv"), "import shop/util/\nimport shop/count\n\nfn run() -> Int {\n    return weigh(count(1))\n}\n").unwrap();
-    let marked = refuse(src);
+    let marked = String::from_utf8_lossy(&salvo(&["-v", "analyze", "--src", src]).stderr).to_string();
     assert!(marked.contains("no errors"), "{marked}");
 }
 
@@ -247,13 +225,13 @@ fn a_bare_std_import_names_the_corrected_path() {
     let dir = src_dir("std_bare");
     fs::write(
         dir.join("main.sv"),
-        "import time\nimport core/list\nimport fs/mem/MemFs\n\nfn main() [] {\n    let _d = seconds(1)\n}\n",
+        "import time/\nimport core/list\nimport fs/mem/MemFs\n\nfn main() [] {\n    let _d = seconds(1)\n}\n",
     )
     .unwrap();
     let out = salvo(&["analyze", "--src", dir.to_str().unwrap()]);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "stderr: {stderr}");
-    for corrected in ["import std.time`", "import std.core.list`", "import std.fs.mem.MemFs`"] {
+    for corrected in ["import std/time/`", "import std/core/list`", "import std/fs/mem/MemFs`"] {
         assert!(
             stderr.contains(&format!("the standard library's modules are under `std`: write `{corrected} --> ")),
             "{corrected}: {stderr}"
@@ -262,7 +240,7 @@ fn a_bare_std_import_names_the_corrected_path() {
     assert!(stderr.contains("no function named `seconds` is in scope"), "not a fallback: {stderr}");
 
     fs::write(dir.join("time.sv"), "export fn seconds(n: Int) [] -> Int {\n    return n\n}\n").unwrap();
-    fs::write(dir.join("main.sv"), "import time\n\nfn main() [] {\n    let _d = seconds(1)\n}\n").unwrap();
+    fs::write(dir.join("main.sv"), "import time/\n\nfn main() [] {\n    let _d = seconds(1)\n}\n").unwrap();
     let out = salvo(&["analyze", "--src", dir.to_str().unwrap()]);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "a project module `time` is the project's: {stderr}");
@@ -309,7 +287,7 @@ fn unresolved_names_suggest_imports() {
         "stderr: {stderr}"
     );
     assert!(
-        stderr.contains("help: add `import std.random.DefaultRandom`"),
+        stderr.contains("help: add `import std/random/DefaultRandom`"),
         "stderr: {stderr}"
     );
 
@@ -322,7 +300,7 @@ fn unresolved_names_suggest_imports() {
     ]);
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
-        stdout.contains("\"imports\": [\"std.random.DefaultRandom\"]"),
+        stdout.contains("\"imports\": [\"std/random/DefaultRandom\"]"),
         "stdout: {stdout}"
     );
 }
@@ -351,7 +329,7 @@ fn import_suggestions_cover_user_modules_and_bad_imports() {
         "stderr: {stderr}"
     );
     assert!(
-        stderr.contains("help: add `import audit.Audit`"),
+        stderr.contains("help: add `import audit/Audit`"),
         "stderr: {stderr}"
     );
     // ...and the effect list's unknown `Audit` gets the same suggestion.
@@ -571,7 +549,7 @@ fn a_parse_error_hides_no_more_than_it_must() {
     fs::write(dir.join("main.sv"), "fn main() {\n}\n").unwrap();
     fs::write(
         dir.join("imports.sv"),
-        "import std.core.\n\nfn typed() -> Int {\n    let q: Int = \"nope\"\n    return q\n}\n",
+        "import std/core/Str as\n\nfn typed() -> Int {\n    let q: Int = \"nope\"\n    return q\n}\n",
     )
     .unwrap();
     fs::write(
@@ -808,20 +786,20 @@ fn main() [use] {
 }
 
 /// [manifest-src] The project of these tests: `[build] src = "src"`, with
-/// `src/main.sv` importing `app.util` — which only resolves when `src/` is
+/// `src/main.sv` importing `app/util/` — which only resolves when `src/` is
 /// the source root.
 fn src_root_project(test: &str) -> PathBuf {
     let dir = src_dir(test).canonicalize().unwrap();
     fs::create_dir_all(dir.join("src/app")).unwrap();
     fs::write(dir.join("salvo.toml"), "[project]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\nsrc = \"src\"\n").unwrap();
-    fs::write(dir.join("src/main.sv"), "import app/util\n\nfn main() [] -> None {\n    return f()\n}\n").unwrap();
+    fs::write(dir.join("src/main.sv"), "import app/util/\n\nfn main() [] -> None {\n    return f()\n}\n").unwrap();
     fs::write(dir.join("src/app/util.sv"), "export fn f() [] -> None {\n    return None\n}\n").unwrap();
     dir
 }
 
 /// [manifest-src] `--src` is the source root: one strictly inside the found
 /// project's root would re-root `app/util.sv` as `util` (and break the
-/// project's own `import app.util`), so every command taking `--src` refuses
+/// project's own `import app/util`), so every command taking `--src` refuses
 /// it with one error naming the root to pass.
 #[test]
 fn a_src_inside_the_projects_source_root_is_refused() {
@@ -1182,7 +1160,7 @@ fn dump_prints_the_resolve_phase() {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("shapes.sv"), "export struct Point {\n    x: Int\n}\n").unwrap();
-    fs::write(dir.join("main.sv"), "import shapes.Point\n\nfn main() [use] {\n    use StdConsole()\n    let p = Point { x: 1 }\n    println(\"${p.x} ${missing}\")\n}\n").unwrap();
+    fs::write(dir.join("main.sv"), "import shapes/Point\n\nfn main() [use] {\n    use StdConsole()\n    let p = Point { x: 1 }\n    println(\"${p.x} ${missing}\")\n}\n").unwrap();
     let out = salvo(&["dump", "--phase", "resolve", "--src", dir.to_str().unwrap(), "--module", "main"]);
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);

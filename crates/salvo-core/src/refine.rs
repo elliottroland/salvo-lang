@@ -167,12 +167,11 @@ enum Owner<'p> {
     /// (refused, kept for its diagnostics); a legal one is read as the type
     /// or qualifier it is about [qual-refn-scope].
     Top,
-    /// A qualifier's body: the refinement states that qualifier's claim.
+    /// A qualifier's refinement: it states that qualifier's claim.
     Qualifier(&'p QualifierDecl),
-    /// [qual-refn-type] A type's body (a struct, or an opaque type's refns-only
-    /// body): the type's author stating what its own functions do to a
-    /// claim it may establish — a generic one (`for T`), or one declared in
-    /// the same file.
+    /// [qual-refn-type] A type's refinement: the type's author stating what
+    /// its own functions do to a claim it may establish — a generic one
+    /// (`for T`), or one declared in the same file.
     Type { name: &'p Ident, generics: &'p [Ident] },
 }
 
@@ -233,35 +232,6 @@ pub fn collect<'p>(program: &'p Program, resolution: &Resolution<'p>) -> Refinem
                 Item::Refn(r) => {
                     if let Some(res) = resolve_top_level_refn(program, resolution, file_idx, ast, r, &mut errors) {
                         resolved.push(res);
-                    }
-                }
-                Item::Qualifier(q) => {
-                    duplicate_refns(file_idx, q.refns.iter().collect(), &mut errors);
-                    for r in &q.refns {
-                        if let Some(res) =
-                            resolve_refn(program, resolution, file_idx, r, Owner::Qualifier(q), &mut errors)
-                        {
-                            resolved.push(res);
-                        }
-                    }
-                }
-                // [qual-refn-type] A type's own refinements.
-                Item::Struct(sd) => {
-                    let owner = Owner::Type { name: &sd.name, generics: &sd.generics };
-                    duplicate_refns(file_idx, sd.refns.iter().collect(), &mut errors);
-                    for r in &sd.refns {
-                        if let Some(res) = resolve_refn(program, resolution, file_idx, r, owner, &mut errors) {
-                            resolved.push(res);
-                        }
-                    }
-                }
-                Item::Type(td) => {
-                    let owner = Owner::Type { name: &td.name, generics: &td.generics };
-                    duplicate_refns(file_idx, td.refns.iter().collect(), &mut errors);
-                    for r in &td.refns {
-                        if let Some(res) = resolve_refn(program, resolution, file_idx, r, owner, &mut errors) {
-                            resolved.push(res);
-                        }
                     }
                 }
                 _ => {}
@@ -1096,51 +1066,6 @@ fn written_shape(name: &str, decl: &salvo_syntax::ast::FnDecl) -> String {
     format!("`{name}{generics}({})`", ps.join(", "))
 }
 
-/// A parameter list rendered for overload matching [qual-refn-match]: each
-/// parameter's name, flags and type, with type parameters replaced by their
-/// *position*, so a refinement need not use the same names.
-/// [fn-rename] [qual-refn-match] Which visible overload a written parameter
-/// list names: same parameter names, same types, type parameters matched by
-/// position. The one matcher for both mechanisms that name an overload — a
-/// refinement and a rename — so the two cannot drift.
-///
-/// `Err` carries the visible candidates' shapes, for the diagnostic.
-pub(crate) fn match_overload<'p>(
-    scope: &crate::resolve::ModuleScope<'p>,
-    name: &str,
-    generics: &[salvo_syntax::ast::Ident],
-    params: &[Param],
-) -> Result<crate::resolve::FnEntry<'p>, Vec<String>> {
-    let gnames: Vec<&str> = generics.iter().map(|g| g.name.as_str()).collect();
-    let want = signature(params, &gnames);
-    // [fn-reach] A written name reaches the namespaced fns it ends: `min` names `SortedSet.min`.
-    let candidates = scope.reach(name);
-    // A declaration may be in scope twice — a module's annex sees its own
-    // module's fns, and the same fns again as the module it tests — so the
-    // match is by declaration, not by entry.
-    let mut matched: Vec<&crate::resolve::FnEntry<'p>> = candidates
-        .iter()
-        .filter(|c| {
-            let mut cg: Vec<&str> = c.decl.generics.iter().map(|g| g.name.as_str()).collect();
-            for (g, _) in &c.decl.generic_canbe {
-                if !cg.contains(&g.name.as_str()) {
-                    cg.push(g.name.as_str());
-                }
-            }
-            signature(&c.decl.params, &cg) == want
-        })
-        .collect();
-    let mut seen = std::collections::HashSet::new();
-    matched.retain(|c| seen.insert(c.key));
-    match matched.as_slice() {
-        [one] => Ok(**one),
-        _ => Err(candidates
-            .iter()
-            .map(|c| written_shape(name, c.decl))
-            .collect()),
-    }
-}
-
 /// [fn-overload-return] A return type as part of *overload identity*,
 /// spelled like a parameter type (`None` when none is written). Two
 /// declarations of one name with the same parameter types are an overload
@@ -1202,6 +1127,9 @@ fn qual_names(ty: &Type) -> Vec<String> {
     }
 }
 
+/// A parameter list rendered for overload matching [qual-refn-match]: each
+/// parameter's name, flags and type, with type parameters replaced by their
+/// *position*, so a refinement need not use the same names.
 fn signature(params: &[Param], generics: &[&str]) -> Vec<String> {
     params
         .iter()

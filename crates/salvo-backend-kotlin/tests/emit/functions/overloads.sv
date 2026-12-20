@@ -36,7 +36,7 @@ fn main() [use] {
 }
 
 //--- scope_selectors_and_renames_are_erased
-// [fn-overload-at] [fn-rename] Neither override survives into the output:
+// [fn-overload-at] Neither override survives into the output:
 // the calls emit the ordinary (mangled) names of the declarations the
 // checker resolved.
 // A program that overrides overload resolution both ways: a module-level

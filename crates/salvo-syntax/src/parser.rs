@@ -1170,10 +1170,6 @@ impl<'s> Parser<'s> {
                 self.error(messages::mod_export_export_refn(), span);
                 Some(item)
             }
-            Item::Rename(_) => {
-                self.error(messages::mod_export_export_rename(), span);
-                Some(item)
-            }
             Item::Test(_) => {
                 self.error(messages::test_decl_exported_test(), span);
                 Some(item)
@@ -1614,8 +1610,6 @@ impl<'s> Parser<'s> {
             // the file's declarations and refuses one that is about nothing
             // the file declares.
             TokenKind::KwRefn => self.parse_refn().map(Item::Refn),
-            // [fn-rename] A module-scoped name for one overload.
-            TokenKind::KwRename => self.parse_rename().map(Item::Rename),
             TokenKind::KwFns => self.parse_fns_group().map(Item::Fns),
             // [ctor-fn] `constructor fn List.Mut.new<T>(…)`: contextual, as
             // `export` and `iter` are, and read only directly before `fn`.
@@ -1660,16 +1654,20 @@ impl<'s> Parser<'s> {
         let start = self.expect(&TokenKind::KwImport)?.span;
         // [path-slash] `import std/json`: the modules of the path are
         // separated by `/`, and what follows a capitalized segment by `.`
-        // (`import shop/Person.cmp`). The `.` between modules is the old
-        // spelling, still read.
+        // (`import shop/Person.cmp`).
         let (mut path, module_mark) = match self.take_path() {
             Some((path, mark)) => (path, mark),
             None => (vec![self.ident()?], false),
         };
-        if !module_mark {
-            while self.eat(&TokenKind::Dot).is_some() {
-                path.push(self.ident()?);
-            }
+        // What follows a capitalized segment is its member: a `.` after a
+        // module (`import std/json/`) is not part of the form.
+        while !module_mark
+            && path.last().is_some_and(|l| l.name.starts_with(|c: char| c.is_uppercase()))
+            && self.at(&TokenKind::Dot)
+            && self.touches_prev()
+        {
+            self.bump();
+            path.push(self.ident()?);
         }
         let alias = if self.at(&TokenKind::KwAs) && self.same_line() {
             self.bump();
@@ -1837,11 +1835,9 @@ impl<'s> Parser<'s> {
         if linear && alias.is_some() {
             self.error(messages::type_alias_linear_alias(), name.span);
         }
-        // [qual-refn-type] An opaque type's optional body: its refinements,
-        // nothing else. [type-union-body] A named union's: its fns, as a
-        // struct body's, and its refinements. Any other alias has none.
-        let mut fns = Vec::new();
-        let mut refns = Vec::new();
+        // [body-member] A body on an opaque type or a named union holds
+        // nothing: its functions and refinements are written at the top level.
+        // Each member is read whole and refused, naming the form that replaces it.
         let mut body_end = None;
         if self.at(&TokenKind::LBrace) && self.same_line() {
             let open = self.bump().span;
@@ -1851,32 +1847,14 @@ impl<'s> Parser<'s> {
                 self.error(messages::type_union_body_not_a_union(&name.name), open);
                 self.skip_to_body_end();
             }
+            let container = if named_union { "a named union holds its arms and obligations only" } else { "an opaque type has no body" };
             while !self.at(&TokenKind::RBrace) && !self.at_eof() {
-                if self.at(&TokenKind::KwRefn) {
-                    refns.push(self.parse_refn()?);
+                if self.refuse_body_member(container, &name.name, false)? {
                     continue;
-                }
-                if named_union {
-                    if let Some(f) = self.parse_body_fn()? {
-                        fns.push(f);
-                        continue;
-                    }
                 }
                 let found = self.kind().describe();
                 let span = self.peek().span;
-                if named_union {
-                    self.error(messages::type_union_body_only_fns(&found), span);
-                    // Skip to the next member, so the fns after the mistake
-                    // are still declared: one mistake, one diagnostic. A `{`
-                    // is counted by the skip, so that its `}` is not taken
-                    // for the body's.
-                    if !self.at(&TokenKind::LBrace) {
-                        self.bump();
-                    }
-                    self.skip_to_body_member();
-                    continue;
-                }
-                self.error(messages::qual_refn_type_only_refns(&found), span);
+                self.error(messages::type_union_body_no_members(&found), span);
                 // Skip to the body's own `}`: one mistake, one diagnostic.
                 self.skip_to_body_end();
             }
@@ -1909,8 +1887,6 @@ impl<'s> Parser<'s> {
             auto_qualifiers,
             alias,
             obligations,
-            fns,
-            refns,
             span: start.to(end),
         })
     }
@@ -1927,26 +1903,6 @@ impl<'s> Parser<'s> {
                     break;
                 }
                 depth -= 1;
-            }
-            self.bump();
-        }
-    }
-
-    /// Skips to the next `fn` or `refn` of the body the parser is in, or to
-    /// its closing `}`, leaving it next: the recovery after something a named
-    /// union's body cannot hold [type-union-body].
-    fn skip_to_body_member(&mut self) {
-        let mut depth = 0usize;
-        while !self.at_eof() {
-            if self.at(&TokenKind::LBrace) {
-                depth += 1;
-            } else if self.at(&TokenKind::RBrace) {
-                if depth == 0 {
-                    break;
-                }
-                depth -= 1;
-            } else if depth == 0 && (self.at(&TokenKind::KwFn) || self.at(&TokenKind::KwRefn)) {
-                break;
             }
             self.bump();
         }
@@ -2311,22 +2267,6 @@ impl<'s> Parser<'s> {
         })
     }
 
-    /// A selector after `@`: a type name (`Person`) or a dotted module path
-    /// (`std.core.list`), kept as one identifier whose name holds the dots.
-    fn ident_dotted_path(&mut self) -> Option<Ident> {
-        let first = self.ident()?;
-        let mut name = first.name.clone();
-        let mut span = first.span;
-        while self.at(&TokenKind::Dot) {
-            self.bump();
-            let next = self.ident()?;
-            name.push('.');
-            name.push_str(&next.name);
-            span = span.to(next.span);
-        }
-        Some(Ident { name, span })
-    }
-
     fn parse_struct(&mut self, linear: bool) -> Option<StructDecl> {
         let docs = self.docs_here();
         let start = self.expect(&TokenKind::KwStruct)?.span;
@@ -2361,20 +2301,9 @@ impl<'s> Parser<'s> {
         }
         self.expect(&TokenKind::LBrace)?;
         let mut fields = Vec::new();
-        let mut fns = Vec::new();
-        let mut refns = Vec::new();
         while !self.at(&TokenKind::RBrace) && !self.at_eof() {
-            // [fn-attached] A `fn` inside the body is **declared on** the
-            // struct: it travels with the type, and its visibility is the
-            // type's.
-            if let Some(f) = self.parse_body_fn()? {
-                fns.push(f);
-                continue;
-            }
-            // [qual-refn-type] The type's author refining its own functions
-            // for a generic claim.
-            if self.at(&TokenKind::KwRefn) {
-                refns.push(self.parse_refn()?);
+            // [body-member] A struct holds its fields only.
+            if self.refuse_body_member("a struct holds its fields only", &name.name, false)? {
                 continue;
             }
             fields.push(self.parse_field_decl(false)?);
@@ -2392,8 +2321,6 @@ impl<'s> Parser<'s> {
             comptime: false,
             docs,
             name,
-            fns,
-            refns,
             generics,
             generic_canbe,
             generic_not_canbe,
@@ -2411,28 +2338,39 @@ impl<'s> Parser<'s> {
         })
     }
 
-    /// [fn-attached] [type-union-body] A function written inside a struct's or
-    /// a named union's body: `Some(fn)` when one starts here, `None` when the
-    /// body goes on with something else. The two bodies take the same fns
-    /// because they are the same declaration — a function declared on its type.
-    fn parse_body_fn(&mut self) -> Option<Option<FnDecl>> {
-        // [fn-attached] An inner fn's visibility *is* the type's, so writing
-        // `export` on one says something the language does not let it say.
-        if self.at_word(EXPORT_MODIFIER) && matches!(self.peek_at(1).kind, TokenKind::KwFn) {
-            let sp = self.peek().span;
-            self.error(messages::fn_attached_export_inside_body(), sp);
+    /// [body-member] A `fn` or `refn` written in the body of a struct, a named
+    /// union, an opaque type or a qualifier: read whole and refused, with the
+    /// top-level form that replaces it, so the one mistake is the one
+    /// diagnostic. `Ok(true)` when a member was there. A qualifier's
+    /// `qualifies` is no member: `qualifier` is true and `qualifies` is left
+    /// to the caller (`Ok(false)`).
+    fn refuse_body_member(&mut self, container: &str, owner: &str, qualifier: bool) -> Option<bool> {
+        if self.at(&TokenKind::KwRefn) {
+            let r = self.parse_refn()?;
+            self.error(messages::body_member_refn(container, owner, &r.name.name), r.name.span);
+            return Some(true);
+        }
+        let fn_ahead = |p: &Self, at: usize| {
+            matches!(p.peek_at(at).kind, TokenKind::KwFn)
+                || matches!(&p.peek_at(at).kind, TokenKind::Ident(w) if w == CONSTRUCTOR_MODIFIER) && matches!(p.peek_at(at + 1).kind, TokenKind::KwFn)
+        };
+        let skip = usize::from(self.at_word(EXPORT_MODIFIER) || self.at_word(COMPTIME_WORD));
+        if !fn_ahead(self, skip) {
+            return Some(false);
+        }
+        if qualifier && skip == 0 && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n == "qualifies") {
+            return Some(false);
+        }
+        if self.at_word(EXPORT_MODIFIER) {
             self.bump();
         }
-        // [comptime-bound] A concrete `compfn` inside the body: its own single
-        // instantiation, declared on the type like any inner fn (comptime
-        // round 2, 12.1).
-        if self.at_word(COMPTIME_WORD) && matches!(self.peek_at(1).kind, TokenKind::KwFn) {
-            return Some(Some(self.parse_compfn()?));
+        // A constructor in a body has its own refusal [ctor-fn].
+        let ctor = self.at_word(CONSTRUCTOR_MODIFIER);
+        let f = if self.at_word(COMPTIME_WORD) { self.parse_compfn()? } else { self.parse_body_member_fn(false)? };
+        if !ctor {
+            self.error(messages::body_member_fn(container, owner, &f.name.name), f.name.span);
         }
-        if self.at_fn_start() {
-            return Some(Some(self.parse_body_member_fn(false)?));
-        }
-        Some(None)
+        Some(true)
     }
 
     /// `: Next<self, Str>, Ordered<self> by auto` — the obligation clause a
@@ -2455,9 +2393,8 @@ impl<'s> Parser<'s> {
         Some(obligations)
     }
 
-    /// [obligation-by] [fn-by] The optional `by auto` / `by json` / `by
-    /// my_compfn` clause: a lowercase dotted path. Same-line, like every
-    /// trailing clause.
+    /// [obligation-by] [fn-by] The optional `by auto/` / `by mymod/auto` /
+    /// `by my_compfn` clause. Same-line, like every trailing clause.
     fn parse_by(&mut self) -> Option<Option<ByRef>> {
         if !(self.at_word(BY_WORD) && self.same_line()) {
             return Some(None);
@@ -2476,40 +2413,10 @@ impl<'s> Parser<'s> {
             let span = start.to(name.span);
             return Some(Some(ByRef { path: vec![name], at: Some(ByAt::Fn(segs)), span }));
         }
-        // [obligation-by] `by @auto`: a leading `@` says the path is a module
-        // (a module stands on the right of `@`, as in `size@list`).
-        let mut at = None;
-        if self.at(&TokenKind::At) && self.same_line() {
-            let sp = self.bump().span;
-            at = Some(ByAt::Module(sp));
-        }
-        let mut path = vec![self.ident_value("scope after `by`")?];
-        while self.at(&TokenKind::Dot)
-            && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()))
-        {
-            self.bump();
-            path.push(self.ident()?);
-        }
-        let mut end = path.last().map(|p| p.span).unwrap_or(start);
-        // `by auto@mymod`: the comptime fn `auto` of module `mymod`.
-        if self.at(&TokenKind::At) && self.same_line() {
-            let at_span = self.bump().span;
-            if at.is_some() {
-                self.error(messages::obligation_by_double_at(), at_span);
-                return None;
-            }
-            let mut sel = vec![self.ident_value("module after `@`")?];
-            while self.at(&TokenKind::Dot)
-                && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()))
-            {
-                self.bump();
-                sel.push(self.ident()?);
-            }
-            end = sel.last().map(|p| p.span).unwrap_or(end);
-            at = Some(ByAt::Fn(sel));
-        }
-        let span = start.to(end);
-        Some(Some(ByRef { path, at, span }))
+        // A bare name is the comptime fn of that name.
+        let name = self.ident_value("scope after `by`")?;
+        let span = start.to(name.span);
+        Some(Some(ByRef { path: vec![name], at: None, span }))
     }
 
     /// [comptime-bound] `compfn cmp<struct T>(a: T, b: T) -> Int => a, b { … }`:
@@ -2572,7 +2479,7 @@ impl<'s> Parser<'s> {
         // The rest is a fn signature and body, with the comptime syntax on.
         let saved = std::mem::replace(&mut self.in_compfn, true);
         let fake_fn_span = start;
-        let rest = self.parse_fn_rest(fake_fn_span, name, None, Vec::new(), Default::default(), docs, intrinsic, FnFlavor::Plain);
+        let rest = self.parse_fn_rest(fake_fn_span, name, docs, intrinsic, FnFlavor::Plain);
         self.in_compfn = saved;
         let mut f = rest?;
         if let Some((_, param)) = &bound {
@@ -2722,20 +2629,25 @@ impl<'s> Parser<'s> {
         // allowlist to declare. A `with` here is no longer a qualifier
         // clause (the keyword survives for `use … with …`).
         let mut field_overrides = Vec::new();
-        let mut fns = Vec::new();
-        let mut refns = Vec::new();
+        let mut qualifies = None;
         let mut has_body = false;
         let mut end = of.span();
         if self.at(&TokenKind::LBrace) && self.same_line() {
             has_body = true;
             self.bump();
             while !self.at(&TokenKind::RBrace) && !self.at_eof() {
+                // [body-member] A qualifier's body holds its `qualifies`
+                // function and its field overrides.
+                if self.refuse_body_member("a qualifier's body holds its `qualifies` and field overrides only", &name.name, true)? {
+                    continue;
+                }
                 if self.at_fn_start() {
-                    fns.push(self.parse_body_member_fn(false)?);
-                } else if self.at(&TokenKind::KwRefn) {
-                    // [qual-refn] A refinement of a function this
-                    // qualifier does not own.
-                    refns.push(self.parse_refn()?);
+                    let f = self.parse_body_member_fn(false)?;
+                    if qualifies.is_some() {
+                        self.error(messages::body_member_fn("a qualifier's body holds its `qualifies` and field overrides only", &name.name, &f.name.name), f.name.span);
+                    } else {
+                        qualifies = Some(f);
+                    }
                 } else {
                     let field = self.parse_field_decl(false)?;
                     if let Some(a) = field.annotations.first() {
@@ -2761,8 +2673,7 @@ impl<'s> Parser<'s> {
             value_slots,
             of,
             field_overrides,
-            fns,
-            refns,
+            qualifies,
             has_body,
             comptime: false,
             span: start.to(end),
@@ -2777,53 +2688,6 @@ impl<'s> Parser<'s> {
     /// qualifiers. Each of the three omissions is a diagnostic naming the
     /// reason rather than a bare parse error, since each is a plausible
     /// thing to try.
-    /// [fn-rename] `rename fn add2 = add(a: Int, b: Int)`.
-    ///
-    /// The parameter list is there to pick one overload, so it repeats the
-    /// parameters exactly — same names, same types [qual-refn-match]. What it
-    /// may *not* repeat is anything that plays no part in selection: an
-    /// effect list, a deduction list, or a return type. Each is reported by
-    /// name, since writing one is a reasonable guess about how this works.
-    fn parse_rename(&mut self) -> Option<RenameDecl> {
-        let docs = self.docs_here();
-        let start = self.expect(&TokenKind::KwRename)?.span;
-        self.expect(&TokenKind::KwFn)?;
-        let name = self.ident_value("renamed function")?;
-        self.expect(&TokenKind::Eq)?;
-        let target = self.ident_value("function")?;
-        let generics = self.parse_generics();
-        let (params, implicit_groups) = self.parse_params()?;
-        // [implicit-param] Implicits play no part in selection either, so a
-        // group spread here is the same mistake as an effect list.
-        if !implicit_groups.is_empty() {
-            let span = name.span;
-            self.error(messages::fn_rename_implicit_group(&name.name), span);
-            return None;
-        }
-        let params_end = params
-            .last()
-            .map(|p| p.span)
-            .unwrap_or(target.span);
-        if (self.at(&TokenKind::LBracket) || self.at(&TokenKind::FatArrow)) && self.same_line() {
-            let span = self.peek().span;
-            self.error(messages::fn_rename_effects_or_deductions(&name.name), span);
-            return None;
-        }
-        if self.at(&TokenKind::Arrow) && self.same_line() {
-            let span = self.peek().span;
-            self.error(messages::fn_rename_return_type(&name.name), span);
-            return None;
-        }
-        Some(RenameDecl {
-            docs,
-            name,
-            target,
-            generics,
-            params,
-            span: start.to(params_end),
-        })
-    }
-
     fn parse_refn(&mut self) -> Option<RefnDecl> {
         let docs = self.docs_here();
         let start = self.expect(&TokenKind::KwRefn)?.span;
@@ -2836,15 +2700,7 @@ impl<'s> Parser<'s> {
             Some(None) => (self.ident_value("refinement")?, None),
             None => return None,
         };
-        // [qual-refn-match] An optional `@module` selector scopes the match.
-        let at = if path_at.is_some() {
-            path_at
-        } else if self.at(&TokenKind::At) && self.same_line() {
-            self.bump();
-            self.ident_dotted_path()
-        } else {
-            None
-        };
+        let at = path_at;
         let generics = self.parse_generics();
         // [qual-refn-match] A refn's parameter list may end with `*`, which
         // matches all remaining parameters of a candidate. Parsed here (not
@@ -3309,8 +3165,6 @@ impl<'s> Parser<'s> {
                         is_constructor: false,
                         block: String::new(),
                         name,
-                        type_name: None,
-                        scoped_to: None,
                         compfn: None,
                         by: None,
                         stamped: None,
@@ -3582,29 +3436,20 @@ impl<'s> Parser<'s> {
         // whether or not the modifier was already consumed [doc-comment].
         let docs = self.docs_here();
         let start = self.expect(&TokenKind::KwFn)?.span;
-        // [fn-type-named] A capitalized name is a **type**: `fn Mut List<T>(…)`,
-        // `fn Ok<T>(…)`. The type's generics become the fn's; `name` holds the
-        // canonical key derived from the type. Otherwise an ordinary lowercase
-        // fn name.
         if self.at_dotted_head() {
             let mut name = self.parse_dotted_head()?;
             if self.in_handler {
-                return self.parse_fn_rest(start, name, None, Vec::new(), Default::default(), docs, intrinsic, flavor);
+                return self.parse_fn_rest(start, name, docs, intrinsic, flavor);
             }
             if self.in_body_fns {
                 self.error(messages::fn_dotted_head_in_body(&name.name), name.span);
                 // Read under its own name, so the one mistake is the one diagnostic.
                 name.name = name.name.rsplit('.').next().unwrap_or_default().to_string();
             }
-            return self.parse_fn_rest(start, name, None, Vec::new(), Default::default(), docs, intrinsic, flavor);
-        }
-        if self.at_type_name() {
-            let (ty, generics, canbe) = self.parse_type_fn_name()?;
-            let name = Ident { name: type_fn_flat_key(&ty), span: ty.span() };
-            return self.parse_fn_rest(start, name, Some(ty), generics, canbe, docs, intrinsic, flavor);
+            return self.parse_fn_rest(start, name, docs, intrinsic, flavor);
         }
         let name = self.ident_value("fn")?;
-        self.parse_fn_rest(start, name, None, Vec::new(), Default::default(), docs, intrinsic, flavor)
+        self.parse_fn_rest(start, name, docs, intrinsic, flavor)
     }
 
     /// Everything after the declaration word and the name: generics,
@@ -3614,40 +3459,15 @@ impl<'s> Parser<'s> {
         &mut self,
         start: Span,
         name: Ident,
-        type_name: Option<Type>,
-        type_generics: Vec<Ident>,
-        type_canbe: (Vec<(Ident, TypeRef)>, Vec<(Ident, TypeRef)>),
         docs: Vec<String>,
         intrinsic: bool,
         flavor: FnFlavor,
     ) -> Option<FnDecl> {
         let is_iter = flavor == FnFlavor::Iter;
         let is_send = flavor == FnFlavor::Send;
-        // [fn-attached] A function is **declared on** a type by being written
-        // inside its body, or by being the file's fulfilment of one of the
-        // type's obligations — never by a selector on the declaration (user
-        // decision 2026-09-26, replacing `fn cmp@Person(…)`). Both spellings
-        // are "declare something on the struct", which is the same shape
-        // actors and qualifiers already use.
-        let scoped_to = None;
-        if self.at(&TokenKind::At) && self.same_line() {
-            let at = self.bump().span;
-            let target = self.ident();
-            let target = target.map(|t| t.name).unwrap_or_else(|| "Type".to_string());
-            self.error(messages::fn_attached_at_selector(&target), at);
-        }
-        // [fn-type-named] A type-named fn's generics came from the type
-        // (`fn Mut List<T>` → `T`, `fn Ok<T canbe linear>` → the opt-in);
-        // only an ordinary fn reads `<…>` here.
-        let mut row = None;
-        let (generics, generic_canbe, generic_not_canbe, effect_generics) = if type_name.is_some() {
-            (type_generics, type_canbe.0, type_canbe.1, Vec::new())
-        } else {
-            self.row_ok = true;
-            let parsed = self.parse_generics_canbe();
-            row = self.row_param.take();
-            parsed
-        };
+        self.row_ok = true;
+        let (generics, generic_canbe, generic_not_canbe, effect_generics) = self.parse_generics_canbe();
+        let row = self.row_param.take();
         let (mut params, implicit_groups) = self.parse_params()?;
 
         // Effects: `[Random<Int>, Console, use]`
@@ -3822,8 +3642,6 @@ impl<'s> Parser<'s> {
             iter_state,
             iter_state_name,
             name,
-            type_name,
-            scoped_to,
             compfn: None,
             by,
             stamped: None,
@@ -4542,7 +4360,7 @@ impl<'s> Parser<'s> {
                 if self.at(&TokenKind::KwRefn) {
                     self.parse_refn()?;
                 } else {
-                    self.parse_body_fn()?;
+                    self.parse_body_member_fn(false)?;
                 }
                 continue;
             }
@@ -4805,23 +4623,15 @@ impl<'s> Parser<'s> {
         Some(ty)
     }
 
-    /// [fn-type-named] Parse a function's **type name** — a run of qualifier
-    /// refs followed by a base (`Mut List<T>`, `Heap List<T>`, `Ok<T>`,
-    /// `Ok<T canbe linear>`) — stopping before the parameter list `(`. The
-    /// base's generics are parsed with `canbe` awareness, returned alongside
-    /// the type and its generic names.
-    /// [fn-type-named] The type name of a type-fn **call** — qualifiers then a
+    /// [ctor-sugar] The type name of a type-named **call** — qualifiers then a
     /// base, stopping before the `(` — whose `<…>` are type *arguments*, so
     /// any type may stand there (`Mut Set<(Int, Str)>()`, `Mut List<Int?>()`).
-    /// The declaration side reads generic *parameters* instead
-    /// ([`Self::parse_type_fn_name`]); sharing that reader is what refused a
-    /// tuple argument at a qualified call.
     fn parse_type_call_name(&mut self) -> Option<Type> {
-        // A selector (`Ok@m`) or a borrow source is not part of a type-fn
-        // name: leave those to the expression forms that read them.
+        // A module path or a borrow source is not part of a type-named
+        // call: leave those to the expression forms that read them.
         let plain = |r: &TypeRef| r.at.is_none() && r.from.is_empty();
-        // A ref's span is its name's, as the declaration reader gives it: the
-        // callee's span (hover, references) covers the name, not its `<…>`.
+        // A ref's span is its name's: the callee's span (hover, references)
+        // covers the name, not its `<…>`.
         let named = |mut r: TypeRef| {
             r.span = r.name.span;
             r
@@ -4833,67 +4643,6 @@ impl<'s> Parser<'s> {
             base = self.parse_type_ref_opts(false).filter(plain).map(named)?;
         }
         Some(Type::Named { qualifiers: quals, base })
-    }
-
-    fn parse_type_fn_name(&mut self) -> Option<(Type, Vec<Ident>, (Vec<(Ident, TypeRef)>, Vec<(Ident, TypeRef)>))> {
-        // Parse a run of refs; each is a name with optional (canbe-aware)
-        // `<…>` generics. The last is the base, the rest qualifiers. Value
-        // args (`(…)`) are never consumed — those are the fn's parameters.
-        let parse_one = |p: &mut Self| -> Option<(TypeRef, Vec<Ident>, (Vec<(Ident, TypeRef)>, Vec<(Ident, TypeRef)>))> {
-            let name = p.type_ref_name()?;
-            let (gen_idents, canbe) = if p.at(&TokenKind::Lt) {
-                let (g, c, n, effect_vars) = p.parse_generics_canbe();
-                for e in &effect_vars {
-                    p.error(messages::effect_var_misplaced(), e.span);
-                }
-                (g, (c, n))
-            } else {
-                (Vec::new(), Default::default())
-            };
-            let args: Vec<Type> = gen_idents
-                .iter()
-                .map(|g| Type::Named {
-                    qualifiers: Vec::new(),
-                    base: TypeRef {
-                        name: g.clone(),
-                        args: Vec::new(),
-                        value_args: Vec::new(),
-                        from: Vec::new(),
-                        at: None,
-                        binder: false,
-                        established: false,
-                        union_head: false,
-                        alias: None,
-                        span: g.span,
-                    },
-                })
-                .collect();
-            let span = name.span;
-            let r = TypeRef {
-                name,
-                args,
-                value_args: Vec::new(),
-                from: Vec::new(),
-                at: None,
-                binder: false,
-                established: false,
-                union_head: false,
-                alias: None,
-                span,
-            };
-            Some((r, gen_idents, canbe))
-        };
-        let mut quals: Vec<TypeRef> = Vec::new();
-        let (mut base, mut generics, mut canbe) = parse_one(self)?;
-        while self.at_type_name() && self.same_line() {
-            quals.push(base);
-            let (r, g, c) = parse_one(self)?;
-            base = r;
-            generics = g;
-            canbe = c;
-        }
-        let ty = Type::Named { qualifiers: quals, base };
-        Some((ty, generics, canbe))
     }
 
     /// [effect-eff-handle] `eff[A, B, …]` → the internal `Eff` type carrying the
@@ -5655,7 +5404,7 @@ impl<'s> Parser<'s> {
         self.parse_type_ref_opts(true)
     }
 
-    /// [fn-type-named] `parse_type_ref` with a flag to suppress the
+    /// [ctor-sugar] `parse_type_ref` with a flag to suppress the
     /// value-argument block (`Heap(?cmp)`, `Buffer(8)`): a type-fn *name*
     /// never carries value args — a following `(` there is the function's
     /// parameter / argument list, not part of the type.
@@ -5697,24 +5446,13 @@ impl<'s> Parser<'s> {
         }
         // [path-slash] `errors/Cancelled`, `core/list/size`: the module
         // path before the name, read as the `@` selector after it.
-        let (name, mut at) = match self.path_name() {
+        let (name, at) = match self.path_name() {
             Some(Some((name, module))) => (name, Some(module)),
             Some(None) => (self.type_ref_name()?, None),
             None => return None,
         };
         let mut args = Vec::new();
         let mut end = name.span;
-        // [cmp-carry] `cmp@Person` / `size@core.list` — a function **identity**
-        // in a type-argument position, which is what a structure that holds an
-        // ordering carries. The selector is what tells an identity from a type
-        // without knowing the slot; a bare name is decided by the slot at
-        // lowering, and where no slot expects one it stays an ordinary type.
-        if at.is_none() && self.at(&TokenKind::At) && self.same_line() {
-            self.bump();
-            let sel = self.ident_dotted_path()?;
-            end = sel.span;
-            at = Some(sel);
-        }
         let from = Vec::new();
         if self.at(&TokenKind::Lt) {
             // [syntax-space] `List <Int>`, and `List` / `<Int>` across a
@@ -5784,7 +5522,7 @@ impl<'s> Parser<'s> {
             || (matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()))
                 && matches!(
                     self.peek_at(2).kind,
-                    TokenKind::Comma | TokenKind::RParen | TokenKind::At | TokenKind::Dot | TokenKind::Pipe
+                    TokenKind::Comma | TokenKind::RParen | TokenKind::Dot | TokenKind::Pipe
                 ))
             // [proj-root-none] A struct root holding no place, `None`, touching
             // its type: `Pair<Int, Int>(None, None)`.
@@ -6476,8 +6214,6 @@ impl<'s> Parser<'s> {
                     span: start.to(end),
                 }))
             }
-            // [fn-rename] In force from here to the end of the block.
-            TokenKind::KwRename => self.parse_rename().map(Stmt::Rename),
             // [alias] `alias { str, pos } = parsing` / `alias str = parsing.str`:
             // a contextual keyword, read only at a statement's start before
             // what it names, so `alias` stays an ordinary name everywhere else.
@@ -7482,7 +7218,7 @@ impl<'s> Parser<'s> {
         // argument, and a namespace path when it is a field chain, are the
         // checker's to say.
         let fn_name = match &call {
-            Expr::Ident(_) | Expr::Scoped { .. } | Expr::EffectScoped { .. } | Expr::SelfScoped { .. } => call.parens() == 0,
+            Expr::Ident(_) | Expr::Scoped { .. } | Expr::SelfScoped { .. } => call.parens() == 0,
             Expr::Field { grouped: false, .. } => call.parens() == 0 && over_fn_chain(&call),
             _ => false,
         };
@@ -8894,15 +8630,9 @@ impl<'s> Parser<'s> {
                         grouped: false,
                     };
                 }
-                // [fn-overload-at] `name@core.list(...)`: the module whose
-                // overload is meant. Written on the *name*, so it attaches
-                // to an identifier or to the field of a dot-notation call.
-                // [effect-at] `name@Fs(...)`: a *capitalized* name after
-                // `@` is an effect instead — the member's owner, where two
-                // effects declare the same member name
-                // [effect-member-overload]. A generic instance is pinned by
-                // the call's type arguments (`next_random@Random<Int>()`),
-                // which parse exactly as they do without the `@`.
+                // [actor-self-send] `k@self(…)`, [handler-init] `self@Face` and
+                // [comptime-hygiene] `name@[site]`: the `@` forms that remain.
+                // A module is written `module/name`, an owner `Type.name`.
                 TokenKind::At if self.same_line() => {
                     let at = self.bump().span;
                     // [handler-init] `self@Face`: the enclosing handler's own
@@ -8939,20 +8669,16 @@ impl<'s> Parser<'s> {
                         self.require_compfn(open, "a `name@[site]` selector");
                         let name = if canbe_self { SITE_SELF_SELECTOR } else { SITE_SELECTOR };
                         Ident { name: name.to_string(), span: open.to(close) }
-                    } else {
+                    } else if matches!(self.kind(), TokenKind::Ident(n) if n == SELF_SELECTOR) {
                         self.ident()?
+                    } else {
+                        // [at-selector]
+                        let span = at.to(self.peek().span);
+                        self.error(messages::at_selector_removed(), span);
+                        return None;
                     };
                     // [actor-self-send] `k@self(args)`: the enclosing
-                    // *handler*'s member — a message to this actor. One
-                    // selector family with `k@E` (an effect's member) and
-                    // `k@module` (a module's overload), which is why the
-                    // spelling is a selector and not a `self.` receiver: a
-                    // reader learns one rule for "the call says which it
-                    // means". `self` is lowercase, where [effect-at] reads a
-                    // lowercase name as a module path, so it is recognised
-                    // here as a contextual selector keyword — a *module*
-                    // named `self` is therefore unreachable this way, which
-                    // costs nothing (module names are file paths).
+                    // *handler*'s member — a message to this actor.
                     if first.name == SELF_SELECTOR {
                         let span = expr.span().to(first.span);
                         expr = match expr {
@@ -8977,68 +8703,17 @@ impl<'s> Parser<'s> {
                         };
                         continue;
                     }
-                    let is_effect = first
-                        .name
-                        .chars()
-                        .next()
-                        .is_some_and(|c| c.is_uppercase());
-                    if is_effect {
-                        let end = first.span;
-                        expr = match expr {
-                            Expr::Ident(name) => {
-                                let span = name.span.to(end);
-                                Expr::EffectScoped {
-                                    base: None,
-                                    name,
-                                    effect: first,
-                                    span,
-                                }
-                            }
-                            Expr::Field { base, field, .. } => {
-                                let span = base.span().to(end);
-                                Expr::EffectScoped {
-                                    base: Some(base),
-                                    name: field,
-                                    effect: first,
-                                    span,
-                                }
-                            }
-                            other => {
-                                self.error(messages::effect_at_misplaced(), at);
-                                other
-                            }
-                        };
-                        continue;
-                    }
-                    let mut module = vec![first];
-                    while self.at(&TokenKind::Dot) && self.same_line() {
-                        // A dot after the module path may belong to the path
-                        // (`std.core.list`) or to a following field access; a
-                        // module segment is always a lowercase name, and so
-                        // is a field, so the path simply takes them all —
-                        // `f@a.b.c(x)` names module `a.b.c`.
-                        self.bump();
-                        module.push(self.ident()?);
-                    }
-                    let end = module.last().unwrap().span;
+                    // `name@[site]`: the stamping site's `name`, carried as a
+                    // one-segment module path no module can be named.
+                    let end = first.span;
                     expr = match expr {
                         Expr::Ident(name) => {
                             let span = name.span.to(end);
-                            Expr::Scoped {
-                                base: None,
-                                name,
-                                module,
-                                span,
-                            }
+                            Expr::Scoped { base: None, name, module: vec![first], span }
                         }
                         Expr::Field { base, field, .. } => {
                             let span = base.span().to(end);
-                            Expr::Scoped {
-                                base: Some(base),
-                                name: field,
-                                module,
-                                span,
-                            }
+                            Expr::Scoped { base: Some(base), name: field, module: vec![first], span }
                         }
                         other => {
                             self.error(messages::fn_overload_at_misplaced(), at);
@@ -9515,8 +9190,8 @@ impl<'s> Parser<'s> {
     /// not that shape. Outside a comptime fn the form is reported, and
     /// parsed as an error (there are no list literals [col-no-literal]).
     ///
-    /// `[f@m](…)`, a bracketed name with a selector and then arguments, is
-    /// no splice call either — a binder's name has no `@` — and is reported
+    /// `[f/m](…)`, a bracketed name with a module path and then arguments, is
+    /// no splice call either — a binder's name has no `/` — and is reported
     /// with the spelling it may have meant.
     fn parse_comptime_call(&mut self) -> Option<Expr> {
         if !(self.at(&TokenKind::LBracket)
@@ -9543,27 +9218,19 @@ impl<'s> Parser<'s> {
                 if let Some(first) = module.first() {
                     name_span = first.span.to(name_span);
                 }
-            } else if self.at(&TokenKind::At) {
-                self.bump();
-                let m = self.ident()?;
-                text.push('@');
-                text.push_str(&m.name);
-                name_span = name_span.to(m.span);
-                while self.eat(&TokenKind::Dot).is_some() {
-                    let m = self.ident()?;
-                    text.push('.');
-                    text.push_str(&m.name);
-                    name_span = name_span.to(m.span);
-                }
             }
             if self.at(&TokenKind::RBracket) && text.contains('@') {
-                // `[f@m](…)`: the bracketed-name shape, which is no comptime call.
+                // `[m/f](…)`: the bracketed-name shape, which is no comptime call.
                 let close = self.bump().span;
                 if self.at(&TokenKind::LParen) && self.same_line() {
                     let end = self.parse_call_args().map(|(_, _, end)| end).unwrap_or(close);
-                    let hint = format!(": to expand a template, write the whole call in the brackets, `[{text}(…)]`");
+                    let written = match text.split_once('@') {
+                        Some((name, module)) => format!("{}/{name}", module.replace('.', "/")),
+                        None => text.clone(),
+                    };
+                    let hint = format!(": to expand a template, write the whole call in the brackets, `[{written}(…)]`");
                     if self.in_compfn {
-                        self.error(messages::comptime_access_not_a_binder(&text, &hint), open.to(close));
+                        self.error(messages::comptime_access_not_a_binder(&written, &hint), open.to(close));
                     } else {
                         self.require_compfn(open.to(close), "a bracketed name `[name]`");
                     }
@@ -9704,7 +9371,7 @@ impl<'s> Parser<'s> {
                                 Type::Named { base, .. } => base.args.clone(),
                                 _ => Vec::new(),
                             };
-                            let callee = Expr::Ident(Ident { name: type_fn_flat_key(&ty), span: ty.span() });
+                            let callee = Expr::Ident(Ident { name: type_call_name(&ty), span: ty.span() });
                             return Some(Expr::Call {
                                 callee: Box::new(callee),
                                 type_callee: TypeCallee::of_type(&ty),
@@ -10138,7 +9805,7 @@ impl<'s> Parser<'s> {
             return Some(Expr::QualifiedLiteral { span: qualifier.span.to(span), qualifier, value });
         }
         if !self.no_struct {
-            // [fn-type-named] A capitalized type in call position names a
+            // [ctor-sugar] A capitalized type in call position names a
             // type-fn: `Mut List(1, 2, 3)`, `List(…)`, `Heap List(…)`,
             // `Ok(x)`. Parse the type *name* (stopping before `(`) first; if
             // a `(` follows it is the call's argument list (Q1 — a
@@ -10160,7 +9827,7 @@ impl<'s> Parser<'s> {
                                     Type::Named { base, .. } => base.args.clone(),
                                     _ => Vec::new(),
                                 };
-                                let callee = Expr::Ident(Ident { name: type_fn_flat_key(&ty), span: ty.span() });
+                                let callee = Expr::Ident(Ident { name: type_call_name(&ty), span: ty.span() });
                                 return Some(Expr::Call {
                                     callee: Box::new(callee),
                                     type_callee: TypeCallee::of_type(&ty),
@@ -10278,7 +9945,7 @@ impl<'s> Parser<'s> {
             // A run of capitalized names before `(` or `<` is a type-named
             // call's (`Mut Map(..)`), even where its arguments fail to parse.
             TokenKind::Ident(w) if w.starts_with(|c: char| c.is_uppercase()) => {
-                !matches!(self.peek_at(at + 1).kind, TokenKind::LParen | TokenKind::Lt | TokenKind::At)
+                !matches!(self.peek_at(at + 1).kind, TokenKind::LParen | TokenKind::Lt)
             }
             TokenKind::Ident(w) => !matches!(w.as_str(), OVER_WORD | BY_WORD | "replyto" | "on"),
             // [union-tag-apply] A further tag written with its dot (`.Ok .Err x`).
@@ -10854,27 +10521,7 @@ impl<'s> Parser<'s> {
                 (first, None)
             }
         };
-        // [task-mint] [fn-overload-at] `replyto k@module(…)`: the module whose
-        // `send fn` is meant. A mint names a function, so only a module
-        // selector applies.
-        let mut module = path_module;
-        if module.is_none() && self.at(&TokenKind::At) && self.same_line() {
-            let at = self.bump().span;
-            let first = self.ident()?;
-            let misplaced = first.name.chars().next().is_some_and(|c| c.is_uppercase()) || first.name == SELF_SELECTOR;
-            if misplaced {
-                self.error(messages::actor_replyto_selector(), at.to(first.span));
-            }
-            let mut path = vec![first];
-            while self.at(&TokenKind::Dot) && self.same_line() {
-                self.bump();
-                path.push(self.ident()?);
-            }
-            // One mistake, one diagnostic: a refused selector selects nothing.
-            if !misplaced {
-                module = Some(path);
-            }
-        }
+        let module = path_module;
         // The parentheses are part of the form even when there is nothing to
         // capture — `replyto k()` reads as the continuation it is.
         if !self.at(&TokenKind::LParen) {
@@ -11223,27 +10870,15 @@ enum FnFlavor {
     Send,
 }
 
-/// [fn-type-named] The flat key an old type-named head registers under, and
-/// that the backends' intrinsic arms read (`Mut_List`): the callee's
-/// qualifiers in written order, then its owner path, joined with `_` so the
-/// key is a valid target-language identifier and cannot collide with a
-/// lowercase value fn [name-casing]. Only that registration and those keys
-/// read it: matching a call to a head or to a constructor compares the
-/// structure ([`TypeCallee`]), where `Foo_Bar` and `Foo Bar` are different.
-pub fn flat_key(callee: &TypeCallee) -> String {
-    let dot = if callee.dot { "." } else { "" };
-    let mut parts: Vec<String> = callee.qualifiers.iter().map(|q| q.name.clone()).collect();
-    parts.push(format!("{dot}{}", callee.owner_name()));
-    parts.join("_")
-}
-
-/// The flat key of a type as a head or a call names it. A type that is not a
-/// named type (a group, union, …) is not a valid type-fn name; a later check
-/// reports it, so the key only needs to be stable and non-colliding.
-pub fn type_fn_flat_key(ty: &Type) -> String {
+/// [ctor-sugar] The name a type-named call carries as its callee identifier:
+/// the call as written (`Mut List`, `Mut Shapes.Pool`). What the call means is
+/// read from its structure ([`TypeCallee`]); the identifier only holds the
+/// written text. A type that is not a named type (a group, union, …) is not a
+/// valid callee; a later check reports it.
+pub fn type_call_name(ty: &Type) -> String {
     match TypeCallee::of_type(ty) {
-        Some(c) => flat_key(&c),
-        None => "<type-fn>".to_string(),
+        Some(c) => c.written(),
+        None => "<type-call>".to_string(),
     }
 }
 
@@ -11272,7 +10907,7 @@ fn over_callee(callee: &Expr) -> bool {
     match callee {
         // [actor-self-send] `k@self(u)` too: no send goes through `over`,
         // which the checker says, knowing it for a send.
-        Expr::Ident(_) | Expr::Scoped { .. } | Expr::EffectScoped { .. } | Expr::SelfScoped { .. } => true,
+        Expr::Ident(_) | Expr::Scoped { .. } | Expr::SelfScoped { .. } => true,
         Expr::Field { grouped: false, .. } => callee.parens() == 0,
         _ => false,
     }

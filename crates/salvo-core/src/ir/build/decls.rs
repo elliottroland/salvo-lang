@@ -213,7 +213,7 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
             }
             Item::Fn(_) => {}
             Item::Qualifier(q) => {
-                for (i, f) in q.fns.iter().enumerate() {
+                for (i, f) in q.qualifies.iter().enumerate() {
                     if f.body.is_none() {
                         continue;
                     }
@@ -221,7 +221,7 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
                     out.push(Decl::Fn(fn_decl(ctx, file_idx, qid, None, f, FnKind::Qualifies, Some(q), statics, errors)));
                 }
             }
-            Item::Import(_) | Item::Fns(_) | Item::Refn(_) | Item::Rename(_) | Item::Test(_) => {}
+            Item::Import(_) | Item::Fns(_) | Item::Refn(_) | Item::Test(_) => {}
             // [mod-namespace] Flattened away before the IR is built.
             Item::Namespace(_) => {}
             // [effect-alias] Expanded away before the IR is built.

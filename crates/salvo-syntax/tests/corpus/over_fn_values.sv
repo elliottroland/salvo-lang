@@ -1,6 +1,6 @@
 // [over-fn-value] A function's name before an `over` clause, as a call's
 // argument: positional, named, an implicit's override, with an `else`, a
-// named part list, `f@module`, `m@Effect` and a namespaced fn.
+// named part list, `module/f`, `Effect.m` and a namespaced fn.
 
 fn implicit(t1: Json | Str, t2: Json | Str) -> Bool {
     return same(t1, t2, eq = eq over Json | Str else { false })

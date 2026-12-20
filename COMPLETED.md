@@ -168,6 +168,27 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-29 — The old naming spellings are removed (naming P8a) ([at-selector] [body-member] [path-slash] [mod-import-module] [ctor-sugar])
+
+NAMING_PLAN.md P8a, one cut. These are now plain parse or check errors, with no switch: the `.` between modules in an import, the `@module`, `@Type` and `@Effect`
+selectors (an `@` that is none of `self`, `[site]` or a face is `at-selector:removed`), `rename fn`, the type-named function head (`fn Mut List<T>(…)`; the type-named *call*
+stays as [ctor-sugar]), `by @mod`, an unmarked whole-module import or `by` (`mod-import-module:unmarked`, `obligation-by:unmarked-module`), and member `fn`s and `refn`s in
+struct, named-union, opaque-type and qualifier bodies (`body-member:fn`, `body-member:refn`, now read and refused by the parser; a qualifier's body holds `qualifies` and field overrides only).
+Deleted with them: `hoist_body_fns` and the body fields of the AST (`FnDecl.type_name`, `scoped_to`, the struct, type and qualifier `fns` and `refns`, `Item::Rename`),
+`check_qual_member_call`, `ns-claim:body-and-namespace`, the test-only switches `SALVO_REFUSE_BODY_MEMBERS` and `SALVO_REFUSE_UNMARKED_MODULE_IMPORT`, the heads' derived flat
+key and their coexistence with constructors (`constructor_coexist.sv`), `renamed_calls`, and the labels [fn-type-named], [fn-rename] and [body-and-namespace] from the specs and the
+code. The text marked `removed by naming P8a` is gone from `docs/language/` and LANGUAGE_SPEC.md. `tools/naming-migrate` is out of the Cargo workspace.
+
+- **The two switch tests became refusal tests** (`a_member_in_a_type_body_is_refused`, `an_unmarked_module_import_names_the_slash_form`); `syntax/old_spellings.sv` pins the
+  parse errors of the retired spellings.
+- **std's doc examples**: a derive is `by args/` and `by random/` (decision 16: an unmarked `by x` is the comptime fn, a module needs the `/`).
+- **A top-level `refn` for a qualifier's claim is owned by its subject's type**: the hover of `bump` under `Inside` now reads "from `Box`" (`hover_shows_preserve_refinements`).
+- **The `by auto` quickfix** writes `by auto/`.
+- **Red, owner P9**: `golden_tests` (five dump snapshots: `List.get@std.core.list` spelling) and six LSP tests (`comptime_bodies_hover_from_the_models_declarations`,
+  `comptime_bodies_navigate_complete_and_fix` (hover and definition on a `.(string/append)` receiver), `completion_offers_uniform_calls_over_the_programs_structs`,
+  `the_editor_reads_type_queries_field_claims_and_union_bodies` (completion labels now `Str.char_at`), `diagnostics_hover_and_shutdown`,
+  `hovering_a_type_named_constructor_shows_the_readable_name`). The LSP's dotted-import completion (`import std.fs.`) is still there, for P9.
+
 ### 2026-12-28 — The documentation is written in the new naming (naming P7d)
 
 NAMING_PLAN.md P7d. `tools/naming-migrate` ran over `docs/language/` (15 pages, 83 edits: whole-module imports, `by auto/`, the module selectors, eight body members moved to dotted

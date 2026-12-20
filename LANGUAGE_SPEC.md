@@ -4580,7 +4580,7 @@ Conventions:
     keeps generic code over keyed collections writable.
 * [col-no-literal] **Collections have no literal syntax** (user decision
   2026-10-12, which replaced the old `[col-literal]` forms). A collection is
-  built by its *type-named constructor* [fn-type-named], which **is** the
+  built by its *type-named constructor* [ctor-sugar], which **is** the
   std constructor function — there is no lowercase `*_of` builder behind it
   (user decision 2026-10-12, removing the earlier resolution-time alias):
   * `List(1, 2, 3)` / `Mut List(1, 2, 3)` for a list, `Set("a", "b")` /
@@ -4597,7 +4597,7 @@ Conventions:
     empty-brace `{}` collection: `{}` is an empty block [expr-block]. Explicit type arguments on the call are
     any type — `Mut Set<(Int, Str)>()`, `Mut List<Int?>()` (2026-10-20: a
     qualified call read them as generic *parameters*, so only a bare
-    identifier parsed) [fn-type-named].
+    identifier parsed) [ctor-sugar].
   * **Identity carries through named implicits**: a custom hash/eq/cmp is
     passed as `Mut Set("x", hash = my_hash, eq = my_eq)` (or `cmp = …` for
     the sorted containers), the implicit group members by name
@@ -4639,36 +4639,11 @@ Conventions:
   obligations** (`: Eq<self> by auto/` stays): its functions are top-level
   functions with a dotted head (`fn Json.to_str(json: Json) -> Str`) and its
   refinements top-level `refn`s in its file (naming decision 14,
-  [body-member]). A body of `fn`s and `refn`s is still accepted until the
-  refusal is turned on [body-member].
-<!-- removed by naming P8a: a named union's body of `fn`s and `refn`s -->
-  * **The body form** (user decision 2026-11-10): `type Json = Json.Object | Json.Array : ToStr<self>
-  { fn to_str(json: Json) -> Str { … } }`. The body comes after the alias and
-  the obligation clause, and is the struct body's in every respect that
-  applies to a union [fn-attached]:
-  * **One path.** The parser reads its fns with the struct body's reader
-    (`Parser::parse_body_fn`: `export` refused, `compfn`, `fn … by X`), and
-    `desugar::hoist_body_fns` hoists both kinds of body, setting
-    `scoped_to` and the type's `export`. Everything after the parse — the
-    attachment, `name@Json` at a call and as a value, travelling with the
-    type, obligations [group-obligation], [fn-by], [op-unique-shape], docs,
-    the LSP — reads the hoisted fn as it reads a struct's. The printer puts
-    the fns back in the body (`TypeDecl::is_named_union`).
-  * **Obligations** are met as on a struct: a body fn, a `by` stamp on the
-    clause [obligation-by], or `by` on one body fn keeping its signature
-    [fn-by]; a bare promise is checked at the declaration
-    (`group-obligation:no-member`).
-  * **Refinements** follow [qual-refn-type]: about the union's own values,
-    for a generic claim or one declared in its file.
-  * **Visibility** is the union's: `export` on a body fn is
-    `fn-attached:export-inside-body`, as in a struct body.
+  [body-member]). A `fn` or `refn` in a body is `body-member:fn` or
+  `body-member:refn`, naming the top-level spelling.
   * **What is a named union**: an alias whose right-hand side is a union,
     `T?` included (`T | None`). Any other alias (`type Id = Int`) is another
-    name for one type and has no body: `type-union-body:not-a-union`, the
-    body skipped whole. Anything but `fn` or `refn` in the body is
-    `type-union-body:only-fns` (its data is in its arms), the parse resuming
-    at the next `fn` or `refn`. An opaque type's
-    body stays refinements only [qual-refn-type].
+    name for one type.
   * Two named unions of the same arms are two types [union-nominal], so a fn
     on one is a fn of that one only.
 * [type-unknown-lenient] A type the checker cannot *infer* is
@@ -6098,7 +6073,6 @@ Conventions:
   * Effect members are **not** refinable (deferred, user decision
     2026-09-06): the checker keys no member's facts by its
     `DeclId` [decl-id], and naming one needs an effect-qualified form.
-<!-- removed by naming P8a: the `@module` selector on a refinement and the exact-name match -->
 * [qual-refn-match] A refinement **names** a function and refines **every
   in-scope overload of that name** whose parameters its gate accepts
   (one-to-many, user decision 2026-10-12). The gate is **positional base
@@ -6110,16 +6084,15 @@ Conventions:
   modify; the strict work is at the call site (see below). **Zero matches is
   an error** at the refinement (a typo cannot silently never fire). A deduction
   entry names one of the *refinement's own* parameters, mapped to each matched
-  overload by position; a `@module` selector on the refn (`refn add@core.list(…)`)
-  scopes the match to that module's overloads. A name in the parameter list
+  overload by position. A name in the parameter list
   that is neither a type parameter nor a visible type is reported, naming the
   type-parameter remedy.
   * **At the call site, all matching refinements apply**, order-independent:
     a refinement fires on a call when every argument is a subtype of the
     corresponding refinement parameter (or covered by `*`), so a refn can
     match a function yet apply to none of its calls. There is no call-site
-    disambiguation — a `@module` on a *call* only selects an overload, never
-    a refinement.
+    disambiguation — a `module/name` on a *call* only selects an overload,
+    never a refinement.
   * **A `+Q`/`-Q` contradiction** for one parameter and qualifier is refused
     at the **declaration** (user decision 2026-10-12), replacing the old
     call-site conflict suppression. Two refinements establishing *different*
@@ -6149,8 +6122,8 @@ Conventions:
     a refinement fires on a call when every argument is a subtype of the
     corresponding refinement parameter (or covered by `*`), so a refn can
     match a function yet apply to none of its calls. There is no call-site
-    disambiguation — a `@module` on a *call* only selects an overload, never
-    a refinement.
+    disambiguation — a `module/name` on a *call* only selects an overload,
+    never a refinement.
   * **A `+Q`/`-Q` contradiction** for one parameter and qualifier is refused
     at the **declaration** (user decision 2026-10-12), replacing the old
     call-site conflict suppression. Two refinements establishing *different*
@@ -6260,23 +6233,9 @@ Conventions:
   is a top-level `refn` in the file that declares the type [body-member].
   The two checks below are the same for it as for the body form it replaces
   (a top-level `refn` goes through them [qual-refn-scope]).
-<!-- removed by naming P8a: the body example and the first bullet below, accepted until bodies are refused [body-member] -->
-
-  ```
-  export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIter<T>, T> {
-      refn add(list: Mut List<T>, elem: T) => list: +NonEmpty
-      refn swap(list: NonEmpty Mut List<T>, i: Int, j: Int) => list: +NonEmpty
-  }
-  ```
-
-  * A **struct** body takes `refn` beside its fields and fns, and a **named
-    union**'s beside its fns [type-union-body]; an **opaque**
-    (`platform`/`intrinsic`) type declaration takes an optional `{ … }` body
-    after its obligations that holds refinements **only**
-    (`qual-refn-type:only-refns`). Any other alias has no body
-    (`type-union-body:not-a-union`).
-  * The refinement's signature is written over the type's own parameters, as
-    one inside a qualifier is over the qualifier's [qual-refn-match].
+  * The refinement's signature is written over the type's own parameters
+    [qual-refn-match]; an opaque type's body is refused like any other
+    (`body-member:refn`).
   * **About its own type.** Each parameter it states something about has that
     type as its base (`qual-refn-type:other-subject`): a type speaks for its
     own values.
@@ -7929,7 +7888,7 @@ Conventions:
     (`errors/Cancelled`, in a struct literal, an `is` test and every type position), an import, a `by` clause, a
     `refn` target, a mint (`replyto net/finish(…)`), a comptime call (`[json/to_json(x)]`), the parenthesized
     receiver form [name-recv-qual], and a slot's fn identity (`SortedSet<Str>(core/str/by_len)`). Each reads as the
-    module selector `f@m` does [mod-suffix]: the module by any unambiguous suffix of its path, then the name.
+    module selector `m/f` does [mod-suffix]: the module by any unambiguous suffix of its path, then the name.
   * **A module named on its own ends with `/`** (decisions 3 and 16). Wherever a module stands alone (an import, a
     `by` clause, a doc link) it is written with a trailing `/`: `import shop/list/`, `by auto/`, `[std/json/]`; `by
     auto` is the comptime fn, `by auto/eq` the fn `eq` of the module `auto`. The `/` is trailing when no identifier
@@ -7940,11 +7899,6 @@ Conventions:
     needs no extra mark (`seq/map(xs, f)`: the `/` before `map` says `seq` is a module). `import shop/list/` names no
     module the program has: `mod-import-module:unknown-module`. `salvo docs` links `[std/json/]` to the module's page;
     `salvo fmt` keeps the mark and the language server offers a module with it.
-<!-- removed by naming P8a: an unmarked `by` name is read as the module when one fits and no comptime fn does (`by auto` for `by auto/`), and the whole-module import without the mark, accepted until then: an unmarked path that names a module and no member of its parent (`import shop/util`, `import std.json`) is that module; `SALVO_REFUSE_UNMARKED_MODULE_IMPORT` set turns it into the error `mod-import-module:unmarked` naming the `/` form (`=all` includes std's own imports) -->
-<!-- removed by naming P8a: Q-R as first decided, an unmarked last segment meaning the member when its module declares one -->
-  * (Q-R, user decision 2026-12-17) In an import the mark says the last segment is a module: without it the last
-    segment names the member when the module before it declares one of that name and a module otherwise (`import
-    shop/list` is the function `list` of `shop` if `shop` declares one, else the module `shop/list`).
   * **Leading `/`** (user decision 2026-12-17) names the top level of **the file's own module**: `/cmp`,
     `/Person.cmp`, the short form of writing the module's own path. It is a callee, a value and an implicit
     override (`/cmp(a, b)`, `let f = /cmp`, `sort(xs, cmp = /cmp)`), and a slot's identity
@@ -7957,12 +7911,12 @@ Conventions:
     `SortedSet<Str>(shop/by_len)`): `Person.cmp` is the namespaced function `Person.cmp`: a written one, or the one
     `: Ordered<self> by auto/` stamps there [obligation-by] [fn-attached] [cmp-carry].
   * **A lowercase head written with `.` is always a value** (no module-versus-value rule, no two pools, no
-    backticks). `@` keeps `k@self`, `self@Face` and `name@[site]`, and the selector spellings of the other forms
-    are read as well.
+    backticks). `@` keeps `k@self`, `self@Face` and `name@[site]`.
+  * [at-selector] **No other `@` selects anything**: an `@` followed by anything but `self` or `[site]` (or, after
+    `self`, a face) is `at-selector:removed`. A module is written `module/name`, an owner `Type.name`.
   * Parser: `lexer.rs` `path`; `parse_path_expr`, `parse_own_expr`, `path_name`, `parse_import`, `parse_by`,
     `parse_refn`, `parse_replyto`, `parse_comptime_call` and `parse_type_ref_opts` read the token. The `/` forms
-    parse to the trees the `@` forms have (`Expr::Scoped`, `TypeRef::at`, `ByAt`), and the printer writes the `/`
-    spelling.
+    parse to `Expr::Scoped`, `TypeRef::at` and `ByAt`, and the printer writes the `/` spelling.
 
 <!-- naming P3 (parser, receiver form), P2 (resolution) -->
 * [name-recv-qual] **After a receiver dot, a qualified function is parenthesized** (user decision 2026-12-17):
@@ -8027,10 +7981,6 @@ Conventions:
     is the qualifier, `Idx.get` the namespace). A `namespace Idx { … }` block beside the qualifier of the same module is
     `name-kind:block` [name-kind]. Verified (NAMING_PLAN.md V1 to V6) and pinned by
     `check/names/claim_namespaces.sv`.
-  * **A qualifier body and a dotted head of its name in one module are one namespace** (N3, user decision 2026-12-17):
-    a same-named function in both is the declaration error `ns-claim:body-and-namespace`, not a silent shadow (the
-    body's function won a call and the namespace's was unreachable). A block of the qualifier's name is refused outright
-    [name-kind].
 
 <!-- naming P4 -->
 * [fn-dotted-head] **A function in a namespace is declared with a dotted head** (Q-A (b), user decision
@@ -8070,39 +8020,6 @@ Conventions:
 
 ## Functions
 
-<!-- removed by naming P8a: the type-named head, its key and its rules; the call half is [ctor-sugar] -->
-* [fn-type-named] **A function may be named after a type** (user decision
-  2026-10-12): `fn Mut List<T>(first: T, ...elems: Array<T>) -> Mut List<T>`,
-  `fn List<T>(...)`, `fn Heap List<T>(...)`, `fn Good<T>(t: T) -> +Good T`. The
-  name is a type — qualifiers, a base, generics, whitespace — and it names
-  the function that *constructs* that type, so a caller need not know a
-  separate constructor's name.
-  * **A capitalized callee is a type-fn lookup**: in call position `Mut
-    List(1, 2, 3)`, `List(…)`, `Heap List(…)`, `Map("a": 1)` name the type-fn
-    (lowercase callees are ordinary value-fns [name-casing]).
-  * **Canonical key**: the name lowers to a key joining the qualifier names
-    and the base with `_` (`Mut List<T>` → `Mut_List`, `Ok<T>` → `Ok`), with
-    the type's generics as the fn's; a backend spells the fn by this key, so
-    it is a valid identifier that cannot collide with a lowercase value-fn.
-    Overloads key on it like any name (`List()` and `List(first, ...rest)`
-    are two overloads, ranked by the arity-shape tiebreak [fn-overload-rank]).
-  * **Rules**: the base type must be present (except a *provenance*
-    type-fn, whose name is purely a qualifier — `Ok<T>`); the base and every
-    named qualifier must be in scope where the fn is declared; and the fn
-    must return a value whose type has that base **and at least** the named
-    qualifiers (more are allowed — `Heap List<T>` may return `Heap(?cmp) Mut
-    List<T>`). The rule-(c) check is base-equality plus named-quals ⊆
-    return-quals, not a general subtype.
-  * **Provenance form is a constructor** [qual-ctor-fn]: a `-> +Good T`
-    establishment lifts the `+Good` into the constructor clause (`f.constructs`)
-    and leaves `T` as the return type, so `fn Good<T>(t: T) -> +Good T` is a
-    qualifier constructor exactly like the lowercase `ok`, subject to the
-    same-file rule [qual-ctor-same-file]. The named qualifier is checked as
-    carried whether it sits on the return type or in that lifted constructor
-    clause.
-  * **No dot-notation**: a type-fn is never called `x.Mut List(…)`.
-  * A type-named head and a constructor [ctor-fn] of one path are candidates of one call [ctor-sugar] until the
-    heads are removed; the same parameters in one module are `ctor-fn:head-duplicate`, naming both.
 <!-- naming P4c -->
 * [ctor-fn] **A constructor is a function in the namespace of the type it constructs** (user decision 2026-12-17,
   NAMING.md decision 11): `constructor fn Bag.new<T>(first: T, ...rest: Array<T>) [] -> NonEmpty Bag<T>`,
@@ -8131,8 +8048,8 @@ Conventions:
     may write its path in any order.
   * **The return type** is `T` (a type), or a type carrying the qualifier `T` (a qualifier, by a `+T` establishment
     or on the type), **with every qualifier of the path, and may add more**: `Bag.Mut.new` may return `NonEmpty Mut
-    Bag<T>`. Otherwise `ctor-fn:return`; no return type is `ctor-fn:no-return`. It is the check of [fn-type-named]'s
-    third rule, with the qualifiers taken from the path.
+    Bag<T>`. Otherwise `ctor-fn:return`; no return type is `ctor-fn:no-return`. The return type has that base and
+    at least the path's qualifiers; it is a base-and-qualifiers check, not a general subtype.
   * **One name once per path** (`ctor-fn:same-name`): `new` beside `new_empty` are the forms of a path, and two `new` are
     refused where the second is declared. The forms are told apart by their arguments as functions are overloaded
     [fn-overload-rank].
@@ -8492,13 +8409,6 @@ Conventions:
   whose implicit asks a *different* type (`hash<T>(List<T>)` at
   `List<List<Int>>`) is untouched: that is recursion, not a cycle, and the
   depth cap and cycle report of [implicit-recursive] still guard it.
-<!-- removed by naming P8a: the `rename fn` remedy -->
-* [fn-overload-ambiguous] **No single most specific candidate is an error**,
-  never a pick. The diagnostic names the candidates and the remedies:
-  narrowing an argument, or `rename fn <new> = f(...)`.
-  * [type-unknown-lenient] An un-inferred argument fits every candidate, so
-    it suppresses the ambiguity: one mistake, one diagnostic. The winner in
-    that state is unspecified.
 <!-- naming P2: ambiguity by full name; also fixes G5 (a free type variable no longer picks silently) -->
 * [fn-overload-ambiguous] **No single most specific candidate is an error**,
   never a pick. The diagnostic names the candidates, each by **full name**
@@ -8540,42 +8450,10 @@ Conventions:
     modules that have one — never a silent fallback.
   * It is the way out of a **shadowed** name: a local of the same name hides
     every function, and a module path is what reaches one anyway.
-<!-- removed by naming P8a: the bullet on a renamed name -->
-  * On a renamed name it is an error: a rename already names one
-    declaration.
   * A capitalized head that is a **type** is the third sibling of this family:
     it names a fn declared on it (`Person.cmp`) [fn-attached]. Effects and types share the
     capitalized namespace [name-casing] and one name cannot be both in scope,
     so the reading is decided by what the name declares — not by new grammar.
-<!-- removed by naming P8a: `rename fn` -->
-* [fn-rename] **`rename fn add2 = add(a: Int | Str, b: Int | Str)`** gives
-  one overload a name of its own (user decision 2026-09-07), which is how an
-  ambiguity the ranking cannot settle is settled.
-  * **Not an alias**: from that point the overload answers *only* to the new
-    name — it leaves the old name's candidate set, in calls, in fn values
-    and in implicit resolution, and so in the `next`/`iter` a `for` names
-    [iter-for] and the member an obligation is satisfied by
-    [group-obligation] (B1 census D9, B3.3d: both read the raw scope until
-    then). That is what makes the old name unambiguous again.
-  * The parameter list repeats one overload's parameters exactly (same
-    names, same types, type parameters positional), matched by the same
-    matcher `refn` uses [qual-refn-match] — so a std rename surfaces as a
-    diagnostic rather than as a rename that quietly stops applying. Effects,
-    a deduction clause, a return type and an implicit-group spread are parse
-    errors naming the reason: none of them takes part in selection.
-  * **Scoped**: at module level it applies to the whole module (in every
-    file of it), order-independent like any module-level declaration; inside
-    a fn or a block it applies from its line to the end of that scope, loops
-    and lambdas included. Not importable — taking an overload out of a
-    shared name is the consumer's decision [qual-refn-scope]'s reasoning.
-    A module-level rename is checked, and its new name recorded as a
-    reference, in the file it is written in only; its module's other files
-    take the binding (2026-10-20: before, a mistake in it was reported in
-    every file of the module, at the declaring file's positions).
-  * The new name must be otherwise unused (a rename removes an ambiguity, so
-    adding one would defeat it), and it is **erased**: `renamed_calls` tells
-    the emitters to spell the declaration's own name, where an import alias
-    keeps the alias.
 * [fn-overload-duplicate] Two declarations of one name in one module with
   the same parameter **types** and the same return type are a duplicate, not
   an overload set — reported at the second one. Parameter names take no part
@@ -9944,9 +9822,6 @@ Conventions:
     and `: Iter<self, It, T>` are promises checked here — and `: Next<self,
     T>` the element type a `?Next<It, T>` spread learns from the iterator's
     type [implicit-group], and a refused `for` the remedy it names.
-<!-- removed by naming P8a: the bullet on a renamed overload -->
-  * A **renamed** overload satisfies no member under its old name
-    [fn-rename], as it answers no call by it (B1 census D9, B3.3d).
   * **`by` is rejected on an `intrinsic type`** [obligation-by]: `by X`
     stamps a generated body over a struct's fields or a union's arms, and
     an intrinsic type has neither — its implementation is always a
@@ -11367,14 +11242,6 @@ Conventions:
      bare, by dot notation or by its full name `Person.cmp(a, b)`, it takes
      part in ranking), and a struct's body holds its fields only
      [body-member];
-<!-- removed by naming P8a: the body route, accepted until bodies are refused -->
-  1b. **inside the struct's body**: `struct Person { name: Str, fn cmp(a: Person,
-     b: Person) -> Int { … } }`. The fn is hoisted to module level and is
-     ordinary in every other respect (it overloads, it is called bare or with
-     dot notation, it takes part in ranking). A named union's body is the
-     same route [type-union-body]; a body fn and a dotted head of one name are
-     two candidates beside each other, and two of one signature are an
-     ambiguity at the call [fn-overload-return], never a silent pick;
   2. **the file's fulfilment of one of the type's obligations**
      [group-obligation]: `struct Person : Ordered<self>` plus a `cmp(Person,
      Person)` in the same file, or `fn Person.cmp`. Nothing moves; the
@@ -11383,9 +11250,8 @@ Conventions:
      the bare one does.
 
   The rule this produces is the one worth remembering: **everything declared on
-  a struct is imported with it**. The shape is the one actors and qualifiers
-  already use — a declaration's members live in its body — and it is why the
-  `@` on a declaration is gone: a selector said the same thing in a second way.
+  a struct is imported with it**. The `@` on a declaration is gone: a
+  selector said the same thing in a second way.
   * **It travels with the type.** Importing `Person` imports every fn declared
     on it (a dotted head is in `Person`'s namespace, which the import brings,
     nested namespaces included [ctor-import]), so an attached fn is in scope wherever the type is usable. That is
@@ -11395,13 +11261,10 @@ Conventions:
     its own name — an `as` alias renames the type, and a partial rename of a
     capability would mean nothing.
   * **Attachment is same-file by construction**, which is what makes "imported
-    with the type" applicable without searching the program: a body is only the
-    declaring file's to write in, and an obligation is fulfilled by its own
+    with the type" applicable without searching the program: a dotted head is only the
+    declaring file's to write at the type, and an obligation is fulfilled by its own
     file. No third module can mint a capability for someone else's type.
-  * **`export`**: an inner fn takes the struct's own visibility, and writing
-    `export` on one is a parse error (`fn-attached:export-inside-body`; it is contained in the struct, and would
-    be claiming to say something the language does not let it say). A
-    **detached** fulfilment is its own declaration, so an exported type's
+  * **`export`**: a fulfilment is its own declaration, so an exported type's
     fulfilment must `export` too — otherwise the capability would be
     unreachable wherever the type is usable [mod-export]. A *private* type
     demands nothing: there is no importer to hide it from.
@@ -11412,35 +11275,30 @@ Conventions:
     is no canonical preference in either: the last one, a rung carve-out,
     went with the scope ladder on 2026-09-26, and the implicit resolver's
     canonical flag was no longer read after that — removed 2026-10-14).
-  * **The selector still reads it**: `cmp@Person` at a call names the `cmp`
-    declared on `Person`, and so does `cmp = cmp@Person` in value position
-    [implicit-override] [fn-overload-at]. Only the *declaration* spelling
-    changed. Naming a type with no such fn is an error saying where one would
-    live.
+  * **Its full name reads it**: `Person.cmp` at a call names the `cmp`
+    declared on `Person`, and so does `cmp = Person.cmp` in value position
+    [implicit-override] [fn-dotted-head]. Naming a type with no such fn is an
+    error saying where one would live.
   * **Same name, same parameter types is a duplicate** whether attached or not
     [fn-overload-duplicate]: nothing at a bare call site could tell the two
     apart, and the remedy is to keep one. (That is also what catches a
     hand-written implementation colliding with a generated one.)
-  * The selector is **erased**: the checker records which declaration a
-    selected name means, and both backends emit an ordinary call of it.
+  * The full name is **erased**: the checker records which declaration a
+    named call means, and both backends emit an ordinary call of it.
   * For the intrinsic types the canonicals are std overloads declared beside
     the types [op-unique-shape]: `Int : Ordered<self>` and `cmp(Int, Int)` are both
-    in `std.core.basic`, so the second route attaches it (`cmp@Int` names it,
-    and a carried identity prints so, `Sorted<Int>(cmp@Int)`); `std.core.*` is
+    in `std.core.basic`, so the second route attaches it (`core/basic/cmp` names it
+    and `Sorted<Int>(core/basic/cmp)` carries it); `std.core.*` is
     implicitly visible everywhere anyway. (Until 2026-10-27 the canonicals were
     in `std.core.compare`, so neither route was available.)
 * [body-member] **A type's declaration holds no member bodies** (user decision 2026-12-17, naming decision 14): a
   struct's body is its fields, a named union's declaration is its arms and obligations (`: Eq<self> by auto/` stays), an
-  opaque (`platform`/`intrinsic`) type has no body, and a qualifier's body holds only `qualifies`. Every other function
+  opaque (`platform`/`intrinsic`) type has no body, and a qualifier's body holds only `qualifies` and field overrides. Every other function
   about the type is a top-level function with a dotted head (`fn Json.to_str(json: Json) -> Str`, `fn
   Positive.half(n: Positive Int) -> Int` [fn-attached] [fn-dotted-head]) and every refinement a top-level `refn` in the
   file that declares the type or the qualifier [qual-refn-scope] [qual-refn-type]. Effect and handler bodies keep
-  their bodies. `salvo_syntax::desugar::body_member_refusals` reports each member left in a body, at the member, as
+  their bodies. The parser (`refuse_body_member`) reads each member left in a body and reports it, at the member, as
   `body-member:fn` or `body-member:refn`, naming the form that replaces it.
-  * **The refusal is built and off** (a transitional state, until the old spelling is removed): the members are still
-    accepted, hoisted to module level as before [fn-attached], and `salvo_core::expand::refuse_body_members` (the
-    environment variable `SALVO_REFUSE_BODY_MEMBERS`, read by `expand_file`) turns the refusal on for any run that sets it
-    (`cargo test`, `salvo analyze`), to prove a tree has none left; it reaches bodies inside `namespace` blocks too.
 * [op-unique-shape] **A function of a unique shape on a type is declared in the
   type's own file** (user decision O1-D, 2026-10-27; the operator record
   "D's details", D-1 to D-7). An operator is the call it names (O1-B: `a == b`
@@ -11989,7 +11847,7 @@ Conventions:
   X5, Q6; built 2026-10-20). A struct arm is `[arm.type] { [...for f in
   arm.type.fields] { [f]: … } }` [comptime-inline]; a qualified arm is
   `[arm.type](value)`, a call to its claim's type-named constructor
-  [fn-type-named] — `Ok(value)` for an `Ok Str` arm, as one writes it, with
+  [ctor-sugar] — `Ok(value)` for an `Ok Str` arm, as one writes it, with
   the subject passed as the type argument when the claim is generic over it
   (`qualifier Okay<T> for T`, so `Okay<Str>(value)`); a plain named arm calls its
   base's type-named fn; `None` is written `None`, and calling a `None` arm is
@@ -13243,8 +13101,7 @@ Conventions:
 * [fs-v1-cuts] Not in v1, and each an error rather than a surprise: seek
   (a ranged `open_read_at` replaces it, so streams stay forward-only),
   recursive walk or delete, temp files, watching, permissions, symlink
-  creation, and stdin (Console's `readln` [std-console], not Fs's). `rename_path` is spelled with
-  the suffix because `rename` is a keyword [fn-rename].
+  creation, and stdin (Console's `readln` [std-console], not Fs's).
 
 ### Non-resumption: `throw` and `try`
 
@@ -19737,7 +19594,7 @@ between endpoints and delivers what arrives into the scheduler.
   * **The bare spelling is refused with the corrected path named**: an import
     whose first segment is no module's root while `std/<first>` is std's
     (`import time`, `import core/list`, `import fs/mem/MemFs`) is "the
-    standard library's modules are under `std`: write `import std.time`".
+    standard library's modules are under `std`: write `import std/time/`".
     It resolves nothing — not a fallback that still accepts the old path. A
     project's own module `time` is the project's: the rule applies only when
     nothing else answers to the first segment. A bare `import runtime` is
@@ -19865,36 +19722,12 @@ between endpoints and delivers what arrives into the scheduler.
   [ctor-import].
   * Import prefixes match module paths exactly or as a leading path
     (`import std/core/Str` finds `std/core/string`).
-<!-- removed by naming P8a: the `.` between modules in an import -->
-* [mod-import] `import path.Name` / `import path.Name as Alias`; aliasing
-  resolves ambiguity. Unresolved/ambiguous imports are errors. A lowercase last
-  segment that no function of the module is declared under names every function
-  of the module with that **base name**, namespaced ones included (`import
-  shop.peek` brings `Heap.peek` and `Deque.peek`) [fn-reach]; where a flat
-  function of the name exists too, the flat and the namespaced ones are imported
-  together.
-  * Import prefixes match module paths exactly or as a leading path
-    (`import std.core.Str` finds `std.core.string`).
 <!-- naming P2 (module suffix, namespace, base name), P3 (the `/` spelling) -->
 * [mod-suffix] **A module selector names a module by any unambiguous suffix of its path; the name it selects is
   filtered by trailing parts** (user decision 2026-09-29 and 2026-12-17). `m/f(x)` looks in the modules whose path
   ends in `m`, then in any namespace of them, then by base name [fn-reach]: `core/list/size(xs)` finds `List.size` as
   it finds a flat `size`, and a capitalized name before the `/` is no module. A module `mm` is not `m`. A module
-  that no module of the program ends in is `path-slash:no-module` [path-slash]. `f@m(x)` is the same selector
-  with the module after the name.
-<!-- removed by naming P8a: the selector spelling `f@module` -->
-* [mod-suffix] **A module *selector* names a module by any unambiguous suffix
-  of its path** (user decision 2026-09-29), and the rule is the same for every
-  selector: `size@list` for `size@core.list` [fn-overload-at], `by auto` for
-  `std.core.auto` [obligation-by]. A suffix that fits two modules is refused naming
-  both — "`@list` is ambiguous: it is a suffix of `std.core.list` and `shop.list`"
-  — and the remedy is more of the path. The full path always works. **An
-  `import` is not a selector and stays fully qualified** [mod-import]
-  [mod-import-module]: it says where a name comes from, so it writes the whole
-  path. Chosen over requiring the full path at selectors (`by std.core.auto`,
-  verbose at the most common clause) and over special-casing `by`, so that the
-  `std.` prefix on std's modules [std-root] changed no selector that did not
-  spell it (`@core.list` included).
+  that no module of the program ends in is `path-slash:no-module` [path-slash].
   * The comptime expansion's skip of a "shadow copy" of std (a std file loaded
     a second time as a user file, under a longer path) is gone with [std-root]:
     such a copy is not visible to std, so it is no second candidate for a std
@@ -20056,9 +19889,8 @@ between endpoints and delivers what arrives into the scheduler.
   in it (user decision 2026-09-18, with `std/core/time` moved out to module
   `time`: a std surface that is not implicitly visible needs one line to
   reach, not one line per name).
-  A module named on its own is written with a trailing `/` (`import std/time/`) [path-slash]. The unmarked
-  spelling above is still accepted where the path names a module and no member of the module before it, until the
-  old spelling goes; `SALVO_REFUSE_UNMARKED_MODULE_IMPORT` set refuses it with `mod-import-module:unmarked`.
+  A module named on its own is written with a trailing `/` (`import std/time/`) [path-slash]. An unmarked path that names
+  a module and no member of the module before it is `mod-import-module:unmarked`, naming the `/` form.
   * **One module, not the tree under it** (user decision 2026-09-26):
     `import std/fs/` brings `std/fs` and `std/fs/mem` takes a second line.
     Importing *less* is what an import is for, and importing more is always
@@ -20246,13 +20078,14 @@ between endpoints and delivers what arrives into the scheduler.
     report only the arm mismatch (the name was silently read as a base
     type) plus a bogus consumed-value error, and never the missing
     declaration.
-<!-- removed by naming P8a: a namespace block as the only way to write a dotted name -->
 * [name-dot] **A namespaced name is one dotted name.** A member `Id` of
   `namespace Environment { … }` [mod-namespace] is the declaration
   `Environment.Id`, giving the Kotlin wrapper-type idiom without nested
   declarations. A declaration's own name is one segment: `struct
   Environment.Id { … }` is a parse error, and the dotted name is written
-  with a `namespace` block (user decision 2026-10-31, retiring the inline
+  with a `namespace` block, or, for a *function*, with a dotted head
+  [fn-dotted-head] that flattens to the same name (user decision 2026-10-31
+  and 2026-12-17, retiring the inline
   dot-name `struct Ns.Name` and its rule that a same-file struct or `type`
   namespaces its dot-named members: one way to spell a namespaced name, and
   no exception in naming). Dotted names are legal in every type position:
@@ -20276,21 +20109,6 @@ between endpoints and delivers what arrives into the scheduler.
     a Salvo name becomes target syntax: Kotlin renders a *type* verbatim (a
     valid nested reference) and flattens a *fn* name to underscores
     (`Outer_Inner_make`); Rust flattens every dotted name.
-<!-- naming P4: dotted heads for functions -->
-* [name-dot] **A namespaced name is one dotted name.** A member `Id` of
-  `namespace Environment { … }` [mod-namespace] is the declaration
-  `Environment.Id`, giving the Kotlin wrapper-type idiom without nested
-  declarations. A declaration's own name is one segment: `struct
-  Environment.Id { … }` is a parse error, and the dotted name is written
-  with a `namespace` block, or, for a *function*, with a dotted head
-  [fn-dotted-head] that flattens to the same name (user decision 2026-10-31
-  and 2026-12-17, retiring the inline
-  dot-name `struct Ns.Name` and its rule that a same-file struct or `type`
-  namespaces its dot-named members: one way to spell a namespaced name, and
-  no exception in naming). Dotted names are legal in every type position:
-  annotations, `for` types, `is` checks, `+Q` constructors, `canbe`
-  clauses, deduction clauses, struct literals; the leading-dot shorthand
-  (`.Id`) applies wherever an expected type is in view [mod-namespace].
   * A struct, union, opaque type, effect or qualifier may not share its name with a namespace block at its level
     [name-kind]; a struct that uses a block's types is named otherwise (`struct Setup { id: Environment.Id }` beside
     `namespace Environment { struct Id … }`). A union's arms are its tags, which is how a generated enum keeps its cases
@@ -20385,12 +20203,6 @@ between endpoints and delivers what arrives into the scheduler.
     (`Outer.Inner.make(x)`): a `Field` chain of uppercase namespace segments
     ending in a lowercase fn name resolves to the flat key `Outer.Inner.make`,
     a direct call with no receiver (not dot-notation).
-<!-- removed by naming P8a: the `.` between modules in an import, and the two-segment cap -->
-* [name-dot-import] `import path.Ns.Name` imports a namespace member; the
-  path splits by casing — trailing uppercase segments are the item name
-  (two of them for a member), everything before is the module prefix,
-  and a lowercase last segment is a value (a fn), as before
-  [mod-import].
 <!-- naming P4: a namespace member by its full name, a namespace of any depth -->
 * [name-dot-import] `import path/Ns.Name` imports a namespace member; the
   path splits by casing — the item starts at the first capitalized segment
@@ -23021,8 +22833,8 @@ replaced the working document TESTING.md).
     name cannot be fixed by importing from core.
   * Attached at: unknown handler in `use`, unknown effect in an effect
     list, and unresolved imports (which suggest the correct module path
-    for the item, e.g. `import std.rand.Random` -> `import
-    std.random.Random`).
+    for the item, e.g. `import std/rand/Random` -> `import
+    std/random/Random`).
   * Rendering: text mode appends one ``help: add `import …` `` line per
     suggestion; `--format json` adds an `"imports"` array (only when
     non-empty); the LSP carries them on `Diagnostic.data` and serves

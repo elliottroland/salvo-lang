@@ -225,16 +225,6 @@ impl Checked {
 /// against. Carries the candidate's own generic names and the substitution
 /// the arguments typed so far have determined
 /// [call-generic-progressive].
-/// [fn-rename] One `rename fn` in force: the new name, the overload it
-/// means, and the name that overload no longer answers to.
-struct RenameBinding<'p> {
-    new_name: String,
-    target: String,
-    entry: crate::resolve::FnEntry<'p>,
-    /// Where it was written, for the "already named" diagnostic.
-    span: Span,
-}
-
 /// [fn-overload-rank] One candidate that *fits* a call: the declaration, the
 /// bindings and coercion targets its match produced, and everything the
 /// selection needs — the ranking view of its parameters, and the rung of the
@@ -347,24 +337,14 @@ impl<'p> CallCand<'p> {
     }
 }
 
-/// What an `@` on a call or a fn value selects.
+/// What a written qualification of a call or a fn value selects.
 ///
-/// [fn-overload-at] `size@core.list(xs)` names a **module**: only its overloads
-/// compete. [fn-attached] `cmp@Person(a, b)` names a **type**: only the fns
-/// `@`-scoped to it compete — the same token doing the same job one rung down,
-/// which is why the canonical's declaration spelling *is* its disambiguation
-/// spelling (user decision 2026-09-21).
-///
-/// The two are told apart by casing ([name-casing]: a module path is lowercase,
-/// a type is capitalized) at the point where the name is resolved, since
-/// `@Person` and `@Fs` are the same shape — an effect selector [effect-at] is
-/// the third sibling, and one name cannot be both an effect and a type in one
-/// scope.
+/// [fn-overload-at] `core/list/size(xs)` names a **module**: only its
+/// overloads compete.
 #[derive(Clone, Copy)]
 enum Selector<'p> {
     Module(&'p [ast::Ident]),
-    Type(&'p ast::Ident),
-    /// [effect-at] `m@E(x)`: that effect's members alone compete.
+    /// [effect-at] `E.m(x)`: that effect's members alone compete.
     Effect(&'p EffectDecl),
     /// [path-slash] `/name`: the file's own module's declaration of exactly
     /// that name, which no other module's and no namespaced one's tail is.
@@ -380,7 +360,6 @@ impl<'p> Selector<'p> {
                 .map(|p| p.name.as_str())
                 .collect::<Vec<_>>()
                 .join("."),
-            Selector::Type(t) => t.name.clone(),
             Selector::Effect(e) => e.name.name.clone(),
             Selector::Own => "/".to_string(),
         }
@@ -396,7 +375,7 @@ impl<'p> Selector<'p> {
                 // [node-id] Keyed as its first segment's node.
                 Some(Span { end: last.span.end, ..first.span })
             }
-            Selector::Type(_) | Selector::Effect(_) | Selector::Own => None,
+            Selector::Effect(_) | Selector::Own => None,
         }
     }
 }
@@ -3336,11 +3315,9 @@ fn sig_node_index<'p>(program: &'p Program, resolution: &Resolution, index: &Wri
         for item in &m.items {
             match item {
                 Item::Fn(f) => fns.push(f),
-                Item::Struct(s) => fns.extend(s.fns.iter()),
-                Item::Type(t) => fns.extend(t.fns.iter()),
                 Item::Effect(e) => fns.extend(e.fns.iter()),
                 Item::Handler(h) => fns.extend(h.fns.iter().chain(h.init.iter())),
-                Item::Qualifier(q) => fns.extend(q.fns.iter()),
+                Item::Qualifier(q) => fns.extend(q.qualifies.iter()),
                 Item::Fns(g) => fns.extend(g.fns.iter()),
                 _ => {}
             }
@@ -3544,7 +3521,7 @@ fn check_once<'p>(
     let ctx = &WalkCtx { platform_closure: &platform_closure, unions: &unions, ..*ctx };
     let first = 0;
     let files: Vec<usize> = (first..program.files.len()).collect();
-    let mut ifaces: Vec<FileIface<'p>> = (0..program.files.len()).map(|_| FileIface::default()).collect();
+    let mut ifaces: Vec<FileIface> = (0..program.files.len()).map(|_| FileIface::default()).collect();
     // [lsp-check-cache] Which files' rows stand in for their walks.
     let t = crate::timing::phase("  check: cache plan");
     let (check_cache, syntactic) = match check_cache {
@@ -3718,7 +3695,7 @@ fn walk_interfaces<'p>(
     out: &mut Checked,
     param_mutations: &mut HashMap<Key, HashSet<String>>,
     parking_handlers: &mut HashSet<String>,
-    ifaces: &mut [FileIface<'p>],
+    ifaces: &mut [FileIface],
     steps: &mut Steps<'_>,
 ) {
     use crate::check_cache::{StepMarks, FACTS, HEADERS};
@@ -3770,7 +3747,7 @@ fn walk_bodies<'p>(
     out: &mut Checked,
     param_mutations: &mut HashMap<Key, HashSet<String>>,
     parking_handlers: &mut HashSet<String>,
-    ifaces: &mut [FileIface<'p>],
+    ifaces: &mut [FileIface],
     steps: &mut Steps<'_>,
 ) {
     use crate::check_cache::{StepMarks, BODIES};
@@ -4848,15 +4825,14 @@ struct HandlerSig {
 
 /// [decl-interface-pass] What the interface pass hands one file's body pass:
 /// the per-declaration records (keyed by declaration address, stable for
-/// one program), the module's renames, and the file's once-per-file
+/// one program), and the file's once-per-file
 /// diagnostic memories, so a mistake the header reported is not reported
 /// again by a body that meets it.
 #[derive(Default)]
-struct FileIface<'p> {
+struct FileIface {
     facts: HashMap<usize, SigFacts>,
     fns: HashMap<usize, FnSig>,
     handlers: HashMap<usize, HandlerSig>,
-    renames: Vec<RenameBinding<'p>>,
     reported_slot_misses: HashSet<(Option<DeclId>, String)>,
     /// [cmp-carry] Written identities already refused as ambiguous: a
     /// written type is lowered at every use, and one mistake is one
@@ -4870,7 +4846,7 @@ struct Checker<'p, 'r> {
     pass: Pass,
     /// [decl-interface-pass] The file's interface records: written by the
     /// interface pass, read by the body pass.
-    iface: FileIface<'p>,
+    iface: FileIface,
     scope: &'r ModuleScope<'p>,
     /// The whole-program resolution (for import suggestions on
     /// unresolved names [diag-import-suggest]).
@@ -5618,11 +5594,6 @@ struct Checker<'p, 'r> {
     /// implicit's fill names by that parameter (`iter`'s `Mut ListIter<T>(list)`)
     /// is in them.
     implicit_sources: HashMap<String, Vec<Ty>>,
-    /// [fn-rename] Renames in force, outermost first: a module-level one for
-    /// the whole file, then one per `rename fn` statement, dropped when its
-    /// block ends. Each takes an overload *out* of its own name and gives it
-    /// the new one, so both directions read this table.
-    renames: Vec<RenameBinding<'p>>,
     /// Enclosing `try` delimiters [throw-try], innermost last: each collects the
     /// message types of the throws performed in its body.
     try_stack: Vec<TryCtx>,
@@ -5779,7 +5750,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 Item::Qualifier(q) => {
                     let saved = self.enter_generics(&q.generics);
-                    for f in &q.fns {
+                    if let Some(f) = &q.qualifies {
                         let inner = self.enter_generics(&f.generics);
                         self.record_sig_facts(f);
                         self.generics = inner;
@@ -5835,9 +5806,8 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [decl-interface-pass] Hands this file's interface records on to the next
     /// pass over it, with the once-per-file diagnostic memories.
-    fn take_iface(&mut self) -> FileIface<'p> {
+    fn take_iface(&mut self) -> FileIface {
         let mut iface = std::mem::take(&mut self.iface);
-        iface.renames = std::mem::take(&mut self.renames);
         iface.reported_slot_misses = std::mem::take(&mut self.reported_slot_misses);
         iface.reported_identities = std::mem::take(&mut self.reported_identities);
         iface.lends_memo = std::mem::take(&mut self.lends_memo);
@@ -5845,8 +5815,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [decl-interface-pass] The other half of `take_iface`.
-    fn put_iface(&mut self, mut iface: FileIface<'p>) {
-        self.renames = std::mem::take(&mut iface.renames);
+    fn put_iface(&mut self, mut iface: FileIface) {
         self.reported_slot_misses = std::mem::take(&mut iface.reported_slot_misses);
         self.reported_identities = std::mem::take(&mut iface.reported_identities);
         self.lends_memo = std::mem::take(&mut iface.lends_memo);
@@ -6081,7 +6050,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             infer_depth: 0,
             infer_open: None,
             implicit_sources: HashMap::new(),
-            renames: Vec::new(),
             try_stack: Vec::new(),
             effect_uses: Vec::new(),
             record: false,
@@ -6112,14 +6080,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             "[node-id] a declaration's name is not its node {NAME_NODE}"
         );
         key
-    }
-
-    /// An error, reported only when [report] (a check shared by the files of
-    /// a module, reported in the one it is written in).
-    fn error_if(&mut self, report: bool, span: Span, msg: impl IntoMessage) {
-        if report {
-            self.error(span, msg);
-        }
     }
 
     /// An error at `span`. [diag-id] However the text is reworded on the way
@@ -7277,7 +7237,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if decl.subject == QualSubject::Provenance {
                         continue; // [platform-check] trusted (D7)
                     }
-                    let qualifies = decl.fns.iter().find(|f| f.name.name == "qualifies");
+                    let qualifies = decl.qualifies.as_ref();
                     match qualifies {
                         // [col-nonempty] An implicit (`NonEmpty`'s `?size`) has
                         // no resolution at a host boundary either.
@@ -7622,7 +7582,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Item::Handler(h) => h.fns.iter().chain(h.init.as_ref()).collect(),
                     Item::Effect(e) => e.fns.iter().filter(|f| !(e.is_actor && f.is_send)).collect(),
                     Item::Fns(g) => g.fns.iter().collect(),
-                    Item::Qualifier(q) => q.fns.iter().collect(),
+                    Item::Qualifier(q) => q.qualifies.iter().collect(),
                     _ => Vec::new(),
                 };
                 for f in fns {
@@ -7632,19 +7592,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                 }
-            }
-            // [fn-rename] Module-level renames are in force for the whole
-            // module, in every file of it — order-independent, like every
-            // other module-level declaration. Each is validated, and its new
-            // name recorded as a reference, in the file it is written in;
-            // every file takes the bindings, handed to its body pass
-            // (`put_iface`). Reported from every file, a mistake in one
-            // rename showed in the others at its own file's positions, and a
-            // file's rows held another file's spans (found 2026-10-20, by
-            // the check cache's differential [lsp-check-cache]).
-            for decl in self.scope.renames.clone() {
-                let own = module.items.iter().any(|i| matches!(i, Item::Rename(r) if std::ptr::eq(r, decl)));
-                self.declare_rename(decl, own);
             }
         }
         // [qual-identity] By key, and by the name written in this file (which
@@ -7819,7 +7766,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.in_comptime_decl = false;
                     }
                     self.decl_not_mut_generics = not_mut_names(&q.generic_not_canbe);
-                    for f in &q.fns {
+                    if let Some(f) = &q.qualifies {
                         self.check_fn(f, &[], &[]);
                     }
                     self.decl_not_mut_generics.clear();
@@ -8348,11 +8295,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let reached = scope.reach(member.name.name.as_str());
                 if !reached.is_empty() {
                     for e in &reached {
-                        // [fn-rename] A renamed overload answers to its new
-                        // name only, here as at a call (B1 census D9).
-                        if self.renamed_away(&member.name.name, e.key) {
-                            continue;
-                        }
                         let inner = self.enter_generics(&e.decl.generics);
                         // [proj-root-slot] Matched against the obligation's
                         // shape with its slots, which name the struct's roots.
@@ -10431,9 +10373,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .get(&Key::name_of(key))
             .cloned()
             .unwrap_or_default();
-        // A type-named constructor shows its readable type (`Mut Set`), not
-        // its canonical key (`Mut_Set`; ROADMAP 0ar).
-        let shown = decl.type_name.as_ref().map(|t| format!("{t}")).unwrap_or_else(|| decl.name.name.clone());
+        let shown = decl.name.name.clone();
         self.fill_implicits(
             &implicits,
             &shown,
@@ -11012,7 +10952,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [implicit-resolve] The candidates for an implicit position named
-    /// `name`: the visible fns of the name [fn-rename], and — unless the
+    /// `name`: the visible fns of the name, and — unless the
     /// position is a binder, whose fill is an identity a type carries and so
     /// a top-level fn [cmp-carry] — the available effects' members of it
     /// (R10 D3).
@@ -11806,8 +11746,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         if !matches!(want.strip_quals(), Ty::Fn { .. }) {
             return Err(ImplicitMiss::Unknown);
         }
-        // [fn-rename] Only the overloads that still answer to this name —
-        // or, for an identity, the ones its declaring module declares.
+        // The overloads of this name — or, for an identity, the ones its
+        // declaring module declares.
         let pool = match module {
             Some(m) => self.module_overloads(name, m),
             None => self.overloads_of(name),
@@ -12109,8 +12049,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [fn-overload-ambiguous] [implicit-resolve] How an implicit position no
     /// candidate wins is reported: the candidates, then the remedies an
     /// implicit has — the written override naming the place (`name =
-    /// name@module`, where the position can be written: `site_override`), or
-    /// `rename fn`.
+    /// module/name`, where the position can be written: `site_override`), or
+    /// a namespace of its own for one of them.
     fn implicit_ambiguity(name: &str, cands: &[AmbiguousCand], site_override: Option<&str>) -> String {
         let shown: Vec<&str> = cands.iter().map(|c| c.shown.as_str()).collect();
         let mut modules: Vec<&str> = cands.iter().map(|c| c.origin.as_str()).collect();
@@ -12132,14 +12072,15 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let pick = match site_override {
             Some(form) if modules.len() > 1 => {
-                let forms: Vec<String> = modules.iter().map(|m| form.replace("{m}", m)).collect();
+                let forms: Vec<String> = modules.iter().map(|m| form.replace("{m}", &m.replace('.', "/"))).collect();
                 format!("Name the one you mean — {} — or give", forms.join(" or "))
             }
             _ => "Give".to_string(),
         };
+        let _ = name;
         format!(
-            "{} all fit and none is more specific. {pick} one its own name with \
-             `rename fn <new> = {name}(...)`",
+            "{} all fit and none is more specific. {pick} one a namespace of its own, \
+             written in its full name",
             shown.join(", "),
         )
     }
@@ -12182,17 +12123,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let flat = self.namespaced_fn_path(base, field, *grouped)?;
                 Some(resolved(self, field.span).unwrap_or_else(|| FnId::named(flat)))
             }
-            Expr::EffectScoped {
-                base: None,
-                name,
-                effect,
-                ..
-            } => Some(FnId::Named {
-                name: name.name.clone(),
-                at: Some(effect.name.clone()),
-                module: None,
-                qualify: false,
-            }),
             // [over-fn-value] A lambda, so no identity either: the remedy
             // is a named fn whose body is the `over` call.
             Expr::OverFn { span, .. } => {
@@ -12358,14 +12288,14 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// competes at the **expected fn type** in place of an argument list
     /// ([`Self::select_fn_value`], shared with implicit resolution) — the
     /// most specific signature wins, whatever rung brought it into scope, and
-    /// no single winner is an ambiguity naming `name@module` and `rename`
+    /// no single winner is an ambiguity naming `module/name`
     /// (user decisions 2026-09-07 and 2026-10-14; until 2026-10-14 the most
     /// specific rung with a candidate won first, so `apply(tag, 1)` took a
     /// module's `tag<T>` where `tag(1)` ranks an imported `tag(Int)` above it).
     ///
     /// With no expected fn type there is nothing to fit, so a single
-    /// candidate is taken and an overloaded name is an error naming the two
-    /// remedies — an annotation, or `rename`.
+    /// candidate is taken and an overloaded name is an error naming the
+    /// remedy: an annotation.
     fn fn_value_by_name(
         &mut self,
         name: &str,
@@ -12405,7 +12335,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(name_span, messages::actor_free_send_fn_not_a_value(&name));
             return Ty::Unknown;
         }
-        // `@module` (or `@Type`) first, exactly as in a call.
+        // A written module first, exactly as in a call.
         let mut pool: Vec<crate::resolve::FnEntry<'p>> = entries;
         if let Some(sel) = at {
             let wanted = sel.render();
@@ -12416,15 +12346,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .filter(|e| match sel {
                     Selector::Module(_) => {
                         ModulePath::text_matches_suffix(&e.module.to_string(), &wanted)
-                    }
-                    // [fn-attached] `cmp@Person` as a *value*, which is what
-                    // `cmp = cmp@Person` writes [implicit-override]: the
-                    // candidates are the fns `@`-scoped to that type. Value
-                    // position is where this selector differs from
-                    // [effect-at]'s, which is a call form only — it follows the
-                    // *module* precedent (`describe@main`) instead.
-                    Selector::Type(_) => {
-                        self.attached_to(e.key, e.decl).as_deref() == Some(wanted.as_str())
                     }
                     // A member is not a declaration a value names this way.
                     Selector::Effect(_) => false,
@@ -12466,7 +12387,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     name_span,
                     match sel {
                         Selector::Module(_) => messages::fn_overload_at_no_fn_in_module(&name, &wanted),
-                        Selector::Type(_) | Selector::Effect(_) => messages::fn_attached_no_fn_on_type(&name, &wanted),
+                        Selector::Effect(_) => messages::fn_attached_no_fn_on_type(&name, &wanted),
                         Selector::Own => messages::path_slash_own_no_fn(&name, &own),
                     },
                 );
@@ -12495,7 +12416,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         messages::fn_value_select_ambiguous(
                             &name,
                             &w,
-                            &Self::implicit_ambiguity(name, &cands, Some(&format!("`{name}@{{m}}`"))),
+                            &Self::implicit_ambiguity(name, &cands, Some(&format!("`{{m}}/{name}`"))),
                         ),
                     );
                     return Ty::Unknown;
@@ -12762,7 +12683,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             Err(ImplicitMiss::Ambiguous(cands)) => Err(messages::fn_value_select_ambiguous(
                 &name,
                 &want,
-                &Self::implicit_ambiguity(name, &cands, Some(&format!("`{name}@{{m}}`"))),
+                &Self::implicit_ambiguity(name, &cands, Some(&format!("`{{m}}/{name}`"))),
             )),
             Err(_) => {
                 // None of them fits — which is a *mismatch*, not an
@@ -12785,114 +12706,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [fn-rename] Brings a `rename fn` into force: resolves the overload it
-    /// names, checks the new name is free, and records the binding.
-    ///
-    /// The overload is matched by parameter names and types, positionally for
-    /// type parameters — the same match a `refn` uses [qual-refn-match], so a
-    /// std rename surfaces as a diagnostic here rather than as a rename that
-    /// silently stops applying.
-    ///
-    /// [lsp-check-cache] `own`: the rename is written in this file. One
-    /// written in another file of the module binds here too, but is checked
-    /// and referenced only in its own file, where its spans are.
-    fn declare_rename(&mut self, decl: &'p ast::RenameDecl, own: bool) {
-        // The rename's own type parameters are in scope for its parameter
-        // list, exactly as a `refn`'s are [qual-refn-match].
-        if own {
-            let saved = self.enter_generics(&decl.generics);
-            for p in &decl.params {
-                self.validate_type(&p.ty);
-            }
-            self.generics = saved;
-        }
-        let new_name = decl.name.name.as_str();
-        // The new name must be free: a rename exists to remove an ambiguity,
-        // so adding one to an existing name would defeat it.
-        if self.scope.fns.contains_key(new_name) {
-            self.error_if(
-                own,
-                decl.name.span,
-                messages::fn_rename_name_is_fn(&new_name, &decl.target.name),
-            );
-            return;
-        }
-        if self.scope.effect_members.contains_key(new_name) {
-            self.error_if(own, decl.name.span, messages::fn_rename_name_is_member(&new_name));
-            return;
-        }
-        if let Some(prev) = self.renames.iter().find(|r| r.new_name == new_name) {
-            let prev_span = prev.span;
-            self.error_if(
-                own,
-                decl.name.span,
-                messages::fn_rename_name_taken(&new_name, &prev_span.start, &prev_span.end),
-            );
-            return;
-        }
-        let saved = self.enter_generics(&decl.generics);
-        let matched = crate::refine::match_overload(
-            self.scope,
-            &decl.target.name,
-            &decl.generics,
-            &decl.params,
-        );
-        self.generics = saved;
-        match matched {
-            Ok(entry) => {
-                // [lsp-definition] The new name points at the declaration it
-                // renames, so go-to-definition works through it.
-                if own {
-                    self.out.fn_refs.insert(self.key(decl.name.span), entry.key);
-                }
-                self.renames.push(RenameBinding {
-                    new_name: new_name.to_string(),
-                    target: decl.target.name.clone(),
-                    entry,
-                    span: decl.span,
-                });
-            }
-            Err(shapes) if shapes.is_empty() => self.error_if(
-                own,
-                decl.target.span,
-                messages::fn_rename_no_target(&decl.target.name),
-            ),
-            Err(shapes) => self.error_if(
-                own,
-                decl.target.span,
-                messages::fn_rename_no_overload(&decl.target.name, &shapes.join(", ")),
-            ),
-        }
-    }
-
-    /// [fn-rename] The overload a *renamed* name means, if `name` is one.
-    fn renamed(&self, name: &str) -> Option<crate::resolve::FnEntry<'p>> {
-        self.renames
-            .iter()
-            .rev()
-            .find(|r| r.new_name == name)
-            .map(|r| r.entry)
-    }
-
-    /// [fn-rename] Whether this overload has been renamed away from `name` —
-    /// "*only* the new name is valid for that variant".
-    fn renamed_away(&self, name: &str, key: DeclId) -> bool {
-        self.renames
-            .iter()
-            .any(|r| r.target == name && r.entry.key == key)
-    }
-
-    /// [fn-rename] The overloads of `name` that still answer to it, in scope
-    /// order — the candidate set every resolution path starts from.
+    /// [fn-reach] The overloads of `name` the written name reaches, in scope
+    /// order: the ones declared under it and the namespaced ones it is a
+    /// trailing part of — the candidate set every resolution path starts from.
     fn overloads_of(&self, name: &str) -> Vec<crate::resolve::FnEntry<'p>> {
-        if let Some(entry) = self.renamed(name) {
-            return vec![entry];
-        }
-        // [fn-reach] The fns the written name reaches: the ones declared
-        // under it and the namespaced ones it is a trailing part of.
-        let mut reached = self.scope.reach(name);
-        reached.retain(|e| !self.renamed_away(name, e.key));
-        reached
+        self.scope.reach(name)
     }
 
     /// [comptime-hygiene] The overloads of `name` in `scope` — a template's
@@ -12914,17 +12732,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         (f as usize != self.file_idx).then(|| &self.resolution.scopes[f as usize])
     }
 
-    /// [fn-attached] Whether a capitalized name in scope is a **type** — a
-    /// struct, an `intrinsic type` or an alias — which is what tells a
-    /// `name@Thing` selector apart from [effect-at]'s.
-    fn names_a_type(&self, name: &str) -> bool {
-        self.scope.structs.contains_key(name)
-            || self.scope.opaque_types.contains_key(name)
-            || self.scope.type_aliases.contains_key(name)
-    }
-
-    /// [fn-rename] Whether anything answers to this name — a declared
-    /// overload that has not been renamed away, or a rename itself.
+    /// Whether anything answers to this name: a declared overload.
     fn has_callable(&self, name: &str) -> bool {
         !self.overloads_of(name).is_empty()
     }
@@ -13010,13 +12818,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Selector::Module(_) => {
                         ModulePath::text_matches_suffix(&viable[i].module, &wanted)
                     }
-                    // [fn-attached] Only the canonicals of that type.
-                    Selector::Type(_) => viable[i]
-                        .key
-                        .is_some_and(|k| {
-                            self.attached_to(k, viable[i].decl).as_deref()
-                                == Some(wanted.as_str())
-                        }),
                     // [effect-at] Only that effect's members.
                     Selector::Effect(e) => viable[i].effect.is_some_and(|ve| std::ptr::eq(ve, e)),
                     // [path-slash] `/cmp`: the own module's declaration of
@@ -13063,10 +12864,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                             ),
                         );
                     }
-                    Selector::Type(_) => self.error(
-                        span,
-                        messages::fn_attached_no_fit_on_type(&name, &wanted, &shown_args()),
-                    ),
                     Selector::Effect(_) => self.error(span, messages::effect_at_no_member(&wanted, &name)),
                     Selector::Own => self.error(span, messages::path_slash_own_no_fn(&name, &own)),
                 }
@@ -13293,8 +13090,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // Several places, one name: naming the place is the remedy.
         // One place with several unrankable overloads: only a name of
         // its own can separate them.
-        // [effect-member-overload] A member has no `rename fn`: the selector
-        // naming its effect is the way to it.
+        // [effect-member-overload] A member is named by its effect.
         let member = pool.iter().any(|&i| viable[i].effect.is_some());
         // [fn-overload-ambiguous] Candidates in namespaces: the full name is
         // the first thing to write.
@@ -13311,24 +13107,21 @@ impl<'p, 'r> Checker<'p, 'r> {
         } else if places.len() > 1 {
             let forms: Vec<String> = places
                 .iter()
-                .map(|m| format!("`{name}@{m}(...)`"))
+                .map(|m| format!("`{}/{name}(...)`", m.replace('.', "/")))
                 .collect();
             if member {
                 format!("Name the one you mean — {} — or narrow an argument", forms.join(" or "))
             } else {
                 format!(
                     "Name the one you mean — {} — or narrow an argument, or give \
-                     one its own name with `rename fn <new> = {name}(...)`",
+                     one a namespace of its own",
                     forms.join(" or ")
                 )
             }
         } else if member {
             "Narrow an argument".to_string()
         } else {
-            format!(
-                "Narrow an argument, or give one overload its own name with \
-                 `rename fn <new> = {name}(...)`"
-            )
+            "Narrow an argument, or give one overload a namespace of its own".to_string()
         };
         self.error(
             span,
@@ -13487,15 +13280,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         crate::types::most_specific(&ranks).and_then(|i| (classes[i].len() == 1).then(|| classes[i][0]))
     }
 
-    /// [fn-attached] The type a function is **declared on**, by either route:
-    /// written inside the struct's body (the AST carries it, set when the fn was
-    /// hoisted) or the file's fulfilment of one of the struct's obligations
-    /// (resolution worked that out, since the import rule needs it).
-    fn attached_to(&self, key: DeclId, decl: &FnDecl) -> Option<String> {
-        decl.scoped_to
-            .as_ref()
-            .map(|t| t.name.clone())
-            .or_else(|| self.resolution.attached.get(&key).cloned())
+    /// [fn-attached] The type a function is **declared on**: the file's
+    /// fulfilment of one of the type's obligations (resolution worked that
+    /// out, since the import rule needs it).
+    fn attached_to(&self, key: DeclId, _decl: &FnDecl) -> Option<String> {
+        self.resolution.attached.get(&key).cloned()
     }
 
     /// How a candidate reads in a diagnostic: `name(ParamTy, ParamTy)`, from
@@ -14357,12 +14146,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                         selected = Some(module.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join("."));
                         name.name.clone()
                     }
-                    // `cmp@Person`, parsed as an effect selector; a member
-                    // teaches nothing here, so only an attached fn can.
-                    Expr::EffectScoped { base: None, name, effect, .. } => {
-                        selected = Some(effect.name.clone());
-                        name.name.clone()
-                    }
                     _ => continue,
                 },
                 None => imp.name.clone(),
@@ -14731,12 +14514,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let mut ret_refused = self.out.errors.len() > errors_before;
         let not_mut_reported = self.check_not_mut_sig(f, self.own_handler.is_none());
-        // [fn-type-named] Rule (c): a type-named fn must return a value whose
-        // type has the named base AND at least the named qualifiers (extra
-        // qualifiers allowed). Checked with the fn's generics in scope.
-        if f.type_name.is_some() {
-            self.check_type_named_fn(f);
-        }
         if f.constructs.is_some() {
             self.check_constructor_sig(f);
         }
@@ -21277,7 +21054,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut out: Vec<&'e Expr> = Vec::with_capacity(args.len() + 1);
         match callee {
             Expr::Field { base, .. } if self.out.call(self.key(span)).is_some_and(|c| c.dot) => out.push(base),
-            Expr::Scoped { base: Some(base), .. } | Expr::EffectScoped { base: Some(base), .. } => out.push(base),
+            Expr::Scoped { base: Some(base), .. } => out.push(base),
             _ => {}
         }
         out.extend(args.iter());
@@ -22201,8 +21978,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         for (k, v) in subst {
             bound.entry(k.clone()).or_insert_with(|| v.clone());
         }
-        // A type-named constructor shows its readable type (`Mut Map`).
-        let shown = decl.type_name.as_ref().map(|t| format!("{t}")).unwrap_or_else(|| callee.to_string());
+        let shown = callee.to_string();
         self.check_not_mut_binds(span, &shown, &decl.generic_not_canbe, &decl.params, &bound, generics);
     }
 
@@ -25818,7 +25594,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// k(captures)` targets, by the call's rule over what a mint knows
     /// (the pipeline record B3.7, user decision 2026-10-28: D18 (a)): every visible
     /// `send fn` of the name competes, whatever rung brought it into scope
-    /// (renames respected, `k@module` narrowing it); a candidate fits when it
+    /// (`module/k` narrowing it); a candidate fits when it
     /// takes the captures and one more parameter, the token, and — where the
     /// position says what the token carries — that parameter takes it; the
     /// most specific wins, and a tie is the ordinary ambiguity, naming
@@ -25910,7 +25686,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let mut modules: Vec<String> = fits.iter().map(|(e, _)| e.module.to_string()).collect();
                 modules.sort();
                 modules.dedup();
-                let forms: Vec<String> = modules.iter().map(|m| format!("`replyto {}@{m}(…)`", member.name)).collect();
+                let forms: Vec<String> = modules.iter().map(|m| format!("`replyto {}/{}(…)`", m.replace('.', "/"), member.name)).collect();
                 self.error(
                     member.span,
                     messages::task_mint_ambiguous_send(&form, &member.name, &shown_caps(), &forms.join(" or ")),
@@ -26696,7 +26472,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             | Expr::IncDec { .. }
             | Expr::Spread { .. }
             | Expr::Scoped { .. }
-            | Expr::EffectScoped { .. }
             | Expr::FieldDefault { .. } | Expr::Error { .. } => false,
             // [syntax-lowered] Lowered before resolution.
             Expr::Sugar(_) => false,
@@ -26807,7 +26582,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             | Expr::IncDec { .. }
             | Expr::Spread { .. }
             | Expr::Scoped { .. }
-            | Expr::EffectScoped { .. }
             | Expr::FieldDefault { .. } | Expr::Error { .. } => false,
             // [syntax-lowered] Lowered before resolution.
             Expr::Sugar(_) => false,
@@ -28414,7 +28188,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let shows = checks.iter().any(|c| {
             let Some(decl) = self.qualifier_for(&c.name, Some(&ty)) else { return false };
-            let Some(qf) = decl.fns.iter().find(|f| f.name.name == "qualifies") else { return false };
+            let Some(qf) = decl.qualifies.as_ref() else { return false };
             let Some(first) = qf.params.iter().find(|p| !p.implicit) else { return false };
             match salvo_syntax::doc::split(&qf.docs).tag("whynot") {
                 None => true,
@@ -30151,7 +29925,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return false;
         }
         let Some(decl) = self.qual_decl(&q.name) else { return false };
-        let Some(f) = decl.fns.iter().find(|f| f.name.name == "qualifies") else { return false };
+        let Some(f) = decl.qualifies.as_ref() else { return false };
         f.params.iter().all(|p| !p.implicit) && f.effects.iter().flatten().next().is_none()
     }
 
@@ -30648,7 +30422,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // [test-data] An annotation reports each time it is
                     // judged (its errors are cut back, its verdict says).
                     if self.judging_annotation || self.reported_identities.insert((self.file_idx, span)) {
-                        let text = Self::implicit_ambiguity(name, &cands, Some(&format!("`{name}@{{m}}`")));
+                        let text = Self::implicit_ambiguity(name, &cands, Some(&format!("`{{m}}/{name}`")));
                         self.error(span, messages::cmp_carry_ambiguous(&shown, &want, &text));
                     }
                     return None;
@@ -34680,8 +34454,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 && d.fn_slots.is_empty()
                 && d.value_slots.is_empty()
                 && d.field_overrides.is_empty()
-                && d.refns.is_empty()
-                && d.fns.is_empty()
+                && d.qualifies.is_none()
                 && d.generic_canbe.is_empty()
         })
     }
@@ -35269,8 +35042,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Item::Type(t) => visit(&t.docs, &t.name, Owner::Other),
                 Item::Qualifier(q) => {
                     visit(&q.docs, &q.name, Owner::Other);
-                    for f in &q.fns {
-                        visit(&f.docs, &f.name, Owner::Fn(&f.params, f.name.name == "qualifies"));
+                    if let Some(f) = &q.qualifies {
+                        visit(&f.docs, &f.name, Owner::Fn(&f.params, true));
                     }
                 }
                 Item::Effect(e) => {
@@ -35329,7 +35102,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Item::Fn(f) => visit(f),
                 Item::Effect(e) => e.fns.iter().for_each(&mut visit),
                 Item::Handler(h) => h.fns.iter().for_each(&mut visit),
-                Item::Qualifier(q) => q.fns.iter().for_each(&mut visit),
+                Item::Qualifier(q) => q.qualifies.iter().for_each(&mut visit),
                 Item::Fns(p) => p.fns.iter().for_each(&mut visit),
                 _ => {}
             }
@@ -35345,10 +35118,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// which has a text form wherever the test is written. The member fn
     /// `explain` it replaced is refused, naming the tag.
     fn check_whynot_decl(&mut self, q: &'p QualifierDecl) {
-        if let Some(explain) = q.fns.iter().find(|f| f.name.name == "explain") {
-            self.error(explain.name.span, messages::qual_whynot_on_fn(&q.name.name));
-        }
-        let Some(qualifies) = q.fns.iter().find(|f| f.name.name == "qualifies") else { return };
+        let Some(qualifies) = q.qualifies.as_ref() else { return };
         let parts = salvo_syntax::doc::split(&qualifies.docs);
         let Some(tag) = parts.tag("whynot") else { return };
         let params: Vec<&ast::Param> = qualifies.params.iter().filter(|p| !p.implicit).collect();
@@ -35381,7 +35151,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [qual-whynot] `Q.qualifies(args)`: a qualifier's own fn called
     /// directly, with every non-implicit parameter given, the qualifier's
     /// type parameters inferred from the arguments.
-    fn check_qual_member_call(&mut self, q: &'p QualifierDecl, f: &'p ast::FnDecl, args: &'p [Expr], span: Span) -> Ty {
+    fn check_qualifies_call(&mut self, q: &'p QualifierDecl, f: &'p ast::FnDecl, args: &'p [Expr], span: Span) -> Ty {
         let saved = self.enter_generics(&q.generics);
         let params: Vec<&ast::Param> = f.params.iter().filter(|p| !p.implicit).collect();
         if f.params.iter().any(|p| p.implicit) {
@@ -35584,16 +35354,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return;
         }
         self.check_whynot_decl(q);
-        let Some(qualifies) = q.fns.iter().find(|f| f.name.name == "qualifies") else {
-            // [qual-refn-scope] A **constructive** qualifier may still have a
-            // body: refinements live in the qualifier that owns the claim, and a
-            // mint-only claim has refinements to write like any other (`Sorted`'s
-            // insert). What makes a qualifier *predicate* is having a
-            // `qualifies`, not having braces — so a body of refinements alone is
-            // this shape, not a missing member.
-            if !q.refns.is_empty() && q.fns.is_empty() && q.field_overrides.is_empty() {
-                return;
-            }
+        let Some(qualifies) = q.qualifies.as_ref() else {
             self.error(q.name.span, messages::qual_refn_scope_no_qualifies(&q.name.name));
             return;
         };
@@ -35932,8 +35693,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [ctor-fn] Rule (iii): the return type is the constructed type, or a
     /// type carrying the qualifier the namespace names, with every qualifier of
-    /// the path, and may carry more. The twin of `check_type_named_fn`'s
-    /// rule (c), which takes its qualifiers from a written type.
+    /// the path, and may carry more.
     fn check_constructor_return(&mut self, f: &'p FnDecl, owner: &str, quals: &[&str]) -> bool {
         let full = f.name.name.as_str();
         let Some(rt) = &f.return_type else {
@@ -36038,82 +35798,6 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [qual-ctor-predicate]: a predicate-qualifier constructor asserts
     /// its predicate holds by construction, so callers get the qualified
     /// type without a runtime `is` check.
-    /// [fn-type-named] Rule (c): a type-named fn's return type must have the
-    /// named type's base and at least its qualifiers. Base equality plus
-    /// named-quals ⊆ return-quals — extra qualifiers on the return are fine
-    /// (`fn Heap List<T>` may return `Heap(?cmp) Mut List<T>`). A purely
-    /// *provenance* name (`fn Ok<T>` — the "base" is itself a provenance
-    /// qualifier) checks only that the qualifier is present on the return.
-    fn check_type_named_fn(&mut self, f: &'p FnDecl) {
-        let Some(name_ty) = &f.type_name else { return };
-        let span = name_ty.span();
-        let named = self.lower_type(name_ty);
-        // The components the name demands: its qualifier names, and its base
-        // name (unless the base is itself a provenance qualifier — the
-        // base-less provenance form).
-        let named_quals: Vec<String> = named.quals().iter().map(|q| q.name.clone()).collect();
-        let named_base = named.strip_quals().clone();
-        let base_name = match &named_base {
-            Ty::Named { name, .. } => Some(name.clone()),
-            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
-            _ => None,
-        };
-        let base_is_provenance = base_name.as_deref().is_some_and(|n| self.is_provenance_qual(n));
-        let Some(rt) = &f.return_type else {
-            self.error(span, messages::fn_type_named_no_return());
-            return;
-        };
-        let ret = self.lower_type(rt);
-        let ret_quals: Vec<String> = ret.quals().iter().map(|q| q.name.clone()).collect();
-        // [qual-ctor-fn] A `-> +Q T` establishment parses into `f.constructs`
-        // (the `+Q` is lifted out of the return type by the parser), so the
-        // named qualifier of a provenance/constructive type-fn shows up there,
-        // not on the lowered return `ret`. Treat a constructed qualifier as
-        // carried.
-        let ctor_qual = f.constructs.as_ref().map(|c| c.name.name.clone());
-        let carries =
-            |q: &str| ret_quals.iter().any(|r| r == q) || ctor_qual.as_deref() == Some(q);
-        // Every named qualifier must be present on the return.
-        for q in &named_quals {
-            if !carries(q) {
-                self.error(
-                    rt.span(),
-                    messages::fn_type_named_missing_qualifier(&f.name.name, &named, &q),
-                );
-            }
-        }
-        // The base must match — unless the name is the base-less provenance
-        // form, where the "base" is really a qualifier the return carries.
-        if let Some(bn) = &base_name {
-            if base_is_provenance {
-                // Provenance form: the qualifier (`Ok`) must be on the return,
-                // typically as an establishment (`-> +Ok T`).
-                let has = carries(bn)
-                    || ret.strip_quals().quals().iter().any(|q| &q.name == bn);
-                if !has {
-                    self.error(
-                        rt.span(),
-                        messages::fn_type_named_missing_provenance(&f.name.name, &bn),
-                    );
-                }
-            } else {
-                let ret_base = match ret.strip_quals() {
-                    Ty::Named { name, .. } => Some(name.clone()),
-                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
-                    _ => None,
-                };
-                if ret_base.as_deref() != Some(bn.as_str()) {
-                    self.error(
-                        rt.span(),
-                        messages::fn_type_named_wrong_base(&f.name.name, &named, &bn, &ret),
-                    );
-                }
-            }
-        } else {
-            self.error(span, messages::fn_type_named_no_base());
-        }
-    }
-
     fn check_constructor_sig(&mut self, f: &'p FnDecl) {
         let Some(cref) = &f.constructs else { return };
         let name = cref.name.name.as_str();
@@ -36296,7 +35980,7 @@ fn collect_binder_arg_sites<'p>(
                 // `total@core.x(out)`, `k@self(out)` [effect-at]
                 // [fn-overload-at] [actor-self-send]. A selector with a
                 // receiver is dot-notation, so it shifts too.
-                Expr::EffectScoped { base, name, .. } | Expr::Scoped { base, name, .. } => (
+                Expr::Scoped { base, name, .. } => (
                     Some(name.name.as_str()),
                     usize::from(base.is_some()),
                 ),
@@ -36443,7 +36127,7 @@ fn collect_binder_arg_sites<'p>(
                 }
                 Stmt::Use { handler, .. } => expr(handler, name, out),
                 Stmt::Expr(e) => expr(e, name, out),
-                Stmt::Rename(_) | Stmt::Retype { .. } | Stmt::Alias(_) => {}
+                Stmt::Retype { .. } | Stmt::Alias(_) => {}
                 // [comptime-inline] Gone before this runs.
                 Stmt::Comp(_) => {}
                 // [syntax-lowered] Lowered before resolution.
@@ -36671,7 +36355,7 @@ fn collect_assigned_expr(expr: &Expr, out: &mut Assigned<'_>) {
         }
         // [fn-overload-at] `xs.add@core.list(..)`: the receiver is an
         // ordinary expression.
-        Expr::Scoped { base, .. } | Expr::EffectScoped { base, .. } => {
+        Expr::Scoped { base, .. } => {
             if let Some(base) = base {
                 collect_assigned_expr(base, out);
             }
@@ -36875,7 +36559,7 @@ pub(crate) fn expr_mentions(expr: &Expr, name: &str) -> bool {
         Expr::WaitFor { body, .. } => block_mentions(body),
         // [fn-overload-at] The name is a *function*, never a value; only the
         // dot-notation receiver can mention anything.
-        Expr::Scoped { base, .. } | Expr::EffectScoped { base, .. } => {
+        Expr::Scoped { base, .. } => {
             base.as_ref().is_some_and(|b| expr_mentions(b, name))
         }
         // Leaves: no sub-expression, so nothing to mention.
@@ -38095,10 +37779,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.locals.push(HashMap::new());
         // [effect-scope] `use` registrations expire with the block.
         let effect_depth = self.effect_env.len();
-        // [fn-rename] So do renames: a `rename fn` is in force from its line
-        // to the end of the block it is written in — including a loop body or
-        // a lambda body, which are blocks like any other.
-        let rename_depth = self.renames.len();
         self.declare_bindings(bindings);
         let mut value = Ty::none();
         let mut tail = None;
@@ -38180,7 +37860,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.warn_unused_locals();
         self.locals.pop();
         self.effect_env.truncate(effect_depth);
-        self.renames.truncate(rename_depth);
         (value, tail)
     }
 
@@ -38199,11 +37878,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             // :: L` (`desugar::lower_sugar`), which every driver runs.
             Stmt::Retype { span, .. } => {
                 self.error(*span, messages::syntax_lowered_not_lowered());
-                Ty::none()
-            }
-            // [fn-rename] In force from here to the end of the block.
-            Stmt::Rename(decl) => {
-                self.declare_rename(decl, true);
                 Ty::none()
             }
             Stmt::Alias(decl) => {
@@ -40162,40 +39836,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Ty::named("Str")
             }
             Expr::Ident(id) => self.check_ident(id, expected),
-            // [effect-at] An effect-selected member: a call form, and a value
-            // only at a fn-typed position with an instance in scope (R10 D3),
-            // where it is a closure over that instance — detached from its
-            // dispatch, nothing would implement it.
-            Expr::EffectScoped {
-                base, name, effect, ..
-            } => {
-                if let Some(base) = base {
-                    self.check_expr(base, None);
-                }
-                // [fn-attached] …unless the capitalized name is a **type**,
-                // in which case this is a canonical named as a *value* —
-                // `cmp = cmp@Person` [implicit-override], and the one place
-                // this selector follows the *module* precedent
-                // ([fn-overload-at] is "also valid as a value") rather than
-                // [effect-at]'s call-only form.
-                if self.names_a_type(&effect.name) && self.has_callable(&name.name) {
-                    self.record_def_ref(effect.span, &effect.name);
-                    return self.fn_value_by_name(
-                        &name.name,
-                        name.span,
-                        Some(Selector::Type(effect)),
-                        expected,
-                    );
-                }
-                // [effect-member-overload] [effect-at] …and at a fn-typed
-                // position, an effect's member **as a value** (R10 D3: members
-                // fill every position a fn does): the members of that name of
-                // the effect's instances in scope, selected by the call's rule
-                // at the position's type, passed as a closure over the
-                // instance. This is the remedy an ambiguous implicit names
-                // (`to_str = to_str@Fmt`).
-                self.effect_member_value(name, &effect.name, base.is_some(), expected)
-            }
             // [fn-overload-at] [fn-value-select] A scope-selected fn *value*
             // (`describe@main` passed to a higher-order function). As a
             // *callee* it never reaches here — `check_call` handles it — so a
@@ -42372,8 +42012,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// "does a `next` fit" that decides between driving the subject and
     /// minting from it (R10 D10). Asked of every candidate the call would
     /// have: the enclosing fn's own implicits [implicit-resolve-body], the
-    /// available effects' members (R10 D3) and the visible fns, renamed ones
-    /// under their new name only [fn-rename]. By shape, as an [implicit-fit]
+    /// available effects' members (R10 D3) and the visible fns. By shape, as an [implicit-fit]
     /// probe is: the call that follows ranks, fills and reports. A `next` is
     /// one only with `next`'s result shape, `T?` (D-3): a
     /// `next` of any other shape is an ordinary fn [op-unique-shape].
@@ -42555,7 +42194,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `next` takes `e` — `e` is an **iterator**, driven where it lives —
     /// and otherwise `next(iter(e))` — `e` is a **source**, and the loop
     /// mints an iterator from it first. Each call is resolved as it would be
-    /// written [fn-overload-rank] [fn-rename] [implicit-resolve-body], so no
+    /// written [fn-overload-rank] [implicit-resolve-body], so no
     /// `: Next` or `: Iter` declaration is needed. A type both take is
     /// **ambiguous**, as an operator with two answers is, and the loop names
     /// the one it means: `for x in next(e)` (a step call [iter-step-call]) or
@@ -42713,7 +42352,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.set_scope(scope);
         let mut found = false;
         for e in entries {
-            if self.resolution.decls.file(e.key) != file || (file == self.file_idx && self.renamed_away("next", e.key)) {
+            if self.resolution.decls.file(e.key) != file {
                 continue;
             }
             let fixed: Vec<&ast::Param> = e.decl.params.iter().filter(|p| !p.implicit).collect();
@@ -44816,7 +44455,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // filled here, at the types the slots bound: `Idx(xs)`'s `?size`
             // is the `size` of whatever `xs` is.
             let mut implicits_at = None;
-            if let Some(qf) = decl.and_then(|d| d.fns.iter().find(|f| f.name.name == "qualifies")) {
+            if let Some(qf) = decl.and_then(|d| d.qualifies.as_ref()) {
                 let saved = self.enter_generics(&qual_generics);
                 let inner = self.enter_generics(&qf.generics);
                 let implicits = self.collect_implicits(qf);
@@ -44847,7 +44486,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             let qf_generics: &[Ident] = decl
-                .and_then(|d| d.fns.iter().find(|f| f.name.name == "qualifies"))
+                .and_then(|d| d.qualifies.as_ref())
                 .map(|f| f.generics.as_slice())
                 .unwrap_or(&[]);
             let type_args: Vec<Ty> = qual_generics
@@ -44862,7 +44501,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [is-qualifies-effects].
         for (i, (q, decl)) in pat.quals.iter().zip(resolved).enumerate() {
             let Some(decl) = *decl else { continue };
-            let Some(qf) = decl.fns.iter().find(|f| f.name.name == "qualifies") else {
+            let Some(qf) = decl.qualifies.as_ref() else {
                 continue;
             };
             // [effect-instance] The instance each effect of its expanded
@@ -52054,7 +51693,6 @@ fn fn_name_clash(files: &[crate::source::SourceFile], resolution: &Resolution<'_
         for (name, entries) in &scope.fns {
             for e in entries {
                 if e.rung == crate::resolve::Rung::Own
-                    && e.decl.scoped_to.is_none()
                     && !resolution.attached.contains_key(&e.key)
                 {
                     by_name.entry(name).or_default().insert(e.module.to_string());
@@ -53258,9 +52896,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             if let (Expr::Ident(q), false) = (&**base, *grouped) {
                 if q.name.starts_with(|c: char| c.is_uppercase()) && self.scope.is_qualifier(&q.name) {
                     if let Some(decl) = self.qual_decl(&q.name) {
-                        if let Some(f) = decl.fns.iter().find(|f| f.name.name == name) {
+                        if let Some(f) = decl.qualifies.as_ref().filter(|f| f.name.name == name) {
                             self.record_def_ref(q.span, &q.name);
-                            return self.check_qual_member_call(decl, f, args, span);
+                            return self.check_qualifies_call(decl, f, args, span);
                         }
                     }
                 }
@@ -53308,80 +52946,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             return self.check_dot_call(Some(callee), base, field, *grouped, None, type_args, args, named, expected, span);
-        }
-
-        // [effect-at] `close@Fs(s)` / `s.close@Fs()`: the *effect* whose
-        // member is meant, written where two effects declare the same
-        // member name [effect-member-overload]. It goes straight to that
-        // effect's member — same-named fn overloads and locals do not
-        // compete — and the call's type arguments keep their
-        // [effect-disambiguation] meaning (they pin the instance:
-        // `next_random@Random<Int>()`).
-        if let Expr::EffectScoped {
-            base, name, effect, ..
-        } = callee
-        {
-            let mut all_args: Vec<&'p Expr> = Vec::with_capacity(args.len() + 1);
-            if let Some(base) = base {
-                all_args.push(base);
-            }
-            all_args.extend(args.iter());
-            let Some(decl) = self.scope.effects.get(effect.name.as_str()).copied() else {
-                // [fn-attached] The capitalized selector's *third* sibling: a
-                // **type**, naming the canonical implementation of a capability
-                // for it (`cmp@Person(a, b)`). Effects and types share the
-                // capitalized namespace [name-casing] and one name cannot be
-                // both in scope, so the reading is decided by what the name
-                // declares — no new grammar, and [effect-at]/[fn-overload-at]
-                // gain a sibling rather than a competitor.
-                if self.names_a_type(&effect.name) && self.has_callable(&name.name) {
-                    self.record_def_ref(effect.span, &effect.name);
-                    return self.resolve_named_call(
-                        &name.name,
-                        name.span,
-                        type_args,
-                        &all_args,
-                        named,
-                        expected,
-                        Some(Selector::Type(effect)),
-                        span,
-                    );
-                }
-                for a in &all_args {
-                    self.check_expr(a, None);
-                }
-                self.error_unresolved(
-                    effect.span,
-                    messages::effect_at_unknown_effect(&effect.name),
-                    &effect.name,
-                );
-                return Ty::Unknown;
-            };
-            self.record_def_ref(effect.span, &effect.name);
-            // [effect-member-overload] Every member of that name: the
-            // selector picks the *effect*, the argument types still pick the
-            // overload.
-            let members = crate::effect_members_named(decl, &name.name);
-            if members.is_empty() {
-                for a in &all_args {
-                    self.check_expr(a, None);
-                }
-                self.error(name.span, messages::effect_at_no_member(&effect.name, &name.name));
-                return Ty::Unknown;
-            }
-            self.record_def_ref(name.span, &name.name);
-            // [effect-member-overload] The call's own selection, over that
-            // effect's members alone.
-            return self.resolve_named_call(
-                &name.name,
-                name.span,
-                type_args,
-                &all_args,
-                named,
-                expected,
-                Some(Selector::Effect(decl)),
-                span,
-            );
         }
 
         // [fn-overload-at] `f@core.list(x)` / `xs.f@core.list(y)`: the module
@@ -55240,7 +54804,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     base.is_some_and(|b| *b == shown)
                 })
             })
-            .filter(|f| f.exported || f.scoped_to.is_some())
+            .filter(|f| f.exported)
             .map(|f| format!("`{}`", f.name.name))
             .collect();
         fns.sort();
@@ -55638,9 +55202,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Expr::Ident(id) => self.lookup(&id.name).is_none() && (self.scope.reaches(id.name.as_str()) || !self.available_members(&id.name).is_empty()),
                 Expr::Scoped { base: None, name, .. } => self.scope.reaches(name.name.as_str()),
                 Expr::Field { base, field, grouped, .. } => self.namespaced_fn_path(base, field, *grouped).is_some() || matches!(&**base, Expr::Ident(e) if self.effect_namespace(e, field).is_some()),
-                Expr::EffectScoped { base: None, name, effect, .. } => {
-                    (self.names_a_type(&effect.name) && self.scope.reaches(name.name.as_str())) || self.scope.effects.contains_key(effect.name.as_str())
-                }
                 _ => false,
             })
             .collect();
@@ -55914,15 +55475,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if self.namespaced_fn_path(base, field, *grouped).is_some()
                         || matches!(&**base, Expr::Ident(e) if self.effect_namespace(e, field).is_some()) =>
                 {
-                    self.check_expr(a, exp.as_ref())
-                }
-                Expr::EffectScoped { base: None, name, effect, .. }
-                    if (self.names_a_type(&effect.name) && self.scope.reaches(name.name.as_str()))
-                        || self.scope.effects.contains_key(effect.name.as_str()) =>
-                {
-                    // [effect-at] `m@E` passed as an argument is a member
-                    // value at the parameter's fn type (R10 D3; found with
-                    // B3.6: it was typed with no expected type and refused).
                     self.check_expr(a, exp.as_ref())
                 }
                 // [union-tag-apply] A tag application takes the parameter's type as its expected
@@ -56738,7 +56290,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         .then(|| {
                             let predicate = self
                                 .qualifier_named(q)
-                                .is_some_and(|d| d.fns.iter().any(|f| f.name.name == "qualifies"));
+                                .is_some_and(|d| d.qualifies.is_some());
                             messages::proj_write_own_state_hint(&id.name, q, what, predicate)
                         })
                 })
@@ -56788,8 +56340,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let written = self.written_fns.take();
         // [ctor-sugar] What was written before the `(`: the structure of a type-named call,
         // else the bare name read as an owner path.
-        let structured = self.type_callee_next.is_some();
-        let callee_path: TypeCallee = match self.type_callee_next.take() {
+                let callee_path: TypeCallee = match self.type_callee_next.take() {
             Some(c) => c.clone(),
             None => TypeCallee::of_name(&Ident { name: name.to_string(), span: name_span }),
         };
@@ -56879,9 +56430,6 @@ impl<'p, 'r> Checker<'p, 'r> {
 
         // 2. Function overloads [fn-overload] (fn declarations, else
         // signatures).
-        // [fn-rename] The overloads that still answer to this name — a
-        // renamed one answers only to its new name — and, when the name *is*
-        // a rename, exactly the overload it points at.
         let mut fn_entries: Vec<crate::resolve::FnEntry<'p>> =
             if effect_sel.is_some() { Vec::new() } else { self.overloads_in(written, name) };
         // [comptime-site-self] `name@[site](…)` leaves out the fn being stamped, for this call's
@@ -56893,18 +56441,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             fn_entries.retain(|e| Some(e.key) != own);
             left_out = fn_entries.len() != before;
         }
-        // [ctor-sugar] `Q1 … Qn T(args)` also chooses among the constructors
-        // of namespace `T.Q1…Qn`, ranked with whatever a type-named head of
-        // the key adds (one candidate list, one ranking).
-        // A type-named head answers only the call it is written as: `Foo_Bar` and
-        // `Foo Bar` are two heads that register under one flat name.
-        // A call that arrived with no structure (built by a pass, not parsed) answers to the heads
-        // of its flat key.
-        fn_entries.retain(|e| match e.decl.type_name.as_ref().and_then(TypeCallee::of_type) {
-            None => true,
-            Some(h) if structured => h.same_names(&callee_path),
-            Some(_) => e.decl.name.name == name,
-        });
+        // [ctor-sugar] `Q1 … Qn T(args)` chooses among the constructors of
+        // namespace `T.Q1…Qn`.
         let sugar: Option<(String, Vec<String>)> = {
             let scope = written.unwrap_or(self.scope);
             let owner = callee_path.owner_name();
@@ -56930,11 +56468,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         let candidates: Vec<CallCand<'p>> = fn_entries.into_iter().map(CallCand::Fn).chain(member_cands).collect();
-        if self.renamed(name).is_some() {
-            if at.is_some() {
-                self.error(span, messages::fn_rename_at_on_renamed(&name));
-            }
-        }
         if candidates.is_empty() {
             // 3. Handler constructor.
             let arg_tys: Vec<Ty> = match &pre_typed {
@@ -57410,13 +56943,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             };
             if let Some(composite) = stores {
                 let linear = format!("{ty}");
-                // A type-named constructor shows its readable type
-                // (`Mut List`), not its canonical key (`Mut_List`).
-                let shown = decl
-                    .type_name
-                    .as_ref()
-                    .map(|t| format!("{t}"))
-                    .unwrap_or_else(|| name.to_string());
+                let shown = name.to_string();
                 self.refuse_linear_composite(
                     span,
                     &linear,
@@ -62719,10 +62246,10 @@ fn expected_tagged_arms(expected: Option<&Ty>) -> Vec<(String, Ty)> {
 /// refusal of a derived function on a union holding a free union names it.
 fn derived_instance_example(name: &str, ty: &Ty) -> String {
     match name {
-        "eq" => format!("fn eq(a: {ty}, b: {ty}) -> Bool => a, b by eq@auto"),
-        "cmp" => format!("fn cmp(a: {ty}, b: {ty}) -> Int => a, b by cmp@auto"),
-        "hash" => format!("fn hash(value: {ty}) -> Long => value by hash@auto"),
-        _ => format!("fn to_str(value: {ty}) -> Str => value by to_str@auto"),
+        "eq" => format!("fn eq(a: {ty}, b: {ty}) -> Bool => a, b by auto/eq"),
+        "cmp" => format!("fn cmp(a: {ty}, b: {ty}) -> Int => a, b by auto/cmp"),
+        "hash" => format!("fn hash(value: {ty}) -> Long => value by auto/hash"),
+        _ => format!("fn to_str(value: {ty}) -> Str => value by auto/to_str"),
     }
 }
 
@@ -63203,7 +62730,7 @@ fn ctor_form_text(decl: &FnDecl) -> String {
         .filter(|p| !p.implicit)
         .map(|p| format!("{}{}: {}", if p.variadic { "..." } else { "" }, p.name.name, p.ty))
         .collect();
-    let name = decl.type_name.as_ref().map(|t| format!("{t}")).unwrap_or_else(|| decl.name.name.clone());
+    let name = &decl.name.name;
     format!("`{name}({})`", params.join(", "))
 }
 

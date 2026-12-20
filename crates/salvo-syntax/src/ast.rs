@@ -18,7 +18,7 @@ pub struct Ident {
 /// segments). `Mut Shapes.Pool(1)` is `{[Mut], [Shapes, Pool]}`; `Foo_Bar(1)`
 /// and `Foo Bar(1)` are different callees, `{[], [Foo_Bar]}` and
 /// `{[Foo], [Bar]}`. The call keeps its callee identifier too, holding
-/// [`TypeCallee::flat_key`], the key a type-named head registers under.
+/// [`TypeCallee::written`], the call as written.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TypeCallee {
     pub qualifiers: Vec<Ident>,
@@ -231,8 +231,6 @@ pub enum Item {
     /// *consumer* rather than by a qualifier, which is how two
     /// conflicting refinements are reconciled in one's own module.
     Refn(RefnDecl),
-    /// `rename fn add2 = add(a: Int, b: Int)` [fn-rename].
-    Rename(RenameDecl),
     /// [test-decl] `test "an empty heap pops nothing" { … }` — a test,
     /// named by a string. Legal only in a `<module>.test.sv` companion
     /// [test-file]; expanded into an ordinary exported fn before
@@ -257,7 +255,6 @@ impl Item {
             Item::OverParts(o) => o.span,
             Item::Namespace(n) => n.span,
             Item::Refn(r) => r.span,
-            Item::Rename(r) => r.span,
             Item::Test(t) => t.span,
         }
     }
@@ -316,8 +313,8 @@ pub struct RefnDecl {
     pub docs: Vec<String>,
     /// The name of the function being refined.
     pub name: Ident,
-    /// [qual-refn-match] An optional `@module` selector on the refn
-    /// (`refn add@core.list(...)`): scopes the *match* to that module's
+    /// [qual-refn-match] An optional module selector on the refn
+    /// (`refn core/list/add(...)`): scopes the *match* to that module's
     /// overloads of the name, so a same-named fn elsewhere is excluded.
     pub at: Option<Ident>,
     /// Type parameters written on the refinement itself. A refinement in a
@@ -333,32 +330,6 @@ pub struct RefnDecl {
     /// [deduce-conditional] A `-> subject is Q` response: the refn applies
     /// the conditional claim to the Bool result of each matched fn (6c).
     pub response: Option<Vec<ConditionalResponse>>,
-    pub span: Span,
-}
-
-/// [fn-rename] `rename fn add2 = add(a: Int | Str, b: Int | Str)`: a
-/// scope-local name for **one** overload, which from that point on stops
-/// answering to its own name (user decision 2026-09-07). Not an alias: the
-/// renamed overload leaves the `add` candidate set for the rest of the
-/// scope, which is what makes it a way *out* of an ambiguity rather than a
-/// second way in.
-///
-/// The parameter list identifies the overload and nothing else — same names,
-/// same types, type parameters positional, as `refn` matches [qual-refn-match].
-/// Effects, deductions and a return type may not be written: none of them
-/// takes part in selecting an overload, so writing one could only be wrong.
-#[derive(Clone, Debug, PartialEq)]
-pub struct RenameDecl {
-    /// The `//` comment block above the declaration [doc-comment].
-    pub docs: Vec<String>,
-    /// The new name.
-    pub name: Ident,
-    /// The overload's own name.
-    pub target: Ident,
-    /// Type parameters written on the rename, matched positionally against
-    /// the declaration's.
-    pub generics: Vec<Ident>,
-    pub params: Vec<Param>,
     pub span: Span,
 }
 
@@ -459,7 +430,7 @@ pub struct OverPartsDecl {
     pub span: Span,
 }
 
-/// `import path.to.item (as alias)?`
+/// `import path/to/item (as alias)?`
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImportDecl {
     pub path: Vec<Ident>,
@@ -578,17 +549,6 @@ pub struct TypeDecl {
     /// declares its canonical one. Written last, after the alias or the
     /// `canbe` list.
     pub obligations: Vec<Obligation>,
-    /// [type-union-body] [fn-attached] Functions written inside a **named
-    /// union**'s body (`type Json = A | B { fn to_str(json: Json in _) -> Str
-    /// … }`): declared on the type exactly as a struct body's are, hoisted to
-    /// module level by the same desugaring. Always empty on an opaque type,
-    /// whose body holds refinements only.
-    pub fns: Vec<FnDecl>,
-    /// [qual-refn-type] The refinements of the optional body: an opaque
-    /// type's (`platform type List<T> … { refn add(…) => list: +NonEmpty }`),
-    /// where they are all the body may hold, or a named union's
-    /// [type-union-body], beside its fns.
-    pub refns: Vec<RefnDecl>,
     pub span: Span,
 }
 
@@ -653,16 +613,6 @@ pub struct StructDecl {
     /// Auto-qualifiers, e.g. `canbe Mut`.
     pub auto_qualifiers: Vec<TypeRef>,
     pub fields: Vec<FieldDecl>,
-    /// [fn-attached] Functions written **inside** the body: declared on the
-    /// type, so they travel with it wherever it is imported and take their
-    /// visibility from it. Hoisted to module level by desugaring, which is
-    /// where they get their attachment (a named union's body is hoisted the
-    /// same way, `TypeDecl::fns` [type-union-body]).
-    pub fns: Vec<FnDecl>,
-    /// [qual-refn-type] Refinements written in the body: the type's author
-    /// stating what its own functions do to a generic claim
-    /// (`refn add(list: Mut List<T>, elem: T) => list: +NonEmpty`).
-    pub refns: Vec<RefnDecl>,
     /// [linear-group] `linear struct X` — the exactly-once obligation,
     /// declared as a modifier (user decision 2026-09-12; replaces the
     /// `: Linear<self>` group entry). A generic struct with a
@@ -716,28 +666,25 @@ pub struct Obligation {
 }
 
 /// [obligation-by] [fn-by] What follows `by`: the scope a `compfn` is taken
-/// from. A lowercase dotted path — a module (`auto`, `json`; matched against
-/// the program's module paths by suffix, so `by auto` reaches `std.core.auto`
-/// without an import) or, in the function form, a `compfn` named directly.
+/// from. A module (`auto/`, `json/`; matched against the program's module
+/// paths by suffix, so `by auto/` reaches `std/core/auto` without an import)
+/// or a `compfn` named directly (`by auto`, `by mymod/auto`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ByRef {
     pub path: Vec<Ident>,
-    /// [obligation-by] The `@` selector, when written, settling the two
-    /// readings a one-segment path can have: `by @auto` names the **module**
-    /// `auto` — a module always stands on the right of an `@`, as in
-    /// `size@list` — and `by auto@mymod` the **comptime fn** `auto` declared in
-    /// module `mymod`, the call selector [fn-overload-at]. Without one, a name
-    /// that is both a module and a comptime fn is refused as ambiguous (user
-    /// decisions 2026-09-29).
+    /// [obligation-by] [path-slash] How the path is marked: a trailing `/`
+    /// (`by auto/`) says the path is a **module**, `by mymod/auto` says it is
+    /// the **comptime fn** `auto` declared in module `mymod`, the call
+    /// selector [fn-overload-at]; an unmarked name is the comptime fn.
     pub at: Option<ByAt>,
     pub span: Span,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ByAt {
-    /// `by @auto`: the path is a module.
+    /// `by auto/`: the path is a module.
     Module(Span),
-    /// `by auto@module.path`: the path is a comptime fn declared in that module.
+    /// `by module/auto`: the path is a comptime fn declared in that module.
     Fn(Vec<Ident>),
 }
 
@@ -1260,12 +1207,9 @@ pub struct QualifierDecl {
     pub of: Type,
     /// Field type overrides for predicate qualifiers on structs.
     pub field_overrides: Vec<FieldDecl>,
-    /// Functions defined in the qualifier body (e.g. `qualifies`).
-    pub fns: Vec<FnDecl>,
-    /// Refinements of *other* functions [qual-refn]: extra deductions this
-    /// qualifier claims for functions it does not own, in scope wherever
-    /// the qualifier is.
-    pub refns: Vec<RefnDecl>,
+    /// The `qualifies` function of the body, the only function a qualifier's
+    /// body holds [body-member].
+    pub qualifies: Option<FnDecl>,
     /// True when the declaration had a `{ ... }` body (predicate qualifier).
     pub has_body: bool,
     /// [comptime-qualifier] `comptime qualifier Short(c: Char) for Field`: a
@@ -1480,29 +1424,6 @@ pub struct FnDecl {
     /// outward.
     pub block: String,
     pub name: Ident,
-    /// [fn-type-named] When this fn is **named after a type**
-    /// (`fn Mut List<T>(...)`, `fn Ok<T>(...)`), the type as written. `name`
-    /// then holds the canonical key derived from it (qualifiers sorted, then
-    /// the base, generics dropped — `Mut List<T>` → `"Mut List"`), and
-    /// `generics` holds the type's own type parameters. `None` for an
-    /// ordinary lowercase-named fn. A type-named fn constructs values of the
-    /// named type and is not callable with dot-notation [fn-type-named].
-    pub type_name: Option<Type>,
-    /// [fn-attached] The type this fn is **declared on**, set when a fn written
-    /// *inside* a struct body — or a named union's [type-union-body] — was
-    /// hoisted to module level (user decision
-    /// 2026-09-26). An ordinary top-level overload with two extra properties —
-    /// it *travels with the type* (importing `Person` imports it, so it is in
-    /// scope wherever the type is usable) and it is the **default selection**
-    /// for an implicit parameter of the same name and shape
-    /// [implicit-resolve]. Its visibility is the struct's.
-    ///
-    /// The *other* attachment route — being the file's fulfilment of one of the
-    /// struct's obligations — leaves nothing on the AST: it is a fact about the
-    /// pair, worked out in resolution (`Resolution::attached`), since the
-    /// obligation's group has to be resolved first. Read the two together
-    /// through the checker's `attached_to`.
-    pub scoped_to: Option<Ident>,
     /// [comptime-bound] `comptime fn`: a compile-time function, the scope in which
     /// the comptime syntax (`inline for`, `v.[field]`, `T.fields`, `refuse`) is
     /// legal. **Not callable**: a generic one exists only to be instantiated
@@ -2080,10 +2001,10 @@ pub struct TypeRef {
     /// does — a return, a union arm (`(T in xs)?`). Empty on a
     /// field or parameter (the source is the value's, not the type's).
     pub from: Vec<Ident>,
-    /// [cmp-carry] `cmp@Person` in a type-argument position: the selector
-    /// naming which `cmp` this identity is — a type (`@Person`, an
-    /// `@`-scoped canonical [fn-attached]) or a module (`@core.list`,
-    /// dotted, [fn-overload-at]). Only a function **identity** carries one;
+    /// [cmp-carry] A function identity in a type-argument position
+    /// (`Person.cmp`, `core/list/cmp`): the selector
+    /// naming which `cmp` this identity is — a type or a module
+    /// [fn-overload-at]. Only a function **identity** carries one;
     /// a type never does, so a selector here is what tells the two apart
     /// without knowing the slot.
     pub at: Option<Ident>,
@@ -2338,9 +2259,6 @@ pub enum Stmt {
         with_items: Vec<Expr>,
         span: Span,
     },
-    /// [fn-rename] `rename fn add2 = add(a: Int, b: Int)` inside a block:
-    /// in force from this line to the end of the enclosing scope.
-    Rename(RenameDecl),
     /// A bare expression statement.
     Expr(Expr),
     /// [comptime-inline] A comptime construct, legal only inside a `comptime
@@ -2472,7 +2390,6 @@ impl Stmt {
             | Stmt::Retype { span, .. }
             | Stmt::CompoundAssign { span, .. }
             | Stmt::Use { span, .. } => *span,
-            Stmt::Rename(decl) => decl.span,
             Stmt::Alias(decl) => decl.span,
             Stmt::Expr(e) => e.span(),
             Stmt::Comp(c) => c.span(),
@@ -2593,39 +2510,24 @@ pub enum Expr {
     },
     /// `callee(args)` — including dot-notation `list.size()` which is kept
     /// as a `Field` callee and normalized later.
-    /// [fn-overload-at] `add@core.list(x)`, or `xs.add@core.list(x)` in dot
-    /// form: the *module* whose overload is meant, written where scope
+    /// [fn-overload-at] `core/list/add(x)`, or `xs.(core/list/add)(x)` in
+    /// dot form: the *module* whose overload is meant, written where scope
     /// precedence would otherwise choose [fn-overload-scope]. Also valid as
-    /// a value (`describe@main` passed to a higher-order function), which is
+    /// a value (`main/describe` passed to a higher-order function), which is
     /// how an overloaded name is disambiguated in a non-call position.
     Scoped {
-        /// The dot-notation receiver, when written as `base.name@module(..)`.
+        /// The dot-notation receiver, when written as `base.(module/name)(..)`.
         base: Option<Box<Expr>>,
         name: Ident,
         /// The module path, as written (`std.core.list`).
         module: Vec<Ident>,
         span: Span,
     },
-    /// [effect-at] `close@Fs(s)`, or `s.close@Fs()` in dot form: the
-    /// *effect* whose member is meant, written where two effects declare
-    /// the same member name [effect-member-overload]. The effect is named
-    /// bare; a generic instance is pinned with the call's type arguments
-    /// (`next_random@Random<Int>()`), which keep their
-    /// [effect-disambiguation] meaning.
-    EffectScoped {
-        /// The dot-notation receiver, when written as `base.name@Effect(..)`.
-        base: Option<Box<Expr>>,
-        name: Ident,
-        /// The effect's name, as written (capitalized — a lowercase name
-        /// after `@` is a module path).
-        effect: Ident,
-        span: Span,
-    },
     Call {
         callee: Box<Expr>,
         /// [ctor-sugar] The structure of a type-named callee (`Mut List(1)`,
-        /// `Shapes.Pool(1)`), whose identifier holds only the derived flat key
-        /// ([`crate::parser::flat_key`]); `None` for any other callee.
+        /// `Shapes.Pool(1)`), whose identifier holds only the call as written
+        /// ([`TypeCallee::written`]); `None` for any other callee.
         type_callee: Option<TypeCallee>,
         /// Explicit generic args: `next_random<Int>()`.
         type_args: Vec<Type>,
@@ -3430,7 +3332,6 @@ impl Expr {
             | Expr::Field { span, .. }
             | Expr::TupleIndex { span, .. }
             | Expr::Scoped { span, .. }
-            | Expr::EffectScoped { span, .. }
             | Expr::Call { span, .. }
             | Expr::Index { span, .. }
             | Expr::Tuple { span, .. }
@@ -3497,7 +3398,6 @@ impl Expr {
             | Expr::Field { span, .. }
             | Expr::TupleIndex { span, .. }
             | Expr::Scoped { span, .. }
-            | Expr::EffectScoped { span, .. }
             | Expr::Call { span, .. }
             | Expr::Index { span, .. }
             | Expr::Tuple { span, .. }

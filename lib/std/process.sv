@@ -6,7 +6,7 @@
 // `use HostProcess()`, and a test can provide a handler that records the
 // status instead.
 //
-// Not part of `std.core`, so it is imported: `import std.process`.
+// Not part of `std.core`, so it is imported: `import std/process/`.
 //
 // ```
 // fn usage() [Console, Process] -> Never {

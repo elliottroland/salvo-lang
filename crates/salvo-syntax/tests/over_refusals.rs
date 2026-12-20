@@ -190,7 +190,7 @@ fn over_as_a_declaration_word_leaves_expressions_alone() {
 /// anything else before it that is not a call is refused.
 #[test]
 fn a_function_name_before_over_is_the_function_value_form() {
-    for body in ["    let a = u over Int | Str", "    g(show over A | B)", "    g(x, eq = eq over A | B else { false })", "    g(f@m over A)", "    g(m@E over A)", "    g(Geo.area over A)", "    g(x.f over A)"] {
+    for body in ["    let a = u over Int | Str", "    g(show over A | B)", "    g(x, eq = eq over A | B else { false })", "    g(m/f over A)", "    g(E.m over A)", "    g(Geo.area over A)", "    g(x.f over A)"] {
         let e = first_value(body);
         let arg = match &e {
             Expr::OverFn { arg, .. } => *arg,

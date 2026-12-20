@@ -704,7 +704,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let receiver = match call {
             Expr::Call { callee, .. } => match callee.as_ref() {
                 Expr::Field { base, .. } => !desugar::is_namespace_path(base),
-                Expr::Scoped { base, .. } | Expr::EffectScoped { base, .. } => base.is_some(),
+                Expr::Scoped { base, .. } => base.is_some(),
                 _ => false,
             },
             _ => false,
@@ -739,7 +739,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         match callee {
             Expr::Ident(id) => id.name.clone(),
             Expr::Field { field, .. } => field.name.clone(),
-            Expr::Scoped { name, .. } | Expr::EffectScoped { name, .. } => name.name.clone(),
+            Expr::Scoped { name, .. } => name.name.clone(),
             _ => String::new(),
         }
     }
@@ -919,7 +919,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         match callee.as_ref() {
             Expr::Ident(id) => at.push(id.span.in_copy(n)),
             Expr::Field { field, span: fspan, .. } => at.extend([fspan.in_copy(n), field.span.in_copy(n)]),
-            Expr::Scoped { name, span: s, .. } | Expr::EffectScoped { name, span: s, .. } => at.extend([s.in_copy(n), name.span.in_copy(n)]),
+            Expr::Scoped { name, span: s, .. } => at.extend([s.in_copy(n), name.span.in_copy(n)]),
             _ => {}
         }
         at
@@ -943,7 +943,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             Some((span, messages::call_over_fn_value_place()))
         } else {
             match callee.as_ref() {
-                Expr::Ident(_) | Expr::Scoped { .. } | Expr::EffectScoped { .. } | Expr::SelfScoped { .. } => None,
+                Expr::Ident(_) | Expr::Scoped { .. } | Expr::SelfScoped { .. } => None,
                 Expr::Field { base, .. } if desugar::is_namespace_path(base) => None,
                 other => Some((other.span(), messages::call_over_fn_value_callee())),
             }

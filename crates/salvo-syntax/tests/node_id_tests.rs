@@ -47,7 +47,7 @@ fn every_node_is_numbered_once_and_each_declaration_is_one_run() {
         match item {
             Item::Fn(f) => vm::walk_fn(&mut seen, f),
             Item::Handler(h) => h.fns.iter_mut().for_each(|f| vm::walk_fn(&mut seen, f)),
-            Item::Qualifier(q) => q.fns.iter_mut().for_each(|f| vm::walk_fn(&mut seen, f)),
+            Item::Qualifier(q) => q.qualifies.iter_mut().for_each(|f| vm::walk_fn(&mut seen, f)),
             Item::Struct(s) => s.fields.iter_mut().for_each(|f| vm::walk_field_decl(&mut seen, f)),
             _ => {}
         }

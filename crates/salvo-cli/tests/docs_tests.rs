@@ -115,7 +115,7 @@ fn std_docs_cite_rules_only_in_compilerrules() {
         let word: String = t.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
         const STARTS: &[&str] = &[
             "export", "fn", "struct", "effect", "handler", "qualifier", "type", "platform", "intrinsic", "linear", "iter",
-            "comptime", "send", "actor", "fns", "namespace", "rename", "opaque", "threadsafe", "state", "test", "init",
+            "comptime", "send", "actor", "fns", "namespace", "opaque", "threadsafe", "state", "test", "init",
             "monitor", "mixed", "alias", "any",
         ];
         !word.is_empty()
@@ -190,7 +190,7 @@ fn fn_body_lines(src: &str) -> Vec<(usize, usize)> {
             Item::Effect(e) => add(&e.fns),
             Item::Handler(h) => add(&h.fns),
             Item::Fns(g) => add(&g.fns),
-            Item::Qualifier(q) => add(&q.fns),
+            Item::Qualifier(q) => add(q.qualifies.as_slice()),
             _ => {}
         }
     }

@@ -283,15 +283,8 @@ impl<'b, 'p> Binder<'b, 'p> {
                 for field in &s.fields {
                     self.field_default(field, &[]);
                 }
-                for f in &s.fns {
-                    self.func(f, &[], &[], &[]);
-                }
             }
-            Item::Type(t) => {
-                for f in &t.fns {
-                    self.func(f, &[], &[], &[]);
-                }
-            }
+            Item::Type(_) => {}
             Item::Effect(e) => {
                 for f in &e.fns {
                     self.func(f, &[], &[], &[]);
@@ -302,7 +295,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                 for field in &q.field_overrides {
                     self.field_default(field, &[]);
                 }
-                for f in &q.fns {
+                if let Some(f) = &q.qualifies {
                     self.func(f, &[], &[], &[]);
                 }
             }
@@ -321,7 +314,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                 self.block(&t.body);
                 self.pop();
             }
-            Item::Import(_) | Item::Refn(_) | Item::Rename(_) | Item::EffectAlias(_) | Item::OverParts(_) => {}
+            Item::Import(_) | Item::Refn(_) | Item::EffectAlias(_) | Item::OverParts(_) => {}
         }
     }
 
@@ -690,8 +683,6 @@ impl<'b, 'p> Binder<'b, 'p> {
                 }
                 self.use_avail(handler);
             }
-            // [fn-rename] A callable's new name, not a binding.
-            Stmt::Rename(_) => {}
             // [alias] Its places, which the checker types where they are
             // named; the names themselves are read nowhere (every use holds
             // its place).
@@ -828,13 +819,6 @@ impl<'b, 'p> Binder<'b, 'p> {
                 let bare = self.at_site && !self.site_hidden.contains(&name.name);
                 self.name(name, if bare { ValueRole::Bare } else { ValueRole::Selected });
                 self.at_site = false;
-            }
-            Expr::EffectScoped { base, name, effect, .. } => {
-                if let Some(b) = base {
-                    self.expr(b);
-                }
-                self.name(name, ValueRole::Selected);
-                self.name(effect, ValueRole::Selector);
             }
             Expr::Call { callee, args, named, .. } => {
                 self.expr(callee);

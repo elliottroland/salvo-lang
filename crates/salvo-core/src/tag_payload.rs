@@ -92,7 +92,7 @@ impl MutVisitor for Splitter<'_> {
                 let Expr::Ident(name) = *callee else { unreachable!("led_by_tag matched a call by its identifier") };
                 let tag = written.qualifiers.remove(0);
                 let rest_span = written.qualifiers.first().unwrap_or(&written.owner[0]).span.to(name.span);
-                let rest = Ident { name: salvo_syntax::parser::flat_key(&written), span: rest_span };
+                let rest = Ident { name: written.written(), span: rest_span };
                 let payload = Expr::Call { callee: Box::new(Expr::Ident(rest)), type_callee: Some(written), type_args, args, named, span: rest_span.to(span) };
                 Expr::Tag { tag, payload: Box::new(payload), dot: false, span }
             }

@@ -1,6 +1,6 @@
 // Filesystem paths: the `Path` type and the operations that take one
 // apart and put one together (parent directory, file name, extension,
-// joining). Import it with `import std.fs.path`.
+// joining). Import it with `import std/fs/path/`.
 //
 // A `Path` is a value of its own rather than a `Str`, so a path cannot be
 // passed where other text is meant, nor the other way round. Every

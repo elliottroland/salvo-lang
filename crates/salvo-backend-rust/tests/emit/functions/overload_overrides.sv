@@ -1,4 +1,4 @@
-// [fn-overload-at] [fn-rename] The caller's two overrides on the Rust backend.
+// [fn-overload-at] The caller's two overrides on the Rust backend.
 
 //--- scope_selectors_and_renames_are_erased
 // The same source and stdout as the Kotlin backend's

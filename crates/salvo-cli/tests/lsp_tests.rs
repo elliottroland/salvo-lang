@@ -725,7 +725,7 @@ fn code_actions_offer_import_quickfix() {
         .contains("unknown handler `DefaultRandom`"));
     assert_eq!(
         diags[0]["data"]["imports"],
-        json!(["std.random.DefaultRandom"]),
+        json!(["std/random/DefaultRandom"]),
         "diagnostic: {:?}",
         diags[0]
     );
@@ -748,11 +748,11 @@ fn code_actions_offer_import_quickfix() {
     let action = &actions[0];
     assert_eq!(
         action["title"].as_str(),
-        Some("Add `import std.random.DefaultRandom`")
+        Some("Add `import std/random/DefaultRandom`")
     );
     assert_eq!(action["kind"].as_str(), Some("quickfix"));
     let edit = &action["edit"]["changes"][&uri][0];
-    assert_eq!(edit["newText"].as_str(), Some("import std.random.DefaultRandom\n"));
+    assert_eq!(edit["newText"].as_str(), Some("import std/random/DefaultRandom\n"));
     // No existing imports: inserted at the top of the file.
     assert_eq!(edit["range"]["start"], json!({"line": 0, "character": 0}));
 
@@ -786,7 +786,7 @@ fn goto_definition_resolves_names() {
     let uri = format!("file://{}", root.join("main.sv").display());
     let shapes_uri = format!("file://{}", root.join("shapes.sv").display());
     // Lines (0-based):
-    // 0 import shapes.Point
+    // 0 import shapes/Point
     // 1
     // 2 effect Beeper {
     // 3     fn beep() -> Int
@@ -1893,10 +1893,10 @@ qualifier Inside(box: Box) for Key {
     fn qualifies(key: Key, box: Box) -> Bool {
         return box.n > 0
     }
-
-    // Bumping never empties the box.
-    refn bump(box: Mut Box) => box: preserve Inside
 }
+// Bumping never empties the box.
+refn bump(box: Mut Box) => box: preserve Inside
+
 
 fn bump(box: Mut Box) [] -> None => box: Mut {
     box.n = box.n + 1
@@ -1934,7 +1934,7 @@ fn wrap(box: Mut Box) [] -> None
         "unexpected hover: {value}"
     );
     assert!(
-        value.contains("- `[box: preserve Inside]` — from `Inside`"),
+        value.contains("- `[box: preserve Inside]` — from `Box`"),
         "expected the preserve entry: {value}"
     );
     assert!(
@@ -2196,7 +2196,7 @@ fn hover_shows_module_docs_where_a_module_is_named() {
         "// AWS services, modelled as actors.\n\
          //\n\
          // Start with [ProfileCredentials].\n\
-         import std.time.Duration\n\
+         import std/time/Duration\n\
          \n\
          // Where a profile's credentials are read from.\n\
          export struct ProfileCredentials {\n    profile: Str = \"default\",\n    path: Str\n}\n",
@@ -2214,9 +2214,9 @@ fn hover_shows_module_docs_where_a_module_is_named() {
     .unwrap();
     // Line numbers matter below; keep this source in sync with them.
     let source = "\
-import aws.ProfileCredentials
-import shop.shapes.label
-import std.time
+import aws/ProfileCredentials
+import shop/shapes/label
+import std/time/
 
 fn label(n: Int) -> Str {
     return \"own ${n}\"
@@ -2225,8 +2225,8 @@ fn label(n: Int) -> Str {
 fn show() [Console] {
     let creds = ProfileCredentials {path: \"~/.aws/credentials\"}
     println(creds.path)
-    println(label@shapes(1))
-    println(label@main(2))
+    println(shapes/label(1))
+    println(main/label(2))
 }
 ";
     std::fs::write(root.join("salvo/main.sv"), source).unwrap();
@@ -2288,8 +2288,8 @@ fn show() [Console] {
     let std_path = std_uri.trim_start_matches("file://");
     assert!(std::fs::read_to_string(std_path).unwrap().contains("struct Duration"), "{std_path}");
 
-    // An `@module` selector, written as a suffix [mod-suffix]: the full path.
-    let value = hover(&mut lsp, 34, &uri, 11, 20);
+    // A `module/name` selector, written as a suffix [mod-suffix]: the full path.
+    let value = hover(&mut lsp, 34, &uri, 11, 14);
     assert!(value.starts_with("```salvo\nmodule shop.shapes\n```"), "{value}");
     assert!(value.contains("Shapes for the shop."), "{value}");
 
@@ -2299,11 +2299,11 @@ fn show() [Console] {
     assert!(value.contains("struct ProfileCredentials"), "{value}");
     assert!(value.contains("Where a profile's credentials are read from."), "{value}");
 
-    // The fn at `label@shapes(1)` is the other module's — the origin line
-    // says so — and `@main` hovers as this file.
-    let value = hover(&mut lsp, 36, &uri, 11, 14);
+    // The fn at `shapes/label(1)` is the other module's — the origin line
+    // says so — and `main/` hovers as this file.
+    let value = hover(&mut lsp, 36, &uri, 11, 21);
     assert!(value.contains("From `shop.shapes`."), "{value}");
-    let value = hover(&mut lsp, 38, &uri, 12, 19);
+    let value = hover(&mut lsp, 38, &uri, 12, 14);
     assert!(value.starts_with("```salvo\nmodule main\n```"), "{value}");
     assert!(value.contains("This file."), "{value}");
 
@@ -3536,7 +3536,7 @@ fn inside(b: Bag) -> Int {
 }
 ";
     let main = "\
-import bag.Bag
+import bag/Bag
 
 fn outside(b: Bag) -> Int {
     return b.
@@ -3825,7 +3825,7 @@ fn a_slow_pass_dumps_the_analysed_buffer() {
     lsp.child.wait().expect("failed to wait for salvo lsp");
 }
 
-/// [fn-type-named] A type-named constructor hovers as its **readable** type
+/// [ctor-sugar] A type-named constructor hovers as its **readable** type
 /// (`fn Mut Map<K, V canbe linear>…`), not its canonical key (`Mut_Map`).
 /// Regression for the hover showing the mangled backend identifier after
 /// collection constructors became type-named functions.
@@ -4313,7 +4313,7 @@ fn quickfixes_answer_the_diagnostics_they_are_keyed_on() {
         ("non-exhaustive `when`", "Add the 2 missing arms", "is \"b\" {\n            todo!()"),
         ("does not implement `Beeper.boop()`", "Implement the 1 missing member of `Loud`", "    }\n\n    fn boop() -> Str {\n        todo!()"),
         ("`xs` is kept by default", "Declare the move", "-> List<Int> => !xs {"),
-        ("no matching overload for `to_str(Point)`", "Add `: ToStr<self> by auto`", "struct Point : ToStr<self> by auto {"),
+        ("no matching overload for `to_str(Point)`", "Add `: ToStr<self> by auto/`", "struct Point : ToStr<self> by auto/ {"),
         ("this `::` converts nothing", "Remove the `::`", "let _w = num(3)\n"),
     ] {
         let diag = diags
@@ -4441,12 +4441,12 @@ fn organize_imports_sorts_the_imports_it_keeps() {
     std::fs::write(root.join("extras.sv"), "export fn unit() -> Int {\n    return 1\n}\n").unwrap();
     let mut lsp = start(&root);
     let uri = format!("file://{}", root.join("main.sv").display());
-    let text = "import shapes.area\nimport extras.unit\n\nfn main() -> Int {\n    return area(unit())\n}\n";
+    let text = "import shapes/area\nimport extras/unit\n\nfn main() -> Int {\n    return area(unit())\n}\n";
     set_text(&mut lsp, &uri, 1, text);
     let actions = code_actions(&mut lsp, 2, &uri, &[], Some(json!(["source.organizeImports"])));
     let action = actions.iter().find(|a| a["title"] == json!("Organize imports")).unwrap_or_else(|| panic!("{actions:?}"));
     let fixed = apply_edits(text, action["edit"]["changes"][&uri].as_array().unwrap());
-    assert!(fixed.starts_with("import extras.unit\nimport shapes.area\n\nfn main"), "{fixed}");
+    assert!(fixed.starts_with("import extras/unit\nimport shapes/area\n\nfn main"), "{fixed}");
 }
 
 // [lsp-stub] A program that declares platform fns is offered the host
@@ -4705,13 +4705,13 @@ fn comptime_bodies_hover_from_the_models_declarations() {
     // The binder and a call with a selector.
     let value = hover_at(&mut lsp, "field in", 0, 1);
     assert!(value.contains("field: Field") && value.contains("One field of a"), "{value}");
-    let value = hover_at(&mut lsp, "append@string", 0, 2);
+    let value = hover_at(&mut lsp, "(string/append)", 0, 9);
     assert!(value.contains("fn append"), "a call with an `@module`: {value}");
     let value = hover_at(&mut lsp, "Str(\"{\")", 0, 1);
     assert!(value.contains("Str"), "a type-named constructor: {value}");
 }
 
-const COMPTIME_TUPLE_DEMO: &str = "comptime fn to_json<T is Tuple>(t: T) -> Str {\n    let json = Mut Str(\"[\")\n    [for index in T.indices] {\n        json.append@string(\"x\")\n        json.append@string(to_json@[site](t.[index]))\n        [if !index.last] {\n            json.append@string(\", \")\n        }\n    }\n    return json\n}\n";
+const COMPTIME_TUPLE_DEMO: &str = "comptime fn to_json<T is Tuple>(t: T) -> Str {\n    let json = Mut Str(\"[\")\n    [for index in T.indices] {\n        json.(string/append)(\"x\")\n        json.(string/append)(to_json@[site](t.[index]))\n        [if !index.last] {\n            json.(string/append)(\", \")\n        }\n    }\n    return json\n}\n";
 
 // [lsp-comptime-help] [comptime-tuple] A binder of a tuple's `T.indices` is
 // an `Index`: hover and completion take its words from that declaration.
@@ -4742,7 +4742,7 @@ fn comptime_tuple_indices_hover_and_complete_from_index() {
 
     let mut version = 1;
     let mut complete_after = |lsp: &mut Lsp, typed: &str| -> Vec<String> {
-        let replaced = t.replacen("        json.append@string(\"x\")\n", &format!("        {typed}\n"), 1);
+        let replaced = t.replacen("        json.(string/append)(\"x\")\n", &format!("        {typed}\n"), 1);
         version += 1;
         set_text(lsp, &uri, version, &replaced);
         let (line, col) = pos_of(&replaced, &format!("        {typed}\n"), 0, 8 + typed.len());
@@ -4777,7 +4777,7 @@ fn comptime_bodies_navigate_complete_and_fix() {
     let t = COMPTIME_DEMO;
     let mut id = 1;
     // Go to definition: a call by name, with its `@module`, and a constructor.
-    for (needle, shift) in [("append@string", 2usize), ("Str(\"{\")", 1)] {
+    for (needle, shift) in [("(string/append)", 9usize), ("Str(\"{\")", 1)] {
         let (line, col) = pos_of(t, needle, 0, shift);
         id += 1;
         send(&mut lsp.stdin, json!({"jsonrpc":"2.0","id":id,"method":"textDocument/definition","params":{"textDocument":{"uri":uri},"position":{"line":line,"character":col}}}));
@@ -4794,10 +4794,10 @@ fn comptime_bodies_navigate_complete_and_fix() {
         let target = result["uri"].as_str().unwrap_or_else(|| panic!("no definition for `{needle}`: {result}"));
         assert!(target.ends_with("core/comptime.sv"), "`{needle}` goes to {target}");
     }
-    // Completion: scenarios replace the line `        json.append@string("x")`.
+    // Completion: scenarios replace the line `        json.(string/append)("x")`.
     let mut version = 1;
     let mut complete_after = |lsp: &mut Lsp, typed: &str| -> Vec<String> {
-        let replaced = t.replacen("        json.append@string(\"x\")\n", &format!("        {typed}\n"), 1);
+        let replaced = t.replacen("        json.(string/append)(\"x\")\n", &format!("        {typed}\n"), 1);
         version += 1;
         set_text(lsp, &uri, version, &replaced);
         let (line, col) = pos_of(&replaced, &format!("        {typed}\n"), 0, 8 + typed.len());
@@ -4896,7 +4896,7 @@ fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
 ///   is the first parameter, so the active parameter counts it: inside a
 ///   nested dot call (the demo's `"true".eq_not_none(str.substr(pos, pos +
 ///   4))` highlighted `start` at `pos + 4`), after `?.`, in a chain, through
-///   a `name@module` selector, and not in the plain call; a fn type's `->`
+///   a `module/name` selector, and not in the plain call; a fn type's `->`
 ///   in a parameter does not end the parameter list;
 /// - `namespace path` [lsp-completion] [mod-namespace]: after `Json.`
 ///   wherever a type is written — a field type inside the namespace, a type
@@ -5024,7 +5024,7 @@ fn walk(cursor: Mut Cursor(?r)) [] -> None => cursor {{
     // 8     let o: Str? = s
     // 9     let _z = o?.substr(1, 2)
     // 10    let _w = s.substr(0, 4)?.substr(1, 2)
-    // 11    let _v = substr@string(s, 0, 4)
+    // 11    let _v = string/substr(s, 0, 4)
     // 12 }
     let text = "fn same(a: Str, b: Str?, ?eq: (Str, Str) -> Bool) -> Bool {\n    return if b is Str bs { eq(a, bs) } else { false }\n}\n\nfn main() {\n    let s = \"abcdef\"\n    let _x = \"abcd\".same(s.substr(0, 0 + 4))\n    let _y = same(\"abcd\", substr(s, 0, 4))\n    let o: Str? = s\n    let _z = o?.substr(1, 2)\n    let _w = s.substr(0, 4)?.substr(1, 2)\n    let _v = string/substr(s, 0, 4)\n}\n";
     let diags = set_text(&mut lsp, &uri, 6, text);
@@ -5171,7 +5171,7 @@ fn the_editor_formats_and_organizes_imports() {
         expect_response(&lsp.rx, id)["result"].clone()
     };
 
-    let text = "import std.random.DefaultRandom\nimport std.heap.Heap\n\nfn main( ) -> Int {\n  return 1\n}\n";
+    let text = "import std/random/DefaultRandom\nimport std/heap/Heap\n\nfn main( ) -> Int {\n  return 1\n}\n";
     set_text(&mut lsp, &uri, 1, text);
     let edits = format(&mut lsp, 2).as_array().cloned().unwrap_or_default();
     assert_eq!(edits.len(), 1, "[formatting] one edit: {edits:?}");
@@ -5183,12 +5183,12 @@ fn the_editor_formats_and_organizes_imports() {
     set_text(&mut lsp, &uri, 3, "fn main( -> Int {\n  return 1\n}\n");
     assert!(format(&mut lsp, 4).is_null(), "[formatting] a document that does not parse");
 
-    let text = "// The app.\n\nimport shapes.area\n// One.\nimport extras.unit\n\nfn main() -> Int {\n    return area(unit())\n}\n";
+    let text = "// The app.\n\nimport shapes/area\n// One.\nimport extras/unit\n\nfn main() -> Int {\n    return area(unit())\n}\n";
     set_text(&mut lsp, &uri, 4, text);
     let actions = code_actions(&mut lsp, 5, &uri, &[], Some(json!(["source.organizeImports"])));
     let action = actions.iter().find(|a| a["title"] == json!("Organize imports")).unwrap_or_else(|| panic!("[organize imports] {actions:?}"));
     let fixed = apply_edits(text, action["edit"]["changes"][&uri].as_array().unwrap());
-    assert!(fixed.starts_with("// The app.\n\n// One.\nimport extras.unit\nimport shapes.area\n\nfn main"), "[organize imports] {fixed}");
+    assert!(fixed.starts_with("// The app.\n\n// One.\nimport extras/unit\nimport shapes/area\n\nfn main"), "[organize imports] {fixed}");
 
     // Each new line as the client leaves it right after Enter, with nothing
     // typed on it yet (an empty line; line 12 before its `}`).
@@ -5590,12 +5590,12 @@ export fn perimeter(s: Square) -> Int {
 ";
     // Line numbers matter below; keep this source in sync with them.
     let main = "\
-import shapes
+import shapes/
 import shapes/corner as tip
 import other/perimeter
 import helpers/half
 import std/time/
-import geo
+import geo/
 
 fn main() -> None {
     let s = Square { side: 3 }

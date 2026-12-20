@@ -453,7 +453,7 @@ fn run<M: crate::expand::ModuleSlot>(
                 // [fn-by] The type stamped at is where the template's bound
                 // parameter stands in its signature, matched against the
                 // declaration's (user decision 2026-11-05): `fn gen() ->
-                // Gen<Point> by random` against `comptime fn gen<T is
+                // Gen<Point> by random/` against `comptime fn gen<T is
                 // Struct>() -> Gen<T>` stamps at `Point`. A template with
                 // the parameter first gives the first parameter's type, the
                 // rule until then; that rule stays the fallback.
@@ -1135,7 +1135,6 @@ impl HoverRecorder<'_> {
             }
             Stmt::Retype { target, .. } => self.expr(target),
             Stmt::Use { handler, .. } => self.expr(handler),
-            Stmt::Rename(_) => {}
             // [alias] Its places are reads where the uses are.
             Stmt::Alias(a) => {
                 self.expr(&a.subject);
@@ -1815,7 +1814,7 @@ fn stamp_test<'w>(
             let hint = if homes.is_empty() {
                 String::new()
             } else {
-                format!("; `{}` is not imported here: add `import {}`", homes.join("`, `"), homes.join("` or `import "))
+                format!("; `{}` is not imported here: add `import {}/`", homes.join("`, `").replace('.', "/"), homes.join("/` or `import ").replace('.', "/"))
             };
             return Err(vec![Diagnostic::error(messages::test_kind_unknown(&kind_name, &hint), kind_span)]);
         }
@@ -2101,7 +2100,7 @@ fn callables(ids: &crate::scope_ids::ScopeIds, decls: &crate::decl_id::DeclIndex
     for (name, entries) in &ids.fns {
         let places = out.entry(name.to_string()).or_default();
         for e in entries.iter().filter(|e| !is_compfn(e.key)) {
-            let place = format!("`{name}@{}`", e.module.0.last().map(String::as_str).unwrap_or(""));
+            let place = format!("`{}/{name}`", e.module.0.last().map(String::as_str).unwrap_or(""));
             if !places.contains(&place) {
                 places.push(place);
             }
@@ -2110,7 +2109,7 @@ fn callables(ids: &crate::scope_ids::ScopeIds, decls: &crate::decl_id::DeclIndex
     for (name, members) in &ids.effect_members {
         let places = out.entry(name.to_string()).or_default();
         for (e, _) in members {
-            let place = format!("`{name}@{}`", e.name());
+            let place = format!("`{}.{name}`", e.name());
             if !places.contains(&place) {
                 places.push(place);
             }
@@ -2818,7 +2817,7 @@ impl<'a> World<'a> {
     ) -> Option<FnDecl> {
         let path: Vec<&str> = by.path.iter().map(|p| p.name.as_str()).collect();
         // The module reading: any unambiguous suffix of the path [mod-suffix],
-        // so `by auto` reaches `std.core.auto` as `size@list` reaches `std.core.list`
+        // so `by auto/` reaches `std.core.auto` as `list/size` reaches `std.core.list`
         // — among the modules the stamping file can see [obligation-by]: its
         // own, what it imports, what is implicitly visible. A project module
         // `auto` is no second candidate for std's `by auto`, nor for a file
@@ -2831,8 +2830,8 @@ impl<'a> World<'a> {
         let mut seen = std::collections::HashSet::new();
         let modules: Vec<&ModulePath> = modules.into_iter().filter(|m| seen.insert(m.to_string())).collect();
         // The function reading: a comptime fn of that name, of the target's
-        // kind, in a module the file can see — or in the module the `@`
-        // selector names.
+        // kind, in a module the file can see — or in the module the
+        // `mod/name` path names.
         let fn_candidates: Vec<&CompFnDecl> = if path.len() == 1 {
             let sel: Option<Vec<&str>> = match &by.at {
                 Some(ByAt::Fn(sel)) => Some(sel.iter().map(|p| p.name.as_str()).collect()),
@@ -2842,23 +2841,14 @@ impl<'a> World<'a> {
         } else {
             Vec::new()
         };
-        // [obligation-by] Both readings fit and nothing was written to choose:
-        // refused, naming the two spellings, rather than defaulting to one
-        // (user decision 2026-09-29).
-        if by.at.is_none() && !modules.is_empty() && !fn_candidates.is_empty() {
-            let module = modules[0];
-            let fn_module = &fn_candidates[0].module;
-            diags.push(Diagnostic::error(
-                messages::obligation_by_ambiguous_by(&by.text(), module, fn_module),
-                by.span,
-            ));
+        // [obligation-by] A module is written with a trailing `/` (`by auto/`):
+        // a name with none is the comptime fn of that name, and a module of the
+        // name with no such fn is that mistake.
+        let want_module = matches!(&by.at, Some(ByAt::Module(_)));
+        if by.at.is_none() && fn_candidates.is_empty() && !modules.is_empty() {
+            diags.push(Diagnostic::error(messages::obligation_by_unmarked_module(&by.text()), by.span));
             return None;
         }
-        let want_module = match &by.at {
-            Some(ByAt::Module(_)) => true,
-            Some(ByAt::Fn(_)) => false,
-            None => !modules.is_empty(),
-        };
         if want_module {
             if modules.len() > 1 {
                 let names: Vec<String> = modules.iter().map(|m| format!("`{m}`")).collect();
@@ -6212,7 +6202,7 @@ impl MutVisitor for Expander<'_> {
                                 let names: Vec<Ident> = qualifiers.iter().map(|q| q.name.clone()).collect();
                                 let (owner, quals) = names.split_last().expect("a qualified arm");
                                 let written = TypeCallee { qualifiers: quals.to_vec(), owner: vec![owner.clone()], dot: false };
-                                id.name = salvo_syntax::parser::flat_key(&written);
+                                id.name = written.written();
                                 *type_callee = Some(written);
                                 // A generic claim over its subject (`Ok<T> of
                                 // T`) is told the subject: `Ok<Str>(value)`.
@@ -6655,7 +6645,6 @@ impl Expander<'_> {
         f.intrinsic = false;
         f.body = None;
         f.exported = false;
-        f.scoped_to = None;
         f.generics.clear();
         f.generic_canbe.clear();
         f.generic_not_canbe.clear();

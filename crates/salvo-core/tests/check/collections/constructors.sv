@@ -1,8 +1,8 @@
-// [col-no-literal] [fn-type-named] [col-by] [col-convert] The collection
+// [col-no-literal] [ctor-sugar] [col-by] [col-convert] The collection
 // constructors — `List(…)`, `Mut Set(…)`, `Map("k": v)` — and the generated
 // constructors and converters, as they type over std.
 
-// [col-no-literal] [fn-type-named] The three constructor forms type as their
+// [col-no-literal] [ctor-sugar] The three constructor forms type as their
 // collections, and `Mut` on the type name builds the mutable one.
 fn the_constructors_type_as_their_collections() -> Int {
     let xs: List<Int> = List(1, 2)
@@ -35,7 +35,7 @@ fn a_named_fieldless_struct_literal() -> Done {
     return Done {}
 }
 
-// [col-no-literal] [fn-type-named] An empty constructor takes its element
+// [col-no-literal] [ctor-sugar] An empty constructor takes its element
 // type from its type arguments or from the position — and says so when there
 // is none. From the constructor's own type arguments, either kind:
 fn from_type_arguments() -> Int {

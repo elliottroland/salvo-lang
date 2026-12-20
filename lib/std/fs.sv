@@ -21,9 +21,9 @@
 // - [RestrictedFs] (`std.fs.restricted`), which wraps either of them and
 //   confines the code under it to one directory.
 //
-// Each lives in its own module, so `import std.fs` brings this surface and
-// nothing else; [Path] comes from `import std.fs.path`, and a program that
-// names `InStream` or `StreamError` imports `std.stream`.
+// Each lives in its own module, so `import std/fs/` brings this surface and
+// nothing else; [Path] comes from `import std/fs/path/`, and a program that
+// names `InStream` or `StreamError` imports `std/stream/`.
 //
 // ```
 // import std/fs/

@@ -106,10 +106,10 @@ namespace Shapes {
     struct Pool canbe Mut {
         size: Int
     }
-}
 
-fn Mut Shapes.Pool(n: Int) [] -> Mut Shapes.Pool {
-    return Mut Shapes.Pool { size: n }
+    constructor fn Pool.Mut.new(n: Int) [] -> Mut Shapes.Pool {
+        return Mut Shapes.Pool { size: n }
+    }
 }
 
 struct Box<T> canbe Mut {

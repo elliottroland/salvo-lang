@@ -81,20 +81,19 @@ fn f() {
     let x = total(add = times, xs)
 }
 
-// ===== Selectors [fn-overload-at] [effect-at] =====
+// ===== Selectors: the `@` that remain are `k@self`, `self@Face`, `name@[site]` =====
 
-//--- a_scope_selector_needs_a_name
-// [fn-overload-at] The selector belongs to a *name*, so writing it after
-// anything else is a parse error naming both places it may go.
+//--- a_module_selector_is_gone
+// A module is written `module/name`: `@` after anything else is a parse error.
 fn probe() -> None {
-    //~ error[fn-overload-at:misplaced]
+    //~ error[at-selector:removed]
     let _n = (1 + 2)@core.list
 }
 
-//--- an_effect_selector_needs_a_name
-// [effect-at] The effect selector follows a name too.
+//--- an_effect_selector_is_gone
+// An effect's member is written `Effect.member`.
 fn probe() -> None {
-    //~ error[effect-at:misplaced]
+    //~ error[at-selector:removed]
     let _n = (1 + 2)@Fs
 }
 

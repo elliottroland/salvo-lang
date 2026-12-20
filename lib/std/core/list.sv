@@ -649,7 +649,7 @@ export fn List.first<T canbe linear>(list: List<T>) [] -> (T in list)? => list {
 // [first] of a list known non-empty: answers the element itself.
 // @compilerrules [col-nonempty, fn-overload-rank]
 export fn NonEmpty.first<T canbe linear>(list: NonEmpty List<T>) [] -> T in list => list {
-    // It delegates to `get`, not to `first`: `first@core.list(list)` would
+    // It delegates to `get`, not to `first`: `core/list/first(list)` would
     // pick *this* overload again (the scope selector names the module, and
     // within it a `NonEmpty` argument still ranks this one first) and recurse
     // forever.

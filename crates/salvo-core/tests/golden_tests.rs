@@ -192,10 +192,10 @@ fn example_resolve_dump_is_stable() {
 #[test]
 fn the_resolve_dump_spells_each_kind_of_name() {
     let shapes = "export struct Point {\n    x: Int\n}\n\nexport fn show(p: Point) -> Str {\n    return \"${p.x}\"\n}\n\nexport fn describe(n: Int) -> Str {\n    return \"${n}\"\n}\n";
-    let main = "import shapes.Point as P\nimport shapes.show\nimport shapes.describe\n\n\
+    let main = "import shapes/Point as P\nimport shapes/show\nimport shapes/describe\n\n\
                 fn describe(s: Str) -> Str => !s {\n    return s\n}\n\n\
                 fn least<T>(a: T, b: T, ?Ordered<T>) -> Bool {\n    return cmp(a, b) < 0\n}\n\n\
-                fn main() [use] {\n    use StdConsole()\n    let p: P = P { x: 1 }\n    println(show(p))\n    println(describe(1))\n    println(describe@main(\"a\"))\n    let n = size(List(1, 2))\n    println(\"${n}\")\n}\n";
+                fn main() [use] {\n    use StdConsole()\n    let p: P = P { x: 1 }\n    println(show(p))\n    println(describe(1))\n    println(main/describe(\"a\"))\n    let n = size(List(1, 2))\n    println(\"${n}\")\n}\n";
     let program = salvo_testkit::front::clean_program("kt", &[("shapes.sv", shapes), ("main.sv", main)]);
     let symbols = salvo_core::Symbols::collect(&program);
     let resolution = salvo_core::resolve(&program);
@@ -219,7 +219,7 @@ fn the_resolve_dump_spells_each_kind_of_name() {
     // and inside a lambda, whose fn type says what it performs, a name
     // nothing written answers is the type phase's.
     let svc = "export effect Clock {\n    fn now() -> Int\n}\n\nexport effects Time = [Clock]\n";
-    let main = "import svc.Time\n\n\
+    let main = "import svc/Time\n\n\
                 fn f(xs: List<Int>, i: Idx(xs) Int) [Time] -> Bool {\n    let k = () -> later()\n    return i is InRange(0, 9) && now() > 0\n}\n";
     let program = salvo_testkit::front::program("kt", &[("svc.sv", svc), ("main.sv", main)]).program;
     let symbols = salvo_core::Symbols::collect(&program);
@@ -248,26 +248,26 @@ fn the_resolve_dump_spells_each_kind_of_name() {
 const STAMPED: &str = "struct Person {
     name: Str
     pair: (Str, Int)
-
-    fn to_json(t: Person) -> Str by to_json
 }
+fn Person.to_json(t: Person) -> Str by to_json
+
 
 comptime fn to_json<T is Struct>(t: T) -> Str {
     let json = Mut Str(\"{\")
     [for field in T.fields] {
-        json.append@string(\"\\\"${field.name}\\\": \")
+        json.(string/append)(\"\\\"${field.name}\\\": \")
         [when field.type.kind] {
-            is Struct { json.append@string([to_json(t.[field])]) }
-            is Union { json.append@string(to_json@[site](t.[field])) }
-            is Tuple { json.append@string([to_json(t.[field])]) }
+            is Struct { json.(string/append)([to_json(t.[field])]) }
+            is Union { json.(string/append)(to_json@[site](t.[field])) }
+            is Tuple { json.(string/append)([to_json(t.[field])]) }
             is FnType { refuse!(\"no functions\") }
-            is Opaque { json.append@string(to_json@[site](t.[field])) }
+            is Opaque { json.(string/append)(to_json@[site](t.[field])) }
         }
         [if !field.last] {
-            json.append@string(\", \")
+            json.(string/append)(\", \")
         }
     }
-    json.append@string(\"}\")
+    json.(string/append)(\"}\")
     return json
 }
 
@@ -275,17 +275,17 @@ comptime fn to_json<T is Tuple>(t: T) -> Str {
     let json = Mut Str(\"[\")
     [for index in T.indices] {
         [when index.type.kind] {
-            is Struct { json.append@string([to_json(t.[index])]) }
-            is Union { json.append@string(to_json@[site](t.[index])) }
-            is Tuple { json.append@string([to_json(t.[index])]) }
+            is Struct { json.(string/append)([to_json(t.[index])]) }
+            is Union { json.(string/append)(to_json@[site](t.[index])) }
+            is Tuple { json.(string/append)([to_json(t.[index])]) }
             is FnType { refuse!(\"no functions\") }
-            is Opaque { json.append@string(to_json@[site](t.[index])) }
+            is Opaque { json.(string/append)(to_json@[site](t.[index])) }
         }
         [if !index.last] {
-            json.append@string(\", \")
+            json.(string/append)(\", \")
         }
     }
-    json.append@string(\"]\")
+    json.(string/append)(\"]\")
     return json
 }
 
@@ -316,9 +316,9 @@ fn the_resolve_dump_shows_what_the_expansion_produced() {
     let file = program.files.iter().position(|f| f.name == "main.sv").unwrap();
     let text = salvo_core::names::dump::dump_file(&program, &resolution, &symbols, file, false);
     for want in [
-        "    // stamped from comptime fn `to_json` (main.sv:8) at `Person`, for the `by` at main.sv:5\n    fn to_json(t: Person@main) -> Str {",
-        "json#{7:13}.append@string(to_json@main(t#{6:16}.name))",
-        "json#{7:13}.append@string(__salvo_comptime_main_to_json_0_@main(t#{6:16}.pair))",
+        "// stamped from comptime fn `to_json` (main.sv:8) at `Person`, for the `by` at main.sv:5\nfn Person.to_json(t: Person@main) -> Str {",
+        "json#{8:9}.append@string(to_json@main(t#{7:19}.name))",
+        "json#{8:9}.append@string(__salvo_comptime_main_to_json_0_@main(t#{7:19}.pair))",
         "// hidden fn for a comptime call `[to_json(…)]` at `(Str, Int)`, made stamping the `by` at main.sv:5: stamped from comptime fn `to_json` (main.sv:27)\nfn __salvo_comptime_main_to_json_0_(t: (Str, Int)) -> Str {",
         "json#{33:9}.append@string(to_json@main(t#{32:37}.1))",
     ] {
@@ -341,7 +341,7 @@ fn the_type_check_dump_shows_what_the_expansion_produced() {
     let file = program.files.iter().position(|f| f.name == "main.sv").unwrap();
     let text = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, false);
     for want in [
-        "    // stamped from comptime fn `to_json` (main.sv:8) at `Person`, for the `by` at main.sv:5\n    fn to_json(t: Person) -> Str {\n        let json: Mut Str = Mut Str(\"{\")",
+        "// stamped from comptime fn `to_json` (main.sv:8) at `Person`, for the `by` at main.sv:5\nfn Person.to_json(t: Person) -> Str {\n    let json: Mut Str = Mut Str(\"{\")",
         "json.append@string(to_json@main(t.name))",
         "json.append@string(__salvo_comptime_main_to_json_0_@main(t.pair))",
         "return json#{as Str}",
@@ -485,7 +485,7 @@ fn the_type_check_dump_shows_a_lowered_pick_as_its_when() {
     assert!(text.contains("    let _k: IntOrStr@main = when t {\n        // desugared from `t ?: 0`\n        is #{kept: Option.Some IntOrStr@main} __kept6_ {\n            __kept6_\n        }\n        is #{last: None} {\n            0#{as IntOrStr@main}\n        }\n    }"), "{text}");
     // The round trip writes the operators, which parse and check back.
     let source = salvo_core::round_trip::write_out(&program, &symbols, &checked, file).text;
-    for want in ["let a: Int = f@main() ?: 0", "let n: Int? = p.name?.size()", "y ?> plus@std.core.basic(_, 1)", "p.name ?: \"none\"", "x ?: (return 2)"] {
+    for want in ["let a: Int = main/f() ?: 0", "let n: Int? = p.name?.size()", "y ?> std/core/basic/plus(_, 1)", "p.name ?: \"none\"", "x ?: (return 2)"] {
         assert!(source.contains(want), "missing `{want}` in:\n{source}");
     }
     assert!(!source.contains("#{") && !source.contains("__pick"), "{source}");

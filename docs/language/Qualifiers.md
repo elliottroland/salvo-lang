@@ -900,7 +900,7 @@ fn half(x: Positive Int) -> Int => x { return inverse(x) }   // a Positive is No
 A function about a qualifier takes the qualifier's name as its head, at the top
 level, in the qualifier's namespace: `fn Positive.half(x: Positive Int) -> Int`
 is called `Positive.half(n)`, `n.half()` or `half(n)`. The qualifier's body holds
-`qualifies` only.
+`qualifies` and field overrides only.
 
 - **Writing the short form is enough.** `Positive Int` means `Positive
   NonZero Int`, transitively; hover shows the whole set.
@@ -1026,11 +1026,6 @@ refn something<T>(list: List<T>, *) => list: +Q2
 
 Both `Q1` and `Q2` are established, since qualifiers compose freely.
 
-<!-- removed by naming P8a -->
-A `@module` selector on the refinement itself (`refn add@core.list(...)`)
-scopes *which* functions it matches, when a same-named function in another
-module should be left alone.
-<!-- end removed by naming P8a -->
 
 **A refinement names its functions as a call does.** Its target is any trailing
 part of a full name, and a module or namespace written in it only narrows what
@@ -1103,12 +1098,6 @@ where std's real `NonEmpty` refinements are: beside the declarations of
 [`List`](../../lib/std/core/list.sv#type-list), `Set`, `Map`, `Deque` and
 `Str`.
 
-<!-- removed by naming P8a -->
-A refinement may also be written inside a qualifier's body, a struct's, a named
-union's, or an opaque type's `{ … }` body, where its owner is the declaration
-around it; the trust is the same. A *constructive* qualifier can hold
-refinements without a `qualifies`.
-<!-- end removed by naming P8a -->
 
 A *constructive* qualifier can have refinements without a `qualifies`:
 `Sorted` cannot be tested at run time and still has something to say about an

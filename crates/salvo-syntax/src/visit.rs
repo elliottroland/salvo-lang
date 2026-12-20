@@ -41,9 +41,6 @@ pub trait Visitor {
 pub fn walk_fn<V: Visitor>(v: &mut V, f: &FnDecl) {
     v.visit_span(&f.span);
     v.visit_ident(&f.name);
-    if let Some(s) = &f.scoped_to {
-        v.visit_ident(s);
-    }
     for g in &f.generics {
         v.visit_ident(g);
     }
@@ -407,19 +404,6 @@ pub fn walk_stmt<V: Visitor>(v: &mut V, s: &Stmt) {
                 walk_expr(v, &b.place);
             }
         }
-        Stmt::Rename(r) => {
-            v.visit_span(&r.span);
-            v.visit_ident(&r.name);
-            v.visit_ident(&r.target);
-            for g in &r.generics {
-                v.visit_ident(g);
-            }
-            for p in &r.params {
-                v.visit_span(&p.span);
-                v.visit_ident(&p.name);
-                walk_type(v, &p.ty);
-            }
-        }
         Stmt::Expr(e) => walk_expr(v, e),
         Stmt::Comp(c) => walk_comp_stmt(v, c),
     }
@@ -647,19 +631,6 @@ pub fn walk_expr<V: Visitor>(v: &mut V, e: &Expr) {
             for m in module {
                 v.visit_ident(m);
             }
-        }
-        Expr::EffectScoped {
-            base,
-            name,
-            effect,
-            span,
-        } => {
-            v.visit_span(span);
-            if let Some(b) = base {
-                walk_expr(v, b);
-            }
-            v.visit_ident(name);
-            v.visit_ident(effect);
         }
         Expr::Call {
             callee,

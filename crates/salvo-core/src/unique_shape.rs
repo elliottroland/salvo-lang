@@ -91,10 +91,9 @@ fn spelled(name: &str) -> (&'static str, bool) {
 /// [op-unique-shape] Which unique shape `f` has, if any: a row's name, its
 /// explicit arity, and its return type where the row names one
 /// (`written_ret_is` says whether a written type is std's scalar of a name).
-/// A type-named fn (`fn Mut List<T>(…)`) is a constructor, never a shape.
 fn shape_of(f: &FnDecl, written_ret_is: &dyn Fn(&Type, &str) -> bool) -> Option<&'static str> {
     let (name, arity, ret) = SHAPES.iter().find(|(n, _, _)| *n == shape_name(f))?;
-    if f.type_name.is_some() || f.params.iter().filter(|p| !p.implicit).count() != *arity {
+    if f.params.iter().filter(|p| !p.implicit).count() != *arity {
         return None;
     }
     let fits = match ret {
@@ -836,7 +835,7 @@ pub fn check_program<'p>(
                 }
                 Item::Qualifier(q) => {
                     let outer: Vec<&str> = q.generics.iter().map(|g| g.name.as_str()).collect();
-                    for f in &q.fns {
+                    if let Some(f) = &q.qualifies {
                         ctx.check(file, f, &outer, errors, &mut refused);
                     }
                 }

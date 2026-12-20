@@ -45,7 +45,6 @@ pub fn number(module: &mut Module) {
         match item {
             Item::Import(i) => import(&mut n, i),
             Item::Refn(r) => refn(&mut n, r),
-            Item::Rename(r) => rename(&mut n, r),
             Item::Namespace(ns) => namespace(&mut n, ns),
             Item::Test(t) => test(&mut n, t),
             _ => {}
@@ -96,12 +95,12 @@ pub fn number(module: &mut Module) {
                 h.init = init;
             }
             Item::Qualifier(q) => {
-                let mut fns = std::mem::take(&mut q.fns);
+                let mut fns: Vec<FnDecl> = q.qualifies.take().into_iter().collect();
                 run(&mut n, 0, &mut |n| qualifier_decl(n, q));
                 for (i, f) in fns.iter_mut().enumerate() {
                     run(&mut n, i as u32 + 1, &mut |n| fn_decl(n, f));
                 }
-                q.fns = fns;
+                q.qualifies = fns.pop();
             }
             Item::Fns(g) => {
                 let mut fns = std::mem::take(&mut g.fns);
@@ -124,7 +123,7 @@ pub fn number(module: &mut Module) {
                 }
                 g.fns = fns;
             }
-            Item::Import(_) | Item::Refn(_) | Item::Rename(_) | Item::Namespace(_) | Item::Test(_) => {}
+            Item::Import(_) | Item::Refn(_) | Item::Namespace(_) | Item::Test(_) => {}
         }
     }
     module.node_ranges = ranges;
@@ -138,7 +137,6 @@ pub fn walk_module<V: MutVisitor>(v: &mut V, module: &mut Module) {
         match item {
             Item::Import(i) => import(v, i),
             Item::Refn(r) => refn(v, r),
-            Item::Rename(r) => rename(v, r),
             Item::Namespace(ns) => namespace(v, ns),
             Item::Test(t) => test(v, t),
             _ => {}
@@ -182,12 +180,12 @@ pub fn walk_module<V: MutVisitor>(v: &mut V, module: &mut Module) {
                 h.init = init;
             }
             Item::Qualifier(q) => {
-                let mut fns = std::mem::take(&mut q.fns);
+                let mut fns: Vec<FnDecl> = q.qualifies.take().into_iter().collect();
                 qualifier_decl(v, q);
                 for f in fns.iter_mut() {
                     fn_decl(v, f);
                 }
-                q.fns = fns;
+                q.qualifies = fns.pop();
             }
             Item::Fns(g) => {
                 let mut fns = std::mem::take(&mut g.fns);
@@ -208,7 +206,7 @@ pub fn walk_module<V: MutVisitor>(v: &mut V, module: &mut Module) {
                 }
                 g.fns = fns;
             }
-            Item::Import(_) | Item::Refn(_) | Item::Rename(_) | Item::Namespace(_) | Item::Test(_) => {}
+            Item::Import(_) | Item::Refn(_) | Item::Namespace(_) | Item::Test(_) => {}
         }
     }
 }
@@ -311,8 +309,6 @@ fn fn_decl<V: MutVisitor>(n: &mut V, f: &mut FnDecl) {
         is_constructor: _,
         block: _,
         name,
-        type_name,
-        scoped_to,
         compfn,
         by,
         stamped,
@@ -334,12 +330,6 @@ fn fn_decl<V: MutVisitor>(n: &mut V, f: &mut FnDecl) {
     } = f;
     n.visit_span(span);
     n.visit_ident(name);
-    if let Some(t) = type_name {
-        vm::walk_type(n, t);
-    }
-    if let Some(s) = scoped_to {
-        n.visit_ident(s);
-    }
     if let Some(CompFn { bound, span }) = compfn {
         n.visit_span(span);
         if let Some((_, id)) = bound {
@@ -412,8 +402,6 @@ fn struct_decl<V: MutVisitor>(n: &mut V, s: &mut StructDecl) {
         obligations: obls,
         auto_qualifiers,
         fields,
-        fns,
-        refns,
         linear: _,
         opaque: _,
         noremote: _,
@@ -445,14 +433,6 @@ fn struct_decl<V: MutVisitor>(n: &mut V, s: &mut StructDecl) {
     for f in fields {
         field(n, f);
     }
-    // Hoisted to module level by the per-file expansion [fn-attached]; a
-    // module numbered before it holds them here.
-    for f in fns {
-        fn_decl(n, f);
-    }
-    for r in refns {
-        refn(n, r);
-    }
 }
 
 fn type_decl<V: MutVisitor>(n: &mut V, t: &mut TypeDecl) {
@@ -475,8 +455,6 @@ fn type_decl<V: MutVisitor>(n: &mut V, t: &mut TypeDecl) {
         auto_qualifiers,
         alias,
         obligations: obls,
-        fns,
-        refns,
         span,
     } = t;
     n.visit_span(span);
@@ -492,13 +470,6 @@ fn type_decl<V: MutVisitor>(n: &mut V, t: &mut TypeDecl) {
         vm::walk_type(n, a);
     }
     obligations(n, obls);
-    // [type-union-body] Hoisted as a struct body's are [fn-attached].
-    for f in fns {
-        fn_decl(n, f);
-    }
-    for r in refns {
-        refn(n, r);
-    }
 }
 
 fn effect_decl<V: MutVisitor>(n: &mut V, e: &mut EffectDecl) {
@@ -576,8 +547,7 @@ fn qualifier_decl<V: MutVisitor>(n: &mut V, q: &mut QualifierDecl) {
         value_slots,
         of,
         field_overrides,
-        fns: _,
-        refns,
+        qualifies: _,
         has_body: _,
         comptime: _,
         span,
@@ -596,9 +566,6 @@ fn qualifier_decl<V: MutVisitor>(n: &mut V, q: &mut QualifierDecl) {
     vm::walk_type(n, of);
     for f in field_overrides {
         field(n, f);
-    }
-    for r in refns {
-        refn(n, r);
     }
 }
 
@@ -635,17 +602,6 @@ fn refn<V: MutVisitor>(n: &mut V, r: &mut RefnDecl) {
     }
 }
 
-fn rename<V: MutVisitor>(n: &mut V, r: &mut RenameDecl) {
-    let RenameDecl { docs: _, name, target, generics, params, span } = r;
-    n.visit_span(span);
-    n.visit_ident(name);
-    n.visit_ident(target);
-    idents(n, generics);
-    for p in params {
-        param(n, p);
-    }
-}
-
 /// Flattened before resolution [mod-namespace]; a module numbered before that
 /// holds its declarations here, among the file's own nodes.
 fn namespace<V: MutVisitor>(n: &mut V, ns: &mut NamespaceDecl) {
@@ -656,7 +612,6 @@ fn namespace<V: MutVisitor>(n: &mut V, ns: &mut NamespaceDecl) {
         match item {
             Item::Import(i) => import(n, i),
             Item::Refn(r) => refn(n, r),
-            Item::Rename(r) => rename(n, r),
             Item::Namespace(ns) => namespace(n, ns),
             Item::Test(t) => test(n, t),
             Item::Fn(f) => fn_decl(n, f),
@@ -676,7 +631,7 @@ fn namespace<V: MutVisitor>(n: &mut V, ns: &mut NamespaceDecl) {
             }
             Item::Qualifier(q) => {
                 qualifier_decl(n, q);
-                for f in &mut q.fns {
+                if let Some(f) = &mut q.qualifies {
                     fn_decl(n, f);
                 }
             }

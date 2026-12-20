@@ -49,9 +49,6 @@ pub enum TokenKind {
     KwWith,
     KwCanbe,
     KwProvenance,
-    /// `rename fn add2 = add(a: Int, b: Int)` — a scope-local name for one
-    /// overload, which stops answering to its own name [fn-rename].
-    KwRename,
     /// `refn` — a qualifier *refinement* of an existing function
     /// [qual-refn].
     KwRefn,
@@ -181,7 +178,6 @@ pub const KEYWORDS: &[(&str, TokenKind)] = &[
     ("canbe", TokenKind::KwCanbe),
     ("provenance", TokenKind::KwProvenance),
     ("refn", TokenKind::KwRefn),
-    ("rename", TokenKind::KwRename),
     ("is", TokenKind::KwIs),
     ("if", TokenKind::KwIf),
     ("elif", TokenKind::KwElif),

@@ -210,7 +210,7 @@ fn main() [use] {
 //= 2 -4 15 15
 //= 532
 
-// [cmp-carry] [fn-type-named] A collection constructor carries the identity
+// [cmp-carry] [ctor-sugar] A collection constructor carries the identity
 // it is given by `hash =`/`eq =`, empty or not (ROADMAP §0j step 1; a
 // literal took it from the position until [col-no-literal]).
 //--- literal_identity

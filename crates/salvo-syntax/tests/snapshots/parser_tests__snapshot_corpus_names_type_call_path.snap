@@ -26,8 +26,6 @@ Module {
                     name: "calls",
                     span: 245..250,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -129,7 +127,7 @@ Module {
                                 value: Call {
                                     callee: Ident(
                                         Ident {
-                                            name: "Mut_Shapes.Pool",
+                                            name: "Mut Shapes.Pool",
                                             span: 290..305,
                                         },
                                     ),
@@ -238,7 +236,7 @@ Module {
                                 value: Call {
                                     callee: Ident(
                                         Ident {
-                                            name: "Mut_NonEmpty_List",
+                                            name: "Mut NonEmpty List",
                                             span: 352..369,
                                         },
                                     ),
@@ -331,7 +329,7 @@ Module {
                                 value: Call {
                                     callee: Ident(
                                         Ident {
-                                            name: "Foo_Bar",
+                                            name: "Foo Bar",
                                             span: 408..415,
                                         },
                                     ),

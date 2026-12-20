@@ -187,7 +187,7 @@
 // shared freely. Only its own thread may park on it.
 //
 // ```no-check
-// import std.runtime
+// import std/runtime/
 //
 // // Sleeps the calling thread until `ready` answers true, looking again
 // // at least every millisecond.

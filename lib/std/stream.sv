@@ -78,7 +78,7 @@
 // throughout, never a mix.
 //
 // Streams are not part of `std.core`: a program that uses them writes
-// `import std.stream`.
+// `import std/stream/`.
 // @compilerrules [linear-group, effect-prereq, stream-provider, stream-handle, fs-errors-at-close]
 
 import std/runtime/streams/

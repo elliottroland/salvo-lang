@@ -70,17 +70,9 @@ pub struct FileTest {
     pub fn_name: String,
 }
 
-/// [body-member] The test-only switch that turns the refusal of body
-/// members on (`SALVO_REFUSE_BODY_MEMBERS` set): read by `expand_file`, so a
-/// test run or a `salvo analyze` that sets it proves no member is left; off in
-/// every other run until the old spelling goes.
-pub fn refuse_body_members() -> bool {
-    std::env::var_os("SALVO_REFUSE_BODY_MEMBERS").is_some()
-}
-
 /// The expansions one file needs and nothing else (the pipeline record step 6): the
 /// namespaces flattened [mod-namespace], the sugar the parser kept as
-/// written [syntax-lowered], the struct-body hoist [fn-attached], every `iter fn` [iter-fn], and the `test`
+/// written [syntax-lowered], every `iter fn` [iter-fn], and the `test`
 /// blocks [test-decl] — expanded in a test annex, refused and dropped in a
 /// production file [test-file]. A function of the file's text, its module path
 /// and whether it is an annex, so a driver may cache its result with the parse.
@@ -89,10 +81,7 @@ pub fn expand_file(file: &SourceFile, module: &mut Module) -> (Vec<FileTest>, Ve
     // [mod-namespace], sugar, `iter fn`s [iter-fn] and `?:` [when-lowered].
     // Ahead of the test blocks' listing (or dropping) and the message arms,
     // which neither read nor write an expression.
-    // [body-member] Read as parsed, before the lowering moves the members
-    // out of their bodies; off outside the tests until the old spelling goes.
-    let mut diags = if refuse_body_members() { salvo_syntax::desugar::body_member_refusals(module) } else { Vec::new() };
-    diags.extend(salvo_syntax::desugar::lower_module(module));
+    let mut diags = salvo_syntax::desugar::lower_module(module);
     // [proj-root] Which projections are positions, read off the declared
     // types once the `iter fn`s have written theirs.
     diags.extend(salvo_syntax::positions::lower(module, &file.module.0.join(".")));

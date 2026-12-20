@@ -140,7 +140,7 @@ fn unknown_type_names_suggest_imports() {
         .diagnostics()
         .find(|d| d.id == Some("name-resolve:unknown-type"))
         .unwrap_or_else(|| panic!("got {:?}", out.errors()));
-    assert_eq!(diag.suggested_imports, vec!["lib.Widget".to_string()]);
+    assert_eq!(diag.suggested_imports, vec!["lib/Widget".to_string()]);
 }
 
 // [mod-namespace] An arm the shorthand cannot resolve inside the alias's own

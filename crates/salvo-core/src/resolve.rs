@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 
 use salvo_syntax::ast::{
     Obligation, FnsDecl, EffectAliasDecl, OverPartsDecl,
-    EffectDecl, FnDecl, HandlerDecl, ImportDecl, Item, QualifierDecl, RefnDecl, RenameDecl,
+    EffectDecl, FnDecl, HandlerDecl, ImportDecl, Item, QualifierDecl, RefnDecl,
     StructDecl, TypeDecl,
 };
 
@@ -46,13 +46,12 @@ pub struct FnEntry<'p> {
 /// decision 2026-09-07). The rungs above `Own` are not overload sets and so
 /// are not listed here: a fn-typed local, parameter or implicit shadows a
 /// name outright (it *is* the function the caller chose), an effect member
-/// takes the name before any fn does, and a `rename` introduces a fresh
-/// name [fn-rename].
+/// takes the name before any fn does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Rung {
     /// Implicitly visible `std.core.*`.
     Core,
-    /// Swept in by a whole-module `import std.time` [mod-import-module]: less
+    /// Swept in by a whole-module `import std/time/` [mod-import-module]: less
     /// specific than naming the item, because nothing in the import
     /// mentions this declaration.
     ModuleImport,
@@ -136,12 +135,6 @@ pub struct ModuleScope<'p> {
     /// *inside* a qualifier needs no entry here — it travels with the
     /// qualifier, so `qualifiers` already carries it.)
     pub refns: Vec<&'p RefnDecl>,
-    /// [fn-rename] `rename fn` declarations of this file's *own module*,
-    /// module-scoped and deliberately not importable: a rename removes an
-    /// overload from a name, and a library shipping that decision would take
-    /// it away from the consumer who has to live with it (the same reasoning
-    /// as a top-level `refn`).
-    pub renames: Vec<&'p RenameDecl>,
     pub type_aliases: HashMap<&'p str, &'p TypeDecl>,
     /// [effect-alias] `effects IO = […]` groups visible here, with the file
     /// each is declared in: an alias's members resolve where it is written,
@@ -384,7 +377,6 @@ fn stamp_scope<'p>(site: &ModuleScope<'p>, template: &ModuleScope<'p>) -> Module
     out.fns = site.fns.clone();
     out.effect_members = site.effect_members.clone();
     out.refns = site.refns.clone();
-    out.renames = site.renames.clone();
     out.modules = site.modules.clone();
     fn fill<K: std::hash::Hash + Eq + Copy, V: Clone>(out: &mut HashMap<K, V>, from: &HashMap<K, V>) {
         for (k, v) in from {
@@ -508,7 +500,7 @@ impl Resolution<'_> {
                 entries
                     .iter()
                     .filter(|(module, _)| !module.is_std_core())
-                    .map(|(module, item)| format!("{module}.{item}"))
+                    .map(|(module, item)| format!("{}/{item}", module.0.join("/")))
                     .collect()
             })
             .unwrap_or_default();
@@ -533,8 +525,6 @@ struct ModuleItems<'p> {
     /// collected per module and added to the scope of every file of that
     /// module — and to no other.
     refns: Vec<&'p RefnDecl>,
-    /// [fn-rename] Module-scoped, like `refns`.
-    renames: Vec<&'p RenameDecl>,
     type_aliases: Vec<(usize, &'p TypeDecl)>,
     opaque_types: Vec<(usize, &'p TypeDecl)>,
     /// [effect-alias] `effects X = […]` declarations.
@@ -543,7 +533,7 @@ struct ModuleItems<'p> {
     over_parts: Vec<(usize, &'p OverPartsDecl)>,
     /// [mod-namespace] The dotted namespace paths declared anywhere in this
     /// module's files (`AttributeValue`, `Outer`, `Outer.Inner`). A whole-
-    /// namespace import (`import mod.X`) brings every member under one of
+    /// namespace import (`import mod/X`) brings every member under one of
     /// these prefixes; a pure namespace has no declaration of its own, so
     /// this is how the import resolver knows the name is a namespace.
     namespaces: Vec<&'p str>,
@@ -1006,8 +996,6 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                 // [qual-refn-scope] A top-level refinement belongs to its
                 // module, not to a name: there is nothing to import.
                 Item::Refn(r) => items.refns.push(r),
-                // [fn-rename] Module-scoped too, and not importable.
-                Item::Rename(r) => items.renames.push(r),
                 // An `intrinsic type` is opaque (the backend maps it);
                 // anything else is an alias, since a bodiless
                 // non-intrinsic `type` is a parse error [decl-body].
@@ -1043,7 +1031,7 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
     // importing the effect is what brings the member into scope.
     //
     // [mod-export] Only *exported* declarations go in: suggesting
-    // `import std.time.earliest_due` for a private name would be a help line that
+    // `import std/time/earliest_due` for a private name would be a help line that
     // cannot work. The private ones go in `private_in` instead, which is what
     // turns "no such name" into "not exported".
     let mut declared_in: HashMap<&str, Vec<(&ModulePath, &str)>> = HashMap::new();
@@ -1187,46 +1175,10 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                 continue;
             }
             let items = &by_module[*module];
-            // [ns-claim] A qualifier's body and a namespace of its name are one
-            // namespace: a function of the body and one of the namespace under
-            // one name is declared twice, whatever their parameters.
-            for (_, q) in &items.qualifiers {
-                for body_fn in &q.fns {
-                    let full = format!("{}.{}", q.name.name, body_fn.name.name);
-                    for (_, key_file, f) in items.fns.iter().filter(|(_, _, f)| f.name.name == full) {
-                        errors.push(FileDiagnostic::error(*key_file, f.name.span, messages::ns_claim_body_and_namespace(&full, &q.name.name)));
-                    }
-                }
-            }
             // The span it was first declared at, and whether that one was
             // *generated* [obligation-by].
             let mut seen: HashMap<(&str, Vec<String>, String), (Span, bool)> = HashMap::new();
             let mut erased_seen: HashMap<(&str, Vec<String>), Vec<String>> = HashMap::new();
-            // [ctor-fn] A type-named head that a constructor of the same path
-            // repeats: the same parameters, named here with both forms.
-            for (_, key_file, f) in &items.fns {
-                let Some(ty) = &f.type_name else { continue };
-                let salvo_syntax::ast::Type::Named { qualifiers, base } = ty else { continue };
-                let head_quals: Vec<&str> = qualifiers.iter().map(|q| q.name.name.as_str()).collect();
-                let mut generics: Vec<&str> = f.generics.iter().map(|g| g.name.as_str()).collect();
-                generics.dedup();
-                let sig = crate::refine::param_type_signature(&f.params, &generics);
-                for (_, _, c) in items.fns.iter().filter(|(_, _, c)| c.is_constructor) {
-                    let Some((owner, path)) = ctor_split(c) else { continue };
-                    if owner != base.name.name || !same_set(&path, &head_quals) {
-                        continue;
-                    }
-                    let mut cgenerics: Vec<&str> = c.generics.iter().map(|g| g.name.as_str()).collect();
-                    cgenerics.dedup();
-                    if crate::refine::param_type_signature(&c.params, &cgenerics) == sig {
-                        errors.push(FileDiagnostic::error(
-                            *key_file,
-                            c.name.span,
-                            messages::ctor_fn_head_duplicate(&c.name.name, &sig.join(", "), &ty, module),
-                        ));
-                    }
-                }
-            }
             for (_, key_file, f) in &items.fns {
                 let mut generics: Vec<&str> =
                     f.generics.iter().map(|g| g.name.as_str()).collect();
@@ -1364,7 +1316,6 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                     for (key, key_file, f) in &items.fns {
                         if *key_file != file_idx
                             || (f.name.name != member.name.name && f.name.name != dotted)
-                            || f.scoped_to.is_some()
                         {
                             continue;
                         }
@@ -1508,10 +1459,6 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
             // from `std.core.*` (which is visible everywhere) and not through
             // an import.
             scope.refns.extend(items.refns.iter().copied());
-            // [fn-rename] Module-scoped and order-independent, like every
-            // other module-level declaration: a module-level rename is in
-            // force for the whole module, in every file of it.
-            scope.renames.extend(items.renames.iter().copied());
         }
         // [test-visibility] A test annex sees the module it tests **whole**,
         // private declarations included: that is what whitebox testing is,
@@ -1531,7 +1478,6 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
             if let Some((module, items)) = by_module.get_key_value(&tested) {
                 add_items(&mut scope, items, module, None, Level::Own, None, &mut ctx);
                 scope.refns.extend(items.refns.iter().copied());
-                scope.renames.extend(items.renames.iter().copied());
             }
             // [test-implicit-import] And it sees the standard test module
             // without importing it: every test file behaves as if it wrote
@@ -1570,8 +1516,7 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                 if doc.own {
                     add_items(&mut scope, items, module, None, Level::Own, None, &mut ctx);
                     scope.refns.extend(items.refns.iter().copied());
-                    scope.renames.extend(items.renames.iter().copied());
-                } else if !core_modules.contains(module) {
+                    } else if !core_modules.contains(module) {
                     // At the named-import rung, not the whole-module one: what
                     // the example declares collides with the module's names
                     // rather than silently replacing them.
@@ -1588,8 +1533,8 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
             // test annex by path to run it, std's own included.
             let harness = file.is_harness;
             let segs: Vec<&str> = import.path.iter().map(|seg| seg.name.as_str()).collect();
-            // [std-root] The bare spelling of a std module (`import std.time`,
-            // `import std.core.list`) is refused with the corrected path named:
+            // [std-root] The bare spelling of a std module (`import time/`,
+            // `import core/list/`) is refused with the corrected path named:
             // it applies when the first segment is no module's root and
             // `std.<first>` is std's. Not a fallback — the import resolves
             // nothing.
@@ -1615,7 +1560,7 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                 ctx.errors.push(FileDiagnostic::error(
                     file_idx,
                     import.span,
-                    messages::std_root_bare_std_import(crate::STD_ROOT, &segs.join(".")),
+                    messages::std_root_bare_std_import(crate::STD_ROOT, &format!("{}{}", segs.join("/"), if import.module_mark { "/" } else { "" })),
                 ));
                 continue;
             }
@@ -1691,8 +1636,8 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                 if let (Some(ids), true) = (given_ids(i), refused_shapes.is_empty()) {
                     return ids.clone();
                 }
-                // [qual-refn-scope] [fn-rename] [test-visibility] Whose
-                // refinements and renames the scope took: its own module's,
+                // [qual-refn-scope] [test-visibility] Whose
+                // refinements the scope took: its own module's,
                 // and an annex's tested module's.
                 let file = &program.files[i];
                 let mut taken: Vec<&ModulePath> = Vec::new();
@@ -1705,7 +1650,7 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                         }
                     }
                 }
-                std::sync::Arc::new(crate::scope_ids::ScopeIds::of(scope, &addrs, &taken, &taken))
+                std::sync::Arc::new(crate::scope_ids::ScopeIds::of(scope, &addrs, &taken))
             })
             .collect();
         // The built scopes become their views: the debug build checks that
@@ -2061,10 +2006,6 @@ fn check_dotted_heads(
     };
     for item in &ast.items {
         let Item::Fn(f) = item else { continue };
-        // An old type-named head carries its flat key (`Mut_Shapes.Pool`) as its name.
-        if f.type_name.is_some() {
-            continue;
-        }
         // [obligation-by] A clause's stamp is named for the declaration the
         // clause stands on, which is resolved: its head is not written.
         if f.stamped.as_ref().is_some_and(|s| s.site == f.span) {
@@ -2151,7 +2092,7 @@ fn add_items<'p>(
         scope.modules.push(module);
     }
     // An unaliased import of a name also brings the members of a namespace
-    // of that name: `import a.b.Environment` makes `Environment.Id` visible
+    // of that name: `import a/b/Environment` makes `Environment.Id` visible
     // [name-dot-import] (the whole-namespace import, `add_namespace_items`,
     // normally gets there first). Aliased imports rename exactly one name,
     // so members do not ride along (there is no sensible partial rename).
@@ -2193,11 +2134,7 @@ fn add_items<'p>(
         // [fn-attached] Either route attaches: written inside the body (the
         // AST says so) or the file's fulfilment of an obligation (resolution
         // worked it out).
-        let target: Option<&str> = f
-            .scoped_to
-            .as_ref()
-            .map(|t| t.name.as_str())
-            .or_else(|| ctx.attached.get(key).map(|t| t.as_str()));
+        let target: Option<&str> = ctx.attached.get(key).map(|t| t.as_str());
         // [fn-reach] An import of a base name brings every fn of it, the flat
         // ones and the namespaced ones (`peek` and `Heap.peek`) alike.
         let wanted = want(&f.name.name) || filter.is_some_and(|(n, _)| is_namespaced_base(&f.name.name, n));
@@ -2400,19 +2337,6 @@ fn add_items<'p>(
     }
 }
 
-/// [path-slash] The test-only switch that turns the old unmarked whole-module
-/// import into an error naming the `/` form. `SALVO_REFUSE_UNMARKED_MODULE_IMPORT`
-/// set refuses it in a project's own modules (std's imports are rewritten with
-/// std), `=all` in std's too; off in every other run until the old spelling goes.
-pub fn refuse_unmarked_module_imports(own_module: &ModulePath) -> bool {
-    static SWITCH: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
-    let everywhere = *SWITCH.get_or_init(|| std::env::var_os("SALVO_REFUSE_UNMARKED_MODULE_IMPORT").map(|v| v == "all"));
-    match everywhere {
-        None => false,
-        Some(all) => all || !own_module.is_std_rooted(),
-    }
-}
-
 fn resolve_import<'p>(
     scope: &mut ModuleScope<'p>,
     by_module: &HashMap<&'p ModulePath, ModuleItems<'p>>,
@@ -2421,14 +2345,14 @@ fn resolve_import<'p>(
     own_module: &ModulePath,
     ctx: &mut AddCtx<'_, 'p>,
 ) {
-    // [mod-import-module] `import std.time` — a whole *module*, every name in
+    // [mod-import-module] `import std/time/` — a whole *module*, every name in
     // it (user decision 2026-09-18). Tried first, and only when every
     // segment is lowercase, so it can never capture a name import: module
     // path segments are lowercase [name-casing] while a type is uppercase,
     // and a *fn* import is distinguished by its module prefix still
     // matching a module. The path names **one** module and not the tree
-    // under it (user decision 2026-09-26): `import std.fs` brings `std.fs`,
-    // and `std.fs.mem` takes a second line. Importing less is what an import
+    // under it (user decision 2026-09-26): `import std/fs/` brings `std/fs`,
+    // and `std/fs/mem` takes a second line. Importing less is what an import
     // is for, and importing more is always one more statement.
     let all_lower = import
         .path
@@ -2438,8 +2362,7 @@ fn resolve_import<'p>(
     // the function, type or namespace `list` of the module `shop` whenever
     // `shop` declares one, even beside a module `shop/list`; a module named on
     // its own ends with `/` (`import shop/list/`). An unmarked path that names
-    // a module and no member is the old whole-module import, accepted until the
-    // old spelling goes [path-slash].
+    // a module and no member is refused, naming the `/` form [path-slash].
     let member_wins = !import.module_mark && import.path.len() >= 2 && {
         let (last, parent) = import.path.split_last().map(|(l, p)| (l.name.as_str(), p)).unwrap_or(("", &[]));
         by_module.iter().any(|(path, items)| {
@@ -2463,7 +2386,7 @@ fn resolve_import<'p>(
             .keys()
             .find(|path| path.0.len() == prefix.len() && path.0.iter().eq(prefix.iter()));
         if let Some(module) = named {
-            if !import.module_mark && refuse_unmarked_module_imports(own_module) {
+            if !import.module_mark {
                 let written = prefix.join("/");
                 ctx.errors.push(FileDiagnostic::error(
                     file_idx,
@@ -2508,7 +2431,7 @@ fn resolve_import<'p>(
         }
         // [mod-import-module] A path that names no module but has modules
         // *under* it is the one mistake the exact reading introduces, so it
-        // names them: `import std.fs` where only `std.fs.mem` exists.
+        // names them: `import std/fs/` where only `std/fs/mem` exists.
         let mut under: Vec<String> = by_module
             .keys()
             .filter(|path| {
@@ -2519,7 +2442,7 @@ fn resolve_import<'p>(
         if !under.is_empty() {
             under.sort();
             under.dedup();
-            // `import std.core` names no module of its own — `std.core.list`,
+            // `import std/core/` names no module of its own — `std/core/list`,
             // `std.core.string` and the rest are separate modules — but
             // everything under it is visible anyway, so the honest answer is
             // the redundancy warning rather than "no such module"
@@ -2616,7 +2539,7 @@ fn resolve_import<'p>(
         .map(|i| i.name.as_str())
         .collect();
 
-    // [mod-namespace] A whole-namespace import: `import mod.X` where `X` is a
+    // [mod-namespace] A whole-namespace import: `import mod/X` where `X` is a
     // namespace of the target module (not a declared name of its own). It
     // brings every exported member under the `X.` prefix, keeping them
     // written `X.member` — not a flat dump like a whole-module import. An
@@ -2663,7 +2586,7 @@ fn resolve_import<'p>(
     }
 
     // Candidate modules: path equals the prefix, or the prefix is a leading
-    // path of the module (`import std.core.Str` finds `std.core.string`). Never a
+    // path of the module (`import std/core/Str` finds `std.core.string`). Never a
     // suffix: an import is fully qualified [mod-suffix].
     let mut matches: Vec<&&ModulePath> = Vec::new();
     for (path, items) in by_module {
@@ -2705,7 +2628,7 @@ fn resolve_import<'p>(
             let mut suggestions: Vec<String> = by_module
                 .iter()
                 .filter(|(_, items)| items.exports_name_or_base(item_name))
-                .map(|(path, _)| format!("{path}.{item_name}"))
+                .map(|(path, _)| format!("{}/{item_name}", path.0.join("/")))
                 .collect();
             suggestions.sort();
             suggestions.dedup();
@@ -3071,23 +2994,13 @@ pub fn qual_ref_keys<'p>(
         for item in &module.items {
             match item {
                 Item::Fn(f) => keys.fn_decl(f),
-                Item::Struct(st) => st.fns.iter().for_each(|f| keys.fn_decl(f)),
-                Item::Type(t) => t.fns.iter().for_each(|f| keys.fn_decl(f)),
                 Item::Effect(e) => e.fns.iter().for_each(|f| keys.fn_decl(f)),
                 Item::Handler(h) => h.fns.iter().for_each(|f| keys.fn_decl(f)),
-                Item::Qualifier(q) => q.fns.iter().for_each(|f| keys.fn_decl(f)),
+                Item::Qualifier(q) => q.qualifies.iter().for_each(|f| keys.fn_decl(f)),
                 Item::Fns(g) => g.fns.iter().for_each(|f| keys.fn_decl(f)),
                 Item::Refn(r) => keys.refn(r),
                 _ => {}
             }
-            // A qualifier's or a type's refinements, written in its body.
-            let refns: &[salvo_syntax::ast::RefnDecl] = match item {
-                Item::Qualifier(q) => &q.refns,
-                Item::Struct(st) => &st.refns,
-                Item::Type(t) => &t.refns,
-                _ => &[],
-            };
-            refns.iter().for_each(|r| keys.refn(r));
         }
         crate::check_cache::walk_module(&mut keys, module);
     }

@@ -25,7 +25,7 @@ const CONTROL_KEYWORDS: &[&str] = &[
 ];
 const DECLARATION_KEYWORDS: &[&str] = &[
     "fn", "let", "struct", "qualifier", "effect", "handler", "fns", "type", "intrinsic",
-    "platform", "import", "provenance", "refn", "rename", "state",
+    "platform", "import", "provenance", "refn", "state",
     // [let-const] A constant binding, `const x = …`; also [proj-root-const]
     // the constant root, `Str in const`.
     "const",

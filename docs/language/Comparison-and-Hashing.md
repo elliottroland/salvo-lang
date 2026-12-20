@@ -166,8 +166,6 @@ let by_age = Person.cmp(ada, bob)      // the one declared on the type
 let younger = min_of(ada, bob, cmp = Person.cmp)
 ```
 
-<!-- removed by naming P8a: the `cmp@Person` selector spelling -->
-
 ## Stamping them: `by auto/`
 
 For the everyday case, comparing the fields in order, you do not write the

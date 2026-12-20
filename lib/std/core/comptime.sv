@@ -66,7 +66,7 @@ export comptime struct Struct {
 
 // A union type: a named one (`type Source = A | B`), or one written
 // out where a function is stamped (`fn key_eq(a: Json | Str, b: Json | Str)
-// -> Bool by eq@auto`). Its arms are as spelled there, a named union among
+// -> Bool by auto/eq`). Its arms are as spelled there, a named union among
 // them one arm (spelled out in place, in its own order, only where the set
 // has a `None` arm or is an optional), `None` included.
 // @compilerrules [type-union-arm-identity, comptime-union-flat, comptime-union-anonymous]

@@ -59,7 +59,7 @@ pub const SEGMENT_MARK: char = '#';
 const DECLARATION_WORDS: &[&str] = &[
     "fn", "struct", "linear", "effect", "actor", "handler", "type", "qualifier", "provenance", "fns", "iter",
     "namespace", "platform", "intrinsic", "send", "comptime", "threadsafe", "iterable", "opaque", "export",
-    "effects", "refn", "rename", "noremote", "mixed",
+    "effects", "refn", "noremote", "mixed",
 ];
 
 impl DocExample {
@@ -157,15 +157,13 @@ pub fn extract(file: &SourceFile, host: usize, module: &Module) -> Vec<SourceFil
                     for field in &s.fields {
                         add(field.name.span, format!("{}.{}", s.name.name, field.name.name), s.exported);
                     }
-                    fns(&s.name.name, &s.fns, s.exported, &mut add);
                 }
                 Item::Type(t) => {
                     add(t.name.span, t.name.name.clone(), t.exported);
-                    fns(&t.name.name, &t.fns, t.exported, &mut add);
                 }
                 Item::Qualifier(q) => {
                     add(q.name.span, q.name.name.clone(), q.exported);
-                    fns(&q.name.name, &q.fns, q.exported, &mut add);
+                    fns(&q.name.name, q.qualifies.as_slice(), q.exported, &mut add);
                 }
                 Item::Effect(e) => {
                     add(e.name.span, e.name.name.clone(), e.exported);

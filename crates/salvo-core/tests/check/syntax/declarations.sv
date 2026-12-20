@@ -97,7 +97,7 @@ external handler StdConsole for Console
 // `define` is gone too: the same identifier-at-item-position parse error.
 //~ error[syntax-expected:item]
 //~ error[fn-must-return:missing-return]
-define fn List<T>(...elems: Array<T>) -> List<T> {
+define fn make<T>(...elems: Array<T>) -> List<T> {
 }
 
 //--- define_type

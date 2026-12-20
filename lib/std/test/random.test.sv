@@ -7,7 +7,7 @@ struct Point : ToStr<self> by auto/ {
     y: Int
 }
 
-fn gen() -> Gen<Point> by random
+fn gen() -> Gen<Point> by random/
 
 struct Leaf {
     value: Int
@@ -22,10 +22,10 @@ struct Empty {}
 
 type Node = Leaf | Pair | Empty
 
-fn gen() -> Gen<Leaf> by random
-fn gen() -> Gen<Pair> by random
-fn gen() -> Gen<Empty> by random
-fn gen() -> Gen<Node> by random
+fn gen() -> Gen<Leaf> by random/
+fn gen() -> Gen<Pair> by random/
+fn gen() -> Gen<Empty> by random/
+fn gen() -> Gen<Node> by random/
 
 test "the same seed draws the same values" {
     let g: Gen<List<Int>> = gen()

@@ -1598,7 +1598,7 @@ impl Server<'_> {
                 // Members (`qualifies`, constructors) are in scope for
                 // `[symbol]` references in the qualifier's own docs.
                 let scope = scope(
-                    q.fns
+                    q.qualifies
                         .iter()
                         .map(|f| (f.name.name.clone(), f.name.span))
                         .collect(),
@@ -4127,7 +4127,7 @@ fn own_names(item: &Item) -> Vec<(String, Span)> {
             q.field_overrides
                 .iter()
                 .map(|f| (f.name.name.as_str(), f.name.span))
-                .chain(q.fns.iter().map(|f| (f.name.name.as_str(), f.name.span)))
+                .chain(q.qualifies.iter().map(|f| (f.name.name.as_str(), f.name.span)))
                 .collect(),
         ),
         Item::Effect(e) => idents(
@@ -4179,7 +4179,7 @@ fn decl_at<'a>(items: &'a [Item], hit: &dyn Fn(Span) -> bool) -> Option<DeclAt<'
                         decl: f,
                     });
                 }
-                if let Some(f) = q.fns.iter().find(|f| hit(f.name.span)) {
+                if let Some(f) = q.qualifies.as_ref().filter(|f| hit(f.name.span)) {
                     return Some(DeclAt::Member {
                         owner,
                         siblings: own_names(item),
@@ -4586,7 +4586,7 @@ fn qualifies_section(
     decl: &salvo_syntax::ast::QualifierDecl,
     source: &str,
 ) -> Option<String> {
-    let f = decl.fns.iter().find(|f| f.name.name == "qualifies")?;
+    let f = decl.qualifies.as_ref()?;
     let body = f.body.as_ref()?;
     // [expr-escape] A one-line `qualifies` body is `return <expr>`, which is an
     // expression statement since 2026-09-21.
@@ -4882,28 +4882,6 @@ pub(crate) fn iter_fn_signature(module: &salvo_syntax::ast::Module, decl: &FnDec
     Some(format!("iter {sig}"))
 }
 
-/// [fn-type-named] The readable head of a type-named fn: the type's
-/// qualifiers and base name, **without** the base's generic arguments
-/// (`Mut Map<K, V>` → `Mut Map`). The fn's own `<…>` with `canbe` bounds is
-/// appended by the caller, so the generics are shown once, with their bounds.
-fn type_fn_name_head(ty: &salvo_syntax::ast::Type) -> String {
-    use salvo_syntax::ast::Type;
-    match ty {
-        Type::Named { qualifiers, base } => {
-            let mut head = String::new();
-            for q in qualifiers {
-                head.push_str(&q.name.name);
-                head.push(' ');
-            }
-            head.push_str(&base.name.name);
-            head
-        }
-        // Not a `Named` type-fn name (a provenance form, say); fall back to its
-        // written form.
-        other => format!("{other}"),
-    }
-}
-
 /// A fn's source-like signature. `inferred` is the whole-program deduction
 /// list when there is one — effect and handler members are not keyed by their `DeclId`, so
 /// they render their declared list only [doc-comment].
@@ -4916,15 +4894,7 @@ pub(crate) fn fn_decl_signature(decl: &FnDecl, inferred: Option<&[ParamDeduction
 /// entries as written, then every effect the list means.
 pub(crate) fn fn_decl_signature_with(decl: &FnDecl, inferred: Option<&[ParamDeduction]>, effects: Option<&[Ty]>) -> String {
     let mut sig = String::from("fn ");
-    // [fn-type-named] A type-named constructor reads as its written type
-    // (`Mut Map`), not its canonical key (`Mut_Map`, which is `decl.name.name`).
-    // The qualifiers and base come from `type_name`; the generics with their
-    // `canbe` bounds come from the fn's own list (so `<K, V canbe linear>` still
-    // shows the linear opt-in), replacing the type's own generic arguments.
-    match &decl.type_name {
-        Some(ty) => sig.push_str(&type_fn_name_head(ty)),
-        None => sig.push_str(&decl.name.name),
-    }
+    sig.push_str(&decl.name.name);
     // [linear-generics] [lsp-hover-linear] With bounds: `<T canbe linear>` is
     // what tells a reader this function may be handed an obligation.
     sig.push_str(&generic_list_with_bounds(&decl.generics, &decl.generic_canbe, &decl.generic_not_canbe, &decl.effect_generics));

@@ -78,8 +78,6 @@ pub fn declare_arms(module: &mut Module) {
                 obligations: Vec::new(),
                 auto_qualifiers: Vec::new(),
                 fields,
-                fns: Vec::new(),
-                refns: Vec::new(),
                 linear: false,
                 opaque: false,
                 noremote: false,

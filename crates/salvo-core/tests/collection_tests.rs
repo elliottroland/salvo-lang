@@ -78,9 +78,9 @@ const STD_PRELUDE: &str = concat!(
     "export intrinsic fn eq(a: Int, b: Int) [] -> Bool => a, b\n",
     "export intrinsic fn cmp(a: Int, b: Int) [] -> Int => a, b\n",
     "export intrinsic type Map<K, V>(?hash: (K) -> Long, ?eq: (K, K) -> Bool) canbe Mut\n",
-    "export intrinsic fn Set<T>(...elems: Array<T>) [] -> Set<T>\n",
-    "export intrinsic fn Mut Set<T>(...elems: Array<T>) [] -> Mut Set<T>\n",
-    "export intrinsic fn Map<K, V>(...entries: Array<(K, V)>) [] -> Map<K, V>\n",
+    "export intrinsic constructor fn Set.new<T>(...elems: Array<T>) [] -> Set<T>\n",
+    "export intrinsic constructor fn Set.Mut.new<T>(...elems: Array<T>) [] -> Mut Set<T>\n",
+    "export intrinsic constructor fn Map.new<K, V>(...entries: Array<(K, V)>) [] -> Map<K, V>\n",
     "export intrinsic fn add<T>(set: Mut Set<T>, elem: T) [] -> Bool => set: Mut, !elem\n",
     "export intrinsic fn size<T>(set: Set<T>) [] -> Int => set\n",
     "export intrinsic fn size<K, V>(map: Map<K, V>) [] -> Int => map\n",
@@ -108,7 +108,7 @@ const STD_PRELUDE: &str = concat!(
     "export intrinsic fn divide(a: Double, b: Double) [] -> Double => a, b\n",
 );
 
-/// [obligation-by] The structural `comptime fn`s `by auto` stamps, mirroring
+/// [obligation-by] The structural `comptime fn`s `by auto/` stamps, mirroring
 /// `lib/std/core/auto.sv`'s struct half: the tests here are about what a `by`
 /// clause does to a type, not about the bodies.
 const AUTO_PRELUDE: &str = concat!(
@@ -128,7 +128,7 @@ const AUTO_PRELUDE: &str = concat!(
     "    }\n",
     "    let h = 17L\n",
     "    [for field in T.fields] {\n",
-    "        h = mix_hash@auto(h, hash@[site](value.[field]))\n",
+    "        h = auto/mix_hash(h, hash@[site](value.[field]))\n",
     "    }\n    return h\n}\n",
 );
 

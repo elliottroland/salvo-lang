@@ -868,8 +868,8 @@ to the servant: its send members call them, the spawn supplies them as an
 actor spawn does (a `with` item, or the spawning scope's own instance), and
 the façade carries none. A sync member that calls one is refused with the
 remedy (send to a member that does). A send member whose sibling shares a
-name with a dependency's member says which it means: `k@self(…)` or
-`k@Label(…)`.
+name with a dependency's member says which it means: `k@self(…)` for its own
+and `Label.k(…)` for the dependency's.
 
 **Spawn-only, and answering in the activation.** A mixed handler is
 spawn-only (`use` would leave its sends nowhere to arrive). By default its

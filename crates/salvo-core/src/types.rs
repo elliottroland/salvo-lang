@@ -5579,7 +5579,8 @@ impl fmt::Display for Qual {
         // [qual-identity] A key is shown as the name it was written as; in a
         // dump, with its module [dump-spelling].
         match crate::typekey::module_of(&self.name) {
-            Some(module) if SHOW_KEYS.with(|s| s.get()) => write!(f, "{}@{module}", crate::typekey::plain(&self.name))?,
+            Some(module) if SHOW_KEYS.with(|s| s.get()) == KEYS_AS_DUMP => write!(f, "{}@{module}", crate::typekey::plain(&self.name))?,
+            Some(module) if SHOW_KEYS.with(|s| s.get()) == KEYS_AS_SOURCE => write!(f, "{}/{}", module.replace('.', "/"), crate::typekey::plain(&self.name))?,
             _ => write!(f, "{}", crate::typekey::plain(&self.name))?,
         }
         fmt_args(f, &self.args)
@@ -5589,7 +5590,7 @@ impl fmt::Display for Qual {
 thread_local! {
     /// [dump-spelling] Whether `Ty`'s `Display` spells a keyed type with its
     /// module (`Point@app.shapes`): a dump's reading, never a diagnostic's.
-    static SHOW_KEYS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static SHOW_KEYS: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
     /// [proj-type] Whether `Ty`'s `Display` leaves out roots: a key's
     /// reading ([`Ty::key_display`]), never a diagnostic's.
     static LINKS_HIDDEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -5604,11 +5605,24 @@ pub fn with_links_hidden<R>(f: impl FnOnce() -> R) -> R {
     out
 }
 
+const KEYS_AS_DUMP: u8 = 1;
+const KEYS_AS_SOURCE: u8 = 2;
+
 /// [dump-spelling] Runs `f` with every keyed type a `Ty` prints spelled
 /// `Name@module`, as the dumps spell a declaration (the pipeline record §II.10 P22).
 /// A plain key — std's first declaration of a name — stays bare.
 pub fn with_keys_shown<R>(f: impl FnOnce() -> R) -> R {
-    let was = SHOW_KEYS.with(|s| s.replace(true));
+    let was = SHOW_KEYS.with(|s| s.replace(KEYS_AS_DUMP));
+    let out = f();
+    SHOW_KEYS.with(|s| s.set(was));
+    out
+}
+
+/// [round-trip] Runs `f` with every keyed type a `Ty` prints spelled
+/// `module/Name`, as source writes a type through its module: the round trip's
+/// reading, which is Salvo.
+pub fn with_keys_as_source<R>(f: impl FnOnce() -> R) -> R {
+    let was = SHOW_KEYS.with(|s| s.replace(KEYS_AS_SOURCE));
     let out = f();
     SHOW_KEYS.with(|s| s.set(was));
     out
@@ -5776,7 +5790,8 @@ impl fmt::Display for Ty {
                 // [union-struct-arm] A struct-like arm's struct reads as the arm.
                 let shown = salvo_syntax::desugar::struct_arm_spelling(crate::typekey::plain(name)).unwrap_or_else(|| crate::typekey::plain(name).to_string());
                 match crate::typekey::module_of(name) {
-                    Some(module) if SHOW_KEYS.with(|s| s.get()) => write!(f, "{shown}@{module}")?,
+                    Some(module) if SHOW_KEYS.with(|s| s.get()) == KEYS_AS_DUMP => write!(f, "{shown}@{module}")?,
+                    Some(module) if SHOW_KEYS.with(|s| s.get()) == KEYS_AS_SOURCE => write!(f, "{}/{shown}", module.replace('.', "/"))?,
                     _ => write!(f, "{shown}")?,
                 }
                 // [proj-type] A struct's roots lead its value block, as

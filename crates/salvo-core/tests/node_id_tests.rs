@@ -38,7 +38,7 @@ const AUTO_PRELUDE: &str = concat!(
     "export comptime fn hash<T is Struct>(value: T) [] -> Long => value {\n",
     "    let h = 17L\n",
     "    [for field in T.fields] {\n",
-    "        h = mix_hash@auto(h, hash@[site](value.[field]))\n",
+    "        h = auto/mix_hash(h, hash@[site](value.[field]))\n",
     "    }\n    return h\n}\n",
 );
 

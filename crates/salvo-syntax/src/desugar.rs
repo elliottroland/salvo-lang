@@ -71,10 +71,6 @@ use crate::span::Span;
 /// Diagnostics are returned rather than thrown: an `iter fn` that cannot be
 /// expanded is dropped, so the rest of the module still parses and checks.
 pub fn expand_iter_fns(module: &mut Module) -> Vec<Diagnostic> {
-    // [fn-attached] [type-union-body] The body hoist, run here because this
-    // is the one entry point every consumer of a parsed module already calls
-    // — so no path can forget it.
-    hoist_body_fns(module);
     let mut diags = Vec::new();
     let mut expanded: Vec<Item> = Vec::with_capacity(module.items.len());
     for item in std::mem::take(&mut module.items) {
@@ -389,8 +385,6 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
     }
     let pass_struct = StructDecl {
         annotations: Vec::new(),
-        fns: Vec::new(),
-        refns: Vec::new(),
         // [net-noremote] An iterator holds a position into a value the frame owns;
         // it is never sent anywhere, so the flag is moot — off.
         noremote: false,
@@ -474,8 +468,6 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
             name: f.name.name.clone(),
             span: mint_span,
         },
-        type_name: None,
-        scoped_to: None,
         compfn: None,
         by: None,
         stamped: None,
@@ -613,8 +605,6 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         },
         // [fn-attached] An `iter fn` is never `@`-scoped: the form declares an
         // iterator, and the generated halves inherit its plain name.
-        type_name: None,
-        scoped_to: None,
         compfn: None,
         by: None,
         stamped: None,
@@ -814,8 +804,6 @@ pub fn test_body_fn(test: &TestDecl, fn_name: String, effects: Vec<EffectRef>) -
             name: fn_name,
             span,
         },
-        type_name: None,
-        scoped_to: None,
         compfn: None,
         by: None,
         stamped: None,
@@ -888,7 +876,6 @@ impl Rewrite {
             }
             Stmt::Retype { target, .. } => self.expr(target),
             Stmt::Use { handler, .. } => self.expr(handler),
-            Stmt::Rename(_) => {}
             // [alias] The places its names stand for, as their uses' copies are.
             Stmt::Alias(decl) => {
                 self.expr(&mut decl.subject);
@@ -962,7 +949,7 @@ impl Rewrite {
                     self.expr(m);
                 }
             }
-            Expr::Scoped { base, .. } | Expr::EffectScoped { base, .. } => {
+            Expr::Scoped { base, .. } => {
                 if let Some(base) = base {
                     self.expr(base);
                 }
@@ -1213,8 +1200,7 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
                 }
                 Stmt::Retype { target, .. } => walk_expr(target, reserved, out),
                 Stmt::Use { handler, .. } => walk_expr(handler, reserved, out),
-                Stmt::Rename(_) => {}
-                // [alias] Its names are bindings too.
+                    // [alias] Its names are bindings too.
                 Stmt::Alias(decl) => {
                     for name in decl.names() {
                         if reserved.iter().any(|r| r.name == name.name) {
@@ -1439,7 +1425,7 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
                     }
                 }
             }
-            Expr::Scoped { base, .. } | Expr::EffectScoped { base, .. } => {
+            Expr::Scoped { base, .. } => {
                 if let Some(base) = base {
                     walk_expr(base, reserved, out);
                 }
@@ -1591,8 +1577,6 @@ fn rename_value_arg_root(ty: &mut Type, old: &str, new: &str) {
     }
 }
 
-// ===== [fn-attached] struct-body fns =====
-
 /// [syntax-lowered] The lowering one file's tree as written needs before
 /// resolution, in order: the namespaces flattened [mod-namespace], the sugar
 /// the parser kept as the code it stands for, every `iter fn` expanded
@@ -1603,7 +1587,7 @@ fn rename_value_arg_root(ty: &mut Type, old: &str, new: &str) {
 /// and the `iter fn` expansion's diagnostics, in that order.
 pub fn lower_module(module: &mut Module) -> Vec<Diagnostic> {
     // [mod-namespace] Dotted top-level declarations before any other pass
-    // (the struct-fn hoist, the `iter fn` expansion, resolve, check, the
+    // (the `iter fn` expansion, resolve, check, the
     // emitters) sees the module.
     let mut diags = flatten_namespaces(module);
     // [union-struct-arm] Before any pass that reads a type: the arm is the struct it declares.
@@ -1704,8 +1688,6 @@ pub fn declare_struct_arms(module: &mut Module) {
                 obligations: decl.obligations.clone(),
                 auto_qualifiers: if mutable { vec![type_ref("Mut", tag.span)] } else { Vec::new() },
                 fields: std::mem::take(fields),
-                fns: Vec::new(),
-                refns: Vec::new(),
                 linear: false,
                 opaque: false,
                 noremote: false,
@@ -1741,7 +1723,7 @@ pub fn declare_struct_arms(module: &mut Module) {
 /// namespaces compose (`X.Y.Thing`) [name-dot]. `export namespace X`
 /// distributes `export` to every member (D6/D7).
 ///
-/// The first of the per-file lowerings ([`lower_module`]), so the `iter fn`/test/struct-hoist passes and all of
+/// The first of the per-file lowerings ([`lower_module`]), so the `iter fn`/test passes and all of
 /// resolve, check and the emitters only ever see the dotted names they
 /// already understand; the tree as written keeps its namespaces, for the
 /// printer [syntax-lowered].
@@ -1884,10 +1866,6 @@ fn prefix_item_name(
             reject!(d.span, "refn");
             Some(Item::Refn(d))
         }
-        Item::Rename(d) => {
-            reject!(d.span, "rename");
-            Some(Item::Rename(d))
-        }
         Item::Test(d) => {
             reject!(d.span, "test");
             Some(Item::Test(d))
@@ -1901,69 +1879,6 @@ fn prefix_item_name(
             Some(Item::OverParts(d))
         }
     }
-}
-
-/// [fn-attached] Hoists every fn written inside a struct body — or a named
-/// union's [type-union-body] — to module level, attached to the type and
-/// carrying its visibility. Hoisted rather than kept nested because it *is*
-/// an ordinary top-level function in every other respect — it overloads, it
-/// is called bare or with dot notation, and it takes part in ranking. A `by`
-/// declaration [fn-by] and a concrete `compfn`
-/// [comptime-bound] in the body travel the same way; the comptime expansion
-/// finds them at module level afterwards. One hoist for both kinds of body,
-/// so a union's canonical functions are a struct's in every later pass.
-pub fn hoist_body_fns(module: &mut Module) {
-    let mut generated: Vec<Item> = Vec::new();
-    for item in &mut module.items {
-        let (exported, name, fns) = match item {
-            Item::Struct(s) => (s.exported, &s.name, &mut s.fns),
-            Item::Type(t) => (t.exported, &t.name, &mut t.fns),
-            _ => continue,
-        };
-        for mut f in std::mem::take(fns) {
-            f.exported = exported;
-            f.scoped_to = Some(name.clone());
-            generated.push(Item::Fn(f));
-        }
-    }
-    module.items.extend(generated);
-}
-
-/// [body-member] The refusal of member bodies on types: a `fn` or `refn`
-/// in a struct body, a named union's or a qualifier's (`qualifies` excepted),
-/// and any `fn` or `refn` in an opaque type's `{ … }` body, each reported at the
-/// member with the top-level form that replaces it. A struct holds its
-/// fields, a named union its arms and obligations, a qualifier its
-/// `qualifies`; effect and handler bodies are not types' and are untouched.
-///
-/// Reads the module as parsed, before [`hoist_body_fns`] moves the members
-/// out of their bodies. The parser does not call it yet: the body members are
-/// still accepted, and `salvo_core::expand` calls it only when the test-only
-/// switch is set, so the repository can prove none is left.
-pub fn body_member_refusals(module: &Module) -> Vec<Diagnostic> {
-    let mut out = Vec::new();
-    let members = |container: &str, owner: &str, fns: &[FnDecl], refns: &[RefnDecl], out: &mut Vec<Diagnostic>| {
-        for f in fns.iter().filter(|f| f.name.name != "qualifies") {
-            out.push(Diagnostic::error(messages::body_member_fn(container, owner, &f.name.name), f.name.span));
-        }
-        for r in refns {
-            out.push(Diagnostic::error(messages::body_member_refn(container, owner, &r.name.name), r.name.span));
-        }
-    };
-    fn walk(items: &[Item], members: &dyn Fn(&str, &str, &[FnDecl], &[RefnDecl], &mut Vec<Diagnostic>), out: &mut Vec<Diagnostic>) {
-        for item in items {
-            match item {
-                Item::Struct(s) => members("a struct holds its fields only", &s.name.name, &s.fns, &s.refns, out),
-                Item::Type(t) if t.alias.is_none() => members("an opaque type has no body", &t.name.name, &t.fns, &t.refns, out),
-                Item::Type(t) => members("a named union holds its arms and obligations only", &t.name.name, &t.fns, &t.refns, out),
-                Item::Qualifier(q) => members("a qualifier's body holds `qualifies` only", &q.name.name, &q.fns, &q.refns, out),
-                Item::Namespace(ns) => walk(&ns.items, members, out),
-                _ => {}
-            }
-        }
-    }
-    walk(&module.items, &members, &mut out);
-    out
 }
 
 /// [syntax-lowered] Lowers the surface sugar the parser keeps as written
@@ -2499,7 +2414,7 @@ pub fn over_operands(call: &Expr) -> Vec<&Expr> {
                 out.push(base);
             }
         }
-        Expr::Scoped { base, .. } | Expr::EffectScoped { base, .. } => out.extend(base.as_deref()),
+        Expr::Scoped { base, .. } => out.extend(base.as_deref()),
         Expr::Ident(_) => {}
         _ => return Vec::new(),
     }
@@ -2512,7 +2427,7 @@ fn over_operand_mut(call: &mut Expr, i: usize) -> Option<&mut Expr> {
     let Expr::Call { callee, args, .. } = call else { return None };
     let receiver = match &mut **callee {
         Expr::Field { base, grouped: false, .. } if !is_namespace_path(base) => Some(&mut **base),
-        Expr::Scoped { base, .. } | Expr::EffectScoped { base, .. } => base.as_deref_mut(),
+        Expr::Scoped { base, .. } => base.as_deref_mut(),
         Expr::Field { grouped: false, .. } | Expr::Ident(_) => None,
         _ => return None,
     };

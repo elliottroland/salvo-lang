@@ -107,10 +107,10 @@ export qualifier Filled<T> for List<T> {
     }
 }
 
-//--- an opaque type's body holds refinements only
-// `Cell` is declared all the same (the body is skipped), so nothing cascades.
+//--- an opaque type's body holds nothing
+// `Cell` is declared all the same (the member is read and refused), so nothing cascades.
 platform type Cell<T> {
-    //~ error[qual-refn-type:only-refns]
+    //~ error[body-member:fn]
     fn get(c: Cell<T>) -> T
 }
 

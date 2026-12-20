@@ -9,8 +9,10 @@ members = [
     "crates/salvo-backend-rust",
     "crates/salvo-testkit",
     "crates/salvo-test",
-    "tools/naming-migrate",
 ]
+# The migration tool reads the spellings the parser no longer accepts; it builds
+# against the tree before the old forms were removed, and P10 deletes it.
+exclude = ["tools/naming-migrate"]
 
 [workspace.package]
 version = "0.1.0"

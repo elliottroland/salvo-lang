@@ -573,11 +573,6 @@ The function is an ordinary one: it overloads, ranks and is called as any
 function is, and it comes with the struct when the struct is imported
 ([Names and modules](Names-and-Modules.md#namespaces)).
 
-<!-- removed by naming P8a -->
-A function may also be written inside the struct's body; it is hoisted to the
-module level and takes the struct's visibility. A body on a struct is refused once the
-old spelling goes.
-<!-- end removed by naming P8a -->
 
 ### Default field values
 

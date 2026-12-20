@@ -311,7 +311,7 @@ fn file_ids(path: &ModulePath, module: &Module) -> FileIds {
                 // [qual-overload] One name over several subjects: the
                 // subject tells them apart.
                 Some((DeclKind::Qualifier, vec![q.name.name.clone()], Some(q.of.to_string()))),
-                q.fns.iter().map(|m| (DeclKind::QualifierFn, vec![q.name.name.clone(), m.name.name.clone()], Some(fn_sig(m)))).collect(),
+                q.qualifies.iter().map(|m| (DeclKind::QualifierFn, vec![q.name.name.clone(), m.name.name.clone()], Some(fn_sig(m)))).collect(),
             ),
             Item::Fns(g) => (
                 Some((DeclKind::Group, vec![g.name.name.clone()], None)),
@@ -319,7 +319,7 @@ fn file_ids(path: &ModulePath, module: &Module) -> FileIds {
             ),
             Item::EffectAlias(a) => (Some((DeclKind::EffectAlias, vec![a.name.name.clone()], None)), Vec::new()),
             Item::OverParts(o) => (Some((DeclKind::OverParts, vec![o.name.name.clone()], None)), Vec::new()),
-            Item::Import(_) | Item::Namespace(_) | Item::Refn(_) | Item::Rename(_) | Item::Test(_) => (None, Vec::new()),
+            Item::Import(_) | Item::Namespace(_) | Item::Refn(_) | Item::Test(_) => (None, Vec::new()),
         };
         let id = |(kind, p, sig): (DeclKind, Vec<String>, Option<String>)| DeclId::intern(DeclPath { module: path.clone(), kind, path: p, sig, ordinal: 0 });
         items.push(own.map(id));
@@ -481,7 +481,7 @@ impl DeclIndex {
         let l = self.loc(id)?;
         match modules.get(l.file)?.borrow().items.get(l.item)? {
             Item::Fn(f) if l.sub == 0 => Some(f),
-            Item::Qualifier(q) if l.sub > 0 => q.fns.get(l.sub as usize - 1),
+            Item::Qualifier(q) if l.sub == 1 => q.qualifies.as_ref(),
             _ => None,
         }
     }

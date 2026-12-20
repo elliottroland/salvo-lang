@@ -6,11 +6,11 @@
 // signature, as one that reads the clock or the console does. `main`
 // provides the host's arguments with `use HostArgs()`, and `args()` answers
 // them as a `List<Str>`, in order, without the program name. Not part of
-// `std.core`, so it is imported: `import std.args`.
+// `std.core`, so it is imported: `import std/args/`.
 //
 // Most programs do not walk that list themselves. A struct describes the
 // command line, one field per option or positional argument, and the
-// clause `: FromArgs<self> by args` derives a parser for it at compile
+// clause `: FromArgs<self> by args/` derives a parser for it at compile
 // time. The parser answers the struct itself, so the program reads its
 // options as typed fields, and an option added later is parsed, checked
 // and listed in the help with nothing else to update. A field's doc comment
@@ -139,7 +139,7 @@
 // after the parse. The Command-line tools topic tells the whole story.
 //
 // **Mistakes in the declaration.** What the derive can see is wrong is an
-// error where the struct says `by args`: a `Bool` positional, `Short` on a
+// error where the struct says `by args/`: a `Bool` positional, `Short` on a
 // positional, a struct-typed positional. The rest is checked each time the
 // parser starts, so the program's first run stops with a message rather
 // than a user's run misbehaving: two options with one long or short name,
@@ -218,7 +218,7 @@ export threadsafe platform handler HostArgs for Args
 
 // ===== parsing a command line =====
 //
-// What the derive (`: FromArgs<self> by args`) builds on: a command's
+// What the derive (`: FromArgs<self> by args/`) builds on: a command's
 // description (`Spec`), a scan of the command line against it (`scan`,
 // answering a `Found`), the readers the derived code takes values with, the
 // errors, and the help text. The helpers are private: a stamped body
@@ -362,7 +362,7 @@ export struct UnknownCommand {
 //
 // ```
 // // Copy a file.
-// struct Copy : FromArgs<self> by args {
+// struct Copy : FromArgs<self> by args/ {
 //     Positional from: Str
 //     Positional to: Str
 // }
@@ -505,7 +505,7 @@ export struct ArgSpec {
 //
 // ```
 // // Copy a file.
-// struct Copy : FromArgs<self> by args {
+// struct Copy : FromArgs<self> by args/ {
 //     // Overwrite what is there.
 //     Short('f') force: Bool
 //     Positional from: Str
@@ -1126,7 +1126,7 @@ fn values_of(found: Found, field: Str) [] -> List<Str> => found, field {
 //
 // ```
 // // Copy a file.
-// struct Copy : FromArgs<self> by args {
+// struct Copy : FromArgs<self> by args/ {
 //     Short('f') force: Bool
 //     Positional from: Str
 //     Positional to: Str
@@ -1192,7 +1192,7 @@ fn value_name(field: Str) [] -> Str => field {
 //
 // ```
 // // Copy a file.
-// struct Copy : FromArgs<self> by args {
+// struct Copy : FromArgs<self> by args/ {
 //     // Overwrite what is there.
 //     Short('f') force: Bool
 //     Positional from: Str
@@ -1385,7 +1385,7 @@ fn section<T>(spec: Spec<T>, group: Str?) [] -> Str => spec, group {
 
 // ===== the derive =====
 //
-// `: FromArgs<self> by args` stamps the two comptime fns at the end of this
+// `: FromArgs<self> by args/` stamps the two comptime fns at the end of this
 // file, `arg_spec` and `from_found`, for a struct: one walks its fields
 // into a `Spec`, the other reads a `Found` into the struct. The functions
 // below are what a program calls with the result. The module doc describes
@@ -1405,7 +1405,7 @@ import std/throw/
 //
 // ```
 // // Copy a file.
-// struct Copy : FromArgs<self> by args {
+// struct Copy : FromArgs<self> by args/ {
 //     // Overwrite what is there.
 //     Short('f') force: Bool
 //     // Copies of the old file to keep.
@@ -1430,7 +1430,7 @@ export comptime qualifier Short(c: Char) for Field
 //
 // ```
 // // Remove files.
-// struct Remove : FromArgs<self> by args {
+// struct Remove : FromArgs<self> by args/ {
 //     // What to remove.
 //     Positional first: Str
 //     // More to remove.
@@ -1461,14 +1461,14 @@ export comptime qualifier Positional for Field
 // type Command = Clone | Init
 //
 // // Manage a repository.
-// struct Git : FromArgs<self> by args {
+// struct Git : FromArgs<self> by args/ {
 //     // Print more.
 //     Short('v') verbose: Bool
 //     Subcommand command: Command
 // }
 //
 // // Copy a repository.
-// struct Clone : FromArgs<self> by args {
+// struct Clone : FromArgs<self> by args/ {
 //     // Where from.
 //     Positional url: Str
 //     // How many commits to fetch.
@@ -1476,7 +1476,7 @@ export comptime qualifier Positional for Field
 // }
 //
 // // Create a repository.
-// struct Init : FromArgs<self> by args {
+// struct Init : FromArgs<self> by args/ {
 //     // Where; the current directory if left out.
 //     Positional dir: Str?
 // }
@@ -1508,7 +1508,7 @@ export comptime qualifier Subcommand for Field
 // ```
 // // Remove a file.
 // Named("rm")
-// struct Remove : FromArgs<self> by args {
+// struct Remove : FromArgs<self> by args/ {
 //     Positional path: Str
 // }
 // ```
@@ -1518,7 +1518,7 @@ export comptime qualifier Subcommand for Field
 export comptime qualifier Named(name: Str) for Struct
 
 // What makes a struct `T` parseable from a command line. A struct gets it
-// by declaring `: FromArgs<self> by args`, which derives both functions
+// by declaring `: FromArgs<self> by args/`, which derives both functions
 // from its fields at compile time; [parse_args] and the other parse
 // functions find them at the call site, picked by the type the call is
 // expected to answer.
@@ -1529,34 +1529,34 @@ export comptime qualifier Named(name: Str) for Struct
 //
 // ```
 // // Network options.
-// struct Net : FromArgs<self> by args {
+// struct Net : FromArgs<self> by args/ {
 //     // Address to bind.
 //     host: Str = "127.0.0.1"
 //     Short('p') port: Int = 8080
 // }
 //
-// struct Tls : FromArgs<self> by args {
+// struct Tls : FromArgs<self> by args/ {
 //     // Certificate file.
 //     cert: Str
 //     // Private key file.
 //     key: Str
 // }
 //
-// struct FromUrl : FromArgs<self> by args {
+// struct FromUrl : FromArgs<self> by args/ {
 //     url: Str
 // }
 //
-// struct FromFile : FromArgs<self> by args {
+// struct FromFile : FromArgs<self> by args/ {
 //     file: Str
 // }
 //
 // // Read standard input.
-// struct FromStdin : FromArgs<self> by args {}
+// struct FromStdin : FromArgs<self> by args/ {}
 //
 // type Source = FromUrl | FromFile | FromStdin
 //
 // // Fetch a document.
-// struct Fetch : FromArgs<self> by args {
+// struct Fetch : FromArgs<self> by args/ {
 //     net: Net
 //     // TLS (give both or neither).
 //     tls: Tls?
@@ -1599,7 +1599,7 @@ export fns FromArgs<T> {
 //
 // ```
 // // Copy a file.
-// struct Copy : FromArgs<self> by args {
+// struct Copy : FromArgs<self> by args/ {
 //     // Overwrite what is there.
 //     Short('f') force: Bool
 //     Positional from: Str
@@ -1634,7 +1634,7 @@ export fn parse_args<T>(args: List<Str>, ?FromArgs<T>) [] -> Result<T, NonEmpty 
 //
 // ```
 // // Copy a repository.
-// struct Clone : FromArgs<self> by args {
+// struct Clone : FromArgs<self> by args/ {
 //     Positional url: Str
 // }
 //
@@ -1696,7 +1696,7 @@ export fn parse_named<T>(
 // import std/process/
 //
 // // Copy a file.
-// struct Copy : FromArgs<self> by args {
+// struct Copy : FromArgs<self> by args/ {
 //     // Overwrite what is there.
 //     Short('f') force: Bool
 //     Positional from: Str
@@ -1754,7 +1754,7 @@ export fn args_or_exit<T>(args: List<Str>, ?FromArgs<T>) [Console, Process] -> T
 // ```
 // import std/throw/
 //
-// struct Range : FromArgs<self> by args {
+// struct Range : FromArgs<self> by args/ {
 //     // Smallest.
 //     min: Int = 0
 //     // Largest.
@@ -1829,7 +1829,7 @@ export fn parse_valid<T, V>(
 // import std/process/
 // import std/throw/
 //
-// struct Range : FromArgs<self> by args {
+// struct Range : FromArgs<self> by args/ {
 //     min: Int = 0
 //     max: Int = 10
 // }
@@ -2109,7 +2109,7 @@ fn built<C>(r: Result<C, NonEmpty List<ArgError>>) [] -> C => !r {
 }
 
 // The [Spec] of a struct `T`, built from its fields: what `: FromArgs<self>
-// by args` stamps as the struct's `arg_spec`. Each field is one option or
+// by args/` stamps as the struct's `arg_spec`. Each field is one option or
 // positional, as the module doc describes, a struct-typed field adds its
 // group's options, and a `Subcommand` field the commands of its union.
 // @compilerrules [args-derive, args-groups]
@@ -2136,7 +2136,7 @@ export comptime fn arg_spec<T is Struct>() [] -> Spec<T> {
                         list/add(commands, CmdSpec { name: basic/copy(child.name), about: basic/copy(child.about) })
                     } else {
                         [if arm.type is None] {} else {
-                            refuse!("a sub-command is a struct, declared `: FromArgs<self> by args`")
+                            refuse!("a sub-command is a struct, declared `: FromArgs<self> by args/`")
                         }
                     }
                 }
@@ -2295,7 +2295,7 @@ export comptime fn arg_spec<T is Struct>() [] -> Spec<T> {
 }
 
 // A struct `T` from what a scan of its command line found: what `:
-// FromArgs<self> by args` stamps as the struct's `from_found`.
+// FromArgs<self> by args/` stamps as the struct's `from_found`.
 //
 // Every value is first checked against its field's type, each failure an
 // error after the scan's own. When there are no errors, `T` is built from

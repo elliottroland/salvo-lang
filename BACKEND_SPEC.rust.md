@@ -315,8 +315,8 @@ Conventions:
   low-32-bits `i64`→`i32`).
 * [effect-at] Erased: the IR's call names the effect instance it resolved
   to, and emission is the ordinary member dispatch through that handle.
-* [fn-overload-at] [fn-rename] Both caller-side overrides of overload
-  resolution are **erased**: the IR's call names the declaration, and the
+* [fn-overload-at] The caller-side override of overload
+  resolution is **erased**: the IR's call names the declaration, and the
   emitted path is that declaration's own name [rs-fn-mangling], so Rust has
   nothing to re-resolve.
 * [rs-shadowed-call] A call that reaches past a **local of the same name**

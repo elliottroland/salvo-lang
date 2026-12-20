@@ -134,7 +134,7 @@ fn comment_texts(source: &str) -> BTreeMap<&str, usize> {
 /// that has nothing above its imports, since there it would become the
 /// module's docs.
 ///
-/// Purely textual: an import is one line, `import a.b [as c]` from the
+/// Purely textual: an import is one line, `import a/b [as c]` from the
 /// line's start, and imports sort by that line without its trailing
 /// comment. Nothing is removed. Organize-imports calls it after removing
 /// what it removes.
