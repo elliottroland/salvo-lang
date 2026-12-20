@@ -3,7 +3,7 @@ import std/json
 import std/core/list/
 import shop/Person.cmp as person_cmp
 
-struct Point : Ordered<self> by auto/, Hashed<self> by derive/auto, ToStr<self> by auto {
+struct Point : Ordered<self> by auto/, Hashed<self> by derive/auto, ToStr<self> by auto/ {
     x: Int
     y: Int
 }
@@ -46,9 +46,9 @@ fn typed(c: errors/Cancelled, s: SortedSet<Str>(core/str/by_len)) -> errors/Canc
     return r
 }
 
-qualifier Sized for List<Int> {
-    refn core/list/size(xs: List<Int>) => xs: +Sized
-}
+qualifier Sized for List<Int>
+
+refn core/list/size(xs: List<Int>) => xs: +Sized
 
 fn notify() -> None {
     let k = replyto net/finish("row")

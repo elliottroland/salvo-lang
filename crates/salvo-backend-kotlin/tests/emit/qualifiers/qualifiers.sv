@@ -48,10 +48,10 @@ fn describe(person: Person) [Console] {
     // `is` predicate checks call them.
     //~ emits: if (salvo.main.Surname_qualifies_(person))
     if person is Surname {
-        //~ emits: println__Str_(console_, salvo.main.fullName__SurnamePerson_(person))
+        //~ emits: Str_println(console_, salvo.main.fullName__SurnamePerson_(person))
         println(full_name(person))
     } else {
-        //~ emits: println__Str_(console_, salvo.main.fullName__Person_(person))
+        //~ emits: Str_println(console_, salvo.main.fullName__Person_(person))
         println(full_name(person))
     }
 }
@@ -133,7 +133,7 @@ export fn main() [use] -> None {
 // `when` the union inside the outcome; the members of a free-union row are
 // `when` heads beside `Ok`.
 // (`WIDEN_DEMO` in codegen_tests.rs.)
-import std.throw
+import std/throw/
 
 fn wrapped(n: Int) [Throw<Str>] -> Result<Int, Str> {
     if n < 0 {

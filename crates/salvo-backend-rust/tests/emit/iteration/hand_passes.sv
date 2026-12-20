@@ -131,7 +131,7 @@ fn main() [use] {
 // never has to declare an effect it cannot perform while suspended. The
 // element is a union itself: a `Result` is answered as the optional's
 // payload, `Some(bad)` [iter-option].
-import std.throw
+import std/throw/
 
 struct Reader : Next<self, Result<Str, Str>> canbe Mut {
     lines: List<Str>,

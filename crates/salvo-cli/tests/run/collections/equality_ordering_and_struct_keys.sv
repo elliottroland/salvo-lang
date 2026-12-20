@@ -4,18 +4,18 @@
 
 //--- equality_and_ordering
 
-struct Point : Ordered<self> by auto, Hashed<self> by auto {
+struct Point : Ordered<self> by auto/, Hashed<self> by auto/ {
     x: Int,
     y: Int
 }
 
-struct Version : Ordered<self> by auto, Hashed<self> by auto {
+struct Version : Ordered<self> by auto/, Hashed<self> by auto/ {
     parts: List<Int>,
     label: (Str, Int)
 }
 
 // Equality only — and a float field, which is fine for `eq` and not for a key.
-struct Measure : Eq<self> by auto {
+struct Measure : Eq<self> by auto/ {
     value: Double
 }
 

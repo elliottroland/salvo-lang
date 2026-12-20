@@ -64,8 +64,8 @@ export fn wired() -> Str {
     return "wired"
 }
 // FILE: main.sv
-import shapes
-import wires
+import shapes/
+import wires/
 
 effect Counter {
     fn next(step: Int) -> Int => step

@@ -4,11 +4,11 @@
 
 //--- the_fs_surface
 
-import std.fs
-import std.fs.path
-import std.fs.host
-import std.stream
-import std.stream.host
+import std/fs/
+import std/fs/path/
+import std/fs/host/
+import std/stream/
+import std/stream/host/
 
 fn describe(e: FsError) [] -> Str => e {
     if e is NotFound {

@@ -115,7 +115,7 @@ fn main() [use] -> None {
 //= payload 5
 
 //--- a_payload_lifts_into_the_union_payload_of_its_tag
-type IntOrStr = Int | Str : ToStr<self> by auto
+type IntOrStr = Int | Str : ToStr<self> by auto/
 type Wide = Good IntOrStr | Bad Str
 type Narrow = Good Int | Bad Str
 

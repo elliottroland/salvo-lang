@@ -5,7 +5,7 @@
 // different members are unequal.
 
 //--- a_union_of_tags
-type Shape = Circle Int | Square Int | Gone | Labeled Str : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto, ToStr<self> by auto
+type Shape = Circle Int | Square Int | Gone | Labeled Str : Eq<self> by auto/, Hashed<self> by auto/, Ordered<self> by auto/, ToStr<self> by auto/
 
 fn main() [use] -> None {
     use StdConsole()
@@ -24,7 +24,7 @@ fn main() [use] -> None {
 //= 1 Gone x
 
 //--- a_generic_union_of_tags
-type Either<T> = Left T | Right Str | Nul : Eq<self> by auto, Hashed<self> by auto
+type Either<T> = Left T | Right Str | Nul : Eq<self> by auto/, Hashed<self> by auto/
 
 fn main() [use] -> None {
     use StdConsole()
@@ -38,14 +38,14 @@ fn main() [use] -> None {
 //= false true true true
 
 //--- a_result_shaped_union_at_an_instance
-struct ParseError : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto, ToStr<self> by auto { at: Int }
-struct HttpError : Eq<self> by auto, Hashed<self> by auto, Ordered<self> by auto, ToStr<self> by auto { code: Int }
+struct ParseError : Eq<self> by auto/, Hashed<self> by auto/, Ordered<self> by auto/, ToStr<self> by auto/ { at: Int }
+struct HttpError : Eq<self> by auto/, Hashed<self> by auto/, Ordered<self> by auto/, ToStr<self> by auto/ { code: Int }
 type Outcome<T, ...E> = Done T ?| Fail ...E
 
-fn eq(a: Outcome<Int, ParseError | HttpError>, b: Outcome<Int, ParseError | HttpError>) -> Bool by eq@auto
-fn hash(value: Outcome<Int, ParseError | HttpError>) -> Long by hash@auto
-fn cmp(a: Outcome<Int, ParseError | HttpError>, b: Outcome<Int, ParseError | HttpError>) -> Int by cmp@auto
-fn to_str(value: Outcome<Int, ParseError | HttpError>) -> Str by to_str@auto
+fn eq(a: Outcome<Int, ParseError | HttpError>, b: Outcome<Int, ParseError | HttpError>) -> Bool by auto/eq
+fn hash(value: Outcome<Int, ParseError | HttpError>) -> Long by auto/hash
+fn cmp(a: Outcome<Int, ParseError | HttpError>, b: Outcome<Int, ParseError | HttpError>) -> Int by auto/cmp
+fn to_str(value: Outcome<Int, ParseError | HttpError>) -> Str by auto/to_str
 
 fn main() [use] -> None {
     use StdConsole()

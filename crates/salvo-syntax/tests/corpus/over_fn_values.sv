@@ -11,8 +11,8 @@ fn positional(u: Json | Str) -> Str {
 }
 
 fn callees(u: Int | Str) -> Int {
-    let a = apply(u, text@main over Int | Str)
-    let b = apply(u, shut@Pipe over Int | Str)
+    let a = apply(u, main/text over Int | Str)
+    let b = apply(u, Pipe.shut over Int | Str)
     return apply(u, Geo.area over Key)
 }
 

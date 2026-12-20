@@ -4,7 +4,7 @@
 
 //--- a_fallible_pass_yields_a_result
 
-import std.throw
+import std/throw/
 
 struct Reader : Next<self, Result<Str, Str>> canbe Mut {
     lines: List<Str>,

@@ -32,7 +32,7 @@ fn main() [use] {
     use Files()
     println(describe(InFile { id: 3 }))
     println(close(InFile { id: 1 }))
-    println(close@Vault(OutFile { id: 2 }))
+    println(Vault.close(OutFile { id: 2 }))
 }
 //= stdout
 //= file 3

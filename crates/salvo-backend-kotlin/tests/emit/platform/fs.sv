@@ -13,7 +13,7 @@
 // [effect-available] The stream operations are `stream`'s now, and the
 // pass's discharger is a *fn* named `close` beside `Streams`' members.
 //~ emits(std/stream.kt): interface Streams {
-//~ emits(std/stream.kt): fun close__Lines_(streams_: Streams, p: Lines)
+//~ emits(std/stream.kt): fun Lines_close(streams_: Streams, p: Lines)
 // The host seam is its own module [mod-used-only]: a program that never
 // opens a file links none of it. [effect-prereq] `DefaultFs` reaches the
 // `Streams` in scope as a dependency it never wrote; the platform handler's
@@ -30,11 +30,11 @@
 // `emits(path):` asks only that the file is emitted).
 //~ emits(platform/std/fs/host.kt):
 //~ emits(platform/std/runtime/streams.kt):
-import std.fs
-import std.fs.path
-import std.fs.host
-import std.stream
-import std.stream.host
+import std/fs/
+import std/fs/path/
+import std/fs/host/
+import std/stream/
+import std/stream/host/
 
 fn describe(e: FsError) [] -> Str => e {
     if e is NotFound {

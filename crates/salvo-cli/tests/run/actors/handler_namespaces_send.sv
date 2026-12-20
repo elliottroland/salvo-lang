@@ -69,12 +69,12 @@ fn main() [use, spawn] {
     use StdConsole()
     let both = spawn Both() on pool(1)
     use both
-    bump@Counter(2)
-    bump@Counter(3)
-    bump@Logger("x")
-    bump@Logger("y")
-    println(waitfor out: Reply<Int> { total@Counter(out) })
-    println(waitfor out: Reply<Str> { dump@Logger(out) })
+    Counter.bump(2)
+    Counter.bump(3)
+    Logger.bump("x")
+    Logger.bump("y")
+    println(waitfor out: Reply<Int> { Counter.total(out) })
+    println(waitfor out: Reply<Str> { Logger.dump(out) })
 }
 //= stdout
 //= 5
@@ -103,10 +103,10 @@ fn main() [use, spawn] {
     use StdConsole()
     let both = spawn Both() on pool(1)
     use both
-    bump@Counter(2)
-    bump@Meter(3)
-    println(waitfor out: Reply<Int> { total@Counter(out) })
-    println(waitfor out: Reply<Int> { read@Meter(out) })
+    Counter.bump(2)
+    Meter.bump(3)
+    println(waitfor out: Reply<Int> { Counter.total(out) })
+    println(waitfor out: Reply<Int> { Meter.read(out) })
 }
 //= stdout
 //= 5
@@ -140,9 +140,9 @@ fn main() [use, spawn] {
     use StdConsole()
     let both = spawn Both() on pool(1)
     use both
-    println(waitfor out: Reply<Int> { bump@Counter(2, out) })
-    println(waitfor out: Reply<Int> { bump@Meter(3, out) })
-    println(waitfor out: Reply<Int> { read@Meter(out) })
+    println(waitfor out: Reply<Int> { Counter.bump(2, out) })
+    println(waitfor out: Reply<Int> { Meter.bump(3, out) })
+    println(waitfor out: Reply<Int> { Meter.read(out) })
 }
 //= stdout
 //= 2
@@ -174,8 +174,8 @@ fn main() [use, spawn] {
     use StdConsole()
     let h = spawn Both()
     use h
-    println(get@Counter())
-    println(get@Counter())
+    println(Counter.get())
+    println(Counter.get())
 }
 //= stdout
 //= 1
@@ -215,8 +215,8 @@ fn main() [use, spawn] {
     let rows = spawn Rows() on p
     let f = spawn Fetching() with rows on p
     use f
-    println(waitfor out: Reply<Str> { fetch@Ask(7, out) })
-    println(waitfor out: Reply<Str> { peek@Peek(8, out) })
+    println(waitfor out: Reply<Str> { Ask.fetch(7, out) })
+    println(waitfor out: Reply<Str> { Peek.peek(8, out) })
 }
 //= stdout
 //= ask got row 7
@@ -260,10 +260,10 @@ fn main() [use, spawn] {
     let rows = spawn Rows() on p
     let f = spawn Fetching() with rows on p
     use f
-    println(waitfor out: Reply<Str> { fetch@Ask(7, out) })
-    println(waitfor out: Reply<Str> { peek@Peek(8, out) })
-    println(waitfor out: Reply<Str> { echo@Ask(out) })
-    println(waitfor out: Reply<Str> { echo2@Peek(out) })
+    println(waitfor out: Reply<Str> { Ask.fetch(7, out) })
+    println(waitfor out: Reply<Str> { Peek.peek(8, out) })
+    println(waitfor out: Reply<Str> { Ask.echo(out) })
+    println(waitfor out: Reply<Str> { Peek.echo2(out) })
 }
 //= stdout
 //= ask got row 7
@@ -272,7 +272,7 @@ fn main() [use, spawn] {
 //= peek got peek self
 
 //--- timer_like_effects_sharing_after_and_a_ctl_member
-import std.time
+import std/time/
 
 actor effect Alarm {
     send fn after(wait: Duration, done: Reply<Str>) => !wait, !done
@@ -307,10 +307,10 @@ fn main() [use, spawn] {
     use StdConsole()
     let chimes = spawn Chimes() on pool(1)
     use chimes
-    println(waitfor out: Reply<Str> { after@Alarm(millis(250), out) })
-    println(waitfor out: Reply<Str> { after@Beeper(3, out) })
-    println(waitfor out: Reply<Str> { ring@Alarm(out) })
-    println(waitfor out: Reply<Str> { ring@Beeper(out) })
+    println(waitfor out: Reply<Str> { Alarm.after(millis(250), out) })
+    println(waitfor out: Reply<Str> { Beeper.after(3, out) })
+    println(waitfor out: Reply<Str> { Alarm.ring(out) })
+    println(waitfor out: Reply<Str> { Beeper.ring(out) })
 }
 //= stdout
 //= alarm 250
@@ -358,10 +358,10 @@ fn main() [use, spawn] {
     let rows = spawn Rows() on p
     let both = spawn Both() with rows on p
     use both
-    println(waitfor out: Reply<Str> { put@A(3, out) })
-    println(waitfor out: Reply<Str> { put@B("four", out) })
-    println(waitfor out: Reply<Str> { put_via@A(7, out) })
-    println(waitfor out: Reply<Str> { put_via@B(8, out) })
+    println(waitfor out: Reply<Str> { A.put(3, out) })
+    println(waitfor out: Reply<Str> { B.put("four", out) })
+    println(waitfor out: Reply<Str> { A.put_via(7, out) })
+    println(waitfor out: Reply<Str> { B.put_via(8, out) })
 }
 //= stdout
 //= A got self 3

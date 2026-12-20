@@ -5,9 +5,9 @@
 // forwards a place of its own `T`. Rust emit data `types/placed.sv`.
 
 //--- places_of_a_type_variable_collapse_where_the_call_binds_it
-import std.heap.Heap
-import std.heap.peek
-import std.heap.push
+import std/heap/Heap
+import std/heap/peek
+import std/heap/push
 
 struct Player canbe Mut { name: Str, hp: Int }
 

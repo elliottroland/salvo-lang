@@ -670,11 +670,11 @@ pub fn remove_back_while<'i_, T: crate::lent::Lent + 'i_, E: crate::lent::Own + 
     return { let __arg3__ = crate::std_core_list::size_platform_::<T>(&*list); crate::std_core_list::remove_range_platform_::<T>(&mut *list, at, __arg3__) };
 }
 
-pub fn slice__List_<T: crate::lent::Own>(list: &Vec<T>) -> &[T] {
+pub fn List_slice_all<T: crate::lent::Own>(list: &Vec<T>) -> &[T] {
     return { let __r_ = crate::index::salvo_range(0i32, crate::std_core_list::size_platform_::<T>(list), (list).len(), "std.core.list:788:12"); &(list)[__r_.0..__r_.1] };
 }
 
-pub fn slice__MutList_<T: crate::lent::Own>(list: &Vec<T>) -> (usize, usize) {
+pub fn Mut_slice_all<T: crate::lent::Own>(list: &Vec<T>) -> (usize, usize) {
     return crate::index::salvo_range(0i32, crate::std_core_list::size_platform_::<T>(list), (list).len(), "std.core.list:793:12");
 }
 
@@ -1107,12 +1107,8 @@ pub fn Str_index_of_platform_(str: &str, needle: &str) -> Option<i32> {
     crate::platform_std_core_string::Str_index_of(str, needle)
 }
 
-pub fn index_of(str: &str, needle: &str, mut from: i32) -> Option<i32> {
-    return crate::std_core_string::index_of_from_platform_(str, needle, from);
-}
-
-pub fn index_of_from_platform_(str: &str, needle: &str, mut from: i32) -> Option<i32> {
-    crate::platform_std_core_string::index_of_from(str, needle, from)
+pub fn Str_index_of_from_platform_(str: &str, needle: &str, mut from: i32) -> Option<i32> {
+    crate::platform_std_core_string::Str_index_of_from(str, needle, from)
 }
 
 pub fn last_index_of_platform_(str: &str, needle: &str) -> Option<i32> {
@@ -1193,7 +1189,7 @@ pub fn SpanOf_substr<'a_>(str: &'a_ str, at: &crate::std_core_string::Span) -> &
             let mut __kept1_ = __pick1_.unwrap();
             __kept1_
         } else {
-            panic!("salvo: unreachable at std.core.string:366:45")
+            panic!("salvo: unreachable at std.core.string:362:45")
         }
     };
 }
@@ -1256,12 +1252,8 @@ pub fn Str_append_platform_(str: &mut String, text: &str) {
     crate::platform_std_core_string::Str_append(str, text)
 }
 
-pub fn append(str: &mut String, mut char: char) {
-    crate::std_core_string::append_char_platform_(&mut *str, char);
-}
-
-pub fn append_char_platform_(str: &mut String, mut char: char) {
-    crate::platform_std_core_string::append_char(str, char)
+pub fn Str_append_char_platform_(str: &mut String, mut char: char) {
+    crate::platform_std_core_string::Str_append_char(str, char)
 }
 
 pub fn set_platform_(str: &mut String, mut index: i32, mut chr: char) -> bool {
@@ -3106,7 +3098,7 @@ pub fn Str_index_of(str: &str, needle: &str) -> Option<i32> {
 }
 
 // [str-search] From a character offset; below 0 is the start.
-pub fn index_of_from(str: &str, needle: &str, from: i32) -> Option<i32> {
+pub fn Str_index_of_from(str: &str, needle: &str, from: i32) -> Option<i32> {
     let from = from.max(0) as usize;
     if from > str.chars().count() {
         return None;
@@ -3247,7 +3239,7 @@ pub fn Str_append(str: &mut String, text: &str) {
 }
 
 // [str-char] One character, without making a string of it first.
-pub fn append_char(str: &mut String, char: char) {
+pub fn Str_append_char(str: &mut String, char: char) {
     str.push(char);
 }
 

@@ -649,12 +649,12 @@ Module {
                                                 base: None,
                                                 name: Ident {
                                                     name: "text",
-                                                    span: 472..476,
+                                                    span: 477..481,
                                                 },
                                                 module: [
                                                     Ident {
                                                         name: "main",
-                                                        span: 477..481,
+                                                        span: 472..476,
                                                     },
                                                 ],
                                                 span: 472..481,
@@ -749,17 +749,19 @@ Module {
                                             },
                                         ),
                                         OverFn {
-                                            callee: EffectScoped {
-                                                base: None,
-                                                name: Ident {
+                                            callee: Field {
+                                                base: Ident(
+                                                    Ident {
+                                                        name: "Pipe",
+                                                        span: 519..523,
+                                                    },
+                                                ),
+                                                field: Ident {
                                                     name: "shut",
-                                                    span: 519..523,
-                                                },
-                                                effect: Ident {
-                                                    name: "Pipe",
                                                     span: 524..528,
                                                 },
                                                 span: 519..528,
+                                                grouped: false,
                                             },
                                             alts: [
                                                 OverAlt {

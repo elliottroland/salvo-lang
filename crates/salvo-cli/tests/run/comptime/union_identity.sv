@@ -7,12 +7,12 @@
 //--- cmp_orders_by_the_spelled_order
 // `cmp` stamped at `Manual | Imported` and at `Imported | Manual` orders
 // the two arms opposite ways; the named `Source` keeps its declared order.
-struct Manual : Ordered<self> by auto { note: Str }
-struct Imported : Ordered<self> by auto { feed: Str, n: Int }
-type Source = Manual | Imported : Ordered<self> by auto
+struct Manual : Ordered<self> by auto/ { note: Str }
+struct Imported : Ordered<self> by auto/ { feed: Str, n: Int }
+type Source = Manual | Imported : Ordered<self> by auto/
 
-fn mi_cmp(a: Manual | Imported, b: Manual | Imported) -> Int by cmp@auto
-fn im_cmp(a: Imported | Manual, b: Imported | Manual) -> Int by cmp@auto
+fn mi_cmp(a: Manual | Imported, b: Manual | Imported) -> Int by auto/cmp
+fn im_cmp(a: Imported | Manual, b: Imported | Manual) -> Int by auto/cmp
 
 fn main() [use] -> None {
     use StdConsole()
@@ -32,10 +32,10 @@ fn main() [use] -> None {
 //--- hashes_do_not_depend_on_the_order
 // Two spellings of one union hash alike, and two arms with equal payloads
 // do not compare equal.
-fn h1(value: Str | Int) -> Long by hash@auto
-fn h2(value: Int | Str) -> Long by hash@auto
-fn e1(a: Str | Int, b: Str | Int) -> Bool by eq@auto
-fn e2(a: Int | Str, b: Int | Str) -> Bool by eq@auto
+fn h1(value: Str | Int) -> Long by auto/hash
+fn h2(value: Int | Str) -> Long by auto/hash
+fn e1(a: Str | Int, b: Str | Int) -> Bool by auto/eq
+fn e2(a: Int | Str, b: Int | Str) -> Bool by auto/eq
 
 fn main() [use] -> None {
     use StdConsole()
@@ -56,9 +56,9 @@ type StrOrInt = Str | Int
 // set holds 2. Spelled out flat, `FlatKey`'s arms each compare with their own
 // `eq`, and the set holds 3. Two named unions of the same arms hash apart in
 // a stamp that holds both.
-struct Num : Hashed<self> by auto { value: Int }
-struct Txt : Hashed<self> by auto { value: Str }
-struct Nul : Hashed<self> by auto {}
+struct Num : Hashed<self> by auto/ { value: Int }
+struct Txt : Hashed<self> by auto/ { value: Str }
+struct Nul : Hashed<self> by auto/ {}
 type Json = Num | Txt | Nul
 
 fn eq(a: Json, b: Json) -> Bool {
@@ -78,17 +78,17 @@ fn hash(value: Json) -> Long {
 }
 
 type Key = Json | Str
-fn key_eq(a: Key, b: Key) -> Bool by eq@auto
-fn key_hash(value: Key) -> Long by hash@auto
+fn key_eq(a: Key, b: Key) -> Bool by auto/eq
+fn key_hash(value: Key) -> Long by auto/hash
 
 type FlatKey = Num | Txt | Nul | Str
-fn flat_eq(a: FlatKey, b: FlatKey) -> Bool by eq@auto
-fn flat_hash(value: FlatKey) -> Long by hash@auto
+fn flat_eq(a: FlatKey, b: FlatKey) -> Bool by auto/eq
+fn flat_hash(value: FlatKey) -> Long by auto/hash
 
 comptime fn tags<T is Union>(value: T) [] -> Str => value {
     let out: Mut Str = Mut Str("")
     [for arm in T.arms] {
-        append@string(out, "${arm.tag} ")
+        string/append(out, "${arm.tag} ")
     }
     return out
 }
@@ -143,17 +143,17 @@ fn main() [use] -> None {
 // last as spelled); a literal union alias among the arms is spelled out
 // in place for `T.literals`; `T.name` is `None` in a body too; and a
 // comptime call stamps at a union written out.
-struct Point : Ordered<self> by auto, Hashed<self> by auto { x: Int }
+struct Point : Ordered<self> by auto/, Hashed<self> by auto/ { x: Int }
 
-fn opt_cmp(a: Point?, b: Point?) -> Int by cmp@auto
-fn opt_eq(a: Point?, b: Point?) -> Bool by eq@auto
+fn opt_cmp(a: Point?, b: Point?) -> Int by auto/cmp
+fn opt_eq(a: Point?, b: Point?) -> Bool by auto/eq
 
 type Level = "low" | "high"
 
 comptime fn names<T is Union>(value: T) [] -> Str => value {
     let out: Mut Str = Mut Str("")
     [for lit in T.literals] {
-        append@string(out, "${lit.name} ")
+        string/append(out, "${lit.name} ")
     }
     return out
 }
@@ -206,18 +206,18 @@ type AnyStrIntPoint = Str | Int | Point
 // `eq` and `hash`, declared in its file; its `Num` is that file's, apart from
 // this file's own `Num`, and the same type however it is named here (`JNum`),
 // so a stamp at a set naming it hashes alike.
-import json.Json
-import json.Txt
-import json.Nul
-import json.Num as JNum
+import json/Json
+import json/Txt
+import json/Nul
+import json/Num as JNum
 
-struct Num : Hashed<self> by auto { other: Int }
+struct Num : Hashed<self> by auto/ { other: Int }
 
 type Key = Json | Str | Num
-fn key_eq(a: Key, b: Key) -> Bool by eq@auto
-fn key_hash(value: Key) -> Long by hash@auto
-fn renamed_hash(value: JNum | Txt | Nul | Str) -> Long by hash@auto
-fn json_hash(value: Json) -> Long by hash@auto
+fn key_eq(a: Key, b: Key) -> Bool by auto/eq
+fn key_hash(value: Key) -> Long by auto/hash
+fn renamed_hash(value: JNum | Txt | Nul | Str) -> Long by auto/hash
+fn json_hash(value: Json) -> Long by auto/hash
 
 fn main() [use] -> None {
     use StdConsole()
@@ -233,10 +233,10 @@ fn main() [use] -> None {
 
 type AnyJNumTxtNulStr = JNum | Txt | Nul | Str
 // FILE: json.sv
-export struct Num : Hashed<self> by auto { value: Int }
-export struct Txt : Hashed<self> by auto { value: Str }
-export struct Nul : Hashed<self> by auto {}
-export type Json = Num | Txt | Nul : Hashed<self> by auto
+export struct Num : Hashed<self> by auto/ { value: Int }
+export struct Txt : Hashed<self> by auto/ { value: Str }
+export struct Nul : Hashed<self> by auto/ {}
+export type Json = Num | Txt | Nul : Hashed<self> by auto/
 //= stdout
 //= true true true
 //= false false false

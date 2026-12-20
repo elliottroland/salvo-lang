@@ -45,9 +45,9 @@ fn main() [use] -> None {
 //= 1
 
 //--- the_constructor_sugar_replaces_the_lowercase_constructor_functions
-import std.core.deque.Deque
-import std.heap.Heap
-import std.heap.pop
+import std/core/deque/Deque
+import std/heap/Heap
+import std/heap/pop
 
 fn main() [use] -> None {
     use StdConsole()

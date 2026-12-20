@@ -29,7 +29,7 @@ fn main() [use] {
 //--- a_payload_less_self_qualified_tag_beside_a_struct_of_its_name
 // [tag-unit-name] The tag's empty struct is named by its union, so the struct `Cancelled` keeps
 // its own name: both are built, matched and written on the wire (the wire names the tag).
-import std.codec
+import std/codec/
 
 struct Cancelled {
     n: Int
@@ -84,7 +84,7 @@ fn main() [use] {
 //= cancelled done
 
 //--- a_payload_less_tag_beside_a_struct_of_its_name_in_another_module
-import errors.Shiny
+import errors/Shiny
 
 type Stops = Timeout | Stops.Shiny
 

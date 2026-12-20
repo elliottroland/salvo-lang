@@ -33,10 +33,10 @@ fn show(v: V) [] -> Str => v {
 struct Person {
     name: Str,
     age: Int
+}
 
-    fn pow(p: Person, power: Int) [] -> Person => p {
-        return Person { name: copy(p.name), age: p.age ** power }
-    }
+fn Person.pow(p: Person, power: Int) [] -> Person => p {
+    return Person { name: copy(p.name), age: p.age ** power }
 }
 
 // R10 D3: the available effect's member is the `times` the operator calls.
@@ -137,14 +137,14 @@ fn main() [use] {
 
 //--- a_fn_value_by_name_ranked_as_a_call
 
-import lib.tag
+import lib/tag
 fn tag<T>(v: T) [] -> Str => v { return "any" }
 fn apply(f: (x: Int) -> Str, x: Int) [] -> Str => f { return f(x) }
 fn main() [use] {
     use StdConsole()
     println(tag(1))
     println(apply(tag, 1))
-    println(apply(tag@main, 1))
+    println(apply(main/tag, 1))
 }
 // FILE: lib.sv
 export fn tag(v: Int) [] -> Str => v { return "int" }
@@ -155,9 +155,9 @@ export fn tag(v: Int) [] -> Str => v { return "int" }
 
 //--- comparisons_as_the_calls_they_name
 
-import bag.Bag
-import bag.pack
-import bag.eq
+import bag/Bag
+import bag/pack
+import bag/eq
 
 struct Meters {
     v: Int
@@ -415,7 +415,7 @@ fn main() [use] {
 
 //--- salvos_float_text
 
-struct Point : ToStr<self> by auto {
+struct Point : ToStr<self> by auto/ {
     x: Double,
     ratio: Float
 }
@@ -551,22 +551,20 @@ fn next(c: Mut Ctr<Str>) [] -> Int? => c: Mut {
     return (c.n * 100)
 }
 
-// R10 D9: a renamed `next` answers to its new name only, so `for` mints
-// with the `iter` instead.
+// R10 D9: a step fn named `advance` is no `next`, so `for` mints with the
+// `iter` instead.
 struct Steps canbe Mut {
     n: Int,
     items: List<Int>
 }
 
-fn next(s: Mut Steps) [] -> Int? => s: Mut {
+fn advance(s: Mut Steps) [] -> Int? => s: Mut {
     if s.n >= 2 {
         return None
     }
     s.n = s.n + 1
     return s.n
 }
-
-rename fn advance = next(s: Mut Steps)
 
 fn iter(s: Steps) [] -> Mut ListIter<Int>(s) => s {
     return iter(s.items)
@@ -994,7 +992,7 @@ fn main() [use] {
 
 //--- implicits_selected_as_calls_select
 
-import lib.by_len
+import lib/by_len
 
 struct Point { x: Int, y: Int }
 
@@ -1014,7 +1012,7 @@ fn tagged(p: Point, ?to_str: (p: Point) -> Str) [Fmt] -> Str => p { return "${ta
 
 fn show(p: Point) [Fmt, Console] -> None => p {
     println(render(p))
-    println(render(p, to_str = to_str@Fmt))
+    println(render(p, to_str = Fmt.to_str))
 }
 
 fn f(x: Int) [] -> Str => x { return "int" }
@@ -1036,7 +1034,7 @@ fn main() [use] {
     let s = conv(1)
     println(s)
     println(both(1))
-    let m: Mut SortedSet<Str>(by_len@main) = Mut SortedSet("ccc", "a", "bb", cmp = by_len@main)
+    let m: Mut SortedSet<Str>(main/by_len) = Mut SortedSet("ccc", "a", "bb", cmp = main/by_len)
     println("${m}")
 }
 
@@ -1058,14 +1056,14 @@ export fn by_len(a: Str, b: Str) [] -> Int => a, b { return size(b) - size(a) }
 export struct Pair {
     a: Int,
     b: Int
+}
 
-    fn to_str(p: Pair) -> Str => p {
-        return "(${p.a}, ${p.b})"
-    }
+export fn Pair.to_str(p: Pair) -> Str => p {
+    return "(${p.a}, ${p.b})"
 }
 // FILE: main.sv
 
-import pair.Pair
+import pair/Pair
 
 fn main() [use] -> None {
     use StdConsole()
@@ -1248,7 +1246,7 @@ fn main() [use] {
 
 //--- a_lifted_claim_on_a_field_narrows_what_follows
 
-import std.throw
+import std/throw/
 struct H { result: Result<(Result<Int, Str>), Str> }
 
 fn wrapped(n: Int) [Throw<Str>] -> Result<Int, Str> {
@@ -1992,7 +1990,7 @@ fn main() [use] -> None {
     use StdConsole()
     // `std.core.range` declares a `range(Int, Int, Int = 1)` too, and nothing separates the
     // two by signature, so the call names the place [fn-overload-ambiguous].
-    for i in range@main(1, 4) {
+    for i in main/range(1, 4) {
         println("${i}")
     }
 }
@@ -2157,7 +2155,7 @@ type Lend(l) = Lent (Mut A in l) | Own B
 
 struct P { x: Int }
 fn to_str(p: P) -> Str { return "P(${p.x})" }
-type Either = Int | Str | P : ToStr<self> by auto
+type Either = Int | Str | P : ToStr<self> by auto/
 
 fn widen(x: AnyIntStrBool.(Int | Str)) -> Int | Str | Bool
 => !x { return x }
@@ -2178,8 +2176,8 @@ fn main() [use] {
     println("l=${l}")
 }
 
-type AnyIntStrBool = Int | Str | Bool : ToStr<self> by auto
-type ListOrStr = List<Int> | Str : ToStr<self> by auto
+type AnyIntStrBool = Int | Str | Bool : ToStr<self> by auto/
+type ListOrStr = List<Int> | Str : ToStr<self> by auto/
 //= stdout
 //= 3
 //= hi

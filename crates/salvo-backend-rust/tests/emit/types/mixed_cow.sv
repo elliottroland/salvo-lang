@@ -32,7 +32,7 @@ fn main() [use] -> None {
     use StdConsole()
     let xs = List("a", "#3")
     let w = get(xs, 5) ?: label(3)
-    //~ emits: let mut ms = crate::std_core_list::Mut_List::<std::borrow::Cow<'_, str>>({
+    //~ emits: let mut ms = crate::std_core_list::List_Mut_new::<std::borrow::Cow<'_, str>>({
     let ms = Mut List(get(xs, 1) ?: label(0))
     //~ emits: crate::std_core_list::add_platform_(&mut ms, std::borrow::Cow::Owned(crate::label(4i32)));
     add(ms, label(4))

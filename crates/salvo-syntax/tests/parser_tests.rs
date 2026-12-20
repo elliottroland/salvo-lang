@@ -1099,8 +1099,8 @@ fn a_leading_comment_directly_above_a_declaration_is_its_docs() {
 fn a_leading_comment_directly_above_the_first_import_documents_the_module() {
     let (module, first_fn) = module_docs_of(
         "// Talks to the clock.\n\
-         import std.time.Duration\n\
-         import std.time.Instant\n\
+         import std/time/Duration\n\
+         import std/time/Instant\n\
          \n\
          fn f(d: Duration) -> Duration {\n    return d\n}\n",
     );
@@ -1113,7 +1113,7 @@ fn a_leading_comment_directly_above_the_first_import_documents_the_module() {
 #[test]
 fn only_the_first_comment_run_can_document_the_module() {
     let (module, _) = module_docs_of(
-        "import std.time.Duration\n\
+        "import std/time/Duration\n\
          \n\
          // Not the module's: code came first.\n\
          \n\
@@ -1621,7 +1621,7 @@ fn bodies_inside_a_namespace_block_are_refused() {
 /// handler bodies are not refused, and neither is the top-level form.
 #[test]
 fn what_a_type_body_may_hold_is_not_refused() {
-    let source = "struct Person : Ordered<self> by auto {\n    name: Str\n}\n\
+    let source = "struct Person : Ordered<self> by auto/ {\n    name: Str\n}\n\
         fn Person.older(a: Person, b: Person) [] -> Bool => a, b {\n    return true\n}\n\
         refn add<T>(bag: Mut List<T>, elem: T) => bag: +NonEmpty\n\
         qualifier Positive for Int {\n    fn qualifies(n: Int) -> Bool {\n        return n > 0\n    }\n}\n\
@@ -4198,7 +4198,7 @@ fn marked_arm_separator() {
     assert_eq!(arms_of("type U = (\n    A Int\n    | B Str\n    ?| C Bool\n    ?| D\n)\n"), [arm("A Int", false), arm("B Str", false), arm("C Bool", true), arm("D", true)]);
     // A generic argument list's comma inside a parenthesised arm list is no tuple's.
     assert_eq!(arms_of("type R = (\n    Ok Map<Str, Int>\n    ?| Err Str\n)\n"), [arm("Ok Map<Str, Int>", false), arm("Err Str", true)]);
-    assert_eq!(arms_of("type R = (\n    Ok Map<Str, List<Int>>\n    | Pair (Int, Str)\n    ?| Err Str\n) : Eq<self> by auto\n"), [arm("Ok Map<Str, List<Int>>", false), arm("Pair ((Int, Str))", false), arm("Err Str", true)]);
+    assert_eq!(arms_of("type R = (\n    Ok Map<Str, List<Int>>\n    | Pair (Int, Str)\n    ?| Err Str\n) : Eq<self> by auto/\n"), [arm("Ok Map<Str, List<Int>>", false), arm("Pair ((Int, Str))", false), arm("Err Str", true)]);
     // The glue rule holds in a declaration's arm list only: a nested type reads `?|` as `?` then `|`.
     assert_eq!(arms_of("type U = A List<Int?|Str> ?| B\n"), [arm("A List<Int? | Str>", false), arm("B", true)]);
     assert!(ids("type U = A (Int?|Str)\n").is_empty());

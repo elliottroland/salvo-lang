@@ -6,7 +6,7 @@
 // backends print the same text.
 //--- the_time_surface
 
-import std.time
+import std/time/
 
 fn main() [use] -> None {
     use StdConsole()
@@ -48,7 +48,7 @@ fn main() [use] -> None {
 // [time-timer] A real deadline fires, and the fires are ordered.
 //--- a_real_timer
 
-import std.time
+import std/time/
 
 fn main() [use, spawn] -> None {
     use StdConsole()

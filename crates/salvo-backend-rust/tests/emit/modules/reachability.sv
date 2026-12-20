@@ -12,8 +12,8 @@
 // in `codegen_tests.rs`: a file's absence is not an annotation.)
 // What it does use is still there.
 //~ emits(std/core/list.rs): pub fn iter<T: crate::lent::Own>(list: &Vec<T>) -> crate::std_core_list::ListIter<'_, T>
-//~ emits(std/core/console.rs): pub fn println__Str_(console_: 
-//~ emits(std/core/seq.rs): pub fn reduce__It_A_Fn_<
+//~ emits(std/core/console.rs): pub fn Str_println(console_: 
+//~ emits(std/core/seq.rs): pub fn reduce<
 fn main() [use] -> None {
     use StdConsole()
     let xs: List<Int> = List(1, 2, 3)
@@ -27,7 +27,7 @@ fn main() [use] -> None {
 //--- reachability_a_program_that_ranges_gets_range
 // …and a program that really does range still gets it, which is the half a
 // narrowing could quietly break.
-//~ emits(std/core/range.rs): pub fn range__Int_Int_(
+//~ emits(std/core/range.rs): pub fn range(
 fn main() [use] -> None {
     use StdConsole()
     for i in range(1, 4) {
@@ -52,13 +52,13 @@ fn main() [use] -> None {
 export struct Pair {
     a: Int,
     b: Int
+}
 
-    fn to_str(p: Pair) -> Str => p {
-        return "(${p.a}, ${p.b})"
-    }
+export fn Pair.to_str(p: Pair) -> Str => p {
+    return "(${p.a}, ${p.b})"
 }
 // FILE: main.sv
-import pair.Pair
+import pair/Pair
 
 fn main() [use] -> None {
     use StdConsole()

@@ -3,7 +3,7 @@
 // the `.` import meant.
 
 //--- a_function_through_its_module
-import a
+import a/
 import b/
 
 fn twice(f: (Int) -> Int, n: Int) -> Int {

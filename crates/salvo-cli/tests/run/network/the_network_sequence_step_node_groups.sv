@@ -3,8 +3,8 @@
 // Compile-and-run data ([test-run-data]), moved from the codegen tests.
 
 //--- node_groups_over_mem_transport
-import std.net
-import std.time
+import std/net/
+import std/time/
 
 handler Announcing(label: Str) [Console] for Ordered NodeGroupWatcher {
     mailbox { capacity: 32 }

@@ -169,7 +169,7 @@ fn run_builds_and_runs_with_each_backend() {
 /// [cli-run] What [`run_builds_and_runs_with_each_backend`] runs: `HELLO`'s
 /// classification, the arguments, and two reads of stdin.
 const RUN_PROGRAM: &str = r#"
-import std.args
+import std/args/
 
 fn classify(n: Int) -> Str {
     return when {
@@ -266,9 +266,9 @@ fn build_produces_a_runnable_artifact_on_both_backends() {
 
 /// What [`build_produces_a_runnable_artifact_on_both_backends`] builds:
 /// `SALVO_PROBE=args` prints the arguments; otherwise the exit paths.
-const BUILD_PROGRAM: &str = r#"import std.args
-import std.process
-import std.env
+const BUILD_PROGRAM: &str = r#"import std/args/
+import std/process/
+import std/env/
 
 fn pick(c: Bool) [Process] -> Int {
     let x: Int = if c { exit(9) } else { 3 }
@@ -663,7 +663,7 @@ fn src_and_main_together_allow_a_nested_entry_point() {
     .unwrap();
     fs::write(
         bin.join("tool.sv"),
-        "import helper.label\n\nfn main() [use] -> None {\n    \
+        "import helper/label\n\nfn main() [use] -> None {\n    \
          use StdConsole\n    println(\"nested ${label(3)}\")\n}\n",
     )
     .unwrap();
@@ -877,7 +877,7 @@ fn main() [use] {
     // The selector changes nothing here, which is a warning — and a warning
     // must reach the builder without stopping it [fn-overload-at].
     add(xs, 1)
-    println("checked by hand: ${size@core.list(xs)}")
+    println("checked by hand: ${core/list/size(xs)}")
 }
 "#;
 
@@ -1121,7 +1121,7 @@ fn a_dependency_is_loaded_from_the_modules_directory() {
     .unwrap();
     fs::write(
         sources.join("main.sv"),
-        "import aws.ProfileCredentials\n\n\
+        "import aws/ProfileCredentials\n\n\
          fn main() [use] {\n    use StdConsole()\n    \
          let creds = ProfileCredentials {path: \"~/.aws/credentials\"}\n    \
          println(\"${creds.profile}: ${creds.path}\")\n}\n",
@@ -1218,7 +1218,7 @@ fn a_dependency_brings_its_host_libraries_only_when_reached() {
     // dependency checks in its host project first [platform-stamp].
     let out = salvo_in(&lib, &["platform", "generate", "--backend", "rust"]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    fs::write(dir.join("salvo/main.sv"), "import lib\nimport lib.host\n\nfn main() [use] {\n    \
+    fs::write(dir.join("salvo/main.sv"), "import lib\nimport lib/host\n\nfn main() [use] {\n    \
          use StdConsole()\n    use HostGreet()\n    println(greet())\n}\n").unwrap();
     let out = salvo_in(&dir, &["compile", "--target", "out"]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));

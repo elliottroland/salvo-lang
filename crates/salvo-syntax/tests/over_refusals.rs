@@ -121,9 +121,9 @@ fn over_takes_every_named_callee() {
         "    let a = f(u) over *",
         "    let a = u.f() over *",
         "    let a = f<Int>(u) over *",
-        "    let a = f@main(u) over *",
-        "    let a = u.f@core.list() over *",
-        "    let a = close@Fs(u) over *",
+        "    let a = main/f(u) over *",
+        "    let a = u.(core/list/f)() over *",
+        "    let a = Fs.close(u) over *",
         "    let a = Geo.area(u) over *",
         "    let a = k@self(u) over *",
         // Named arguments parse: whether one may be written is the checker's.

@@ -84,10 +84,10 @@ fn platform_types_are_opaque_handles_in_three_kinds() {
         check_errors(src).iter().filter(|d| d.is_error()).map(|d| d.id.unwrap_or("?")).collect()
     };
     let refused = [
-        ("platform type Client : Hashed<self> by auto\n", "platform-type:obligation"),
+        ("platform type Client : Hashed<self> by auto/\n", "platform-type:obligation"),
         // [platform-iterable] `Iter` is the one clause it may take, and not
         // stamped.
-        ("platform type Client : Iter<self, ClientIter, Int> by auto\n", "platform-type:obligation"),
+        ("platform type Client : Iter<self, ClientIter, Int> by auto/\n", "platform-type:obligation"),
     ];
     for (src, want) in refused {
         let errs = errors(src);

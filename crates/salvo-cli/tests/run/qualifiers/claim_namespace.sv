@@ -91,9 +91,9 @@ qualifier Full for Bag {
     fn qualifies(b: Bag) -> Bool {
         return b.n > 0
     }
-
-    refn Bag.push(b: Mut Bag, n: Int) => b: +Full
 }
+
+refn Bag.push(b: Mut Bag, n: Int) => b: +Full
 
 fn take(b: Full Bag) -> Int {
     return b.n

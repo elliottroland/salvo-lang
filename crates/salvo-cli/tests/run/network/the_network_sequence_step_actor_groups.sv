@@ -3,7 +3,7 @@
 // Compile-and-run data ([test-run-data]), moved from the codegen tests.
 
 //--- a_hand_written_router
-import std.time
+import std/time/
 
 actor effect Resizer {
     send fn resize(name: Str, w: Int, out: Reply<Str>) => !name, !out
@@ -193,8 +193,8 @@ fn main() [use, spawn] {
 //= hello x since 42
 
 //--- an_actor_group_across_nodes
-import std.net
-import std.time
+import std/net/
+import std/time/
 
 actor effect Ping {
     send fn ping(out: Reply<Str>) => !out
@@ -335,8 +335,8 @@ fn main() [use, spawn] {
 //= third: 7
 
 //--- least_loaded_and_elected_routers
-import std.net
-import std.time
+import std/net/
+import std/time/
 
 actor effect Sequencer {
     send fn next(out: Reply<Str>) => !out
@@ -408,15 +408,15 @@ fn main() [use, spawn] {
 //= b#1 b#2
 
 //--- a_sharded_router
-import std.net
-import std.net.shard
-import std.time
+import std/net/
+import std/net/shard/
+import std/time/
 
 actor effect Inventory {
     send fn reserve(ShardKey sku: Str, qty: Int, out: Reply<Str>) => !sku, !qty, !out
 }
 
-fn key(m: message[Inventory]) [] -> Long? => m by shard
+fn key(m: message[Inventory]) [] -> Long? => m by shard/
 
 handler Stocking(shard: Str) for Ordered Inventory {
     mailbox { capacity: 32 }
@@ -459,8 +459,8 @@ fn main() [use, spawn] {
 //= s2 took pear (2 so far)
 
 //--- spawn_in_group
-import std.net
-import std.time
+import std/net/
+import std/time/
 
 actor effect Ping { send fn ping(out: Reply<Str>) => !out }
 actor effect Admin { send fn stop() }
@@ -503,7 +503,7 @@ fn main() [use, spawn] {
 // both the deadline and the reading.
 //--- the_coupling_postures
 
-import std.time
+import std/time/
 
 // Time as data: no effect, so nothing to fake.
 fn verdict(started: Tick, at: Tick, budget: Duration) [] -> Str {
@@ -581,7 +581,7 @@ fn main() [use, spawn] -> None {
 // [time-manual] Virtual time, in pure Salvo, through a two-face handler.
 //--- manual_time
 
-import std.time
+import std/time/
 
 actor effect Sleeper {
     send fn nap(wait: Duration, done: Reply<Str>) => !wait, !done

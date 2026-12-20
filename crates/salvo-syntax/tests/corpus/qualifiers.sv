@@ -90,12 +90,10 @@ qualifier NonEmpty<T> for List<T> {
     fn qualifies(list: List<T>) -> Bool {
         return size(list) > 0
     }
-
-    // Adding an element makes the list non-empty.
-    refn add(list: Mut List<T>, elem: T) => list: +NonEmpty
-
-    // [qual-refn-scope] And removal can take it away again. Every refinement
-    // lives in the qualifier whose claim it is about — there is no top-level
-    // form.
-    refn remove_first(list: Mut NonEmpty List<T>) => list: -NonEmpty
 }
+
+// Adding an element makes the list non-empty.
+refn add<T>(list: Mut List<T>, elem: T) => list: +NonEmpty
+
+// And removal can take it away again.
+refn remove_first<T>(list: Mut NonEmpty List<T>) => list: -NonEmpty

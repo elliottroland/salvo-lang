@@ -64,10 +64,10 @@ fn main() [use] {
     let show = (n: Int) -> "local ${n}"
     println("call: ${show(5)}")
     println("dot: ${5.show()}")
-    println("at: ${show@main(5)}")
+    println("at: ${main/show(5)}")
     println("roots: ${roots(1)}")
     use LabelsH()
-    println(label@Labels(7))
+    println(Labels.label(7))
 }
 //= stdout
 //= for: 10

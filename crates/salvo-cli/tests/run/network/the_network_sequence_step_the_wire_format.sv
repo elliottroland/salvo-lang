@@ -3,8 +3,8 @@
 // Compile-and-run data ([test-run-data]), moved from the codegen tests.
 
 //--- the_wire_format
-import std.net
-import std.codec
+import std/net/
+import std/codec/
 
 struct Point { x: Int, y: Long }
 struct Tag { name: Str }

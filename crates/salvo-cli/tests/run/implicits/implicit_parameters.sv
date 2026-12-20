@@ -6,7 +6,7 @@
 
 // Ordering is lexicographic by field declaration order, which is the language's
 // rule on both backends.
-struct Point : Ordered<self> by auto, Hashed<self> by auto {
+struct Point : Ordered<self> by auto/, Hashed<self> by auto/ {
     x: Int,
     y: Int
 }
@@ -15,9 +15,9 @@ struct Point : Ordered<self> by auto, Hashed<self> by auto {
 // member stamped from `std.core.auto`, declared on the type by being inside it.
 struct Tag {
     label: Str
-
-    fn eq(a: Tag, b: Tag) [] -> Bool => a, b by auto
 }
+
+fn Tag.eq(a: Tag, b: Tag) [] -> Bool => a, b by auto/eq
 
 // A generic struct is not stamped at yet (ROADMAP §2c): its `eq` is
 // written by hand, with the implicit the copy would have needed.
@@ -72,10 +72,10 @@ fn main() [use] {
 export struct Person {
     name: Str,
     age: Int
+}
 
-    fn cmp(a: Person, b: Person) [] -> Int => a, b {
-        return cmp(a.age, b.age)
-    }
+export fn Person.cmp(a: Person, b: Person) [] -> Int => a, b {
+    return cmp(a.age, b.age)
 }
 
 // The canonical ordering for `Person`: an ordinary overload that travels with
@@ -83,7 +83,7 @@ export struct Person {
 // FILE: main.sv
 
 // Only the *type* is imported; its canonical rides along [fn-attached].
-import people.Person
+import people/Person
 
 // A second ordering is named for what it does and passed explicitly: a second
 // `cmp(Person, Person)` here would be refused, since `cmp` on `Person` is
@@ -106,9 +106,9 @@ fn main() [use] {
     let bob = Person { name: "bob", age: 5 }
     // Both spellings of the selector: at a call, and as a value filling an
     // implicit parameter [implicit-override].
-    println("by age ${cmp@Person(ada, bob)}")
+    println("by age ${Person.cmp(ada, bob)}")
     println("by name ${by_name(ada, bob)}")
-    let younger = min_of(ada, bob, cmp = cmp@Person)
+    let younger = min_of(ada, bob, cmp = Person.cmp)
     println("younger ${younger.name}")
 }
 //= stdout
@@ -269,21 +269,21 @@ fn main() [use] {
 
 //--- comptime
 
-struct Point : Ordered<self> by auto, Hashed<self> by auto, ToStr<self> by auto {
+struct Point : Ordered<self> by auto/, Hashed<self> by auto/, ToStr<self> by auto/ {
     x: Int,
     y: Int
 }
 
 struct Manual { note: Str }
 struct Imported { feed: Str, n: Int }
-type Source = Manual | Imported | None : Ordered<self> by auto, Hashed<self> by auto, ToStr<self> by auto
+type Source = Manual | Imported | None : Ordered<self> by auto/, Hashed<self> by auto/, ToStr<self> by auto/
 
 fn cmp(a: Manual, b: Manual) -> Int => a, b { return cmp(a.note, b.note) }
 fn eq(a: Manual, b: Manual) -> Bool => a, b { return eq(a.note, b.note) }
 fn hash(v: Manual) -> Long => v { return hash(v.note) }
 fn to_str(v: Manual) -> Str => v { return "Manual(${v.note})" }
 
-struct Imported2 : Ordered<self> by auto, Hashed<self> by auto, ToStr<self> by auto { feed: Str, n: Int }
+struct Imported2 : Ordered<self> by auto/, Hashed<self> by auto/, ToStr<self> by auto/ { feed: Str, n: Int }
 fn cmp(a: Imported, b: Imported) -> Int => a, b { return cmp(a.n, b.n) }
 fn eq(a: Imported, b: Imported) -> Bool => a, b { return eq(a.n, b.n) }
 fn hash(v: Imported) -> Long => v { return hash(v.n) }
@@ -292,10 +292,11 @@ fn to_str(v: Imported) -> Str => v { return "Imported(${v.feed}, ${v.n})" }
 struct Reading : Hashed<self> {
     sensor: Str,
     value: Int
-
-    fn hash(value: Reading) -> Long by auto
-    fn eq(a: Reading, b: Reading) -> Bool => a, b { return a.sensor == b.sensor }
 }
+
+fn Reading.hash(value: Reading) -> Long by auto/hash
+
+fn Reading.eq(a: Reading, b: Reading) -> Bool => a, b { return a.sensor == b.sensor }
 
 fn main() [use] {
     use StdConsole()
@@ -494,7 +495,7 @@ fn main() [use] {
 // the same program (`generic-auto-key`).
 //--- compiles_and_runs_a_generic_auto_key
 
-struct W<T> : Hashed<self> by auto { v: T }
+struct W<T> : Hashed<self> by auto/ { v: T }
 
 fn main() [use] {
     use StdConsole()
@@ -515,7 +516,7 @@ fn main() [use] {
 // bytes the Kotlin suite's `generic-opt-codec` case asserts too (the Kotlin
 // codec did not compile until 2026-10-20).
 //--- compiles_and_runs_a_generic_optional_codec
-import std.codec
+import std/codec/
 
 struct Arg<T> {
     default: T? = None
@@ -684,7 +685,7 @@ fn main() [use] {
 
 //--- a_keyed_hash_pair
 
-struct Person : Hashed<self> by auto { name: Str, age: Int }
+struct Person : Hashed<self> by auto/ { name: Str, age: Int }
 
 // A pair that keys by age alone: two people of an age are one member.
 fn age_hash(p: Person) -> Long => p {
@@ -722,7 +723,7 @@ fn main() [use] {
 
 //--- a_keyed_container_ordering
 
-struct Person : Ordered<self> by auto, Eq<self> by auto { name: Str, age: Int }
+struct Person : Ordered<self> by auto/, Eq<self> by auto/ { name: Str, age: Int }
 
 fn by_age(a: Person, b: Person) -> Int => a, b {
     return cmp(a.age, b.age)
@@ -1076,7 +1077,7 @@ fn main() [use] {
 
 //--- operators_through_the_groups
 
-struct Point : Ordered<self> by auto, Eq<self> by auto {
+struct Point : Ordered<self> by auto/, Eq<self> by auto/ {
     x: Int,
     y: Int
 }
@@ -1086,14 +1087,14 @@ struct Point : Ordered<self> by auto, Eq<self> by auto {
 struct Age {
     years: Int,
     label: Str
+}
 
-    fn eq(a: Age, b: Age) [] -> Bool => a, b {
-        return eq(a.years, b.years)
-    }
+fn Age.eq(a: Age, b: Age) [] -> Bool => a, b {
+    return eq(a.years, b.years)
+}
 
-    fn cmp(a: Age, b: Age) [] -> Int => a, b {
-        return cmp(a.years, b.years)
-    }
+fn Age.cmp(a: Age, b: Age) [] -> Int => a, b {
+    return cmp(a.years, b.years)
 }
 
 // [implicit-forward] Generic code publishes the capability in its signature,
@@ -1441,25 +1442,25 @@ fn main() [use] {
 // Kotlin suite runs the same program (`two-identities`).
 //--- compiles_and_runs_two_modules_same_named_identities
 // FILE: p.sv
-export struct P : Hashed<self> by auto { x: Int }
+export struct P : Hashed<self> by auto/ { x: Int }
 // FILE: a.sv
-import p.P
+import p/P
 fn my_hash(v: P) -> Long { return hash(v.x) }
 fn my_eq(l: P, r: P) -> Bool { return l.x == r.x }
 export fn make_a() -> Mut Set<P>(my_hash, my_eq) {
     return Mut Set<P>(hash = my_hash, eq = my_eq)
 }
 // FILE: b.sv
-import p.P
+import p/P
 export fn my_hash(v: P) -> Long { return 7 }
 export fn my_eq(l: P, r: P) -> Bool { return true }
 export fn make_b() -> Mut Set<P>(my_hash, my_eq) {
     return Mut Set<P>(hash = my_hash, eq = my_eq)
 }
 // FILE: main.sv
-import p.P
-import a.make_a
-import b.make_b
+import p/P
+import a/make_a
+import b/make_b
 fn one(x: Mut Set<P>(?hash, ?eq), v: P) -> Bool => x, v { return contains(x, v) }
 fn main() [use] {
     use StdConsole()

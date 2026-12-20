@@ -239,9 +239,9 @@ export fn work() [Logger] -> None {
 }
 // FILE: main.sv
 
-import logging.work
-import logging.Logger
-import logging.ConsoleLogger
+import logging/work
+import logging/Logger
+import logging/ConsoleLogger
 
 fn main() [use] -> None {
     use StdConsole

@@ -599,7 +599,7 @@ fn golden_loops_kotlin() {
 /// `unused`; `geometry` has a Kotlin companion file.
 fn build_multi_module() -> Program {
     let main = r#"
-import geometry.area
+import geometry/area
 
 fn main() [use] -> None {
     use StdConsole
@@ -784,7 +784,7 @@ fn companion_collision_with_generated_file_is_an_error() {
 /// the checker rejects holding it across the call), a may-throw call inside a loop, and a nested
 /// delimiter that must not swallow the outer throw.
 const THROW_DEMO: &str = r#"
-import std.throw
+import std/throw/
 
 linear struct FileHandle {
     fd: Int
@@ -1296,7 +1296,7 @@ fn a_threadsafe_platform_handler() {
 
 /// The Rust backend's `NET_MEM_TRANSPORT`, verbatim, with the same expected
 /// output — the parity assertion for the wire's double.
-const NET_MEM_TRANSPORT: &str = r#"import std.net
+const NET_MEM_TRANSPORT: &str = r#"import std/net/
 
 actor effect Counting {
     send fn total(out: Reply<Str>) => !out
@@ -1383,10 +1383,10 @@ qualifier NonEmpty<T> for List<T> {
     fn qualifies(list: List<T>) -> Bool {
         return size(list) > 0
     }
-
-    // Adding an element makes the list non-empty.
-    refn add(list: Mut List<T>, elem: T) => list: +NonEmpty
 }
+
+// Adding an element makes the list non-empty.
+refn add<T>(list: Mut List<T>, elem: T) => list: +NonEmpty
 
 // Only callable while the compiler still believes the list is non-empty.
 fn count<T canbe linear>(list: NonEmpty List<T>) -> Int => list {
@@ -1452,7 +1452,7 @@ fn main() [use] {
     // nothing refines it, so the selector is noise [fn-overload-at]. (`add`
     // was the example until `Idx` moved to `std.core.index`: refined in two
     // places, its selector chooses whose refinements apply.)
-    println("size: ${size@core.list(xs)}")
+    println("size: ${core/list/size(xs)}")
 }
 "#;
 

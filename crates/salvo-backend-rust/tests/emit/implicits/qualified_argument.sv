@@ -32,7 +32,7 @@ fn total<C, It>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, Int>) -> Int => c {
 fn main() [use] -> None {
     use StdConsole()
     // Both calls fill `?next` from `std.core.list`, not from the sibling `Sib`.
-    //~ emits 2: next__ListIter_(
+    //~ emits 2: ListIter_next(
     println("${total(List(1, 2, 3))}")
     println("${total(List(1, 2, 3))}")
 }

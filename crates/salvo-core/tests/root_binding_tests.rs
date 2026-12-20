@@ -126,7 +126,7 @@ fn a_call_records_what_each_slot_was_bound_to() {
         ("Member(both)", vec!["?k := {squad, d} from [0, 1]"]),
         // A struct root (`ListIter<..>(?l)`: `walk` is a view of `hurt`),
         // read off the iterator's type.
-        ("next", vec!["?l := {hurt} from [0]"]),
+        ("ListIter.next", vec!["?l := {hurt} from [0]"]),
         // A `for` walked natively has no `iter`/`next` calls. A defaulted
         // parameter given by name that writes no slot leaves the rest read.
         ("first_of", vec!["?r := {other} from [0]"]),
@@ -176,7 +176,7 @@ fn the_written_signature_records_where_each_slot_occurs() {
         .written_sigs
         .0
         .iter()
-        .find(|s| s.name.name == "next" && s.slot("?l").is_some_and(|l| l.at.len() == 2 && l.at[1].site == SlotSite::Result))
+        .find(|s| s.name.name == "ListIter.next" && s.slot("?l").is_some_and(|l| l.at.len() == 2 && l.at[1].site == SlotSite::Result))
         .expect("ListIter's next");
     let l: Vec<(SlotSite, Vec<SlotStep>, SlotKind)> = next.slot("?l").unwrap().at.iter().map(|o| (o.site, o.path.clone(), o.kind)).collect();
     assert_eq!(l[0], (SlotSite::Param(0), vec![], SlotKind::StructRoot(0)));

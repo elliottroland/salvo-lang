@@ -74,7 +74,7 @@ fn as_implicit(n: Int, ?twice: (n: Int) -> Int) [] -> Int {
     return twice(n)
 }
 
-struct Box<T> : Eq<self> by auto {
+struct Box<T> : Eq<self> by auto/ {
     item: T
 }
 

@@ -69,8 +69,8 @@ export fns Labelled<T> {
 export comptime fn label<T is Struct>(value: T, sep: Str = ",") [] -> Str => value {
     let out: Mut Str = Mut Str("${T.name}")
     [for field in T.fields] {
-        append@string(out, sep)
-        append@string(out, "${value.[field]}")
+        string/append(out, sep)
+        string/append(out, "${value.[field]}")
     }
     return out
 }
@@ -111,10 +111,11 @@ fn a_written_declaration_keeps_its_names_and_clause() {
 struct P : Hashed<self> {
     x: Int,
     y: Str
-
-    fn hash(value: P) -> Long by auto
-    fn eq(a: P, b: P) -> Bool => a, b by auto
 }
+
+fn P.hash(value: P) -> Long by auto/hash
+
+fn P.eq(a: P, b: P) -> Bool => a, b by auto/eq
 
 fn probe(p: P, q: P) [] -> Long {
     if eq(p, q) {
@@ -125,8 +126,8 @@ fn probe(p: P, q: P) [] -> Long {
 "#;
     // (That it checks clean is `check/stamp_signature/written.sv`.)
     let dump = ir(&[("main.sv", src)]);
-    assert!(dump.contains("fn hash@main(lent value: P@main)") && dump.contains("value.x") && !dump.contains("__p"), "{dump}");
-    assert!(dump.contains("fn eq@main(lent a: P@main, lent b: P@main)") && dump.contains("a.x"), "{dump}");
+    assert!(dump.contains("fn P.hash@main(lent value: P@main)") && dump.contains("value.x") && !dump.contains("__p"), "{dump}");
+    assert!(dump.contains("fn P.eq@main(lent a: P@main, lent b: P@main)") && dump.contains("a.x"), "{dump}");
 }
 
 /// [comptime-generic] [obligation-by] At a generic target the member's
@@ -192,7 +193,7 @@ fn fn_items(dump: &str) -> Vec<String> {
 #[test]
 fn a_clause_is_one_fn_by_per_member() {
     let clause = r#"
-struct P : Ordered<self> by auto, Hashed<self> by auto, ToStr<self> by auto { x: Int, y: Str }
+struct P : Ordered<self> by auto/, Hashed<self> by auto/, ToStr<self> by auto/ { x: Int, y: Str }
 
 fn probe(p: P, q: P) [] -> Str {
     if p == q && hash(p) != 0L {

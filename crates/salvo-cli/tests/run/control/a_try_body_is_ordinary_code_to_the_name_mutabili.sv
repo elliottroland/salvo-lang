@@ -4,7 +4,7 @@
 
 //--- try_mutation
 
-import std.throw
+import std/throw/
 
 fn risky(n: Int) [Throw<Str>] -> Int {
     if n < 0 {

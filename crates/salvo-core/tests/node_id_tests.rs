@@ -122,7 +122,7 @@ fn a_key_does_not_move_when_code_above_its_declaration_changes() {
 /// own (found by the A3 differential: 5,965 such keys in the suite).
 #[test]
 fn two_stamps_at_one_site_keep_their_own_references() {
-    let main = "struct Pair : Hashed<self> by auto {\n    a: Int,\n    b: Int\n}\n";
+    let main = "struct Pair : Hashed<self> by auto/ {\n    a: Int,\n    b: Int\n}\n";
     let (program, checked) = checked(main);
     let file = main_file(&program);
     let at = main.find("by auto").unwrap() as u32;
@@ -164,13 +164,13 @@ fn a_handler_member_is_keyed_by_its_own_id() {
 /// for, or the `by` site — not at the end of the file (ROADMAP 0ac).
 #[test]
 fn a_copied_node_is_listed_where_it_lands() {
-    let main = "struct Pair : Hashed<self> by auto {\n    a: Int\n}\n";
+    let main = "struct Pair : Hashed<self> by auto/ {\n    a: Int\n}\n";
     let (program, checked) = checked(main);
     let file = main_file(&program);
     let symbols = Symbols::collect(&program);
     let dump = salvo_core::facts::dump(&program, &symbols, &checked, &|f| f == file);
     let hash = dump.split("\nPair.hash(").nth(1).expect("the stamped `hash`");
-    assert!(hash.contains("`a: Int`") && hash.contains("`by auto`"), "{dump}");
+    assert!(hash.contains("`a: Int`") && hash.contains("`by auto/`"), "{dump}");
     assert!(!hash.contains("`…`"), "a copied row has no text of its own only when nothing places it:\n{dump}");
 }
 

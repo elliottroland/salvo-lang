@@ -65,7 +65,7 @@ fn basic_types_compare_with_the_host_operator_and_the_rest_call() {
     assert!(ir.contains("(call local cmp(read a, read b) > 0)"), "{ir}");
     // No basic-type comparison goes through `cmp`/`eq`; the intrinsic is only
     // the value passed to a generic.
-    assert!(!ir.contains("call cmp(Int, Int)@std.core.basic("), "{ir}");
-    assert!(!ir.contains("call eq(Int, Int)@std.core.basic("), "{ir}");
-    assert!(ir.contains("fn cmp(Int, Int)@std.core.basic"), "{ir}");
+    assert!(!ir.contains("call Int.cmp@std.core.basic("), "{ir}");
+    assert!(!ir.contains("call Int.eq@std.core.basic("), "{ir}");
+    assert!(ir.contains("fn Int.cmp@std.core.basic"), "{ir}");
 }

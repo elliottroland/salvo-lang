@@ -41,5 +41,5 @@ fn main() [use, spawn] {
     use StdConsole()
     let both = spawn Both() on pool(1)
     use both
-    println(waitfor out: Reply<Int> { bump@Counter(2, out) })
+    println(waitfor out: Reply<Int> { Counter.bump(2, out) })
 }

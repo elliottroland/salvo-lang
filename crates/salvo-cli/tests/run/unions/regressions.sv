@@ -81,7 +81,7 @@ fn main() [use] {
 //--- g_the_wire_is_the_arm_name
 // (g) A union on the wire is its arm's name (a `Str`: the tag of a named union,
 // the member's name of a union of members such as `Number`), then the payload.
-import std.codec
+import std/codec/
 
 type Pet = Cat | Dog | Fish
 struct Cat { lives: Int }
@@ -176,7 +176,7 @@ fn main() [use] {
 //--- i2_a_literal_union_decodes_checked
 // (i2) A literal union on the wire is its base type, and a closed one admits only
 // its literals at decode [union-wire]; an open one (`Other Str`) admits any string.
-import std.codec
+import std/codec/
 
 type Closed = "A" | "B"
 type Open = "A" | "B" | Other Str

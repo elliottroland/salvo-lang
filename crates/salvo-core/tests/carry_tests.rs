@@ -175,9 +175,9 @@ fn errors_in(files: &[(&str, &str)]) -> Vec<&'static str> {
 fn a_local_is_not_an_identity() {
     let errs = errors_with_heap(
         r#"
-import heap.Person
-import heap.Heap
-import heap.by_name
+import heap/Person
+import heap/Heap
+import heap/by_name
 
 fn run() [] -> Int {
     let mine = by_name
@@ -198,8 +198,8 @@ fn run() [] -> Int {
 fn an_unknown_identity_is_reported() {
     let errs = errors_with_heap(
         r#"
-import heap.Person
-import heap.Heap
+import heap/Person
+import heap/Heap
 
 fn run(h: Heap<Person>(nowhere) Mut List<Person>) [] -> Int => h {
     return 0

@@ -99,8 +99,8 @@ fn main() [use, spawn] -> None {
 //--- messages_through_a_namespace_import
 // [actor-message] [mod-namespace] The arms are a namespace named after the
 // effect: `import shop.Inventory` brings the effect and its messages.
-import shop.Inventory
-import shop.Store
+import shop/Inventory
+import shop/Store
 
 fn describe(m: message[Inventory]) [] -> Str => m {
     return when m {

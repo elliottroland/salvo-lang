@@ -33,10 +33,10 @@ export fn read(h: Holder) [] -> Int => h {
     return h.t.n
 }
 // FILE: main.sv
-import alpha.Token
-import alpha.Word
-import beta.make
-import beta.read
+import alpha/Token
+import alpha/Word
+import beta/make
+import beta/read
 
 fn show(t: Token) [] -> Str => t {
     when t {
@@ -65,12 +65,12 @@ fn main() [use] -> None {
 // declaration each use means.
 //--- type_names_clash_across_modules
 // FILE: lib/a.sv
-import std.codec
+import std/codec/
 // A `Token` with a wire form and auto equality, and an effect named like
 // std's `time.Clock`.
-import std.net
+import std/net/
 
-export struct Token : Hashed<self> by auto { id: Int }
+export struct Token : Hashed<self> by auto/ { id: Int }
 
 export effect Clock {
     fn now() -> Long
@@ -111,14 +111,14 @@ export fn describe(s: Shape) [] -> Str {
     }
 }
 // FILE: main.sv
-import lib.a.make_a
-import lib.a.show_a
-import lib.a.Fixed
-import lib.b.Token as BToken
-import lib.b.Circle
-import lib.b.make_b
-import lib.b.show_b
-import lib.b.describe
+import lib/a/make_a
+import lib/a/show_a
+import lib/a/Fixed
+import lib/b/Token as BToken
+import lib/b/Circle
+import lib/b/make_b
+import lib/b/show_b
+import lib/b/describe
 
 // This module's own `Token`, beside two imported ones.
 struct Token { label: Str }
@@ -214,11 +214,11 @@ export fn first(v: View(?r)) [] -> Int => v {
     return get(v.items, v.at) ?: -1
 }
 // FILE: main.sv
-import lib.a.Lines
-import lib.a.Log
-import lib.b.Summing
-import lib.b.view
-import lib.b.first
+import lib/a/Lines
+import lib/a/Log
+import lib/b/Summing
+import lib/b/view
+import lib/b/first
 
 fn main() [use, spawn] {
     use StdConsole()
@@ -253,8 +253,8 @@ export fn describe(c: StorageClass) [] -> Str => c {
     }
 }
 // FILE: main.sv
-import sc.StorageClass
-import sc.describe
+import sc/StorageClass
+import sc/describe
 
 fn main() [use] {
     use StdConsole()

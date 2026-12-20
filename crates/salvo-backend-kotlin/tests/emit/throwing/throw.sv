@@ -17,7 +17,7 @@
 // implement, so an interface for it would be dead code. (The test this came
 // from looked in `std/core/throw.kt`, which is never emitted.)
 //~ !emits(std/throw.kt): interface Throw
-import std.throw
+import std/throw/
 
 linear struct FileHandle {
     fd: Int
@@ -147,7 +147,7 @@ fn main() [use] -> None {
 // emitted `val counter` next to `counter = counter + 1` and kotlinc
 // rejected the output — a [backend-never-wrong] miss caught by nothing but
 // the toolchain. (`TRY_MUTATION_DEMO` in codegen_tests.rs.)
-import std.throw
+import std/throw/
 
 fn risky(n: Int) [Throw<Str>] -> Int {
     if n < 0 {
@@ -170,7 +170,7 @@ fn main() [use] -> None {
 //--- a_generic_throw_is_tagged_at_the_call
 // [kt-throw-generic] A throw of a type parameter is tagged with the parameter's name in the
 // generic body; the call re-tags it as the type it binds, arm by arm for a union.
-import std.throw
+import std/throw/
 
 struct A { x: Int }
 struct B { y: Int }
@@ -188,7 +188,7 @@ fn caller(r: Result<Int, A | B>) [Throw<A | B>] -> Int => !r {
 //--- a_generic_throw_that_holds_its_parameter_is_refused
 // [kt-throw-generic] A message that holds the parameter (`List<E>`) has no tag a call can
 // replace.
-import std.throw
+import std/throw/
 
 fn generic<E>(xs: List<E>) [Throw<List<E>>] -> Int => !xs {
     throw(xs)
@@ -201,7 +201,7 @@ fn caller(xs: List<Str>) [Throw<List<Str>>] -> Int => !xs {
 
 //--- a_throw_row_that_grows_in_a_generic_function_is_refused
 // [throw-row] [union-row] The generic body would throw a set the caller's row does not spell.
-import std.throw
+import std/throw/
 
 struct A { x: Int }
 

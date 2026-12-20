@@ -64,7 +64,7 @@ namespace Shapes {
     type Shape = Shapes.Sq | Shapes.Ci
 }
 
-import std.codec
+import std/codec/
 
 fn main() [use] -> None {
     use StdConsole()

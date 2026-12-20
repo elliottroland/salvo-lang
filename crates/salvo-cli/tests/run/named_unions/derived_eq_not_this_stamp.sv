@@ -4,9 +4,9 @@
 // its own, takes `Json?`'s.
 
 //--- a_recursive_union_compares_through_its_children
-struct Leaf : Eq<self> by auto { value: Int }
-struct Branch : Eq<self> by auto { kids: List<Tree> }
-type Tree = Leaf | Branch : Eq<self> by auto
+struct Leaf : Eq<self> by auto/ { value: Int }
+struct Branch : Eq<self> by auto/ { kids: List<Tree> }
+type Tree = Leaf | Branch : Eq<self> by auto/
 
 fn leaf(n: Int) [] -> Tree { return Leaf { value: n } }
 
@@ -21,7 +21,7 @@ fn main() [use] -> None {
 //= true false true false
 
 //--- a_union_arm_takes_the_optionals_function
-struct Num : Eq<self> by auto { value: Int }
+struct Num : Eq<self> by auto/ { value: Int }
 struct Nul {}
 type Json = Num | Nul
 
@@ -37,7 +37,7 @@ fn eq(a: Json?, b: Json?) [] -> Bool => a, b {
 
 type Pair = Json | Str
 
-fn eq(a: Pair, b: Pair) [] -> Bool => a, b by eq@auto
+fn eq(a: Pair, b: Pair) [] -> Bool => a, b by auto/eq
 
 fn json(n: Int) [] -> Pair { return Num { value: n } }
 

@@ -13,13 +13,14 @@ struct Diagnostic {
 
 type JsonError = Empty | UnexpectedEnd | Invalid Diagnostic
 
-type Json = Array List<Json> | Str | Bool | Null : Eq<self>, ToStr<self> {
-    fn eq(a: Json, b: Json) -> Bool {
-        return eq(a, b) over * else { false }
-    }
-    fn to_str(json: Json) -> Str {
-        return to_str(json) over *
-    }
+type Json = Array List<Json> | Str | Bool | Null : Eq<self>, ToStr<self>
+
+fn Json.eq(a: Json, b: Json) -> Bool {
+    return eq(a, b) over * else { false }
+}
+
+fn Json.to_str(json: Json) -> Str {
+    return to_str(json) over *
 }
 
 fn show(r: Ok Json | Err JsonError) -> Str {
@@ -97,20 +98,20 @@ fn main() [use] {
 //--- a_function_declared_for_a_unit_arm_answers_its_leaf
 // [call-over-unit] A `to_str` declared for `Json.Null` is called; `Flag`'s `Off` has none, so its
 // leaf is the tag's name.
-type Json = Str | Null : ToStr<self> {
-    fn to_str(json: Json) -> Str {
-        return to_str(json) over *
-    }
+type Json = Str | Null : ToStr<self>
+
+fn Json.to_str(json: Json) -> Str {
+    return to_str(json) over *
 }
 
 fn to_str(n: Json.Null) -> Str {
     return "null"
 }
 
-type Flag = On | Off : ToStr<self> {
-    fn to_str(f: Flag) -> Str {
-        return to_str(f) over *
-    }
+type Flag = On | Off : ToStr<self>
+
+fn Flag.to_str(f: Flag) -> Str {
+    return to_str(f) over *
 }
 
 fn main() [use] {

@@ -60,7 +60,7 @@ fn main() [use] -> None {
 struct A { n: Int, s: Str }
 struct B { m: Int }
 provenance qualifier Valid<T> for T
-fn Valid<T>(value: T) [] -> +Valid T => !value { return value }
+constructor fn Valid.new<T>(value: T) [] -> +Valid T => !value { return value }
 type Pick = A | B | Valid Str | None
 
 fn make() [] -> Int {
@@ -174,7 +174,7 @@ fn main() [use] -> None {
 // [comptime-hygiene] A template's names mean what they mean where it is
 // written, private declarations included: `deriv`'s private `shout` serves
 // `Point`'s stamped `label`, though `main` cannot see it. A fn name the
-// template can see says which it means (`shout@deriv`), since a stamping
+// template can see says which it means (`deriv/shout`), since a stamping
 // site may see another (user decision 2026-10-30).
 //--- a_stamped_body_reads_its_templates_names
 // FILE: deriv.sv
@@ -183,16 +183,16 @@ export fns Labelled<T> {
 }
 
 export comptime fn label<T is Struct>(value: T) [] -> Str => value {
-    return shout@deriv(T.name)
+    return deriv/shout(T.name)
 }
 
 fn shout(s: Str) [] -> Str => s {
     return "${s}!"
 }
 // FILE: main.sv
-import deriv
+import deriv/
 
-struct Point : Labelled<self> by deriv {
+struct Point : Labelled<self> by deriv/ {
     x: Int
 }
 
@@ -204,7 +204,7 @@ fn main() [use] -> None {
 //= Point!
 
 // [comptime-hygiene] A site's own `shout` does not capture the template's:
-// the template wrote `shout@deriv` (until 2026-10-30 the site won, and this
+// the template wrote `deriv/shout` (until 2026-10-30 the site won, and this
 // printed `mine: Point`).
 //--- a_sites_name_does_not_capture_the_templates
 // FILE: deriv.sv
@@ -213,16 +213,16 @@ export fns Labelled<T> {
 }
 
 export comptime fn label<T is Struct>(value: T) [] -> Str => value {
-    return shout@deriv(T.name)
+    return deriv/shout(T.name)
 }
 
 fn shout(s: Str) [] -> Str => s {
     return "${s}!"
 }
 // FILE: main.sv
-import deriv
+import deriv/
 
-struct Point : Labelled<self> by deriv {
+struct Point : Labelled<self> by deriv/ {
     x: Int
 }
 
@@ -254,9 +254,9 @@ fn shout(s: Str) [] -> Str => s {
     return "${s}!"
 }
 // FILE: main.sv
-import deriv
+import deriv/
 
-struct Point : Labelled<self> by deriv {
+struct Point : Labelled<self> by deriv/ {
     x: Int
 }
 
@@ -286,17 +286,17 @@ export fns FromStrs<T> {
 }
 
 export comptime fn from_strs<T is Struct>(args: List<Str>) [] -> T => args {
-    return T { [...for f in T.fields] { [f]: from_str@[site](get@list(args, f.index) ?: unreachable!()) ?: unreachable!() } }
+    return T { [...for f in T.fields] { [f]: from_str@[site](list/get(args, f.index) ?: unreachable!()) ?: unreachable!() } }
 }
 // FILE: main.sv
-import decode
+import decode/
 
-struct Serve : FromStrs<self> by decode {
+struct Serve : FromStrs<self> by decode/ {
     port: Int,
     host: Str
 }
 
-struct Stop : FromStrs<self> by decode {
+struct Stop : FromStrs<self> by decode/ {
     force: Bool
 }
 
@@ -337,7 +337,7 @@ export struct Conf {
     tag: Str? = None
 }
 // FILE: main.sv
-import lib.conf
+import lib/conf/
 
 fn show<T>(x: T?, ?to_str: (x: T) -> Str) [] -> Str => x {
     if x is Some x_some {

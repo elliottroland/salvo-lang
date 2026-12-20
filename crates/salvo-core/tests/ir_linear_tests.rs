@@ -77,7 +77,7 @@ export fn drops_it() -> Int { return attempt() ?: return 0 }\n";
 #[test]
 fn ir_linear_check_catches_a_leak_across_a_throwing_call() {
     let src = "\
-import std.throw.Throw\n\
+import std/throw/Throw\n\
 export linear struct Handle { fd: Int }\n\
 export fn close(x: Handle) -> None => !x {}\n\
 export fn open_handle(fd: Int) -> Handle { return Handle { fd: fd } }\n\

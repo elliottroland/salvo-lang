@@ -23,12 +23,12 @@ struct Square {
     side: Int
 }
 
-type Shape = Circle | Square {
-    fn to_str(s: Shape in ?root) -> Str {
-        return when s {
-            is Circle { "circle ${s.radius}" }
-            is Square { "square ${s.side}" }
-        }
+type Shape = Circle | Square
+
+fn Shape.to_str(s: Shape in ?root) -> Str {
+    return when s {
+        is Circle { "circle ${s.radius}" }
+        is Square { "square ${s.side}" }
     }
 }
 

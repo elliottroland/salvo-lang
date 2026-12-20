@@ -142,12 +142,12 @@ export fn hash(j: Json) [] -> Long { return 7 }
 export over Key = Json | *
 
 // FILE: main.sv
-import keys.Json
-import keys.Num
-import keys.Txt
-import keys.eq
-import keys.hash
-import keys.Key
+import keys/Json
+import keys/Num
+import keys/Txt
+import keys/eq
+import keys/hash
+import keys/Key
 
 fn key_hash(k: Json | Str | Int) [] -> Long { return hash(k) over Key }
 fn key_eq(a: Json | Str | Int, b: Json | Str | Int) [] -> Bool { return eq(a, b) over Key else { false } }

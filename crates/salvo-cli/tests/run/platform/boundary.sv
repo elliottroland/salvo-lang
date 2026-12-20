@@ -270,7 +270,7 @@ export platform fn open_cursor(n: Int) [] -> Mut Cursor => n
 export platform fn step(c: Mut Cursor) [] -> Int => c: Mut
 export platform fn close(c: Cursor) [] -> None => !c
 // FILE: main.sv
-import host
+import host/
 
 actor effect Holder {
     send fn hold(t: Tally, done: Reply<Int>) => !t, !done
@@ -372,7 +372,7 @@ export effect Apply {
 
 export platform handler HostApply() for Apply
 // FILE: main.sv
-import host
+import host/
 
 fn main() [use] {
     use StdConsole()
@@ -434,7 +434,7 @@ fun fire(n: Int): String = hook!!(n, "fired")
 export platform fn keep(hook: (n: Int, label: Str) -> Str) [] -> None => !hook
 export platform fn fire(n: Int) [] -> Str => n
 // FILE: main.sv
-import host
+import host/
 
 fn shout(n: Int, label: Str) [] -> Str => n, label {
     return "${label} ${n * 2}"
@@ -514,7 +514,7 @@ export iter fn iter(b: Bag) -> Int {
     return bag_at(b, at - 1)
 }
 // FILE: main.sv
-import host
+import host/
 
 fn main() [use] {
     use StdConsole()
@@ -621,7 +621,7 @@ export iter fn iter(s: Sack) -> Int {
     return at
 }
 // FILE: main.sv
-import host
+import host/
 
 fn main() [use] {
     use StdConsole()
@@ -688,7 +688,7 @@ export platform fn cell_of<T canbe linear>(v: T) [] -> Cell<T> => !v
 export platform fn take<T canbe linear>(c: Cell<T>) [] -> T => !c
 export platform fn same<T canbe linear>(v: T) [] -> T => !v
 // FILE: main.sv
-import host
+import host/
 
 struct Point { x: Int, y: Int }
 
@@ -974,7 +974,7 @@ fun<T> eachOf(xs: List<T>, f: (T) -> Unit) {
 }
 fun shown(f: Fighter): Int = f.hp
 // FILE: main.sv
-struct Fighter : Ordered<self> by auto canbe Mut { hp: Int }
+struct Fighter : Ordered<self> by auto/ canbe Mut { hp: Int }
 
 platform fn count<T>(xs: List<T in ?root>) [] -> Int => xs
 platform fn tally_by<T>(xs: List<T in ?root>, weight: (x: T) -> Int) [] -> Int => xs, weight
@@ -1074,7 +1074,7 @@ fn main() [use] {
 // owned elements, over positions (`sort(hurt)`'s callbacks are built at the
 // call over `squad`) and over read-only places (the borrows).
 //--- std_host_fns_with_callbacks_over_places
-struct Fighter : Ordered<self> by auto canbe Mut { hp: Int }
+struct Fighter : Ordered<self> by auto/ canbe Mut { hp: Int }
 
 fn hp_read(f: Fighter) -> Int {
     return f.hp

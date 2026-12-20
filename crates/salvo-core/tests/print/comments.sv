@@ -3,9 +3,9 @@
 // declarations. Parsed only (`print_tests.rs`), never checked.
 
 // A free-standing heading over the imports.
-import std/core/list
-import std/core/map
-import std/core/seq // the sequences
+import std/core/list/
+import std/core/map/
+import std/core/seq/ // the sequences
 
 // The aliases: this run documents `Small`, the next one `Name`.
 type Small = Int
@@ -34,19 +34,20 @@ struct Shape {
 
     // A heading inside a body.
 
-    // The area, documented.
-    fn area(s: Shape) -> Int {
-        return 0
-    }
     // closing the struct
 }
 
+// The area, documented.
+fn Shape.area(s: Shape) -> Int {
+    return 0
+}
+
 // A union with a body.
-type Tree = Leaf | Node {
-    // the size
-    fn size(t: Tree) -> Int {
-        return 1 // one
-    }
+type Tree = Leaf | Node
+
+// the size
+fn Tree.size(t: Tree) -> Int {
+    return 1 // one
 }
 
 namespace Geometry {

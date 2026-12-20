@@ -247,7 +247,7 @@ fn a_bare_std_import_names_the_corrected_path() {
     let dir = src_dir("std_bare");
     fs::write(
         dir.join("main.sv"),
-        "import time\nimport core.list\nimport fs.mem.MemFs\n\nfn main() [] {\n    let _d = seconds(1)\n}\n",
+        "import time\nimport core/list\nimport fs/mem/MemFs\n\nfn main() [] {\n    let _d = seconds(1)\n}\n",
     )
     .unwrap();
     let out = salvo(&["analyze", "--src", dir.to_str().unwrap()]);
@@ -339,7 +339,7 @@ fn import_suggestions_cover_user_modules_and_bad_imports() {
     .unwrap();
     fs::write(
         dir.join("main.sv"),
-        "import wrong.path.Audit\n\nfn log_it() [Audit] {\n    audit(\"x\")\n}\n",
+        "import wrong/path/Audit\n\nfn log_it() [Audit] {\n    audit(\"x\")\n}\n",
     )
     .unwrap();
     let out = salvo(&["analyze", "--src", dir.to_str().unwrap()]);
@@ -426,7 +426,7 @@ fn ownership_errors_are_reported_beside_type_errors_elsewhere() {
          fn both() -> Int {\n    let s = \"a${1}\"\n    eat(s)\n    eat(s)\n    return \"y\"\n}\n\n\
          fn odd(s: Str) -> Nope {\n    return s\n}\n\n\
          fn caller() {\n    let s = \"a${1}\"\n    eat(s)\n    eat(s)\n    let _ = odd(\"q\")\n}\n\n\
-         struct Sample : Hashed<self> by auto {\n    at: Double\n}\n\n\
+         struct Sample : Hashed<self> by auto/ {\n    at: Double\n}\n\n\
          fn gone(p: Sample) -> None => !p {\n}\n\n\
          fn sampled() {\n    let p = Sample { at: 1.0 }\n    gone(p)\n    gone(p)\n}\n",
     )
@@ -450,7 +450,7 @@ fn ownership_errors_are_reported_beside_type_errors_elsewhere() {
     // at its `return` (it was reported there too until 2026-10-30).
     assert!(!stderr.contains("expected return type `Nope`"), "stderr: {stderr}");
     assert!(stderr.contains("`s` is kept by default, but the body moves it"), "stderr: {stderr}");
-    assert!(stderr.contains("in `hash` from `auto` for `Sample.at: Double`"), "stderr: {stderr}");
+    assert!(stderr.contains("in `Struct.hash` from `auto` for `Sample.at: Double`"), "stderr: {stderr}");
     assert!(stderr.contains("expected identifier, found `=` --> broken.sv:8:9"), "stderr: {stderr}");
     // `twice` is clean: its use after a move is reported beside them.
     assert!(reports(&stderr, &format!("`s` {}", moved(10)), "--> main.sv:11:9"), "stderr: {stderr}");
@@ -778,7 +778,7 @@ fn a_redundant_selector_warns_without_failing() {
 fn main() [use] {
     let xs: Mut List<Int> = Mut List()
     add(xs, 1)
-    let _n = size@core.list(xs)
+    let _n = core/list/size(xs)
 }
 ";
     fs::write(dir.join("main.sv"), source).unwrap();
@@ -814,7 +814,7 @@ fn src_root_project(test: &str) -> PathBuf {
     let dir = src_dir(test).canonicalize().unwrap();
     fs::create_dir_all(dir.join("src/app")).unwrap();
     fs::write(dir.join("salvo.toml"), "[project]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\nsrc = \"src\"\n").unwrap();
-    fs::write(dir.join("src/main.sv"), "import app.util\n\nfn main() [] -> None {\n    return f()\n}\n").unwrap();
+    fs::write(dir.join("src/main.sv"), "import app/util\n\nfn main() [] -> None {\n    return f()\n}\n").unwrap();
     fs::write(dir.join("src/app/util.sv"), "export fn f() [] -> None {\n    return None\n}\n").unwrap();
     dir
 }
@@ -1350,7 +1350,7 @@ fn a_stamp_error_names_the_template_line_and_a_template_mistake_is_reported_ther
     let dir = src_dir("template_note");
     fs::write(
         dir.join("main.sv"),
-        "struct Person {\n    name: Str\n    callback: (Int) -> Int\n\n    fn describe(t: Person) -> Str by describe\n}\n\ncomptime fn describe<T is Struct>(t: T) -> Str {\n    let out = Mut Str(\"\")\n    [for field in T.fields] {\n        [when field.type.kind] {\n            is Struct { out.append@string(\"s\") }\n            is Union { out.append@string(\"u\") }\n            is Tuple { out.append@string(\"t\") }\n            is FnType { refuse!(\"Cannot encode a function\") }\n            is Opaque { out.append@string(\"o\") }\n        }\n    }\n    return out\n}\n",
+        "struct Person {\n    name: Str\n    callback: (Int) -> Int\n}\n\nfn Person.describe(t: Person) -> Str by describe\n\ncomptime fn describe<T is Struct>(t: T) -> Str {\n    let out = Mut Str(\"\")\n    [for field in T.fields] {\n        [when field.type.kind] {\n            is Struct { out.(string/append)(\"s\") }\n            is Union { out.(string/append)(\"u\") }\n            is Tuple { out.(string/append)(\"t\") }\n            is FnType { refuse!(\"Cannot encode a function\") }\n            is Opaque { out.(string/append)(\"o\") }\n        }\n    }\n    return out\n}\n",
     )
     .unwrap();
     let out = salvo(&["analyze", "--src", dir.to_str().unwrap()]);
@@ -1360,12 +1360,12 @@ fn a_stamp_error_names_the_template_line_and_a_template_mistake_is_reported_ther
         stderr.contains("Cannot encode a function (from comptime fn `describe`, main.sv:15:25)"),
         "the template line: {stderr}"
     );
-    assert!(stderr.contains("main.sv:5:"), "still reported at the site: {stderr}");
+    assert!(stderr.contains("main.sv:6:"), "still reported at the site: {stderr}");
 
     // A mistake in the template: at the template, once, with no stamp needed.
     fs::write(
         dir.join("main.sv"),
-        "struct Person {\n    name: Str\n\n    fn describe(t: Person) -> Str by describe\n}\n\ncomptime fn describe<T is Struct>(t: T) -> Str {\n    let out = Mut Str(\"\")\n    [for field in t.fields] {\n        out.append@string(field.name)\n    }\n}\n",
+        "struct Person {\n    name: Str\n}\n\nfn Person.describe(t: Person) -> Str by describe\n\ncomptime fn describe<T is Struct>(t: T) -> Str {\n    let out = Mut Str(\"\")\n    [for field in t.fields] {\n        out.(string/append)(field.name)\n    }\n}\n",
     )
     .unwrap();
     let out = salvo(&["analyze", "--src", dir.to_str().unwrap()]);

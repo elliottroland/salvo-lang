@@ -188,6 +188,26 @@ that P4f built, and there is one machinery for written and stamped.
   (`a_stamp_is_in_the_types_namespace`, both backends); `compare_tests`, `node_id_tests`, `stamp_signature_tests` read the dotted name.
 - **Left red, owners**: see `notes/NM-P4h.md` (P7c: op/seq/sig/root_binding/ir_op tests, `a_stamped_error_names_the_stamped_fn`, LSP; P9: goldens; P7c: emit data of both backends).
 
+### 2026-12-27 — The run data, emit data, goldens and tests are written in the new naming (naming P7c)
+
+NAMING_PLAN.md P7c. `crates/` outside the check data went through the migration tool (`--only all --rust`, with the std table and `NAMING_MIGRATE_UNCHECKED_MEMBERS=1`):
+169 files, 1,282 read, 0 skipped. Run data (97 files), emit data of both backends (30), the parser corpus (9), the Rust-embedded sources of the test files, `salvo-cli/src/analysis.rs`
+and the other crates' tests were rewritten; the tool's output was then read and corrected by hand.
+- **By hand**: the five body `fn ... by <comptime fn>` the tool leaves (`member-by`) became `fn Person.to_json(...) by to_json`; the four `rename fn` users outside the check data
+  (`the_caller_s_two_overrides.sv`, both backends' overload emit cases, `the_defect_round_of_2026_09_25.sv`) put each `label` in its qualifier's namespace (`Even.label`, `Small.label`)
+  or name the step fn `advance`; the emit data's expected generated names follow std's new ones (`Str_println`, `List_new`, `ListIter_next`, `Idx_get`, `List_get_platform_`,
+  `Heap_peek`, `Lines_close`, `Parcel_Message`); the Kotlin and Rust goldens were accepted after reading every diff (only renamed std functions and shifted std line numbers moved);
+  the parser corpus snapshots follow the moved members; `salvo-test`'s harness writes `import a/b/test/` and `a/b/test/f(config)`; the salvo-core tests that named std functions by
+  flat name read `List.map`, `ListIter.next`, `Int.plus`, `Idx.get`, `Struct.hash`.
+- **Subject changed, recorded here**: `regressions/the_defect_round_of_2026_09_25.sv` tested "a renamed `next` answers to its new name only"; with `rename fn` gone it tests that a step
+  fn named `advance` is no `next`. The parser corpus and printer cases that held a body `fn`/`refn` (`names_dotted_heads.sv`, `qualifiers.sv`, `structs.sv`, `print/canonical/dotted_heads`,
+  `print/comments.sv`) now hold the dotted top-level form; the body form stays covered by the inline cases of `parser_tests.rs` until P8a.
+- **Kept on purpose**: parser tests whose subject is an old form (`size@core.list(xs)`, `refn add@core.list`, `refn add` in a qualifier body, `rename fn`; P8a turns them into
+  parse-error cases); `golden_tests.rs` (dump spelling, P9); the LSP tests that read what the server prints (`import std.random.DefaultRandom`, organize imports, module hovers; P9).
+- **Tool defect found**: in a Rust string literal written with real line breaks, the tool writes `\n` escapes for a moved member (`hover_merges_refinement_docs`); fixed by hand, one site.
+- **Left red, owners**: `golden_tests` 5 (dump spelling: P9); `lsp_tests` 6 (completion labels, comptime hover, constructor hover, `Struct.cmp` hover: P9). Everything else of the
+  workspace's tests passes; run data and emit data are also green with `SALVO_REFUSE_BODY_MEMBERS=1 SALVO_REFUSE_UNMARKED_MODULE_IMPORT=all`.
+
 ### 2026-12-26 — The check data is written in the new naming (naming P7b) ([comptime-hygiene] [name-reserved])
 
 NAMING_PLAN.md P7b. `crates/salvo-core/tests/check/` (449 files) went through the migration tool (`--only all`; a tool switch, `NAMING_MIGRATE_UNCHECKED_MEMBERS`, lets the

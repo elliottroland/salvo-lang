@@ -7,20 +7,20 @@
 struct Person {
     name: Str,
     pair: (Str, Int)
-
-    fn to_json(t: Person) -> Str by to_json
 }
+
+fn Person.to_json(t: Person) -> Str by to_json
 
 comptime fn to_json<T is Struct>(t: T) -> Str {
     let json = Mut Str("{")
     [for field in T.fields] {
-        json.append@string("\"${field.name}\": ")
-        json.append@string(to_json@[site](t.[field]))
+        json.(string/append)("\"${field.name}\": ")
+        json.(string/append)(to_json@[site](t.[field]))
         [if !field.last] {
-            json.append@string(", ")
+            json.(string/append)(", ")
         }
     }
-    json.append@string("}")
+    json.(string/append)("}")
     return json
 }
 
@@ -28,12 +28,12 @@ comptime fn to_json<T is Tuple>(t: T) -> Str {
     let json = Mut Str("[")
     [for index in T.indices] {
         let x: [index.type] = t.[index]
-        json.append@string(to_json@[site](x))
+        json.(string/append)(to_json@[site](x))
         [if !index.last] {
-            json.append@string(", ")
+            json.(string/append)(", ")
         }
     }
-    json.append@string("]")
+    json.(string/append)("]")
     return json
 }
 
@@ -76,13 +76,13 @@ fn main() [use] -> None {
 comptime fn to_json<T is Struct>(t: T) -> Str {
     let json = Mut Str("{")
     [for field in T.fields] {
-        json.append@string("\"${field.name}\": ")
-        json.append@string(to_json@[site](t.[field]))
+        json.(string/append)("\"${field.name}\": ")
+        json.(string/append)(to_json@[site](t.[field]))
         [if !field.last] {
-            json.append@string(", ")
+            json.(string/append)(", ")
         }
     }
-    json.append@string("}")
+    json.(string/append)("}")
     return json
 }
 
@@ -94,21 +94,21 @@ comptime fn to_json<T is Tuple>(t: T) -> Str {
         [when index.type.kind] {
             is Opaque {
                 [if index.type is Str] {
-                    json.append@string("'${t.[index]}'")
+                    json.(string/append)("'${t.[index]}'")
                 } else {
-                    json.append@string(to_json@[site](t.[index]))
+                    json.(string/append)(to_json@[site](t.[index]))
                 }
             }
-            is Struct { json.append@string(to_json@[site](t.[index])) }
-            is Union { json.append@string("?") }
-            is Tuple { json.append@string(to_json@[site](t.[index])) }
-            is FnType { json.append@string("?") }
+            is Struct { json.(string/append)(to_json@[site](t.[index])) }
+            is Union { json.(string/append)("?") }
+            is Tuple { json.(string/append)(to_json@[site](t.[index])) }
+            is FnType { json.(string/append)("?") }
         }
         [if !index.last] {
-            json.append@string(", ")
+            json.(string/append)(", ")
         }
     }
-    json.append@string("]")
+    json.(string/append)("]")
     return json
 }
 
@@ -184,13 +184,13 @@ comptime fn kinds<T is Tuple>(t: T) -> Str {
     let out = Mut Str("")
     [for index in T.indices] {
         [if index.type.kind is Generic] {
-            out.append@string("g")
+            out.(string/append)("g")
         }
         [if index.type.kind is Basic] {
-            out.append@string("b")
+            out.(string/append)("b")
         }
         [if index.type.kind is Tuple] {
-            out.append@string("t")
+            out.(string/append)("t")
         }
     }
     return out

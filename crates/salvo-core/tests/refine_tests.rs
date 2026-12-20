@@ -100,10 +100,10 @@ export qualifier NonEmpty<T> for Store<T> {
     fn qualifies(s: Store<T>) -> Bool {
         return true
     }
-
-    // Pushing a value leaves the store non-empty.
-    refn push(s: Mut Store<T>, value: T) => s: +NonEmpty
 }
+
+// Pushing a value leaves the store non-empty.
+refn push<T>(s: Mut Store<T>, value: T) => s: +NonEmpty
 "#;
 
 // Kept in Rust, on this prelude: the importing half is test data
@@ -123,8 +123,8 @@ fn a_refinement_is_only_in_scope_with_its_qualifier() {
          return s\n}}\n"
     );
     // Importing the qualifier: the refinement applies.
-    let with_import = "import quals.NonEmpty\nimport quals.Store\n\
-                       import quals.push\nimport quals.needs_nonempty\n\
+    let with_import = "import quals/NonEmpty\nimport quals/Store\n\
+                       import quals/push\nimport quals/needs_nonempty\n\
                        export fn g(s: Mut Store<Int>) -> None {\n    \
                        push(s, 1)\n    \
                        let _n = needs_nonempty(s)\n}\n";
@@ -139,7 +139,7 @@ fn a_refinement_is_only_in_scope_with_its_qualifier() {
     // pins is that the refinement is not applied program-wide: the file
     // without the import reports the unresolved qualifier rather than
     // silently benefiting from it.
-    let without = "import quals.Store\nimport quals.push\n\
+    let without = "import quals/Store\nimport quals/push\n\
                    export fn g(s: Mut Store<Int>) -> None {\n    \
                    push(s, 1)\n    \
                    let t: NonEmpty Store<Int> = s\n}\n";

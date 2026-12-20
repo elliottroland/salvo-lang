@@ -71,8 +71,8 @@ fn main() [use] -> None {
 // handler, `DefaultFs` as an ordinary Salvo handler reaching `RawFs` through
 // the fusion, and the consuming member taking its token **by value** so the
 // discharge is a move rather than a clone.
-import std.fs
-import std.fs.path
+import std/fs/
+import std/fs/path/
 // The host seams are their own modules [mod-used-only]: a program that
 // never opens a file links none of them.
 //~ emits(std/fs/host.rs): pub trait __Stateful_RawFs_: Send {
@@ -81,22 +81,22 @@ import std.fs.path
 //~ !emits(std/fs/host.rs): pub struct HostRawFs
 // std ships the host files, and they travel into the output.
 //~ emits(platform/std/fs/host.rs): pub struct HostRawFs {}
-import std.fs.host
+import std/fs/host/
 //~ emits(std/stream.rs): pub trait __Stateful_Streams_: Send {
 // The token is consumed: by value, not `&InStream`.
-//~ emits(std/stream.rs): fn close__InStream_(&mut self, s: crate::std_stream::InStream)
+//~ emits(std/stream.rs): fn in_close(&mut self, s: crate::std_stream::InStream)
 // …and kept members borrow it.
 //~ emits(std/stream.rs): fn read_line(&mut self, s: &crate::std_stream::InStream) -> Option<String>
-// [effect-available] One overload set: the pass's discharger is a
-// *fn* named `close`, beside the two members of that name.
-//~ emits(std/stream.rs): pub fn close__Lines_(streams_: &crate::std_stream::Streams, mut p: crate::std_stream::Lines)
-import std.stream
+// [effect-available] The pass's discharger is a fn of `Lines`, beside the
+// members that close a stream.
+//~ emits(std/stream.rs): pub fn Lines_close(streams_: &crate::std_stream::Streams, mut p: crate::std_stream::Lines)
+import std/stream/
 // [stream-table] `HostRawStreams` is Salvo over the runtime's table.
 //~ emits(std/stream/host.rs): fn raw_close_read(&self, handle: i64)
 //~ emits(std/stream/host.rs): pub struct DefaultStreams
 //~ emits(std/stream/host.rs): pub struct HostRawStreams
 //~ emits(platform/std/runtime/streams.rs): pub struct HostIn {
-import std.stream.host
+import std/stream/host/
 
 fn describe(e: FsError) [] -> Str => e {
     if e is NotFound {
@@ -376,10 +376,10 @@ fn main() [use] -> None {
 // `slot_key`.
 fn main() [use] -> None {
     use StdConsole()
-    //~ emits(std/core/list.rs): pub fn get_platform_<T: crate::lent::Lent + crate::seq::Placed<__M_>, __M_>(list: &Vec<T>, mut index: i32) -> Option<T::Place<usize>> {
-    //~|     crate::platform_std_core_list::get(list, index)
+    //~ emits(std/core/list.rs): pub fn List_get_platform_<T: crate::lent::Lent + crate::seq::Placed<__M_>, __M_>(list: &Vec<T>, mut index: i32) -> Option<T::Place<usize>> {
+    //~|     crate::platform_std_core_list::List_get(list, index)
     let xs = List(1, 2)
-    //~ emits(std/core/map.rs): crate::platform_std_core_map::get(map, key, hash, eq)
+    //~ emits(std/core/map.rs): crate::platform_std_core_map::Map_get(map, key, hash, eq)
     //~ emits(std/core/map.rs): key: &(*p.map.slot_key(__h3__)), value: &p.map[__h2__]
     let m = Map("a": 1)
     for e in m {

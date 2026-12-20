@@ -6,9 +6,9 @@ fn calls(u: Json | Str, n: Int | Str, s: Shape) -> None {
     let a = show(u) over Json | Str
     let b = u.show() over Json | *
     let c = parse<Int>(u) over Json | Str
-    let d = show@main(u) over Json | Str
-    let e = u.show@main() over *
-    let f = close@Fs(u) over Json | Str
+    let d = main/show(u) over Json | Str
+    let e = u.(main/show)() over *
+    let f = Fs.close(u) over Json | Str
     let g = Geo.area(s) over *
     let h = pad(n, 2) over Int | Str
 }

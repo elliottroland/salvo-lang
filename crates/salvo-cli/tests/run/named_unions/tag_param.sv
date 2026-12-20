@@ -3,14 +3,14 @@
 // on both backends.
 
 //--- a_bare_tag_parameter_takes_the_narrowed_arm
-type Json = Object Map<Str, Json> | Array List<Json> | Str | Null {
-    fn show(json: Json) -> Str {
-        return when json {
-            is Object { json.object_show() }
-            is Array { json.array_show() }
-            is Str s { "\"${s}\"" }
-            is Null { "null" }
-        }
+type Json = Object Map<Str, Json> | Array List<Json> | Str | Null
+
+fn Json.show(json: Json) -> Str {
+    return when json {
+        is Object { json.object_show() }
+        is Array { json.array_show() }
+        is Str s { "\"${s}\"" }
+        is Null { "null" }
     }
 }
 
@@ -43,14 +43,14 @@ fn main() [use] -> None {
 //= "y"
 
 //--- the_union_qualified_spellings_are_the_same_type
-type Json = Object Map<Str, Json> | Array List<Json> | Str | Null {
-    fn show(json: Json) -> Str {
-        return when json {
-            is Object { json.object_show() }
-            is Array { json.array_show() }
-            is Str { "str" }
-            is Null { "null" }
-        }
+type Json = Object Map<Str, Json> | Array List<Json> | Str | Null
+
+fn Json.show(json: Json) -> Str {
+    return when json {
+        is Object { json.object_show() }
+        is Array { json.array_show() }
+        is Str { "str" }
+        is Null { "null" }
     }
 }
 

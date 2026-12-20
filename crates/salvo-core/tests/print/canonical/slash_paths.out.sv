@@ -3,7 +3,7 @@
 
 import shop/Person.cmp
 import shop/list/
-import std/core/list
+import std/core/list/
 import std/json
 
 struct Point : Ordered<self> by auto/, Hashed<self> by auto/hash, ToStr<self> by auto/ {

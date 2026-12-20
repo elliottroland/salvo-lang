@@ -59,39 +59,35 @@ fn size<T>(list: List<T>) -> Str => list {
     return "mine"
 }
 
-fn label(n: Even Int) -> Str => n {
+fn Even.label(n: Even Int) -> Str => n {
     return "even"
 }
 
-fn label(n: Small Int) -> Str => n {
+fn Small.label(n: Small Int) -> Str => n {
     return "small"
 }
 
 // The two `label`s are unrankable — one qualifier each, and the *kind* of
-// qualifier never ranks — so one of them takes a name of its own.
-// No `@` and no renamed name reaches Kotlin.
+// qualifier never ranks — so each lives in its qualifier's namespace and a
+// call names it. No `@` reaches Kotlin.
 //~ !emits: @
-//~ !emits: label_small
-rename fn label_small = label(n: Small Int)
 
 fn main() [use] {
     use StdConsole()
     let xs = List(1, 2, 3)
     // Two `size`s fit and neither is more specific, so each call names its
     // place [fn-overload-ambiguous].
-    println(size@main(xs))
-    // `size@core.list(xs)` is std's `size` — the mangled one, since this
+    println(main/size(xs))
+    // `core/list/size(xs)` is std's `size` — the mangled one, since this
     // program declares its own.
     //~ emits: "core: ${salvo.std.core.list.sizePlatform_(xs)}"
-    println("core: ${size@core.list(xs)}")
-    println("dot: ${xs.size@core.list()}")
+    println("core: ${core/list/size(xs)}")
+    println("dot: ${xs.(core/list/size)()}")
     let n = 4
     if n is Even && n is Small {
-        // The renamed overload is called by its declaration's mangled name —
-        // both `label`s are mangled, since they are overloads of one name
-        // [kt-fn-mangling].
-        //~ emits: ${salvo.main.label__EvenInt_(n)} ${salvo.main.label__SmallInt_(n)}
-        println("${label(n)} ${label_small(n)}")
+        // Each is called by the name of its namespace.
+        //~ emits: ${salvo.main.Even_label(n)} ${salvo.main.Small_label(n)}
+        println("${Even.label(n)} ${Small.label(n)}")
     }
     // A local shadows every function of that name — `@` is the way out.
     let describe = "a local"
@@ -100,7 +96,7 @@ fn main() [use] {
     // by its package [kt-decl-call-qualified], as every declared call does:
     // a fn-typed local of the name would otherwise take it.
     //~ emits: , salvo.main.describe(7))
-    println(describe@main(7))
+    println(main/describe(7))
 }
 
 fn describe(n: Int) -> Str {

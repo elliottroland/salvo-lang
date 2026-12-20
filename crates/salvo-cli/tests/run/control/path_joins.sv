@@ -179,7 +179,7 @@ type IntOrStr = Int | Str
 // A throw lands just after its `try`, so a guard that throws narrows nothing
 // past it: what follows tests the arm again.
 //--- a_throw_is_a_path_out_of_its_try
-import std.throw
+import std/throw/
 
 fn after_a_try(x: Int | Str) [Console] -> None {
     let v = x
@@ -217,7 +217,7 @@ type IntOrStr = Int | Str
 // argument is on the throw's path, so after the `try` the variable is what
 // that write left.
 //--- a_throw_after_the_arguments
-import std.throw
+import std/throw/
 
 fn checked(n: Int) [Throw<Str>] -> Int {
     if n > 1 {

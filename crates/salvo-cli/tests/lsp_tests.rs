@@ -541,7 +541,7 @@ fn diagnostics_hover_and_shutdown() {
                         n = n + field.index\n    \
                         }\n    \
                         return n + size(\"ab\")\n}\n\
-                        struct Point : Ordered<self> by auto {\n    x: Int\n}\n";
+                        struct Point : Ordered<self> by auto/ {\n    x: Int\n}\n";
     send(
         &mut lsp.stdin,
         json!({
@@ -808,7 +808,7 @@ fn goto_definition_resolves_names() {
     // 19     let d = double(beep())
     // 20     let _used = d + p.x + size("ab")
     // 21 }
-    let text = "import shapes.Point\n\
+    let text = "import shapes/Point\n\
                 \n\
                 effect Beeper {\n\
                 \x20   fn beep() -> Int\n\
@@ -1423,10 +1423,10 @@ qualifier NonEmpty<T> for List<T> {
     fn qualifies(list: List<T>) -> Bool {
         return list.size() > 0
     }
-
-    // Adding an element leaves the list non-empty.
-    refn add(list: Mut List<T>, elem: T) => list: +NonEmpty
 }
+
+// Adding an element leaves the list non-empty.
+refn add<T>(list: Mut List<T>, elem: T) => list: +NonEmpty
 
 fn main() [use] {
     let xs: Mut List<Int> = Mut List()
@@ -2341,7 +2341,7 @@ fn hover_reaches_module_paths_written_with_a_slash() {
     // Line numbers matter below; keep this source in sync with them.
     let source = "\
 import shop/shapes/label
-import std/time
+import std/time/
 
 fn label(n: Int) -> Str {
     return \"own ${n}\"
@@ -2625,7 +2625,7 @@ export effect Pong {
 export effects Both = [Ping, Pong]
 ";
     let source = "\
-import caps.Both
+import caps/Both
 
 fn run() [Both] -> Int {
     return pi
@@ -4231,7 +4231,7 @@ fn hover_on_an_imported_fn_name() {
     .unwrap();
     let mut lsp = start(&root);
     let uri = format!("file://{}", root.join("main.sv").display());
-    let text = "import shapes.area\n\nfn main() -> Int {\n    return area(3)\n}\n";
+    let text = "import shapes/area\n\nfn main() -> Int {\n    return area(3)\n}\n";
     send(
         &mut lsp.stdin,
         json!({
@@ -4355,7 +4355,7 @@ fn references_and_highlights_find_every_use() {
     let mut lsp = start(&root);
     let uri = format!("file://{}", root.join("main.sv").display());
     let shapes = format!("file://{}", root.join("shapes.sv").display());
-    let text = "import shapes.area\n\nfn twice() -> Int {\n    return area(2) + area(3)\n}\n";
+    let text = "import shapes/area\n\nfn twice() -> Int {\n    return area(2) + area(3)\n}\n";
     set_text(&mut lsp, &uri, 1, text);
     let refs = |lsp: &mut Lsp, id: i64, declaration: bool| -> Vec<Value> {
         send(
@@ -4420,7 +4420,7 @@ fn organize_imports_removes_the_unused_and_sorts() {
     std::fs::write(root.join("extras.sv"), "export fn unit() -> Int {\n    return 1\n}\n").unwrap();
     let mut lsp = start(&root);
     let uri = format!("file://{}", root.join("main.sv").display());
-    let text = "import shapes.area\nimport extras.unit\nimport shapes.area\nimport std.random.DefaultRandom\n\nfn main() -> Int {\n    return area(2)\n}\n";
+    let text = "import shapes/area\nimport extras/unit\nimport shapes/area\nimport std/random/DefaultRandom\n\nfn main() -> Int {\n    return area(2)\n}\n";
     let diags = set_text(&mut lsp, &uri, 1, text);
     assert!(diags.iter().all(|d| d["severity"] != json!(1)), "{diags:?}");
     // Not offered unless asked for by kind.
@@ -4428,7 +4428,7 @@ fn organize_imports_removes_the_unused_and_sorts() {
     let actions = code_actions(&mut lsp, 3, &uri, &[], Some(json!(["source.organizeImports"])));
     let action = actions.iter().find(|a| a["title"] == json!("Organize imports")).unwrap_or_else(|| panic!("{actions:?}"));
     let fixed = apply_edits(text, action["edit"]["changes"][&uri].as_array().unwrap());
-    assert_eq!(fixed, "import shapes.area\n\nfn main() -> Int {\n    return area(2)\n}\n".replace("import shapes.area\n\n", "import shapes.area\n\n"));
+    assert_eq!(fixed, "import shapes/area\n\nfn main() -> Int {\n    return area(2)\n}\n".replace("import shapes/area\n\n", "import shapes/area\n\n"));
 }
 
 // [lsp-organize-imports] Imports the program needs are kept, sorted.
@@ -4570,12 +4570,12 @@ fn renaming_from_an_import_line_renames_the_declaration() {
     let mut lsp = start(&root);
     let uri = format!("file://{}", root.join("main.sv").display());
     let shapes = format!("file://{}", root.join("shapes.sv").display());
-    let text = "import shapes.area\n\nfn go() -> Int {\n    return area(2)\n}\n";
+    let text = "import shapes/area\n\nfn go() -> Int {\n    return area(2)\n}\n";
     set_text(&mut lsp, &uri, 1, text);
     let result = rename_at(&mut lsp, 2, &uri, 0, 16, "square");
     let changes = &result["result"]["changes"];
     let main = apply_edits(text, changes[&uri].as_array().unwrap_or_else(|| panic!("{result}")));
-    assert_eq!(main, "import shapes.square\n\nfn go() -> Int {\n    return square(2)\n}\n");
+    assert_eq!(main, "import shapes/square\n\nfn go() -> Int {\n    return square(2)\n}\n");
     assert!(changes[&shapes].is_array(), "the declaration moves too: {result}");
 }
 
@@ -4613,7 +4613,7 @@ fn renaming_a_module_renames_its_files() {
     let caps = json!({"workspace": {"workspaceEdit": {"documentChanges": true, "resourceOperations": ["rename"]}}});
     let mut lsp = start_with(&root, caps);
     let uri = format!("file://{}", root.join("main.sv").display());
-    let text = "import shapes.area\n\nfn go() -> Int {\n    return area(2)\n}\n";
+    let text = "import shapes/area\n\nfn go() -> Int {\n    return area(2)\n}\n";
     set_text(&mut lsp, &uri, 1, text);
     send(&mut lsp.stdin, json!({"jsonrpc":"2.0","id":2,"method":"textDocument/prepareRename","params":{"textDocument":{"uri":uri},"position":{"line":0,"character":9}}}));
     let prepared = expect_response(&lsp.rx, 2);
@@ -4622,7 +4622,7 @@ fn renaming_a_module_renames_its_files() {
     let ops = result["result"]["documentChanges"].as_array().unwrap_or_else(|| panic!("{result}"));
     let edit = ops.iter().find(|o| o["textDocument"]["uri"] == json!(uri)).unwrap();
     let main = apply_edits(text, &edit["edits"].as_array().unwrap().clone());
-    assert!(main.starts_with("import figures.area\n"), "{main}");
+    assert!(main.starts_with("import figures/area\n"), "{main}");
     let renames: Vec<(String, String)> = ops
         .iter()
         .filter(|o| o["kind"] == json!("rename"))
@@ -4671,7 +4671,7 @@ fn pos_of(text: &str, needle: &str, nth: usize, shift: usize) -> (u32, u32) {
     (line, col as u32)
 }
 
-const COMPTIME_DEMO: &str = "struct Person {\n    name: Str,\n    age: Int\n}\n\ncomptime fn to_json<T is Struct>(t: T) -> Str {\n    let json = Mut Str(\"{\")\n    [for field in T.fields] {\n        json.append@string(\"x\")\n        [when field.type.kind] {\n            is Struct { json.append@string(t.[field]) }\n            is Union { refuse!(\"u\") }\n            is Tuple { refuse!(\"t\") }\n            is FnType { refuse!(\"f\") }\n            is Opaque { refuse!(\"o\") }\n        }\n    }\n    return json\n}\n";
+const COMPTIME_DEMO: &str = "struct Person {\n    name: Str,\n    age: Int\n}\n\ncomptime fn to_json<T is Struct>(t: T) -> Str {\n    let json = Mut Str(\"{\")\n    [for field in T.fields] {\n        json.(string/append)(\"x\")\n        [when field.type.kind] {\n            is Struct { json.(string/append)(t.[field]) }\n            is Union { refuse!(\"u\") }\n            is Tuple { refuse!(\"t\") }\n            is FnType { refuse!(\"f\") }\n            is Opaque { refuse!(\"o\") }\n        }\n    }\n    return json\n}\n";
 
 // [lsp-comptime-help] Hover in a comptime body takes its words from the
 // compile-time model's declarations: the member docs, the kind words.
@@ -4996,7 +4996,7 @@ fn walk(cursor: Mut Cursor(?r)) [] -> None => cursor {{
     // 9 fn total(m: Mark) -> Int => m {
     // 10     return weight(m) + m.weight() + weight@Mark(m)
     // 11 }
-    let text = "struct Dot {}\nstruct Line { len: Int }\n\ntype Mark = Dot | Line {\n    fn weight(m: Mark in ?root) -> Int {\n        return 1\n    }\n}\n\nfn total(m: Mark) -> Int => m {\n    return weight(m) + m.weight() + weight@Mark(m)\n}\n";
+    let text = "struct Dot {}\nstruct Line { len: Int }\n\ntype Mark = Dot | Line\n\nfn Mark.weight(m: Mark in ?root) -> Int {\n    return 1\n}\n\nfn total(m: Mark) -> Int => m {\n    return weight(m) + m.weight() + Mark.weight(m)\n}\n";
     let diags = set_text(&mut lsp, &uri, 4, text);
     assert!(diags.is_empty(), "[union body] {diags:?}");
     let loc = definition(&mut lsp, 10, &uri, 10, 12);
@@ -5008,7 +5008,7 @@ fn walk(cursor: Mut Cursor(?r)) [] -> None => cursor {{
     let result = rename_at(&mut lsp, 13, &uri, 4, 8, "heft");
     let renamed = apply_edits(text, result["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("[union body] {result}")));
     assert!(renamed.contains("    fn heft(m: Mark in ?root) -> Int {"), "[union body] {renamed}");
-    assert!(renamed.contains("return heft(m) + m.heft() + heft@Mark(m)"), "[union body] {renamed}");
+    assert!(renamed.contains("return heft(m) + m.heft() + Mark.heft(m)"), "[union body] {renamed}");
     let diags = set_text(&mut lsp, &uri, 5, &renamed);
     assert!(diags.is_empty(), "[union body] the renamed program checks: {diags:?}\n{renamed}");
 
@@ -5026,7 +5026,7 @@ fn walk(cursor: Mut Cursor(?r)) [] -> None => cursor {{
     // 10    let _w = s.substr(0, 4)?.substr(1, 2)
     // 11    let _v = substr@string(s, 0, 4)
     // 12 }
-    let text = "fn same(a: Str, b: Str?, ?eq: (Str, Str) -> Bool) -> Bool {\n    return if b is Str bs { eq(a, bs) } else { false }\n}\n\nfn main() {\n    let s = \"abcdef\"\n    let _x = \"abcd\".same(s.substr(0, 0 + 4))\n    let _y = same(\"abcd\", substr(s, 0, 4))\n    let o: Str? = s\n    let _z = o?.substr(1, 2)\n    let _w = s.substr(0, 4)?.substr(1, 2)\n    let _v = substr@string(s, 0, 4)\n}\n";
+    let text = "fn same(a: Str, b: Str?, ?eq: (Str, Str) -> Bool) -> Bool {\n    return if b is Str bs { eq(a, bs) } else { false }\n}\n\nfn main() {\n    let s = \"abcdef\"\n    let _x = \"abcd\".same(s.substr(0, 0 + 4))\n    let _y = same(\"abcd\", substr(s, 0, 4))\n    let o: Str? = s\n    let _z = o?.substr(1, 2)\n    let _w = s.substr(0, 4)?.substr(1, 2)\n    let _v = string/substr(s, 0, 4)\n}\n";
     let diags = set_text(&mut lsp, &uri, 6, text);
     // Only the selector's `fn-overload-at:not-needed` warning.
     assert!(diags.iter().all(|d| d["severity"] == json!(2)), "[dot call] {diags:?}");
@@ -5573,7 +5573,7 @@ fn secret(s: Square) -> Int {
 }
 ";
     let helpers = "\
-import shapes.Square as Sq
+import shapes/Square as Sq
 
 export fn half(s: Sq) -> Int {
     return s.side / 2
@@ -5591,10 +5591,10 @@ export fn perimeter(s: Square) -> Int {
     // Line numbers matter below; keep this source in sync with them.
     let main = "\
 import shapes
-import shapes.corner as tip
-import other.perimeter
-import helpers.half
-import std.time
+import shapes/corner as tip
+import other/perimeter
+import helpers/half
+import std/time/
 import geo
 
 fn main() -> None {
@@ -5667,7 +5667,7 @@ export effect Log {
 ";
     // Line numbers matter below; keep this source in sync with them.
     let main = "\
-import logs.Log
+import logs/Log
 
 fn work() [Log] -> None {
     note(1)
@@ -5704,8 +5704,8 @@ export actor effect Kitchen {
 ";
     // Line numbers matter below; keep this source in sync with them.
     let main = "\
-import clinic.Clinic
-import clinic.Kitchen
+import clinic/Clinic
+import clinic/Kitchen
 
 fn visit(c: eff[Clinic]) [Kitchen] -> None => c {
     c.admit(1)
@@ -5971,7 +5971,7 @@ fn renaming_a_tag_moves_its_uses_in_other_files() {
     let mut lsp = start(&root);
     let uri = format!("file://{}", root.join("main.sv").display());
     let other_uri = format!("file://{}", root.join("other.sv").display());
-    let text = "import other.Verdict\n\nfn main() {\n    let v: Verdict = Good 3\n    let _w = v\n}\n";
+    let text = "import other/Verdict\n\nfn main() {\n    let v: Verdict = Good 3\n    let _w = v\n}\n";
     let diags = set_text(&mut lsp, &uri, 1, text);
     assert!(diags.is_empty(), "[tags] {diags:?}");
     let result = rename_at(&mut lsp, 2, &uri, 3, 22, "Fine");

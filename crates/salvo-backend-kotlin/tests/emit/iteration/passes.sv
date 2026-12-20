@@ -135,7 +135,7 @@ fn main() [use] {
 // not, so `next` answers `T?` and a `yield` fn never has to declare an effect
 // it cannot perform while suspended. The element is a union itself, answered
 // as the optional's payload, as it is [iter-option].
-import std.throw
+import std/throw/
 
 struct Reader : Next<self, Result<Str, Str>> canbe Mut {
     lines: List<Str>,

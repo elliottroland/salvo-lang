@@ -5,23 +5,23 @@
 
 //--- imported_with_the_union
 // FILE: shapes.sv
-export struct Circle : ToStr<self> by auto, Ordered<self> by auto { r: Int }
-export struct Square : ToStr<self> by auto, Ordered<self> by auto { side: Int }
+export struct Circle : ToStr<self> by auto/, Ordered<self> by auto/ { r: Int }
+export struct Square : ToStr<self> by auto/, Ordered<self> by auto/ { side: Int }
 
-export type Shape = Circle | Square : Ordered<self> by auto, ToStr<self> {
-    fn to_str(value: Shape) -> Str by auto
+export type Shape = Circle | Square : Ordered<self> by auto/, ToStr<self>
 
-    fn area(shape: Shape in ?root) -> Int {
-        return when shape {
-            is Circle { 3 * shape.r * shape.r }
-            is Square { shape.side * shape.side }
-        }
+export fn Shape.to_str(value: Shape) -> Str by auto/to_str
+
+export fn Shape.area(shape: Shape in ?root) -> Int {
+    return when shape {
+        is Circle { 3 * shape.r * shape.r }
+        is Square { shape.side * shape.side }
     }
 }
 // FILE: main.sv
-import shapes.Shape
-import shapes.Circle
-import shapes.Square
+import shapes/Shape
+import shapes/Circle
+import shapes/Square
 
 fn min_of<T>(a: T, b: T, ?Ordered<T>) -> T => !a, !b {
     if cmp(a, b) <= 0 {
@@ -34,12 +34,12 @@ fn main() [use] {
     use StdConsole()
     let a: Shape = Circle { r: 2 }
     let b: Shape = Square { side: 3 }
-    println("${area(a)} ${b.area()} ${area@Shape(a)}")
+    println("${area(a)} ${b.area()} ${Shape.area(a)}")
     println("${a} ${b}")
-    println("${cmp@Shape(a, b)} ${a < b}")
+    println("${Shape.cmp(a, b)} ${a < b}")
     let small: Shape = min_of<Shape>(Circle { r: 1 }, Square { side: 9 })
-    println(to_str@Shape(small))
-    let f = area@Shape
+    println(Shape.to_str(small))
+    let f = Shape.area
     println("${f(b)}")
 }
 //= stdout
@@ -59,37 +59,37 @@ struct Nothing {}
 namespace Shapes {
     struct Sq { side: Int }
     struct Ci { r: Int }
-    type Shape = Shapes.Sq | Shapes.Ci {
-        fn area(s: Shapes.Shape in ?root) -> Int {
-            return when s {
-                is .Sq { s.side * s.side }
-                is .Ci { 3 * s.r * s.r }
-            }
+    type Shape = Shapes.Sq | Shapes.Ci
+
+    fn Shape.area(s: Shapes.Shape in ?root) -> Int {
+        return when s {
+            is .Sq { s.side * s.side }
+            is .Ci { 3 * s.r * s.r }
         }
     }
 }
 
-type Opt<T> = Some<T> | Nothing {
-    fn get_or<T>(o: Opt<T>, other: T) -> T => !o, !other {
-        return when o {
-            is Some<T> o_some { o_some.value }
-            is Nothing { other }
-        }
+type Opt<T> = Some<T> | Nothing
+
+fn Opt.get_or<T>(o: Opt<T>, other: T) -> T => !o, !other {
+    return when o {
+        is Some<T> o_some { o_some.value }
+        is Nothing { other }
     }
 }
 
-type MaybeA = A? {
-    fn x_or(m: MaybeA in ?root, d: Int) -> Int {
-        return m?.x ?: d
-    }
+type MaybeA = A?
+
+fn MaybeA.x_or(m: MaybeA in ?root, d: Int) -> Int {
+    return m?.x ?: d
 }
 
-type SI = Str | Int {
-    fn describe(v: SI in ?root) -> Str {
-        return when v {
-            is Str { "s" }
-            is Int { "i" }
-        }
+type SI = Str | Int
+
+fn SI.describe(v: SI in ?root) -> Str {
+    return when v {
+        is Str { "s" }
+        is Int { "i" }
     }
 }
 
@@ -100,10 +100,10 @@ fn main() [use] {
     let o: Opt<Int> = Some<Int> { value: 5 }
     println("${o.get_or(1)}")
     let n: Opt<Int> = Nothing {}
-    println("${get_or@Opt(n, 2)}")
+    println("${Opt.get_or(n, 2)}")
     let m: MaybeA = None
     let k: MaybeA = A { x: 3 }
-    println("${m.x_or(9)} ${x_or@MaybeA(k, 9)}")
+    println("${m.x_or(9)} ${MaybeA.x_or(k, 9)}")
     let v: SI = 4
     let w: SI = "a"
     println("${v.describe()} ${describe(w)}")

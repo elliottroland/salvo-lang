@@ -12,7 +12,7 @@ fn main() [use] -> None {
 
 //--- arguments
 // ARGS: alpha beta
-import std.args
+import std/args/
 
 fn main() [use] -> None {
     use StdConsole()
@@ -26,7 +26,7 @@ fn main() [use] -> None {
 //= beta
 
 //--- exit-code
-import std.process
+import std/process/
 
 fn main() [use] -> None {
     use StdConsole()
@@ -54,7 +54,7 @@ fn main() [use] -> None {
 
 //--- modules
 // FILE: main.sv
-import shapes
+import shapes/
 
 fn main() [use] -> None {
     use StdConsole()

@@ -3,7 +3,7 @@
 
 type JsonParseError = Empty
     | UnexpectedEnd
-    | InvalidValue { pos: Int, message: Str } : ToStr<self> by auto, Eq<self> by auto
+    | InvalidValue { pos: Int, message: Str } : ToStr<self> by auto/, Eq<self> by auto/
 
 type Page<T> = Empty | Full { items: List<T>, next: Int = 0 }
 
@@ -21,8 +21,8 @@ type Documented = (
     }
 )
 
-type WithBody = A | B { x: Int } {
-    fn x_of(w: WithBody) -> Int {
-        return 1
-    }
+type WithBody = A | B { x: Int }
+
+fn WithBody.x_of(w: WithBody) -> Int {
+    return 1
 }

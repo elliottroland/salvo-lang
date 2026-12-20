@@ -8,7 +8,7 @@
 export fn main() [use] {
     use StdConsole()
     let rest = array_of(2, 3)
-    //~ emits: crate::std_core_list::List__T_TArray_::<i32>(1i32, rest)
+    //~ emits: crate::std_core_list::List_new::<i32>(1i32, rest)
     let all = List(1, ...rest)
     let more = array_of(5, 6)
     //~ emits: { let mut __v_ = Vec::new(); __v_.push(4i32); __v_.extend(more); crate::lent::SalvoArray(__v_) }

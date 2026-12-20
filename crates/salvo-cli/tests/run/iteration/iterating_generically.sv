@@ -4,7 +4,7 @@
 // ListIter<T>(self), T in self>`), so the signature writes no roots.
 
 //--- a_function_over_any_source
-import std.core.deque.Deque
+import std/core/deque/Deque
 
 struct Player canbe Mut { hp: Int }
 

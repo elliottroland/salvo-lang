@@ -4,20 +4,21 @@
 // the same.
 
 //--- a_written_arm_is_the_unions_for_an_implicit_eq
-import std.test
-import std.throw
+import std/test/
+import std/throw/
 
-type Json = Object Map<Str, Json> | Str | Number | Null : Eq<self>, ToStr<self> {
-    fn eq(a: Json, b: Json) -> Bool {
-        return eq(a, b) over * else { false }
-    }
-    fn to_str(json: Json) -> Str {
-        return when json {
-            is Object { "object" }
-            is Str s { "\"${s}\"" }
-            is Number { "number" }
-            is Null { "null" }
-        }
+type Json = Object Map<Str, Json> | Str | Number | Null : Eq<self>, ToStr<self>
+
+fn Json.eq(a: Json, b: Json) -> Bool {
+    return eq(a, b) over * else { false }
+}
+
+fn Json.to_str(json: Json) -> Str {
+    return when json {
+        is Object { "object" }
+        is Str s { "\"${s}\"" }
+        is Number { "number" }
+        is Null { "null" }
     }
 }
 
@@ -211,13 +212,13 @@ fn main() [use] {
 
 //--- over_carves_the_payload_of_a_binder
 // `over *` on the binder of `Number` carves `Number`'s arms.
-type Json = Str | Number | Null : ToStr<self> {
-    fn to_str(json: Json) -> Str {
-        return when json {
-            is Str s { "\"${s}\"" }
-            is Number n { "${n.to_str() over *}" }
-            is Null { "null" }
-        }
+type Json = Str | Number | Null : ToStr<self>
+
+fn Json.to_str(json: Json) -> Str {
+    return when json {
+        is Str s { "\"${s}\"" }
+        is Number n { "${n.to_str() over *}" }
+        is Null { "null" }
     }
 }
 
@@ -319,9 +320,9 @@ fn main() [use] {
 
 //--- an_implicit_and_a_call_pick_the_same_function_for_an_arm
 // A written arm and a narrowed one reach the union's functions, by a call and by an implicit.
-type J = Num Int | Obj Map<Str, J> {
-    fn to_str(j: J) -> Str { return "J" }
-}
+type J = Num Int | Obj Map<Str, J>
+
+fn J.to_str(j: J) -> Str { return "J" }
 
 fn obj() [] -> J.Obj { return Obj Map("a": Num 1) }
 

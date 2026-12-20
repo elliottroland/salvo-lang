@@ -4,11 +4,11 @@
 
 //--- the_memory_filesystem
 
-import std.fs
-import std.fs.path
-import std.fs.mem
-import std.fs.restricted
-import std.stream
+import std/fs/
+import std/fs/path/
+import std/fs/mem/
+import std/fs/restricted/
+import std/stream/
 
 fn describe(e: FsError) [] -> Str => e {
     if e is NotFound {

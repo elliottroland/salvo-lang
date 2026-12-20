@@ -38,9 +38,9 @@ fn main() [use] -> None {
     use MemNet()
     let h = open("a.txt")
     println(shut(h))
-    println(close@Store(h))
-    println(close@Net(9))
-    println(h.close@Net())
+    println(Store.close(h))
+    println(Net.close(9))
+    println(h.(Net.close)())
 }
 //= stdout
 //= fs closed 7

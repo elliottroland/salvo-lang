@@ -2863,273 +2863,284 @@ Module {
                         span: 2352..2425,
                     },
                 ],
-                refns: [
-                    RefnDecl {
-                        docs: [
-                            "Adding an element makes the list non-empty.",
-                        ],
-                        name: Ident {
-                            name: "add",
-                            span: 2487..2490,
-                        },
-                        at: None,
-                        generics: [],
-                        params: [
-                            Param {
-                                annotations: [],
-                                name: Ident {
-                                    name: "list",
-                                    span: 2491..2495,
-                                },
-                                ty: Named {
-                                    qualifiers: [
-                                        TypeRef {
-                                            name: Ident {
-                                                name: "Mut",
-                                                span: 2497..2500,
-                                            },
-                                            args: [],
-                                            value_args: [],
-                                            from: [],
-                                            at: None,
-                                            binder: false,
-                                            established: false,
-                                            alias: None,
-                                            union_head: false,
-                                            span: 2497..2500,
-                                        },
-                                    ],
-                                    base: TypeRef {
-                                        name: Ident {
-                                            name: "List",
-                                            span: 2501..2505,
-                                        },
-                                        args: [
-                                            Named {
-                                                qualifiers: [],
-                                                base: TypeRef {
-                                                    name: Ident {
-                                                        name: "T",
-                                                        span: 2506..2507,
-                                                    },
-                                                    args: [],
-                                                    value_args: [],
-                                                    from: [],
-                                                    at: None,
-                                                    binder: false,
-                                                    established: false,
-                                                    alias: None,
-                                                    union_head: false,
-                                                    span: 2506..2507,
-                                                },
-                                            },
-                                        ],
-                                        value_args: [],
-                                        from: [],
-                                        at: None,
-                                        binder: false,
-                                        established: false,
-                                        alias: None,
-                                        union_head: false,
-                                        span: 2501..2508,
-                                    },
-                                },
-                                variadic: false,
-                                implicit: false,
-                                default: None,
-                                span: 2491..2508,
-                            },
-                            Param {
-                                annotations: [],
-                                name: Ident {
-                                    name: "elem",
-                                    span: 2510..2514,
-                                },
-                                ty: Named {
-                                    qualifiers: [],
-                                    base: TypeRef {
-                                        name: Ident {
-                                            name: "T",
-                                            span: 2516..2517,
-                                        },
-                                        args: [],
-                                        value_args: [],
-                                        from: [],
-                                        at: None,
-                                        binder: false,
-                                        established: false,
-                                        alias: None,
-                                        union_head: false,
-                                        span: 2516..2517,
-                                    },
-                                },
-                                variadic: false,
-                                implicit: false,
-                                default: None,
-                                span: 2510..2517,
-                            },
-                        ],
-                        wildcard: false,
-                        deductions: [
-                            RefnDeduction {
-                                param: Ident {
-                                    name: "list",
-                                    span: 2522..2526,
-                                },
-                                add: [
-                                    TypeRef {
-                                        name: Ident {
-                                            name: "NonEmpty",
-                                            span: 2529..2537,
-                                        },
-                                        args: [],
-                                        value_args: [],
-                                        from: [],
-                                        at: None,
-                                        binder: false,
-                                        established: false,
-                                        alias: None,
-                                        union_head: false,
-                                        span: 2529..2537,
-                                    },
-                                ],
-                                remove: [],
-                                preserve: [],
-                                span: 2522..2537,
-                            },
-                        ],
-                        response: None,
-                        span: 2482..2537,
-                    },
-                    RefnDecl {
-                        docs: [
-                            "[qual-refn-scope] And removal can take it away again. Every refinement",
-                            "lives in the qualifier whose claim it is about — there is no top-level",
-                            "form.",
-                        ],
-                        name: Ident {
-                            name: "remove_first",
-                            span: 2719..2731,
-                        },
-                        at: None,
-                        generics: [],
-                        params: [
-                            Param {
-                                annotations: [],
-                                name: Ident {
-                                    name: "list",
-                                    span: 2732..2736,
-                                },
-                                ty: Named {
-                                    qualifiers: [
-                                        TypeRef {
-                                            name: Ident {
-                                                name: "Mut",
-                                                span: 2738..2741,
-                                            },
-                                            args: [],
-                                            value_args: [],
-                                            from: [],
-                                            at: None,
-                                            binder: false,
-                                            established: false,
-                                            alias: None,
-                                            union_head: false,
-                                            span: 2738..2741,
-                                        },
-                                        TypeRef {
-                                            name: Ident {
-                                                name: "NonEmpty",
-                                                span: 2742..2750,
-                                            },
-                                            args: [],
-                                            value_args: [],
-                                            from: [],
-                                            at: None,
-                                            binder: false,
-                                            established: false,
-                                            alias: None,
-                                            union_head: false,
-                                            span: 2742..2750,
-                                        },
-                                    ],
-                                    base: TypeRef {
-                                        name: Ident {
-                                            name: "List",
-                                            span: 2751..2755,
-                                        },
-                                        args: [
-                                            Named {
-                                                qualifiers: [],
-                                                base: TypeRef {
-                                                    name: Ident {
-                                                        name: "T",
-                                                        span: 2756..2757,
-                                                    },
-                                                    args: [],
-                                                    value_args: [],
-                                                    from: [],
-                                                    at: None,
-                                                    binder: false,
-                                                    established: false,
-                                                    alias: None,
-                                                    union_head: false,
-                                                    span: 2756..2757,
-                                                },
-                                            },
-                                        ],
-                                        value_args: [],
-                                        from: [],
-                                        at: None,
-                                        binder: false,
-                                        established: false,
-                                        alias: None,
-                                        union_head: false,
-                                        span: 2751..2758,
-                                    },
-                                },
-                                variadic: false,
-                                implicit: false,
-                                default: None,
-                                span: 2732..2758,
-                            },
-                        ],
-                        wildcard: false,
-                        deductions: [
-                            RefnDeduction {
-                                param: Ident {
-                                    name: "list",
-                                    span: 2763..2767,
-                                },
-                                add: [],
-                                remove: [
-                                    TypeRef {
-                                        name: Ident {
-                                            name: "NonEmpty",
-                                            span: 2770..2778,
-                                        },
-                                        args: [],
-                                        value_args: [],
-                                        from: [],
-                                        at: None,
-                                        binder: false,
-                                        established: false,
-                                        alias: None,
-                                        union_head: false,
-                                        span: 2770..2778,
-                                    },
-                                ],
-                                preserve: [],
-                                span: 2763..2778,
-                            },
-                        ],
-                        response: None,
-                        span: 2714..2778,
-                    },
-                ],
+                refns: [],
                 has_body: true,
                 comptime: false,
-                span: 2312..2780,
+                span: 2312..2427,
+            },
+        ),
+        Refn(
+            RefnDecl {
+                docs: [
+                    "Adding an element makes the list non-empty.",
+                ],
+                name: Ident {
+                    name: "add",
+                    span: 2481..2484,
+                },
+                at: None,
+                generics: [
+                    Ident {
+                        name: "T",
+                        span: 2485..2486,
+                    },
+                ],
+                params: [
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "list",
+                            span: 2488..2492,
+                        },
+                        ty: Named {
+                            qualifiers: [
+                                TypeRef {
+                                    name: Ident {
+                                        name: "Mut",
+                                        span: 2494..2497,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: None,
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    union_head: false,
+                                    span: 2494..2497,
+                                },
+                            ],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "List",
+                                    span: 2498..2502,
+                                },
+                                args: [
+                                    Named {
+                                        qualifiers: [],
+                                        base: TypeRef {
+                                            name: Ident {
+                                                name: "T",
+                                                span: 2503..2504,
+                                            },
+                                            args: [],
+                                            value_args: [],
+                                            from: [],
+                                            at: None,
+                                            binder: false,
+                                            established: false,
+                                            alias: None,
+                                            union_head: false,
+                                            span: 2503..2504,
+                                        },
+                                    },
+                                ],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 2498..2505,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 2488..2505,
+                    },
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "elem",
+                            span: 2507..2511,
+                        },
+                        ty: Named {
+                            qualifiers: [],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "T",
+                                    span: 2513..2514,
+                                },
+                                args: [],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 2513..2514,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 2507..2514,
+                    },
+                ],
+                wildcard: false,
+                deductions: [
+                    RefnDeduction {
+                        param: Ident {
+                            name: "list",
+                            span: 2519..2523,
+                        },
+                        add: [
+                            TypeRef {
+                                name: Ident {
+                                    name: "NonEmpty",
+                                    span: 2526..2534,
+                                },
+                                args: [],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 2526..2534,
+                            },
+                        ],
+                        remove: [],
+                        preserve: [],
+                        span: 2519..2534,
+                    },
+                ],
+                response: None,
+                span: 2476..2534,
+            },
+        ),
+        Refn(
+            RefnDecl {
+                docs: [
+                    "And removal can take it away again.",
+                ],
+                name: Ident {
+                    name: "remove_first",
+                    span: 2580..2592,
+                },
+                at: None,
+                generics: [
+                    Ident {
+                        name: "T",
+                        span: 2593..2594,
+                    },
+                ],
+                params: [
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "list",
+                            span: 2596..2600,
+                        },
+                        ty: Named {
+                            qualifiers: [
+                                TypeRef {
+                                    name: Ident {
+                                        name: "Mut",
+                                        span: 2602..2605,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: None,
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    union_head: false,
+                                    span: 2602..2605,
+                                },
+                                TypeRef {
+                                    name: Ident {
+                                        name: "NonEmpty",
+                                        span: 2606..2614,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: None,
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    union_head: false,
+                                    span: 2606..2614,
+                                },
+                            ],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "List",
+                                    span: 2615..2619,
+                                },
+                                args: [
+                                    Named {
+                                        qualifiers: [],
+                                        base: TypeRef {
+                                            name: Ident {
+                                                name: "T",
+                                                span: 2620..2621,
+                                            },
+                                            args: [],
+                                            value_args: [],
+                                            from: [],
+                                            at: None,
+                                            binder: false,
+                                            established: false,
+                                            alias: None,
+                                            union_head: false,
+                                            span: 2620..2621,
+                                        },
+                                    },
+                                ],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 2615..2622,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 2596..2622,
+                    },
+                ],
+                wildcard: false,
+                deductions: [
+                    RefnDeduction {
+                        param: Ident {
+                            name: "list",
+                            span: 2627..2631,
+                        },
+                        add: [],
+                        remove: [
+                            TypeRef {
+                                name: Ident {
+                                    name: "NonEmpty",
+                                    span: 2634..2642,
+                                },
+                                args: [],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 2634..2642,
+                            },
+                        ],
+                        preserve: [],
+                        span: 2627..2642,
+                    },
+                ],
+                response: None,
+                span: 2575..2642,
             },
         ),
     ],

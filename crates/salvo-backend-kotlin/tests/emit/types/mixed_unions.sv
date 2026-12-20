@@ -18,7 +18,7 @@ fn main() [use] {
     let xs = List("a", "#3")
     let u = get(xs, 1) ?: label(1)
     let w = get(xs, 5) ?: label(3)
-    //~ emits: salvo.std.core.console.println__T_(__handle__2_, ((u) == (w)),
+    //~ emits: salvo.std.core.console.println(__handle__2_, ((u) == (w)),
     println(eq(u, w))
     //~ emits: salvo.main.same(u, w, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     println(same(u, w))

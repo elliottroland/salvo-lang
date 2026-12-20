@@ -25,8 +25,8 @@ fn main() [use] -> None {
 fn main() [use] -> None {
     use StdConsole()
     let xs = List(1, 2, 3)
-    println(size@core.list(xs))
-    println(xs.size@core.list())
+    println(core/list/size(xs))
+    println(xs.(core/list/size)())
 }
 //= stdout
 //= 3

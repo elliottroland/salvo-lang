@@ -5,13 +5,13 @@
 // [kt-package] [kt-imports]
 // A multi-module program: `main` uses `geometry` (imported) but not
 // `unused`. (Its packages and import lines stay in codegen_tests.rs.)
-import geometry.area
+import geometry/area
 
 fn main() [use] -> None {
     use StdConsole
     // [kt-ir] A foreign reference is fully qualified, so a module imports
     // only the root runtime package.
-    //~ emits(main.kt): salvo.std.core.console.println__Str_(
+    //~ emits(main.kt): salvo.std.core.console.Str_println(
     //~ emits(main.kt): salvo.geometry.area(
     println("area: ${area(3, 4)}")
 }
@@ -27,7 +27,7 @@ export fn never_called() -> Int {
 //--- aliased_imports_emit_kotlin_alias_imports
 // [kt-imports] An aliased Salvo import leaves no trace: the call names the
 // declaration, fully qualified.
-import geometry.area as rect_area
+import geometry/area as rect_area
 
 fn main() [use] -> None {
     use StdConsole
@@ -46,8 +46,8 @@ export fn area(w: Int, h: Int) -> Int {
 // [kt-imports] [fn-emit-name] An aliased import of a fn with a mangled
 // qualified overload: each call names its overload's mangled name, fully
 // qualified.
-import lib.shout as holler
-import lib.loud
+import lib/shout as holler
+import lib/loud
 
 fn main() [use] -> None {
     use StdConsole

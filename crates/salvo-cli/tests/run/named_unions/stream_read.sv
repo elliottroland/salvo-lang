@@ -3,10 +3,10 @@
 // pick keeps the data and passes the ending on, and a non-blocking `receive` ends with `End`.
 
 //--- stream_read
-import std.fs
-import std.fs.path
-import std.fs.mem
-import std.stream
+import std/fs/
+import std/fs/path/
+import std/fs/mem/
+import std/stream/
 
 fn show(r: Read<Int, Checked<StreamError>>) [] -> Str => !r {
     return when r {

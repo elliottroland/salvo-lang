@@ -35,15 +35,15 @@ fn main() [use] -> None {
 // A named union with the structural pair is a `Set` element, a `Map` key and
 // a sorted key. Its arms are this file's own structs: an operator on a union
 // is declared where every arm is [union-arm-home].
-struct Circle : Hashed<self> by auto, Ordered<self> by auto {
+struct Circle : Hashed<self> by auto/, Ordered<self> by auto/ {
     r: Int
 }
 
-struct Count : Hashed<self> by auto, Ordered<self> by auto {
+struct Count : Hashed<self> by auto/, Ordered<self> by auto/ {
     n: Int
 }
 
-type Shape = Circle | Count : Hashed<self> by auto, Ordered<self> by auto
+type Shape = Circle | Count : Hashed<self> by auto/, Ordered<self> by auto/
 
 fn label(s: Shape) [] -> Str => s {
     return when s {

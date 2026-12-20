@@ -3,9 +3,9 @@
 // one enum; widening between sets rebuilds the value by member.
 
 //--- a_member_set_is_one_enum_across_modules
-import lib.make
-import lib.A
-import lib.C
+import lib/make
+import lib/A
+import lib/C
 
 struct B { b: Int }
 type Outcome<T, ...E> = Done T ?| Fail ...E
@@ -39,7 +39,7 @@ export fn make(n: Int) -> Outcome<Int, A | C> {
 //--- a_one_arm_member_is_named_by_its_declaration_on_the_wire
 // [rs-wire] [union-wire] A member that is a whole union of one arm is its payload in the enum's
 // variant, and its wire name is its declaration's, never the payload's it shares with another.
-import std.codec
+import std/codec/
 
 type Count = Num Int
 type Other = Num Int
@@ -63,7 +63,7 @@ fn main() [use] -> None {
 //--- two_named_unions_with_the_free_sets_arms_leave_it_its_own_enum
 // [rs-wire] Two named unions with the free set's arms are neither what the set is spelled as: it is its
 // own enum, whose codec names `Count` and `Other` by their declarations, not by their payload `Int`.
-import std.codec
+import std/codec/
 
 type Count = Num Int
 type Other = Num Int

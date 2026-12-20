@@ -132,7 +132,7 @@ fn iter<T>(s: Stack<T>) -> Mut ListReversedIter<T>(s) => s {
 
 //~ emits: pub fn find(s: &crate::main::Stack<crate::main::Entry>, key: &str) -> Option<usize> {
 fn find(s: Stack<Mut Entry>, key: Str) -> (Mut Entry in s)? {
-    //~ emits: = crate::std_core_list::next__ListReversedIter_(&mut __pass__1_);
+    //~ emits: = crate::std_core_list::ListReversedIter_next(&mut __pass__1_);
     //~ emits: let __li1__ = crate::seq::index_in(&s.items, __emitted__3_);
     for e in s {
         //~ emits: return Some(__li1__);

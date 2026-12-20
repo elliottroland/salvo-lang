@@ -3,7 +3,7 @@
 // check at a struct field and at a message parameter; a union of literals admits its literals.
 
 //--- a_subset_in_a_struct_rejects_an_arm_outside_it
-import std.codec
+import std/codec/
 
 struct Ping { n: Int }
 struct Pong { n: Int }
@@ -34,7 +34,7 @@ fn main() [use] {
 //= refused
 
 //--- a_subset_in_a_message_works
-import std.codec
+import std/codec/
 
 struct Ping { n: Int }
 struct Pong { n: Int }
@@ -85,7 +85,7 @@ fn main() [use, spawn] {
 //= total 121
 
 //--- a_number_subset_rejects_a_member_outside_it
-import std.codec
+import std/codec/
 
 struct Narrow { n: Number.(Int | Long) }
 struct Num { n: Number }
@@ -102,7 +102,7 @@ fn main() [use] {
 //= refused
 
 //--- a_literal_subset_rejects_a_string_outside_it
-import std.codec
+import std/codec/
 
 type Mode = "fast" | "slow" | "off"
 type Open = "fast" | "slow" | Other Str
@@ -128,7 +128,7 @@ fn main() [use] {
 //= zzz: subset true whole true open false
 
 //--- a_one_arm_subset_rejects_the_other_arm
-import std.codec
+import std/codec/
 
 struct OnlyOk { r: Result<Int, Str>.Ok }
 struct Both { r: Result<Int, Str> }
@@ -145,7 +145,7 @@ fn main() [use] {
 //= refused
 
 //--- an_optional_none_round_trips
-import std.codec
+import std/codec/
 
 struct Holder { v: None?, w: Int?? }
 
@@ -162,7 +162,7 @@ fn main() [use] {
 //= 0000
 
 //--- a_subset_is_checked_through_a_list_an_optional_and_a_tuple
-import std.codec
+import std/codec/
 
 struct Ping { n: Int }
 struct Pong { n: Int }
@@ -196,7 +196,7 @@ fn main() [use] {
 //= tuple outside: refused
 
 //--- a_literal_with_a_dollar_sign_is_checked
-import std.codec
+import std/codec/
 
 struct Loose { v: Str }
 struct Priced { v: "$5" | "$HOME" }
@@ -214,8 +214,8 @@ fn main() [use] {
 //= 5 refused
 
 //--- a_subset_message_crosses_the_wire
-import std.net
-import std.codec
+import std/net/
+import std/codec/
 
 struct Ping { n: Int }
 struct Pong { n: Int }
@@ -287,7 +287,7 @@ fn main() [use, spawn] {
 // [union-wire] `decode<T>` at a subset is checked like a field of that type: a value whose arm the
 // subset excludes decodes to `None`.
 //--- decode_of_a_one_arm_subset_checks_the_arm
-import std.codec
+import std/codec/
 
 fn main() [use] {
     use StdConsole()
@@ -303,7 +303,7 @@ fn main() [use] {
 //= refused
 
 //--- decode_of_a_subset_checks_the_arm
-import std.codec
+import std/codec/
 
 struct Ping { n: Int }
 struct Pong { n: Int }
@@ -327,7 +327,7 @@ fn main() [use] {
 
 // A subset as the type argument of a struct, or an element of an array, is checked at decode.
 //--- a_subset_as_a_type_argument_is_checked
-import std.codec
+import std/codec/
 
 struct Box<T> { value: T }
 struct Many<T> { items: List<T>, first: T? }
@@ -371,7 +371,7 @@ fn main() [use] {
 // mentions: the bytes below (the name `Box§main<…>` with its argument's name inside) are what Rust and
 // Kotlin both write, so a Rust peer and a Kotlin peer read each other's frames.
 //--- a_union_inside_a_free_union_member_has_one_name
-import std.codec
+import std/codec/
 
 struct Ping { n: Int }
 struct Pong { n: Int }
@@ -419,7 +419,7 @@ fn main() [use] {
 
 // Each `decode` call carries its own subset, though one fn holds several.
 //--- decode_calls_in_one_fn_keep_their_own_subsets
-import std.codec
+import std/codec/
 
 struct Ping { n: Int }
 struct Pong { n: Int }
@@ -447,7 +447,7 @@ fn main() [use] {
 // [call-generic-progressive] `decode` named ahead of the argument that binds `T`: `T` is `Event`
 // there, so the decoder answers a value and not `None`.
 //--- decode_named_before_the_argument_that_binds_t
-import std.codec
+import std/codec/
 
 struct Ping { n: Int }
 struct Pong { n: Int }

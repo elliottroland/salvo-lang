@@ -143,7 +143,7 @@ fn main() [use] -> None {
     // [col-no-literal] `List<Outcome>(…)` is a call to the constructor, with the
     // coercion wrapper on the argument; the second arm is wrapped at its
     // own binding.
-    //~ emits: salvo.std.core.list.List__T_TArray_(Outcome.Int(salvo.main.tagOk(1)), mutableListOf<Outcome>(second))
+    //~ emits: salvo.std.core.list.List_new(Outcome.Int(salvo.main.tagOk(1)), mutableListOf<Outcome>(second))
     let arr: List<Outcome> = List<Outcome>(tag_ok(1), second)
     for x in arr {
         println(describe(copy(x)))

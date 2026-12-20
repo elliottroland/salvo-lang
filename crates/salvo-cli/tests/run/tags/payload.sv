@@ -47,7 +47,7 @@ fn main() [use] -> None {
     println(show(c))
 }
 
-type StrOrBool = Str | Bool : ToStr<self> by auto
+type StrOrBool = Str | Bool : ToStr<self> by auto/
 //= stdout
 //= bad x
 //= bad true

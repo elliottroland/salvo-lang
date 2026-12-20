@@ -7,7 +7,7 @@ use salvo_syntax::span::{Span, NO_NODE};
 use salvo_syntax::visit_mut::{self as vm, MutVisitor};
 
 const SRC: &str = "\
-import std.core.list
+import std/core/list/
 struct Point canbe Mut { x: Int = 1, y: Int }
 type Shape = Point | Int
 effect Log { fn log(line: Str) -> None }

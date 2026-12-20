@@ -34,28 +34,28 @@ fn interpolate(person: Person) -> Str {
 
 struct Circle {
     radius: Int
+}
 
-    fn area(circle: Circle) -> Int {
-        return 3 * circle.radius * circle.radius
-    }
+fn Circle.area(circle: Circle) -> Int {
+    return 3 * circle.radius * circle.radius
 }
 
 struct Square {
     side: Int
 }
 
-type Shape = Circle | Square : ToStr<self> {
-    fn to_str(shape: Shape) -> Str {
-        return when shape {
-            is Circle { "circle" }
-            is Square { "square" }
-        }
+type Shape = Circle | Square : ToStr<self>
+
+fn Shape.area(shape: Shape) -> Int by measure
+
+fn Shape.to_str(shape: Shape) -> Str {
+    return when shape {
+        is Circle { "circle" }
+        is Square { "square" }
     }
-
-    fn area(shape: Shape) -> Int by measure
-
-    refn grow(shape: Mut Shape) => shape: +Grown
 }
+
+refn grow(shape: Mut Shape) => shape: +Grown
 
 // [assign-tuple] A tuple of places is an assignment target, in the long form
 // and in the short form `p.(a, b)`, which the parser keeps as written.

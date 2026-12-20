@@ -40,9 +40,9 @@ comptime fn describe<T is Struct>(v: T) -> Str => v {
             is Opaque { describe@[site](v.[field]) }
         }
         let sep = [if field.last] { "" } else { ", " }
-        out.append@string("${field.name}=${part}${sep}")
+        out.(string/append)("${field.name}=${part}${sep}")
     }
-    out.append@string(")")
+    out.(string/append)(")")
     return out
 }
 

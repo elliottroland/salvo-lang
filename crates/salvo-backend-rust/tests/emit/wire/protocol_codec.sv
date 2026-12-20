@@ -9,8 +9,8 @@
 // Kotlin node and a Rust node share a group. A malformed input decodes to
 // `None`. The trailing `Ledger` protocol has a wire form, so its message
 // codec and `__PROTO_Ledger` are generated.
-import std.net
-import std.codec
+import std/net/
+import std/codec/
 
 struct Point { x: Int, y: Long }
 struct Tag { name: Str }
@@ -67,7 +67,7 @@ type CircleOrSquare = Circle | Square
 //--- a_subset_is_checked_where_it_is_decoded
 // [union-wire] A message parameter, a struct field and a literal subset are checked after the decode, by arm
 // name (`__arm_`) or by value, and a decode that falls outside returns `None`.
-import std.codec
+import std/codec/
 
 struct Ping { n: Int }
 struct Pong { n: Int }
@@ -92,7 +92,7 @@ fn main() [use] {
 // [union-wire] A struct that holds a subset the checker did not place a check on (a subset as an
 // argument of a union) still gets a codec, and that codec never admits a value for the field: the
 // decode fails instead of reading the ceiling unchecked.
-import std.codec
+import std/codec/
 
 struct Ping { n: Int }
 struct Pong { n: Int }

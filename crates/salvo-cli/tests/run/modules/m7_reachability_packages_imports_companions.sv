@@ -4,8 +4,8 @@
 
 //--- mangled_alias
 
-import lib.shout as holler
-import lib.loud
+import lib/shout as holler
+import lib/loud
 
 fn main() [use] -> None {
     use StdConsole

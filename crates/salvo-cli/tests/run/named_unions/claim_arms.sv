@@ -51,7 +51,7 @@ fn main() [use] -> None {
 //= true
 
 //--- the_derived_eq_compares_the_tag_then_the_payload
-type Text = Proved NonEmpty Str | Unproved Str : Eq<self> by auto, Hashed<self> by auto
+type Text = Proved NonEmpty Str | Unproved Str : Eq<self> by auto/, Hashed<self> by auto/
 
 fn main() [use] -> None {
     use StdConsole()

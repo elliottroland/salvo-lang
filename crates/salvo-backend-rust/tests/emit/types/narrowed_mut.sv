@@ -37,7 +37,7 @@ iter fn iter(f: Flat) -> Int {
     while true {
         // The `state` slot inside the generated pass, narrowed into a `&mut`
         // binding of the storage.
-        //~ emits: next__ListIter_::<i32>(&mut (*match &mut __p_.inner { Some(__v_) => &mut *__v_, _ => unreachable!() }))
+        //~ emits: ListIter_next::<i32>(&mut (*match &mut __p_.inner { Some(__v_) => &mut *__v_, _ => unreachable!() }))
         if inner is Mut ListIter<Int> inner_mut {
             let step = next(inner_mut)
             when step {
@@ -65,7 +65,7 @@ fn main() [use] {
     // The optional, narrowed into a `&mut` binding of the storage.
     //~ !emits: &mut (p.as_ref
     if p is Mut ListIter<Int> p_mut {
-        //~ emits: next__ListIter_::<i32>(&mut (*match &mut p { Some(__v_) => &mut *__v_, _ => unreachable!() }))
+        //~ emits: ListIter_next::<i32>(&mut (*match &mut p { Some(__v_) => &mut *__v_, _ => unreachable!() }))
         show(next(p_mut))
         show(next(p_mut))
         show(next(p_mut))
@@ -73,7 +73,7 @@ fn main() [use] {
     let qs = List(7, 8)
     let q: Mut ListIter<Int>(qs) | Int = iter(qs)
     // The union arm.
-    //~ emits: next__ListIter_::<i32>(&mut (*match &mut q { crate::free_unions::Free_ListIter_Int_Int_16790ade_B::ListIter_Int(__v_) => __v_, _ => unreachable!() }))
+    //~ emits: ListIter_next::<i32>(&mut (*match &mut q { crate::free_unions::Free_ListIter_Int_Int_16790ade_B::ListIter_Int(__v_) => __v_, _ => unreachable!() }))
     if q is Mut ListIter<Int> {
         show(next(q))
         show(next(q))

@@ -36,7 +36,7 @@ effect Counter {
 threadsafe platform handler HostCounter(start: Int) for Counter
 
 //~ refused[rs-derived-names:platform-trait]
-type CounterPlatformSync = Int | Str : ToStr<self> by auto
+type CounterPlatformSync = Int | Str : ToStr<self> by auto/
 
 fn main() [use] {
     use StdConsole()
@@ -48,7 +48,7 @@ fn main() [use] {
 //--- a_module_at_a_runtime_files_path_is_refused
 // Module `wire` would be emitted as `wire.rs`, the runtime's codec file.
 //~ refused[backend-derived-names:runtime-file]
-import wire
+import wire/
 
 fn main() [use] {
     use StdConsole()

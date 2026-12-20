@@ -47,8 +47,8 @@ fn main() [use] {
     }
 }
 
-type StrOrInt = Str | Int : ToStr<self> by auto
-type POrInt = P | Int : ToStr<self> by auto
+type StrOrInt = Str | Int : ToStr<self> by auto/
+type POrInt = P | Int : ToStr<self> by auto/
 //= stdout
 //= s 3
 //= s
@@ -164,7 +164,7 @@ fn main() [use] {
     both(i)
 }
 
-type StrOrInt = Str | Int : ToStr<self> by auto
+type StrOrInt = Str | Int : ToStr<self> by auto/
 //= stdout
 //= 9 and 9
 //= 9
@@ -195,7 +195,7 @@ fn main() [use] {
     println("after")
 }
 
-type StrOrInt = Str | Int : ToStr<self> by auto
+type StrOrInt = Str | Int : ToStr<self> by auto/
 //= trap [s, 3] is not Short at main:
 //= stdout
 //= before

@@ -4,7 +4,7 @@
 
 // The `MemTransport` double end to end under rustc.
 //--- the_mem_transport
-import std.net
+import std/net/
 
 actor effect Counting {
     send fn total(out: Reply<Str>) => !out
@@ -75,8 +75,8 @@ fn main() [use, spawn] {
 //= b saw [b <- a:1: hello, b <- a:1: again], routed 2
 
 //--- the_tcp_transport_on_localhost
-import std.net
-import std.time
+import std/net/
+import std/time/
 
 actor effect Seen {
     send fn wait_one(out: Reply<Str>) => !out

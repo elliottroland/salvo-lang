@@ -14,14 +14,14 @@ fn main() [use] {
     let i = 1
     if i is Idx(xs) {
         // A borrowed Copy scalar in a *comparison*: the operand is copied out.
-        //~ emits: if (crate::std_core_list::get::<_, crate::seq::Stored>(&xs, i) == 20i32) {
+        //~ emits: if (crate::std_core_list::Idx_get::<_, crate::seq::Stored>(&xs, i) == 20i32) {
         if get(xs, i) == 20 { println("eq") }
-        //~ emits: if (crate::std_core_list::get::<_, crate::seq::Stored>(&xs, i) < 30i32) {
+        //~ emits: if (crate::std_core_list::Idx_get::<_, crate::seq::Stored>(&xs, i) < 30i32) {
         if get(xs, i) < 30 { println("lt") }
         // Arithmetic is a wrapping function of `i32`s [rs-op-wrap], so it
         // takes the scalar copied out the same way (the comment said it must
         // not until 2026-10-30, from before wrapping arithmetic).
-        //~ emits: i32::wrapping_add(crate::std_core_list::get::<_, crate::seq::Stored>(&xs, i), 1i32)
+        //~ emits: i32::wrapping_add(crate::std_core_list::Idx_get::<_, crate::seq::Stored>(&xs, i), 1i32)
         println("${get(xs, i) + 1}")
     }
 }

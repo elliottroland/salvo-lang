@@ -25,7 +25,7 @@
 // The stamped body is field-wise Salvo: one per-field `cmp`, then `0`.
 //~ emits(main.rs): let mut c: i32 = (Ord::cmp(&(a.x), &(b.x)) as i32);
 //~ emits(main.rs): return 0i32;
-struct Point : Ordered<self> by auto, Hashed<self> by auto {
+struct Point : Ordered<self> by auto/, Hashed<self> by auto/ {
     x: Int,
     y: Int
 }
@@ -34,9 +34,9 @@ struct Point : Ordered<self> by auto, Hashed<self> by auto {
 // member stamped from `std.core.auto`, declared on the type by being inside it.
 struct Tag {
     label: Str
-
-    fn eq(a: Tag, b: Tag) [] -> Bool => a, b by auto
 }
+
+fn Tag.eq(a: Tag, b: Tag) [] -> Bool => a, b by auto/eq
 
 // A generic struct is not stamped at yet (ROADMAP §2c): its `eq` is
 // written by hand, with the implicit the copy would have needed.
@@ -45,7 +45,7 @@ struct Box<T> : Eq<self> {
 }
 
 // The hand-written generic `eq` takes its implicit.
-//~ emits(main.rs): pub fn eq__
+//~ emits(main.rs): pub fn eq<
 fn eq<T>(a: Box<T>, b: Box<T>, ?Eq<T>) [] -> Bool => a, b {
     return eq(a.item, b.item)
 }

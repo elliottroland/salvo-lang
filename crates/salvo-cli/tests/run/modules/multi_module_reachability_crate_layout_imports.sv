@@ -5,7 +5,7 @@
 //--- multi_module
 // BACKENDS: kotlin
 
-import geometry.area
+import geometry/area
 
 fn main() [use] -> None {
     use StdConsole

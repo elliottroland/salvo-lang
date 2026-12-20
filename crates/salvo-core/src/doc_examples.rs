@@ -360,13 +360,13 @@ mod tests {
     /// the wrapper, and maps every code line to its comment line.
     #[test]
     fn a_statement_fence_is_wrapped_and_mapped() {
-        let src = "// Doubles.\n//\n// ```\n// import std.heap\n// let x = double(2)  // 4\n// ```\nexport fn double(n: Int) -> Int {\n    return n * 2\n}\n";
+        let src = "// Doubles.\n//\n// ```\n// import std/heap/\n// let x = double(2)  // 4\n// ```\nexport fn double(n: Int) -> Int {\n    return n * 2\n}\n";
         let (f, m) = file(src);
         let ex = extract(&f, 7, &m);
         assert_eq!(ex.len(), 1);
         let e = &ex[0];
         assert_eq!(e.module.to_string(), "shapes.#double.0");
-        assert_eq!(e.content, "import std.heap\nfn example() [use, Console] {\nlet x = double(2)  // 4\n}\n");
+        assert_eq!(e.content, "import std/heap/\nfn example() [use, Console] {\nlet x = double(2)  // 4\n}\n");
         let d = e.doc_example.as_ref().unwrap();
         assert!(!d.own && d.host == 7);
         let at = e.content.find("double(2)").unwrap() as u32;

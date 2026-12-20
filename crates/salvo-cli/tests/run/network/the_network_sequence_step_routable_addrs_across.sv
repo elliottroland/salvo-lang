@@ -3,9 +3,9 @@
 // Compile-and-run data ([test-run-data]), moved from the codegen tests.
 
 //--- two_nodes_over_mem_transport
-import std.net
-import std.codec
-import std.time
+import std/net/
+import std/codec/
+import std/time/
 
 actor effect Counter {
     send fn bump(n: Int) => !n

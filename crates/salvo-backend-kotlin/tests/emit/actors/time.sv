@@ -11,7 +11,7 @@
 //~ !emits(scheduler.kt): fun after(
 //~ !emits(scheduler.kt): timers
 //~ emits(hosttime.kt):
-import std.time
+import std/time/
 
 fn main() [use, spawn] -> None {
     use StdConsole()

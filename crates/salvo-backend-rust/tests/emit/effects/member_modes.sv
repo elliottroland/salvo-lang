@@ -54,7 +54,7 @@ fn main() [use] {
     //~ emits: .close__InFile_(crate::InFile {
     println(close(InFile { id: 1 }))
     //~ emits: .close__OutFile_(crate::OutFile {
-    println(close@Vault(OutFile { id: 2 }))
+    println(Vault.close(OutFile { id: 2 }))
 }
 
 //--- member_modes_follow_the_declared_clause

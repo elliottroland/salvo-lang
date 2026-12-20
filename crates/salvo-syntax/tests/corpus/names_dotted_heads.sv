@@ -39,15 +39,18 @@ qualifier Marked for IntBuffer {
     fn qualifies(buf: IntBuffer) -> Bool {
         return true
     }
-
-    refn replace(buf: Mut IntBuffer, index: Int, value: Int) => buf: preserve Marked
-    refn IntBuffer.Idx.replace(buf: Mut IntBuffer, index: Int, value: Int) => buf: preserve Marked
-    refn Idx.replace(buf: Mut IntBuffer, index: Int, value: Int) => buf: preserve Marked
-    refn buffer/IntBuffer.Idx.replace(buf: Mut IntBuffer, index: Int, value: Int) => buf: preserve Marked
 }
+
+refn replace(buf: Mut IntBuffer, index: Int, value: Int) => buf: preserve Marked
+
+refn IntBuffer.Idx.replace(buf: Mut IntBuffer, index: Int, value: Int) => buf: preserve Marked
+
+refn Idx.replace(buf: Mut IntBuffer, index: Int, value: Int) => buf: preserve Marked
+
+refn buffer/IntBuffer.Idx.replace(buf: Mut IntBuffer, index: Int, value: Int) => buf: preserve Marked
 
 struct Ring {
     size: Int
-
-    refn Deque.replace(d: Mut Deque<Int>, index: Int, value: Int) => d: +NonEmpty
 }
+
+refn Deque.replace(d: Mut Deque<Int>, index: Int, value: Int) => d: +NonEmpty

@@ -152,7 +152,7 @@ struct Pair<T, U>(a, b) {
 }
 
 fn both_heads(xs: List<Int>, ys: List<Int>) -> Pair<Int, Int>(xs, ys) {
-    //~ emits: return crate::Pair { first: { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(xs, 0i32) { Some(__l1__) => &xs[__l1__], None => panic!(
+    //~ emits: return crate::Pair { first: { match crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(xs, 0i32) { Some(__l1__) => &xs[__l1__], None => panic!(
     return Pair { first: get(xs, 0) ?: unreachable!(), second: get(ys, 1) ?: unreachable!() }
 }
 

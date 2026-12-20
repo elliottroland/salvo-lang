@@ -49,7 +49,7 @@ fn main() [use] {
 //= 20
 
 //--- a_members_step_named_by_its_effect
-// [iter-hands-out] [effect-available] `step@Stepper(it)` is the same call.
+// [iter-hands-out] [effect-available] `Stepper.step(it)` is the same call.
 // BACKENDS: kotlin
 struct Player canbe Mut { hp: Int }
 
@@ -70,8 +70,8 @@ fn main() [use] {
     use NextStepper()
     let squad = Mut List<Mut Player>(Mut Player { hp: 1 }, Mut Player { hp: 2 })
     let it = iter(squad)
-    let _ = step@Stepper(it)
-    let b = step@Stepper(it)
+    let _ = Stepper.step(it)
+    let b = Stepper.step(it)
     if b is Some b_some { b_some.hp = 7 }
     for p in squad { println("${p.hp}") }
 }

@@ -52,7 +52,7 @@ fn main() [use] -> None {
 //= ok 3
 
 //--- an_if_over_a_tag_and_a_value_of_the_union
-import std.throw
+import std/throw/
 
 type E = Empty | Bad { pos: Int }
 

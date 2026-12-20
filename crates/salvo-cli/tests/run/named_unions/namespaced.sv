@@ -2,7 +2,7 @@
 // held by a free union, carried by an actor message and written on the wire.
 
 //--- a_union_in_a_namespace
-import std.codec
+import std/codec/
 
 namespace Shapes {
     struct Sq { side: Int }

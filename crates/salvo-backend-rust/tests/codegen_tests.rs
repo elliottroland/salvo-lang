@@ -438,7 +438,7 @@ fn golden_loops_rust() {
 
 fn build_multi_module() -> Program {
     let main = r#"
-import geometry.area
+import geometry/area
 
 fn main() [use] -> None {
     use StdConsole
@@ -928,7 +928,7 @@ fn main() [use] {
     // nothing refines it, so the selector is noise [fn-overload-at]. (`add`
     // was the example until `Idx` moved to `std.core.index`: refined in two
     // places, its selector chooses whose refinements apply.)
-    println("size: ${size@core.list(xs)}")
+    println("size: ${core/list/size(xs)}")
 }
 "#;
 
@@ -1205,7 +1205,7 @@ fn an_actor_programs_wire_names_are_pinned() {
 /// door (`Inbound` is an actor effect and `deliver` sends to it), and a
 /// `waitfor` inside a plain handler's member (the route lookup) serving its
 /// pool while it waits. Both backends print this text byte for byte.
-const NET_MEM_TRANSPORT: &str = r#"import std.net
+const NET_MEM_TRANSPORT: &str = r#"import std/net/
 
 actor effect Counting {
     send fn total(out: Reply<Str>) => !out

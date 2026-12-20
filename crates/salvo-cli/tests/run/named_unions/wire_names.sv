@@ -4,7 +4,7 @@
 // `None` stay apart however deep it nests.
 
 //--- a_named_union_is_its_tag
-import std.codec
+import std/codec/
 
 type Pet = Cat | Dog | Fish
 struct Cat { lives: Int }
@@ -37,7 +37,7 @@ fn main() [use] {
 //= bird is none: true
 
 //--- a_free_union_is_its_member_name
-import std.codec
+import std/codec/
 
 struct ParseError { at: Int }
 struct HttpError { code: Int }
@@ -74,7 +74,7 @@ fn main() [use] {
 //= fake is none: true
 
 //--- an_optional_nests_by_presence
-import std.codec
+import std/codec/
 
 struct Deep { a: Int??, b: Int??, c: Int?? }
 
@@ -110,7 +110,7 @@ fn main() [use] {
 
 //--- a_recursive_union_round_trips
 // A union that holds itself has one codec, which asks for itself when it meets the arm.
-import std.codec
+import std/codec/
 
 type Expr = Num Int | Neg Expr | Pos Expr
 struct Box1 { e: Expr }
@@ -143,7 +143,7 @@ fn main() [use] {
 // are one arm named by the base (`Str`), a joining open arm by its tag (`Other`); an optional is a
 // presence byte. Both backends write the same bytes.
 //--- a_literal_armed_union_is_its_runtime_arm
-import std.codec
+import std/codec/
 
 type Mixed = "on" | "off" | Fst Int
 type Reply = "ok" | Other Str | Code Long
@@ -170,7 +170,7 @@ fn main() [use] {
 //= 0000000346737400000002000100000003537472000000026f6e
 //= fst 2
 //--- two_literal_armed_declarations_with_the_same_runtime_arms_stay_apart
-import std.codec
+import std/codec/
 
 type Mixed = "on" | "off" | Fst Int
 type Reply = "ok" | Other Str | Code Int

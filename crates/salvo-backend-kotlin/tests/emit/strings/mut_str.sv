@@ -16,7 +16,7 @@ fn main() [use] {
     // A builder, and the drop that lets it reach the `Str` surface.
     // Construction is asked for; the parts are joined, which is also what
     // makes a `...spread` work [fn-variadic].
-    //~ emits: = salvo.std.core.string.Mut_Str(mutableListOf<String>("he", "llo"))
+    //~ emits: = salvo.std.core.string.Str_Mut_new(mutableListOf<String>("he", "llo"))
     let b = Mut Str("he", "llo")
     append(b, " world")
     // `setCharAt` throws out of range, so `set` guards — and binds its
@@ -102,7 +102,7 @@ export fn main() [use] {
     // take a *first* element now, which a spread may not supply
     // [fn-variadic], so a lone spread reaches the purely variadic intrinsics.
     // [platform-value-type] `Mut Str` is Salvo now; the spread is the array.
-    //~ emits: = salvo.std.core.string.Mut_Str(parts)
+    //~ emits: = salvo.std.core.string.Str_Mut_new(parts)
     let sb = Mut Str(...parts)
     let xs = Set(...parts)
     println("${sb} ${size(xs)}")

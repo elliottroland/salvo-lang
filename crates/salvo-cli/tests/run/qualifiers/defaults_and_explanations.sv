@@ -116,7 +116,7 @@ fn main() [use] -> None {
 // derived parser reports a field's failed qualifier the same way, a user
 // qualifier as well as std's `InRange`.
 //--- whynot_messages
-import std.args
+import std/args/
 
 qualifier Even for Int {
     // @whynot [n] is odd
@@ -148,7 +148,7 @@ qualifier Origin for P {
     }
 }
 
-struct Opts : FromArgs<self> by args {
+struct Opts : FromArgs<self> by args/ {
     count: Even Int = 2,
     name: Brief(3) Str = "abc"
 }
@@ -219,7 +219,7 @@ export fn describe(n: Int) [] -> Str {
     return "not a's Pos"
 }
 // FILE: main.sv
-import a.describe
+import a/describe
 
 qualifier Pos for Int {
     fn qualifies(n: Int) -> Bool {

@@ -213,7 +213,7 @@ fn main() [use] -> None {
 //--- a_one_arm_member_on_the_wire
 // [union-wire] The bytes are the member's wire name, its declaration's qualified name (`Count§main`, not its
 // payload's `Int`), then its payload; alike on both backends, the box on Kotlin adding nothing.
-import std.codec
+import std/codec/
 
 type Count = Num Int
 type Code = Code Str
@@ -255,7 +255,7 @@ fn main() [use] {
 
 //--- a_thrown_one_arm_member_is_caught_as_itself
 // Thrown as its payload under its signal tag, caught into the row's box on Kotlin.
-import std.throw
+import std/throw/
 
 type Count = Num Int
 struct Timeout { ms: Int }
@@ -294,7 +294,7 @@ fn main() [use] -> None {
 // [union-wire] [free-union] A member that is a whole union of one arm is written by its declaration's
 // qualified name, never by its payload's: `Count` and `Other` share `Int` and come back as themselves.
 // The bytes are the same on both backends.
-import std.codec
+import std/codec/
 
 type Count = Num Int
 type Other = Num Int
@@ -364,7 +364,7 @@ fn main() [use] -> None {
 // [throw-row] [free-union] Thrown into a row, caught by `try`, and passed on from a narrower row (of two
 // members, or of the one member alone) into a wider one, a member that is a whole union of one arm stays
 // itself: `Count` and `Other` share `Int`.
-import std.throw
+import std/throw/
 
 type Count = Num Int
 type Other = Num Int
@@ -441,7 +441,7 @@ fn main() [use] -> None {
 //--- a_generic_throw_bound_to_a_one_arm_member_arrives_as_itself
 // [throw-row] A generic fn's throw is passed on as what the call binds its parameter to: bound to
 // `Other` (`Num Int`, as `Count` is), it arrives in `Count | Other` as `Other`.
-import std.throw
+import std/throw/
 type Count = Num Int
 type Other = Num Int
 
@@ -488,7 +488,7 @@ fn main() [use] -> None {
 //--- a_one_arm_member_keeps_itself_through_every_kind_of_throw
 // [throw-row] A lone `Throw<Other>` reached through a `-> None` fn, a fn value and a lambda, a generic
 // throw bound to the whole `Count | Other`, and a `try` inside a generic fn: each `Other` lands as `Other`.
-import std.throw
+import std/throw/
 type Count = Num Int
 type Other = Num Int
 struct Timeout { ms: Int }

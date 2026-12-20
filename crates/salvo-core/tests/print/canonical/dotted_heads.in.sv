@@ -8,5 +8,6 @@ namespace Shapes {
 }
 qualifier Marked for IntBuffer {
     fn qualifies(buf: IntBuffer) -> Bool { return true }
-    refn  IntBuffer.Idx.replace(buf: Mut IntBuffer, index: Int, value: Int) => buf: preserve Marked
 }
+
+refn  IntBuffer.Idx.replace(buf: Mut IntBuffer, index: Int, value: Int) => buf: preserve Marked

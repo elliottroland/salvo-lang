@@ -4,32 +4,33 @@
 // too, which is ordinary recursion at run time.
 
 //--- a_recursive_json_prints_and_compares
-type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Null : ToStr<self>, Eq<self> {
-    fn to_str(json: Json) -> Str {
-        return when json {
-            is Object o { o.to_str() }
-            is Array a { a.to_str() }
-            is Str s { "\"${s}\"" }
-            is Number { "0" }
-            is Bool b { b.to_str() }
-            is Null { "null" }
-        }
+type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Null : ToStr<self>, Eq<self>
+
+fn Json.to_str(json: Json) -> Str {
+    return when json {
+        is Object o { o.to_str() }
+        is Array a { a.to_str() }
+        is Str s { "\"${s}\"" }
+        is Number { "0" }
+        is Bool b { b.to_str() }
+        is Null { "null" }
     }
-    fn eq(a: Json, b: Json) -> Bool {
-        if a is Array x {
-            if b is Array y {
-                return x == y
-            }
-            return false
+}
+
+fn Json.eq(a: Json, b: Json) -> Bool {
+    if a is Array x {
+        if b is Array y {
+            return x == y
         }
-        if a is Object x {
-            if b is Object y {
-                return x == y
-            }
-            return false
-        }
-        return a.to_str() == b.to_str()
+        return false
     }
+    if a is Object x {
+        if b is Object y {
+            return x == y
+        }
+        return false
+    }
+    return a.to_str() == b.to_str()
 }
 
 fn main() [use] {
@@ -53,20 +54,21 @@ fn main() [use] {
 // The demo's shapes: `eq` dispatched over every arm (the `Object` arm reaches `Map`'s `eq`,
 // whose `?eq` is this `eq`), a `to_str` binding the `Number` arm, and a generic `to_json` over
 // an optional whose missing value is `Json.Null`.
-type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Null : Eq<self>, ToStr<self> {
-    fn eq(a: Json, b: Json) -> Bool {
-        // `Null` has no payload: its `over` leaf is answered by the tag, two `Null`s being equal.
-        return eq(a, b) over * else { false }
-    }
-    fn to_str(json: Json) -> Str {
-        return when json {
-            is Object o { o.to_str() }
-            is Array a { a.to_str() }
-            is Str s { "\"${s}\"" }
-            is Number n { n.to_str() }
-            is Bool b { b.to_str() }
-            is Null { "null" }
-        }
+type Json = Object Map<Str, Json> | Array List<Json> | Str | Number | Bool | Null : Eq<self>, ToStr<self>
+
+fn Json.eq(a: Json, b: Json) -> Bool {
+    // `Null` has no payload: its `over` leaf is answered by the tag, two `Null`s being equal.
+    return eq(a, b) over * else { false }
+}
+
+fn Json.to_str(json: Json) -> Str {
+    return when json {
+        is Object o { o.to_str() }
+        is Array a { a.to_str() }
+        is Str s { "\"${s}\"" }
+        is Number n { n.to_str() }
+        is Bool b { b.to_str() }
+        is Null { "null" }
     }
 }
 

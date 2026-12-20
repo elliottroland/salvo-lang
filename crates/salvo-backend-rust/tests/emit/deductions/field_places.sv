@@ -81,7 +81,7 @@ fn main() [use] {
     // The field moves out as a raw place (no clone), and the sibling is
     // still read afterwards: a genuine partial move.
     //~ emits: crate::eat(p.tags);
-    //~|     crate::std_core_console::println__Str_(&__handle__2_, &format!("1 {}", p.name));
+    //~|     crate::std_core_console::Str_println(&__handle__2_, &format!("1 {}", p.name));
     eat(p.tags)
     println("1 ${p.name}")
 
@@ -120,7 +120,7 @@ fn main() [use] {
         return
     }
     //~ emits: let mut head_some = head.unwrap();
-    //~|     crate::std_core_console::println__Str_(&__handle__2_, &format!("{}", crate::take((head_some).clone())));
+    //~|     crate::std_core_console::Str_println(&__handle__2_, &format!("{}", crate::take((head_some).clone())));
     //~ !emits: head.as_ref().unwrap()
     let Some head_some = head
     println("${take(copy(head_some))}")

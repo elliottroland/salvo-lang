@@ -4,7 +4,7 @@
 // that lists the members.
 
 //--- a_member_thrown_through_wider_rows_arrives_as_itself
-import std.throw
+import std/throw/
 
 struct A { x: Int }
 struct B { y: Int }
@@ -58,7 +58,7 @@ fn main() [use] -> None {
 //= ok 3
 
 //--- a_thrown_member_is_lifted_into_the_row
-import std.throw
+import std/throw/
 
 struct A { x: Int }
 struct B { y: Int }
@@ -90,7 +90,7 @@ fn main() [use] -> None {
 //= A -2
 
 //--- a_named_union_row_takes_its_arms_and_a_member_beside_it
-import std.throw
+import std/throw/
 
 struct Timeout { ms: Int }
 type Code = Bad Int | Worse Str
@@ -131,7 +131,7 @@ fn main() [use] -> None {
 //= ok 5
 
 //--- a_payload_passed_straight_on_becomes_a_throw_of_its_row
-import std.throw
+import std/throw/
 
 struct A { x: Int }
 struct B { y: Int }
@@ -174,7 +174,7 @@ fn main() [use] -> None {
 //= thrown bad
 
 //--- a_payload_passed_straight_on_inside_a_try_is_rebuilt_into_its_message
-import std.throw
+import std/throw/
 
 struct A { x: Int }
 struct B { y: Int }
@@ -211,7 +211,7 @@ fn main() [use] -> None {
 //= C 1
 
 //--- a_row_generic_function_passes_its_row_to_the_throw
-import std.throw
+import std/throw/
 
 struct A { x: Int }
 struct B { y: Int }
@@ -248,7 +248,7 @@ fn main() [use] -> None {
 //= ok 2
 
 //--- a_fn_value_throwing_a_row_is_called_under_the_same_row
-import std.throw
+import std/throw/
 
 struct A { x: Int }
 struct B { y: Int }
@@ -289,7 +289,7 @@ fn main() [use] -> None {
 //--- a_generic_throw_bound_to_one_member_lands_in_a_wider_try
 // A generic function's throw is tagged where it is called, with the type the call binds: one
 // member here, caught by a `try` whose message has two.
-import std.throw
+import std/throw/
 
 struct A { x: Int }
 struct C { z: Int }

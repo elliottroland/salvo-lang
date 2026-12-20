@@ -64,8 +64,8 @@ fn main() [use] -> None {
     println("${to_str(rs, to_str = (x) -> to_str(x) over *)}")
 }
 
-type AOrB = A | B : ToStr<self> by auto
-type StrOrInt = Str | Int : ToStr<self> by auto
+type AOrB = A | B : ToStr<self> by auto/
+type StrOrInt = Str | Int : ToStr<self> by auto/
 //= stdout
 //= 2
 //= 7

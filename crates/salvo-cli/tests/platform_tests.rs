@@ -378,7 +378,7 @@ pub fn close(c: Cursor) {
     let dir = work_dir("ptype_wire");
     project(&dir);
     fs::write(dir.join("host.sv"), HOST_SV).unwrap();
-    fs::write(dir.join("main.sv"), "import host\nimport std.codec\n\nfn main() [] {\n    let _b = encode(new_tally(1))\n}\n").unwrap();
+    fs::write(dir.join("main.sv"), "import host\nimport std/codec/\n\nfn main() [] {\n    let _b = encode(new_tally(1))\n}\n").unwrap();
     let out = salvo_in(&dir, &["analyze", "--src", "."]);
     let all = String::from_utf8_lossy(&out.stderr).to_string() + &String::from_utf8_lossy(&out.stdout);
     assert!(all.contains("`Tally` is declared `noremote`"), "{all}");
@@ -586,7 +586,7 @@ fn the_platform_tree_mirrors_the_source_tree() {
         .unwrap();
         fs::write(
             bin.join("tool.sv"),
-            "import telemetry.Telemetry\nimport telemetry.HostTelemetry\n\n\
+            "import telemetry/Telemetry\nimport telemetry/HostTelemetry\n\n\
              fn main() [use] {\n    use HostTelemetry()\n    record(\"tool\", 7)\n}\n",
         )
         .unwrap();
@@ -1303,7 +1303,7 @@ fn a_dependencys_host_project_is_checked_before_its_code() {
     // Reached, with no host project.
     fs::write(
         dir.join("salvo/main.sv"),
-        "import lib\nimport lib.host\n\nfn main() [use] {\n    use StdConsole()\n    use HostGreet()\n    println(greet())\n}\n",
+        "import lib\nimport lib/host\n\nfn main() [use] {\n    use StdConsole()\n    use HostGreet()\n    println(greet())\n}\n",
     )
     .unwrap();
     let (ok, stderr) = compile();
@@ -1387,7 +1387,7 @@ fn a_collection_keyed_by_a_salvo_identity_is_refused_at_the_boundary() {
     fs::write(
         dir.join("main.sv"),
         "\
-struct Person : Hashed<self> by auto {
+struct Person : Hashed<self> by auto/ {
     name: Str
 }
 

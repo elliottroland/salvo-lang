@@ -1,22 +1,22 @@
 // [path-slash] The selectors and imports as they were written, and a division
 // with and without its spaces.
-import std.json
-import std.core.list
-import shop.Person.cmp
+import std/json
+import std/core/list/
+import shop/Person.cmp
 import shop/list/
 
-struct Point : Ordered<self> by auto/, Hashed<self> by hash@auto, ToStr<self> by @auto {
+struct Point : Ordered<self> by auto/, Hashed<self> by auto/hash, ToStr<self> by auto/ {
     x: Int
 }
 
-fn calls(xs: List<Int>, a: Int, b: Int, c: Cancelled@errors) -> Int {
-    let n = map@seq(xs, double)
-    let m = size@core.list(xs)
-    let o = xs.size@core.list()
+fn calls(xs: List<Int>, a: Int, b: Int, c: errors/Cancelled) -> Int {
+    let n = seq/map(xs, double)
+    let m = core/list/size(xs)
+    let o = xs.(core/list/size)()
     let p = xs.(core/list/size)()
     let q = h.(Net.close)()
     let r = xs.(List.get)(0)
-    let e: Cancelled@errors = c
+    let e: errors/Cancelled = c
     let d = a/2
     let f = a / b
     return a*b+a/(b)-a%b
@@ -27,21 +27,21 @@ fn own(xs: List<Person>) -> Int {
     return /cmp(1, 2)
 }
 
-fn slot(s: SortedSet<Str>(by_len@main), t: Heap<Person>(cmp@Person), u: Heap<Person>(/cmp)) -> Int {
+fn slot(s: SortedSet<Str>(main/by_len), t: Heap<Person>(Person.cmp), u: Heap<Person>(/cmp)) -> Int {
     return 0
 }
 
 fn notify() -> None {
-    let k = replyto finish@net("row")
+    let k = replyto net/finish("row")
 }
 
 fn comments(xs: List<Int>) -> Int {
     // before
-    let a = size@core.list(xs) // after the call
+    let a = core/list/size(xs) // after the call
     let b = seq/map(
         xs, // the list
         double, // the function
     )
-    let c = xs.size@core.list() // trailing
+    let c = xs.(core/list/size)() // trailing
     return a
 }

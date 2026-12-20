@@ -555,11 +555,11 @@ fun<T, E> removeBackWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>, 
     return salvo.std.core.list.removeRangePlatform_(list, at, salvo.std.core.list.sizePlatform_(list))
 }
 
-fun<T> slice__List_(list: List<T>): MutableList<T> {
+fun<T> List_slice_all(list: List<T>): MutableList<T> {
     return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std.core.list:788:12")
 }
 
-fun<T> slice__MutList_(list: salvo.platform.std.core.list.MutList<T>): MutableList<T> {
+fun<T> Mut_slice_all(list: salvo.platform.std.core.list.MutList<T>): MutableList<T> {
     return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std.core.list:793:12")
 }
 
@@ -1148,11 +1148,7 @@ fun splitPlatform_(str: String, sep: String): salvo.platform.std.core.list.MutLi
 
 fun Str_index_of_platform_(str: String, needle: String): Int? = salvo.platform.std.core.string.Str_index_of(str, needle)
 
-fun indexOf(str: String, needle: String, from: Int): Int? {
-    return salvo.std.core.string.indexOfFromPlatform_(str, needle, from)
-}
-
-fun indexOfFromPlatform_(str: String, needle: String, from: Int): Int? = salvo.platform.std.core.string.indexOfFrom(str, needle, from)
+fun Str_index_of_from_platform_(str: String, needle: String, from: Int): Int? = salvo.platform.std.core.string.Str_index_of_from(str, needle, from)
 
 fun lastIndexOfPlatform_(str: String, needle: String): Int? = salvo.platform.std.core.string.lastIndexOf(str, needle)
 
@@ -1202,7 +1198,7 @@ fun SpanOf_substr(str: String, at: Span): String {
                 __kept1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.string:366:45")
+                throw AssertionError("salvo: unreachable at std.core.string:362:45")
             }
         }
     }
@@ -1252,11 +1248,7 @@ fun Bool_from_str(s: String): Boolean? {
 
 fun Str_append_platform_(str: salvo.platform.std.core.string.MutStr, text: String) = salvo.platform.std.core.string.Str_append(str, text)
 
-fun append(str: salvo.platform.std.core.string.MutStr, char: Char) {
-    salvo.std.core.string.appendCharPlatform_(str, char)
-}
-
-fun appendCharPlatform_(str: salvo.platform.std.core.string.MutStr, char: Char) = salvo.platform.std.core.string.appendChar(str, char)
+fun Str_append_char_platform_(str: salvo.platform.std.core.string.MutStr, char: Char) = salvo.platform.std.core.string.Str_append_char(str, char)
 
 fun setPlatform_(str: salvo.platform.std.core.string.MutStr, index: Int, chr: Char): Boolean = salvo.platform.std.core.string.set(str, index, chr)
 
@@ -2277,7 +2269,7 @@ fun split(str: String, sep: String): MutableList<String> = str.split(sep).toMuta
 
 fun Str_index_of(str: String, needle: String): Int? = str.indexOf(needle).takeIf { it >= 0 }
 
-fun indexOfFrom(str: String, needle: String, from: Int): Int? =
+fun Str_index_of_from(str: String, needle: String, from: Int): Int? =
     str.indexOf(needle, from.coerceAtLeast(0)).takeIf { it >= 0 }
 
 fun lastIndexOf(str: String, needle: String): Int? = str.lastIndexOf(needle).takeIf { it >= 0 }
@@ -2327,7 +2319,7 @@ fun Str_append(str: MutStr, text: String) {
 }
 
 // [str-char] One character, without making a string of it first.
-fun appendChar(str: MutStr, char: Char) {
+fun Str_append_char(str: MutStr, char: Char) {
     str.append(char)
 }
 
