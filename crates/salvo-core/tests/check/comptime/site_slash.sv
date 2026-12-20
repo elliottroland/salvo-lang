@@ -42,3 +42,24 @@ fn f(x: Int) [] -> Int {
     //~ error[comptime-inline:outside-compfn]
     return [site]/bump(x)
 }
+
+//--- a_place_other_than_site
+fn bump(n: Int) [] -> Int {
+    return n
+}
+
+fn f(x: Int) [] -> Int {
+    //~ error[comptime-hygiene:unknown-place]
+    //~ error[comptime-inline:outside-compfn]
+    return [here]/bump(x)
+}
+
+//--- no_at_is_left
+fn bump(n: Int) [] -> Int {
+    return n
+}
+
+fn f(x: Int) [] -> None {
+    //~ error[at-selector:removed]
+    let _y = bump@self(x)
+}

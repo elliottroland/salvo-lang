@@ -13662,7 +13662,7 @@ docs/language/ remains the source of truth for everything that does.
     caller's thread — a dependent handler's after the fused value that
     carries its dependencies exists [rs-actor].
   * **`self`** is the enclosing handler's own address under every actor face
-    it implements, `eff[F1, …, Fn]` (decision 18, replacing `self@Face`) —
+    it implements, `eff[F1, …, Fn]` (decision 18) —
     legal in `init` and in send members, refused outside a handler
     (`actor-self-send:address-outside-member`) and in a handler with no actor
     face (`actor-self-send:no-actor-face`; a plain face is never in it, a

@@ -9268,7 +9268,7 @@ impl<'s> Parser<'s> {
     /// `[site]`, which no module can be named. `None` (nothing consumed) when
     /// the tokens are not that shape.
     fn parse_site_scoped(&mut self) -> Option<Expr> {
-        if !(self.at(&TokenKind::LBracket) && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n == "site")) {
+        if !(self.at(&TokenKind::LBracket) && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()))) {
             return None;
         }
         let canbe = matches!(self.peek_at(2).kind, TokenKind::KwCanbe);
@@ -9288,7 +9288,12 @@ impl<'s> Parser<'s> {
             return None;
         }
         let open = self.bump().span;
-        self.bump();
+        let word = self.bump();
+        if let TokenKind::Ident(w) = &word.kind {
+            if w != "site" {
+                self.error(messages::comptime_hygiene_unknown_place(w), word.span);
+            }
+        }
         if canbe {
             self.bump();
             let me = self.ident()?;

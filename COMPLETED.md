@@ -187,6 +187,10 @@ NAMING_PLAN.md P8c, NAMING.md decision 18 (user, 2026-12-17). Built in slices, e
 - **The rewrite**: two throwaway scripts, one for the `@self` and `self@` sites and one for the 14 interceptors (a handler `[E] for E` became `[inner: E]` and its calls of the effect's members
   in the body `inner.k(…)`), across std (`RestrictedFs`), the examples (`effects`), run, check and emit data, the docs and this file. One run-data program called a free function a
   member's name hid; it says `main/label(…)` now.
+- **No `@` is left**: the lexer keeps the token only to refuse it by name (`at-selector:removed`, in any expression position); `[word]/name` with a word other than `site` is
+  `comptime-hygiene:unknown-place` again (so a one-element list literal divided by a name, written `[x]/y` with no spaces, is that error, not a division); the two messages no form could reach any more (`fn-overload-at:misplaced`, `actor-self-send:misplaced-selector`) are gone; README and
+  Compile-Time-Functions.md no longer name an `@` selector. Dumps keep `name@module` (their spelling is P9's).
+- **Red, owner P9**: the five `golden_tests` dump snapshots and the ten LSP tests, as after P8b.
 - **Gone**: the "a handler cannot call itself" section and the ROADMAP gap; `effect-available:own-effect` now fires only for `E.m()` of the handler's own effect with nothing else in
   scope, and names the bare call as the remedy.
 - **Tests** (across the slices' commits): check data `handlers/own_member_default.sv`, `handlers/named_dependency.sv`, `handlers/self_value.sv`, `comptime/site_slash.sv`; run data `effects/own_members.sv`,

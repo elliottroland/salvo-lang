@@ -791,7 +791,7 @@ fn to_json(t: Person) -> Str by to_json      // {"name": "Ann", "pair": ["a", [1
 
 Of the comptime fns of that name, the call picks the one whose bound kind is
 the argument's, as `by` does: a struct type stamps the `<T is Struct>` one, a
-named union the `<T is Union>` one, a tuple the `<T is Tuple>` one. An `@`
+named union the `<T is Union>` one, a tuple the `<T is Tuple>` one. A module path
 narrows the choice to a module's, as `by module/name` does
 (`[json/to_json(t.[field])]`); without one, two visible templates of the kind
 are an error that asks for it. The templates are the ones the file that

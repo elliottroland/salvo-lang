@@ -365,7 +365,7 @@ fn main() [use] {
   fields and types; struct fields, effect and handler members are
   documented individually, and a file's leading comment — one followed by a
   blank line or by the first `import` — documents the **module**, shown
-  wherever the module is named (an import line, an `@module` selector). The
+  wherever the module is named (an import line, a `module/name` path). The
   language server shows these on hover, alongside a variable's type as
   narrowed at the cursor.
 

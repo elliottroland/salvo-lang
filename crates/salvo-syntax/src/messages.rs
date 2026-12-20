@@ -326,10 +326,6 @@ messages! {
         "a `replyto` takes the continuation's captures positionally";
 
     // [actor-self-send]
-    /// `self.k(…)` not after a plain member name.
-    actor_self_send_misplaced_selector = "actor-self-send:misplaced-selector" () =>
-        "`self.k(…)` selects a member of the enclosing handler, so it follows a plain member \
-         name (`self.k(…)`)";
     /// `self.k(…)` written for a self-send.
     actor_self_send_self_dot_call = "actor-self-send:self-dot-call" () =>
         "`self.` is followed by a send: `self.k(…)`, or `self.(Ask.arrived)(…)` where members \
@@ -457,7 +453,7 @@ messages! {
         "{what} is comptime syntax and belongs inside a `comptime fn`: an ordinary fn has \
          no fields to walk or instantiations to refuse"
     );
-    /// [comptime-hygiene] `name@[…]` naming a place other than `site`.
+    /// [comptime-hygiene] `[…]/name` naming a place other than `site`.
     comptime_hygiene_unknown_place = "comptime-hygiene:unknown-place" (word: &str) => format!(
         "`[{word}]/name` names no place: the one comptime place is `[site]`, the code a template is \
          stamped into"
@@ -1010,12 +1006,6 @@ messages! {
     /// Named parameters in a parenthesized type that is not a function type.
     fn_contract_named_params_outside_fn_type = "fn-contract:named-params-outside-fn-type" () =>
         "named parameters are only meaningful in function types (expected `->` after `)`)";
-
-    // [fn-overload-at]
-    /// A `[site]/` selector not after a function name.
-    fn_overload_at_misplaced = "fn-overload-at:misplaced" () =>
-        "`[site]/` selects the stamping site's function, so it follows a function \
-         name (`[site]/to_str(x)`) or a dot-notation call";
 
     // [fn-param-default]
     /// A default value on a variadic parameter.
