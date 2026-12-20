@@ -2408,6 +2408,14 @@ messages! {
          part in choosing an overload"
     );
 
+    // [fn-unique]
+    /// A second function of a module under a full name an earlier one has.
+    fn_unique_duplicate_name = "fn-unique:duplicate-name" (name: &str, second: &str, first: &str, module: &dyn std::fmt::Display) => format!(
+        "`{second}` and `{first}` are two functions named `{name}` in module `{module}`: a \
+         function's full name (module, namespace, base name) is unique, whatever its \
+         parameters. Put one in a namespace or give it another name"
+    );
+
     // [fn-overload-same-union]
     /// A second overload on a union instance an earlier one already takes.
     fn_overload_same_union = "fn-overload:same-union" (name: &str, params: &str, first: &str) => format!(

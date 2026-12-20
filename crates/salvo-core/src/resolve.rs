@@ -542,6 +542,20 @@ struct ModuleItems<'p> {
     blocks: Vec<&'p str>,
 }
 
+/// [fn-unique] The test-only measurement switch (`SALVO_FN_UNIQUE=1`, not a
+/// language flag): two functions of one module with one full name, whatever
+/// their parameters, are an error.
+fn fn_unique_switch() -> bool {
+    std::env::var_os("SALVO_FN_UNIQUE").is_some_and(|v| v == "1" || v == "std")
+}
+
+/// [fn-unique] `SALVO_FN_UNIQUE=std` also reports std's own clashes in a
+/// resolution that was given std's scopes, which otherwise reported them when
+/// std was resolved (`salvo analyze` in `lib/`).
+fn fn_unique_with_std() -> bool {
+    std::env::var_os("SALVO_FN_UNIQUE").is_some_and(|v| v == "std")
+}
+
 /// [fn-reach] Whether `full` is a namespaced fn name that `base` (one
 /// lowercase segment) is the base name of: `Heap.peek` for `peek`.
 fn is_namespaced_base(full: &str, base: &str) -> bool {
@@ -832,7 +846,7 @@ pub fn resolve_given<'p>(program: &'p Program, extra: &[Option<GivenScope>]) -> 
             // [decl-id] What a resolution viewing the interfaces gives is what
             // building every scope over the stamped program gives.
             #[cfg(debug_assertions)]
-            {
+            if !fn_unique_with_std() {
                 let full = resolve_sources(&program.files, &program.modules);
                 for (i, (a, b)) in r.scopes.iter().zip(&full.scopes).enumerate() {
                     if let Err(e) = crate::scope_ids::same(a, b) {
@@ -1171,7 +1185,7 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
             // [lsp-warm-std] A std module given resolved holds std's files
             // alone (`resolve_over`), so its duplicates are std's own,
             // reported when std was.
-            if !given.is_empty() && module.is_std_rooted() {
+            if !given.is_empty() && module.is_std_rooted() && !fn_unique_with_std() {
                 continue;
             }
             let items = &by_module[*module];
@@ -1179,6 +1193,10 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
             // *generated* [obligation-by].
             let mut seen: HashMap<(&str, Vec<String>, String), (Span, bool)> = HashMap::new();
             let mut erased_seen: HashMap<(&str, Vec<String>), Vec<String>> = HashMap::new();
+            // [fn-unique] The first declaration of each full name, read only
+            // under the measurement switch.
+            let unique_switch = fn_unique_switch();
+            let mut by_full_name: HashMap<&str, String> = HashMap::new();
             for (_, key_file, f) in &items.fns {
                 let mut generics: Vec<&str> =
                     f.generics.iter().map(|g| g.name.as_str()).collect();
@@ -1210,7 +1228,19 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                     ));
                     continue;
                 }
-                seen.insert((f.name.name.as_str(), sig.clone(), ret), (f.name.span, f.stamped.is_some()));
+                seen.insert((f.name.name.as_str(), sig.clone(), ret.clone()), (f.name.span, f.stamped.is_some()));
+                if unique_switch {
+                    let here = format!("{}({}) -> {}", f.name.name, sig.join(", "), ret);
+                    if let Some(first) = by_full_name.get(f.name.name.as_str()) {
+                        errors.push(FileDiagnostic::error(
+                            *key_file,
+                            f.name.span,
+                            messages::fn_unique_duplicate_name(&f.name.name, &here, first, module),
+                        ));
+                    } else {
+                        by_full_name.insert(f.name.name.as_str(), here);
+                    }
+                }
                 // [type-literal] Two overloads apart only by literal types of
                 // one base erase to the same host signature (a literal *is*
                 // its base at run time), so neither backend could declare both.

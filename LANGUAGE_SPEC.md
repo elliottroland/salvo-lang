@@ -8458,6 +8458,13 @@ Conventions:
   the same parameter **types** and the same return type are a duplicate, not
   an overload set — reported at the second one. Parameter names take no part
   in selection, so nothing at a call site could tell them apart.
+* [fn-unique] **Measurement switch (transitional, removed with the uniqueness rule).**
+  Under the test-only environment variable `SALVO_FN_UNIQUE=1` two functions
+  of one module with one full name (namespace and base name) are
+  `fn-unique:duplicate-name`, reported at the later one and naming both,
+  whatever their parameters and return types. Without it the functions are an
+  overload set as [fn-overload-duplicate] says. It is not a language flag: it
+  exists to count what the rule would refuse.
 * [fn-overload-same-union] **One overload per union instance** (user decision 2026-12,
   the named-unions design record fifty-seventh and sixty-fourth batches, Q86, Q87): a written subset of a
   named union's arms is that union at run time, so parameter types that are the same union
