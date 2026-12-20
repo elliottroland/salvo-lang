@@ -138,14 +138,14 @@ share a member name writes each method in its effect's namespace, as a handler
 of plain effects does: `send fn Counter.bump(n: Int)` and `send fn
 Logger.bump(msg: Str)` are the methods for `Counter`'s and `Logger`'s `bump`
 ([Effects and handlers](Effects-and-Handlers.md#two-effects-one-member-name)).
-A continuation minted with `replyto k(…)` or a sibling send `k@self(…)` names
+A continuation minted with `replyto k(…)` or a sibling send `self.k(…)` names
 the member by its base name while that name is one method of the handler. When
 two methods share a base name, the effect is named as a call names it,
-`replyto Ask.arrived(out)` and `Ask.arrived@self(out, "x")`; the bare
+`replyto Ask.arrived(out)` and `self.(Ask.arrived)(out, "x")`; the bare
 `arrived` is then ambiguous and refused, with the qualified forms named in the
 message. The same holds when the two methods are written flat and tell the
 members apart by their parameters, `send fn put(n: Int)` for `A`'s `put` and
-`send fn put(s: Str)` for `B`'s: `A.put@self(3)` and `replyto A.put(…)` name
+`send fn put(s: Str)` for `B`'s: `self.(A.put)(3)` and `replyto A.put(…)` name
 the method that serves `A`'s member, and a bare `put` is refused. A flat method
 that serves the member of two effects beside another method of its name has no
 qualified form of its own, so a self-send or `replyto` cannot name it; write it
@@ -166,7 +166,7 @@ handler Fetching() [Db] for Ordered Ask, Peek {
 **Private members.** Inside an actor, `replyto` more often targets one of the
 actor's **own** members, usually a private one. A `send fn` that no face
 declares is a private member: nothing outside the handler can send to it,
-and the only ways in are `k@self(…)` from a sibling member and
+and the only ways in are `self.k(…)` from a sibling member and
 `replyto k(…)`. Its parameters are consumed like any message's, so its
 clause is written out, and its trailing parameter is the answer the
 continuation carries:
@@ -514,7 +514,7 @@ table, which is what lets a node refuse to talk to a peer whose version of a
 protocol differs before a single message is decoded. The runtime only
 carries it, as control frames that arrive at the mechanism as a private
 member of its own, registered in its `init` with
-`watch_control("", self@NodeGroup)`.
+`watch_control("", self)`.
 
 A watcher that subscribes to a node group hears first of every node already
 known, then of every arrival and departure. A node that calls `leave()` on
@@ -631,7 +631,7 @@ handler Front(back: eff[Inventory]) for Inventory {
   message[E])` for one of the handler's faces `E`. A member called `sent` of
   any other shape is an ordinary member. `sent` is how the handler is
   written, not a member a send can reach: to send the handler itself a
-  message, write `send(self@Inventory, m)`.
+  message, write `send(self, m)`.
 - **`sent` is all or nothing**: a handler with it writes none of the
   effect's send members (the effect's ordinary members it still writes). It
   behaves as those members would: bound by `use`, it runs on the sender's

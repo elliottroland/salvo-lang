@@ -188,8 +188,8 @@ enum InfixKind {
 }
 
 /// [actor-self-send] The contextual selector that names the enclosing handler:
-/// `k@self(args)`. Contextual, not reserved — `self` stays an ordinary name
-/// everywhere else, and it is only special immediately after `@`.
+/// `self.k(args)`. Contextual, not reserved: in an expression `self` is the
+/// enclosing handler, and the word stays an ordinary name in a declaration.
 pub const SELF_SELECTOR: &str = "self";
 
 /// [comptime-hygiene] The one segment of the module path `[site]/name`
@@ -8630,96 +8630,15 @@ impl<'s> Parser<'s> {
                         grouped: false,
                     };
                 }
-                // [actor-self-send] `k@self(…)`, [handler-init] `self@Face` and the
-                // old `name@[site]` (slice E removes it): the `@` forms that remain.
-                // A module is written `module/name`, an owner `Type.name`.
+                // [at-selector] Salvo has no `@`: a module is written
+                // `module/name`, an owner `Type.name`, the handler's own
+                // member `self.k(…)`, its address `self`, the stamping
+                // site's function `[site]/name`.
                 TokenKind::At if self.same_line() => {
                     let at = self.bump().span;
-                    // [handler-init] `self@Face`: the enclosing handler's own
-                    // address as the face named — a type ref, so a generic
-                    // face (`self@ActorGroup<E>`) parses with its arguments.
-                    if matches!(&expr, Expr::Ident(id) if id.name == SELF_SELECTOR)
-                        && matches!(self.kind(), TokenKind::Ident(n) if n.chars().next().is_some_and(|c| c.is_uppercase()))
-                    {
-                        let face = self.parse_type_ref()?;
-                        let span = expr.span().to(face.span);
-                        expr = Expr::SelfAddr { face, span };
-                        continue;
-                    }
-                    // [comptime-hygiene] `[site]/name`: in a template, the
-                    // stamping site's `name` — written as a module path of
-                    // one segment, `[site]`, which no module can be named.
-                    let first = if self.at(&TokenKind::LBracket) {
-                        let open = self.bump().span;
-                        let word = self.ident()?;
-                        // [comptime-site-self] `canbe self` lets the call reach the stamp.
-                        let mut canbe_self = false;
-                        if self.at(&TokenKind::KwCanbe) {
-                            self.bump();
-                            let me = self.ident()?;
-                            if me.name != SELF_SELECTOR {
-                                self.error(messages::comptime_hygiene_site_canbe(&me.name), me.span);
-                            }
-                            canbe_self = true;
-                        }
-                        let close = self.expect(&TokenKind::RBracket)?.span;
-                        if word.name != "site" {
-                            self.error(messages::comptime_hygiene_unknown_place(&word.name), word.span);
-                        }
-                        self.require_compfn(open, "a `[site]/name` selector");
-                        let name = if canbe_self { SITE_SELF_SELECTOR } else { SITE_SELECTOR };
-                        Ident { name: name.to_string(), span: open.to(close) }
-                    } else if matches!(self.kind(), TokenKind::Ident(n) if n == SELF_SELECTOR) {
-                        self.ident()?
-                    } else {
-                        // [at-selector]
-                        let span = at.to(self.peek().span);
-                        self.error(messages::at_selector_removed(), span);
-                        return None;
-                    };
-                    // [actor-self-send] `k@self(args)`: the enclosing
-                    // *handler*'s member — a message to this actor.
-                    if first.name == SELF_SELECTOR {
-                        let span = expr.span().to(first.span);
-                        expr = match expr {
-                            Expr::Ident(name) => Expr::SelfScoped { name, span },
-                            // [handler-member-ns] `Ask.arrived@self(…)`: the
-                            // method written in an effect's namespace, named
-                            // as its head is written.
-                            Expr::Field { base, field, grouped: false, .. }
-                                if matches!(&*base, Expr::Ident(e) if e.name.starts_with(|c: char| c.is_uppercase())) =>
-                            {
-                                let Expr::Ident(effect) = *base else { unreachable!() };
-                                let name = Ident {
-                                    name: format!("{}.{}", effect.name, field.name),
-                                    span: effect.span.to(field.span),
-                                };
-                                Expr::SelfScoped { name, span }
-                            }
-                            other => {
-                                self.error(messages::actor_self_send_misplaced_selector(), at);
-                                other
-                            }
-                        };
-                        continue;
-                    }
-                    // `[site]/name`: the stamping site's `name`, carried as a
-                    // one-segment module path no module can be named.
-                    let end = first.span;
-                    expr = match expr {
-                        Expr::Ident(name) => {
-                            let span = name.span.to(end);
-                            Expr::Scoped { base: None, name, module: vec![first], span }
-                        }
-                        Expr::Field { base, field, .. } => {
-                            let span = base.span().to(end);
-                            Expr::Scoped { base: Some(base), name: field, module: vec![first], span }
-                        }
-                        other => {
-                            self.error(messages::fn_overload_at_misplaced(), at);
-                            other
-                        }
-                    };
+                    let span = at.to(self.peek().span);
+                    self.error(messages::at_selector_removed(), span);
+                    return None;
                 }
                 TokenKind::LParen if self.same_line() => {
                     let (args, named, end) = self.parse_call_args()?;
@@ -9264,6 +9183,52 @@ impl<'s> Parser<'s> {
         }
     }
 
+    /// [actor-self-send] [handler-init] The word `self` in an expression: the
+    /// enclosing handler. `self.k` and `self.(E.k)` are the selector of a
+    /// self-send (the call's arguments follow as any call's); `self` alone is
+    /// the handler's own address.
+    fn parse_self(&mut self) -> Option<Expr> {
+        let word = self.bump().span;
+        if self.at(&TokenKind::LBracket) && self.touches_prev() {
+            // `self[Face]`, `self[Group<E>]`: the address as the one face named.
+            self.bump();
+            self.group_depth += 1;
+            let face = self.parse_type_ref();
+            self.group_depth -= 1;
+            let face = face?;
+            let close = self.expect(&TokenKind::RBracket)?.span;
+            return Some(Expr::SelfAddr { face: Some(face), span: word.to(close) });
+        }
+        if !(self.at(&TokenKind::Dot) && self.touches_prev()) {
+            return Some(Expr::SelfAddr { face: None, span: word });
+        }
+        self.bump();
+        if self.at(&TokenKind::LParen) {
+            // `self.(Ask.arrived)(…)`
+            self.bump();
+            let effect = self.ident()?;
+            if !self.at(&TokenKind::Dot) {
+                self.error(messages::actor_self_send_self_dot_call(), effect.span);
+                while !self.at(&TokenKind::RParen) && !self.at_eof() {
+                    self.bump();
+                }
+                let close = self.bump().span;
+                return Some(Expr::Error { span: word.to(close) });
+            }
+            self.bump();
+            let member = self.ident()?;
+            let close = self.expect(&TokenKind::RParen)?.span;
+            let name = Ident { name: format!("{}.{}", effect.name, member.name), span: effect.span.to(member.span) };
+            return Some(Expr::SelfScoped { name, span: word.to(close) });
+        }
+        let member = self.ident()?;
+        if !(self.at(&TokenKind::LParen) && self.same_line()) {
+            self.error(messages::actor_self_send_self_dot_call(), member.span);
+            return Some(Expr::Error { span: word.to(member.span) });
+        }
+        Some(Expr::SelfScoped { name: member.clone(), span: word.to(member.span) })
+    }
+
     /// [comptime-hygiene] [comptime-site-self] `[site]/name` and
     /// `[site canbe self]/name`: in a template, the function `name` the
     /// stamping site sees, written as a module selector of one segment
@@ -9680,16 +9645,12 @@ impl<'s> Parser<'s> {
                 })
             }
             TokenKind::Ident(_) => {
-                // [actor-self-send] The old self-send spelling. `self.k(…)`
-                // was the first-pass form for a matter of hours; it is a plain
-                // parse error now, naming the selector that replaced it (user
-                // decision 2026-09-15). No transitional accept — nothing
-                // outside this repository writes Salvo.
-                if self.at_word(SELF_SELECTOR) && matches!(self.peek_at(1).kind, TokenKind::Dot) {
-                    let span = self.peek().span;
-                    self.error(messages::actor_self_send_self_dot_call(), span);
-                    self.bump();
-                    return Some(Expr::Error { span });
+                // [actor-self-send] [handler-init] `self` is the enclosing
+                // handler: `self.k(…)` sends to its own mailbox, `self.(Ask.arrived)(…)`
+                // names the method when base names are shared, and `self` alone
+                // is its address under every actor face (`self[Face]` projects).
+                if self.at_word(SELF_SELECTOR) {
+                    return self.parse_self();
                 }
                 // The asynchronous forms are **contextual**: each is
                 // recognised from its word plus what follows, so `spawn`,
@@ -10949,12 +10910,12 @@ fn over_fn_chain(e: &Expr) -> bool {
     }
 }
 
-/// [call-over] A callee an `over` call may have: a name, a `@`-scoped name
-/// (`f@module`, `m@Effect`, `k@self`), or an ungrouped field (a dot call, or
+/// [call-over] A callee an `over` call may have: a name, a scoped name
+/// (`module/f`, `self.k`), or an ungrouped field (a dot call, or
 /// a namespaced function, `Geo.area`).
 fn over_callee(callee: &Expr) -> bool {
     match callee {
-        // [actor-self-send] `k@self(u)` too: no send goes through `over`,
+        // [actor-self-send] `self.k(u)` too: no send goes through `over`,
         // which the checker says, knowing it for a send.
         Expr::Ident(_) | Expr::Scoped { .. } | Expr::SelfScoped { .. } => true,
         Expr::Field { grouped: false, .. } => callee.parens() == 0,

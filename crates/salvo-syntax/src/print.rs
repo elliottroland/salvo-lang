@@ -4090,12 +4090,24 @@ impl<'n> Printer<'n> {
                 self.expr(operand, PREFIX);
             }
             Expr::SelfScoped { name, .. } => {
-                self.ident(name);
-                self.push("@self");
+                // [actor-self-send] `self.k`, and `self.(Ask.arrived)` where the
+                // method is written in an effect's namespace.
+                if name.name.contains('.') {
+                    self.push("self.(");
+                    self.ident(name);
+                    self.push(")");
+                } else {
+                    self.push("self.");
+                    self.ident(name);
+                }
             }
             Expr::SelfAddr { face, .. } => {
-                self.push("self@");
-                self.type_ref(face);
+                self.push("self");
+                if let Some(face) = face {
+                    self.push("[");
+                    self.type_ref(face);
+                    self.push("]");
+                }
             }
             Expr::Spawn { handler, with_items, pool, join, .. } => {
                 self.push("spawn ");

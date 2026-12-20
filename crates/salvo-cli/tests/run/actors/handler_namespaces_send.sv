@@ -248,8 +248,8 @@ handler Fetching() [Db] for Ordered Ask, Peek {
     mailbox { capacity: 8 }
     send fn fetch(id: Int, out: Reply<Str>) { lookup(id, replyto Ask.arrived(out)) }
     send fn peek(id: Int, out: Reply<Str>) { lookup(id, replyto Peek.arrived(out)) }
-    send fn echo(out: Reply<Str>) { Ask.arrived@self(out, "ask self") }
-    send fn echo2(out: Reply<Str>) { Peek.arrived@self(out, "peek self") }
+    send fn echo(out: Reply<Str>) { self.(Ask.arrived)(out, "ask self") }
+    send fn echo2(out: Reply<Str>) { self.(Peek.arrived)(out, "peek self") }
     send fn Ask.arrived(out: Reply<Str>, text: Str) { out.send("ask got ${text}") }
     send fn Peek.arrived(out: Reply<Str>, text: Str) { out.send("peek got ${text}") }
 }
@@ -344,8 +344,8 @@ handler Rows() for Ordered Db {
 
 handler Both() [Db] for Ordered A, B {
     mailbox { capacity: 8 }
-    send fn put(n: Int, out: Reply<Str>) { A.arrived@self(out, "self ${n}") }
-    send fn put(s: Str, out: Reply<Str>) { B.arrived@self(out, s.size()) }
+    send fn put(n: Int, out: Reply<Str>) { self.(A.arrived)(out, "self ${n}") }
+    send fn put(s: Str, out: Reply<Str>) { self.(B.arrived)(out, s.size()) }
     send fn A.put_via(id: Int, out: Reply<Str>) { lookup(id, replyto A.arrived(out)) }
     send fn B.put_via(id: Int, out: Reply<Str>) { count(id, replyto B.arrived(out)) }
     send fn arrived(out: Reply<Str>, text: Str) { out.send("A got ${text}") }

@@ -588,7 +588,7 @@ ordinary dependent handler over a platform handler.
 Kotlin. The mangled names (`__Stateless_E_`, `__Stateful_E_`, `__Mon_E_`) are
 the traits and wrappers behind it.
 
-## Starting up: `init` and `self@Face`
+## Starting up: `init` and `self`
 
 A handler's state fields have initialisers, but an initialiser is an
 expression that sees only the constructor parameters. Anything a handler must
@@ -603,7 +603,7 @@ handler Working(registry: eff[Registry], who: Str) for Worker {
     }
     init {
         started = 1
-        registry.register(self@Worker)      // this actor's own address, as its Worker face
+        registry.register(self)              // this actor's own address
     }
     send fn work(out: Reply<Str>) => !out { out.send("${who} (started ${started})") }
 }
@@ -618,13 +618,22 @@ handler Working(registry: eff[Registry], who: Str) for Worker {
   declares no effects, and is checked as a member. It is in fact a private
   send member named `init` that only the runtime sends.
 
-`self@Face` is the handler's own address as one of its actor faces, an
-`eff[Face]`, legal in `init` and in send members. It is how an actor hands
-itself to something else (a registry, a group, the runtime's peer events)
-without the spawner having to pass the address back in a first message. A
-handler that names its own address is spawn-only, because a `use`-bound
-instance has none; the `use` says so, as it does for a handler that parks
-with `replyto`.
+`self` is the handler's own address under every actor face it implements,
+`eff[F1, …, Fn]`, legal in `init` and in send members. It is how an actor
+hands itself to something else (a registry, a group, the runtime's peer
+events) without the spawner having to pass the address back in a first
+message. Handles fit by set-subsumption, so `self` goes wherever one of its
+faces is wanted (`registry.register(self)` above, where `register` takes an
+`eff[Worker]`), and `self[Face]` projects one face out, as `e[Face]` does on
+any handle. A plain face is not in `self` (a monitor has no address), and a
+handler with no actor face has no `self`. A handler that names its own
+address is spawn-only, because a `use`-bound instance has none; the `use`
+says so, as it does for a handler that parks with `replyto`.
+
+`self.k(args)` is a send to the handler's own mailbox: the current activation
+finishes, then `k` runs as its own. Where two methods of the handler share a
+base name the effect is written, `self.(Ask.arrived)(out)`. In a `use`-bound
+handler there is no mailbox, and `self.k(args)` is the inline member call.
 
 ## One handler, several effects
 
@@ -721,7 +730,7 @@ agree with the member's kind: `fn Counter.bump` for a `send` member and
 answer a `send fn bump` of an effect either: a `send` member is answered by a
 `send fn`, flat or in the namespace. A `replyto` or a self-send that must pick
 between two methods of one base name names the effect, `replyto Counter.bump(…)`
-and `Counter.bump@self(…)`; one method of the base name keeps the short form
+and `self.(Counter.bump)(…)`; one method of the base name keeps the short form
 (see [Concurrency](Concurrency.md)). Callers still pick the face
 with `@` where two effects in scope declare the name, exactly as in
 [Two effects, one member name](#two-effects-one-member-name).
@@ -855,7 +864,7 @@ shared servant, which is the point.
 **Sibling sends.** Send members reach their siblings the same way: a bare
 call naming another of the handler's `send fn` members enqueues on the
 servant's own mailbox ("finish this activation, then that one"), so a request
-can travel member to member without leaving the actor. `k@self(…)` is the
+can travel member to member without leaving the actor. `self.k(…)` is the
 explicit spelling of the same send, available in either member kind, and it
 is how the call says what it means where a bare name would be ambiguous with
 an effect member in scope.
@@ -866,7 +875,7 @@ to the servant: its send members call them, the spawn supplies them as an
 actor spawn does (a `with` item, or the spawning scope's own instance), and
 the façade carries none. A sync member that calls one is refused with the
 remedy (send to a member that does). A send member whose sibling shares a
-name with a dependency's member says which it means: `k@self(…)` for its own
+name with a dependency's member says which it means: `self.k(…)` for its own
 and `Label.k(…)` for the dependency's.
 
 **Spawn-only, and answering in the activation.** A mixed handler is

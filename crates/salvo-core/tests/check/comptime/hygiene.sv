@@ -78,13 +78,6 @@ fn f(x: Int) [] -> Int {
     return [site]/cmp(x, 0)
 }
 
-//--- a_place_that_is_not_site
-// [comptime-hygiene] The one comptime place is `site`.
-comptime fn g<T is Struct>(v: T) [] -> Int => v {
-    //~ error[comptime-hygiene:unknown-place]
-    return cmp@[here](1, 0)
-}
-
 //--- a_pattern_names_a_declaration
 // [comptime-pattern] [comptime-hygiene] A type pattern names a declaration as
 // the template's file sees it, and a field's type is its declaration's: the

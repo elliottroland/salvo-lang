@@ -116,8 +116,8 @@ handler Sinking() for Sink {
         // [union-nominal] `AB` is a union of its own, which a send takes only
         // rebuilt as `AnyABC`.
         //~ error[call-resolve:no-overload]
-        take@self(v)
-        take@self(w ::)
+        self.take(v)
+        self.take(w ::)
     }
 }
 

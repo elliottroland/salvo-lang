@@ -326,14 +326,14 @@ messages! {
         "a `replyto` takes the continuation's captures positionally";
 
     // [actor-self-send]
-    /// `@self` not after a plain member name.
+    /// `self.k(…)` not after a plain member name.
     actor_self_send_misplaced_selector = "actor-self-send:misplaced-selector" () =>
-        "`@self` selects a member of the enclosing handler, so it follows a plain member \
-         name (`k@self(…)`)";
+        "`self.k(…)` selects a member of the enclosing handler, so it follows a plain member \
+         name (`self.k(…)`)";
     /// `self.k(…)` written for a self-send.
     actor_self_send_self_dot_call = "actor-self-send:self-dot-call" () =>
-        "`self.k(…)` is not the self-send form: write `k@self(…)`, the selector that \
-         names the enclosing handler";
+        "`self.` is followed by a send: `self.k(…)`, or `self.(Ask.arrived)(…)` where members \
+         share a base name; `self` alone is the handler's address";
 
     // [actor-waitfor]
     /// A `waitfor` without a binder and a block.
@@ -642,7 +642,7 @@ messages! {
     /// A send, servant send or mint naming the handler's `sent`.
     actor_sent_called = "actor-sent:called" (handler: &str) => format!(
         "`sent` is how `{handler}` takes its messages, not a member a send can reach: \
-         to send this handler a message, write `send(self@E, m)` with the face `E` \
+         to send this handler a message, write `send(self[E], m)` with the face `E` \
          it is a message of"
     );
     /// A handler answering a face's messages with `sent` and one member too.
@@ -879,7 +879,8 @@ messages! {
     // [at-selector]
     /// An `@` that is none of the forms that remain.
     at_selector_removed = "at-selector:removed" () =>
-        "expected `self`, `[site]` or a face after `@`: a module is written `module/name`, an owner `Type.name`";
+        "there is no `@`: a module is written `module/name`, an owner `Type.name`, a handler's own \
+         member `self.k(…)`, its address `self`, the stamping site's function `[site]/name`";
 
     // [fn-dotted-head]
     /// A dotted head in a body that is not a namespace's.
@@ -3084,7 +3085,7 @@ messages! {
     /// A call that is both a servant send and an effect member.
     actor_mixed_handler_send_or_member = "actor-mixed-handler:send-or-member" (name: &dyn std::fmt::Display, effects: &dyn std::fmt::Display) => format!(
         "`{name}` is both a `send fn` of this handler and a member of {effects} available \
-         here: say which — `{name}@self(…)` for a send to this handler's servant, or \
+         here: say which — `self.{name}(…)` for a send to this handler's servant, or \
          name the effect (`{name}@E(…)`)"
     );
     /// A received reply whose answer outlives the activation undeclared.
@@ -3169,7 +3170,7 @@ messages! {
     /// A handler that mints continuations, bound with `use`.
     actor_replyto_use_bound = "actor-replyto:use-bound" (handler: &dyn std::fmt::Display) => format!(
         "handler `{handler}` mints a continuation with `replyto`, or names its own \
-         address with `self@…`, so it can only be `spawn`ed: bound with `use` its \
+         address with `self`, so it can only be `spawn`ed: bound with `use` its \
          members run inline, and there is no mailbox for the answer to arrive on and no \
          address to name — write `spawn {handler}(...) on pool(1)` instead"
     );
@@ -3229,9 +3230,9 @@ messages! {
     );
 
     // [actor-self-send]
-    /// `k@self(…)` outside a handler member.
+    /// `self.k(…)` outside a handler member.
     actor_self_send_outside_member = "actor-self-send:outside-member" (member: &dyn std::fmt::Display, detail: &dyn std::fmt::Display) => format!(
-        "`{member}@self(…)` names a member of the enclosing handler, so it is legal only \
+        "`self.{member}(…)` names a member of the enclosing handler, so it is legal only \
          inside a handler member{detail}"
     );
     /// A self-send naming no member.
@@ -3240,22 +3241,27 @@ messages! {
     );
     /// A self-send to a member that is not a `send fn`.
     actor_self_send_not_send = "actor-self-send:not-send" (member: &dyn std::fmt::Display) => format!(
-        "`{member}` is not a `send fn`, so `{member}@self(…)` cannot reach it: a \
+        "`{member}` is not a `send fn`, so `self.{member}(…)` cannot reach it: a \
          self-send is a message, and a member that answers would have to wait for itself"
     );
-    /// `k@self` as a value.
+    /// `self.k` as a value.
     actor_self_send_member_value = "actor-self-send:member-value" (member: &dyn std::fmt::Display) => format!(
-        "`{member}@self` names a member of the enclosing handler, which is not a value: \
-         call it (`{member}@self(…)`) to send it a message"
+        "`self.{member}` names a member of the enclosing handler, which is not a value: \
+         call it (`self.{member}(…)`) to send it a message"
     );
-    /// `self@…` outside a handler member.
+    /// `self` outside a handler member.
     actor_self_send_address_outside_member = "actor-self-send:address-outside-member" () =>
-        "`self@…` names the enclosing handler's own address, so it is legal only inside a \
+        "`self` names the enclosing handler's own address, so it is legal only inside a \
          handler member or its `init` block";
-    /// `self@Face` naming no actor face of the handler.
+    /// `self[Face]` naming no actor face of the handler.
     actor_self_send_no_face = "actor-self-send:no-face" (ty: &dyn std::fmt::Display, handler: &dyn std::fmt::Display, faces: &dyn std::fmt::Display) => format!(
-        "`self@{ty}`: handler `{handler}` has no actor face `{ty}` — it implements \
+        "`self[{ty}]`: handler `{handler}` has no actor face `{ty}` — it implements \
          `{faces}` — and an address is a face of an actor effect"
+    );
+    /// `self` in a handler none of whose faces is an actor effect.
+    actor_self_send_no_actor_face = "actor-self-send:no-actor-face" (handler: &dyn std::fmt::Display, faces: &dyn std::fmt::Display) => format!(
+        "handler `{handler}` has no actor face — it implements `{faces}` — so it has no address: \
+         `self` is the address under the faces that are actor effects"
     );
 
     // [actor-send-fn]
@@ -4481,7 +4487,7 @@ messages! {
         "`{name}` names several members of `{handler}`: a send to this actor or a mint \
          names its member, which cannot say which overload yet; send through an addr \
          (`addr.{name}(…)`) or give the overloads names of their own. Members of different \
-         effects are named by their effect: `Effect.{name}@self(…)`, `replyto Effect.{name}(…)`"
+         effects are named by their effect: `Effect.self.{name}(…)`, `replyto Effect.{name}(…)`"
     );
     /// An effect's member named as a value where no function type is expected.
     fn_value_select_member_not_expected = "fn-value-select:member-not-expected" (name: &dyn std::fmt::Display, effect: &dyn std::fmt::Display) => format!(
@@ -6934,7 +6940,7 @@ messages! {
     // [actor-self-send]
     /// The IR builder met a self-send selector used as a value.
     actor_self_send_lower_value = "actor-self-send:lower-value" (name: &dyn std::fmt::Display) => format!(
-        "`{name}@self` as a value"
+        "`self.{name}` as a value"
     );
 
     // [call-resolve]

@@ -4444,7 +4444,8 @@ effects" keeps the history).
   handler `new` runs it: `let mut __s_ = Self { … }; __s_.init(); __s_` — a
   dependent handler's dependencies are its own fields, so `init` is a plain
   method like every other member [rs-handle].
-  `self@Face` lowers to `self.__addr_.expect("an actor's own addr")`; the
+  `self` lowers to `self.__addr_.expect("an actor's own addr")` under each face
+  it is read as (a tuple of them when several are kept); the
   `watch_control` intrinsic builds a `__Priv_{current handler}::Control`
   variant
   (`crate::scheduler::salvo_watch_control((channel).clone(), (sink).clone(), |__n_, __d_| std::boxed::Box::new(…::__Priv_H_::Control(… { id: __n_ as i64 }, __d_)))`),
@@ -4460,7 +4461,7 @@ effects" keeps the history).
   after the faces' enums, `__dispatch_priv_H_` calls the method, `resume`
   rebuilds a `__Priv_H_` for a continuation variant of `__Cont_H_` that names
   a private member, and `decode_reply` covers it by its answer type.
-  `k@self(…)` evaluates the payload once and sends it or runs it inline,
+  `self.k(…)` evaluates the payload once and sends it or runs it inline,
   by whether `__addr_` is set:
   `{ let __s0_ = 1i32; match self.__addr_ { Some(__a_) => crate::scheduler::salvo_send(__a_, std::boxed::Box::new(crate::__Priv_Reporting_::Twice(__s0_))), None => self.twice(__s0_) } };`.
 * [rs-abi] [platform-abi] **The Rust host crate** is `emit_abi`: the ordinary
@@ -4905,10 +4906,10 @@ effects" keeps the history).
     params resolve as self fields; state never resolves, the checker confined
     it). A façade send evaluates its payload and sends unconditionally:
     `{ let __s0_ = got; crate::scheduler::salvo_send(self.__addr_, std::boxed::Box::new(crate::__Priv_CyclicRandom_::Advance(__s0_))) };`.
-  * **A servant send** [actor-self-send] — a bare sibling call or `k@self(…)`
+  * **A servant send** [actor-self-send] — a bare sibling call or `self.k(…)`
     in a send member — is the ordinary self-send [rs-actor]:
     `{ let __s0_ = out; match self.__addr_ { Some(__a_) => crate::scheduler::salvo_send(__a_, std::boxed::Box::new(crate::__Priv_Chain_::Relay(__s0_))), None => self.relay(__s0_) } };`.
-    A façade `k@self(…)` lowers exactly as the bare façade send does.
+    A façade `self.k(…)` lowers exactly as the bare façade send does.
   * **The mixed spawn** evaluates ctor args once (`let __c0_ = …;`), clones
     them into the handler, moves them into the façade, reads the mailbox
     bound off the instance, spawns `__Actor_H_`, and answers the façade
@@ -5112,7 +5113,7 @@ effects" keeps the history).
     runtime's business, not the emitter's. The `expect` cannot fire: a parking
     handler may only be spawned ([actor-replyto], checked), so its members run
     as activations and `__addr_` was written before the body did.
-  * **`k@self(args)`** evaluates the arguments once and picks by `__addr_`:
+  * **`self.k(args)`** evaluates the arguments once and picks by `__addr_`:
     `{ let __s0_ = …; match self.__addr_ { Some(__a_) => <send of crate::__Msg_E_::K(__s0_)>, None => crate::__Stateful_E_::k(self, __s0_) } }`
     for a face member (the trait by the handler's statefulness), and the
     `__Priv_H_` form with the inherent call `self.k(__s0_)` for a private one

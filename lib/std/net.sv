@@ -670,7 +670,7 @@ type Handshake = Hello
 
 // The current node's control frames on [channel]
 // go to [sink], as the private `control(from, data)` message of the handler
-// whose `init` calls it — `self@E` there. Every registration is the node's,
+// whose `init` calls it — `self`, or `self[E]` in a handler of several faces. Every registration is the node's,
 // so several hosted nodes in one process each hear their own.
 // @compilerrules [node-group, actor-group]
 intrinsic fn watch_control<E>(channel: Str, sink: eff[E]) [] -> None => channel, !sink
@@ -851,7 +851,7 @@ export handler StaticNodeGroup(name: Str, all: List<NodeEndpoint>) [Transport, s
     }
 
     // The mechanism starts itself: `init` is the first activation, and
-    // `self@NodeGroup` is where the control frames of its handshake go.
+    // `self` is where the control frames of its handshake go.
     // It connects the node if nothing has yet — the transport it
     // depends on is a handle the two wire actors inherit — at the transport's
     // own endpoint: one source of truth for "where this node is".
@@ -859,7 +859,7 @@ export handler StaticNodeGroup(name: Str, all: List<NodeEndpoint>) [Transport, s
     init {
         let me = local_endpoint()
         let _connected = connect(copy(me))
-        watch_control("", self@NodeGroup)
+        watch_control("", self)
         for e in all {
             if !eq(e, me) {
                 let _sent = deliver(copy(e), hello_frame(name))
@@ -974,7 +974,7 @@ export handler GossipNodeGroup(name: Str, seeds: List<NodeEndpoint>) [Transport,
     init {
         let me = local_endpoint()
         let _connected = connect(copy(me))
-        watch_control("", self@NodeGroup)
+        watch_control("", self)
         for e in seeds {
             dial(dialed, name, copy(e))
         }
@@ -1347,14 +1347,14 @@ export handler ActorGrouping<E>(name: Str, proto: Protocol<E>) [spawn] for Actor
     // The replica starts itself: it listens on its group's name, so the
     // replicas other nodes open under the same name reach it.
     init {
-        watch_control(copy(name), self@ActorGroup<E>)
+        watch_control(copy(name), self[ActorGroup<E>])
     }
 
     send fn join(member: eff[E]) => !member {
         if !admit(all, copy(member)) {
             return
         }
-        mirror(self@ActorGroup<E>, all)
+        mirror(self, all)
         for w in watchers {
             w.joined(copy(member))
         }
@@ -1367,7 +1367,7 @@ export handler ActorGrouping<E>(name: Str, proto: Protocol<E>) [spawn] for Actor
         if !withdraw(all, copy(member)) {
             return
         }
-        mirror(self@ActorGroup<E>, all)
+        mirror(self, all)
         for w in watchers {
             w.left(copy(member))
         }
@@ -1399,7 +1399,7 @@ export handler ActorGrouping<E>(name: Str, proto: Protocol<E>) [spawn] for Actor
             }
         }
         if size(gone) > 0 {
-            mirror(self@ActorGroup<E>, all)
+            mirror(self, all)
         }
     }
 
@@ -1408,7 +1408,7 @@ export handler ActorGrouping<E>(name: Str, proto: Protocol<E>) [spawn] for Actor
     }
 
     send fn refresh() {
-        view_refresh(self@ActorGroup<E>)
+        view_refresh(self[ActorGroup<E>])
     }
 
     send fn subscribe(w: eff[ActorGroupWatcher<E>]) => !w {
@@ -1442,7 +1442,7 @@ export handler ActorGrouping<E>(name: Str, proto: Protocol<E>) [spawn] for Actor
             }
         }
         if changed {
-            mirror(self@ActorGroup<E>, all)
+            mirror(self, all)
         }
     }
 }

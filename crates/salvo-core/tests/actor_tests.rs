@@ -171,22 +171,19 @@ handler Asking() [Counter] for Log {
     assert!(unknown.contains(&"actor-replyto:unknown-member"), "expected the unknown-member error: {unknown:?}");
 }
 
-/// And the *old* spelling is a plain parse error naming the new one — no
-/// transitional accept (the `canbe` precedent: nothing outside this repository
-/// writes Salvo).
-// Kept: checked, the recovered `self.note(what)` cascades into two checker errors.
+/// [actor-self-send] `self.k(…)` parses as a self-send; `self.k` with no
+/// argument list is refused, since a member is not a value.
 #[test]
-fn the_receiver_spelling_of_a_self_send_is_a_parse_error() {
+fn a_self_send_parses_and_a_bare_member_is_refused() {
     let source = "\
 handler Working() for Log {
     send fn note(what: Str) {
         self.note(what)
+        let _f = self.note
     }
 }
 ";
     let (_module, diagnostics) = salvo_syntax::parse_module(source);
-    assert!(
-        diagnostics.iter().any(|d| d.is_error() && d.id == Some("actor-self-send:self-dot-call")),
-        "expected the old form to be refused: {diagnostics:?}"
-    );
+    let ids: Vec<_> = diagnostics.iter().filter(|d| d.is_error()).map(|d| d.id).collect();
+    assert_eq!(ids, vec![Some("actor-self-send:self-dot-call")], "{diagnostics:?}");
 }

@@ -160,7 +160,7 @@ fn h(x: Int) -> Int {        // warns: every path calls `h` before it can return
   a `Never` first silences it, and a loop may not run.
 - **What is not counted**: a call the compiler already knows is unreachable
   (after a `return` or a loop that never ends), a call inside a lambda, a
-  send (`tick@self(n)` is a message for later), and an `iter fn` calling
+  send (`self.tick(n)` is a message for later), and an `iter fn` calling
   itself, which only builds an iterator.
 
 A template that calls itself with `[site canbe self]/name` reaches the stamp

@@ -757,7 +757,18 @@ impl<'a, 'p> Lower<'a, 'p> {
                 self.error(span, messages::actor_self_send_lower_value(&name.name));
                 unsupported(self.ty_of(span), span, "self-scoped value")
             }
-            AExpr::SelfAddr { .. } => Expr { ty: self.ty_of(span), span, kind: ExprKind::SelfAddr },
+            // [handler-init] `self` under several actor faces is one address
+            // per face: a tuple of the same address, each typed by its face.
+            AExpr::SelfAddr { .. } => {
+                let ty = self.ty_of(span);
+                match ty.strip_quals() {
+                    Ty::Tuple(faces) => {
+                        let items = faces.iter().map(|f| Expr { ty: f.clone(), span, kind: ExprKind::SelfAddr }).collect();
+                        Expr { ty, span, kind: ExprKind::Tuple(items) }
+                    }
+                    _ => Expr { ty, span, kind: ExprKind::SelfAddr },
+                }
+            }
             AExpr::Use { handler, with_items, span, .. } => self.use_expr(handler, with_items, *span),
             AExpr::Project { base, span, .. } => self.project_expr(base, *span),
             AExpr::Merge { items, all, span } => self.merge_expr(items, *all, *span),

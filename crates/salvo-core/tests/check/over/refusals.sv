@@ -205,7 +205,7 @@ handler Counting() for Counter {
     mailbox { capacity: 16 }
     send fn bump(n: Int | Str) {
         //~ error[call-over:send]
-        bump@self(n) over Int | Str
+        self.bump(n) over Int | Str
     }
 }
 

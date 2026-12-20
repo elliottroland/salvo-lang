@@ -7910,9 +7910,10 @@ Conventions:
     `SortedSet<Str>(shop/by_len)`): `Person.cmp` is the namespaced function `Person.cmp`: a written one, or the one
     `: Ordered<self> by auto/` stamps there [obligation-by] [fn-attached] [cmp-carry].
   * **A lowercase head written with `.` is always a value** (no module-versus-value rule, no two pools, no
-    backticks). `@` keeps `k@self`, `self@Face` and `[site]/name`.
-  * [at-selector] **No other `@` selects anything**: an `@` followed by anything but `self` or `[site]` (or, after
-    `self`, a face) is `at-selector:removed`. A module is written `module/name`, an owner `Type.name`.
+    backticks).
+  * [at-selector] **Salvo has no `@`** (decision 18): every `@` is `at-selector:removed`, naming the forms that
+    replaced it. A module is written `module/name`, an owner `Type.name`, a handler's own member `self.k(…)`, its
+    address `self`, the stamping site's function `[site]/name`.
   * Parser: `lexer.rs` `path`; `parse_path_expr`, `parse_own_expr`, `path_name`, `parse_import`, `parse_by`,
     `parse_refn`, `parse_replyto`, `parse_comptime_call` and `parse_type_ref_opts` read the token. The `/` forms
     parse to `Expr::Scoped`, `TypeRef::at` and `ByAt`, and the printer writes the `/` spelling.
@@ -8904,7 +8905,7 @@ Conventions:
     Inside parentheses `|` is the union type's.
   * **`else`** is followed by a brace block, on the clause's line.
   * **The call**: an `Expr::Call` whose callee is a name, a `@`-scoped name
-    (`module/f`, `Effect.m`, and `k@self`, a send the checker refuses) or an
+    (`module/f`, `Effect.m`, and `self.k`, a send the checker refuses) or an
     ungrouped field (a dot call, a namespaced fn `Geo.area`), type arguments
     allowed. A function's name before `over` (a name, `module/f`,
     `Effect.m`, a chain of names) is the function-value form,
@@ -8933,7 +8934,7 @@ Conventions:
   * **Checking** (`check/over.rs` `check_over`): named arguments, an
     implicit's override included, and a positional argument filling a
     parameter that has a default, are `call-over:argument`; a send
-    (`k@self`, an actor effect's send member, a `send fn`) is
+    (`self.k`, an actor effect's send member, a `send fn`) is
     `call-over:send`. Each operand but a lambda is checked once where it is
     written (the probe); an operand whose type is a union (an optional, a
     union under `proj` or `ref` alone read as its union; any other qualified
@@ -9084,7 +9085,7 @@ Conventions:
   to Q7 in COMPLETED.md "Design record: unions and `over`";
   docs/language/Unions.md "Passing a carved function"):
   * **Syntax**: `Expr::OverFn { callee, alts, else_block, arg }`, parsed
-    wherever a name, `module/f`, `Effect.m` (`k@self` too, a send the
+    wherever a name, `module/f`, `Effect.m` (`self.k` too, a send the
     checker refuses) or an ungrouped chain of names is followed by an
     `over` clause; the clause is the call form's, `else` included. `arg`
     says the parser read it as a call's argument, positional or named
@@ -10604,13 +10605,13 @@ Conventions:
     namespace for a `send` member, or a `send fn` for a plain one, is `handler-member-ns:send`; so is a flat plain
     method that would serve a `send` member (decision 15).
   * **`replyto` and a self-send name the effect when the base name is shared** (decision 15): `replyto Ask.arrived(out)`
-    and `Ask.arrived@self(…)` name the method written `send fn Ask.arrived` (a flat method serving `Ask`'s member when
+    and `self.(Ask.arrived)(…)` name the method written `send fn Ask.arrived` (a flat method serving `Ask`'s member when
     none is written so). The parser reads the dotted target and callee and keeps the written head as the member's name,
     so the checker records the same written name a short form records and the backends' keying is unchanged. A base name
-    with one method keeps `replyto arrived(out)` and `arrived@self(…)`; with several it is `actor-send-fn:overloaded-own`,
+    with one method keeps `replyto arrived(out)` and `self.arrived(…)`; with several it is `actor-send-fn:overloaded-own`,
     whose message names the qualified forms. A qualified name over **flat** methods picks the one that serves that effect's
     member (`handler_method_serves`, then `handler_member_faces` by written parameter types): with `send fn put(n: Int)`
-    serving `A.put` and `send fn put(s: Str)` serving `B.put`, `A.put@self(3)` and `replyto A.put(…)` reach the first. Such
+    serving `A.put` and `send fn put(s: Str)` serving `B.put`, `self.(A.put)(3)` and `replyto A.put(…)` reach the first. Such
     a method goes by its member's qualified name once checked (`handler_method_key`: a flat `send fn` that shares its base
     name with another method and serves one face's member is `A.put`): the checker records that name for the send or the
     mint and the IR builder names the method so, so both backends key its continuation and its dispatch as they key a
@@ -10623,7 +10624,7 @@ Conventions:
     (`Counter_bump`; a flat member keeps its name), so the message structs, the mailbox dispatch and the parked
     continuations never mix two effects' members. The wire names (a message's key, a member's name in its codec, the
     protocol hash) come from the effect and the member and do not change with how a handler writes the method. A
-    sibling send `k@self(…)`, a bare sibling call and `replyto k(…)` name a method by its base name, and
+    sibling send `self.k(…)`, a bare sibling call and `replyto k(…)` name a method by its base name, and
     `actor-send-fn:overloaded-own` refuses a base name two methods share.
   * **Callers** pick the face as before (`Fs.close(h)`, `Fs.close(h)`) and never see the head.
   * **Backends**: dispatch is by (effect, member), never by the method's name alone: the Rust trait impl of each face
@@ -10690,7 +10691,7 @@ Conventions:
   actor or not); the **old spelling `Eff<E>` is no longer the language** — a
   plain parse error names `eff[E]`. Diagnostics and the IR dump render the
   internal `Eff` as `eff[…]`. An `eff[X]` whose `X` is an actor effect is what
-  `send`/`replyto`/`self@Face`/group routing require — the old "`Eff` of an
+  `send`/`replyto`/`self[Face]`/group routing require — the old "`Eff` of an
   actor effect" distinction, now read off the set.
   * **`use` is an expression** (user decision 2026-10-18): `let x = use H()`
     registers `H` in the current scope *and* yields its handle. A single-face
@@ -13390,7 +13391,7 @@ docs/language/ remains the source of truth for everything that does.
     * **Ambiguity is refused, not resolved**: a name that is *also* a
       member of an effect available in the body (a declared dependency,
       once mixed handlers may have them) must say which it means —
-      `k@self(…)` for the servant, `E.k(…)` for the effect [effect-at]. Live
+      `self.k(…)` for the servant, `E.k(…)` for the effect [effect-at]. Live
       in a send member, which sees the dependencies; a sync member does not,
       so a bare name there is the servant send.
   * **Dependencies are the servant's** (the first-slice cut lifted
@@ -13523,7 +13524,7 @@ docs/language/ remains the source of truth for everything that does.
 * [actor-private-send] **A handler of an actor effect may declare `send fn`
   members no face declares; they are private** (user decision 2026-09-27).
   A private member has no message in any protocol, so nothing outside the
-  handler can send to it: the only ways to reach it are `k@self(…)` from one
+  handler can send to it: the only ways to reach it are `self.k(…)` from one
   of the handler's own members [actor-self-send] and `replyto k(…)`
   [actor-replyto], both aimed at **this instance**. A private member with at
   least one parameter may be a continuation target, its trailing parameter
@@ -13539,7 +13540,7 @@ docs/language/ remains the source of truth for everything that does.
     its linear-discharge context [linear-group].
   * A **bare call** to a private member resolves to nothing (it is a message,
     not a function); the diagnostic names the selector: "`k` is a send member
-    of `H`, so it is sent, not called: `k@self(…)`".
+    of `H`, so it is sent, not called: `self.k(…)`".
   * Emission: a handler-keyed private message enum (`__Priv_H_`) beside the
     faces' `__Msg_E_`s — separate because a face enum is the protocol's wire
     form and hash — one more downcast arm in `handle`, direct-call arms in
@@ -13616,13 +13617,20 @@ docs/language/ remains the source of truth for everything that does.
     runs. **`use`-bound**, it runs inline right after construction, on the
     caller's thread — a dependent handler's after the fused value that
     carries its dependencies exists [rs-actor].
-  * **`self@Face`** is the enclosing handler's own address as one of its
-    actor faces, an `eff[Face]` — legal in `init` and in send members,
-    refused outside a handler, for a face the handler lacks, and for a plain
-    face (a monitor has no address). A handler that names its address is
-    **spawn-only**, reported at a `use` of it exactly as a `replyto` handler
-    is [actor-replyto]: a `use`-bound instance has no address to name. With
-    several faces the value is the same actor under each face's type.
+  * **`self`** is the enclosing handler's own address under every actor face
+    it implements, `eff[F1, …, Fn]` (decision 18, replacing `self@Face`) —
+    legal in `init` and in send members, refused outside a handler
+    (`actor-self-send:address-outside-member`) and in a handler with no actor
+    face (`actor-self-send:no-actor-face`; a plain face is never in it, a
+    monitor has no address). By set-subsumption [effect-eff-handle] it fits a
+    place wanting some of its faces: an argument, a `let` annotation or a
+    return typed `eff[Face]` takes the address under that face (the checker
+    reads the expected type; the IR builds one `SelfAddr` per face kept, a
+    tuple when several). `self[Face]` names one face (`actor-self-send:no-face`
+    for a face the handler lacks as an actor face). A handler that names its
+    address is **spawn-only**, reported at a `use` of it exactly as a
+    `replyto` handler is [actor-replyto]: a `use`-bound instance has no
+    address to name.
   * What it replaced: three "hand me my own address" handshakes in std `net`
     — `NodeGroup.join(events)` with the `node_group()` helper, `ActorGroup.
     start(me)`, and the opener subscribing the replica to the node group —
@@ -14050,7 +14058,7 @@ docs/language/ remains the source of truth for everything that does.
     tuple); and a dependency clause does not fit the sugar yet — it arrives
     with the `using` rename, which unambiguates the two `use`s.
 
-* [actor-self-send] `k@self(args)` — send a message to **the actor the
+* [actor-self-send] `self.k(args)` — send a message to **the actor the
   enclosing member belongs to** (user decision 2026-09-15, option (a) of
   three). The one thing an unqualified call cannot say: that would be
   self-dispatch, which a handler has no way to perform, and it would run `k`
@@ -14079,29 +14087,20 @@ docs/language/ remains the source of truth for everything that does.
     member that answers would have to wait for itself. Arguments are typed
     against its parameters and *consumed* — the message outlives this
     activation even though it never leaves the actor.
-  * **A selector, not a receiver** (user decision 2026-09-15, revising the
-    `self.k(…)` form that shipped for a few hours): `k@self` joins the family
-    `E.k` (an effect's member [effect-at]) and `module/k` (a module's overload
-    [fn-overload-at]) — one rule for "the call says which it means" instead of
-    a second, dot-shaped mechanism beside it. It is also the spelling the sugar
-    tower's merge/join form already assumes
-    (`k@self(c, reply e1, reply e2)`), and the disambiguator the generalized
-    mint will need when a bare `k` could name either an enclosing member or an
-    in-scope async one.
-  * `self` is **contextual, not reserved**: it means the enclosing handler only
-    immediately after `@`, so it stays an ordinary name elsewhere and no local
-    can shadow the form — which the receiver spelling could not promise (it
-    needed a rule refusing a variable named `self` inside a member; the
-    selector deletes that rule). Since [effect-at] reads a lowercase name after
-    `@` as a module path, a module named `self` is unreachable this way, which
-    costs nothing.
-  * The **old spelling is a plain parse error** naming the new one — no
-    transitional accept, per the no-backwards-compatibility invariant.
+  * **A receiver form on the word `self`** (user decision 2026-12-17, the
+    naming build's decision 18, replacing the `k@self(…)` selector): `self`
+    is the enclosing handler, so `self.k(args)` reads as the handler's own
+    member reached through its address. Where two methods of the handler
+    share a base name the effect is written in parentheses,
+    `self.(Ask.arrived)(out)` [handler-member-ns]. `self.k` with no argument
+    list is refused (`actor-self-send:self-dot-call`): a member is not a
+    value. `self` is a keyword in an expression (a local cannot be named
+    `self`); it stays a contextual word in types (`<self>`, `canbe self`).
   * The self-dispatch diagnostic names this form as the remedy when the member
     it refused was a `send fn`.
 * [actor-no-closure] **No first-pass form crosses a closure**: `spawn`,
   `waitfor` and `replyto` are all errors inside a lambda body, and so is
-  `k@self(…)` — `self` names nothing there. A function
+  `self.k(…)` — `self` names nothing there. A function
   value's body runs wherever it is *called*, and none of the three can travel
   with it — a fn type cannot declare `spawn` [actor-spawn-effect], a `waitfor`
   inside one would occupy call sites nothing can enumerate (so the graph could
@@ -14133,7 +14132,7 @@ docs/language/ remains the source of truth for everything that does.
     the continuation silently dead. Refused at the `use` site, naming `spawn`.
     * Which handlers park is read off each handler's text before anything
       is checked (2026-10-20, the pipeline record step 2): a member body holding
-      `replyto k(…)` with `k` one of the handler's own members, or `self@F`
+      `replyto k(…)` with `k` one of the handler's own members, or `self[F]`
       with `F` one of its faces (`syntactic_parking_handlers`). It
       over-approximates only for programs refused anyway.
     * The gate is syntactic per **handler**, not per member, because effects
@@ -14377,7 +14376,7 @@ docs/language/ remains the source of truth for everything that does.
     An **error**, anchored at the wait site (or at the construction that
     brought the wait in).
   * A `fulfil` (`r.send(v)`) contributes nothing: the capacity is already
-    reserved, so it never blocks. Neither does a `k@self(…)` — a self-send
+    reserved, so it never blocks. Neither does a `self.k(…)` — a self-send
     waits for no *other* actor (the wedge a full own mailbox could cause is
     a recorded gap, in ROADMAP.md).
   * **Interception is exempt.** A handler of `E` declaring `[E]` — a policy
@@ -14444,7 +14443,7 @@ docs/language/ remains the source of truth for everything that does.
   handler — a **dependent** one included, its dependencies supplied by its own
   `use` clause as constructions, as addrs, or a mix — send to it through its
   `Eff`, park a continuation with `replyto` / `replyto!` for an answer that
-  arrives *at another actor*, continue an activation with `k@self(…)`, and
+  arrives *at another actor*, continue an activation with `self.k(…)`, and
   bridge with `waitfor`. Since 2026-09-16 it can also **watch an actor die**
   [actor-watch], and a topology that could deadlock is reported before it runs
   [actor-deadlock-cycle]; since 2026-09-18 it can **hear when the work runs
@@ -15153,7 +15152,7 @@ between endpoints and delivers what arrives into the scheduler.
     Leaving | Intro` [net-wire-format] — handed to the actor listening on the
     channel at that node as its **private** `control(from, data)` member
     [actor-private-send], registered from its `init` with
-    `watch_control("", self@NodeGroup)`. (Until 2026-10-02 the runtime ran
+    `watch_control("", self[NodeGroup])`. (Until 2026-10-02 the runtime ran
     the handshake and delivered `hello`/`gone`/`introduced` messages it
     built; until 2026-09-27 those were a `PeerEvents` face.)
     `peer_protocol(node, name)` answers a peer's hash for a protocol.
@@ -15209,7 +15208,7 @@ between endpoints and delivers what arrives into the scheduler.
   spreads over its nodes**, a std actor effect: `join(member)`, `leave(member)`,
   `members(reply)`, `subscribe(who: eff[ActorGroupWatcher<E>])`. The replica
   listens on its group's name with its private `control(from, data)` member,
-  registered in its `init` (`watch_control(name, self@ActorGroup<E>)`)
+  registered in its `init` (`watch_control(name, self[ActorGroup<E>])`)
   [handler-init]; until 2026-10-02 the runtime delivered private
   `peer(node)`/`merged(from, found)` messages instead, and until 2026-09-27
   those were members of the effect and a `start(me)` handed the replica its
@@ -15357,7 +15356,7 @@ between endpoints and delivers what arrives into the scheduler.
   a member called `sent` of any other shape — an effect's `send fn sent(n:
   Int)` included — is an ordinary member. It is the form the handler takes
   its messages in, never a call target: a self-send, servant send or mint
-  naming it is `actor-sent:called`, naming `send(self@E, m)`. **Several
+  naming it is `actor-sent:called`, naming `send(self[E], m)`. **Several
   faces** (user decision 2026-11-05): a handler may write a `sent` per face,
   and one `sent` may take several, its parameter the union of their
   messages (`m: message[A, B]`, `check::sent_message_args`); each
@@ -23742,7 +23741,7 @@ replaced the working document TESTING.md).
       `use` needs no entry, being a real keyword;
     * the placement clause `on POOL`, the projection source in
       `in list`, the `hashed`/`ordered` claims of a `canbe` clause,
-      and `self` immediately after `@` (`k@self(…)`), which renders as a
+      and `self` immediately after `@` (`self.k(…)`), which renders as a
       language variable rather than a keyword.
     A variable named `on`, a field named `from` and a local named `ordered`
     all stay plain, which a name list could not have managed. `watch`,

@@ -120,7 +120,7 @@ handler Dropping() for Sink, Tagged {
 
     send fn put(a: Int) {
         //~ error[actor-send-fn:overloaded-own]
-        put@self("again")
+        self.put("again")
     }
 
     send fn put(a: Str) {}

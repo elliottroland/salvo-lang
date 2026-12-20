@@ -109,7 +109,7 @@ handler Both() for Ping, Pong {
 //--- sent is no call target
 // [actor-sent] `sent` is the form a handler takes its messages in, recognised
 // by its name and its shape; it is no member a send, a servant send or a
-// mint can name. A self-send of a message is `send(self@E, m)`. A member
+// mint can name. A self-send of a message is `send(self[E], m)`. A member
 // named `sent` of another shape is an ordinary member.
 actor effect Inventory {
     send fn restock(qty: Int)
@@ -122,8 +122,8 @@ handler Selfish() for Inventory {
         when m {
             is .Restock {
                 //~ error[actor-sent:called]
-                sent@self(Inventory.Clear {})
-                send(self@Inventory, Inventory.Clear {})
+                self.sent(Inventory.Clear {})
+                send(self[Inventory], Inventory.Clear {})
             }
             is .Clear { }
         }

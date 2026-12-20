@@ -70,7 +70,7 @@ handler Both() for Ordered Counter, Meter {
         out.send(n)
     }
     send fn read(out: Reply<Int>) {
-        bump@self(1, out)
+        self.bump(1, out)
     }
 }
 
@@ -183,8 +183,8 @@ handler Both() for Ordered Counter, Logger, Poke {
     send fn Counter.bump(n: Int) {}
     send fn Logger.bump(n: Int) {}
     send fn poke() {
-        Counter.bump@self(1)
-        Logger.bump@self(2)
+        self.(Counter.bump)(1)
+        self.(Logger.bump)(2)
     }
 }
 
@@ -202,7 +202,7 @@ handler Both() for Ordered Counter, Poke {
     send fn Counter.bump(n: Int) {}
     send fn poke() {
         //~ error[actor-self-send:no-member]
-        Poke.bump@self(1)
+        self.(Poke.bump)(1)
     }
 }
 
@@ -223,8 +223,8 @@ handler Both() for Ordered Counter, Meter, Poke {
     mailbox { capacity: 4 }
     send fn bump(n: Int) {}
     send fn poke() {
-        Counter.bump@self(1)
-        Meter.bump@self(2)
+        self.(Counter.bump)(1)
+        self.(Meter.bump)(2)
     }
 }
 
@@ -246,11 +246,11 @@ handler Both() for Ordered Counter, Poke {
     send fn bump(n: Int) {}
     send fn poke() {
         //~ error[actor-self-send:no-member]
-        Poke.bump@self(1)
+        self.(Poke.bump)(1)
         //~ error[actor-self-send:no-member]
-        Nope.bump@self(2)
+        self.(Nope.bump)(2)
         //~ error[actor-self-send:no-member]
-        Elsewhere.bump@self(3)
+        self.(Elsewhere.bump)(3)
     }
 }
 
@@ -360,7 +360,7 @@ handler Both() for Ordered Counter, Logger, Poke {
     send fn Logger.bump(n: Int) {}
     send fn poke() {
         //~ error[actor-send-fn:overloaded-own]
-        bump@self(1)
+        self.bump(1)
     }
 }
 
@@ -382,8 +382,8 @@ handler Both() for Ordered A, B, Poke {
     send fn put(n: Int) {}
     send fn put(s: Str) {}
     send fn poke() {
-        A.put@self(3)
-        B.put@self("x")
+        self.(A.put)(3)
+        self.(B.put)("x")
     }
 }
 
@@ -406,7 +406,7 @@ handler Both() for Ordered A, B, Poke {
     send fn put(s: Str) {}
     send fn poke() {
         //~ error[call-resolve:no-overload]
-        A.put@self("x")
+        self.(A.put)("x")
     }
 }
 
@@ -429,7 +429,7 @@ handler Both() for Ordered A, B, Poke {
     send fn put(s: Str) {}
     send fn poke() {
         //~ error[actor-send-fn:overloaded-own]
-        put@self(3)
+        self.put(3)
     }
 }
 
@@ -506,7 +506,7 @@ handler Three() for Ordered A, B, C, Poke {
     send fn put(s: Str) {}
     send fn poke() {
         //~ error[actor-send-fn:overloaded-own]
-        A.put@self(1)
-        C.put@self("x")
+        self.(A.put)(1)
+        self.(C.put)("x")
     }
 }

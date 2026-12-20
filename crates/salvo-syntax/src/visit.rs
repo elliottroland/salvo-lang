@@ -922,7 +922,9 @@ pub fn walk_expr<V: Visitor>(v: &mut V, e: &Expr) {
         }
         Expr::SelfAddr { face, span } => {
             v.visit_span(span);
-            walk_type_ref(v, face);
+            if let Some(face) = face {
+                walk_type_ref(v, face);
+            }
         }
         Expr::Spawn {
             handler,

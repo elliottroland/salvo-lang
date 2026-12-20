@@ -1,4 +1,4 @@
-// [actor-self-send] `k@self(args)`: an unqualified call would run `k` inside
+// [actor-self-send] `self.k(args)`: an unqualified call would run `k` inside
 // this activation, and a self-send runs it as its own later one, which is how
 // "finish this, then continue with `k`" is written.
 
@@ -25,7 +25,7 @@ handler Working() for Work {
     }
 
     send fn start(n: Int) {
-        step@self(n)
+        self.step(n)
     }
 
     send fn step(n: Int) {
@@ -40,7 +40,7 @@ handler Later() for Log {
 
     send fn note(what: Str) {
         //~ error[actor-self-send:no-member]
-        later@self(what)
+        self.later(what)
     }
 }
 
@@ -54,7 +54,7 @@ handler Readying() for Ready {
 
     send fn start(n: Int) {
         //~ error[actor-self-send:not-send]
-        ready@self()
+        self.ready()
     }
 
     fn ready() -> Bool {
@@ -66,7 +66,7 @@ handler Readying() for Ready {
 // plain function it is an error saying what `self` means.
 fn a_self_send_is_illegal_outside_a_handler_member() [use, spawn] {
     //~ error[actor-self-send:outside-member]
-    bump@self(1)
+    self.bump(1)
 }
 
 // Its arguments are typed against the member's parameters, and a payload is
@@ -82,34 +82,15 @@ handler Typing() for Typed {
 
     send fn start(n: Int) {
         //~ error[call-resolve:no-overload]
-        step@self("one")
+        self.step("one")
     }
 
     send fn step(n: Int) {}
 }
 
-// [actor-self-send] `self` is **contextual**, not reserved: it means the
-// enclosing handler only immediately after `@`, so it stays an ordinary name
-// elsewhere, and a local of that name can never shadow the form, which is
-// what the selector spelling buys over the `self.k(…)` receiver it replaced.
-handler Selfish() for Log {
-    mailbox { capacity: 1 }
-
-    send fn note(what: Str) {
-        let self = 1
-        drop(self)
-        note@self(what)
-    }
-}
-
-fn plain() -> Int {
-    let self = 2
-    return self
-}
-
 // The self-dispatch diagnostic names the remedy that exists: calling one's
 // own effect member unqualified is still refused, but for a `send fn` the
-// message points at `k@self(…)`.
+// message points at `self.k(…)`.
 handler Counting2() for Counter {
     mailbox { capacity: 1 }
 
@@ -128,7 +109,7 @@ handler Counting2() for Counter {
 }
 
 // [actor-private-send] A `send fn` no face declares is a **private** member:
-// reachable by `k@self(…)` and `replyto k(…)`, refused to a bare call (with
+// reachable by `self.k(…)` and `replyto k(…)`, refused to a bare call (with
 // the selector named), and carrying the free send fn's written, all-consumed
 // clause [actor-free-send-fn] since no effect declaration mirrors it. A
 // private member consuming a linear parameter discharges it by its own
@@ -140,7 +121,7 @@ handler Sneaky(inner: eff[Counter]) for Counter {
     state {
         sum: Int = 0
     }
-    send fn bump(n: Int) { helper@self(n) }
+    send fn bump(n: Int) { self.helper(n) }
     //~ warning[actor-deadlock-cycle:send-cycle]
     send fn total(out: Reply<Int>) { inner.total(replyto answered(out)) }
     send fn helper(n: Int) { sum = sum + n }
@@ -162,7 +143,7 @@ handler Careless() for Counter {
 }
 
 // [actor-mixed-handler] A mixed handler's servant keeps its handler-local
-// send members under the same rule: a written clause, reached by `@self`.
+// send members under the same rule: a written clause, reached by `self.k(…)`.
 effect Random {
     fn next() -> Int
 }
@@ -177,12 +158,12 @@ handler CyclicRandom(seed: Int) for Random {
         out.send(cursor)
     }
     fn next() -> Int {
-        return waitfor out: Reply<Int> { advance@self(out) }
+        return waitfor out: Reply<Int> { self.advance(out) }
     }
 }
 
 // [handler-init] `init { … }` is checked as a parameterless private member;
-// `self@Face` is the handler's own address as one of its actor faces.
+// `self` is the handler's own address.
 actor effect Registry { send fn register(who: eff[Counter]) => !who }
 handler Registering() for Registry {
     mailbox { capacity: 4 }
@@ -195,7 +176,7 @@ handler Announcing(reg: eff[Registry]) for Counter {
     }
     init {
         sum = 1
-        reg.register(self@Counter)
+        reg.register(self)
     }
     send fn bump(n: Int) { sum = sum + n }
     send fn total(out: Reply<Int>) { out.send(sum) }
@@ -214,16 +195,16 @@ handler Twice() for Counter {
     //~ error[handler-init:member-named-init]
     send fn init() {}
     //~ error[actor-self-send:no-face]
-    send fn bump(n: Int) { let _me = self@Log }
+    send fn bump(n: Int) { let _me = self[Log] }
     send fn total(out: Reply<Int>) { out.send(0) }
 }
 handler Named() for Counter {
     mailbox { capacity: 4 }
-    send fn bump(n: Int) { let _me = self@Counter }
+    send fn bump(n: Int) { let _me = self[Counter] }
     send fn total(out: Reply<Int>) { out.send(0) }
 }
 //~ error[actor-self-send:address-outside-member]
-fn free() -> None { let _x = self@Counter }
+fn free() -> None { let _x = self[Counter] }
 fn binds_a_self_naming_handler() [use] {
     //~ error[actor-replyto:use-bound]
     use Named()

@@ -407,7 +407,7 @@ handler Chain() for Random {
     }
 
     send fn relay(out: Reply<Int>) => defer out {
-        deliver@self(out)
+        self.deliver(out)
     }
 
     send fn deliver(out: Reply<Int>) => !out {
@@ -416,7 +416,7 @@ handler Chain() for Random {
 
     fn next() -> Int {
         return waitfor got: Reply<Int> {
-            advance@self(got)
+            self.advance(got)
         }
     }
 }

@@ -171,9 +171,9 @@ of its members.
 `Person.cmp` is the namespaced function, `/by_len` this module's own, and
 `shop/by_len` the one of another module.
 
-`@` marks `k@self(args)` (a handler's own message), `self@Face` (its own
-address) and `[site]/name` (the function a comptime template's stamping site
-sees).
+Salvo has no `@`. Inside a handler, `self.k(args)` is a message to the
+handler's own mailbox and `self` its own address; in a comptime template,
+`[site]/name` is the function the stamping site sees.
 
 ## Namespaces
 

@@ -282,7 +282,7 @@ const CONTEXTUAL_PATTERNS: &[(&str, &str, &str)] = &[
         "keyword.other.salvo",
         "the placement clause",
     ),
-    // `k@self(…)`: the selector naming the enclosing handler, and special only
+    // `self.k(…)`: the selector naming the enclosing handler, and special only
     // immediately after `@`.
     (
         "(?<=@)self\\\\b",

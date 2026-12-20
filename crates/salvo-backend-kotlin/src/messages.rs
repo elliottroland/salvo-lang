@@ -59,9 +59,9 @@ salvo_syntax::messages! {
     /// A `replyto` whose task the IR does not declare.
     kt_actor_replyto_unknown_task = "kt-actor:replyto-unknown-task" () =>
         "`replyto` of an unknown task";
-    /// A `@self` send outside an actor.
+    /// A `self.` send outside an actor.
     kt_actor_self_send_outside_actor = "kt-actor:self-send-outside-actor" () =>
-        "`@self` send outside an actor";
+        "`self.` send outside an actor";
     /// A self-send whose enclosing handler the IR does not declare.
     kt_actor_self_send_no_impl = "kt-actor:self-send-no-impl" (handler: &dyn std::fmt::Display) => format!(
         "internal: no impl `{handler}` for a self-send"

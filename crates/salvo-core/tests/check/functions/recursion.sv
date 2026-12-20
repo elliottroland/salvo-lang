@@ -224,7 +224,7 @@ handler Ticking() for Ticks {
     mailbox { capacity: 1 }
 
     send fn tick(n: Int) {
-        tick@self(n)
+        self.tick(n)
     }
 }
 

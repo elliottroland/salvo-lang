@@ -1387,12 +1387,13 @@ nothing but the monitor.
   `__Priv_H_.Init`, dispatched by `__dispatch_priv_H_`. A spawn sends it right after
   `SalvoSched.spawn`; a `use` appends `.also { it.init() }` to the
   construction — dependent handlers included, since their dependencies are
-  constructor arguments. `self@Face` lowers to `__addr_!!`.
+  constructor arguments. `self` lowers to `__addr_!!` under each face it is
+  read as (a tuple of them when several are kept).
 * [kt-actor] [actor-private-send] A private send member is a plain `fun` on
   the handler class (no interface declares it). `sealed class __Priv_H_`
   holds its messages; `handle`'s `when` gains `is __Priv_H_ -> __dispatch_priv_H_(handler, msg)`,
   which calls the method; `resume` and `decodeReply` cover `ContTarget::
-  Private` subclasses of `__Cont_H`. `k@self(…)` builds `__Priv_H.K(payload)`
+  Private` subclasses of `__Cont_H`. `self.k(…)` builds `__Priv_H.K(payload)`
   when `__addr_` is set, the method call otherwise.
 * [kt-host-abi] [platform-abi] **What host code may rely on**, in one place
   (the rules it summarizes are the ones cited):
@@ -1777,11 +1778,11 @@ nothing but the monitor.
   * **`__Fac_H_(private val __addr_: Int, ctor params) : E`** with the sync
     member bodies; a façade send lowers to
     `salvo.SalvoSched.send(__addr_, __Msg_H_.Variant(args))`.
-  * **A servant send** [actor-self-send] — a bare sibling call or `k@self(…)`
+  * **A servant send** [actor-self-send] — a bare sibling call or `self.k(…)`
     in a send member — lowers to
     `salvo.SalvoSched.send(__addr_!!, __Msg_H_.Variant(args))`, unconditional:
     a mixed handler is spawn-only, so `__addr_` is always written. A façade
-    `k@self(…)` lowers exactly as the bare façade send does.
+    `self.k(…)` lowers exactly as the bare façade send does.
   * **`eff[E]` for a plain `E` lowers to the interface `E` itself** —
     Kotlin needs no clone-box machinery: `__Mon_E_` and `__Fac_H_` both
     implement the interface, and JVM references make the handle freely
@@ -1995,7 +1996,7 @@ nothing but the monitor.
     `SalvoSched.mint`/`mintGated` answer a `Pair` of the token and its slot —
     changed with this slice, mirroring the Rust runtime and `waiter()`, because
     generated code keys `__parked_` by the slot.
-  * **`k@self(args)`** → `kotlin.run { val __a = __addr; if (__a != null)
+  * **`self.k(args)`** → `kotlin.run { val __a = __addr; if (__a != null)
     SalvoSched.send(__a, __Msg_E.K(args)) else this.k(args) }`.
   * **The forwarding stub**, `class __Stub_E_(private val addr: Int) : E`, a
     generated IR handler (`stub`, constructor parameter `addr`) rendered by the

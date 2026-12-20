@@ -69,7 +69,7 @@ call, a dot call, an implicit, a by-name value, an `@module` selector and an imp
 **P3 landed** (`/` module paths in every position, the leading `/`, `h.(Net.close)()` and `xs.(core/list/size)()`, a slot's `Heap<Person>(Person.cmp)` and `(/by_len)`, the
 import mark `import shop/list/`; `salvo fmt`, the TextMate grammar and the hover). **P4 landed** (dotted heads `fn Idx.get`, `fn IntBuffer.Idx.get`; a `refn`
 target as a call writes a name, a bare one reaching namespaced functions too (N4), an exact duplicate refinement an error; `import shop/Person.cmp`; the
-import splitter's `trailing_upper > 2` cap gone). **P4b landed** (handler methods in an effect's namespace). **P4c landed** (`constructor fn` with a dotted head, the sugar `Mut List(…)` resolved through the constructors of `List.Mut` beside the type-named heads, `comptime fn` with a dotted head). **P4e landed** (the structured type-call key `TypeCallee`, `ctor-sugar:ambiguous-name` gone, `empty` renamed `new_empty`; constructors of namespaced types are P4f). **P4f landed** (the dotted head's first segment names a type, qualifier or effect; constructors of a type in a block are written in the block; one name one declaration kind; top-level `refn` under the trust rule; the `body-member` refusal). **P4d and P4d2 landed** (`send fn` methods in an effect's namespace; `replyto Ask.arrived(out)` and `Ask.arrived@self(…)` name the effect when two methods share a base name; a flat plain `fn` for a `send` member is `handler-member-ns:send`); its leftover, the LSP links for dotted `replyto`/`@self`, is NAMING_PLAN.md's P9). **P4d3 landed** (a qualified self-send or `replyto` picks the flat send method that serves its effect's member). **P4g landed** (a module named on its own ends with `/`; an unmarked last segment is a member; the old whole-module import is `mod-import-module:unmarked`; the tool's group `modules`). **P5 built** (`tools/naming-migrate/`; hard stop 2 passed).
+import splitter's `trailing_upper > 2` cap gone). **P4b landed** (handler methods in an effect's namespace). **P4c landed** (`constructor fn` with a dotted head, the sugar `Mut List(…)` resolved through the constructors of `List.Mut` beside the type-named heads, `comptime fn` with a dotted head). **P4e landed** (the structured type-call key `TypeCallee`, `ctor-sugar:ambiguous-name` gone, `empty` renamed `new_empty`; constructors of namespaced types are P4f). **P4f landed** (the dotted head's first segment names a type, qualifier or effect; constructors of a type in a block are written in the block; one name one declaration kind; top-level `refn` under the trust rule; the `body-member` refusal). **P4d and P4d2 landed** (`send fn` methods in an effect's namespace; `replyto Ask.arrived(out)` and `self.(Ask.arrived)(…)` name the effect when two methods share a base name; a flat plain `fn` for a `send` member is `handler-member-ns:send`); its leftover, the LSP links for dotted `replyto`/`self.k(…)`, is NAMING_PLAN.md's P9). **P4d3 landed** (a qualified self-send or `replyto` picks the flat send method that serves its effect's member). **P4g landed** (a module named on its own ends with `/`; an unmarked last segment is a member; the old whole-module import is `mod-import-module:unmarked`; the tool's group `modules`). **P5 built** (`tools/naming-migrate/`; hard stop 2 passed).
 **P6a landed** (std's same-module overload sets have namespaces or dotted heads, its 13 type-named heads are `constructor fn`s, Rust joins dotted names with `_`, intrinsic keys are full flat names, 20 platform fns renamed in the host files). **P6b landed** (std's base-name renames with every caller, `range` with a default step, `Streams` members renamed, the `sorted.sv` aliases and `deque_of`/`mut_deque_of`/`heap_of` gone, `index_of_from` and `append_char` merged with their platform fns; the first batch's red list is in `notes/NM-batch1.md`). **P7a landed** (examples and `modules/aws` in the new naming, their checked-in output regenerated). **P7c landed** (run data, emit data and goldens of both backends, the parser corpus, the Rust-embedded sources and the salvo-core tests in the new naming; `golden_tests` and six LSP tests stay red for P9). **P7d landed** (the docs pages, LANGUAGE_SPEC.md, both backend specs, README.md and ROADMAP.md written in the new naming; what the spec keeps in the old spelling is dump and hover text for P9, and the text marked `removed by naming P8a`). **P8a landed** (the old spellings are parse errors and the transitional code and text are deleted: the `.` between modules in an import, `@module`/`@Type`/`@Effect` selectors (`at-selector:removed`), `rename fn`, type-named heads, `by @mod`, and member `fn`s and `refn`s in type bodies (`body-member:fn`/`refn`, read by the parser). **P8b landed** (a full name is one function: `fn-unique:duplicate-name` for functions and effect members, `iter fn` writes `Pass.next` and `Type.iter`, the 226 data programs and three examples rewritten, the overload rules of one namespace gone); `P8c` and P9 are next.. **Left red until their packages, expected text only:** check data annotations that expect `call-resolve:no-overload` where `ctor-sugar:no-fit` now answers (4 files), `op_tests`/`seq_tests`/`sig_tests`/`root_binding_tests`/`ir_op_tests`/`compare_tests` and the golden dump snapshots (they name std functions by flat name; P7c), the emit data of both backends (56 Rust cases and the Kotlin ones, generated names; P7c), the LSP tests (completion labels, hover and navigation of namespaced and comptime heads, constructor hover; P9).
 
 ### Then: error traces (ERROR_TRACES.md)
@@ -415,7 +415,7 @@ The steps, in order. Each says what it absorbs from elsewhere in this file.
      arms each, no surface change); (b) a message as a value — a send
      member's message as a fn, `Faults.faulted: (Fault) -> Msg<Faults>`,
      with a new `Msg<E>` type the runtime carries as `Dyn` (a private member
-     would still need `@self`, so `watch_control` stays out unless the
+     would still need `self.k(…)`, so `watch_control` stays out unless the
      top-level rule bends); (c) change how a sink and a control channel
      receive their payload (e.g. a re-armed reply token per delivery), a std
      API change to `Faults` and the groups.
@@ -4774,7 +4774,7 @@ touched and found these:
 - **`waitfor` cannot infer a reply sent to the handler's own servant.** In a
   mixed handler, `fn next() -> Int { return waitfor got { advance(got) } }`,
   with `send fn advance(out: Reply<Int>)` a member of the same handler, fails
-  "cannot tell what `got` waits for" (and with `advance@self(got)`), though
+  "cannot tell what `got` waits for" (and with `self.advance(got)`), though
   [waitfor-infer] reads every member of the name. `waitfor got:
   Reply<Int>` works; so does inference over an address send.
 - **A concrete `: Iter<self, ListIter<Int>, Int>` finds no `next`.** `struct
@@ -5881,11 +5881,11 @@ log for the round itself).
   `f@<this module's path>(…)`, and there is no shorthand — `@mod` does not
   exist, and `@mod`/`@import` as *rung* keywords were rejected 2026-09-07
   because they ask the reader to know which rung a name arrived on. A `@mod`
-  (or `@self`) meaning **"this file's module"** is narrower than what was
+  (or `self.k(…)`) meaning **"this file's module"** is narrower than what was
   rejected: one fixed meaning, no rung to know, and it stays short where a
   module path does not (`orders/pricing/size(xs)`). Options: leave it (the path
   is explicit and greppable, and a call needing the selector is rare by
-  design); add `@mod`; or add `@self`, which already means "this handler" for a
+  design); add `@mod`; or add `self.k(…)`, which already means "this handler" for a
   send [actor-self-send] and would then mean two things. Recommendation: leave
   it until a real program reads badly — the trigger is narrow enough that the
   evidence may never arrive.
@@ -6317,7 +6317,7 @@ better than the intrinsic.
 Two related recorded items: a **handler cannot dispatch to itself** — inside a
 member the bare member name is already taken (it means the handler registered
 *before* this one [effect-intercept]), so self-dispatch needs a different
-spelling, and that spelling is a language call (`self.bump()`, `bump@self()`, …);
+spelling, and that spelling is a language call (`self.bump()`, `self.bump()`, …);
 the workaround (a free fn both members call) is what std does and has cost
 nothing. And **two cuts inside the effect fusion** stay *reported* rather than
 mis-emitted [rs-effect-fusion]: a dependent handler using its own generic
@@ -6970,7 +6970,7 @@ several are "revisit only if a customer appears".
   chapters — both of which assume vocabulary the document never introduces
   (`actor effect`, `send fn`, `spawn`, `Eff`, `replyto`/`waitfor`, `watch`).
 - **Actor leftovers, each with a named trigger**: a self-send into a full own
-  mailbox wedges and `k@self` deliberately contributes no deadlock edge
+  mailbox wedges and `self.k` deliberately contributes no deadlock edge
   (**DECISION** when it matters); the deadlock graph is over actor *types*, not
   instances, so a chain of same-protocol workers reads as a self-loop
   (stratification and the timeout form wait for observed false positives —

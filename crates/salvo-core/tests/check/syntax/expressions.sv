@@ -81,7 +81,7 @@ fn f() {
     let x = total(add = times, xs)
 }
 
-// ===== Selectors: the `@` that remain are `k@self`, `self@Face`, `[site]/name` =====
+// ===== Selectors: there is no `@` (`self.k`, `self`, `[site]/name` replaced the last) =====
 
 //--- a_module_selector_is_gone
 // A module is written `module/name`: `@` after anything else is a parse error.
@@ -97,16 +97,17 @@ fn probe() -> None {
     let _n = (1 + 2)@Fs
 }
 
-//--- the_receiver_form_is_not_the_self_send
-// [actor-self-send] `self.step(n)` is the retired spelling: a parse error
-// naming `k@self(…)`.
+//--- a_self_send_names_a_member_of_the_handler
+// [actor-self-send] `self.step(n)` sends to a member of the enclosing handler; a name the
+// handler lacks is refused, and `self.step` without a call is not a send.
 handler Working() for Work {
     mailbox { capacity: 1 }
 
     send fn start(n: Int) {
-        //~ error[fn-uniform:unknown-fn]
-        //~ error[actor-self-send:self-dot-call]
+        //~ error[actor-self-send:no-member]
         self.step(n)
+        //~ error[actor-self-send:self-dot-call]
+        let _s = self.start
     }
 }
 

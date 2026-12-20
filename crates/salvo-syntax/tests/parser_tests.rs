@@ -2431,7 +2431,7 @@ fn use_them() -> Int {
     assert!(errors.is_empty(), "unexpected errors: {errors:?}");
 }
 
-/// [actor-self-send] `k@self(args)` — the self-send, parsed as one more
+/// [actor-self-send] `self.k(args)` — the self-send, parsed as one more
 /// member of the selector family (`k@E`, `k@module`) rather than as a
 /// receiver. `self` is contextual: only special immediately after `@`, so it
 /// remains an ordinary name. The *old* `self.k(…)` spelling is a parse error
@@ -2450,7 +2450,7 @@ handler Working() for Work {
     mailbox { capacity: 1 }
 
     send fn start(n: Int) {
-        step@self(n)
+        self.step(n)
     }
 
     send fn step(n: Int) {
@@ -2905,7 +2905,7 @@ fn main() [spawn] {
 }
 
 /// [handler-init] `init { … }` in a handler body is a parameterless send member
-/// held apart from `fns`; `self@Face` parses with a generic face. A state
+/// held apart from `fns`; `self[Face]` parses with a generic face. A state
 /// field named `init` is still a field. (A second `init` is a parse error:
 /// checker data, `salvo-core/tests/check/syntax/`.)
 #[test]
@@ -2917,7 +2917,7 @@ handler H() for Reg<E> {
         init: Int = 0
     }
     init {
-        let me = self@Reg<E>
+        let me = self[Reg<E>]
     }
     send fn go() {}
 }
@@ -2929,8 +2929,8 @@ handler H() for Reg<E> {
     assert_eq!(h.fns.len(), 1);
     let init = h.init.as_ref().expect("init block");
     assert!(init.is_send && init.params.is_empty() && init.name.name == "init");
-    let Stmt::Let { value: Expr::SelfAddr { face, .. }, .. } = &init.body.as_ref().unwrap().stmts[0] else {
-        panic!("self@Reg<E>")
+    let Stmt::Let { value: Expr::SelfAddr { face: Some(face), .. }, .. } = &init.body.as_ref().unwrap().stmts[0] else {
+        panic!("self[Reg<E>]")
     };
     assert_eq!(face.name.name, "Reg");
     assert_eq!(face.args.len(), 1);

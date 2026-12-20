@@ -319,7 +319,7 @@ handler Stepping() for Ordered Steps {
 
     send fn begin(n: Int, out: Reply<Str>) {
         add(steps, "begin ${n}")
-        again@self(n + 1, out)
+        self.again(n + 1, out)
     }
 
     send fn again(n: Int, out: Reply<Str>) {

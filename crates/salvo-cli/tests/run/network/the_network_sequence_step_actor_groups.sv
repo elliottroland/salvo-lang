@@ -136,8 +136,8 @@ handler Registering() for Ordered Registry {
     send fn count(out: Reply<Int>) => !out { out.send(n) }
 }
 
-// Registers itself as it starts: `init` runs first, and `self@Worker` is
-// this actor's own address as its Worker face.
+// Registers itself as it starts: `init` runs first, and `self` is this
+// actor's own address.
 handler Working(registry: eff[Registry], who: Str) for Ordered Worker {
     mailbox { capacity: 8 }
     state {
@@ -145,7 +145,7 @@ handler Working(registry: eff[Registry], who: Str) for Ordered Worker {
     }
     init {
         started = 1
-        registry.register(self@Worker)
+        registry.register(self)
     }
     send fn work(out: Reply<Str>) => !out { out.send("${who} (started ${started})") }
 }
@@ -289,7 +289,7 @@ handler Reporting(counter: eff[Counter]) for Ordered Report {
         asked: Int = 0
     }
     send fn report(label: Str, out: Reply<Str>) {
-        twice@self(1)
+        self.twice(1)
         counter.total(replyto reported(label, out))
     }
     send fn twice(n: Int) => !n {
@@ -305,7 +305,7 @@ handler Reporting(counter: eff[Counter]) for Ordered Report {
 handler LoudReporting(counter: eff[Counter]) [Console] for Ordered Report {
     mailbox { capacity: 8 }
     send fn report(label: Str, out: Reply<Str>) {
-        note@self(copy(label))
+        self.note(copy(label))
         counter.total(replyto reported(label, out))
     }
     send fn note(label: Str) => !label {

@@ -1686,7 +1686,7 @@ pub struct Checked {
     /// member's activation when it is called before the member returns
     /// (ROADMAP 0az). Recorded for dot-calls through an `Eff`; sends
     /// reached through the handler's *declared dependencies* are read off
-    /// the declaration instead, and a `k@self(…)` is not here at all — a
+    /// the declaration instead, and a `self.k(…)` is not here at all — a
     /// self-send waits for no other actor.
     pub actor_sends: Vec<(DeclId, String, Key)>,
     /// [task-mint] The same for a **free `send fn`**'s body: `(the send fn's
@@ -3188,7 +3188,7 @@ fn record_primitives(program: &Program, out: &mut Checked) {
 
 /// [actor-replyto] The handlers whose members mint a continuation into the
 /// handler itself — `replyto k(…)` naming one of its own members, or
-/// `self@Face` naming one of its faces — read off each handler's text
+/// `self[Face]` naming one of its faces — read off each handler's text
 /// (the pipeline record 4.5), by handler key [type-identity]: by written name, a
 /// parking `Srv` of one module refused the `use` of another module's `Srv`
 /// that does not park (found 2026-10-29, the pipeline record C1). The walk resolves
@@ -3206,9 +3206,7 @@ fn syntactic_parking_handlers(program: &Program, symbols: &Symbols<'_>) -> HashS
                 Expr::ReplyTo { member, .. } if !own_member_targets(self.h, &member.name, &|_, _, _| true).is_empty() || self.h.fns.iter().any(|f| f.name.name == member.name) => {
                     self.parks = true;
                 }
-                Expr::SelfAddr { face, .. }
-                    if self.h.of.iter().any(|of| matches!(of, ast::Type::Named { base, .. } if base.name.name == face.name.name)) =>
-                {
+                Expr::SelfAddr { .. } => {
                     self.parks = true;
                 }
                 _ => {}
@@ -6212,7 +6210,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             if h.fns.iter().any(|f| f.is_send && f.name.name == name) {
                 msg.push_str(&format!(
                     " — `{name}` is a send member of `{}`, so it is sent, not called: \
-                     `{name}@self(…)`",
+                     `self.{name}(…)`",
                     h.name.name
                 ));
             }
@@ -23602,7 +23600,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let matched = crate::handler_member_faces(&decls, f);
             let Some((first, first_idx)) = matched.first().copied() else {
                 // [actor-private-send] A `send fn` no face declares is a
-                // **private** member: reachable by `k@self(…)` and
+                // **private** member: reachable by `self.k(…)` and
                 // `replyto k(…)` only, with a message and continuation
                 // variant of its own in the emitters (user decision
                 // 2026-09-27). Nothing to check against a face here.
@@ -24517,7 +24515,29 @@ impl<'p, 'r> Checker<'p, 'r> {
         !self.lambda_ctx.is_empty()
     }
 
-    /// [actor-self-send] `k@self(args)` — send a message to **the actor this
+    /// [handler-init] The faces of the handler being checked that are actor
+    /// effects, in declaration order: what `self` is the address under. A plain
+    /// face is left out (a monitor has no address).
+    fn handler_actor_faces(&self, h: &ast::HandlerDecl) -> Vec<Ty> {
+        h.of
+            .iter()
+            .zip(&self.handler_ofs)
+            .filter(|(of, _)| {
+                let base = match of {
+                    ast::Type::Named { base, .. } => base,
+                    ast::Type::QualifiedGroup { base, .. } => match base.as_ref() {
+                        ast::Type::Named { base, .. } => base,
+                        _ => return false,
+                    },
+                    _ => return false,
+                };
+                self.scope.effects.get(base.name.name.as_str()).is_some_and(|e| e.is_actor)
+            })
+            .map(|(_, ty)| ty.clone())
+            .collect()
+    }
+
+    /// [actor-self-send] `self.k(args)` — send a message to **the actor this
     /// member belongs to**: the one thing a member cannot say with an
     /// unqualified call, since that would be self-dispatch (a handler has no
     /// way to reach its own instance) rather than a message.
@@ -24536,7 +24556,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             let detail = if self.in_lambda() {
                 " — and a lambda is not one: a function value runs wherever it is \
-                 called, so `@self` names nothing there"
+                 called, so `self` names nothing there"
             } else {
                 ""
             };
@@ -24575,7 +24595,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [actor-mixed-handler] Inside a mixed handler's **sync** member the
         // explicit spelling means what the bare call means — a send to the
         // servant through the façade value's addr — so it is the same
-        // `Callee::OwnSend` and lowering (user decision 2026-09-19: `@self`
+        // `Callee::OwnSend` and lowering (user decision 2026-09-19: `self.k(…)`
         // is the disambiguator, in both member kinds).
         self.record_callee(self.key(span), Callee::OwnSend { member: key });
         // [actor-send-fn] A send answers nothing.
@@ -25222,7 +25242,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// **Ambiguity is refused, not resolved** (the same decision): a name
     /// that is *also* a member of an effect available in this body — one of
     /// the handler's dependencies, which a send member sees — must say
-    /// which it means: `k@self(…)` for the servant, `k@Effect(…)` for the
+    /// which it means: `self.k(…)` for the servant, `k@Effect(…)` for the
     /// effect [effect-at].
     fn check_servant_send(&mut self, id: &'p Ident, args: &[&'p Expr], span: Span) -> Option<Ty> {
         // Façade context (sync member) or servant context (send member)?
@@ -26339,7 +26359,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // value and none transfers control out of the enclosing block: a
             // `spawn` yields an `Eff`, a `replyto` a token, and a `waitfor`
             // yields what was sent to its token — whatever its block does.
-            // [actor-self-send] `k@self` is a callee, so it is a leaf here.
+            // [actor-self-send] `self.k` is a callee, so it is a leaf here.
             | Expr::SelfScoped { .. }
             | Expr::SelfAddr { .. }
             | Expr::Spawn { .. }
@@ -26449,7 +26469,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // value and none transfers control out of the enclosing block: a
             // `spawn` yields an `Eff`, a `replyto` a token, and a `waitfor`
             // yields what was sent to its token — whatever its block does.
-            // [actor-self-send] `k@self` is a callee, so it is a leaf here.
+            // [actor-self-send] `self.k` is a callee, so it is a leaf here.
             | Expr::SelfScoped { .. }
             | Expr::SelfAddr { .. }
             | Expr::Spawn { .. }
@@ -35874,7 +35894,7 @@ fn collect_binder_arg_sites<'p>(
                 // Dot-notation: the receiver is the first declared parameter.
                 Expr::Field { field, .. } => (Some(field.name.as_str()), 1),
                 // The selectors name the same member: `total@Counter(out)`,
-                // `total@core.x(out)`, `k@self(out)` [effect-at]
+                // `total@core.x(out)`, `self.k(out)` [effect-at]
                 // [fn-overload-at] [actor-self-send]. A selector with a
                 // receiver is dot-notation, so it shifts too.
                 Expr::Scoped { base, name, .. } => (
@@ -40712,7 +40732,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
                 // Each requested effect must be one `base` carries.
-                for w in &want {
+                for w in want.iter().filter(|_| !base_ty.is_unknown()) {
                     if !have.iter().any(|h| h == w) {
                         self.error(
                             *span,
@@ -40814,30 +40834,63 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(*span, messages::actor_self_send_member_value(&name.name));
                 Ty::Unknown
             }
-            // [handler-init] `self@Face`: the enclosing handler's own address
-            // as one of its actor faces. Legal inside a handler's members
-            // (init included); the handler becomes spawn-only, since only an
-            // activation has an address to read.
+            // [handler-init] `self`: the enclosing handler's own address under
+            // every actor face it implements, `eff[F1, …, Fn]`, which fits a
+            // place wanting one face by set-subsumption; `self[Face]` is the
+            // projection. Legal inside a handler's members (init included); the
+            // handler becomes spawn-only, since only an activation has an
+            // address to read.
             Expr::SelfAddr { face, span } => {
                 let Some(h) = self.own_handler else {
                     self.error(*span, messages::actor_self_send_address_outside_member());
                     return Ty::Unknown;
                 };
-                let Some(ty) = self.lower_effect_ref(face) else {
-                    return Ty::Unknown;
-                };
-                let is_actor_face = self
-                    .scope
-                    .effects
-                    .get(face.name.name.as_str())
-                    .is_some_and(|e| e.is_actor);
-                if !self.handler_ofs.iter().any(|of| *of == ty) || !is_actor_face {
-                    let faces: Vec<String> = self.handler_ofs.iter().map(|t| t.to_string()).collect();
-                    self.error(
-                        *span,
-                        messages::actor_self_send_no_face(&ty, &h.name.name, &faces.join("`, `")),
-                    );
-                    return Ty::Unknown;
+                let mut faces = self.handler_actor_faces(h);
+                match face {
+                    // `self[Face]`: the address as the one face named, which the
+                    // handler must implement as an actor effect.
+                    Some(face) => {
+                        let Some(ty) = self.lower_effect_ref(face) else {
+                            return Ty::Unknown;
+                        };
+                        if !faces.contains(&ty) {
+                            let all: Vec<String> = self.handler_ofs.iter().map(|t| t.to_string()).collect();
+                            self.error(*span, messages::actor_self_send_no_face(&ty, &h.name.name, &all.join("`, `")));
+                            return Ty::Unknown;
+                        }
+                        faces = vec![ty];
+                    }
+                    None if faces.is_empty() => {
+                        let all: Vec<String> = self.handler_ofs.iter().map(|t| t.to_string()).collect();
+                        self.error(*span, messages::actor_self_send_no_actor_face(&h.name.name, &all.join("`, `")));
+                        return Ty::Unknown;
+                    }
+                    // By set-subsumption `self` fits a place wanting some of its
+                    // faces (`registry.join(self)`): it is the address under
+                    // those, as `self[Face]` would be.
+                    None => {
+                        // A wanted face still holding a type variable (a generic
+                        // parameter `eff[ActorGroup<E>]`) is the one face it
+                        // unifies with, when only one does.
+                        let mut wanted: Vec<Ty> = Vec::new();
+                        if let Some(exp) = expected {
+                            if self.collect_handle_tuple(exp, &mut wanted) && !wanted.is_empty() {
+                                let picked: Option<Vec<Ty>> = wanted
+                                    .iter()
+                                    .map(|w| {
+                                        let fits: Vec<&Ty> = faces.iter().filter(|f| *f == w || unify(w, f, &mut HashMap::new())).collect();
+                                        match fits.as_slice() {
+                                            [one] => Some((*one).clone()),
+                                            _ => None,
+                                        }
+                                    })
+                                    .collect();
+                                if let Some(picked) = picked {
+                                    faces = picked;
+                                }
+                            }
+                        }
+                    }
                 }
                 // The address exists only when the instance runs as an actor:
                 // a `use` of this handler is refused where the binding is
@@ -40847,7 +40900,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if self.record {
                     self.parking_log.push(key);
                 }
-                Ty::named_plain(EFF_TYPE.to_string(), vec![ty])
+                crate::types::handle_over(&faces)
             }
             // [actor-replyto] A parked one-shot continuation targeting a
             // member of the enclosing handler; its value is the linear token.
@@ -52779,7 +52832,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // reaching a target-language method means declaring it (in an effect
         // a `platform handler` implements), so an unknown name here is an
         // error, not interop pass-through [call-resolve].
-        // [actor-self-send] `k@self(args)` — a message to the actor the
+        // [actor-self-send] `self.k(args)` — a message to the actor the
         // enclosing member belongs to. A selector, so it arrives as its own
         // callee shape rather than as a receiver that has to be told apart
         // from a value.
@@ -52956,7 +53009,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // servant — resolved before the general ladder (the handler's
             // members are the innermost declaration scope), after locals
             // (which shadow, as they shadow everything). A collision with
-            // an available effect member is refused inside, naming `@self`.
+            // an available effect member is refused inside, naming `self.k(…)`.
             if let Some(ty) = self.check_servant_send(id, &arg_refs, span) {
                 return ty;
             }
@@ -55374,6 +55427,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 {
                     self.check_expr(a, exp.as_ref())
                 }
+                // [handler-init] `self` fits a position wanting some of its faces by
+                // set-subsumption (`registry.join(self)`): the concrete parameter
+                // type says which.
+                Expr::SelfAddr { face: None, .. } => self.check_expr(a, exp.as_ref()),
                 // [union-tag-apply] A tag application takes the parameter's type as its expected
                 // type when every candidate still in the running agrees on it (`take(Err "x")`
                 // into a `Result<Int, Str>`): a generic union's other arguments come from there.
@@ -58881,7 +58938,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [effect-available] A member call with no instance of its effect in
     /// scope, reported for what it is: inside a handler of that effect,
-    /// self-dispatch (whose remedy, for a send member, is `k@self(…)`); in a
+    /// self-dispatch (whose remedy, for a send member, is `self.k(…)`); in a
     /// façade member, one of the servant's dependencies; otherwise a missing
     /// handler.
     fn report_member_without_instance(&mut self, effect: &'p EffectDecl, member: &'p FnDecl, effect_key: &str, span: Span) {
@@ -58894,7 +58951,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             Some(of) => {
                 let remedy = if member.is_send {
                     format!(
-                        "send it to this actor instead: `{}@self(…)`, which runs as its own later \
+                        "send it to this actor instead: `self.{}(…)`, which runs as its own later \
                          activation",
                         member.name.name
                     )

@@ -46,6 +46,7 @@ area!(dependent);
 area!(compare);
 area!(members);
 area!(actors);
+area!(handlers);
 area!(monitors);
 area!(mixed);
 area!(once);
