@@ -851,8 +851,8 @@ P0, P1 (parallel) ──> hard stop 1 ──> P2 ─┐
 | P8b | done | 479e08c3e | notes/NM-P8b.md |
 | P8c | done | ce256de7c, 75294eeb0, 38ada0412, bf7717057 | notes/NM-P8c.md; no `@` left |
 | P8d | done | b2000e14b | notes/NM-P8d.md |
-| P9 | running | | |
-| P10 | not started | | |
+| P9 | done | ae3b401a7, c069b4a1c, 6109bb714, 4b7ff6ea0 | notes/NM-P9.md; nextest 1095/1098, the 3 fixed |
+| P10 | running | | hard stop 4 |
 
 ## 12. How the plan retires
 
