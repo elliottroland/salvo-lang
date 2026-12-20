@@ -74,9 +74,7 @@ import splitter's `trailing_upper > 2` cap gone). **P4b landed** (handler method
 
 ### Then: error traces (ERROR_TRACES.md)
 
-A survey; its questions (Q1–Q8, with Q2 split into Q2a–Q2c) are open. Recommendation: record the error path and show it in
-`salvo test` reports, carried with the failure and kept in a caught `Err` (option C2), with a cause form of `throw` for a
-caught-and-replaced error.
+Decided (ERROR_TRACES.md section 0, user 2026-12-17): the error path is recorded in every program and carried with the failure (C2), `throw(m, cause = r)` chains a caught failure, `error_trace(r)` returns an `ErrorTrace` with a readable `to_str`, generated Kotlin propagates throws through a sealed `ControlFlow` as Rust does, `salvo test` prints the trace. The build plan is ERROR_TRACES_PLAN.md (in review); it starts after the naming merge.
 
 ### Then: call ambiguity, call-argument lifting and `over` as sugar
 
@@ -89,6 +87,10 @@ After naming and error traces; the user wants the three designed together (2026-
 - **Function-call ambiguity in general**: the user wants to rethink how ambiguity is handled (G5, the silent pick, is made an error in naming P2); the `over` change may be made with it.
 - **`pick(1, None, c)` and the unifier's two kinds of meeting** (left by NV3, 2026-12-17, [type-union-join]): `pick(1, None, c)` is refused though `if c { 1 } else { None }` is an `Int?`. A type variable met by several arguments should join (as branches do), but the unifier also meets `None` as an arm of an optional pattern (`flat<T>(t: T??)` over `get(xs, i)`'s `Int??`), where joining binds `T` to an optional and `flat(get(xs, i))` becomes `Int??` (std's doc example of `flat`). Fix: tell the join (several arguments, one variable) apart from the arm-wise match (one argument's arms against a union pattern, which stays exact) in `unify_inner`'s union forms. Written `pick<Int?>(1, None, c)` works.
 
+
+### Then: actor faults name their actor and member (ERROR_TRACES.md Q6)
+
+After the call-ambiguity item (user, 2026-12-17). Today an actor that traps with nobody watching prints `salvo: an uncaught fault on pool 1: salvo: negative at main:7:9`, naming the trap but not which actor or member ran, nor who sent the message. Add the actor's name and the member to the fault line (`… on pool 1 in Worker.double: …`), perhaps the sender.
 ### 0ea — Handler method signatures are checked only in a namespace (found by naming P4b, 2026-12-19)
 
 A flat handler method is matched to an effect's member by name (and, among overloads, by written parameter types), and its own signature is not

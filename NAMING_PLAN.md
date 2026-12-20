@@ -850,8 +850,8 @@ P0, P1 (parallel) ──> hard stop 1 ──> P2 ─┐
 | P8a | done | be35a23a4, b2f901106, 4453e223a | batch 2 green but P9; hard stop 3 passed (decision 18) |
 | P8b | done | 479e08c3e | notes/NM-P8b.md |
 | P8c | done | ce256de7c, 75294eeb0, 38ada0412, bf7717057 | notes/NM-P8c.md; no `@` left |
-| P8d | running | | decision 19 |
-| P9 | not started | | |
+| P8d | done | b2000e14b | notes/NM-P8d.md |
+| P9 | running | | |
 | P10 | not started | | |
 
 ## 12. How the plan retires
