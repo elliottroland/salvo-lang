@@ -6,11 +6,11 @@
 // a mixed value [interp-union] is filled arm by arm inside an interpolation.
 
 //--- a_plain_call_is_refused_and_over_fills_it
-fn show(n: Int) [] -> Str {
+fn Int.show(n: Int) [] -> Str {
     return "int ${n}"
 }
 
-fn show(s: Str) [] -> Str {
+fn Str.show(s: Str) [] -> Str {
     return "str ${s}"
 }
 
@@ -96,17 +96,17 @@ type StrOrInt = Str | Int
 struct Circle { r: Int }
 struct Square { side: Int }
 
-fn to_str(c: Circle) [] -> Str {
+fn Circle.to_str(c: Circle) [] -> Str {
     return "circle"
 }
 
-fn to_str(q: Square) [] -> Str {
+fn Square.to_str(q: Square) [] -> Str {
     return "square"
 }
 
 type Shape = Circle | Square
 
-fn to_str(s: Shape) [] -> Str {
+fn Shape.to_str(s: Shape) [] -> Str {
     return "shape"
 }
 
@@ -193,11 +193,11 @@ type StrOrInt = Str | Int : ToStr<self> by auto/
 struct A { x: Int }
 struct B { x: Int }
 
-fn to_str(a: A) [] -> Str {
+fn A.to_str(a: A) [] -> Str {
     return "a"
 }
 
-fn to_str(b: B) [] -> Str {
+fn B.to_str(b: B) [] -> Str {
     return "b"
 }
 

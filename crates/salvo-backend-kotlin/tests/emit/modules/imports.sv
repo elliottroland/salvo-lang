@@ -42,21 +42,21 @@ export fn area(w: Int, h: Int) -> Int {
     return w * h
 }
 
-//--- aliased_import_of_mangled_overload_keeps_suffix
-// [kt-imports] [fn-emit-name] An aliased import of a fn with a mangled
-// qualified overload: each call names its overload's mangled name, fully
+//--- aliased_import_of_namespaced_fns_keeps_the_namespace
+// [kt-imports] [fn-emit-name] An aliased import of a fn with a namespaced
+// qualified overload: each call names its function's namespaced name, fully
 // qualified.
 import lib/shout as holler
 import lib/loud
 
 fn main() [use] -> None {
     use StdConsole
-    // [kt-ir] [fn-emit-name] The aliased calls name the mangled overloads
+    // [kt-ir] [fn-emit-name] The aliased calls name the namespaced functions
     // of the declaring module, fully qualified.
-    //~ emits(main.kt): salvo.lib.shout__Str_("hi")
+    //~ emits(main.kt): salvo.lib.Str_shout("hi")
     println(holler("hi"))
     let l = loud("hey")
-    //~ emits(main.kt): salvo.lib.shout__LoudStr_(l)
+    //~ emits(main.kt): salvo.lib.Loud_shout(l)
     println(holler(l))
 }
 // FILE: lib.sv
@@ -67,11 +67,11 @@ export fn loud(s: Str) -> +Loud Str
     return s
 }
 
-export fn shout(s: Str) -> Str
+export fn Str.shout(s: Str) -> Str
 => !s {
     return s
 }
 
-export fn shout(s: Loud Str) -> Str {
+export fn Loud.shout(s: Loud Str) -> Str {
     return "${s}!"
 }

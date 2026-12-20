@@ -110,9 +110,8 @@ fn a_leak_names_the_member_as_the_discharge() [Sink] -> Int {
     return peek(t)
 }
 
-// [linear-group] An **overloaded** consuming member gives each of its bodies
-// its *own* contract: `close(InStream)` ends an `InStream`, not an
-// `OutStream` — the fs shape exactly [effect-member-overload].
+// [linear-group] Each consuming member gives its body its *own* contract:
+// `close_in(InStream)` ends an `InStream`, not an `OutStream` — the fs shape.
 linear struct InStream {
     handle: Int
 }
@@ -122,17 +121,17 @@ linear struct OutStream {
 }
 
 effect Fs {
-    fn close(s: InStream) -> Str => !s
-    fn close(s: OutStream) -> Str => !s
+    fn close_in(s: InStream) -> Str => !s
+    fn close_out(s: OutStream) -> Str => !s
 }
 
 handler MemFs for Fs {
-    fn close(s: InStream) -> Str => !s {
+    fn close_in(s: InStream) -> Str => !s {
         //~ error[ir-linear-check:leak-at-exit]
         let _other = OutStream { handle: 9 }
         return "in"
     }
-    fn close(s: OutStream) -> Str => !s {
+    fn close_out(s: OutStream) -> Str => !s {
         return "out"
     }
 }

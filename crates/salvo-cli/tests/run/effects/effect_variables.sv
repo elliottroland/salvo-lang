@@ -520,7 +520,7 @@ struct Pure : Gen<self> {
     n: Int
 }
 
-fn gen(p: Pure) -> Int {
+fn Pure.gen(p: Pure) -> Int {
     return p.n
 }
 
@@ -528,7 +528,7 @@ struct Loud : Gen<self, [Console]> {
     n: Int
 }
 
-fn gen(l: Loud) [Console] -> Int {
+fn Loud.gen(l: Loud) [Console] -> Int {
     println("loud ${l.n}")
     return l.n
 }

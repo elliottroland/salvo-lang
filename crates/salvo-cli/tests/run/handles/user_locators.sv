@@ -20,11 +20,11 @@ fn size<T>(list: ArrayList<T>) -> Int {
     return list.len
 }
 
-fn get<T>(list: ArrayList<T>, i: Idx(list) Int) -> T in list {
+fn Idx.get<T>(list: ArrayList<T>, i: Idx(list) Int) -> T in list {
     return list.items[i]
 }
 
-fn get<T>(list: ArrayList<T>, i: Int) -> (T in list)? {
+fn ArrayList.get<T>(list: ArrayList<T>, i: Int) -> (T in list)? {
     if i is Idx(list) { return list.items[i] }
     return None
 }
@@ -107,7 +107,7 @@ fn size<T>(list: ArrayList<T>) -> Int {
     return list.len
 }
 
-fn get<T>(list: ArrayList<T>, i: Int) -> (T in list)? {
+fn ArrayList.get<T>(list: ArrayList<T>, i: Int) -> (T in list)? {
     if i is Idx(list) { return list.items[i] }
     return None
 }
@@ -140,7 +140,7 @@ fn bucket_of<K, V>(map: HashMap<K, V>(?hash, ?eq), key: K) -> Int {
     return to_int(((hash(key) % n) + n) % n)
 }
 
-fn get<K, V>(map: HashMap<K, V>(?hash, ?eq), key: K) -> (V in map)? {
+fn HashMap.get<K, V>(map: HashMap<K, V>(?hash, ?eq), key: K) -> (V in map)? {
     let bucket = get(map.buckets, bucket_of(map, key)) ?: unreachable!()
     for e in bucket {
         if e.key == key { return e.value }

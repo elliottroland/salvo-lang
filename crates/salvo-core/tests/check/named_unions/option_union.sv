@@ -81,7 +81,7 @@ fn outer_none() [] -> Int?? {
 //--- a_union_and_an_optional_are_ambiguous_for_a_plain_value
 type Number = Int | Long
 
-fn f(n: Number) [] -> Int => n {
+fn Number.f(n: Number) [] -> Int => n {
     return 1
 }
 
@@ -89,7 +89,7 @@ fn f(n: Int?) [] -> Int => n {
     return 2
 }
 
-fn g(n: Int) [] -> Int => n {
+fn Int.g(n: Int) [] -> Int => n {
     return 1
 }
 

@@ -438,7 +438,7 @@ struct League canbe Mut {
 
 // A custom container's own accessor: the handle's path runs through a map
 // slot, or through a field.
-fn get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
+fn League.get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
     if n < 0 {
         return get(l.bench, -n - 1)
     }
@@ -474,7 +474,7 @@ struct Cell canbe Mut { v: Int }
 struct Inner canbe Mut { c: List<Mut Cell> }
 struct Outer canbe Mut { tag: Str, b: Inner }
 
-fn get(a: Outer, index: Int) [] -> (Mut Cell in a)? => a, index {
+fn Outer.get(a: Outer, index: Int) [] -> (Mut Cell in a)? => a, index {
     return get(a.b.c, index)
 }
 

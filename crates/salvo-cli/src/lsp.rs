@@ -4825,9 +4825,9 @@ pub(crate) fn fn_signature(program: &Program, checked: &Checked, key: DeclId) ->
 }
 
 /// [lsp-hover-iter-fn] Whether `f` is the `next` an `iter fn` became: it
-/// carries the state's name, and its one parameter is the generated `__p_`.
+/// is named `State.next` for the state's name, and its one parameter is the generated `__p_`.
 pub(crate) fn is_generated_next(f: &FnDecl) -> bool {
-    f.iter_state_name.is_some() && f.name.name == "next" && f.params.len() == 1 && f.params[0].name.name == "__p_"
+    f.iter_state_name.as_ref().is_some_and(|s| f.name.name == format!("{}.next", s.name)) && f.params.len() == 1 && f.params[0].name.name == "__p_"
 }
 
 /// [lsp-hover-iter-fn] The minter and the `next` an `iter fn` became, found

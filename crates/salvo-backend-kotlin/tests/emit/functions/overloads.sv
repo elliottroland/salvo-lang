@@ -1,25 +1,25 @@
 // Overloads [kt-fn-mangling]: dispatch is the checker's, not Kotlin's.
 
-//--- every_emitted_overload_gets_its_own_kotlin_name
-// [kt-fn-mangling] [fn-overload] Every emitted overload of a name gets a
-// unique Kotlin name, so Kotlin never re-resolves a call the checker
+//--- every_namespaced_function_gets_its_own_kotlin_name
+// [kt-fn-mangling] [fn-unique] Every emitted function gets a
+// unique Kotlin name (its namespace and base name), so Kotlin never re-resolves a call the checker
 // already resolved. Sharing the name let Kotlin apply *its* lattice:
 // `iter(list)` lowers to the identity, so the `List` overload's
 // `twice(xs.iter(), f)` emitted `twice(xs, f)`, whose most specific
 // Kotlin candidate is the `List` overload itself — an infinite recursion,
 // with no diagnostic anywhere [backend-never-wrong].
-// Two overloads the *checker* tells apart by Salvo types — a pass and the
-// `List` it walks — where the `List` overload **delegates** to the pass one.
+// Two functions of one base name the *checker* tells apart by Salvo types — a pass and the
+// `List` it walks — where the `List` function **delegates** to the pass one.
 // (`OVERLOAD_DELEGATION` in codegen_tests.rs.)
-//~ emits: fun twice__ListIter_Fn_(p: salvo.std.core.list.ListIter<Int>
-fn twice(p: Mut ListIter<Int>(?l), f: (Int) -> Int) -> Mut List<Int> => p: Mut, f {
+//~ emits: fun ListIter_twice(p: salvo.std.core.list.ListIter<Int>
+fn ListIter.twice(p: Mut ListIter<Int>(?l), f: (Int) -> Int) -> Mut List<Int> => p: Mut, f {
     return map(p, f)
 }
 
-//~ emits: fun twice__List_Fn_(xs: List<Int>
-fn twice(xs: List<Int>, f: (Int) -> Int) -> Mut List<Int> => f, !xs {
+//~ emits: fun List_twice(xs: List<Int>
+fn List.twice(xs: List<Int>, f: (Int) -> Int) -> Mut List<Int> => f, !xs {
     // The delegation calls the *other* overload, by its own name.
-    //~ emits: return salvo.main.twice__ListIter_Fn_(
+    //~ emits: return salvo.main.ListIter_twice(
     return twice(iter(xs), f)
 }
 

@@ -45,8 +45,8 @@ fn main() [use] {
 //--- a_narrowed_name_ranks_as_its_union
 type Number = Int | Long | Double
 
-fn f(x: Int) [] -> Str { return "int" }
-fn f(x: Number) [] -> Str { return "number" }
+fn Int.f(x: Int) [] -> Str { return "int" }
+fn Number.f(x: Number) [] -> Str { return "number" }
 fn g(x: Number) [] -> Str { return "g" }
 fn h(x: Int) [] -> Str { return "h" }
 
@@ -463,8 +463,8 @@ fn show(c: Cmd) [] -> Str {
     return "stop"
 }
 
-fn pick(x: Cmd) [] -> Str { return "cmd" }
-fn pick(x: Int) [] -> Str { return "int" }
+fn Cmd.pick(x: Cmd) [] -> Str { return "cmd" }
+fn Int.pick(x: Int) [] -> Str { return "int" }
 
 fn whole(c: Cmd) [] -> Str => !c {
     if c is Move {

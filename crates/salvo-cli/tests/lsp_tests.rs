@@ -1703,20 +1703,20 @@ fn hold<T canbe linear>(value: T) -> T => !value {
     return value
 }
 
-fn describe(n: Int) -> Str {
+fn Int.describe(n: Int) -> Str {
     return \"int\"
 }
 
-fn describe(s: Str) -> Str => !s {
+fn Str.describe(s: Str) -> Str => !s {
     return s
 }
 
-// Two members of one effect sharing a name, which is the shape `read_to` has
-// in `fs` [effect-member-overload].
+// Two effects sharing a member name, which is the shape `close` has in
+// `fs` [effect-member-overload].
 effect Store {
     fn keep(n: Int) -> Bool => n
-    fn keep(s: Str) -> Bool => s
 }
+effect Shelf { fn keep(s: Str) -> Bool => s }
 
 fn main() [use] -> None {
     use StdConsole()
@@ -1771,16 +1771,16 @@ fn main() [use] -> None {
     // module they come from — and does not list itself.
     let value = hover(&mut lsp, 43, &uri, 32, 29);
     assert!(
-        value.starts_with("```salvo\nfn describe(n: Int) -> Str"),
+        value.starts_with("```salvo\nfn Int.describe(n: Int) -> Str"),
         "expected the resolved overload first: {value}"
     );
     assert!(
         value.contains("Also visible under this name:")
-            && value.contains("fn describe(s: Str) -> Str"),
+            && value.contains("fn Str.describe(s: Str) -> Str"),
         "expected the other overload listed: {value}"
     );
     assert!(
-        value.matches("fn describe(n: Int)").count() == 1,
+        value.matches("fn Int.describe(n: Int)").count() == 1,
         "the resolved overload must not repeat in the list: {value}"
     );
 
@@ -1794,7 +1794,7 @@ fn main() [use] -> None {
     );
     assert!(
         value.contains("Also visible under this name:")
-            && value.contains("`fn keep(s: Str) -> Bool` — of effect `Store`"),
+            && value.contains("`fn keep(s: Str) -> Bool` — of effect `Shelf`"),
         "expected the sibling member listed: {value}"
     );
 
@@ -1819,12 +1819,12 @@ fn hover_shows_doc_comments_of_sibling_overloads() {
     // Line numbers matter below; keep this source in sync with them.
     let source = "\
 // Describes an amount as a count.
-fn describe(n: Int) -> Str {
+fn Int.describe(n: Int) -> Str {
     return \"int\"
 }
 
 // Describes an amount as free text.
-fn describe(s: Str) -> Str => !s {
+fn Str.describe(s: Str) -> Str => !s {
     return s
 }
 
@@ -1855,7 +1855,7 @@ fn main() [use] -> None {
     // Hovering the resolved `Int` overload at the call site in `main`.
     let value = hover(&mut lsp, 50, &uri, 12, 13);
     assert!(
-        value.starts_with("```salvo\nfn describe(n: Int) -> Str"),
+        value.starts_with("```salvo\nfn Int.describe(n: Int) -> Str"),
         "expected the resolved overload first: {value}"
     );
     assert!(
@@ -1864,7 +1864,7 @@ fn main() [use] -> None {
     );
     assert!(
         value.contains("Also visible under this name:")
-            && value.contains("fn describe(s: Str) -> Str")
+            && value.contains("fn Str.describe(s: Str) -> Str")
             && value.contains("Describes an amount as free text."),
         "expected the sibling's doc comment inside the overload list: {value}"
     );
@@ -5745,8 +5745,8 @@ fn an_over_call_hovers_and_references_through_its_leaves() {
     std::fs::create_dir_all(&root).unwrap();
     // Line numbers matter below; keep this source in sync with them.
     let source = "\
-fn pad(s: Int, n: Long) -> Str { return \"int\" }
-fn pad(s: Str, n: Long) -> Str { return \"str\" }
+fn Int.pad(s: Int, n: Long) -> Str { return \"int\" }
+fn Str.pad(s: Str, n: Long) -> Str { return \"str\" }
 fn padded(u: Int | Str) -> Str {
     return pad(u, 40) over Int | Str
 }
@@ -5798,9 +5798,9 @@ struct Num { value: Int }
 // The parts keys are compared by.
 over Key = Num | *
 over More = Key | (Str, Num)
-fn same(a: Num, b: Num) [] -> Bool { return true }
-fn same(a: Str, b: Str) [] -> Bool { return a == b }
-fn same(a: Str, b: Num) [] -> Bool { return false }
+fn Num.same(a: Num, b: Num) [] -> Bool { return true }
+fn Str.same(a: Str, b: Str) [] -> Bool { return a == b }
+fn Int.same(a: Str, b: Num) [] -> Bool { return false }
 fn key_eq(a: Num | Str, b: Num | Str) [] -> Bool { return same(a, b) over More else { false } }
 fn plain(a: Num | Str, b: Num | Str) [] -> Bool { return same(a, b) over Key else { false } }
 
@@ -5845,8 +5845,8 @@ fn a_carved_function_value_references_its_leaves_functions() {
     let uri = format!("file://{}", root.join("main.sv").display());
     // Line numbers matter below; keep this source in sync with them.
     let text = "\
-fn pad(s: Int) -> Str { return \"int\" }
-fn pad(s: Str) -> Str { return \"str\" }
+fn Int.pad(s: Int) -> Str { return \"int\" }
+fn Str.pad(s: Str) -> Str { return \"str\" }
 fn apply<T, R>(x: T, g: (v: T) -> R) -> R { return g(x) }
 fn padded(u: Int | Str) -> Str {
     return apply(u, pad over Int | Str)

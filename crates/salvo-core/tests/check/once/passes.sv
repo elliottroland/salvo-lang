@@ -13,7 +13,7 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Int? => c: Mut {
+fn Countdown.next(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
         return None
     }
@@ -51,7 +51,7 @@ struct Undeclared canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Undeclared) -> Int? => c: Mut {
+fn Undeclared.next(c: Mut Undeclared) -> Int? => c: Mut {
     return None
 }
 
@@ -84,7 +84,7 @@ struct Plain canbe Mut {
     n: Int
 }
 
-fn next(c: Mut Plain) -> Int => c: Mut { return 1 }
+fn Plain.next(c: Mut Plain) -> Int => c: Mut { return 1 }
 
 fn go_plain(c: Mut Plain) -> None => c: Mut {
     //~ error[iter-resolve:not-iterable]
@@ -99,13 +99,13 @@ struct Other canbe Mut {
     n: Int
 }
 
-fn next(o: Mut Other) -> Str? => o: Mut { return None }
+fn Other.next(o: Mut Other) -> Str? => o: Mut { return None }
 
 struct Both canbe Mut {
     n: Int
 }
 
-fn next(c: Mut Both) -> Int? => c: Mut { return None }
+fn Both.next(c: Mut Both) -> Int? => c: Mut { return None }
 
 fn iter(c: Both) -> Mut Other => c { return Mut Other { n: 0 } }
 

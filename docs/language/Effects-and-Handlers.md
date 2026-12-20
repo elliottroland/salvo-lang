@@ -265,38 +265,36 @@ handler, when the position's type picks it over any function named `show`;
 `Fmt.show` names it outright. Away from such a position (`let v = show`) a
 member is not a value.
 
-**Overloaded members.** Within a *single* effect a member name may recur
-too, as an ordinary **overload**: one name, different parameter types, picked
-by the argument types like any function overload.
+**One member name per effect.** An effect is the namespace of its members, so a
+member name is declared once in it, whatever its parameters. A second member of
+the name is `fn-unique:duplicate-name`, naming the effect:
 
 ```salvo
 effect Files {
     fn close(s: InStream) -> Result<None, Checked<FsError>> => !s
-    fn close(s: OutStream) -> Result<None, Checked<FsError>> => !s
+    fn close(s: OutStream) -> Result<None, Checked<FsError>> => !s   // error: two `close` in `Files`
 }
 ```
 
-std's own [`Streams`](../../lib/std/stream.sv#effect-streams) does not overload
-its members this way: the pairs that differ only by `InStream` against
-`OutStream`, or by a `Mut Bytes` against a `Mut Str` buffer, are named apart
-(`in_close` and `out_close`, `in_position` and `out_position`,
-`read_to_bytes` and `read_to_str`), as are a handler's methods that implement
-them.
-
-Two members with the same name *and* the same parameter types are the error
-they look like: no call could tell them apart. The selector and the overload
-compose: `@Fs` picks the effect, the arguments pick the member.
+std's own [`Streams`](../../lib/std/stream.sv#effect-streams) names the pairs that
+differ only by `InStream` against `OutStream`, or by a `Mut Bytes` against a
+`Mut Str` buffer, apart (`in_close` and `out_close`, `in_position` and
+`out_position`, `read_to_bytes` and `read_to_str`), as are a handler's methods
+that implement them. Two members with the same name *and* the same parameter
+types are the same error in its older form: no call could tell them apart.
+Across effects the name may recur, and the selector composes with the arguments:
+`Fs.close(…)` picks the effect, and a bare `close(…)` ranks the members of every
+effect in scope by their arguments.
 
 **Not an actor effect's send members.** Each `send fn` of an `actor effect`
 is also a struct of its own, its message (`Inventory.Reserve` for `reserve`,
 see [Concurrency](Concurrency.md)), named after the member. Two send members
 of one actor effect therefore take two names, and names that stay distinct
-in CamelCase (`get_all` and `getAll` would both be `GetAll`). An actor
-effect's plain members overload as above, and two actor effects may each
-have a `send fn` of one name: each has its own messages.
+in CamelCase (`get_all` and `getAll` would both be `GetAll`). Two actor
+effects may each have a `send fn` of one name: each has its own messages.
 
 **Members and functions.** A member and an ordinary **function** may also
-share a name, and they are one overload set too. std's own filesystem names
+share a name, and they are one ranked set at a call. std's own filesystem names
 its members apart (`in_close` and `out_close` on
 [`Streams`](../../lib/std/stream.sv#effect-streams)) and keeps `close` for the
 function that closes a `Lines` iterator.
@@ -678,8 +676,8 @@ The rules the list brings with it are the ones you would guess:
   handler is bound one way or the other.
 
 Where two of the effects declare the same member *name*, one handler method
-may implement both when their signatures are identical, or two methods may
-implement them when the parameters differ (ordinary overloading). A handler
+may implement both when their signatures are identical, or each is written in
+its effect's namespace when they differ. A handler
 that needs a method for one effect alone writes it in that effect's
 namespace, since an effect is the namespace of its members: `fn A.close` is the
 method for the member `close` of `A` and for no other effect's.

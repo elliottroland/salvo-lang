@@ -515,7 +515,7 @@ fn the_ir_of_a_pick_tests_its_kept_arms_and_elses_the_last() {
 /// one that computes says to bind first.
 #[test]
 fn a_refused_call_over_a_union_names_over() {
-    let src = "struct A { x: Int }\nstruct B { x: Str }\n\nfn f(a: A) [] -> Int {\n    return a.x\n}\n\nfn f(b: B) [] -> Str {\n    return b.x.copy()\n}\n\n\
+    let src = "struct A { x: Int }\nstruct B { x: Str }\n\nfn A.f(a: A) [] -> Int {\n    return a.x\n}\n\nfn B.f(b: B) [] -> Str {\n    return b.x.copy()\n}\n\n\
                fn two(a: A, b: A) [] -> Int {\n    return 1\n}\n\n\
                fn next() [] -> Int {\n    return 1\n}\n\nfn add(n: Int, a: A) [] -> Int {\n    return n\n}\n\n\
                fn k(u: A | B, v: A | B) [] -> None {\n    let _a = f(u)\n    let _b = two(u, v)\n    let _c = add(next(), u)\n}\n
@@ -557,7 +557,7 @@ type IntOrStr = Int | Str
 /// overload with its payload [union-arm-reading].
 #[test]
 fn the_ir_of_an_over_call_has_a_branch_per_arm() {
-    let src = "struct A { x: Int }\nstruct B { x: Str }\n\nfn f(a: A) [] -> Int {\n    return a.x\n}\n\nfn f(b: B) [] -> Str {\n    return b.x.copy()\n}\n\n\
+    let src = "struct A { x: Int }\nstruct B { x: Str }\n\nfn A.f(a: A) [] -> Int {\n    return a.x\n}\n\nfn B.f(b: B) [] -> Str {\n    return b.x.copy()\n}\n\n\
                fn k(u: A | B) [] -> Int | Str {\n    return f(u) over *\n}\n
 type AOrB = A | B
 type IntOrStr = Int | Str
@@ -566,7 +566,7 @@ type IntOrStr = Int | Str
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(errors.is_empty(), "{errors:?}");
     let k = &text[text.find("fn k@main").expect("k")..];
-    for want in ["(read u is arm 0)", "u~1: A@main = u\n", "call f(A)@main(read u~1)", "u~2: B@main = u\n", "call f(B)@main(read u~2)"] {
+    for want in ["(read u is arm 0)", "u~1: A@main = u\n", "call A.f@main(read u~1)", "u~2: B@main = u\n", "call B.f@main(read u~2)"] {
         assert!(k.contains(want), "missing `{want}` in:\n{k}");
     }
 }

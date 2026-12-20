@@ -52,11 +52,6 @@ fn f(c: Bool) [] -> Json {
     return v
 }
 
-//--- return_overloads_over_a_payload_and_its_union_overlap
-fn read() [] -> Int { return 1 }
-//~ error[fn-overload-return:overlap]
-fn read() [] -> Number { return 1 }
-
 //--- the_most_specific_tagged_payload_still_takes_a_bare_value
 type U = A Int | B Number
 

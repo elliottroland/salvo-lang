@@ -93,11 +93,11 @@ qualifier Short(box: Box) for Key {
 
 // --- Overloads on a dependent claim ---
 
-fn open(box: Box, key: Inside(box) Key) [] -> Int => box, key {
+fn Inside.open(box: Box, key: Inside(box) Key) [] -> Int => box, key {
     return box.n
 }
 
-fn open(box: Box, key: Key) [] -> Int? => box, key {
+fn Box.open(box: Box, key: Key) [] -> Int? => box, key {
     return None
 }
 

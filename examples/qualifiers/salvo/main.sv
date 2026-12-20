@@ -45,13 +45,15 @@ fn celsius(degrees: Int) -> +Celsius Int {
     return degrees
 }
 
-// Overloading by qualifier: the more qualified signature is the more specific
-// one, so the claim decides which of these a call reaches [fn-overload-rank].
-fn describe(temp: Int) -> Str => temp {
+// A function refined by a claim lives in the claim's namespace, beside the
+// plain one under the same base name. A bare `describe(t)` ranks both: the
+// more qualified signature is the more specific one, so the claim decides
+// which of these a call reaches [fn-overload-rank].
+fn Int.describe(temp: Int) -> Str => temp {
     return "${temp} (no unit)"
 }
 
-fn describe(temp: Celsius Int) -> Str => temp {
+fn Celsius.describe(temp: Celsius Int) -> Str => temp {
     return "${temp}°C"
 }
 
@@ -112,15 +114,15 @@ fn touch(request: Mut Request) -> None => request: Mut {
     request.touches = request.touches + 1
 }
 
-fn handle(request: Request) -> Str => request {
+fn Request.handle(request: Request) -> Str => request {
     return "plain ${request.path}"
 }
 
-fn handle(request: Authenticated Request) -> Str => request {
+fn Authenticated.handle(request: Authenticated Request) -> Str => request {
     return "authenticated ${request.path}"
 }
 
-fn handle(request: Fresh Request) -> Str => request {
+fn Fresh.handle(request: Fresh Request) -> Str => request {
     return "fresh ${request.path}"
 }
 

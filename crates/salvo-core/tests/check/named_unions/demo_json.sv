@@ -147,11 +147,11 @@ fn put_one() -> Ok Json | Err JsonError {
 //--- an_optional_call_over_an_implicit_owns_its_result
 type Json = Str | Bool | Null
 
-fn to_json(str: Str) -> Json {
+fn Str.to_json(str: Str) -> Json {
     return str.copy()
 }
 
-fn to_json(bool: Bool) -> Json {
+fn Bool.to_json(bool: Bool) -> Json {
     return bool
 }
 
@@ -170,12 +170,6 @@ fn to_str(json: Object Map<Str, Json>) -> Str {
     return "object"
 }
 
-// The two spellings name the arms of one union instance, so the pair is one overload per instance.
-//~ error[fn-overload:same-union]
-fn to_str(json: Json.Array) -> Str {
-    return "array"
-}
-
 // FILE: other.sv
 import json/
 
@@ -184,8 +178,19 @@ fn to_str(json: Json.Object) -> Str {
     return "object"
 }
 
+//--- an_arm_written_through_its_union_has_the_same_home
+// FILE: json.sv
+export type Json = Object Map<Str, Json> | Array List<Json> | Str | Null
+
+// The arm written through its union is as much this file's as the arm written bare.
+fn to_str(json: Json.Array) -> Str {
+    return "array"
+}
+
+// FILE: other.sv
+import json/
+
 //~ error[op-unique-shape:outside-home]
-//~ error[fn-overload:same-union]
 fn to_str(json: Array List<Json>) -> Str {
     return "array"
 }
@@ -220,10 +225,10 @@ fn Json.eq(a: Json, b: Json) -> Bool {
 
 type J2 = Int | Null : Eq<self> by auto/
 
-fn show(j: Json) -> Str { return "json" }
-fn show(j: J2) -> Str { return "j2" }
-fn show(s: Str) -> Str { return "str" }
-fn show(b: Bool) -> Str { return "bool" }
+fn Json.show(j: Json) -> Str { return "json" }
+fn J2.show(j: J2) -> Str { return "j2" }
+fn Str.show(s: Str) -> Str { return "str" }
+fn Bool.show(b: Bool) -> Str { return "bool" }
 
 // [call-over-leaf] No `show` is declared for `Json.Null`, so its leaf would take the whole
 // `Json` back: refused (`show(J2)` is no candidate, the tag being `Json`'s).
@@ -269,7 +274,7 @@ fn main() -> None {
 type JsonError = Empty | UnexpectedEnd
 
 fn f(r: Ok Int | Err JsonError) -> Int { return 1 }
-fn f(e: JsonError) -> Int { return 2 }
+fn JsonError.f(e: JsonError) -> Int { return 2 }
 
 fn main() -> None {
     let _n = f(UnexpectedEnd)

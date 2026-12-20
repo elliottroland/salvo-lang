@@ -84,8 +84,8 @@ fn f(s: NonEmpty Str) [] -> Int {
 //--- the_exact_overload_still_wins
 type Text = Plain Str | Full NonEmpty Str
 
-fn show(s: Str) [] -> Int { return 1 }
-fn show(t: Text.Plain) [] -> Int { return 2 }
+fn Str.show(s: Str) [] -> Int { return 1 }
+fn Text.Plain.show(t: Text.Plain) [] -> Int { return 2 }
 
 fn f() [] -> Int {
     return show("x")

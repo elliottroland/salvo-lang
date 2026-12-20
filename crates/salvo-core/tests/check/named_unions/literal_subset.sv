@@ -33,11 +33,11 @@ fn calls() -> Int {
 type Method = "GET" | "POST"
 type Verb = "GET" | "PUT"
 
-fn describe(m: Method) -> Int {
+fn Method.describe(m: Method) -> Int {
     return 1
 }
 
-fn describe(v: Verb) -> Int {
+fn Verb.describe(v: Verb) -> Int {
     return 2
 }
 

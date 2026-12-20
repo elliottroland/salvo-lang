@@ -138,11 +138,11 @@ fn drop_a_tag(v: Verdict.Good) [] -> Int {
 //--- ranking_is_the_unions_first
 type Verdict = Good Int | Bad Str
 
-fn pick(x: Verdict.Good) [] -> Str {
+fn Verdict.Good.pick(x: Verdict.Good) [] -> Str {
     return "arm"
 }
 
-fn pick(x: Int) [] -> Int {
+fn Int.pick(x: Int) [] -> Int {
     return 1
 }
 

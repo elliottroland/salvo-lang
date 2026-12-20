@@ -51,7 +51,7 @@ fn countdown(from: Int) -> Mut Countdown {
 
 // Advancing is a mutation of the position, which is why the parameter is
 // `Mut` and is handed back with `=> p: Mut`.
-fn next(p: Mut Countdown) -> Int? => p: Mut {
+fn Countdown.next(p: Mut Countdown) -> Int? => p: Mut {
     if p.at <= 0 {
         return None
     }

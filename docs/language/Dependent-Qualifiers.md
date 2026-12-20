@@ -121,8 +121,9 @@ One `Idx` serves every container with a `size`: a `List`, a `Deque`, an
 *tested*, at the container the test names, so nothing about it shows in the
 type. `Idx(xs) Int` reads the same whatever `xs` is.
 
-Both functions are called `get`. Which one a call gets is ordinary overload
-resolution, ranked by the qualifier ([Qualifiers](Qualifiers.md),
+Both functions are called `get`, one in `List`'s namespace and one in `Idx`'s
+([claim namespaces](Names-and-Modules.md#claim-namespaces)). Which one a call gets
+is ordinary ranking by the written name, decided by the qualifier ([Qualifiers](Qualifiers.md),
 [Functions](Functions.md)):
 
 ```salvo

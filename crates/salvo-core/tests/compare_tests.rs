@@ -31,28 +31,28 @@ const STD_PRELUDE: &str = concat!(
     "export fns Ordered<T> {\n    fn cmp(a: T, b: T) -> Int\n}\n",
     "export fns Eq<T> {\n    fn eq(a: T, b: T) -> Bool\n}\n",
     "export fns Hashed<T> {\n    fn hash(value: T) -> Long\n    fn eq(a: T, b: T) -> Bool\n}\n",
-    "export intrinsic fn cmp(a: Int, b: Int) [] -> Int => a, b\n",
-    "export intrinsic fn cmp(a: Str, b: Str) [] -> Int => a, b\n",
-    "export intrinsic fn eq(a: Int, b: Int) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Str, b: Str) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Double, b: Double) [] -> Bool => a, b\n",
-    "export intrinsic fn hash(value: Int) [] -> Long => value\n",
-    "export intrinsic fn hash(value: Str) [] -> Long => value\n",
+    "export intrinsic fn Int.cmp(a: Int, b: Int) [] -> Int => a, b\n",
+    "export intrinsic fn Str.cmp(a: Str, b: Str) [] -> Int => a, b\n",
+    "export intrinsic fn Int.eq(a: Int, b: Int) [] -> Bool => a, b\n",
+    "export intrinsic fn Str.eq(a: Str, b: Str) [] -> Bool => a, b\n",
+    "export intrinsic fn Double.eq(a: Double, b: Double) [] -> Bool => a, b\n",
+    "export intrinsic fn Int.hash(value: Int) [] -> Long => value\n",
+    "export intrinsic fn Str.hash(value: Str) [] -> Long => value\n",
     "export intrinsic fn to_long(value: Int) [] -> Long => value\n",
 ),
     // [op-equality] [op-order] What the comparison operators call.
-    "export intrinsic fn eq(a: Long, b: Long) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
-    "export intrinsic fn cmp(a: Long, b: Long) [] -> Int => a, b\n",
+    "export intrinsic fn Long.eq(a: Long, b: Long) [] -> Bool => a, b\n",
+    "export intrinsic fn Bool.eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
+    "export intrinsic fn Long.cmp(a: Long, b: Long) [] -> Int => a, b\n",
     // [op-arith] [op-pow] What the arithmetic operators call.
-    "export intrinsic fn plus(a: Int, b: Int) [] -> Int => a, b\n",
-    "export intrinsic fn plus(a: Long, b: Long) [] -> Long => a, b\n",
-    "export intrinsic fn minus(a: Int, b: Int) [] -> Int => a, b\n",
-    "export intrinsic fn minus(a: Long, b: Long) [] -> Long => a, b\n",
-    "export intrinsic fn times(a: Int, b: Int) [] -> Int => a, b\n",
-    "export intrinsic fn times(a: Long, b: Long) [] -> Long => a, b\n",
-    "export intrinsic fn divide(a: Int, b: Int) [] -> Int => a, b\n",
-    "export intrinsic fn divide(a: Long, b: Long) [] -> Long => a, b\n",
+    "export intrinsic fn Int.plus(a: Int, b: Int) [] -> Int => a, b\n",
+    "export intrinsic fn Long.plus(a: Long, b: Long) [] -> Long => a, b\n",
+    "export intrinsic fn Int.minus(a: Int, b: Int) [] -> Int => a, b\n",
+    "export intrinsic fn Long.minus(a: Long, b: Long) [] -> Long => a, b\n",
+    "export intrinsic fn Int.times(a: Int, b: Int) [] -> Int => a, b\n",
+    "export intrinsic fn Long.times(a: Long, b: Long) [] -> Long => a, b\n",
+    "export intrinsic fn Int.divide(a: Int, b: Int) [] -> Int => a, b\n",
+    "export intrinsic fn Long.divide(a: Long, b: Long) [] -> Long => a, b\n",
 );
 
 /// [obligation-by] The structural `comptime fn`s `by auto` stamps, mirroring
@@ -406,9 +406,9 @@ fn errors_in_std_file(src: &str) -> Vec<&'static str> {
 fn an_intrinsic_type_may_carry_a_bare_obligation() {
     let errs = errors_in_std_file(
         "export intrinsic type Widget : Ordered<self>, Eq<self>, Hashed<self>\n\
-         export intrinsic fn cmp(a: Widget, b: Widget) [] -> Int => a, b\n\
-         export intrinsic fn eq(a: Widget, b: Widget) [] -> Bool => a, b\n\
-         export intrinsic fn hash(value: Widget) [] -> Long => value\n",
+         export intrinsic fn Widget.cmp(a: Widget, b: Widget) [] -> Int => a, b\n\
+         export intrinsic fn Widget.eq(a: Widget, b: Widget) [] -> Bool => a, b\n\
+         export intrinsic fn Widget.hash(value: Widget) [] -> Long => value\n",
     );
     assert!(errs.is_empty(), "expected no errors, got {errs:?}");
 }

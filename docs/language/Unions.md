@@ -570,37 +570,37 @@ union. With `type Integral = Int | Long` and `type Number = Int | Long | Double`
 the program would not do by itself (`take(3 ::)`) is the warning `union-lift:needless`, and the editor offers to
 remove it. It is kept on a union read from a place, where it copies and the bare place would be moved. A
 conversion that copies every element of a container (`List<Int>` into `List<Number>`) is not implicit.
-With two overloads, `f(Number)` and `f(Integral)`, an `Int` argument is ambiguous unless ranking orders them,
+With two functions of one name in different namespaces, `f(Number)` and `f(Integral)`, an `Int` argument is ambiguous unless ranking orders them,
 and the candidate that takes the argument's own type wins over one that converts it (`f(Str)` for a `Str`,
 `f(Code)` for a `Code`, with `type Code = "A" | Other Str`). An optional is no exception: with `f(Number)` and
 `f(Int?)`, `f(1)` is ambiguous (each converts the `Int`), and `f(Int)` beside `f(Int?)` takes it.
 
-### Overloads over one union
+### Functions over one union
 
-A subset is its union at run time, so a module declares **one overload per union instance**: a parameter
-that is a union, or a subset of its arms, is the same parameter as any other on that union. Of these, any one
-may be declared, and a second is the error `fn-overload:same-union`:
+A subset is its union at run time, so a function that takes a union, or a subset of
+its arms, takes the same value as any other on that union. The functions of one
+name are told apart by their full names ([Names and modules](Names-and-Modules.md#unique-full-names)),
+so a second `f` over the same union in one namespace is the error `fn-unique:duplicate-name`,
+however its parameter is written:
 
 ```salvo no-check
 type Number = Int | Long | Double
 
 fn f(n: Number) -> Str { return "number" }
-fn f(n: Number.(Int | Long)) -> Str { return "integral" }   // refused
-fn f(n: Number.Int) -> Str { return "int" }                 // refused
+fn f(n: Number.(Int | Long)) -> Str { return "integral" }   // refused: one `f` here
 ```
 
-The return type does not separate such a pair: `fn f(n: Number) -> Int` beside `fn f(n: Number.Int) -> Str` is the
-same error, while two functions whose parameters are identical stay an [overload set by return
-type](Functions.md#overloading-by-return-type).
+To treat some arms apart, take the union in one function and `when` over it, or put
+each function in a namespace of its own: `Number.f` beside `Int.f` is two functions,
+and a bare `f(n)` ranks them by the argument (a payload is not its arm, so a plain `Int`
+takes `Int.f` and a written `Number.Int` takes the union's). A subset parameter still
+restricts what its function accepts.
 
-To treat some arms apart, take the union in one function and `when` over it, or give the other function
-another name. A subset parameter still restricts what its one function accepts. Over several parameters,
-a declaration is refused when every position agrees, each being the same type or the same union instance.
-
-What stays an overload set: a payload beside its arm (`f(Int)` and `f(Number.Int)`, since a written arm
-is the union's), a literal union beside its base (`f("a" | "b")` and `f(Str)`), and two instances of one
-generic union (`f(Box<Int>)` and `f(Box<Str>)`, or `f(Int?)` and `f(Str?)`). An optional is a union like any
-other: `f(Int?)` beside `f(Option.Some Int)` is refused.
+Ranking across namespaces treats the union kinds as it always has: a payload beside
+its arm (`Int.f(Int)` and `Number.f(Number.Int)`), a literal union beside its base
+(`f("a" | "b")` and `Str.f(Str)`), and two instances of one generic union
+(`Int.f(Box<Int>)` and `Str.f(Box<Str>)`, or `Int.f(Int?)` and `Str.f(Str?)`) are
+different parameters.
 
 ### Subsets in containers and function types
 
@@ -2319,9 +2319,9 @@ backends (`Direction` is a `String`), and the `Other` arm, whose tag is static, 
 union that mixes bases, each base's literals share one arm: `"name" | 3 | "other" | Person` is a `Str |
 Int | Person` at run time, its arms in the order they first appear.
 
-Two consequences follow. Since two literals of one base are the same host type, two overloads that
-differ only in literal types (`fn pick(x: "A")` and `fn pick(x: "B")`) are refused; take the union in
-one function and `when` over it. And `"a" | Str` is a warning, since every `Str` is already an arm; the
+Two consequences follow. Since two literals of one base are the same host type, a function over one literal
+(`fn pick(x: "A")`) does not stand beside another over its sibling (`fn pick(x: "B")`) under one name, which a
+namespace's one function per name already rules out; take the union in one function and `when` over it. And `"a" | Str` is a warning, since every `Str` is already an arm; the
 warning points at `Other Str`.
 
 ### Claims on a union and on its arms

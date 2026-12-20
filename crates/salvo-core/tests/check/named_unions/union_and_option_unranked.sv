@@ -20,7 +20,7 @@ fn eq(a: Json?, b: Json?) [] -> Bool => a, b {
 
 type Pair = Json | Str
 
-fn eq(a: Pair, b: Pair) [] -> Int => a, b {
+fn Pair.eq(a: Pair, b: Pair) [] -> Int => a, b {
     return 0
 }
 
@@ -62,7 +62,7 @@ fn eq(a: Json?, b: Json?) [] -> Bool => a, b {
 
 type Other = Num | Str
 
-fn eq(a: Other, b: Other) [] -> Bool => a, b {
+fn Other.eq(a: Other, b: Other) [] -> Bool => a, b {
     return false
 }
 
@@ -76,19 +76,19 @@ fn take(r: Result<Int, Str>) [] -> Int => r {
     return 1
 }
 
-fn two(r: Result<Int, Str>, n: Int) [] -> Int => r, n {
+fn Int.two(r: Result<Int, Str>, n: Int) [] -> Int => r, n {
     return n
 }
 
-fn two(r: Result<Int, Str>, s: Str) [] -> Int => r, s {
+fn Str.two(r: Result<Int, Str>, s: Str) [] -> Int => r, s {
     return 0
 }
 
-fn other(r: Result<Int, Bool>, n: Int) [] -> Int => r, n {
+fn Int.other(r: Result<Int, Bool>, n: Int) [] -> Int => r, n {
     return n
 }
 
-fn other(r: Result<Int, Str>, s: Str) [] -> Int => r, s {
+fn Str.other(r: Result<Int, Str>, s: Str) [] -> Int => r, s {
     return 0
 }
 

@@ -390,14 +390,15 @@ fn max(...ints: Array<Int>) -> Int? {
 ```
 
 Variadic arguments are assigned the remainder left after the non-variadic
-arguments are assigned. For example, we might write the following overload
-for the above function:
+arguments are assigned. For example, we might write the following function
+beside the one above, in a namespace of its own (two functions of one name in
+one namespace are an error):
 
 ```salvo
 // Guaranteed to have a maximum, because the first argument is given
-fn max(first: Int, ...rest: Array<Int>) -> Int {
+fn Given.max(first: Int, ...rest: Array<Int>) -> Int {
     // `...rest` spreads the array into the call. A spread can only supply a
-    // variadic tail, never the required `first`, so this calls the overload above.
+    // variadic tail, never the required `first`, so this calls the function above.
     let rest_max: Int? = max(...rest)
     if rest_max is Int && rest_max > first {
         // Because of the `is Int` check, `rest_max` is an `Int` in this block

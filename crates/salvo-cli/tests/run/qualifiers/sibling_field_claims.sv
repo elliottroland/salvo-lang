@@ -11,11 +11,11 @@ struct Cursor(r) canbe Mut {
 }
 
 // The optional read and the total one, ranked by the claim.
-fn read_char(str: Str, index: Int) [] -> Char? => str, index {
+fn Str.read_char(str: Str, index: Int) [] -> Char? => str, index {
     return char_at(str, index)
 }
 
-fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
+fn Idx.read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
     let c = read_char(str, index :: Int)
     assert!(c is Char)
     let Some c_some = c
@@ -90,7 +90,7 @@ struct Cursor(r) {
     pos: Idx(str) Int
 }
 
-fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
+fn Idx.read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
     return char_at(str, index)
 }
 

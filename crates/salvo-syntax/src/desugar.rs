@@ -87,6 +87,19 @@ pub fn expand_iter_fns(module: &mut Module) -> Vec<Diagnostic> {
     diags
 }
 
+/// [fn-unique] [iter-fn] The minter's name: the `iter fn` as written, except
+/// that the protocol name `iter` over a named first parameter is written in
+/// that type's namespace (`Countdown.iter`), so two iterable types of one
+/// module do not share a full name. The generated step is `<State>.next`.
+fn minter_name(f: &FnDecl) -> String {
+    if f.name.name == "iter" {
+        if let Some(Param { ty: Type::Named { base, .. }, .. }) = f.params.first() {
+            return format!("{}.{}", base.name.name, f.name.name);
+        }
+    }
+    f.name.name.clone()
+}
+
 /// The generated `next`'s parameter name.
 const PASS: &str = "__p_";
 
@@ -465,7 +478,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         iter_state: vec![],
         iter_state_name: Some(pass_name.clone()),
         name: Ident {
-            name: f.name.name.clone(),
+            name: minter_name(f),
             span: mint_span,
         },
         compfn: None,
@@ -600,7 +613,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         iter_state: vec![],
         iter_state_name: Some(pass_name.clone()),
         name: Ident {
-            name: "next".to_string(),
+            name: format!("{}.next", pass_name.name),
             span: next_span,
         },
         // [fn-attached] An `iter fn` is never `@`-scoped: the form declares an

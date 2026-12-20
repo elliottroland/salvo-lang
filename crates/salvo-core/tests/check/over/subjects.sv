@@ -13,17 +13,17 @@ struct Holder { j: Json | Str }
 struct PA { x: Json | Str }
 struct PB { x: Json | Str }
 
-fn show(j: Json) [] -> Str { return "json" }
-fn show(s: Str) [] -> Str { return "str" }
-fn show(n: None) [] -> Str { return "none" }
+fn Json.show(j: Json) [] -> Str { return "json" }
+fn Str.show(s: Str) [] -> Str { return "str" }
+fn Nul.show(n: None) [] -> Str { return "none" }
 fn show<T>(x: T) [] -> Str { return "generic" }
-fn takes(u: Int, xs: Mut List<Int>) [] -> Int { return 1 }
-fn takes(u: Str, xs: Mut List<Int>) [] -> Int { return 2 }
-fn apply(u: Json, g: (x: Json) -> Str) [] -> Str { return g(u) }
-fn apply(u: Str, g: (x: Str) -> Str) [] -> Str { return g(u) }
+fn Int.takes(u: Int, xs: Mut List<Int>) [] -> Int { return 1 }
+fn Str.takes(u: Str, xs: Mut List<Int>) [] -> Int { return 2 }
+fn Json.apply(u: Json, g: (x: Json) -> Str) [] -> Str { return g(u) }
+fn Str.apply(u: Str, g: (x: Str) -> Str) [] -> Str { return g(u) }
 fn pick() [] -> Json | Str { return "x" }
 fn lit(s: "a" | "b") [] -> Int { return 1 }
-fn lit(n: Int) [] -> Int { return 2 }
+fn Int.lit(n: Int) [] -> Int { return 2 }
 fn pair(a: Json | Str, b: Json | Str) [] -> Str { return "p" }
 
 // The operands that are not subjects take the leaf's parameter type.
@@ -116,10 +116,10 @@ fn order(u: Json | Str) [] -> Str {
 }
 
 fn count() [] -> Int { return 1 }
-fn tag(n: Int, j: Json) [] -> Str { return "json" }
-fn tag(n: Int, s: Str) [] -> Str { return "str" }
-fn tag(j: Json, n: Int) [] -> Str { return "json" }
-fn tag(s: Str, n: Int) [] -> Str { return "str" }
+fn Json.tag(n: Int, j: Json) [] -> Str { return "json" }
+fn Str.tag(n: Int, s: Str) [] -> Str { return "str" }
+fn Num.tag(j: Json, n: Int) [] -> Str { return "json" }
+fn Txt.tag(s: Str, n: Int) [] -> Str { return "str" }
 
 // A call before the subject would run before the test reads it: refused.
 // After the last subject it runs in the leaf, after the tests, as written.
@@ -139,17 +139,15 @@ type JsonOrStr = Json | Str
 // [effect-at] A `@`-scoped callee and an effect member, and a namespaced
 // function (the namespace is not an operand).
 namespace Geo {
-    fn area(s: Int) [] -> Int { return s }
-    fn area(s: Str) [] -> Int { return 0 }
+    fn area<T>(s: T) [] -> Int { return 0 }
 }
 
 effect Pipe {
-    fn shut(handle: Int) -> Str => handle
-    fn shut(handle: Str) -> Str => handle
+    fn shut<T>(handle: T) -> Str => handle
 }
 
-fn text(i: Int) [] -> Str { return "i" }
-fn text(s: Str) [] -> Str { return "s" }
+fn Int.text(i: Int) [] -> Str { return "i" }
+fn Str.text(s: Str) [] -> Str { return "s" }
 
 // A `@` no leaf needs is said once.
 fn scoped(u: Int | Str) [] -> Str {
@@ -181,10 +179,10 @@ type IntOrStr = Int | Str
 // the trap `else` (which cannot run) owes nothing.
 linear struct Lines { name: Str }
 
-fn close_or<E>(l: Result<Lines, E>.Ok Lines) -> None => !l {}
-fn close_or<T canbe linear>(e: Result<T, Str>.Err Str) -> None {}
-fn spend<E canbe linear>(l: Result<Lines, E>.Ok Lines) -> None => !l {}
-fn spend<T canbe linear>(l: Result<T, Lines>.Err Lines) -> None => !l {}
+fn Lines.close_or<E>(l: Result<Lines, E>.Ok Lines) -> None => !l {}
+fn Str.close_or<T canbe linear>(e: Result<T, Str>.Err Str) -> None {}
+fn Lines.spend<E canbe linear>(l: Result<Lines, E>.Ok Lines) -> None => !l {}
+fn Result.spend<T canbe linear>(l: Result<T, Lines>.Err Lines) -> None => !l {}
 
 fn settle(r: Result<Lines, Str>) -> None => !r {
     close_or(r) over Result<Lines, Str>.Ok Lines | Result<Lines, Str>.Err Str
@@ -196,8 +194,8 @@ fn spent(r: Result<Lines, Lines>) -> None => !r {
 
 // [fn-must-return] A chain whose every leaf diverges, its trap included,
 // diverges.
-fn stop(j: Int) [] -> Never { unreachable!() }
-fn stop(s: Str) [] -> Never { unreachable!() }
+fn Int.stop(j: Int) [] -> Never { unreachable!() }
+fn Str.stop(s: Str) [] -> Never { unreachable!() }
 
 fn stops(u: Int | Str) [] -> Int {
     stop(u) over Int | Str
@@ -210,8 +208,8 @@ fn stops_early(u: Int | Str) [] -> Int {
     return 1
 }
 
-fn stop_or(j: Int) [] -> Never { unreachable!() }
-fn stop_or(s: Str) [] -> None {}
+fn Int.stop_or(j: Int) [] -> Never { unreachable!() }
+fn Str.stop_or(s: Str) [] -> None {}
 
 // A chain with a leaf that returns is no exit: the code after it runs.
 fn stops_partly(u: Int | Str) [] -> Int {
@@ -249,9 +247,9 @@ struct Eof {}
 provenance qualifier Valid<T> for T
 type ValidOrEof = Valid Int | Eof
 
-fn pairing<E>(a: Result<Int, E>.Ok, b: Valid Int) [] -> Int { return 1 }
-fn pairing<E>(a: Result<Int, E>.Ok, b: Eof) [] -> Int { return 2 }
-fn pairing<T>(a: Result<T, Str>.Err, b: Valid Int | Eof) [] -> Int { return 3 }
+fn Valid.pairing<E>(a: Result<Int, E>.Ok, b: Valid Int) [] -> Int { return 1 }
+fn Eof.pairing<E>(a: Result<Int, E>.Ok, b: Eof) [] -> Int { return 2 }
+fn Str.pairing<T>(a: Result<T, Str>.Err, b: Valid Int | Eof) [] -> Int { return 3 }
 
 fn pairs(r: Result<Int, Str>, l: Valid Int | Eof) [] -> Int {
     return pairing(r, l) over (Result<Int, Str>.Ok Int, Valid Int) | (Result<Int, Str>.Ok Int, Eof) | (Result<Int, Str>.Err Str, *)
@@ -263,11 +261,11 @@ fn pairs(r: Result<Int, Str>, l: Valid Int | Eof) [] -> Int {
 type Num3 = Int | Long | Str
 
 fn kind(n: Num3.(Int | Long)) [] -> Str { return "number" }
-fn kind(s: Str) [] -> Str { return "text" }
+fn Str.kind(s: Str) [] -> Str { return "text" }
 fn all(n: Num3) [] -> Str { return kind(n) over * }
 
 fn pair(a: Num3.(Int | Long), b: Num3) [] -> Int { return 1 }
-fn pair(a: Str, b: Num3) [] -> Int { return 2 }
+fn Str.pair(a: Str, b: Num3) [] -> Int { return 2 }
 fn both(a: Num3, b: Num3) [] -> Int { return pair(a, b) over (*, *) }
 
 //--- a_leaf_resolves_as_its_when_would_and_is_refused_when_that_takes_the_whole_union
@@ -277,7 +275,7 @@ struct Pt { x: Int }
 type V = Pt | Str
 type W = Pt | Str | Bool
 
-fn describe(v: V) [] -> Str { return "v" }
+fn V.describe(v: V) [] -> Str { return "v" }
 fn describe<T>(x: T) [] -> Str { return "t" }
 fn g(v: V) [] -> Str {
     //~ error[call-over:whole-union]

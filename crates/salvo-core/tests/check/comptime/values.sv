@@ -6,15 +6,15 @@
 struct Inner { flag: Bool }
 struct Point { x: Int, label: Str, inner: Inner }
 
-fn describe(n: Int) -> Str {
+fn Int.describe(n: Int) -> Str {
     return "int ${n}"
 }
 
-fn describe(s: Str) -> Str {
+fn Str.describe(s: Str) -> Str {
     return "str ${s}"
 }
 
-fn describe(b: Bool) -> Str {
+fn Bool.describe(b: Bool) -> Str {
     return "bool ${b}"
 }
 
@@ -37,8 +37,8 @@ comptime fn describe<T is Struct>(v: T) -> Str => v {
     return out
 }
 
-fn describe(v: Inner) -> Str by describe
-fn describe(v: Point) -> Str by describe
+fn Inner.describe(v: Inner) -> Str by describe
+fn Point.describe(v: Point) -> Str by describe
 
 // Expanded in place, with an arm of several statements, a dispatch over the
 // names, nested values, and as a `return`'s value.

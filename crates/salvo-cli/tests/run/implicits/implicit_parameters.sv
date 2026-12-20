@@ -278,16 +278,16 @@ struct Manual { note: Str }
 struct Imported { feed: Str, n: Int }
 type Source = Manual | Imported | None : Ordered<self> by auto/, Hashed<self> by auto/, ToStr<self> by auto/
 
-fn cmp(a: Manual, b: Manual) -> Int => a, b { return cmp(a.note, b.note) }
-fn eq(a: Manual, b: Manual) -> Bool => a, b { return eq(a.note, b.note) }
-fn hash(v: Manual) -> Long => v { return hash(v.note) }
-fn to_str(v: Manual) -> Str => v { return "Manual(${v.note})" }
+fn Manual.cmp(a: Manual, b: Manual) -> Int => a, b { return cmp(a.note, b.note) }
+fn Manual.eq(a: Manual, b: Manual) -> Bool => a, b { return eq(a.note, b.note) }
+fn Manual.hash(v: Manual) -> Long => v { return hash(v.note) }
+fn Manual.to_str(v: Manual) -> Str => v { return "Manual(${v.note})" }
 
 struct Imported2 : Ordered<self> by auto/, Hashed<self> by auto/, ToStr<self> by auto/ { feed: Str, n: Int }
-fn cmp(a: Imported, b: Imported) -> Int => a, b { return cmp(a.n, b.n) }
-fn eq(a: Imported, b: Imported) -> Bool => a, b { return eq(a.n, b.n) }
-fn hash(v: Imported) -> Long => v { return hash(v.n) }
-fn to_str(v: Imported) -> Str => v { return "Imported(${v.feed}, ${v.n})" }
+fn Imported.cmp(a: Imported, b: Imported) -> Int => a, b { return cmp(a.n, b.n) }
+fn Imported.eq(a: Imported, b: Imported) -> Bool => a, b { return eq(a.n, b.n) }
+fn Imported.hash(v: Imported) -> Long => v { return hash(v.n) }
+fn Imported.to_str(v: Imported) -> Str => v { return "Imported(${v.feed}, ${v.n})" }
 
 struct Reading : Hashed<self> {
     sensor: Str,
@@ -444,7 +444,7 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Int? => c: Mut {
+fn Countdown.next(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
         return None
     }
@@ -458,7 +458,7 @@ struct Doubling : Next<self, Int> canbe Mut {
     f: (Int) -> Int
 }
 
-fn next(d: Mut Doubling) -> Int? => d: Mut {
+fn Doubling.next(d: Mut Doubling) -> Int? => d: Mut {
     let step = next(d.src)
     when step {
         is Some step_some {
@@ -578,7 +578,7 @@ struct Zip : Next<self, (Str, Int)> canbe Mut {
     at: Int
 }
 
-fn next(z: Mut Zip) -> (Str, Int)? => z: Mut {
+fn Zip.next(z: Mut Zip) -> (Str, Int)? => z: Mut {
     let l = get(z.left, z.at)
     let r = get(z.right, z.at)
     if l is Str l_str && r is Int {
@@ -596,7 +596,7 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Int? => c: Mut {
+fn Countdown.next(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
         return None
     }

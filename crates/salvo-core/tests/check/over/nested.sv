@@ -9,12 +9,12 @@ struct Txt { value: Str }
 struct Nul {}
 type Json = Num | Txt | Nul
 
-fn show(j: Json) [] -> Str { return "json" }
-fn show(s: Str) [] -> Str { return "str" }
-fn k(u: Json, s: Str) [] -> Str { return "k" }
-fn k(u: Str, s: Str) [] -> Str { return "k" }
-fn pick(u: Json) [] -> Json | Str { return "j" }
-fn pick(u: Str) [] -> Json | Str { return "s" }
+fn Json.show(j: Json) [] -> Str { return "json" }
+fn Str.show(s: Str) [] -> Str { return "str" }
+fn Json.k(u: Json, s: Str) [] -> Str { return "k" }
+fn Str.k(u: Str, s: Str) [] -> Str { return "k" }
+fn Json.pick(u: Json) [] -> Json | Str { return "j" }
+fn Str.pick(u: Str) [] -> Json | Str { return "s" }
 
 // In an operand that is not a subject: checked in each leaf.
 fn operand(a: Json | Str, b: Json | Str) [] -> Str {

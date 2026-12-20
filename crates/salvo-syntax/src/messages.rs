@@ -2399,29 +2399,20 @@ messages! {
          body, where the visibility is the type's"
     );
 
-    // [fn-overload-return]
+    // [fn-overload-duplicate]
     /// Two fns of a module no call could tell apart.
     fn_overload_return_duplicate_fn = "fn-overload-return:duplicate-fn" (name: &str, params: &str, ret: &str, module: &dyn std::fmt::Display) => format!(
-        "duplicate fn `{name}({params}) -> {ret}` in module `{module}`: an overload set is \
-         distinguished by parameter *types*, or by the return type among overloads whose \
-         parameters agree, so this one could never be called. Parameter names take no \
-         part in choosing an overload"
+        "duplicate fn `{name}({params}) -> {ret}` in module `{module}`: the same \
+         function is declared twice, with the same parameter types and return type. Parameter \
+         names make no difference"
     );
 
     // [fn-unique]
     /// A second function of a module under a full name an earlier one has.
-    fn_unique_duplicate_name = "fn-unique:duplicate-name" (name: &str, second: &str, first: &str, module: &dyn std::fmt::Display) => format!(
-        "`{second}` and `{first}` are two functions named `{name}` in module `{module}`: a \
+    fn_unique_duplicate_name = "fn-unique:duplicate-name" (name: &str, second: &str, first: &str, place: &dyn std::fmt::Display) => format!(
+        "`{second}` and `{first}` are two functions named `{name}` in {place}: a \
          function's full name (module, namespace, base name) is unique, whatever its \
          parameters. Put one in a namespace or give it another name"
-    );
-
-    // [fn-overload-same-union]
-    /// A second overload on a union instance an earlier one already takes.
-    fn_overload_same_union = "fn-overload:same-union" (name: &str, params: &str, first: &str) => format!(
-        "`{name}({params})` takes the same union instance as `{name}({first})` at every \
-         position: a subset of a union's arms is the union at run time, so one overload per \
-         union instance is allowed. Keep one, or give the other another name"
     );
 
     // [iter-fn]
@@ -2664,14 +2655,6 @@ messages! {
         "internal: this `test` block reached resolution unexpanded — the driver that \
          parsed it skipped the program-level expansion (`salvo_core::expand`); this is a \
          compiler-integration bug, not a mistake in this program";
-
-    // [type-literal]
-    /// Overloads apart only by literal types of one base.
-    type_literal_erased_overload = "type-literal:erased-overload" (name: &str, erased: &str) => format!(
-        "`{name}` is overloaded on literal types of one base, and a literal is its base at \
-         run time, so both would be `{name}({erased})` on either backend; take the union \
-         of the literals in one fn and `when` over it"
-    );
 
     // ===== unique shape =====
 
@@ -4419,13 +4402,6 @@ messages! {
     );
 
     // [fn-overload-return]
-    /// Return-type overloads whose return types overlap.
-    fn_overload_return_overlap = "fn-overload-return:overlap" (fn_name: &dyn std::fmt::Display, a: &dyn std::fmt::Display, b: &dyn std::fmt::Display, expected: &dyn std::fmt::Display) => format!(
-        "`{fn_name}` is overloaded on its return type alone, and `{a}` and `{b}` overlap: \
-         where `{expected}` is expected both would fit, so nothing could choose. Give \
-         the overloads return types neither of which is a subtype of the other, or \
-         different parameters"
-    );
     /// Return-type overloads the call site does not choose between.
     fn_overload_return_ambiguous = "fn-overload-return:ambiguous" (name: &dyn std::fmt::Display, args: &dyn std::fmt::Display, rets: &dyn std::fmt::Display, why: &dyn std::fmt::Display, first: &dyn std::fmt::Display) => format!(
         "`{name}({args})` has overloads that differ only in their return type ({rets}), \

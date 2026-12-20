@@ -1,46 +1,47 @@
-// ===== overloading *within* one effect [effect-member-overload] =====
+// ===== a member name within one effect, and across effects =====
 
-// [effect-member-overload] Within one effect a repeated name is an
-// **overload** (user decision 2026-09-14, §5.10.2 sub-question A): phase 4's
-// `Fs` declares `close` for each stream type, so the parameter types are
-// what tell them apart. (`Pipe` was a second `Fs`.)
-effect Pipe {
-    fn close(handle: Int) -> Str
-    fn close(handle: Str) -> Str => handle
-}
-
-// [effect-member-unique] What stays an error is a *duplicate*: the same name
-// taking the same types, which no call could ever tell apart ("effect
-// `Twice` already declares a member named `close` with these parameter
-// types"). (`Twice` was a third `Fs`.)
+// [effect-member-unique] [fn-unique] A member name is unique within its
+// effect, whatever its parameters: the members are the functions of the
+// effect's namespace, so two `close` members differ by name. What an
+// exact duplicate gets stays its own error, naming the same name taking the
+// same types.
 effect Twice {
     fn close(handle: Int) -> Str
     //~ error[effect-member-unique:duplicate]
     fn close(handle: Int) -> Int
 }
 
-// [effect-member-overload] The phase-4 shape: one effect, one member name,
-// two parameter types — `Fs` declares `close` for each stream token
-// (FILE_SYSTEM.md §5.10.2 sub-question A). The call picks by argument type,
-// exactly as a function overload does.
+effect Pipe {
+    fn close(handle: Int) -> Str
+    //~ error[fn-unique:duplicate-name]
+    fn close(handle: Str) -> Str => handle
+}
+
+// An arity alone does not tell two members apart either.
+effect Clock {
+    fn now() -> Int
+    //~ error[fn-unique:duplicate-name]
+    fn now(offset: Int) -> Int
+}
+
+// [effect-member-overload] Across effects the name may recur, so a call is
+// told apart by which effect has an instance in scope, and a selector picks
+// the effect [effect-at]; the argument types still choose when both are
+// available.
 struct InFile { id: Int }
 struct OutFile { id: Int }
 
 effect Fs {
-    fn close(f: InFile) -> Str => !f
     fn close(f: OutFile) -> Int => !f
 }
 
-fn shut(a: InFile, b: OutFile) [Fs] -> Str => !a, !b {
-    let text = close(a)
-    let code = close(b)
-    return "${text}${code}"
-}
-
-// [effect-member-overload] [effect-at] The selector picks the *effect*; the
-// argument types still pick the overload inside it.
 effect Net {
     fn close(socket: Int) -> Str
+}
+
+fn shut(b: OutFile) [Fs] -> Str => !b {
+    let code = close(b)
+    return "${code}"
 }
 
 fn shut_both(a: OutFile) [Fs, Net] -> Str => !a {
@@ -49,22 +50,16 @@ fn shut_both(a: OutFile) [Fs, Net] -> Str => !a {
     return "${code}${msg}"
 }
 
-// [effect-member-overload] An argument no overload takes is the call's error,
+fn by_the_arguments(a: OutFile) [Fs, Net] -> Str => !a {
+    let code = close(a)
+    let msg = close(7)
+    return "${code}${msg}"
+}
+
+// [effect-member-overload] An argument no member takes is the call's error,
 // naming what was passed ("no matching overload for `close(Int)`") — not a
 // silent pick of the first one [backend-never-wrong].
 fn shut_nothing() [Fs] -> Str {
     //~ error[call-resolve:no-overload]
     return "${close(7)}"
-}
-
-// [effect-member-overload] Overloading by *arity* alone works too, and needs
-// no argument typing at all — the shape `position(s)` / `position(s, base)`
-// would take.
-effect Clock {
-    fn now() -> Int
-    fn now(offset: Int) -> Int
-}
-
-fn stamp() [Clock] -> Int {
-    return now() + now(5)
 }

@@ -1375,11 +1375,11 @@ data class UptoIter2(
     var at: Int,
 )
 
-fun iter(r: Upto): UptoIter2 {
+fun Upto_iter(r: Upto): UptoIter2 {
     return UptoIter2(r = r, at = r.start)
 }
 
-fun next(__p_: UptoIter2): Int? {
+fun UptoIter2_next(__p_: UptoIter2): Int? {
     if ((__p_.at >= __p_.r.end)) {
         return null
     }
@@ -1457,9 +1457,9 @@ fun main() {
         salvo.std.core.console.Str_println(__handle__2_, "found: ${f}")
     }
     var __ran__12_: Boolean = false
-    val __pass__13_: UptoIter2 = salvo.main.iter(salvo.main.upto(0, 0))
+    val __pass__13_: UptoIter2 = salvo.main.Upto_iter(salvo.main.upto(0, 0))
     while (true) {
-        val __step__14_: Int? = salvo.main.next(__pass__13_)
+        val __step__14_: Int? = salvo.main.UptoIter2_next(__pass__13_)
         when {
             (__step__14_ != null) -> {
                 val __emitted__15_: Int = __step__14_!!

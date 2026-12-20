@@ -399,7 +399,7 @@ export linear struct PutObjectInput {
 
 // Gives up [value] without reading its body: the stream is closed and the other
 // members are dropped. The discharger of [PutObjectInput] [linear-group].
-export fn close(value: PutObjectInput) [Streams] -> Result<None, Checked<StreamError>> => !value {
+export fn PutObjectInput.close(value: PutObjectInput) [Streams] -> Result<None, Checked<StreamError>> => !value {
     return in_close(value.body)
 }
 
@@ -735,7 +735,7 @@ export linear struct GetObjectOutput {
 
 // Gives up [value] without reading its body: the stream is closed and the other
 // members are dropped. The discharger of [GetObjectOutput] [linear-group].
-export fn close(value: GetObjectOutput) [Streams] -> Result<None, Checked<StreamError>> => !value {
+export fn GetObjectOutput.close(value: GetObjectOutput) [Streams] -> Result<None, Checked<StreamError>> => !value {
     return in_close(value.body)
 }
 

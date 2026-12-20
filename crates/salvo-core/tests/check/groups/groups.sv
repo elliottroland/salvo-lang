@@ -23,7 +23,7 @@ struct Countdown : Step<self, Int> canbe Mut {
     at: Int
 }
 
-fn advance(c: Mut Countdown) -> Int? => c: Mut {
+fn Countdown.advance(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
         return None
     }
@@ -48,7 +48,7 @@ struct Frozen : Step<self, Int> canbe Mut {
     at: Int
 }
 
-fn advance(c: Frozen) -> Int? => c {
+fn Frozen.advance(c: Frozen) -> Int? => c {
     return None
 }
 
@@ -61,7 +61,7 @@ struct Zip<A, B> : Step<self, (A, B)> canbe Mut {
     at: Int
 }
 
-fn advance<A, B>(z: Mut Zip<A, B>) -> (A, B)? => z: Mut {
+fn Zip.advance<A, B>(z: Mut Zip<A, B>) -> (A, B)? => z: Mut {
     let l = get(z.left, z.at)
     let r = get(z.right, z.at)
     if l is A l_a && r is B r_b {
@@ -79,7 +79,7 @@ struct Twin<A, B> : Step<self, (A, B)> canbe Mut {
     xs: List<A>
 }
 
-fn advance<A>(t: Mut Twin<A, A>) -> (A, A)? => t: Mut {
+fn Twin.advance<A>(t: Mut Twin<A, A>) -> (A, A)? => t: Mut {
     return None
 }
 
@@ -128,7 +128,7 @@ struct Dup : Step<self, Int>, Step<self, Int> canbe Mut {
     x: Int
 }
 
-fn advance(b: Mut Dup) -> Int? => b: Mut {
+fn Dup.advance(b: Mut Dup) -> Int? => b: Mut {
     return None
 }
 

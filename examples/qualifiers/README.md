@@ -46,14 +46,15 @@ cargo run -- run --backend kotlin --src examples/qualifiers/salvo
 ## What to look for in the generated code
 
 - **The claims are gone.** `rust/main.rs` has no `NonEmpty`, `Celsius`,
-  `Authenticated` or `Fresh` anywhere except in *mangled function names* —
-  `describe__Celsius`, `handle__Authenticated`, `handle__Fresh` — which exist
-  because two Salvo overloads that differ only by a qualifier are identical
-  after erasure and need distinct target names.
+  `Authenticated` or `Fresh` anywhere except in function names —
+  `Celsius_describe`, `Authenticated_handle`, `Fresh_handle` — which are the
+  functions of the claims' namespaces (`fn Celsius.describe`,
+  `fn Authenticated.handle`), kept apart from `Int_describe` and
+  `Request_handle` by their full names.
 - **The selection is baked in at compile time.** The two `println` calls in
-  section 4 differ: the first is `handle__Authenticated(&session)` /
-  `handle__Fresh(&fresh)`, the second `handle__Authenticated(&session)` /
-  `handle(&fresh)`. The mutating call in between changed *which function is
+  section 4 differ: the first is `Authenticated_handle(&session)` /
+  `Fresh_handle(&fresh)`, the second `Authenticated_handle(&session)` /
+  `Request_handle(&fresh)`. The mutating call in between changed *which function is
   called*, with no runtime test anywhere.
 - **A predicate is emitted, a refinement is not.** `NonEmpty_qualifies` exists
   and is called exactly once, at the `is` check. The refinement that let `add`

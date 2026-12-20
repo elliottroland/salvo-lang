@@ -91,7 +91,7 @@ fn tag(value: Str) -> +Environment.Tag Str
     return value
 }
 
-fn label(t: Str) -> Str {
+fn Str.label(t: Str) -> Str {
     return "plain ${t}"
 }
 

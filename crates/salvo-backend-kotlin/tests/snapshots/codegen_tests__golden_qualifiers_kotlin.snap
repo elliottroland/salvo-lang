@@ -1376,20 +1376,20 @@ fun Positive_qualifies_(int: Int): Boolean {
     return (int > 0)
 }
 
-fun fullName__Person_(person: Person): String {
+fun Person_full_name(person: Person): String {
     return person.name
 }
 
-fun fullName__SurnamePerson_(person: Person): String {
+fun Surname_full_name(person: Person): String {
     val __claimed__1_: String = person.surname!!
     return "${person.name} ${__claimed__1_}"
 }
 
 fun describe(console_: salvo.std.core.console.Console, person: Person) {
     if (salvo.main.Surname_qualifies_(person)) {
-        salvo.std.core.console.Str_println(console_, salvo.main.fullName__SurnamePerson_(person))
+        salvo.std.core.console.Str_println(console_, salvo.main.Surname_full_name(person))
     } else {
-        salvo.std.core.console.Str_println(console_, salvo.main.fullName__Person_(person))
+        salvo.std.core.console.Str_println(console_, salvo.main.Person_full_name(person))
     }
 }
 

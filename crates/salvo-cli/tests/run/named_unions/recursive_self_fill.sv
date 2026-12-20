@@ -72,7 +72,7 @@ fn Json.to_str(json: Json) -> Str {
     }
 }
 
-fn to_json(i: Int) [] -> Json {
+fn Int.to_json(i: Int) [] -> Json {
     return i
 }
 

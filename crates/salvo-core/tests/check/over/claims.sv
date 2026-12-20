@@ -10,12 +10,12 @@ struct Txt { value: Str }
 struct Nul {}
 type Json = Num | Txt | Nul
 
-fn f(a: Json, b: Json) [] -> Int { return 1 }
-fn f(a: Str, b: Str) [] -> Int { return 2 }
-fn g(a: Json, b: Json) [] -> Int { return 1 }
+fn Json.f(a: Json, b: Json) [] -> Int { return 1 }
+fn Str.f(a: Str, b: Str) [] -> Int { return 2 }
+fn Json.g(a: Json, b: Json) [] -> Int { return 1 }
 fn g<A, B>(a: A, b: B) [] -> Int { return 3 }
-fn pad(s: Int, n: Int) [] -> Str { return "int" }
-fn pad(s: Str, n: Int) [] -> Str { return "str" }
+fn Int.pad(s: Int, n: Int) [] -> Str { return "int" }
+fn Str.pad(s: Str, n: Int) [] -> Str { return "str" }
 
 // Two parts each, the cross-part cells to `else`.
 fn parts(a: Json | Str, b: Json | Str, v: Int) [] -> Int {

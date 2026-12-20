@@ -68,15 +68,15 @@ comptime fn to_json<T is Union>(t: T) [] -> Str {
     }
 }
 
-fn to_json(s: Str) [] -> Str {
+fn Str.to_json(s: Str) [] -> Str {
     return "'${s}'"
 }
 
-fn to_json(n: Int) [] -> Str {
+fn Int.to_json(n: Int) [] -> Str {
     return "${n}"
 }
 
-fn to_json(t: Outer) [] -> Str by to_json
+fn Outer.to_json(t: Outer) [] -> Str by to_json
 
 fn uses(o: Outer) [] -> Str {
     return to_json(o)

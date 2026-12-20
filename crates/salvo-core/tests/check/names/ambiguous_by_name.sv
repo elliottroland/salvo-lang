@@ -45,11 +45,11 @@ fn decided_by_an_annotation() [] -> Int {
 
 // [fn-overload-ambiguous] The same holds for two flat overloads of one
 // module: the pick was silent before the rule was enforced.
-fn kind(v: Int) -> Str {
+fn Int.kind(v: Int) -> Str {
     return "i"
 }
 
-fn kind(v: Str) -> Str {
+fn Str.kind(v: Str) -> Str {
     return "s"
 }
 

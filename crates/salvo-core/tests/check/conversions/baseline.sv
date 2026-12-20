@@ -38,8 +38,8 @@ fn nested() [] -> None {
 
 //--- over_a_tagged_union
 // [call-over] A union under a provenance qualifier is no subject.
-fn g(e: Str) [] -> Int { return 1 }
-fn g(e: Bool) [] -> Int { return 2 }
+fn Str.g(e: Str) [] -> Int { return 1 }
+fn Bool.g(e: Bool) [] -> Int { return 2 }
 
 provenance qualifier Bad<T> for T
 
@@ -115,16 +115,16 @@ fn claim(s: Str) [] -> None => !s {
 struct A { x: Int }
 struct B { x: Int }
 
-fn f(a: A) [] -> Int { return 1 }
-fn f(b: B) [] -> Int { return 2 }
-fn shout(a: A) [] -> Str { return "a" }
-fn shout(b: B) [] -> Str { return "b" }
-fn show(a: A) [] -> Str { return "A" }
-fn show(b: B) [] -> Str { return "B" }
-fn show(n: Int) [] -> Str { return "int ${n}" }
+fn A.f(a: A) [] -> Int { return 1 }
+fn B.f(b: B) [] -> Int { return 2 }
+fn A.shout(a: A) [] -> Str { return "a" }
+fn B.shout(b: B) [] -> Str { return "b" }
+fn A.show(a: A) [] -> Str { return "A" }
+fn B.show(b: B) [] -> Str { return "B" }
+fn Int.show(n: Int) [] -> Str { return "int ${n}" }
 fn label<T>(v: T, ?show: (T) -> Str) [] -> Str { return show(v) }
-fn to_str(a: A) [] -> Str { return "A${a.x}" }
-fn to_str(b: B) [] -> Str { return "B${b.x}" }
+fn A.to_str(a: A) [] -> Str { return "A${a.x}" }
+fn B.to_str(b: B) [] -> Str { return "B${b.x}" }
 fn read(n: Int) [] -> Result<Int, Int> {
     if n > 0 { return Ok(n) }
     return Err(n)

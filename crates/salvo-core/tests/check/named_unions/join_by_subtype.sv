@@ -172,7 +172,7 @@ fn which<T>(a: T, b: T) -> Str {
     return "generic"
 }
 
-fn which(a: Result<Int, Str>, b: Result<Int, Str>) -> Str {
+fn Result.which(a: Result<Int, Str>, b: Result<Int, Str>) -> Str {
     return "concrete"
 }
 

@@ -168,7 +168,7 @@ struct Feet {
 }
 
 // R10 D6: a mixed `eq`, declared with its left operand's type.
-fn eq(a: Meters, b: Feet) [] -> Bool => a, b {
+fn Meters.eq(a: Meters, b: Feet) [] -> Bool => a, b {
     return a.v * 328 == b.v * 100
 }
 
@@ -252,7 +252,7 @@ export fn eq<T>(a: Bag<T>, b: Bag<T>, ?eq: (x: T, y: T) -> Bool) [] -> Bool => a
     return false
 }
 
-export fn eq(a: Packed Bag<Int>, b: Packed Bag<Int>) [] -> Bool => a, b {
+export fn Packed.eq(a: Packed Bag<Int>, b: Packed Bag<Int>) [] -> Bool => a, b {
     return true
 }
 
@@ -543,7 +543,7 @@ fn next<T>(c: Mut Ctr<T>) [] -> Int? => c: Mut {
     return c.n
 }
 
-fn next(c: Mut Ctr<Str>) [] -> Int? => c: Mut {
+fn Ctr.next(c: Mut Ctr<Str>) [] -> Int? => c: Mut {
     if c.n >= 2 {
         return None
     }
@@ -566,7 +566,7 @@ fn advance(s: Mut Steps) [] -> Int? => s: Mut {
     return s.n
 }
 
-fn iter(s: Steps) [] -> Mut ListIter<Int>(s) => s {
+fn Steps.iter(s: Steps) [] -> Mut ListIter<Int>(s) => s {
     return iter(s.items)
 }
 
@@ -575,7 +575,7 @@ struct Tick canbe Mut {
     n: Int
 }
 
-fn next(t: Mut Tick) [] -> Int? => t: Mut {
+fn Tick.next(t: Mut Tick) [] -> Int? => t: Mut {
     if t.n >= 2 {
         return None
     }
@@ -634,7 +634,7 @@ struct Both canbe Mut {
     items: List<Int>
 }
 
-fn next(b: Mut Both) [] -> Int? => b: Mut {
+fn Both.next(b: Mut Both) [] -> Int? => b: Mut {
     if b.n >= 2 {
         return None
     }
@@ -642,7 +642,7 @@ fn next(b: Mut Both) [] -> Int? => b: Mut {
     return b.n
 }
 
-fn iter(b: Both) [] -> Mut ListIter<Int>(b) => b {
+fn Both.iter(b: Both) [] -> Mut ListIter<Int>(b) => b {
     return iter(b.items)
 }
 
@@ -1015,11 +1015,11 @@ fn show(p: Point) [Fmt, Console] -> None => p {
     println(render(p, to_str = Fmt.to_str))
 }
 
-fn f(x: Int) [] -> Str => x { return "int" }
+fn Int.f(x: Int) [] -> Str => x { return "int" }
 fn f<T>(x: T) [] -> Str => x { return "any" }
 fn conv<B>(x: Int, ?f: (x: Int) -> B) [] -> B => x { return f(x) }
 
-fn tag(x: Int) [] -> Str => x { return "int" }
+fn Int.tag(x: Int) [] -> Str => x { return "int" }
 fn tag(x: Int | Str) [] -> Str => x { return "any" }
 fn both(n: Int, ?tag: (x: Int) -> Str, ?tag: (x: Int | Str) -> Str) [] -> Str => n { return tag(n) }
 
@@ -1461,7 +1461,7 @@ struct League canbe Mut {
 
 // A custom container's own accessor: the handle's path runs through a map
 // slot, or through a field.
-fn get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
+fn League.get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
     if n < 0 {
         return get(l.bench, -n - 1)
     }
@@ -1497,7 +1497,7 @@ struct Cell canbe Mut { v: Int }
 struct Inner canbe Mut { c: List<Mut Cell> }
 struct Outer canbe Mut { tag: Str, b: Inner }
 
-fn get(a: Outer, index: Int) [] -> (Mut Cell in a)? => a, index {
+fn Outer.get(a: Outer, index: Int) [] -> (Mut Cell in a)? => a, index {
     return get(a.b.c, index)
 }
 

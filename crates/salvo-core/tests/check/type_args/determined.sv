@@ -187,8 +187,8 @@ fn one_mistake_one_diagnostic() -> None {
 // after it is typed against.
 fn ints(x: Int) [] -> Int { return x }
 fn strs(x: Str) [] -> Str => !x { return x }
-fn then_int(f: (x: Int) -> Int, g: (x: Int) -> Int) [] -> Int { return g(f(1)) }
-fn then_int(f: (x: Str) -> Str, g: (x: Str) -> Str) [] -> Str { return g(f("a")) }
+fn Int.then_int(f: (x: Int) -> Int, g: (x: Int) -> Int) [] -> Int { return g(f(1)) }
+fn Str.then_int(f: (x: Str) -> Str, g: (x: Str) -> Str) [] -> Str { return g(f("a")) }
 
 fn overloaded_by_the_fn_named_first() -> Int {
     return then_int(ints, (x) -> x + 1)

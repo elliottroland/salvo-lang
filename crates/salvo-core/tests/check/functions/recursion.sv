@@ -89,7 +89,7 @@ struct Pt {
     x: Int
 }
 
-fn eq(a: Pt, b: Pt) -> Bool {
+fn Pt.eq(a: Pt, b: Pt) -> Bool {
     //~ warning[fn-recursion-same:same-values]
     return a == b
 }
@@ -108,7 +108,7 @@ struct Cell {
     v: Int
 }
 
-fn eq(a: Cell, b: Cell) -> Bool {
+fn Cell.eq(a: Cell, b: Cell) -> Bool {
     //~ warning[fn-recursion-same:same-values]
     return same(a, b)
 }
@@ -466,12 +466,12 @@ struct D {
 
 type V = C | D : Eq<self> by auto/
 
-fn eq(a: C, b: C) -> Bool {
+fn C.eq(a: C, b: C) -> Bool {
     //~ warning[fn-recursion-cycle:same-values]
     return V.eq(a, b)
 }
 
-fn eq(a: D, b: D) -> Bool {
+fn D.eq(a: D, b: D) -> Bool {
     return a.w == b.w
 }
 

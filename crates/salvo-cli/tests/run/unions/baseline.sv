@@ -12,20 +12,20 @@
 struct A { x: Int }
 struct B { x: Int }
 
-fn f(a: A) -> Int { return 1 }
-fn f(b: B) -> Int { return 2 }
+fn A.f(a: A) -> Int { return 1 }
+fn B.f(b: B) -> Int { return 2 }
 fn shouted(v: A | B) -> Str {
     return when v {
         is A { "a" }
         is B { "b" }
     }
 }
-fn show(a: A) -> Str { return "A" }
-fn show(b: B) -> Str { return "B" }
-fn show(n: Int) -> Str { return "int ${n}" }
+fn A.show(a: A) -> Str { return "A" }
+fn B.show(b: B) -> Str { return "B" }
+fn Int.show(n: Int) -> Str { return "int ${n}" }
 fn label<T>(v: T, ?show: (T) -> Str) -> Str { return show(v) }
-fn to_str(a: A) -> Str { return "A${a.x}" }
-fn to_str(b: B) -> Str { return "B${b.x}" }
+fn A.to_str(a: A) -> Str { return "A${a.x}" }
+fn B.to_str(b: B) -> Str { return "B${b.x}" }
 fn read(n: Int) -> Result<Int, Int> {
     if n > 0 { return Ok(n) }
     return Err(n)

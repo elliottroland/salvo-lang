@@ -1235,9 +1235,9 @@ fun fullName(person: Person): String {
 
 fun greet(console_: salvo.std.core.console.Console, person: Person) {
     salvo.std.core.console.Str_println(console_, "Hello, ${salvo.main.fullName(person)}!")
-    val __pass__1_: UptoIter = salvo.main.iter(salvo.main.upto(1, 4))
+    val __pass__1_: UptoIter = salvo.main.Upto_iter(salvo.main.upto(1, 4))
     while (true) {
-        val __step__2_: Int? = salvo.main.next(__pass__1_)
+        val __step__2_: Int? = salvo.main.UptoIter_next(__pass__1_)
         when {
             (__step__2_ != null) -> {
                 val __emitted__3_: Int = __step__2_!!
@@ -1273,11 +1273,11 @@ data class UptoIter(
     var at: Int,
 )
 
-fun iter(r: Upto): UptoIter {
+fun Upto_iter(r: Upto): UptoIter {
     return UptoIter(r = r, at = r.start)
 }
 
-fun next(__p_: UptoIter): Int? {
+fun UptoIter_next(__p_: UptoIter): Int? {
     if ((__p_.at >= __p_.r.end)) {
         return null
     }

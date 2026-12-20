@@ -17,15 +17,15 @@ fn trust(l: Mut List<Int>) -> +Trusted Mut List<Int>
     return l
 }
 
-fn describe(l: List<Int>) -> Str {
+fn List.describe(l: List<Int>) -> Str {
     return "plain ${l.size()}"
 }
 
-fn describe(l: Checked List<Int>) -> Str {
+fn Checked.describe(l: Checked List<Int>) -> Str {
     return "checked ${l.size()}"
 }
 
-fn describe(l: Trusted List<Int>) -> Str {
+fn Trusted.describe(l: Trusted List<Int>) -> Str {
     return "trusted ${l.size()}"
 }
 

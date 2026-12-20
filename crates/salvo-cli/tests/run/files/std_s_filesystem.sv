@@ -10,7 +10,7 @@ import std/fs/host/
 import std/stream/
 import std/stream/host/
 
-fn describe(e: FsError) [] -> Str => e {
+fn FsError.describe(e: FsError) [] -> Str => e {
     if e is NotFound {
         return "not found"
     }
@@ -20,7 +20,7 @@ fn describe(e: FsError) [] -> Str => e {
     return "other"
 }
 
-fn describe(e: StreamError) [] -> Str => e {
+fn StreamError.describe(e: StreamError) [] -> Str => e {
     if e is InvalidUtf8 {
         return "not utf-8"
     }

@@ -155,18 +155,3 @@ handler Twice for A {
         return n + 1
     }
 }
-
-//--- overloads_of_one_effect_are_told_apart_by_parameters
-effect A {
-    fn put(n: Int) -> Int
-    fn put(s: Str) -> Int => s
-}
-
-handler Store for A {
-    fn A.put(n: Int) -> Int {
-        return n
-    }
-    fn A.put(s: Str) -> Int => s {
-        return 1
-    }
-}

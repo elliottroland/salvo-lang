@@ -26,14 +26,14 @@ qualifier Positive for Int {
     }
 }
 
-fn full_name(person: Person) -> Str {
+fn Person.full_name(person: Person) -> Str {
     return person.name
 }
 
-// The overloads are named by their parameter types, the qualifier
+// The functions are named by their namespace, the qualifier
 // included where it is what tells them apart.
-//~ emits: pub fn full_name__SurnamePerson_(person: &crate::Person) -> String
-fn full_name(person: Surname Person) -> Str {
+//~ emits: pub fn Surname_full_name(person: &crate::Person) -> String
+fn Surname.full_name(person: Surname Person) -> Str {
     // Field overrides read out of the declared representation, by reference.
     //~ emits: let mut __claimed__1_ = person.surname.as_ref().unwrap();
     return "${person.name} ${person.surname}"
@@ -86,7 +86,7 @@ fn main() [use] {
 //--- predicate_qualifier_constructors_emit_plain_fns
 // [qual-ctor-predicate] Predicate-qualifier constructors emit as plain
 // fns after erasure; overloads on the qualified type resolve statically
-// (mangled name).
+// (the namespaced name).
 export qualifier Positive for Int {
     fn qualifies(int: Int) -> Bool {
         return int > 0
@@ -98,11 +98,11 @@ export fn make() -> +Positive Int {
     return 1
 }
 
-export fn describe(x: Positive Int) -> Str {
+export fn Positive.describe(x: Positive Int) -> Str {
     return "positive"
 }
 
-export fn describe(x: Int) -> Str {
+export fn Int.describe(x: Int) -> Str {
     return "unknown"
 }
 
@@ -110,6 +110,6 @@ export fn main() [use] -> None {
     use StdConsole
     // The Positive overload wins at the call site (a Copy scalar travels
     // by value [rs-copy-by-value]).
-    //~ emits: crate::describe__PositiveInt_(crate::make())
+    //~ emits: crate::Positive_describe(crate::make())
     println(describe(make()))
 }

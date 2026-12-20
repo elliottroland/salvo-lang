@@ -63,8 +63,8 @@ fn main() [use] -> None {
 //--- the_program_says_which_reading_a_call_takes
 type Text = Plain Str | Rich List<Str>
 
-fn f(s: Str) [] -> Str { return "str ${s}" }
-fn f(t: Text) [] -> Str {
+fn Str.f(s: Str) [] -> Str { return "str ${s}" }
+fn Text.f(t: Text) [] -> Str {
     return when t {
         is Plain p { "text ${p}" }
         is Rich { "rich" }

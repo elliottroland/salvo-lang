@@ -11,10 +11,11 @@ effect Store {
     fn put(value: Int) [] -> Int
 }
 
-// [effect-member-overload] The overload itself is legal: different parameter
-// types, one name.
+// [fn-unique] A member name is unique within its effect, whatever its
+// parameter types.
 effect Shelf {
     fn put(value: Int) [] -> None
+    //~ error[fn-unique:duplicate-name]
     fn put(value: Str) [] -> None => value
 }
 

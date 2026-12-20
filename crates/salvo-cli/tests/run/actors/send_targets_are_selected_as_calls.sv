@@ -3,33 +3,6 @@
 //
 // Compile-and-run data ([test-run-data]).
 
-//--- an_overloaded_member_whose_parameters_extend_another
-// [effect-member-overload] [kt-fn-mangling] `put(a: Int)` is a prefix of
-// `put(a: Int, b: Int)`: each handler member takes its own overload's name
-// (Kotlin gave the shorter the longer's, so the class implemented one and
-// overrode nothing with the other). A plain effect's members may still be
-// overloaded; an actor effect's send members may not [actor-message].
-
-effect Sink {
-    fn put(a: Int) -> Str
-    fn put(a: Int, b: Int) -> Str
-}
-
-handler Joining() for Sink {
-    fn put(a: Int) -> Str { return "one ${a}" }
-    fn put(a: Int, b: Int) -> Str { return "two ${a} ${b}" }
-}
-
-fn main() [use] {
-    use StdConsole()
-    use Joining()
-    println(put(1))
-    println(put(1, 2))
-}
-//= stdout
-//= one 1
-//= two 1 2
-
 //--- a_mint_ranked_by_its_captures
 // [task-mint] D18 (a): two free `send fn report`s told apart by the captures.
 
@@ -45,12 +18,12 @@ handler Counting() for Ordered Counter {
     }
 }
 
-send fn report(label: Str, done: Reply<Str>, n: Int) [Console] => !label, !done {
+send fn Str.report(label: Str, done: Reply<Str>, n: Int) [Console] => !label, !done {
     println("${label}: ${n}")
     done.send("ok")
 }
 
-send fn report(code: Int, done: Reply<Str>, n: Int) [Console] => !done {
+send fn Int.report(code: Int, done: Reply<Str>, n: Int) [Console] => !done {
     println("code ${code}: ${n}")
     done.send("ok")
 }

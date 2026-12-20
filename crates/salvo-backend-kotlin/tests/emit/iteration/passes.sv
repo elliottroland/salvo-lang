@@ -16,7 +16,7 @@ struct Zip : Next<self, (Str, Int)> canbe Mut {
     at: Int
 }
 
-fn next(z: Mut Zip) -> (Str, Int)? => z: Mut {
+fn Zip.next(z: Mut Zip) -> (Str, Int)? => z: Mut {
     let l = get(z.left, z.at)
     let r = get(z.right, z.at)
     if l is Str l_str && r is Int {
@@ -36,7 +36,7 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Int? => c: Mut {
+fn Countdown.next(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
         return None
     }
@@ -52,7 +52,7 @@ fn countdown(from: Int) -> Countdown {
 fn main() [use] {
     use StdConsole()
     //~ emits: : Countdown = salvo.main.countdown(3)
-    //~ emits: : Int? = salvo.main.next__Countdown_(
+    //~ emits: : Int? = salvo.main.Countdown_next(
     // [ir-loop] The pass is driven by one `while (true)` testing whether the
     // step answered an element; `None` breaks [iter-option].
     //~ emits: (__step__4_ != null) ->
@@ -83,7 +83,7 @@ struct Zip : Next<self, (Str, Int)> canbe Mut {
     at: Int
 }
 
-fn next(z: Mut Zip) -> (Str, Int)? => z: Mut {
+fn Zip.next(z: Mut Zip) -> (Str, Int)? => z: Mut {
     let l = get(z.left, z.at)
     let r = get(z.right, z.at)
     if l is Str l_str && r is Int {
@@ -101,7 +101,7 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Int? => c: Mut {
+fn Countdown.next(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
         return None
     }

@@ -353,8 +353,9 @@ Conventions:
 * [str-parse] **Reading a scalar from a string** (the CLI design record X11, Q4,
   user decision 2026-10-20). `std/core/string` has `parse_int`, `parse_long`,
   `parse_double` and `parse_bool`, each returning `None` for text that does
-  not spell a value, and one `from_str` overloaded by return type
-  [fn-overload-return] for `Str?`, `Int?`, `Long?`, `Double?` and `Bool?`,
+  not spell a value, and a `from_str` in the namespace of each of `Str`, `Int`,
+  `Long`, `Double` and `Bool`, told apart by return type
+  [fn-overload-return],
   so `let port: Int? = from_str(text)` picks the reader by where the result
   goes. `fns FromStr<T> { fn from_str(s: Str) -> T? }` is the implicit
   group, the dual of `ToStr<T>`.
@@ -1214,7 +1215,7 @@ Conventions:
   as shorthand for `Json.Object Map<...>`"; the named-unions design record's fiftieth, seventy-second to seventy-fourth batches): written
   as a type outside its declaration, a lone tag over its payload (`Object Map<Str, Json>`, `Count Int` for `type Value =
   Count Num | …`) is the one-arm subset of the union in scope declaring the tag. It is the type `Json.Object` is: the
-  same overload per union instance [fn-overload-same-union], the same home [op-unique-shape], and a name narrowed to
+  same home [op-unique-shape], and a name narrowed to
   the arm passes to it as the arm. The payload is the declared one, a recursive reference reading as the union
   (`List<Json>` in `Array List<Json>`), or a narrowing of a payload union [union-narrow-payload]. A tag of a generic union is the
   arm with the arguments its payload fixes (`Full Int` over `type Box<T> = Full T | Empty` is `Box<Int>.Full`), and one
@@ -2536,9 +2537,7 @@ Conventions:
     literals is a subtype of whatever its widened runtime shape is
     (`literal::widen`: `"A" | "B" | Other Str` → `Str`) — so it passes as
     its base, unifies as its base, and compares with `==` as its base.
-  * **Refused**: overloads apart only by literal types of one base
-    ([fn-overload-duplicate]'s erased form: both would be one host
-    signature); `"a" | Str` is a warning (subsumed; the open arm is `Other
+  * **Refused**: `"a" | Str` is a warning (subsumed; the open arm is `Other
     Str`).
   * Backends: a literal renders as its base; a test with value conditions
     is a comparison — Kotlin a subject-less `when`/`==`, Rust a guarded
@@ -8239,8 +8238,9 @@ Conventions:
   of itself all carry a [fn-recursion-same] warning, nor for handler
   members, qualifier fns or `send fn`s. It runs where the flow pass runs: on
   the user's modules and stamps, and on std under `salvo analyze` in `lib/`.
-* [fn-overload] Functions overload by parameter types (including
-  qualifiers: `full_name(Person)` vs `full_name(Surname Person)`). One rule
+* [fn-overload] A written name reaches every visible function whose full name
+  ends in it, and the parameter types (including qualifiers:
+  `Person.full_name` vs `Surname.full_name`) choose among them [fn-reach]. One rule
   decides every call, in three steps — the module path, then the most specific
   *scope* [fn-overload-scope], then the most specific *signature*
   [fn-overload-rank] — and no single winner is an error
@@ -8454,45 +8454,42 @@ Conventions:
     it names a fn declared on it (`Person.cmp`) [fn-attached]. Effects and types share the
     capitalized namespace [name-casing] and one name cannot be both in scope,
     so the reading is decided by what the name declares — not by new grammar.
-* [fn-overload-duplicate] Two declarations of one name in one module with
-  the same parameter **types** and the same return type are a duplicate, not
-  an overload set — reported at the second one. Parameter names take no part
-  in selection, so nothing at a call site could tell them apart.
-* [fn-unique] **Measurement switch (transitional, removed with the uniqueness rule).**
-  Under the test-only environment variable `SALVO_FN_UNIQUE=1` two functions
-  of one module with one full name (namespace and base name) are
-  `fn-unique:duplicate-name`, reported at the later one and naming both,
-  whatever their parameters and return types. Without it the functions are an
-  overload set as [fn-overload-duplicate] says. It is not a language flag: it
-  exists to count what the rule would refuse.
-* [fn-overload-same-union] **One overload per union instance** (user decision 2026-12,
-  the named-unions design record fifty-seventh and sixty-fourth batches, Q86, Q87): a written subset of a
-  named union's arms is that union at run time, so parameter types that are the same union
-  instance, or subsets of its arms, are the same parameter for overloading. Of `f(n:
-  Number)`, `f(n: Number.(Int | Long))` and `f(n: Number.Int)` one may be declared in a
-  module; a second is `fn-overload:same-union`, reported at the later one, whatever its
-  return type (they are not a return-type overload set [fn-overload-return]).
-  * **Every position agrees**: a declaration is refused when, position by position, each
-    parameter is the same type as the earlier one's (as [fn-overload-duplicate] compares
-    them: types only, type parameters positional, `...`/`?` kept) or the same union
-    instance (its ceiling with no arm narrowed, its qualifiers and markers equal). A
-    different arity or any other differing position is an overload set.
-  * **Kept**: a payload is not its arm, so `f(Int)` beside `f(Number.Int)` is two overloads
-    (a written arm is the union's [union-narrow-arm]); a literal union and its base
-    (`f("a" | "b")` beside `f(Str)`, Q86: the rule is about union identity, and a literal
-    set has no declared ceiling); different instances of one generic union (`f(Box<Int>)`
-    beside `f(Box<Str>)`, Q87). `Option` is a union like any other [option-arms]: `f(Int?)`
-    beside `f(Option.Some Int)` is refused (`Option.Some Int`, written as a tag over its
-    payload, is read as `Int?`'s arm), `f(Int?)` beside `f(Str?)` is kept.
-  * No mangling existed for such overloads alone: `naming::suffix_at` renders every
-    written parameter type alike [fn-emit-name], so nothing was removed with the rule.
-  * Checker: `check_same_union_overloads` (check.rs), beside `check_return_overloads`, over a
-    module's top-level fns (stamped ones included). Tests:
-    `crates/salvo-core/tests/check/named_unions/overload_union.sv`.
-* [fn-overload-return] **Overloads may differ only in their return type**
-  (user decision 2026-10-20, the CLI design record rounds 2 to 4, consistent with
-  [fn-value-select], which already chose a fn value by its result type):
-  `fn from_str(s: Str) -> Int?` beside `fn from_str(s: Str) -> Bool?`.
+* [fn-unique] **A full name is one function** (user decision 2026-12-17, NAMING.md
+  decision 0): two functions with one module, one namespace and one base name are
+  `fn-unique:duplicate-name`, reported at the later one and naming both, whatever
+  their parameters and return types. A flat `f` beside `Int.f` is two full names, and
+  the same base name in two namespaces or two modules is the ranked choice of
+  [fn-overload-scope] and [fn-overload-rank].
+  * **An exact duplicate** (the same parameter types and the same return type) keeps
+    its own error `fn-overload-return:duplicate-fn`, reported once; a stamped function
+    beside a written one of its name is `obligation-by:stamped-and-written` [obligation-by];
+    constructors have `ctor-fn:same-name` [ctor-fn]. None is reported twice.
+  * **Effect members** are the functions of the effect's namespace: a second member
+    of a name is `fn-unique:duplicate-name` naming the effect (checker,
+    `check_effect_member_signatures`), an exact duplicate `effect-member-unique:duplicate`,
+    and an actor effect's send members are `actor-message:overloaded-send`
+    [effect-member-unique]. Across effects the name recurs freely
+    [effect-member-overload].
+  * **A refinement has no full name** and no uniqueness rule [qual-refn-match]; declaring
+    the same one twice in one owner is `qual-refn:duplicate`.
+  * **A claim-refined pair** lives in the claim's namespace (`Idx.get` beside `List.get`,
+    `Authenticated.handle` beside `Request.handle`), so a bare call still ranks both.
+  * **`iter fn`** writes its pass's step in the pass type's namespace
+    (`CountdownIter.next`) and a minter named `iter` in the first parameter's type
+    (`Countdown.iter`) [iter-fn], so two iterators of one module do not share a name; a minter
+    whose first parameter is not a plain named type (a tuple, a union, an optional) stays flat.
+  * Resolver: the duplicate-declaration loop in `resolve.rs`. Tests: `check/names/unique.sv`;
+    the same-module overload checks (one overload per union instance, the return-overlap
+    refusal and the literal-erasure refusal) are gone, since one namespace holds one function.
+* [fn-overload-duplicate] **The same function declared twice**: the same full name,
+  parameter types and return type, reported at the second one
+  (`fn-overload-return:duplicate-fn`) rather than as [fn-unique]'s clash. Parameter
+  names take no part in identity (type parameters are positional); a stamped function
+  beside a written one is `obligation-by:stamped-and-written` [obligation-by].
+* [fn-overload-return] **Functions of different namespaces may differ only in their
+  return type** (user decision 2026-10-20, the CLI design record rounds 2 to 4,
+  consistent with [fn-value-select], which already chose a fn value by its result type):
+  `fn Int.from_str(s: Str) -> Int?` beside `fn Bool.from_str(s: Str) -> Bool?`.
   * **Selection** is unchanged until the parameters can decide no more:
     candidates whose declared parameter types are identical are one
     alternative for [fn-overload-rank], and **within** that alternative the
@@ -8522,14 +8519,10 @@ Conventions:
     which result is wanted: annotate where the result goes …"), never a pick.
     Across modules the scope ambiguity [fn-overload-ambiguous] is reported
     instead, with `module/f` as the remedy.
-  * **Refused at the declaration** (R-2): return types one of which is a
-    subtype of the other (`-> Int` beside `-> Int?`), since an expected
-    supertype would fit both (`check_return_overloads`).
   * **Emitted names**: neither backend overloads by return type, so
     [fn-emit-name] gains a sixth level, the return type (`from_str__Str_IntOpt_`).
-  * Not covered: effect members still overload by parameters only
-    [effect-member-overload], and a namespace names an overload by its
-    head, so a return-type set shares one name.
+  * Not covered: a set within one namespace, which [fn-unique] refuses, and effect
+    members, which are unique per effect.
 * [fn-value-select] A function passed **by name** is selected by the
   **expected fn type**, by a call's rule [fn-overload-scope] with that type in
   place of an argument list (user decisions 2026-09-07 and 2026-10-14): `@`
@@ -22073,11 +22066,13 @@ replaced the working document TESTING.md).
   naming the file and the key (`run_host_tool`). A tool's stdout goes to
   stderr — it builds the program and is not its output (a wrapper announces
   its first download on stdout).
-* [effect-member-unique] Within one effect a member **signature** is
-  unique: two members with the same name *and* the same parameter types are
-  an error at the second declaration (source order, so the diagnostic is
-  deterministic and fires once). Signatures are compared as *lowered* types,
-  so two spellings of one type are the duplicate they are.
+* [effect-member-unique] A member name is declared **once per effect** [fn-unique]: a
+  second member of the name is `fn-unique:duplicate-name`, naming the effect and
+  reported at the second declaration (source order, so the diagnostic is
+  deterministic and fires once), whatever its parameters. Two members with the same
+  name *and* the same lowered parameter types (two spellings of one type are the
+  duplicate they are) are `effect-member-unique:duplicate` instead. An actor effect's
+  send members keep `actor-message:overloaded-send`.
 * [effect-dispatch] **A call is an effect-member dispatch exactly when the
   checker says so** (built 2026-10-06, `Callee::Member` in `Checked::calls`): the call's
   span maps to the effect and to the member's index in its declaration order,
@@ -22085,12 +22080,10 @@ replaced the working document TESTING.md).
   whether a name *could* be a member — a fn-typed local, or an ordinary fn
   sharing a member's name because no instance of the effect was in scope,
   is not one.
-* [effect-member-overload] A member name may recur, **within one effect and
-  across effects** (user decisions 2026-09-14: the cross-effect ban lifted
-  in the fifth round — `close` on `Fs` and on `Net` is the natural spelling
-  — and within-effect overloading decided in the sixth, §5.10.2
-  sub-question A, because phase 4's `Fs` declares `close` and `position`
-  once per stream token).
+* [effect-member-overload] A member name may recur **across effects** (user decision
+  2026-09-14, the cross-effect ban lifted in the fifth round — `close` on `Fs` and on
+  `Net` is the natural spelling); within one effect it is declared once
+  [effect-member-unique], since an effect is the namespace of its members.
   * **Across effects**: `Symbols::effect_of_fn` and the scope's member table
     are multimaps. A bare call's candidates are the members of every
     *available* effect declaring the name (an instance in the effect
@@ -22098,28 +22091,16 @@ replaced the working document TESTING.md).
     census D15: before, two available owners were refused whatever the
     arguments). One signature in two effects is the ordinary ambiguity,
     naming the selector forms [effect-at].
-  * **Within one effect**: (not an actor effect's send members, whose names
-    are their `message[E]` arms' [actor-message]) the overloads are
-    candidates of the same set,
-    picked by the call's rule (census D25: before, by arity first, with a
-    fit test of their own and no return-type tiebreak). No overload fitting
-    and an ambiguity are the call's errors, never a guess
-    [backend-never-wrong].
-  * The chosen overload is recorded per call
+  * The chosen member is recorded per call
     (`Callee::Member`'s and `Callee::Send`'s index, the member's in declaration
     order) because the emitters cannot re-derive it from a name.
-  * **Emitted names**: each overload is suffixed by its parameter types
-    [fn-emit-name] (`close__InStream_`, `close__OutStream_` —
-    `salvo_core::effect_member_name`, shared so the
-    backends cannot disagree, and so an interface, a handler's override, a
-    fusion's forwarding impl, a `platform generate` skeleton and a call site
-    all say the same thing). Rust has no trait-method overloading at all;
-    Kotlin would resolve by *Kotlin's* type lattice, the [kt-fn-mangling]
-    hazard. Positional suffixes need no qualifier pass, since every overload
-    but the first is renamed regardless.
+  * **Emitted names**: a member's name is its own. `salvo_core::effect_member_name`
+    still suffixes a name an effect declares more than once from its parameter types
+    [fn-emit-name]; [effect-member-unique] leaves no such set, so no emitted member
+    carries a suffix.
   * A handler's implementing member is matched to its effect member by name
-    and written parameter types (`salvo_core::effect_member_index`), which is
-    what tells two overloads apart.
+    (`salvo_core::effect_member_index`), and by written parameter types where
+    an effect still holds two of a name.
   * The emitters read the checker's per-call resolution
     (`Checked::effects_passed`, a receiver); the name-keyed fallback only answers when
     the name has a sole owner.

@@ -147,7 +147,7 @@ struct Quiet : Gen<self> {
     n: Int
 }
 
-fn gen(q: Quiet) [Console] -> Int {
+fn Quiet.gen(q: Quiet) [Console] -> Int {
     println("quiet")
     return q.n
 }
@@ -156,7 +156,7 @@ struct Loud : Gen<self, [Console]> {
     n: Int
 }
 
-fn gen(l: Loud) [Console] -> Int {
+fn Loud.gen(l: Loud) [Console] -> Int {
     println("loud")
     return l.n
 }

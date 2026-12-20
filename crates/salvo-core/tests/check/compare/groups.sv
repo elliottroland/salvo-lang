@@ -125,7 +125,7 @@ struct Person {
     age: Int
 }
 
-fn cmp(a: Person, b: Person) [] -> Int => a, b {
+fn Person.cmp(a: Person, b: Person) [] -> Int => a, b {
     return cmp(a.age, b.age)
 }
 
@@ -151,7 +151,7 @@ struct Point : Ordered<self>, Eq<self> {
     y: Int
 }
 
-fn cmp(a: Point, b: Point) [] -> Int => a, b {
+fn Point.cmp(a: Point, b: Point) [] -> Int => a, b {
     return cmp(a.x, b.x)
 }
 

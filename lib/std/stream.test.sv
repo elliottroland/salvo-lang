@@ -93,7 +93,7 @@ struct Rec : Hashed<self> by auto/ {
 }
 
 // The number, or a marker: `End` is -1000, an error -2000.
-fn num(r: Read<Long, Checked<StreamError>>) [] -> Long => !r {
+fn num_long(r: Read<Long, Checked<StreamError>>) [] -> Long => !r {
     when r {
         is Ok r_ok {
             return r_ok
@@ -108,7 +108,7 @@ fn num(r: Read<Long, Checked<StreamError>>) [] -> Long => !r {
     }
 }
 
-fn num(r: Read<Int, Checked<StreamError>>) [] -> Long => !r {
+fn num_int(r: Read<Int, Checked<StreamError>>) [] -> Long => !r {
     when r {
         is Ok r_ok2 {
             return to_long(r_ok2)
@@ -166,10 +166,10 @@ test "numbers and values round-trip through a file" {
                 }
                 is Ok reading_ok {
                     let s: InStream = reading_ok
-                    let i = num(read_int(s))
-                    let l = num(read_long(s))
+                    let i = num_int(read_int(s))
+                    let l = num_long(read_long(s))
                     let r = rec(read_value<Rec>(s))
-                    let end = num(read_int(s))
+                    let end = num_int(read_int(s))
                     done(in_close(s))
                     expect_eq(i, -2L)
                     expect_eq(l, 1099511627776L)

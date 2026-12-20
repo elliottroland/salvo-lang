@@ -340,8 +340,9 @@ The type a shape is *on* is its first explicit parameter's, qualifiers
 stripped: `eq(a: NonEmpty List<T>, b: List<T>)` is on `List`, and
 `pow(p: Person, power: Int)` on `Person`. A few cases follow from that:
 
-* **Several overloads in the type's own file** are fine: the file's author
-  chooses the set, and the usual ranking applies among them.
+* **One function of a name in the type's file** [fn-unique]: a second flat
+  `eq` in one module is the clash of any two functions of a name, and the
+  file's author gives the other a namespace (`fn Box.eq`) or another name.
 * **Effect members count**, as the functions in scope they are. A `fns`
   group's members do not (they state a shape, they implement nothing), and
   neither does a `comptime fn` template: what it stamps lands on the type,

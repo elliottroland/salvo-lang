@@ -25,7 +25,7 @@ struct Fulfilled : Ordered<self> {
     age: Int
 }
 
-fn cmp(a: Fulfilled, b: Fulfilled) [] -> Int => a, b {
+fn Fulfilled.cmp(a: Fulfilled, b: Fulfilled) [] -> Int => a, b {
     return cmp(a.age, b.age)
 }
 
@@ -57,7 +57,7 @@ export struct Hidden : Ordered<self> {
 }
 
 //~ error[fn-attached:private-fulfilment]
-fn cmp(a: Hidden, b: Hidden) [] -> Int => a, b {
+fn Hidden.cmp(a: Hidden, b: Hidden) [] -> Int => a, b {
     return cmp(a.x, b.x)
 }
 
@@ -65,7 +65,7 @@ export struct Shown : Ordered<self> {
     x: Int
 }
 
-export fn cmp(a: Shown, b: Shown) [] -> Int => a, b {
+export fn Shown.cmp(a: Shown, b: Shown) [] -> Int => a, b {
     return cmp(a.x, b.x)
 }
 
@@ -74,7 +74,7 @@ struct Private : Ordered<self> {
     x: Int
 }
 
-fn cmp(a: Private, b: Private) [] -> Int => a, b {
+fn Private.cmp(a: Private, b: Private) [] -> Int => a, b {
     return cmp(a.x, b.x)
 }
 

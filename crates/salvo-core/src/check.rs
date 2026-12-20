@@ -7432,119 +7432,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         Some(crate::abi::BoundaryCheck::Wire { allow, ty: ty.strip_quals().clone() })
     }
 
-    /// [fn-overload-return] Overloads with identical parameter types are told
-    /// apart by their return types alone, so two return types one of which is
-    /// a subtype of the other are refused (R-2, user decision 2026-10-20): an
-    /// expected `Int?` would fit both `-> Int` and `-> Int?`, and the pair
-    /// reads as a mistake.
-    fn check_return_overloads(&mut self, module: &'p Module) {
-        let mut groups: Vec<((String, Vec<String>), Vec<&'p FnDecl>)> = Vec::new();
-        for item in &module.items {
-            let Item::Fn(f) = item else { continue };
-            let generics: Vec<&str> = f.generics.iter().map(|g| g.name.as_str()).collect();
-            let key = (f.name.name.clone(), crate::refine::param_type_signature(&f.params, &generics));
-            match groups.iter_mut().find(|(k, _)| *k == key) {
-                Some((_, fns)) => fns.push(f),
-                None => groups.push((key, vec![f])),
-            }
-        }
-        for (_, fns) in groups.into_iter().filter(|(_, fns)| fns.len() > 1) {
-            let rets: Vec<Ty> = fns
-                .iter()
-                .map(|f| {
-                    let saved = self.enter_generics(&f.generics);
-                    let t = f.return_type.as_ref().map(|t| self.lower_type(t)).unwrap_or_else(Ty::none);
-                    self.generics = saved;
-                    t
-                })
-                .collect();
-            for j in 1..fns.len() {
-                for i in 0..j {
-                    let (a, b) = (&rets[i], &rets[j]);
-                    if a == b || a.is_unknown() || b.is_unknown() {
-                        continue;
-                    }
-                    if crate::types::converts_into(a, b) || crate::types::converts_into(b, a) {
-                        self.error(
-                            fns[j].name.span,
-                            messages::fn_overload_return_overlap(
-                                &fns[j].name.name,
-                                &a,
-                                &b,
-                                &(if crate::types::converts_into(a, b) { b } else { a }),
-                            ),
-                        );
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
-    /// [fn-overload-same-union] One overload per union instance: two fns of a module whose parameters
-    /// agree at every position, where a position holding a named union (or a subset of its arms) agrees
-    /// with any other holding the same instance, are a duplicate. A literal union and its base (Q86) and
-    /// different instances of a generic union (Q87) are different positions; a payload is not its arm.
-    fn check_same_union_overloads(&mut self, module: &'p Module) {
-        #[derive(PartialEq)]
-        enum Position {
-            Union(bool, bool, Vec<Qual>, crate::union_model::Ceiling),
-            Other(String),
-        }
-        let mut seen: Vec<(&'p FnDecl, Vec<Position>, Vec<String>)> = Vec::new();
-        for item in &module.items {
-            let Item::Fn(f) = item else { continue };
-            let mut generics: Vec<&str> = f.generics.iter().map(|g| g.name.as_str()).collect();
-            for (g, _) in &f.generic_canbe {
-                if !generics.contains(&g.name.as_str()) {
-                    generics.push(g.name.as_str());
-                }
-            }
-            let written = crate::refine::param_type_signature(&f.params, &generics);
-            let saved = self.enter_generics(&f.generics);
-            let positions: Vec<Position> = f
-                .params
-                .iter()
-                .zip(&written)
-                .map(|(p, text)| {
-                    let ty = self.lower_type(&p.ty);
-                    let quals = match &ty {
-                        Ty::Qualified { quals, .. } => quals.clone(),
-                        _ => Vec::new(),
-                    };
-                    // `Option.Some Int` is written as a tag over its payload; it is the
-                    // `Some` arm of `Int?`.
-                    let ty = match ty.strip_quals() {
-                        Ty::Tagged { tag, payload } if tag == known::SOME_TAG => Ty::optional((**payload).clone()),
-                        _ => ty,
-                    };
-                    match ty.strip_quals() {
-                        Ty::Subset { ceiling, .. } if !ceiling.key.starts_with(crate::types::LITERAL_CEILING) => {
-                            Position::Union(p.variadic, p.implicit, quals, ceiling.plain())
-                        }
-                        _ => Position::Other(text.clone()),
-                    }
-                })
-                .collect();
-            self.generics = saved;
-            if let Some((_, _, first)) = seen
-                .iter()
-                .find(|(g, ps, w)| g.name.name == f.name.name && *ps == positions && *w != written)
-            {
-                let (shown, first_shown) = (written.join(", "), first.join(", "));
-                self.error(f.name.span, messages::fn_overload_same_union(&f.name.name, &shown, &first_shown));
-                continue;
-            }
-            seen.push((f, positions, written));
-        }
-    }
-
     fn check_module(&mut self, module: &'p Module) {
         let (iface, body) = (self.pass.interface(), self.pass.body());
-        if iface {
-            self.check_return_overloads(module);
-            self.check_same_union_overloads(module);
-        }
         // [mod-use] The module's own bindings, checked as a `use` in a body
         // with nothing else in scope (no locals, no effects), so what they
         // construct can depend on nothing the module's functions could see.
@@ -8473,18 +8362,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.require_explicit(f, "intrinsic fn", true);
     }
 
-    /// [effect-member-unique] [effect-member-overload] A member name may recur
-    /// **within** its effect only as an *overload*: the parameter lists must
-    /// differ, exactly as for top-level fns [fn-overload] (§5.10.2 sub-question
-    /// A, user decision 2026-09-14 — phase 4's `Fs` declares `close(InStream)`
-    /// and `close(OutStream)`, and `position` twice). Two members with the same
-    /// name *and* the same parameter types are the old duplicate error.
+    /// [effect-member-unique] [fn-unique] A member name is unique **within**
+    /// its effect: the members are the functions of the effect's namespace, so
+    /// a second member of the name is an error whatever its parameters, and
+    /// one with the same parameter types is the older duplicate error.
     ///
-    /// Across effects the name may recur freely ([effect-member-overload], user
-    /// decision 2026-09-14, lifting the 2026-09-05 program-wide ban): a call
-    /// disambiguates by which effect has a handler in scope, or explicitly
-    /// with `member@Effect(…)` [effect-at] — the syntax whose absence was the
-    /// original ban's reason.
+    /// Across effects the name may recur ([effect-member-overload]): a call
+    /// disambiguates by which effect has a handler in scope, or explicitly by
+    /// the effect's name (`Fs.close(h)`) [effect-at].
     ///
     /// Signatures are compared as *lowered* types rather than as written text,
     /// so two spellings of one type (an alias, a differently-written generic
@@ -8517,6 +8402,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(
                     f.name.span,
                     messages::effect_member_unique_duplicate(&e.name.name, &f.name.name),
+                );
+            } else if let Some((_, first)) = seen.iter().find(|(name, _)| *name == f.name.name.as_str()).filter(|_| !f.is_send) {
+                // [fn-unique] An effect's members are the functions of its namespace.
+                let show = |ps: &[Ty]| ps.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(", ");
+                self.error(
+                    f.name.span,
+                    messages::fn_unique_duplicate_name(
+                        &f.name.name,
+                        &format!("{}({})", f.name.name, show(&params)),
+                        &format!("{}({})", f.name.name, show(first)),
+                        &format!("effect `{}`", e.name.name),
+                    ),
                 );
             }
             seen.push((f.name.name.as_str(), params));

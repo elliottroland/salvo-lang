@@ -847,7 +847,7 @@ final class Generator {
             out.append('\n');
             out.append(comment("Gives up [value] without reading its " + field + ": the stream is closed and "
                     + "the other members are dropped. The discharger of [" + name + "] [linear-group].", ""));
-            out.append("export fn close(value: ").append(name)
+            out.append("export fn ").append(name).append(".close(value: ").append(name)
                     .append(") [Streams] -> Result<None, Checked<StreamError>> => !value {\n");
             out.append("    return in_close(value.").append(field).append(")\n}\n");
         }

@@ -16,9 +16,9 @@ handler Counting() for Counter {
 
 // [task-mint] D18 (a): a mint ranks the visible `send fn`s of its name by the
 // captures, as a call ranks overloads by its arguments.
-send fn report(label: Str, n: Int) => !label {}
+send fn Str.report(label: Str, n: Int) => !label {}
 
-send fn report(code: Int, n: Int) {}
+send fn Int.report(code: Int, n: Int) {}
 
 fn mints_rank_by_the_captures() [use, spawn] {
     let c = spawn Counting() on pool(1)

@@ -34,7 +34,7 @@ import std/fs/restricted/
 import std/stream/
 import std/stream/host/
 
-fn kind_name(kind: FsError) [] -> Str => kind {
+fn FsError.kind_name(kind: FsError) [] -> Str => kind {
     if kind is NotFound {
         return "not found"
     }
@@ -53,7 +53,7 @@ fn kind_name(kind: FsError) [] -> Str => kind {
 }
 
 // The same, for a failure reading or writing a stream.
-fn kind_name(kind: StreamError) [] -> Str => kind {
+fn StreamError.kind_name(kind: StreamError) [] -> Str => kind {
     if kind is InvalidUtf8 {
         return "not valid UTF-8"
     }

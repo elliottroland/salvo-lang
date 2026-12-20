@@ -1,7 +1,7 @@
 // ===== [fn-overload-duplicate] =====
 //
-// Two declarations with the same parameter *types* are duplicates, whatever
-// their parameter names or return types say — nothing could tell them
+// Two declarations with the same parameter *types* and return type are
+// duplicates, whatever their parameter names say — nothing could tell them
 // apart at a call. Here the same parameters and the same return type: the
 // diagnostic is `duplicate fn `f(Int) -> Str``, "Parameter names take no
 // part", once. A program of its own (duplicate declarations).
@@ -10,8 +10,8 @@ fn f(n: Int) [] -> Str { return "a" }
 fn f(other: Int) [] -> Str { return "b" }
 
 //--- differing types are an overload set
-fn f(n: Int) [] -> Int { return 1 }
-fn f(s: Str) [] -> Int => !s { return 2 }
+fn Int.f(n: Int) [] -> Int { return 1 }
+fn Str.f(s: Str) [] -> Int => !s { return 2 }
 
 //--- return-type overloads
 // ===== [fn-overload-return] overloading by return type =====
@@ -19,8 +19,8 @@ fn f(s: Str) [] -> Int => !s { return 2 }
 // `read` is the old prelude's `from_str`: std declares its own `from_str`
 // for `Str?`, `Int?`, `Long?`, `Double?` and `Bool?`, which these cases
 // would then compete with.
-fn read(s: Str) [] -> Int? => s { return 1 }
-fn read(s: Str) [] -> Bool? => s { return true }
+fn Int.read(s: Str) [] -> Int? => s { return 1 }
+fn Bool.read(s: Str) [] -> Bool? => s { return true }
 
 // [fn-overload-return] The same parameters with different return types are
 // an overload set, chosen by where the value goes: a `let`, a `return`, an
@@ -63,7 +63,7 @@ fn none_is_the_expected() -> None {
 // decided the same way whatever its expected type, so an annotation never
 // moves a call to another overload: `pf(3)` is `pf(Int) -> Str`, and a `let`
 // of `Int` is a mismatch. (`pf` was a second `f`.)
-fn pf(x: Int) [] -> Str => x { return "s" }
+fn Int.pf(x: Int) [] -> Str => x { return "s" }
 fn pf(x: Int?) [] -> Int => x { return 1 }
 
 fn annotation_never_overrides() -> None {
@@ -74,14 +74,6 @@ fn annotation_never_overrides() -> None {
 fn annotation_agrees() -> None {
     let _s: Str = pf(3)
 }
-
-// [fn-overload-return] R-2: return types one of which is a subtype of the
-// other are refused at the declaration, since an expected supertype would
-// fit both ("overloaded on its return type alone, and `Int` and `Int?`
-// overlap"). (`ov` was a second `f`.)
-fn ov(s: Str) [] -> Int => s { return 1 }
-//~ error[fn-overload-return:overlap]
-fn ov(s: Str) [] -> Int? => s { return None }
 
 // [fn-overload-return] [fn-value-select] A fn passed by name and an
 // implicit already compare the whole fn type, result included, so a

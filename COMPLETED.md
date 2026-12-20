@@ -168,6 +168,44 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-30 — A full name is one function (naming P8b) ([fn-unique] [fn-overload-duplicate] [fn-overload-return] [effect-member-unique] [iter-fn] [fn-by])
+
+NAMING_PLAN.md P8b, after hard stop 3. Two functions with one module, one namespace and one base name are `fn-unique:duplicate-name`, naming both, whatever their parameters and
+return types; the `SALVO_FN_UNIQUE` switch, its test binary and the `check_switched/` directory are gone (its cases are `check/names/unique.sv`). An exact duplicate keeps
+`fn-overload-return:duplicate-fn` (its message no longer says "overload"), constructors keep `ctor-fn:same-name`, stamped functions the stamped-and-written error, an actor effect's send
+members `actor-message:overloaded-send`; none is reported twice. An effect's members are its namespace's functions, so a second member of a name is `fn-unique:duplicate-name`
+naming the effect (`check_effect_member_signatures`).
+
+- **Code removed with the rule**: `check_return_overloads` (the `fn-overload-return:overlap` refusal), `check_same_union_overloads` (`fn-overload:same-union`) and the
+  literal-erasure refusal (`type-literal:erased-overload`): one namespace holds one function of a name, so none can arise. Ranking across namespaces is unchanged (the return-type
+  choice among `Int.from_str` and `Bool.from_str`, concrete beats generic, claims rank).
+- **`iter fn`** writes its step in the pass type's namespace (`CountdownIter.next`) and a minter named `iter` in its first parameter's type (`Countdown.iter`); any other minter name stays as
+  written. The LSP's `is_generated_next` follows. `fn T.gen() -> Gen<T> by random/` works: the by-clause's implicit comptime name is the head's base name (`comptime.rs`, two lookups).
+- **std and aws**: `lib/std/test/random.test.sv` has `Point.gen`, `Leaf.gen`, … and `stream.test.sv` `num_int`/`num_long`; the aws generator writes `PutObjectInput.close` and
+  `GetObjectOutput.close` (`s3.sv` regenerated, `examples/s3` recompiled).
+- **The data**: the 226 programs were rewritten (about 330 sets), by a scan that found each clashing set and put its functions in the namespace of the first parameter's type, then by
+  hand for the rest: claim-refined pairs in the claim's namespace (`Idx.read_char`, `Inside.open`, `Authenticated.handle`, `Fresh.handle`, `Filled.taste`), generic beside concrete
+  (the concrete one namespaced, the generic flat), return-type pairs by result type (`Int.read`, `Bool.read`), arity pairs renamed (`f_with`) and, where no type is natural, a label
+  namespace from the file's own types (`Num.f`, `Txt.f`). Rust-embedded std preludes in 21 salvo-core test files write `Int.eq`, `Bool.eq`, ….
+  The `unique_shape` programs are split into one shape per program, since a shape (`eq`, `to_str`) is a flat name and a dotted head has none [op-unique-shape].
+- **Deleted, their subject being overloading within one namespace**: check data `literals` (the erased literal overloads), `overloads/returns.sv` (return-type overlap, `ov`),
+  `named_unions/overload_union.sv` (seven same-union cases), `named_unions/subtype_arms.sv` (`return_overloads_over_a_payload_and_its_union_overlap`),
+  `effects/handler_namespaces.sv` (`overloads_of_one_effect_are_told_apart_by_parameters`), `names/effect_namespace.sv` (the free-variable `Show.show` pair); run data
+  `effects/member_overloading_within_one_effect.sv` and `actors/send_targets_are_selected_as_calls.sv#an_overloaded_member_whose_parameters_extend_another`; emit data
+  `effect_member_overloads_get_distinct_names` (Kotlin) and `member_overloads_get_distinct_names` (Rust). `effect_at/member_overloads.sv` became the uniqueness cases for effects.
+  Effect-member pairs elsewhere became two members (`close_in`, `close_out`) or two effects.
+- **Review fixes**: a function stamped into a type's namespace beside a written one of the same full name but other parameters is `obligation-by:stamped-and-written` (decision 17; the check had skipped stamped functions; a flat `fn f(…) by …` stays uncompared, as before, and `compare/operators.sv`'s `A.eq(A, C)` became a flat `eq`); `unique.sv` pins it, the constructor pair and the exact duplicate followed by a third declaration; Qualifiers.md, Lambdas-and-Variadics.md, Generics-and-Aliases.md and Unions.md no longer teach same-namespace overloads; the within-effect overload machinery is a ROADMAP item. Test counts were not refreshed (the batch gate does that).
+- **Examples**: `files` (`FsError.kind_name`, `StreamError.kind_name`), `iteration` (`Countdown.next`), `qualifiers` (`Int.describe`/`Celsius.describe`, `Request.handle`/
+  `Authenticated.handle`/`Fresh.handle`); `expected.txt` unchanged on both backends; their generated trees and the qualifiers README name `Celsius_describe`, `Authenticated_handle`.
+- **Docs and spec**: Functions.md ("One function per full name", "Return types across namespaces"), Names-and-Modules.md ("Unique full names", effect members), Unions.md
+  ("Functions over one union"); [fn-unique] is final, [fn-overload-duplicate] is the exact duplicate, [fn-overload-same-union] is gone, [fn-overload-return] is stated across namespaces.
+- **Red, owner P9**: the five `golden_tests` dump snapshots and six LSP tests as before, and four more LSP tests whose subject is the editor's reach over same-named functions
+  (`hover_shows_doc_comments_of_sibling_overloads`, `hover_shows_linearity_and_the_rest_of_an_overload_set`, `an_over_call_hovers_and_references_through_its_leaves`,
+  `a_carved_function_value_references_its_leaves_functions`): their programs are valid now, and the hover's "Also visible under this name" list and a reference through the base
+  name do not reach namespaced siblings yet.
+- **Gotcha**: a data scan that namespaces by the first parameter's type must not touch programs whose subject is a *flat* shape name (`eq`, `to_str` in `unique_shape/`): a dotted head
+  has no shape, and the rewrite silently turned `outside-home` errors into passes (found by the red list, not by the scan).
+
 ### 2026-12-29 — The old naming spellings are removed (naming P8a) ([at-selector] [body-member] [path-slash] [mod-import-module] [ctor-sugar])
 
 NAMING_PLAN.md P8a, one cut. These are now plain parse or check errors, with no switch: the `.` between modules in an import, the `@module`, `@Type` and `@Effect`

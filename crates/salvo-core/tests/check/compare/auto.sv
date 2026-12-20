@@ -190,11 +190,11 @@ struct Bare : Eq<self> {
 // placement first [op-unique-shape].) Its own program: a `hash(Int)` beside
 // std's makes every other `hash` at `Int` ambiguous.
 //~ error[fn-by:target-not-struct-or-union]
-fn hash(value: Int) [] -> Long => value by auto/
+fn Int.hash(value: Int) [] -> Long => value by auto/
 
 // The same, at a type with no fields to read: an intrinsic is not a target.
 //~ error[fn-by:target-not-struct-or-union]
-fn hash(value: Str) [] -> Long => value by auto/
+fn Str.hash(value: Str) [] -> Long => value by auto/
 
 //--- a stamp passed by name
 // [comptime-generic] [fn-value] Passing a stamp by name fills its implicits

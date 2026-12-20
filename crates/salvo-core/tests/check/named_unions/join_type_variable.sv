@@ -168,7 +168,7 @@ fn main() -> None {
 //--- a_join_ranks_below_a_fit_without_one
 type IntOrStr = Int | Str
 
-fn which<T>(a: T, b: T) -> Int {
+fn IntOrStr.which<T>(a: T, b: T) -> Int {
     return 1
 }
 
@@ -184,7 +184,7 @@ fn main() -> None {
 //--- a_concrete_overload_beside_a_generic_one
 type IntOrStr = Int | Str
 
-fn both(a: IntOrStr, b: IntOrStr) -> Str {
+fn IntOrStr.both(a: IntOrStr, b: IntOrStr) -> Str {
     return "union"
 }
 

@@ -459,7 +459,7 @@ fn run<M: crate::expand::ModuleSlot>(
                 // rule until then; that rule stays the fallback.
                 let unified: Option<Type> = [CompKind::Struct, CompKind::Union, CompKind::Tuple].into_iter().find_map(|kind| {
                     let mut scratch = Vec::new();
-                    let (tmpl, _, _) = world.pick_with_module(&f.name.name, &by, kind, &mut scratch)?;
+                    let (tmpl, _, _) = world.pick_with_module(f.name.name.rsplit('.').next().unwrap_or(&f.name.name), &by, kind, &mut scratch)?;
                     let bound = tmpl.compfn.as_ref()?.bound.as_ref()?.1.name.clone();
                     // [comptime-generic] The declaration's implicits are its
                     // own, not the template's: the match is over the rest.
@@ -562,7 +562,7 @@ fn run<M: crate::expand::ModuleSlot>(
                         continue;
                     }
                 }
-                let Some((template, module, template_file)) = world.pick_with_module(&f.name.name, &by, target.kind, &mut diags) else {
+                let Some((template, module, template_file)) = world.pick_with_module(f.name.name.rsplit('.').next().unwrap_or(&f.name.name), &by, target.kind, &mut diags) else {
                     fallback_body(f);
                     continue;
                 };

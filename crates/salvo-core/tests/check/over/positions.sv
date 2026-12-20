@@ -9,14 +9,14 @@ struct Txt { value: Str }
 struct Nul {}
 type Json = Num | Txt | Nul
 
-fn show(j: Json) [] -> Str { return "json" }
-fn show(s: Str) [] -> Str { return "str" }
-fn show(n: None) [] -> Str { return "none" }
+fn Json.show(j: Json) [] -> Str { return "json" }
+fn Str.show(s: Str) [] -> Str { return "str" }
+fn Nul.show(n: None) [] -> Str { return "none" }
 fn show<T>(x: T) [] -> Str { return "generic" }
-fn text(j: Json) [] -> Str { return "json" }
-fn text(s: Str) [] -> Str { return "str" }
-fn pad(s: Int, n: Int) [] -> Str { return "int" }
-fn pad(s: Str, n: Int) [] -> Str { return "str" }
+fn Json.text(j: Json) [] -> Str { return "json" }
+fn Str.text(s: Str) [] -> Str { return "str" }
+fn Int.pad(s: Int, n: Int) [] -> Str { return "int" }
+fn Str.pad(s: Str, n: Int) [] -> Str { return "str" }
 fn both<A, B>(a: A, b: B) [] -> Int { return 1 }
 
 // The receiver of a dot call is the first position.
@@ -92,8 +92,8 @@ type JsonOrStr = Json | Str
 struct A { x: Int }
 struct B { x: Int }
 
-fn see(a: A in ?r) [] -> Int => a { return a.x }
-fn see(b: B in ?r) [] -> Int => b { return b.x }
+fn A.see(a: A in ?r) [] -> Int => a { return a.x }
+fn B.see(b: B in ?r) [] -> Int => b { return b.x }
 
 fn lent(v: (A | B) in ?root) [] -> Int => v {
     return see(v) over A | B

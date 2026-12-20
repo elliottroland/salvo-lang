@@ -12,7 +12,7 @@ fn open_lines(from: Int) -> Mut Ticks {
     return Mut Ticks { at: from }
 }
 
-fn next(l: Mut Ticks) -> Int? => l: Mut {
+fn Ticks.next(l: Mut Ticks) -> Int? => l: Mut {
     if l.at <= 0 {
         return None
     }
@@ -34,7 +34,7 @@ fn take(source: Mut Ticks, n: Int) -> Mut Take => !source {
     return Mut Take { source: source, left: n }
 }
 
-fn next(t: Mut Take) -> Int? => t: Mut {
+fn Take.next(t: Mut Take) -> Int? => t: Mut {
     if t.left <= 0 {
         return None
     }

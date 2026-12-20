@@ -68,17 +68,17 @@ type POrInt = P | Int : ToStr<self> by auto/
 struct Circle { r: Int }
 struct Square { side: Int }
 
-fn to_str(c: Circle) [] -> Str => c {
+fn Circle.to_str(c: Circle) [] -> Str => c {
     return "circle"
 }
 
-fn to_str(q: Square) [] -> Str => q {
+fn Square.to_str(q: Square) [] -> Str => q {
     return "square"
 }
 
 type Shape = Circle | Square
 
-fn to_str(s: Shape) [] -> Str => s {
+fn Shape.to_str(s: Shape) [] -> Str => s {
     return "shape"
 }
 

@@ -63,11 +63,11 @@ provenance qualifier Valid<T> for T
 constructor fn Valid.new<T>(value: T) [] -> +Valid T => !value { return value }
 type Pick = A | B | Valid Str | None
 
-fn make() [] -> Int {
+fn Int.make() [] -> Int {
     return 7
 }
 
-fn make() [] -> Str {
+fn Str.make() [] -> Str {
     return "s"
 }
 

@@ -7,8 +7,8 @@
 // argument and a value `if` branch. Neither target overloads by return
 // type, so each gets a name of its own from [fn-emit-name]'s sixth level.
 //--- return_type_overloads
-fn read_as(s: Str) [] -> Int? => s { return parse_int(s) }
-fn read_as(s: Str) [] -> Bool? => s {
+fn Int.read_as(s: Str) [] -> Int? => s { return parse_int(s) }
+fn Bool.read_as(s: Str) [] -> Bool? => s {
     if s == "true" { return true }
     if s == "false" { return false }
     return None

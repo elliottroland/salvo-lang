@@ -4,7 +4,7 @@
 // The same namespace program the Kotlin backend nests: Rust flattens the
 // names instead.
 // [name-dot] [rs-fn-mangling] Rust joins a namespaced name with `_`
-// (`Environment.Id` → `Environment_Id`). Mangled overload names concatenate it.
+// (`Environment.Id` → `Environment_Id`), and a function of a namespaced qualifier likewise.
 struct Setup {
     //~ emits(main.rs): pub id: crate::Environment_Id,
     id: Environment.Id,
@@ -25,6 +25,11 @@ namespace Environment {
     }
 
     qualifier Tag for Str
+
+    //~ emits(main.rs): pub fn Environment_Tag_label(
+    fn Tag.label(t: Environment.Tag Str) -> Str {
+        return "tagged ${t}"
+    }
 }
 
 fn tag(value: Str) -> +Environment.Tag Str
@@ -32,13 +37,8 @@ fn tag(value: Str) -> +Environment.Tag Str
     return value
 }
 
-fn label(t: Str) -> Str {
+fn Str.label(t: Str) -> Str {
     return "plain ${t}"
-}
-
-//~ emits(main.rs): pub fn label__EnvironmentTagStr_(
-fn label(t: Environment.Tag Str) -> Str {
-    return "tagged ${t}"
 }
 
 fn main() [use] -> None {

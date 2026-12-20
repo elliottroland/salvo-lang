@@ -95,8 +95,8 @@ handler OpsH for Ops {
 
 fn apply(f: (x: Int) -> Int, s: Str) [] -> Int => f { return f(100) }
 
-fn pick(f: (x: Int) -> Int, n: Int) [] -> Int => f { return f(n) }
-fn pick(f: (x: Int) -> Int, s: Str) [] -> Int => f { return f(1000) }
+fn Int.pick(f: (x: Int) -> Int, n: Int) [] -> Int => f { return f(n) }
+fn Str.pick(f: (x: Int) -> Int, s: Str) [] -> Int => f { return f(1000) }
 
 fn main() [use] {
     use StdConsole()

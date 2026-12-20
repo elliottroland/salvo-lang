@@ -12,7 +12,7 @@ fn open_handle(from: Int) -> Mut Handle {
     return Mut Handle { at: from }
 }
 
-fn next(h: Mut Handle) -> Int? => h: Mut {
+fn Handle.next(h: Mut Handle) -> Int? => h: Mut {
     if h.at <= 0 {
         return None
     }
@@ -27,7 +27,7 @@ struct Counter : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Counter) -> Int? => c: Mut {
+fn Counter.next(c: Mut Counter) -> Int? => c: Mut {
     if c.at <= 0 {
         return None
     }

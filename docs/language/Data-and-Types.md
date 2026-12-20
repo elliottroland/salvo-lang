@@ -421,7 +421,7 @@ defined rather than where it is printed.
 
 [`from_str`](../../lib/std/core/string.sv#fn-from_str) is the dual of `to_str`.
 It returns `None` for text that does not spell a value, and it is overloaded by
-its return type ([Functions](Functions.md#overloading-by-return-type)), so the
+its return type ([Functions](Functions.md#return-types-across-namespaces)), so the
 type the result goes to chooses the reader:
 
 ```salvo

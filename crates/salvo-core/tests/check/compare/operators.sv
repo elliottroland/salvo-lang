@@ -62,7 +62,7 @@ struct P {
     v: Int
 }
 
-fn eq(a: P, b: P) [] -> Int => a, b {
+fn P.eq(a: P, b: P) [] -> Int => a, b {
     return 0
 }
 

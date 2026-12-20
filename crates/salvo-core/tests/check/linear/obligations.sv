@@ -20,7 +20,7 @@ linear struct FileHandle {
     fd: Int
 }
 
-fn close(x: FileHandle) -> None => !x {}
+fn FileHandle.close(x: FileHandle) -> None => !x {}
 
 // [linear-composite] [linear-group] `Box2` is a `linear struct` with a
 // concrete linear field — legal since 2026-09-12: the container carries
@@ -31,13 +31,13 @@ linear struct Box2 {
 }
 
 // A discharger of a container still moves its linear fields out.
-fn close(x: Box2) -> None => !x { close(x.item) }
+fn Box2.close(x: Box2) -> None => !x { close(x.item) }
 
 linear struct Conn {
     tags: Mut List<Int>
 }
 
-fn close(x: Conn) -> None => !x {}
+fn Conn.close(x: Conn) -> None => !x {}
 
 fn open_file(path: Str) -> FileHandle => !path {
     return FileHandle {fd: size(path)}

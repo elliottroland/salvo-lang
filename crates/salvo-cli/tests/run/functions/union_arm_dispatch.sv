@@ -14,11 +14,11 @@ struct Txt { t: Str }
 struct Nul { }
 type Json = Num | Txt | Nul
 
-fn show(j: Json) -> Str {
+fn Json.show(j: Json) -> Str {
     return "json"
 }
 
-fn show(s: Str) -> Str {
+fn Str.show(s: Str) -> Str {
     return "str"
 }
 
@@ -54,11 +54,11 @@ struct Txt { t: Str }
 struct Nul { }
 type Json = Num | Txt | Nul
 
-fn show(j: Json) -> Str {
+fn Json.show(j: Json) -> Str {
     return "json"
 }
 
-fn show(s: Str) -> Str {
+fn Str.show(s: Str) -> Str {
     return "str"
 }
 

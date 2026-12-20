@@ -57,11 +57,6 @@ fn partial_when(c: Closed) [] -> Int => c {
 //~ warning[type-literal:subsumed]
 type Sub = "a" | Str
 
-// Overloads on literals of one base are refused.
-fn pick(x: "A") [] -> Int => x { return 1 }
-//~ error[type-literal:erased-overload]
-fn pick(x: "B") [] -> Int => x { return 2 }
-
 // [type-literal-qualified] A literal listed under two qualifier sets is
 // refused, aliases expanded, naming both arms.
 export provenance qualifier Short for Str

@@ -89,7 +89,7 @@ fn main() [use] -> None {
 //--- a_join_ranks_below_a_fit_without_one
 type IntOrStr = Int | Str
 
-fn which<T>(a: T, b: T) -> Str {
+fn IntOrStr.which<T>(a: T, b: T) -> Str {
     return "same"
 }
 

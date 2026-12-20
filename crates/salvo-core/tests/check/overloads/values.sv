@@ -3,8 +3,8 @@
 // The **expected fn type** selects the overload — before this, an
 // overloaded name resolved to whichever was declared first and then failed
 // to match wherever it was going.
-fn tag(v: Int) [] -> Str => v { return "int" }
-fn tag(v: Str) [] -> Str => v { return "str" }
+fn Int.tag(v: Int) [] -> Str => v { return "int" }
+fn Str.tag(v: Str) [] -> Str => v { return "str" }
 fn apply(f: (Str) -> Str, s: Str) [] -> Str => f, s { return f(s) }
 
 fn selected_by_the_expected_type() -> None {

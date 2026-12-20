@@ -237,7 +237,7 @@ let s: Serve = from_strs(List("80", "web"))
 ```
 
 Each struct gets its own `from_strs`, and since they differ only in what they
-return, the type the result goes to chooses ([Functions](Functions.md#overloading-by-return-type)).
+return, the type the result goes to chooses ([Functions](Functions.md#return-types-across-namespaces)).
 The standard library's command-line parser works this way:
 [`FromArgs<self> by args/`](../../lib/std/args.sv#fns-fromargs) in
 [`std/args`](../../lib/std/args.sv).

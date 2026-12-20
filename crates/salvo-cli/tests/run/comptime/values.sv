@@ -14,15 +14,15 @@ struct Point {
     pair: (Int, Int)
 }
 
-fn describe(n: Int) -> Str {
+fn Int.describe(n: Int) -> Str {
     return "int ${n}"
 }
 
-fn describe(s: Str) -> Str {
+fn Str.describe(s: Str) -> Str {
     return "str ${s}"
 }
 
-fn describe(b: Bool) -> Str {
+fn Bool.describe(b: Bool) -> Str {
     return "bool ${b}"
 }
 

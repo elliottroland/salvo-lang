@@ -2,11 +2,11 @@
 // What the stamped copies print is the run data's
 // (crates/salvo-cli/tests/run/comptime/tuples.sv).
 
-fn show(s: Str) [] -> Str {
+fn Str.show(s: Str) [] -> Str {
     return "'${s}'"
 }
 
-fn show(n: Int) [] -> Str {
+fn Int.show(n: Int) [] -> Str {
     return "${n}"
 }
 

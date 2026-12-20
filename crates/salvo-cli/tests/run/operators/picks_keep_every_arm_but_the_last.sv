@@ -131,11 +131,11 @@ type AB = A | B
 //--- a_named_union_in_an_optional
 type Json = Num Int | Text Str | Null
 
-fn to_json(n: Int) [] -> Json {
+fn Int.to_json(n: Int) [] -> Json {
     return Json.Num n
 }
 
-fn to_json(s: Str) [] -> Json {
+fn Str.to_json(s: Str) [] -> Json {
     return Json.Text s.copy()
 }
 

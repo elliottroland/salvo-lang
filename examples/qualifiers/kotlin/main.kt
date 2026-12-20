@@ -21,11 +21,11 @@ fun celsius(degrees: Int): Int {
     return degrees
 }
 
-fun describe__Int_(temp: Int): String {
+fun Int_describe(temp: Int): String {
     return "${temp} (no unit)"
 }
 
-fun describe__CelsiusInt_(temp: Int): String {
+fun Celsius_describe(temp: Int): String {
     return "${temp}°C"
 }
 
@@ -65,15 +65,15 @@ fun touch(request: Request) {
     request.touches = (request.touches + 1)
 }
 
-fun handle__Request_(request: Request): String {
+fun Request_handle(request: Request): String {
     return "plain ${request.path}"
 }
 
-fun handle__AuthenticatedRequest_(request: Request): String {
+fun Authenticated_handle(request: Request): String {
     return "authenticated ${request.path}"
 }
 
-fun handle__FreshRequest_(request: Request): String {
+fun Fresh_handle(request: Request): String {
     return "fresh ${request.path}"
 }
 
@@ -89,17 +89,17 @@ fun main() {
     }
     val plain: Int = 21
     val warm: Int = salvo.main.celsius(21)
-    salvo.std.core.console.Str_println(__handle__2_, "2. ${salvo.main.describe__Int_(plain)} vs ${salvo.main.describe__CelsiusInt_(warm)}")
-    salvo.std.core.console.Str_println(__handle__2_, "2. dropped: ${salvo.main.describe__Int_(warm)}")
+    salvo.std.core.console.Str_println(__handle__2_, "2. ${salvo.main.Int_describe(plain)} vs ${salvo.main.Celsius_describe(warm)}")
+    salvo.std.core.console.Str_println(__handle__2_, "2. dropped: ${salvo.main.Int_describe(warm)}")
     salvo.std.core.console.Str_println(__handle__2_, "3. sum ${salvo.main.sum(xs)}, head still ${salvo.main.head(xs)}")
     salvo.main.compact(xs)
     salvo.std.core.list.addPlatform_(xs, 9)
     salvo.std.core.console.Str_println(__handle__2_, "3. after compact and add, head is ${salvo.main.head(xs)}")
     val session: Request = salvo.main.authenticate(Request(path = "/orders", touches = 0))
     val fresh: Request = salvo.main.freshen(Request(path = "/health", touches = 0))
-    salvo.std.core.console.Str_println(__handle__2_, "4. before: ${salvo.main.handle__AuthenticatedRequest_(session)} / ${salvo.main.handle__FreshRequest_(fresh)}")
+    salvo.std.core.console.Str_println(__handle__2_, "4. before: ${salvo.main.Authenticated_handle(session)} / ${salvo.main.Fresh_handle(fresh)}")
     salvo.main.touch(session)
     salvo.main.touch(fresh)
-    salvo.std.core.console.Str_println(__handle__2_, "4. after:  ${salvo.main.handle__AuthenticatedRequest_(session)} / ${salvo.main.handle__Request_(fresh)}")
+    salvo.std.core.console.Str_println(__handle__2_, "4. after:  ${salvo.main.Authenticated_handle(session)} / ${salvo.main.Request_handle(fresh)}")
 }
 

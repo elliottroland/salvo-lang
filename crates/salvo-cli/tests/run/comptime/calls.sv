@@ -60,11 +60,11 @@ comptime fn to_json<T is Tuple>(t: T) -> Str {
     return json
 }
 
-fn to_json(str: Str) -> Str {
+fn Str.to_json(str: Str) -> Str {
     return "\"${str}\""
 }
 
-fn to_json(num: Int) -> Str {
+fn Int.to_json(num: Int) -> Str {
     return num.to_str()
 }
 
@@ -128,15 +128,15 @@ comptime fn to_json<T is Union>(t: T) -> Str {
     }
 }
 
-fn to_json(num: Int) -> Str {
+fn Int.to_json(num: Int) -> Str {
     return num.to_str()
 }
 
-fn to_json(str: Str) -> Str {
+fn Str.to_json(str: Str) -> Str {
     return "\"${str}\""
 }
 
-fn to_json<T>(xs: List<T>, ?to_json: (x: T) -> Str) -> Str {
+fn List.to_json<T>(xs: List<T>, ?to_json: (x: T) -> Str) -> Str {
     let out = Mut Str("[")
     let i = 0
     for x in xs {
@@ -174,11 +174,11 @@ struct Point {
 
 fn Point.to_json(p: Point) -> Str by json/to_json
 
-fn to_json(str: Str) -> Str {
+fn Str.to_json(str: Str) -> Str {
     return "'${str}'"
 }
 
-fn to_json(num: Int) -> Str {
+fn Int.to_json(num: Int) -> Str {
     return "#${num}"
 }
 

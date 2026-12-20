@@ -18,7 +18,7 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Int? => c: Mut {
+fn Countdown.next(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
         return None
     }
@@ -35,7 +35,7 @@ struct Doubling : Next<self, Int> canbe Mut {
     f: (Int) -> Int
 }
 
-fn next(d: Mut Doubling) -> Int? => d: Mut {
+fn Doubling.next(d: Mut Doubling) -> Int? => d: Mut {
     let step = next(d.src)
     when step {
         is Some step_some {
@@ -76,7 +76,7 @@ struct Zip : Next<self, (Str, Int)> canbe Mut {
     at: Int
 }
 
-fn next(z: Mut Zip) -> (Str, Int)? => z: Mut {
+fn Zip.next(z: Mut Zip) -> (Str, Int)? => z: Mut {
     let l = get(z.left, z.at)
     let r = get(z.right, z.at)
     if l is Str l_str && r is Int {
@@ -94,7 +94,7 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Int? => c: Mut {
+fn Countdown.next(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
         return None
     }
@@ -110,7 +110,7 @@ fn countdown(from: Int) -> Countdown {
 fn main() [use] {
     use StdConsole()
     //~ emits: let mut __pass__3_: crate::Countdown = crate::countdown(3i32);
-    //~ emits: crate::next__Countdown_(&mut __pass__3_);
+    //~ emits: crate::Countdown_next(&mut __pass__3_);
     //~|         if __step__4_.is_some() {
     //~ !emits: for mut n in countdown
     for n in countdown(3) {
@@ -466,7 +466,7 @@ fn main() [use] {
     let noisy = Noisy { limit: 2 }
     // [fn-effects] An effectful `next` takes its handlers as leading arguments,
     // threaded into every turn of the loop.
-    //~ emits: crate::next__NoisyIter_(&__handle__2_, &mut __pass__12_);
+    //~ emits: crate::NoisyIter_next(&__handle__2_, &mut __pass__12_);
     for v in noisy {
         println("v ${v}")
     }

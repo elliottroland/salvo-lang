@@ -64,7 +64,7 @@ pub struct PutObjectInput {
 }
 crate::lent::lent_by_ref!([] PutObjectInput);
 
-pub fn close__PutObjectInput_(streams_: &crate::std_stream::Streams, mut value: crate::aws_s3::PutObjectInput) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
+pub fn PutObjectInput_close(streams_: &crate::std_stream::Streams, mut value: crate::aws_s3::PutObjectInput) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
     return streams_.in_close(value.body);
 }
 
@@ -281,7 +281,7 @@ pub struct GetObjectOutput {
 }
 crate::lent::lent_by_ref!([] GetObjectOutput);
 
-pub fn close__GetObjectOutput_(streams_: &crate::std_stream::Streams, mut value: crate::aws_s3::GetObjectOutput) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
+pub fn GetObjectOutput_close(streams_: &crate::std_stream::Streams, mut value: crate::aws_s3::GetObjectOutput) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
     return streams_.in_close(value.body);
 }
 
@@ -491,7 +491,7 @@ impl crate::aws_s3::__Stateful_S3_ for FakeS3 {
     fn put_object(&mut self, input: crate::aws_s3::PutObjectInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("put_object"));
         let mut r#unsized: bool = input.content_length.is_none();
-        let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = crate::aws_s3::close__PutObjectInput_(&self.__dep0_, input);
+        let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = crate::aws_s3::PutObjectInput_close(&self.__dep0_, input);
         if matches!(closed, crate::std_core_result::Result::Err(_)) {
             let mut closed_err = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             crate::std_core_checked::ignore::<crate::std_stream::StreamError>(closed_err);

@@ -67,12 +67,12 @@ fn uses(s: Str) [] -> Str => !s {
 type IntOrStr = Int | Str
 type Code = "A" | Other Str
 
-fn show(v: Any) [] -> Str { return "any" }
+fn Any.show(v: Any) [] -> Str { return "any" }
 fn show(v: Int?) [] -> Int { return 1 }
-fn show2(v: Any) [] -> Str { return "any" }
-fn show2(v: IntOrStr) [] -> Int { return 1 }
+fn Any.show2(v: Any) [] -> Str { return "any" }
+fn IntOrStr.show2(v: IntOrStr) [] -> Int { return 1 }
 fn pick<T>(v: T) [] -> Str { return "generic" }
-fn pick(c: Code) [] -> Int { return 1 }
+fn Code.pick(c: Code) [] -> Int { return 1 }
 fn three() [] -> Int { return 3 }
 
 fn uses(s: Str) [] -> None {
@@ -95,7 +95,7 @@ struct B {}
 type Outcome<T, ...E> = Done T ?| Fail ...E
 
 fn row<T>(x: T) [] -> Str => !x { return "generic" }
-fn row(x: Outcome<Int, A | B>) [] -> Int => !x { return 1 }
+fn Outcome.row(x: Outcome<Int, A | B>) [] -> Int => !x { return 1 }
 fn wide(x: Outcome<Int, A | B>) [] -> Int => !x { return 1 }
 
 fn uses(r: Outcome<Int, A>, q: Outcome<Int, A>) [] -> None => !r, !q {

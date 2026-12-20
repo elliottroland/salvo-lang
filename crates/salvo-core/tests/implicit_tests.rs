@@ -20,9 +20,9 @@ const STD_PRELUDE: &str = concat!(
                            export fn cmp(a: Int, b: Int) -> Int { return 0 }\n\
                            export fn times(a: Int, b: Int) -> Int { return 0 }\n",
     // [op-equality] [op-order] What the comparison operators call.
-    "export intrinsic fn eq(a: Int, b: Int) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Str, b: Str) [] -> Bool => a, b\n",
+    "export intrinsic fn Int.eq(a: Int, b: Int) [] -> Bool => a, b\n",
+    "export intrinsic fn Bool.eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
+    "export intrinsic fn Str.eq(a: Str, b: Str) [] -> Bool => a, b\n",
 );
 
 /// [diag-id] The id of every error `src` reports.

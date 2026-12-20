@@ -277,7 +277,7 @@ Module {
                 is_constructor: false,
                 block: "",
                 name: Ident {
-                    name: "iter",
+                    name: "Countdown.iter",
                     span: 41..209,
                 },
                 compfn: None,
@@ -525,7 +525,7 @@ Module {
                 is_constructor: false,
                 block: "",
                 name: Ident {
-                    name: "next",
+                    name: "CountdownIter.next",
                     span: 44..48,
                 },
                 compfn: None,

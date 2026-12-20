@@ -81,7 +81,7 @@ the claim:
 
 ```salvo
 // Does not know there's a surname, so it has to check the optional field.
-fn full_name(person: Person) -> Str => person {
+fn Person.full_name(person: Person) -> Str => person {
     if person.surname is Str s {
         return "${person.name} ${s}"
     }
@@ -91,16 +91,17 @@ fn full_name(person: Person) -> Str => person {
 
 // Elsewhere we define that `Surname Person` means that the surname is
 // present, so this version can use it directly.
-fn full_name(person: Surname Person) -> Str => person {
+fn Surname.full_name(person: Surname Person) -> Str => person {
     return "${person.name} ${person.surname ?: unreachable!()}"
 }
 ```
 
 The `=> person` after each signature is a *deduction clause*, which says the
 function keeps its argument rather than consuming it; it is explained in
-[Deductions and ownership](Deductions-and-Ownership.md). A call with a
-`Surname Person` picks the second overload, and a call with a plain `Person`
-the first ([Functions](Functions.md) describes how overloads are ranked).
+[Deductions and ownership](Deductions-and-Ownership.md). The qualifier gets its own namespace, since two functions of one name in one
+namespace are an error. A call `full_name(p)` with a `Surname Person` picks
+`Surname.full_name`, and a call with a plain `Person` `Person.full_name`
+([Functions](Functions.md) describes how functions across namespaces are ranked).
 
 Several qualifiers can apply to one value at the same time, in any order.
 Qualifiers compose freely: there is no compatibility clause to declare.

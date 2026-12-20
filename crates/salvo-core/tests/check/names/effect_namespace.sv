@@ -1,7 +1,7 @@
 // [fn-reach] An effect is the namespace of its members: `Fs.close(h)` calls
-// the member `close` of `Fs`, and the argument types choose among the
-// overloads inside it, as `Fs.close(h)` does. A member written in full is
-// also a value at a fn-typed position.
+// the member `close` of `Fs`, naming the effect when other effects have a
+// member of the name. A member written in full is also a value at a fn-typed
+// position.
 
 struct InFile {
     id: Int
@@ -13,20 +13,17 @@ struct OutFile {
 
 effect Fs {
     fn close(f: InFile) -> Str => !f
-    fn close(f: OutFile) -> Int => !f
 }
 
 effect Net {
     fn close(socket: Int) -> Str
 }
 
-// [fn-reach] The effect named in full picks the effect; the overload is the
-// arguments'.
-fn shut(a: InFile, b: OutFile) [Fs, Net] -> Str => !a, !b {
+// [fn-reach] The effect named in full picks the effect.
+fn shut(a: InFile) [Fs, Net] -> Str => !a {
     let text = Fs.close(a)
-    let code = Fs.close(b)
     let net = Net.close(7)
-    return "${text}${code}${net}"
+    return "${text}${net}"
 }
 
 // [fn-reach] The same member through the receiver dot with its selector, still
@@ -57,19 +54,3 @@ fn member_value() [Net] -> Str {
     return apply(Net.close)
 }
 
-// [fn-value-select] [fn-overload-ambiguous] Two members of one effect that
-// fit a position whose type variable is free are the ambiguity too, as two fns
-// are.
-effect Show {
-    fn show(n: Int) -> Str
-    fn show(s: Str) -> Str => s
-}
-
-fn takes<T>(f: (T) -> Str) [] -> Int {
-    return 1
-}
-
-fn free_variable() [Show] -> Int {
-    //~ error[effect-at:value-ambiguous]
-    return takes(Show.show)
-}

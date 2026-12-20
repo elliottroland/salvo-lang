@@ -41,11 +41,11 @@ fn main() [use] -> None {
 type Method = "GET" | "POST"
 type Verb = "GET" | "PUT"
 
-fn describe(m: Method) -> Str {
+fn Method.describe(m: Method) -> Str {
     return "method ${m}"
 }
 
-fn describe(v: Verb) -> Str {
+fn Verb.describe(v: Verb) -> Str {
     return "verb ${v}"
 }
 

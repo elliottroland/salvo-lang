@@ -53,8 +53,8 @@ adds the namespace between the module and the name. Lean writes `List.map` for
 a function in the namespace of a type, and so does Roc.
 
 The rest of this page covers how a name is written and what the spacing around
-`/` means, how a function is put in a namespace, how a type is called as a
-constructor, how a written name finds its functions and how the answer is
+`/` means, how a function is put in a namespace, why a full name is unique,
+how a type is called as a constructor, how a written name finds its functions and how the answer is
 ranked, claim namespaces, which hold the checked and the precise version of one
 operation under one name, how a refinement names the functions it refines, and
 effect members.
@@ -244,8 +244,8 @@ parameter, and a type's body holds its fields only:
 
 | Function | Written | Full name |
 |---|---|---|
-| the `Int` overload of `tag` | `fn Int.tag(v: Int)` | `Int.tag` |
-| the `Str` overload of `tag` | `fn Str.tag(v: Str)` | `Str.tag` |
+| `tag` on `Int` | `fn Int.tag(v: Int)` | `Int.tag` |
+| `tag` on `Str` | `fn Str.tag(v: Str)` | `Str.tag` |
 | a list's first element | `fn List.first(list: List<T>)` | `List.first` |
 | an effect's member | `close` in `effect Fs` | `Fs.close` |
 
@@ -398,6 +398,44 @@ expression goes is a call of `Heap`'s constructors. A tag applied to a payload
 (`Ok(x)`) is read after the constructors: a capitalized callee names the
 functions of that name first, and a tag when there are none.
 
+## Unique full names
+
+A full name is one function. Two functions with the same module, the same
+namespace and the same base name are an error, whatever their parameters and
+return types: the second is reported, naming both.
+
+```salvo
+fn describe(n: Int) -> Str { … }
+fn describe(s: Str) -> Str { … }        // error: two functions named `describe` in this module
+```
+
+The remedy is the namespace the function is about, which is what the full name
+is for:
+
+```salvo
+fn Int.describe(n: Int) -> Str { … }
+fn Str.describe(s: Str) -> Str { … }
+```
+
+A call still writes `describe(x)`: the bare name reaches both and the argument
+picks ([Reaching a function](#reaching-a-function)). Where the pair differs by
+a claim, the claim's namespace holds the refined one
+([Claim namespaces](#claim-namespaces)). Where two functions differ only in
+arity, they are two operations and take two names (`eq` and `eq_by`), or one
+function with a default or an implicit parameter. A function with no type to
+name (a bare type variable, no parameter) stays at the top level of its module
+or takes a `namespace` block of its author's choosing, and a flat `f` beside
+`Int.f` is two full names.
+
+The same holds in an effect: its members are the functions of its namespace, so
+each member name is declared once per effect, and a name that two effects
+share (`Fs.close`, `Net.close`) is told apart by the effect.
+A type's constructors are in the type's namespace under the same rule
+([Constructors](#constructors)), and the functions a `by` clause stamps go in
+the type's namespace and have their own error for a written function of the
+same name. A refinement is never referred to and has no full name, so the rule
+does not cover it: declaring one twice in an owner is its own error.
+
 ## Reaching a function
 
 A written name is a **filter**: it denotes the visible functions whose full name
@@ -548,11 +586,11 @@ entries) is an error.
 ## Effect members
 
 An effect is the namespace of its members. `Fs.close(h)` calls the member
-`close` of `Fs`, and the argument types choose among the overloads inside it:
+`close` of `Fs`; each member name is declared once per effect, and two effects
+may share one:
 
 ```salvo
 effect Fs {
-    fn close(f: InFile) -> Str => !f
     fn close(f: OutFile) -> Int => !f
 }
 
@@ -560,15 +598,16 @@ effect Net {
     fn close(socket: Int) -> Str
 }
 
-fn shut(a: InFile, b: OutFile) [Fs, Net] -> Str => !a, !b {
-    let text = Fs.close(a)
+fn shut(b: OutFile) [Fs, Net] -> Str => !b {
     let code = Fs.close(b)
-    return "${text}${code}${Net.close(7)}"
+    return "${code}${Net.close(7)}"
 }
 ```
 
-A member written in full is also a function value where a function type is
-expected (`apply(Net.close)`), a closure over the effect's instance in scope.
+The bare `close(b)` reaches both members and the argument types choose, as for
+functions in different namespaces. A member written in full is also a function
+value where a function type is expected (`apply(Net.close)`), a closure over
+the effect's instance in scope.
 
 The same namespace is how a handler of several effects answers two members
 that share a name: it writes the method in the effect's namespace,

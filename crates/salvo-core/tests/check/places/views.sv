@@ -74,8 +74,8 @@ fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
     return Window { deque: d, from: from }
 }
 
-fn hash(w: Window<Mut Cell>(?d)) -> Long { return 1 }
-fn eq(a: Window<Mut Cell>(?d), b: Window<Mut Cell>(?d2)) -> Bool { return a.from == b.from }
+fn Window.hash(w: Window<Mut Cell>(?d)) -> Long { return 1 }
+fn Window.eq(a: Window<Mut Cell>(?d), b: Window<Mut Cell>(?d2)) -> Bool { return a.from == b.from }
 
 //~ error[proj-root-slot:unsaid]
 fn leak() -> Window<Mut Cell> {
@@ -101,8 +101,8 @@ fn peek<T>(d: Deque<T>, from: Int) -> Peek<T>(d) {
     return Peek { deque: d, from: from }
 }
 
-fn hash(w: Peek<Cell>(?d)) -> Long { return 1 }
-fn eq(a: Peek<Cell>(?d), b: Peek<Cell>(?d2)) -> Bool { return a.from == b.from }
+fn Peek.hash(w: Peek<Cell>(?d)) -> Long { return 1 }
+fn Peek.eq(a: Peek<Cell>(?d), b: Peek<Cell>(?d2)) -> Bool { return a.from == b.from }
 
 fn keyed() -> None {
     let q = Deque { items: array_of(Cell { v: 1 }), head: 0, len: 1 }

@@ -121,10 +121,10 @@ fn mixed<T>(a: List<T>, b: List<T>) -> Mut List<T in a> {
 
 // [call-over] An `over` call lends what its written call does, and its
 // `else` block what its tail does.
-fn pick_from<T>(k: Int, a: List<T>) -> Mut List<T in a> {
+fn Int.pick_from<T>(k: Int, a: List<T>) -> Mut List<T in a> {
     return filter(a, (x) -> true)
 }
-fn pick_from<T>(k: Str, a: List<T>) -> Mut List<T in a> {
+fn Str.pick_from<T>(k: Str, a: List<T>) -> Mut List<T in a> {
     return filter(a, (x) -> true)
 }
 
