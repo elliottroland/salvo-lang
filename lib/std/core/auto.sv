@@ -94,7 +94,7 @@
 // equal. Each field is compared with its own type's `cmp`.
 export comptime fn Struct.cmp<T is Struct>(a: T, b: T) [] -> Int => a, b {
     [for field in T.fields] {
-        let c = cmp@[site](a.[field], b.[field])
+        let c = [site]/cmp(a.[field], b.[field])
         if c != 0 {
             return c
         }
@@ -107,7 +107,7 @@ export comptime fn Struct.cmp<T is Struct>(a: T, b: T) [] -> Int => a, b {
 // differs.
 export comptime fn Struct.eq<T is Struct>(a: T, b: T) [] -> Bool => a, b {
     [for field in T.fields] {
-        if !eq@[site](a.[field], b.[field]) {
+        if ![site]/eq(a.[field], b.[field]) {
             return false
         }
     }
@@ -127,7 +127,7 @@ export comptime fn Struct.hash<T is Struct>(value: T) [] -> Long => value {
     }
     let h = 17L
     [for field in T.fields] {
-        h = compare/mix_hash(h, hash@[site](value.[field]))
+        h = compare/mix_hash(h, [site]/hash(value.[field]))
     }
     return h
 }
@@ -185,7 +185,7 @@ export comptime fn Union.cmp<T is Union>(a: T, b: T) [] -> Int => a, b {
                         [if x.type is None] {
                             return 0
                         } else {
-                            return cmp@[site](a, b)
+                            return [site]/cmp(a, b)
                         }
                     } else {
                         return basic/cmp(x.index, y.index)
@@ -208,7 +208,7 @@ export comptime fn Union.eq<T is Union>(a: T, b: T) [] -> Bool => a, b {
                         [if x.type is None] {
                             return true
                         } else {
-                            return eq@[site](a, b)
+                            return [site]/eq(a, b)
                         }
                     } else {
                         return false
@@ -229,7 +229,7 @@ export comptime fn Union.hash<T is Union>(value: T) [] -> Long => value {
             [if arm.type is None] {
                 return arm.type_hash
             } else {
-                return compare/mix_hash(arm.type_hash, hash@[site](value))
+                return compare/mix_hash(arm.type_hash, [site]/hash(value))
             }
         }
     }
@@ -245,8 +245,8 @@ export comptime fn Union.to_str<T is Union>(value: T) [] -> Str => value {
                 return arm.tag
             } else {
                 // The arm's own `to_str`, as the site sees it, by ordinary
-                // overload ranking; `@[site]` leaves this stamp out.
-                return to_str@[site](value)
+                // overload ranking; `[site]/` leaves this stamp out.
+                return [site]/to_str(value)
             }
         }
     }

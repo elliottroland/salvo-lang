@@ -96,7 +96,7 @@ export comptime struct Union {
 //         [if !index.first] {
 //             string/append(out, ", ")
 //         }
-//         string/append(out, to_str@[site](t.[index]))
+//         string/append(out, [site]/to_str(t.[index]))
 //     }
 //     string/append(out, ")")
 //     return out

@@ -4,7 +4,7 @@
 // FILE: derive.sv
 export comptime fn cmp<T is Struct>(a: T, b: T) [] -> Int => a, b {
     [for field in T.fields] {
-        let c = cmp@[site](a.[field], b.[field])
+        let c = [site]/cmp(a.[field], b.[field])
         if c != 0 {
             return c
         }

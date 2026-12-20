@@ -5195,7 +5195,7 @@ struct Checker<'p, 'r> {
     /// [comptime-scope] The scopes `own_stamp`'s expansion spliced flat.
     splice: crate::origin::SpliceScopes,
     /// [comptime-hygiene] In a body stamped from a template, its declared
-    /// parameters' names: what a `name@[site]` does not see (user decision
+    /// parameters' names: what a `[site]/name` does not see (user decision
     /// 2026-10-30, P23 item 6).
     site_hidden: Vec<String>,
     /// [comptime-copy-warn] Warnings raised inside the current fn's copies,
@@ -5446,7 +5446,7 @@ struct Checker<'p, 'r> {
     type_callee_next: Option<&'p TypeCallee>,
     /// [comptime-site-self] The next call's candidates leave out the fn being stamped.
     site_excludes_stamp: bool,
-    /// [comptime-site-self] The same for `name@[site]` written as a fn value.
+    /// [comptime-site-self] The same for `[site]/name` written as a fn value.
     site_value_excludes_stamp: bool,
     /// [op-safe-nav] The `?.`/`?>` `when` (by span) whose join rebuilds its subject's union, and that subject.
     safe_rebuild: Option<(Span, Ty)>,
@@ -16979,7 +16979,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// A name read as a value: a local, a handler, a fn passed by name —
-    /// or, for a template's `name@[site]` [comptime-hygiene], what the bare
+    /// or, for a template's `[site]/name` [comptime-hygiene], what the bare
     /// name would be at the stamping site.
     fn check_ident(&mut self, id: &'p Ident, expected: Option<&Ty>) -> Ty {
         if id.name == "None" {
@@ -39755,11 +39755,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     );
                     return Ty::Unknown;
                 }
-                // [comptime-hygiene] `name@[site]` is the site's `name`, as
+                // [comptime-hygiene] `[site]/name` is the site's `name`, as
                 // the bare name written there reads.
                 if matches!(module.as_slice(), [m] if salvo_syntax::parser::is_site_selector(&m.name)) {
-                    // [comptime-site-self] As a value too, `name@[site]` leaves out the fn
-                    // being stamped, and `name@[site canbe self]` puts it back.
+                    // [comptime-site-self] As a value too, `[site]/name` leaves out the fn
+                    // being stamped, and `[site canbe self]/name` puts it back.
                     let canbe_self = matches!(module.as_slice(), [m] if m.name == salvo_syntax::parser::SITE_SELF_SELECTOR);
                     self.site_value_excludes_stamp = !canbe_self && self.own_stamp.is_some();
                     let ty = if self.site_hidden.contains(&name.name) {
@@ -52859,7 +52859,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 all_args.push(base);
             }
             all_args.extend(args.iter());
-            // [comptime-hygiene] `name@[site]`: the stamping site's `name`,
+            // [comptime-hygiene] `[site]/name`: the stamping site's `name`,
             // as a bare call written there would reach it — the stamped
             // fn's own locals and implicits first (a generic target's
             // `?Ordered<T>` is how a field of type `T` is compared).
@@ -52898,7 +52898,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return Ty::Unknown;
             }
             if at_site {
-                // [comptime-site-self] `name@[site](…)` never reaches the fn being stamped.
+                // [comptime-site-self] `[site]/name(…)` never reaches the fn being stamped.
                 self.site_excludes_stamp = !canbe_self && self.own_stamp.is_some();
                 return self.resolve_named_call(&name.name, name.span, type_args, &all_args, named, expected, None, span);
             }
@@ -56329,7 +56329,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // signatures).
         let mut fn_entries: Vec<crate::resolve::FnEntry<'p>> =
             if effect_sel.is_some() { Vec::new() } else { self.overloads_in(written, name) };
-        // [comptime-site-self] `name@[site](…)` leaves out the fn being stamped, for this call's
+        // [comptime-site-self] `[site]/name(…)` leaves out the fn being stamped, for this call's
         // own candidates only: what the picked fn's implicit fills reach is resolved apart.
         let mut left_out = false;
         if exclude_stamp {

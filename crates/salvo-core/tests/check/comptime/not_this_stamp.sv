@@ -1,11 +1,11 @@
-// [comptime-site-self] `name@[site](…)` never resolves to the function being stamped:
-// its own candidates leave the stamp out, and `name@[site canbe self](…)` puts it
+// [comptime-site-self] `[site]/name(…)` never resolves to the function being stamped:
+// its own candidates leave the stamp out, and `[site canbe self]/name(…)` puts it
 // back. Implicit fills reached through the function the call picks are resolved
 // apart, so a recursive type's derived function still recurses through its
 // containers.
 
 //--- an_arm_without_its_own_function_has_nothing_to_call
-// The stamp's call at arm `B` would be the stamp itself, which `@[site]` leaves
+// The stamp's call at arm `B` would be the stamp itself, which `[site]/` leaves
 // out: no `same` takes a `U.B`.
 struct A {
     v: Int
@@ -25,7 +25,7 @@ comptime fn same<T is Union>(a: T, b: T) [] -> Bool => a, b {
             [when b] {
                 [y] {
                     [if x.index == y.index] {
-                        return same@[site](a, b)
+                        return [site]/same(a, b)
                     } else {
                         return false
                     }
@@ -61,7 +61,7 @@ comptime fn same<T is Union>(a: T, b: T) [] -> Bool => a, b {
             [when b] {
                 [y] {
                     [if x.index == y.index] {
-                        return same@[site canbe self](a, b)
+                        return [site canbe self]/same(a, b)
                     } else {
                         return false
                     }
@@ -96,7 +96,7 @@ type Pair = Json | Str
 fn eq(a: Pair, b: Pair) [] -> Bool => a, b by auto/eq
 
 //--- fills_through_a_container_still_reach_the_stamp
-// `weight@[site](t.kids)` picks the `List` function, whose implicit `weight(T)`
+// `[site]/weight(t.kids)` picks the `List` function, whose implicit `weight(T)`
 // at `T = Tree` is the stamp: the exclusion is the call's own, so it recurses.
 // So does std's derived `eq` on `Tree`.
 struct Tree : Eq<self> by auto/ {
@@ -114,7 +114,7 @@ fn weight<T>(xs: List<T>, ?weight: (x: T) -> Int) [] -> Int => xs {
 comptime fn weight<T is Struct>(t: T) [] -> Int => t {
     let n = 1
     [for field in T.fields] {
-        n = n + weight@[site](t.[field])
+        n = n + [site]/weight(t.[field])
     }
     return n
 }
@@ -130,13 +130,13 @@ comptime fn same<T is Union>(a: T, b: T) [] -> Bool => a, b {
     [when a] {
         [x] {
             //~ error[comptime-hygiene:site-canbe]
-            return same@[site canbe it](a, b)
+            return [site canbe it]/same(a, b)
         }
     }
 }
 
 //--- a_site_selector_as_a_value_leaves_out_the_stamp_too
-// `same@[site]` passed as a function value never names the fn being stamped:
+// `[site]/same` passed as a function value never names the fn being stamped:
 // no `same` is a `(B, B) -> Bool`.
 struct A {
     v: Int
@@ -160,7 +160,7 @@ comptime fn same<T is Union>(a: T, b: T) [] -> Bool => a, b {
             [when b] {
                 [y] {
                     [if x.index == y.index] {
-                        return apply_eq@[site](same@[site], a, b)
+                        return [site]/apply_eq([site]/same, a, b)
                     } else {
                         return false
                     }
@@ -200,7 +200,7 @@ comptime fn same<T is Union>(a: T, b: T) [] -> Bool => a, b {
             [when b] {
                 [y] {
                     [if x.index == y.index] {
-                        return apply_eq@[site](same@[site canbe self], a, b)
+                        return [site]/apply_eq([site canbe self]/same, a, b)
                     } else {
                         return false
                     }

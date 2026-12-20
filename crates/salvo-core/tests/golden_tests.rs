@@ -258,10 +258,10 @@ comptime fn to_json<T is Struct>(t: T) -> Str {
         json.(string/append)(\"\\\"${field.name}\\\": \")
         [when field.type.kind] {
             is Struct { json.(string/append)([to_json(t.[field])]) }
-            is Union { json.(string/append)(to_json@[site](t.[field])) }
+            is Union { json.(string/append)([site]/to_json(t.[field])) }
             is Tuple { json.(string/append)([to_json(t.[field])]) }
             is FnType { refuse!(\"no functions\") }
-            is Opaque { json.(string/append)(to_json@[site](t.[field])) }
+            is Opaque { json.(string/append)([site]/to_json(t.[field])) }
         }
         [if !field.last] {
             json.(string/append)(\", \")
@@ -276,10 +276,10 @@ comptime fn to_json<T is Tuple>(t: T) -> Str {
     [for index in T.indices] {
         [when index.type.kind] {
             is Struct { json.(string/append)([to_json(t.[index])]) }
-            is Union { json.(string/append)(to_json@[site](t.[index])) }
+            is Union { json.(string/append)([site]/to_json(t.[index])) }
             is Tuple { json.(string/append)([to_json(t.[index])]) }
             is FnType { refuse!(\"no functions\") }
-            is Opaque { json.(string/append)(to_json@[site](t.[index])) }
+            is Opaque { json.(string/append)([site]/to_json(t.[index])) }
         }
         [if !index.last] {
             json.(string/append)(\", \")
@@ -305,7 +305,7 @@ fn main() [use] {
 
 /// [dump-resolve] [ast-print] The resolve dump prints the expanded tree: a
 /// stamped fn's body, with what each name in it resolved to (the stamp's
-/// `to_json@[site]` as the site's `to_json@main`), and the hidden fn a
+/// `[site]/to_json` as the site's `to_json@main`), and the hidden fn a
 /// comptime call stamped, each under a comment saying what produced it; the
 /// templates are gone.
 #[test]
@@ -329,7 +329,7 @@ fn the_resolve_dump_shows_what_the_expansion_produced() {
 
 /// [dump-type-check] [ast-print] The type-check dump prints the expanded
 /// tree too: in a stamped body and a comptime call's hidden fn, each call
-/// with the overload it chose (the stamp's `to_json@[site]` as `to_json@main`,
+/// with the overload it chose (the stamp's `[site]/to_json` as `to_json@main`,
 /// the hidden fn by its name), each binding with its inferred type, and the
 /// conversions the checker made.
 #[test]

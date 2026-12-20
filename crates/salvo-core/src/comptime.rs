@@ -3574,10 +3574,10 @@ impl MutVisitor for SubstSelf<'_> {
 /// [comptime-hygiene] A comptime fn's written fn names, against what its own
 /// file sees (user decision 2026-10-30). In a **template** (`bound`), a bare
 /// fn name the file can see is refused: the template has to say whether it
-/// means that one (`name@module`) or the stamping site's (`name@[site]`); a
+/// means that one (`name@module`) or the stamping site's (`[site]/name`); a
 /// name the file cannot see is the site's. An expanded-in-place comptime fn
 /// is stamped nowhere, so it follows the ordinary rules and may not write
-/// `@[site]`. A name some binding of the body has is taken as that local
+/// `[site]/`. A name some binding of the body has is taken as that local
 /// wherever it is written — Salvo does not shadow, so this misses an error
 /// only where a body names a local and a function alike.
 fn template_names(f: &FnDecl, names: &FileNames, bound: bool) -> (Vec<Diagnostic>, Vec<String>) {

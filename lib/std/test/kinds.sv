@@ -90,12 +90,12 @@ comptime fn property(test: Test, runs: Int = 100, seed: Long? = None, runtime: S
         let rng = std/test/property/attempt_rng(run)
         std/test/property/begin_property_attempt(std/test/random/long(rng))
         [for p in test.params] {
-            let [p]: [p.type] = std/test/random/draw_with<[p.type]>(rng, gen@[site]([...for s in p.type.slots] { [s] }))
+            let [p]: [p.type] = std/test/random/draw_with<[p.type]>(rng, [site]/gen([...for s in p.type.slots] { [s] }))
         }
         let shown: Mut List<Str> = Mut List<Str>()
         if std/test/property/wants_shown(run) {
             [for p in test.params] {
-                std/core/list/add(shown, std/test/property/shown_line(p.name, to_str@[site]([p])))
+                std/core/list/add(shown, std/test/property/shown_line(p.name, [site]/to_str([p])))
             }
         }
         let failure = std/test/trapped_by_once(() -> {

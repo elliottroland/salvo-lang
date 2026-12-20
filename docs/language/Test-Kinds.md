@@ -129,8 +129,8 @@ a few things differ from ordinary code.
 the block that uses it, which may be in another module with other names in
 scope. `std/test/trapped_by` and `basic/copy` name the module a function comes
 from, as the kinds in `std/test/kinds` do. Functions from the *test's* module,
-such as a generator the user wrote, are reached with `@[site]`:
-`gen@[site]()`.
+such as a generator the user wrote, are reached with `[site]/`:
+`[site]/gen()`.
 
 **Catch the body's failures yourself.** The body ends at its first failing
 assertion by throwing a `Failure`. A kind that must carry on, or must report
@@ -149,7 +149,7 @@ and shrinks a failure.
 ```salvo
 no-check
 [for p in test.params] {
-    let [p]: [p.type] = std/test/random/draw_with<[p.type]>(rng, gen@[site]())
+    let [p]: [p.type] = std/test/random/draw_with<[p.type]>(rng, [site]/gen())
 }
 [test.body]([...for p in test.params] { [p] })
 ```

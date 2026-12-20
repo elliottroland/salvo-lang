@@ -1,4 +1,4 @@
-// [comptime-site-self] [option-arms] Derived functions whose `@[site]` calls leave the
+// [comptime-site-self] [option-arms] Derived functions whose `[site]/` calls leave the
 // stamp out: a recursive union's `eq` still recurses through its containers (the `List`'s
 // `eq` fills its element's with the stamp), and `Pair`'s arm `Json`, which has no `eq` of
 // its own, takes `Json?`'s.

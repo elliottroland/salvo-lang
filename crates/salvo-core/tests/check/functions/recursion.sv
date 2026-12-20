@@ -429,7 +429,7 @@ type ListOrInt = Mut List<Int> | Int
 
 //--- stamps
 // [fn-recursion-same] [comptime-site-self] A union's stamp at an arm with no
-// function of its own: `name@[site]` leaves the stamp out of the arm's call,
+// function of its own: `[site]/name` leaves the stamp out of the arm's call,
 // so the call has nothing to resolve to, at every arm without `eq`, `to_str`,
 // `cmp` or `hash`; the error lands on the arm.
 struct A {

@@ -2081,12 +2081,12 @@ The parameters keep the template's names (`a` and `b`, `value`). What a stamp se
 
 ### When a stamp reaches itself
 
-A stamped union function calls each arm's own function with `eq@[site](a, b)`, and a `@[site]` call
+A stamped union function calls each arm's own function with `[site]/eq(a, b)`, and a `[site]/` call
 never resolves to the function being stamped. So an arm with no function of its own takes the next
 function that fits it, or none, which is an error where the function is stamped, naming the arm:
 
 ```text
-error: in `eq` from `auto` for …: no matching overload for `eq(U.A, U.A)`: `eq@[site]` never calls
+error: in `eq` from `auto` for …: no matching overload for `eq(U.A, U.A)`: `[site]/eq` never calls
        the function being stamped, and no other `eq` takes these arguments; …
 ```
 
@@ -2103,9 +2103,9 @@ struct Branch : Eq<self> by auto/ { kids: List<Tree> }
 type Tree = Leaf | Branch : Eq<self> by auto/
 ```
 
-`Branch`'s `eq@[site](a.kids, b.kids)` picks `List`'s `eq`, whose `eq` for the elements is `Tree`'s,
+`Branch`'s `[site]/eq(a.kids, b.kids)` picks `List`'s `eq`, whose `eq` for the elements is `Tree`'s,
 which calls `Branch`'s again on the children. A template of your own that means to call the stamp
-writes `name@[site canbe self](…)` ([Compile-time
+writes `[site canbe self]/name(…)` ([Compile-time
 functions](Compile-Time-Functions.md#by-stamping)).
 
 The compiler looks for possible infinite recursion in any function, stamped or written (see

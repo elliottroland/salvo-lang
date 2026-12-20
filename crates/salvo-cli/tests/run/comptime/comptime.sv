@@ -237,7 +237,7 @@ fn shout(s: Str) [] -> Str => s {
 //= stdout
 //= Point!
 
-// [comptime-hygiene] `shout@[site]` is the stamping site's: `main`'s, here,
+// [comptime-hygiene] `[site]/shout` is the stamping site's: `main`'s, here,
 // and a bare name the template's file does not see is the site's too
 // (`exclaim`).
 //--- a_template_asks_for_the_sites_name
@@ -247,7 +247,7 @@ export fns Labelled<T> {
 }
 
 export comptime fn label<T is Struct>(value: T) [] -> Str => value {
-    return "${shout@[site](T.name)} ${exclaim(T.name)}"
+    return "${[site]/shout(T.name)} ${exclaim(T.name)}"
 }
 
 fn shout(s: Str) [] -> Str => s {
@@ -286,7 +286,7 @@ export fns FromStrs<T> {
 }
 
 export comptime fn from_strs<T is Struct>(args: List<Str>) [] -> T => args {
-    return T { [...for f in T.fields] { [f]: from_str@[site](list/get(args, f.index) ?: unreachable!()) ?: unreachable!() } }
+    return T { [...for f in T.fields] { [f]: [site]/from_str(list/get(args, f.index) ?: unreachable!()) ?: unreachable!() } }
 }
 // FILE: main.sv
 import decode/

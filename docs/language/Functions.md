@@ -163,8 +163,8 @@ fn h(x: Int) -> Int {        // warns: every path calls `h` before it can return
   send (`tick@self(n)` is a message for later), and an `iter fn` calling
   itself, which only builds an iterator.
 
-A template that calls itself with `name@[site canbe self]` reaches the stamp
-the same way, and gets the same warning; a plain `name@[site]` call never
+A template that calls itself with `[site canbe self]/name` reaches the stamp
+the same way, and gets the same warning; a plain `[site]/name` call never
 reaches the function being stamped
 ([Compile-time functions](Compile-Time-Functions.md#by-stamping)).
 

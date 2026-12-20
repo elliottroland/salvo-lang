@@ -196,7 +196,7 @@ pub(super) fn call_keys(content: &str, start: usize, end: usize) -> Vec<String> 
 }
 
 /// The text after a call's name up to its `(`: an optional `@module` or
-/// `@[site]` selector. `Some(selector)` when a call follows.
+/// `[site]/` selector. `Some(selector)` when a call follows.
 pub(super) fn call_selector(content: &str, end: usize) -> Option<Option<String>> {
     let rest = content[end..].trim_start_matches([' ', '\t']);
     if rest.starts_with('(') || rest.starts_with('<') {

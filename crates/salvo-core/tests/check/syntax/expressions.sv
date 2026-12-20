@@ -81,7 +81,7 @@ fn f() {
     let x = total(add = times, xs)
 }
 
-// ===== Selectors: the `@` that remain are `k@self`, `self@Face`, `name@[site]` =====
+// ===== Selectors: the `@` that remain are `k@self`, `self@Face`, `[site]/name` =====
 
 //--- a_module_selector_is_gone
 // A module is written `module/name`: `@` after anything else is a parse error.

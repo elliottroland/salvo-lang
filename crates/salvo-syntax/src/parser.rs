@@ -192,14 +192,14 @@ enum InfixKind {
 /// everywhere else, and it is only special immediately after `@`.
 pub const SELF_SELECTOR: &str = "self";
 
-/// [comptime-hygiene] The one segment of the module path `name@[site]`
+/// [comptime-hygiene] The one segment of the module path `[site]/name`
 /// parses to: no module can be named it, so it never meets a real one.
 pub const SITE_SELECTOR: &str = "[site]";
-/// [comptime-site-self] The one segment of `name@[site canbe self]`: the
+/// [comptime-site-self] The one segment of `[site canbe self]/name`: the
 /// stamping site's `name`, the function being stamped among its candidates.
 pub const SITE_SELF_SELECTOR: &str = "[site canbe self]";
 
-/// [comptime-hygiene] Whether a module segment is a `@[site]` selector, with
+/// [comptime-hygiene] Whether a module segment is a `[site]/` selector, with
 /// or without `canbe self`.
 pub fn is_site_selector(name: &str) -> bool {
     name == SITE_SELECTOR || name == SITE_SELF_SELECTOR
@@ -8630,8 +8630,8 @@ impl<'s> Parser<'s> {
                         grouped: false,
                     };
                 }
-                // [actor-self-send] `k@self(…)`, [handler-init] `self@Face` and
-                // [comptime-hygiene] `name@[site]`: the `@` forms that remain.
+                // [actor-self-send] `k@self(…)`, [handler-init] `self@Face` and the
+                // old `name@[site]` (slice E removes it): the `@` forms that remain.
                 // A module is written `module/name`, an owner `Type.name`.
                 TokenKind::At if self.same_line() => {
                     let at = self.bump().span;
@@ -8646,7 +8646,7 @@ impl<'s> Parser<'s> {
                         expr = Expr::SelfAddr { face, span };
                         continue;
                     }
-                    // [comptime-hygiene] `name@[site]`: in a template, the
+                    // [comptime-hygiene] `[site]/name`: in a template, the
                     // stamping site's `name` — written as a module path of
                     // one segment, `[site]`, which no module can be named.
                     let first = if self.at(&TokenKind::LBracket) {
@@ -8666,7 +8666,7 @@ impl<'s> Parser<'s> {
                         if word.name != "site" {
                             self.error(messages::comptime_hygiene_unknown_place(&word.name), word.span);
                         }
-                        self.require_compfn(open, "a `name@[site]` selector");
+                        self.require_compfn(open, "a `[site]/name` selector");
                         let name = if canbe_self { SITE_SELF_SELECTOR } else { SITE_SELECTOR };
                         Ident { name: name.to_string(), span: open.to(close) }
                     } else if matches!(self.kind(), TokenKind::Ident(n) if n == SELF_SELECTOR) {
@@ -8703,7 +8703,7 @@ impl<'s> Parser<'s> {
                         };
                         continue;
                     }
-                    // `name@[site]`: the stamping site's `name`, carried as a
+                    // `[site]/name`: the stamping site's `name`, carried as a
                     // one-segment module path no module can be named.
                     let end = first.span;
                     expr = match expr {
@@ -9264,6 +9264,50 @@ impl<'s> Parser<'s> {
         }
     }
 
+    /// [comptime-hygiene] [comptime-site-self] `[site]/name` and
+    /// `[site canbe self]/name`: in a template, the function `name` the
+    /// stamping site sees, written as a module selector of one segment
+    /// `[site]`, which no module can be named. `None` (nothing consumed) when
+    /// the tokens are not that shape.
+    fn parse_site_scoped(&mut self) -> Option<Expr> {
+        if !(self.at(&TokenKind::LBracket) && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n == "site")) {
+            return None;
+        }
+        let canbe = matches!(self.peek_at(2).kind, TokenKind::KwCanbe);
+        let close_at = if canbe { 4 } else { 2 };
+        if canbe && !matches!(&self.peek_at(3).kind, TokenKind::Ident(_)) {
+            return None;
+        }
+        let close = self.peek_at(close_at);
+        let slash = self.peek_at(close_at + 1);
+        let name = self.peek_at(close_at + 2);
+        if !(matches!(close.kind, TokenKind::RBracket)
+            && matches!(slash.kind, TokenKind::Slash)
+            && slash.span.start == close.span.end
+            && matches!(name.kind, TokenKind::Ident(_))
+            && name.span.start == slash.span.end)
+        {
+            return None;
+        }
+        let open = self.bump().span;
+        self.bump();
+        if canbe {
+            self.bump();
+            let me = self.ident()?;
+            if me.name != SELF_SELECTOR {
+                self.error(messages::comptime_hygiene_site_canbe(&me.name), me.span);
+            }
+        }
+        let close = self.expect(&TokenKind::RBracket)?.span;
+        self.require_compfn(open, "a `[site]/name` selector");
+        self.bump();
+        let name = self.ident()?;
+        let selector = if canbe { SITE_SELF_SELECTOR } else { SITE_SELECTOR };
+        let module = vec![Ident { name: selector.to_string(), span: open.to(close) }];
+        let span = open.to(name.span);
+        Some(Expr::Scoped { base: None, name, module, span })
+    }
+
     fn parse_primary(&mut self) -> Option<Expr> {
         // [comptime-value] `[when …] { … }` and `[if …] { … } else { … }`
         // where a value goes: the comptime construct, held by a block
@@ -9282,6 +9326,11 @@ impl<'s> Parser<'s> {
             }
             let body = Block { stmts: vec![Stmt::Comp(comp)], span, terminal: false };
             return Some(Expr::Block { body, comptime: true, span });
+        }
+        // [comptime-hygiene] `[site]/name` and `[site canbe self]/name`: the
+        // stamping site's `name`.
+        if let Some(scoped) = self.parse_site_scoped() {
+            return Some(scoped);
         }
         // [comptime-call] `[to_json@demo(t.[field])]`: expand a template here.
         // Outside a comptime fn the form is reported.

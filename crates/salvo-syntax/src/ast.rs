@@ -768,7 +768,7 @@ pub struct Stamp {
     /// file does not see: the stamping site's, which is where they resolve
     /// (user decision 2026-10-30). Every other name the template's own text
     /// writes resolves where the template is written, unless selected
-    /// `@[site]`.
+    /// `[site]/`.
     pub site_names: Vec<String>,
     /// [comptime-scope] The scopes the expansion spliced flat: each unrolled
     /// copy and each kept `[if]`/`[when]` body, by its first and last

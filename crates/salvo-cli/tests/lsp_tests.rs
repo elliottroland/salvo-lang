@@ -4711,7 +4711,7 @@ fn comptime_bodies_hover_from_the_models_declarations() {
     assert!(value.contains("Str"), "a type-named constructor: {value}");
 }
 
-const COMPTIME_TUPLE_DEMO: &str = "comptime fn to_json<T is Tuple>(t: T) -> Str {\n    let json = Mut Str(\"[\")\n    [for index in T.indices] {\n        json.(string/append)(\"x\")\n        json.(string/append)(to_json@[site](t.[index]))\n        [if !index.last] {\n            json.(string/append)(\", \")\n        }\n    }\n    return json\n}\n";
+const COMPTIME_TUPLE_DEMO: &str = "comptime fn to_json<T is Tuple>(t: T) -> Str {\n    let json = Mut Str(\"[\")\n    [for index in T.indices] {\n        json.(string/append)(\"x\")\n        json.(string/append)([site]/to_json(t.[index]))\n        [if !index.last] {\n            json.(string/append)(\", \")\n        }\n    }\n    return json\n}\n";
 
 // [lsp-comptime-help] [comptime-tuple] A binder of a tuple's `T.indices` is
 // an `Index`: hover and completion take its words from that declaration.

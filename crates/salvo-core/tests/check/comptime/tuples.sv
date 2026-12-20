@@ -23,9 +23,9 @@ comptime fn show<T is Tuple>(t: T) [] -> Str => t {
         [when index.type.kind] {
             is Struct { string/append(out, "?") }
             is Union { string/append(out, "?") }
-            is Tuple { string/append(out, show@[site](x)) }
+            is Tuple { string/append(out, [site]/show(x)) }
             is FnType { string/append(out, "?") }
-            is Opaque { string/append(out, show@[site](x)) }
+            is Opaque { string/append(out, [site]/show(x)) }
         }
         [if index.index == 1 && index.type is Int] {
             string/append(out, "!")
@@ -206,7 +206,7 @@ comptime fn show<T is Tuple>(t: T) [] -> Str => t {
     let out: Mut Str = Mut Str("")
     [for index in T.indices] {
         [when index.type.kind] {
-            is Opaque { string/append(out, show@[site](t.[index])) }
+            is Opaque { string/append(out, [site]/show(t.[index])) }
             is Struct {}
             is Union {}
             is Tuple {}
@@ -236,7 +236,7 @@ fn uses() [] -> Str {
 comptime fn show<T is Tuple>(t: T) [] -> Str => t {
     let out: Mut Str = Mut Str("")
     [for index in T.indices] {
-        string/append(out, show@[site](t.[index]))
+        string/append(out, [site]/show(t.[index]))
     }
     return out
 }

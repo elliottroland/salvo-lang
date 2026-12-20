@@ -137,7 +137,7 @@ fn a_generic_target_takes_the_members_signature() {
     let derive = r#"
 export comptime fn cmp<T is Struct>(a: T, b: T) [] -> Int => a, b {
     [for field in T.fields] {
-        let c = cmp@[site](a.[field], b.[field])
+        let c = [site]/cmp(a.[field], b.[field])
         if c != 0 {
             return c
         }
@@ -227,14 +227,14 @@ fn probe(p: P, q: P) [] -> Str {
 }
 
 /// [fn-by] [comptime-hygiene] A template's parameter named like the function
-/// it calls at the site does not capture the call: a `name@[site]` does not
+/// it calls at the site does not capture the call: a `[site]/name` does not
 /// see the stamped fn's parameters (user decision 2026-10-30, P23 item 6).
 #[test]
 fn a_parameter_named_like_the_templates_site_callee_stamps() {
     let derive = r#"
 export comptime fn cmp<T is Struct>(cmp: T, other: T) [] -> Int => cmp, other {
     [for field in T.fields] {
-        let c = cmp@[site](cmp.[field], other.[field])
+        let c = [site]/cmp(cmp.[field], other.[field])
         if c != 0 {
             return c
         }

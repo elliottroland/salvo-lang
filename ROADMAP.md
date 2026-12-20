@@ -1833,7 +1833,7 @@ and spliced parameter lists were not adopted; the `std/core/auto` templates stay
 
 | declared as | is | resolves names |
 |---|---|---|
-| `comptime fn cmp<T is Struct>(…)`, or with a compile-time typed parameter (`comptime fn plain(test: Test, …)`, `[test-kind]`) | a **template**: only at compile time, stamped at a `by` (or a compile-time call inside another template, or per `test` block); never a call candidate | at the stamping site (`[comptime-hygiene]`: `name@[site]`) |
+| `comptime fn cmp<T is Struct>(…)`, or with a compile-time typed parameter (`comptime fn plain(test: Test, …)`, `[test-kind]`) | a **template**: only at compile time, stamped at a `by` (or a compile-time call inside another template, or per `test` block); never a call candidate | at the stamping site (`[comptime-hygiene]`: `[site]/name`) |
 | `fn eq<T is Union>(…)` | a **callable generic over a kind**, stamped per type arguments at each call and implicit fill | where it is written |
 | `fn reading_columns()` with `[…]` in its body | an **ordinary function**, its brackets expanded once where it is declared | where it is written |
 
@@ -1843,7 +1843,7 @@ parameter (today's "expanded in place" form) becomes a plain `fn`; every such de
 repository is rewritten (no compatibility). Bracketed constructs (`[for]`, `[if]`, `[when]`, splices)
 become legal in any function body; a bracket whose root is not known where it is expanded is an error at
 the bracket. This amends `[comptime-bound]`, `[comptime-generic-fn]` ("any `<…>` that is not a kind bound
-is an ordinary generics list"), `[comptime-inline]` (`name@[site]` only in templates; the `site-in-place`
+is an ordinary generics list"), `[comptime-inline]` (`[site]/name` only in templates; the `site-in-place`
 and `outside-compfn` diagnostics), `[comptime-call]`, `[comptime-instantiate]` and `[implicit-fn-only]`.
 
 ###### 8.2 Callable generics over a kind
@@ -5639,7 +5639,7 @@ Known and recorded: two `to_str` overloads that both fit a *narrowed* value
 (`to_str(Manual)` beside a stamped `to_str(Source)` where `value: Source` is
 narrowed to `Manual`) make `${value}` ambiguous at the interpolation while
 `to_str(value)` resolves by [fn-overload-rank]; the comptime fn bodies therefore call
-`to_str@[site](value)` rather than interpolating an arm. Pre-existing
+`[site]/to_str(value)` rather than interpolating an arm. Pre-existing
 [implicit-resolve] locality, not a comptime defect.
 
 **Left by the pipeline record step 6's scoped lookups (2026-10-20).** The expansion

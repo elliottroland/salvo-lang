@@ -24,11 +24,11 @@ comptime fn describe<T is Struct>(v: T) -> Str => v {
     let out = Mut Str("${T.name}(")
     [for field in T.fields] {
         let part = [when field.type.kind] {
-            is Struct { "<${describe@[site](v.[field])}>" }
+            is Struct { "<${[site]/describe(v.[field])}>" }
             is Union { "union" }
             is Tuple { "tuple" }
             is FnType { refuse!("no fns") }
-            is Opaque { describe@[site](v.[field]) }
+            is Opaque { [site]/describe(v.[field]) }
         }
         let sep = [if field.last] { "" } else { ", " }
         out.(string/append)("${field.name}=${part}${sep}")

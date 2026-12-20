@@ -3673,17 +3673,17 @@ impl<'n> Printer<'n> {
                     self.expr(b, POSTFIX);
                     self.push(if slash { ".(" } else { "." });
                 }
-                // [comptime-hygiene] `name@[site]` in a stamped body is the
+                // [comptime-hygiene] `[site]/name` in a stamped body is the
                 // stamping site's `name`: the file it is printed in, where a
                 // bare name means just that. In the template, as written, it
                 // is written.
                 match module.as_slice() {
                     [m] if is_site_selector(&m.name) => {
-                        self.ident(name);
                         if e.span().is_written() {
-                            self.push("@");
                             self.ident_as(m, if m.name == SITE_SELECTOR { "[site]" } else { "[site canbe self]" });
+                            self.push("/");
                         }
+                        self.ident(name);
                     }
                     [m] if is_own_selector(&m.name) => {
                         self.ident_as(m, "/");

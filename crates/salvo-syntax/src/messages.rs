@@ -124,12 +124,12 @@ pub fn proj_write_own_state_hint(name: &dyn std::fmt::Display, q: &dyn std::fmt:
     format!("`{name}` lost `{q}` at {what}: a change to a value drops its state qualifiers; {again}")
 }
 
-/// [comptime-site-self] The hint of a `name@[site]` call that no overload fits once the
+/// [comptime-site-self] The hint of a `[site]/name` call that no overload fits once the
 /// function being stamped is left out.
 pub fn comptime_site_self_hint(name: &str) -> String {
     format!(
-        ": `{name}@[site]` never calls the function being stamped, and no other `{name}` takes \
-         these arguments; give the type its own `{name}`, or write `{name}@[site canbe self]` if \
+        ": `[site]/{name}` never calls the function being stamped, and no other `{name}` takes \
+         these arguments; give the type its own `{name}`, or write `[site canbe self]/{name}` if \
          the call is meant to reach the stamp"
     )
 }
@@ -459,23 +459,23 @@ messages! {
     );
     /// [comptime-hygiene] `name@[…]` naming a place other than `site`.
     comptime_hygiene_unknown_place = "comptime-hygiene:unknown-place" (word: &str) => format!(
-        "`@[{word}]` names no place: the one comptime place is `@[site]`, the code a template is \
+        "`[{word}]/name` names no place: the one comptime place is `[site]`, the code a template is \
          stamped into"
     );
-    /// [comptime-hygiene] `name@[site canbe …]` naming something other than `self`.
+    /// [comptime-hygiene] `[site canbe …]/name` naming something other than `self`.
     comptime_hygiene_site_canbe = "comptime-hygiene:site-canbe" (word: &str) => format!(
-        "`@[site canbe {word}]` is not a selector: the one thing `canbe` can name there is `self`, \
-         the function being stamped (`name@[site canbe self]`)"
+        "`[site canbe {word}]` is not a selector: the one thing `canbe` can name there is `self`, \
+         the function being stamped (`[site canbe self]/name`)"
     );
     /// [comptime-hygiene] A template's bare fn name its own file can see.
     comptime_hygiene_ambiguous_name = "comptime-hygiene:ambiguous-name" (name: &str, template: &str, modules: &str) => format!(
         "`{name}` is visible where `{template}` is written, so a template has to say which \
-         `{name}` it means: {modules} for the one it sees, or `{name}@[site]` for the one the \
+         `{name}` it means: {modules} for the one it sees, or `[site]/{name}` for the one the \
          stamping site sees"
     );
-    /// [comptime-hygiene] `@[site]` in a comptime fn that is not a template.
+    /// [comptime-hygiene] `[site]/` in a comptime fn that is not a template.
     comptime_hygiene_site_in_place = "comptime-hygiene:site-in-place" (name: &str) => format!(
-        "`{name}@[site]` names the site a template is stamped at, and an expanded-in-place \
+        "`[site]/{name}` names the site a template is stamped at, and an expanded-in-place \
          `comptime fn` is not stamped anywhere: write `{name}` or `module/{name}`"
     );
 
@@ -488,12 +488,12 @@ messages! {
     /// `[name(…)]` at a type no template stamps: a basic, opaque or fn type.
     comptime_call_not_stampable = "comptime-call:not-stampable" (call: &str, name: &str, ty: &dyn std::fmt::Display, kind: &str) => format!(
         "`[{call}(…)]` is at `{ty}`, of kind `{kind}`, and only a struct, a union or a tuple is \
-         stamped: write an ordinary call `{name}@[site](…)` for it"
+         stamped: write an ordinary call `[site]/{name}(…)` for it"
     );
     /// `[name(…)]` whose name has no template of the argument's kind.
     comptime_call_no_template = "comptime-call:no-template" (call: &str, name: &str, ty: &dyn std::fmt::Display, kind: &str) => format!(
         "`[{call}(…)]` is at `{ty}`, and no `comptime fn {name}<T is {kind}>` the file can see \
-         stamps it: declare one, or write an ordinary call `{name}@[site](…)`"
+         stamps it: declare one, or write an ordinary call `[site]/{name}(…)`"
     );
     /// `[name(…)]` whose name has several templates of the argument's kind.
     comptime_call_ambiguous = "comptime-call:ambiguous" (call: &str, name: &str, kind: &str, places: &str) => format!(
@@ -513,7 +513,7 @@ messages! {
     /// `[name(e)]` at a type that mentions a type parameter.
     comptime_call_generic_type = "comptime-call:generic-type" (call: &str, name: &str, ty: &dyn std::fmt::Display, param: &str) => format!(
         "`[{call}(…)]` is at `{ty}`, which mentions the type parameter `{param}`, and a template \
-         is stamped only at a type it knows: write an ordinary call `{name}@[site](…)`, filled by \
+         is stamped only at a type it knows: write an ordinary call `[site]/{name}(…)`, filled by \
          an implicit of the declaration"
     );
     /// A `[when value]` over a union without exactly one written arm.
@@ -1011,10 +1011,10 @@ messages! {
         "named parameters are only meaningful in function types (expected `->` after `)`)";
 
     // [fn-overload-at]
-    /// A `@[site]` selector not after a function name.
+    /// A `[site]/` selector not after a function name.
     fn_overload_at_misplaced = "fn-overload-at:misplaced" () =>
-        "`@[site]` selects the stamping site's function, so it follows a function \
-         name (`to_str@[site](x)`) or a dot-notation call";
+        "`[site]/` selects the stamping site's function, so it follows a function \
+         name (`[site]/to_str(x)`) or a dot-notation call";
 
     // [fn-param-default]
     /// A default value on a variadic parameter.

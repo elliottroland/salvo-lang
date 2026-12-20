@@ -240,7 +240,7 @@ file:
   tuple `("k", v)`), `use H() on p` (`use spawn H() on p`) and `send(a)
   replyto k()` (`send(a, replyto k())`). The shorthand `Point { x }` is printed `Point { x: x
   }`, so that the value can show what it resolved to. A stamped body's
-  `name@[site]` is printed as the bare name, which is what it means in the
+  `[site]/name` is printed as the bare name, which is what it means in the
   file it is printed into.
 - **`#{…}` marks what has no spelling**: a field's default a stamp placed
   (`#{the default of Serve.port}`), the arms a lowered `?:`, `?.` or `?>`

@@ -27,7 +27,7 @@ comptime fn to_json<T is Struct>(t: T) -> Str {
         [when field.type.kind] {
             is Struct { json.(string/append)([to_json(t.[field])]) }
             is Tuple { json.(string/append)([to_json(t.[field])]) }
-            is Opaque { json.(string/append)(to_json@[site](t.[field])) }
+            is Opaque { json.(string/append)([site]/to_json(t.[field])) }
             is Union { json.(string/append)("?") }
             is FnType { json.(string/append)("?") }
         }
@@ -47,7 +47,7 @@ comptime fn to_json<T is Tuple>(t: T) -> Str {
                 let x: [index.type] = t.[index]
                 json.(string/append)([to_json(x)])
             }
-            is Opaque { json.(string/append)(to_json@[site](t.[index])) }
+            is Opaque { json.(string/append)([site]/to_json(t.[index])) }
             is Struct { json.(string/append)([to_json(t.[index])]) }
             is Union { json.(string/append)("?") }
             is FnType { json.(string/append)("?") }
@@ -107,7 +107,7 @@ comptime fn to_json<T is Struct>(t: T) -> Str {
         json.(string/append)("\"${field.name}\": ")
         [when field.type.kind] {
             is Union { json.(string/append)([to_json(t.[field])]) }
-            is Opaque { json.(string/append)(to_json@[site](t.[field])) }
+            is Opaque { json.(string/append)([site]/to_json(t.[field])) }
             is Struct { json.(string/append)([to_json(t.[field])]) }
             is Tuple { json.(string/append)([to_json(t.[field])]) }
             is FnType { json.(string/append)("?") }
@@ -163,7 +163,7 @@ fn main() [use] -> None {
 
 //--- site_means_the_outer_stamp_site
 // The nested template lives in another module than the outer one, and the
-// `to_json` overloads only where the `by` is written: `to_json@[site]` in the
+// `to_json` overloads only where the `by` is written: `[site]/to_json` in the
 // nested template is that site's, however deep the nesting.
 import json/
 
@@ -195,7 +195,7 @@ export comptime fn to_json<T is Struct>(p: T) -> Str {
         json.(string/append)("\"${field.name}\": ")
         [when field.type.kind] {
             is Tuple { json.(string/append)([tuples/to_json(p.[field])]) }
-            is Opaque { json.(string/append)(to_json@[site](p.[field])) }
+            is Opaque { json.(string/append)([site]/to_json(p.[field])) }
             is Struct { json.(string/append)("?") }
             is Union { json.(string/append)("?") }
             is FnType { json.(string/append)("?") }
@@ -211,7 +211,7 @@ export comptime fn to_json<T is Struct>(p: T) -> Str {
 export comptime fn to_json<T is Tuple>(t: T) -> Str {
     let json = Mut Str("[")
     [for index in T.indices] {
-        json.(string/append)(to_json@[site](t.[index]))
+        json.(string/append)([site]/to_json(t.[index]))
         [if !index.last] {
             json.(string/append)(", ")
         }

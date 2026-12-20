@@ -172,7 +172,7 @@ of its members.
 `shop/by_len` the one of another module.
 
 `@` marks `k@self(args)` (a handler's own message), `self@Face` (its own
-address) and `name@[site]` (the function a comptime template's stamping site
+address) and `[site]/name` (the function a comptime template's stamping site
 sees).
 
 ## Namespaces

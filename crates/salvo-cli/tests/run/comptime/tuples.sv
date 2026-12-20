@@ -1,7 +1,7 @@
 // [comptime-tuple] A comptime fn over a tuple type: `<T is Tuple>` stamped
 // at written tuple types and at a `type` naming one, walking the elements
 // with `[for index in T.indices]` and reading each with `t.[index]`; a
-// struct template reaches it for a tuple field through `@[site]`.
+// struct template reaches it for a tuple field through `[site]/`.
 
 //--- comptime_over_a_tuple
 struct Person {
@@ -15,7 +15,7 @@ comptime fn to_json<T is Struct>(t: T) -> Str {
     let json = Mut Str("{")
     [for field in T.fields] {
         json.(string/append)("\"${field.name}\": ")
-        json.(string/append)(to_json@[site](t.[field]))
+        json.(string/append)([site]/to_json(t.[field]))
         [if !field.last] {
             json.(string/append)(", ")
         }
@@ -28,7 +28,7 @@ comptime fn to_json<T is Tuple>(t: T) -> Str {
     let json = Mut Str("[")
     [for index in T.indices] {
         let x: [index.type] = t.[index]
-        json.(string/append)(to_json@[site](x))
+        json.(string/append)([site]/to_json(x))
         [if !index.last] {
             json.(string/append)(", ")
         }
@@ -77,7 +77,7 @@ comptime fn to_json<T is Struct>(t: T) -> Str {
     let json = Mut Str("{")
     [for field in T.fields] {
         json.(string/append)("\"${field.name}\": ")
-        json.(string/append)(to_json@[site](t.[field]))
+        json.(string/append)([site]/to_json(t.[field]))
         [if !field.last] {
             json.(string/append)(", ")
         }
@@ -96,12 +96,12 @@ comptime fn to_json<T is Tuple>(t: T) -> Str {
                 [if index.type is Str] {
                     json.(string/append)("'${t.[index]}'")
                 } else {
-                    json.(string/append)(to_json@[site](t.[index]))
+                    json.(string/append)([site]/to_json(t.[index]))
                 }
             }
-            is Struct { json.(string/append)(to_json@[site](t.[index])) }
+            is Struct { json.(string/append)([site]/to_json(t.[index])) }
             is Union { json.(string/append)("?") }
-            is Tuple { json.(string/append)(to_json@[site](t.[index])) }
+            is Tuple { json.(string/append)([site]/to_json(t.[index])) }
             is FnType { json.(string/append)("?") }
         }
         [if !index.last] {

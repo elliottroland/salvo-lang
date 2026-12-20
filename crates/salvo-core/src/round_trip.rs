@@ -408,7 +408,7 @@ impl<'a, 'p> Writer<'a, 'p> {
         let (name, name_span) = match callee.as_ref() {
             Expr::Ident(id) => (id.name.as_str(), id.span),
             Expr::Field { field, grouped: false, .. } => (field.name.as_str(), field.span),
-            // [comptime-hygiene] A stamped body's `name@[site]`, printed as
+            // [comptime-hygiene] A stamped body's `[site]/name`, printed as
             // the bare name it means.
             Expr::Scoped { name, module, .. } if matches!(module.as_slice(), [m] if salvo_syntax::parser::is_site_selector(&m.name)) => (name.name.as_str(), name.span),
             _ => return,

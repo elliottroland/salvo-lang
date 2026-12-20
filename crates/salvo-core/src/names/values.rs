@@ -91,11 +91,11 @@ pub(super) struct Binder<'b, 'p> {
     template: Option<(std::collections::HashSet<u32>, u32)>,
     site_names: Vec<String>,
     /// [comptime-hygiene] The stamped fn's declared parameters, which a
-    /// `name@[site]` does not see (P23 item 6).
+    /// `[site]/name` does not see (P23 item 6).
     site_hidden: Vec<String>,
     /// [comptime-scope] The scopes the fn's expansion spliced flat.
     splice: crate::origin::SpliceScopes,
-    /// [comptime-hygiene] The name being recorded is selected `@[site]`.
+    /// [comptime-hygiene] The name being recorded is selected `[site]/`.
     at_site: bool,
     /// Per scope, the bindings by spelling.
     frames: Vec<HashMap<u32, Span>>,
@@ -143,7 +143,7 @@ impl<'b, 'p> Binder<'b, 'p> {
 
     /// [comptime-hygiene] Where a value name resolves: its file's scope —
     /// except a name of a template's own text, stamped here, which is the
-    /// template file's unless it was selected `@[site]`, the template writes
+    /// template file's unless it was selected `[site]/`, the template writes
     /// it bare without seeing it, or (a name the stamp made, such as an
     /// arm's constructor) that file does not see it: then the stamping
     /// site's (user decision 2026-10-30).
@@ -812,7 +812,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                 if let Some(b) = base {
                     self.expr(b);
                 }
-                // [comptime-hygiene] `name@[site]` is the bare name at the
+                // [comptime-hygiene] `[site]/name` is the bare name at the
                 // stamping site: a binding of the stamped fn answers it.
                 // A declared parameter's name is the user's, not the site's.
                 self.at_site = matches!(module.as_slice(), [m] if salvo_syntax::parser::is_site_selector(&m.name));

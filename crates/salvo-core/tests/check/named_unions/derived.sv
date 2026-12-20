@@ -49,7 +49,7 @@ fn same(a: Outcome<Int, ParseError | HttpError>, b: Outcome<Int, ParseError | Ht
 }
 
 //--- a_named_union_arm_with_only_an_optionals_function_takes_it
-// [comptime-site-self] The arm `Json` of `Pair` has no `eq` of its own: the stamp's `eq@[site]`
+// [comptime-site-self] The arm `Json` of `Pair` has no `eq` of its own: the stamp's `[site]/eq`
 // leaves the stamp out, so `Json?`'s `eq` takes the arm.
 struct Num : Eq<self> by auto/ { value: Int }
 struct Nul {}

@@ -7910,7 +7910,7 @@ Conventions:
     `SortedSet<Str>(shop/by_len)`): `Person.cmp` is the namespaced function `Person.cmp`: a written one, or the one
     `: Ordered<self> by auto/` stamps there [obligation-by] [fn-attached] [cmp-carry].
   * **A lowercase head written with `.` is always a value** (no module-versus-value rule, no two pools, no
-    backticks). `@` keeps `k@self`, `self@Face` and `name@[site]`.
+    backticks). `@` keeps `k@self`, `self@Face` and `[site]/name`.
   * [at-selector] **No other `@` selects anything**: an `@` followed by anything but `self` or `[site]` (or, after
     `self`, a face) is `at-selector:removed`. A module is written `module/name`, an owner `Type.name`.
   * Parser: `lexer.rs` `path`; `parse_path_expr`, `parse_own_expr`, `path_name`, `parse_import`, `parse_by`,
@@ -8208,9 +8208,9 @@ Conventions:
     seen.
   * In a stamp the warning lands where its diagnostics do [node-origin],
     on the arm or field the copy is for, and says that arm has no function
-    of its own. A template's `name@[site]` no longer reaches the stamp
+    of its own. A template's `[site]/name` no longer reaches the stamp
     [comptime-site-self], so in a stamp the warning comes from a
-    `name@[site canbe self]` call or a plain recursive call; a union's
+    `[site canbe self]/name` call or a plain recursive call; a union's
     `Eq<self> by auto` over an arm with no `eq` is now
     `call-resolve:no-overload`. std is not exempt.
   * Once per written call: copies of it (a dispatch's, a loop walked
@@ -11563,7 +11563,7 @@ Conventions:
       supplies, by hand, the implicits the stamped copies call, so `fn
       to_json<A, B>(t: (A, B), ?to_json: (A) -> Str, ?to_json: (B) -> Str)
       -> Str by to_json` stamps the `<T is Tuple>` template with `T := (A,
-      B)`, and the copy's `to_json@[site](t.0)` resolves to the declaration's
+      B)`, and the copy's `[site]/to_json(t.0)` resolves to the declaration's
       `?to_json: (A) -> Str` exactly as a call in any generic fn does (two
       same-named implicits at different types [implicit-resolve], as std's
       hand-written `to_str<A, B>` over a pair). The target is the type **as
@@ -11672,9 +11672,9 @@ Conventions:
     unfulfilled. "Until a very compelling case to generalize it" (the
     user): what the restriction buys is predictability and one standard
     spelling per group.
-  * A `name@[site]` does not see the stamped fn's parameters (user decision
+  * A `[site]/name` does not see the stamped fn's parameters (user decision
     2026-10-30, P23 item 6): a template whose parameter shares a name with
-    the site's function it calls (`cmp@[site](cmp.[field], …)`) reaches the
+    the site's function it calls (`[site]/cmp(cmp.[field], …)`) reaches the
     function.
   * **An obligation clause is this, once per member** [obligation-by]; a
     written declaration at a generic type spells its implicits itself
@@ -11865,7 +11865,7 @@ Conventions:
   name. In the stamp, a tagged arm's `arm.type` is its payload's (`None` for a unit tag), the
   arm's copy reads the subject's payload through a generated let-mode binder of the arm
   (`ReadThroughBinder`, [pick-kept-binder]; a named-union arm too), and the arm's `is` check is its tag (`arm_check`). The call
-  on an arm's value is `eq@[site](a, b)`, which leaves the stamp out [comptime-site-self]:
+  on an arm's value is `[site]/eq(a, b)`, which leaves the stamp out [comptime-site-self]:
   an arm whose only other function is a lifted optional's (`Json` in `Pair = Json | Str`
   beside `eq(Json?, Json?)`) takes that one, and an arm with none is
   `call-resolve:no-overload`. A tag's
@@ -11993,7 +11993,7 @@ Conventions:
     not find a `<T is Struct>` one; a stamped fn is reached through a `by`
     declaration [comptime-bound], or from a template through a comptime call.
     A struct template meets a tuple field either through the site's
-    function, `to_json@[site](t.[field])`, which a `fn … by` at that tuple
+    function, `[site]/to_json(t.[field])`, which a `fn … by` at that tuple
     type declares, or by stamping the tuple template there,
     `[to_json(t.[field])]`, with no declaration per tuple type
     [comptime-call].
@@ -12015,7 +12015,7 @@ Conventions:
     `parse_comptime_call`); the expansion replaces the callee, so no later
     phase sees it. Outside a comptime fn it is
     `comptime-inline:outside-compfn`. A plain `name(args)` or
-    `name@[site](args)` is unchanged: an ordinary call.
+    `[site]/name(args)` is unchanged: an ordinary call.
   * **A bracketed name then arguments is never a comptime call**: `[x](…)`
     is the splice call of a binder's local or a test's generated fn
     [comptime-access] [test-kind], and an `x` that is neither is
@@ -12042,7 +12042,7 @@ Conventions:
     `comptime-call:not-stampable`; a type mentioning a type parameter (in a
     generic stamp [comptime-generic], or a generic `type`, or a generic
     struct named without its arguments): `comptime-call:generic-type` — both
-    say to write the ordinary `name@[site](…)` call. A generic struct at
+    say to write the ordinary `[site]/name(…)` call. A generic struct at
     written arguments (`Wrapper<Int>`) is stamped at that instance.
   * **A hidden fn** (user decision 1): the template stamped as the
     declaration `fn <hidden>(…) by module/name` would be — its signature the
@@ -12057,7 +12057,7 @@ Conventions:
     reaches itself calls the fn in progress and the expansion ends. A failed
     stamp is memoized as its errors, which every call meeting it reports
     again, and drops what was stamped inside it.
-  * **`@[site]` in a nested template is the outer stamp site** (user
+  * **`[site]/` in a nested template is the outer stamp site** (user
     decision 2), however deep: the hidden fn is in that module, with its
     template's file for the template's own names [comptime-hygiene].
   * **Errors** (user decision 3) are reported where the expansion that made
@@ -12185,7 +12185,7 @@ Conventions:
     (`opt__c1__c2__c3__c4`).
 * [comptime-value] **A comptime `[when …]` or `[if …]` where a value goes is
   that value** (user decision 2026-11-12): `let part = [when field.type.kind] {
-  is Struct { to_json@[site](t.[field]) } … is FnType { refuse!("…") } }`,
+  is Struct { [site]/to_json(t.[field]) } … is FnType { refuse!("…") } }`,
   `let sep = [if field.last] { "" } else { ", " }`. Each stamp (or the one
   in-place expansion) keeps one arm, and the expression is that arm's body
   as a block [expr-block], so it is valued as an arm body is. Every `[when]`
@@ -12470,9 +12470,9 @@ Conventions:
   * **A function name says which place it means**, explicitly, as an
     ordinary call says which module's overload it means [fn-overload-at]:
     `module/name` is that module's as the template's file sees it;
-    `name@[site]` is the stamping site's, read as the bare name written there
+    `[site]/name` is the stamping site's, read as the bare name written there
     would be — the stamped fn's own implicits included, so a generic
-    target's `?Ordered<T>` serves `cmp@[site](a.item, b.item)`, and its
+    target's `?Ordered<T>` serves `[site]/cmp(a.item, b.item)`, and its
     declared parameters not, whose names are the user's (user decision
     2026-10-30, P23 item 6; `Checker::site_hidden`);
     and a **bare name the template's file cannot see** is the site's, since
@@ -12497,38 +12497,38 @@ Conventions:
     as a constructor** (`Mut Str("…")`, `Point(…)`) is the type's: the
     template's when its file sees it, the site's otherwise; it needs no
     selector.
-  * `name@[site]` parses only inside a `comptime fn`
+  * `[site]/name` parses only inside a `comptime fn`
     (`comptime-inline:outside-compfn`), names no place but `site`
     (`comptime-hygiene:unknown-place`), and is an error in an
     expanded-in-place comptime fn, which is stamped nowhere and has ordinary
     names (`comptime-hygiene:site-in-place`). It is parsed as a module path
     of one segment, `[site]` (`parser::SITE_SELECTOR`), which no module can
-    be named. `name@[site canbe self]` is the segment `[site canbe self]`
+    be named. `[site canbe self]/name` is the segment `[site canbe self]`
     (`parser::SITE_SELF_SELECTOR`) [comptime-site-self]; `canbe` there names
     only `self` (`comptime-hygiene:site-canbe`).
-* [comptime-site-self] **`name@[site](…)` never resolves to the function being
+* [comptime-site-self] **`[site]/name(…)` never resolves to the function being
   stamped** (the user, the named-unions design record twenty-third batch): the stamp is left
-  out of that call's own candidates, so a union's `eq@[site](a, b)` at an arm
+  out of that call's own candidates, so a union's `[site]/eq(a, b)` at an arm
   with no `eq` of its own takes the next function that fits (`Json?`'s for
   `Pair`'s arm `Json`) or none, `call-resolve:no-overload` with a hint naming
-  the selector. **`name@[site canbe self](…)` puts it back**: `self` inside the
+  the selector. **`[site canbe self]/name(…)` puts it back**: `self` inside the
   selector names the stamp, for a template that means to call itself, and a
   call that then reaches it with the same values warns [fn-recursion-same].
   * **The call's own candidates only**: implicit fills reached through the
     function the call picks are resolved apart, as any implicit is, so a
     recursive type's derived function still recurses through its containers
-    (`struct Tree { kids: List<Tree> }`'s `eq@[site](a.kids, b.kids)` picks the
+    (`struct Tree { kids: List<Tree> }`'s `[site]/eq(a.kids, b.kids)` picks the
     `List` `eq`, whose `?eq` at `Tree` is the stamp). A direct self-typed
     argument needs `canbe self`.
-  * **Function values too** (user decision, N9b): `name@[site]` written as a value
-    (`apply(eq@[site], a, b)`) leaves the stamp out of the overloads the value is picked from,
-    and `name@[site canbe self]` puts it back (`site_value_excludes_stamp`, read by
+  * **Function values too** (user decision, N9b): `[site]/name` written as a value
+    (`apply([site]/eq, a, b)`) leaves the stamp out of the overloads the value is picked from,
+    and `[site canbe self]/name` puts it back (`site_value_excludes_stamp`, read by
     `fn_value_by_name`).
   * A user tool, not a rule for `auto`: std's templates use it because their
     arm calls mean the arm's function. It applies to a stamp (`Stamp` on the
-    fn being checked); an expanded-in-place comptime fn has no `@[site]`.
+    fn being checked); an expanded-in-place comptime fn has no `[site]/`.
   * Built in `Checker::resolve_named_call` (`site_excludes_stamp`, set by the
-    `@[site]` call path; the candidate whose key is `own_fn` is dropped) and
+    `[site]/` call path; the candidate whose key is `own_fn` is dropped) and
     `stamp_left_out`, which adds the hint to `call-resolve:no-overload`.
     Tests: `check/comptime/not_this_stamp.sv` (the value form:
     `a_site_selector_as_a_value_leaves_out_the_stamp_too`,
@@ -20609,7 +20609,7 @@ replaced the working document TESTING.md).
   its namespaces and their `...`, its terminal bodies, and its comptime
   statements, heads, calls and splices (`[for …]`, `[if …] … else { … }`,
   `[when …]`, `[let …]`, `refuse!(…)`, `[...for …] { … }`, `[name(…)]`,
-  `v.[f]`, `[f]: …`, `[field.type]`, `name@[site]`), so that it parses back
+  `v.[f]`, `[f]: …`, `[field.type]`, `[site]/name`), so that it parses back
   to the same tree and prints the same again — what `salvo fmt` writes
   [cli-fmt].
   The printer's own spellings, where the tree keeps none (user decisions
@@ -20642,7 +20642,7 @@ replaced the working document TESTING.md).
   keeps them.
   What the tree holds with no spelling is written as the surface it came
   from where the tree says so — a type-named call with qualifiers, `Mut
-  List(…)`, from its structured callee [ctor-sugar], `name@[site]` in a stamped body as the bare
+  List(…)`, from its structured callee [ctor-sugar], `[site]/name` in a stamped body as the bare
   name it means where it is printed [comptime-hygiene] — and otherwise
   marked `#{…}` (a field default a stamp placed, which
   `salvo_core::printed::print_file_as_source` writes as the default's

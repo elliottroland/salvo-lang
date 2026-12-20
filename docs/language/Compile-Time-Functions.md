@@ -156,10 +156,10 @@ What a stamp at a union sees ([Unions](Unions.md#stamping-at-a-union)):
 - **Only your arms.** `by auto/` on a union with an arm declared in another
   file is refused, as an operator over it would be.
 - **An arm with no function of its own is an error**: the template's call at
-  each arm is `eq@[site](a, b)`, and a `@[site]` call never resolves to the
+  each arm is `[site]/eq(a, b)`, and a `[site]/` call never resolves to the
   function being stamped, so an arm with no `eq` takes the next `eq` that
   fits it or none (``in `eq` from `auto` for …: no matching overload for
-  `eq(U.A, U.A)`: `eq@[site]` never calls the function being stamped, …``).
+  `eq(U.A, U.A)`: `[site]/eq` never calls the function being stamped, …``).
   Give the arm its function, or stamp it too:
 
   ```salvo
@@ -169,7 +169,7 @@ What a stamp at a union sees ([Unions](Unions.md#stamping-at-a-union)):
   ```
 
   A recursive struct (`struct Tree : Eq<self> by auto/ { kids: List<Tree> }`)
-  still compares its children: `eq@[site](a.kids, b.kids)` picks `List`'s
+  still compares its children: `[site]/eq(a.kids, b.kids)` picks `List`'s
   `eq`, and that one's `eq` for the elements, found as any implicit is, is
   the stamp.
 
@@ -275,11 +275,11 @@ template says which place it means:
 - **`module/name`**: the one the template's file sees in that module, as
   anywhere else ([Functions](Functions.md#saying-which-one-you-meant)):
   `compare/mix_hash(h, x)`, `string/append(out, " ")`.
-- **`name@[site]`**: the one the code it is stamped into sees, as a bare
+- **`[site]/name`**: the one the code it is stamped into sees, as a bare
   `name` written there would reach it, the stamped fn's own implicits
-  included and its declared parameters not: `cmp@[site](a.[field],
+  included and its declared parameters not: `[site]/cmp(a.[field],
   b.[field])`. It **never resolves to the function being stamped**; a
-  template that means to call itself writes **`name@[site canbe self]`**
+  template that means to call itself writes **`[site canbe self]/name`**
   (`self` names the stamp), and a call that then hands the stamp its own
   values gets the warning any such call gets
   ([Functions](Functions.md#calls-that-never-end)). Only the call's own
@@ -296,7 +296,7 @@ which it means:
 ```text
 error: `mix_hash` is visible where `hash` is written, so a template has to say
        which `mix_hash` it means: `compare/mix_hash` for the one it sees, or
-       `mix_hash@[site]` for the one the stamping site sees
+       `[site]/mix_hash` for the one the stamping site sees
 ```
 
 Positions where the template writes no name (an interpolation's `to_str`,
@@ -304,7 +304,7 @@ an operator's `cmp` or `eq`, a `for`'s `next`) are the site's, as they would
 be in code written there. A type's name called as a constructor
 (`Mut Str("…")`) is the type's, so it needs no selector. A comptime fn
 expanded in place (below) is stamped nowhere: its names are ordinary, and
-`@[site]` is an error in it.
+`[site]/` is an error in it.
 
 ### Where the errors land
 
@@ -342,7 +342,7 @@ structs, in full:
 ```salvo
 export comptime fn cmp<T is Struct>(a: T, b: T) [] -> Int => a, b {
     [for field in T.fields] {
-        let c = cmp@[site](a.[field], b.[field])
+        let c = [site]/cmp(a.[field], b.[field])
         if c != 0 {
             return c
         }
@@ -370,9 +370,9 @@ Three things in that body are compile-time:
 
 - **`T.fields`** is the struct's fields, in declaration order, and `[for …]`
   unrolls the loop: one copy of the body per field, each checked with that
-  field's type concrete. So `cmp@[site](a.[field], b.[field])` in the copy
+  field's type concrete. So `[site]/cmp(a.[field], b.[field])` in the copy
   for `x` is an ordinary call `cmp(a.x, b.x)` at your site, resolved like any
-  other, and a field with no `cmp` fails there. (`@[site]` says the `cmp`
+  other, and a field with no `cmp` fails there. (`[site]/` says the `cmp`
   meant is the one your code sees, not one `std/core/auto` sees; see
   [Whose names a stamped body sees](#whose-names-a-stamped-body-sees).)
 - **`a.[field]`** reads the field the enclosing `[for …]` is at. Inside a
@@ -427,7 +427,7 @@ one line:
 ```salvo
 [for field in T.fields] {
     [if field.name !is "id" | "created_at"] ...
-    let c = cmp@[site](a.[field], b.[field])
+    let c = [site]/cmp(a.[field], b.[field])
     if c != 0 { return c }
 }
 ```
@@ -453,10 +453,10 @@ comptime fn to_json<T is Struct>(t: T) -> Json {
     let value = Mut Map<Str, Json>()
     [for field in T.fields] {
         let json_value = [when field.type.kind] {
-            is Struct { to_json@[site](t.[field]) }
-            is Union { to_json@[site](t.[field]) }
+            is Struct { [site]/to_json(t.[field]) }
+            is Union { [site]/to_json(t.[field]) }
             is Tuple { [to_json(t.[field])] }
-            is Opaque { to_json@[site](t.[field]) }
+            is Opaque { [site]/to_json(t.[field]) }
             is FnType { refuse!("Cannot encode a function as JSON") }
         }
         value.(map/put)(field.name, json_value)
@@ -591,7 +591,7 @@ export comptime fn hash<T is Struct>(value: T) [] -> Long => value {
     }
     let h = 17L
     [for field in T.fields] {
-        h = compare/mix_hash(h, hash@[site](value.[field]))
+        h = compare/mix_hash(h, [site]/hash(value.[field]))
     }
     return h
 }
@@ -612,7 +612,7 @@ export comptime fn to_str<T is Union>(value: T) [] -> Str => value {
             [if arm.type is None] {
                 return "None"
             } else {
-                return to_str@[site](value)
+                return [site]/to_str(value)
             }
         }
     }
@@ -673,7 +673,7 @@ second, as if you had written it:
 comptime fn to_json<T is Tuple>(t: T) -> Str {
     let json = Mut Str("[")
     [for index in T.indices] {
-        json.(string/append)(to_json@[site](t.[index]))
+        json.(string/append)([site]/to_json(t.[index]))
         [if !index.last] {
             json.(string/append)(", ")
         }
@@ -690,7 +690,7 @@ declaration whose parameter is the tuple type, as above, or at a `type`
 naming one (`type Pair = (Int, Int)`). Of the comptime fns named `to_json`,
 the tuple picks the `<T is Tuple>` one, as a struct picks the `<T is Struct>`
 one, so one module can hold both: a struct's `to_json` reaches a tuple field
-through `to_json@[site](t.[field])`, which finds the declaration above, or,
+through `[site]/to_json(t.[field])`, which finds the declaration above, or,
 with no declaration per tuple type, through a
 [comptime call](#expanding-another-template-a-comptime-call)
 `[to_json(t.[field])]`.
@@ -715,7 +715,7 @@ fn to_json<A, B>(t: (A, B), ?to_json: (A) -> Str, ?to_json: (B) -> Str) -> Str b
 fn to_json<A, B, C>(t: (A, B, C), ?to_json: (A) -> Str, ?to_json: (B) -> Str, ?to_json: (C) -> Str) -> Str by to_json
 ```
 
-The template's `to_json@[site](t.[index])` for the element of type `A` then
+The template's `[site]/to_json(t.[index])` for the element of type `A` then
 calls the `?to_json: (A) -> Str` the declaration takes, and a call such as
 `to_json(("a", (1, "b")))` fills both implicits where it is made, the inner
 `(Int, Str)` through the same declaration (see
@@ -750,7 +750,7 @@ comptime fn to_json<T is Struct>(t: T) -> Str {
         [when field.type.kind] {
             is Struct { json.(string/append)([to_json(t.[field])]) }
             is Tuple { json.(string/append)([to_json(t.[field])]) }
-            is Opaque { json.(string/append)(to_json@[site](t.[field])) }
+            is Opaque { json.(string/append)([site]/to_json(t.[field])) }
             is Union { json.(string/append)("null") }
             is FnType { json.(string/append)("null") }
         }
@@ -769,7 +769,7 @@ comptime fn to_json<T is Tuple>(t: T) -> Str {
         [when index.type.kind] {
             is Tuple { json.(string/append)([to_json(x)]) }
             is Struct { json.(string/append)([to_json(x)]) }
-            is Opaque { json.(string/append)(to_json@[site](x)) }
+            is Opaque { json.(string/append)([site]/to_json(x)) }
             is Union { json.(string/append)("null") }
             is FnType { json.(string/append)("null") }
         }
@@ -813,15 +813,15 @@ t.[index]`). In the arm of a `[when value]`, `value` is the arm's payload type,
 as the generated binder of the `when` it unrolls into makes it; a parameter read
 anywhere else is its declared type. A type no template stamps (a basic, opaque or function type,
 an unnamed union such as `Str?`) is an error that says to write an ordinary
-call `to_json@[site](…)` for it, and so is a type that mentions a type
+call `[site]/to_json(…)` for it, and so is a type that mentions a type
 parameter: in a stamp at a generic tuple, an element of type `A` is the
 implicit's to print.
 
 The stamped template sees what a template stamped by that `by` would see:
-`to_json@[site]` in it is the site of the `by`, however deep the nesting, and
+`[site]/to_json` in it is the site of the `by`, however deep the nesting, and
 not the module the nested template is written in. Its errors are reported at
 that `by`, with the note naming the nested template's line. A plain
-`to_json(…)` or `to_json@[site](…)` is unchanged, an ordinary call resolved
+`to_json(…)` or `[site]/to_json(…)` is unchanged, an ordinary call resolved
 where it is stamped.
 
 ### The model: `std/core/comptime`

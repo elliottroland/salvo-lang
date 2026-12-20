@@ -34,7 +34,7 @@ comptime fn to_json<T is Struct>(t: T) [] -> Str {
             is Struct { string/append(out, [to_json(t.[field])]) }
             is Tuple { string/append(out, [to_json(t.[field])]) }
             is Union { string/append(out, [to_json(t.[field])]) }
-            is Opaque { string/append(out, to_json@[site](t.[field])) }
+            is Opaque { string/append(out, [site]/to_json(t.[field])) }
             is FnType { string/append(out, "?") }
         }
     }
@@ -52,7 +52,7 @@ comptime fn to_json<T is Tuple>(t: T) [] -> Str {
             }
             is Struct { string/append(out, [to_json(t.[index])]) }
             is Union { string/append(out, "?") }
-            is Opaque { string/append(out, to_json@[site](t.[index])) }
+            is Opaque { string/append(out, [site]/to_json(t.[index])) }
             is FnType { string/append(out, "?") }
         }
     }
@@ -109,7 +109,7 @@ comptime fn show<T is Struct>(t: T) [] -> Str {
     [for field in T.fields] {
         [when field.type.kind] {
             is Union { string/append(out, [show(t.[field])]) }
-            is Opaque { string/append(out, show@[site](t.[field])) }
+            is Opaque { string/append(out, [site]/show(t.[field])) }
             is Struct { string/append(out, [show(t.[field])]) }
             is Tuple { string/append(out, "?") }
             is FnType { string/append(out, "?") }

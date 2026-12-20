@@ -109,7 +109,7 @@ struct P { x: Int }
 fn f2<T>(x: T) [] -> Str { return "t" }
 
 comptime fn shown<T is Struct>(t: T) [] -> Str {
-    return f2@[site](t) over *
+    return [site]/f2(t) over *
 }
 
 //~ error[call-over:no-subjects]
