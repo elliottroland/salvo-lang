@@ -528,17 +528,17 @@ fn one_of<T>(first: T, ...rest: Array<T>) -> +NonEmpty List<T> => !first, !rest 
 ```
 
 std's own [`NonEmpty`](../../lib/std/core/nonempty.sv#qualifier-nonempty) is
-the generic one in `std.core.nonempty`, over anything with a `size`, and its
+the generic one in `std/core/nonempty`, over anything with a `size`, and its
 list constructors are shaped this way: `List()` for an empty list,
 `List(first, ...rest)` for one that is known non-empty
 ([`List`](../../lib/std/core/list.sv#fn-list)).
 [`Sorted`](../../lib/std/core/list.sv#qualifier-sorted) is std's too, and
-[`Distinct`](../../lib/std/core/set.sv#qualifier-distinct) in `std.core.set`;
+[`Distinct`](../../lib/std/core/set.sv#qualifier-distinct) in `std/core/set`;
 see [Collections](Collections.md).
 
 A claim like std's `NonEmpty`, generic over its subject (`for T`), belongs to
 no one type. So the file that declares a type may also establish it about
-that type: `std.core.deque` writes `-> +NonEmpty Deque<T>` over a host
+that type: `std/core/deque` writes `-> +NonEmpty Deque<T>` over a host
 function.
 
 ### Tagging union arms

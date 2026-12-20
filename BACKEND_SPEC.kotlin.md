@@ -33,7 +33,7 @@ Conventions:
 ## Output layout
 
 * [kt-package] Each module emits into its own Kotlin package
-  `salvo.<module.path>` (`std.core.console` → `package salvo.std.core.console`),
+  `salvo.<module.path>` (`std/core/console` → `package salvo.std.core.console`),
   as `<module/path>.kt`. Cross-module name collisions are gone; the
   generated `unions.kt` lives in the root package `salvo`.
   * [mod-used-only] Only reachable modules that produce code are emitted;
@@ -43,7 +43,7 @@ Conventions:
     is accepted and then unreachable — `import salvo.`throw`.*` is
     "unresolved reference" — so escaping would ship code that does not
     compile [backend-never-wrong]. std's own `throw` module is the customer,
-    found the day it left `std.core` (2026-09-26). Identifiers keep the backquote
+    found the day it left `std/core` (2026-09-26). Identifiers keep the backquote
     form; only path segments mangle, because a package is not an identifier
     position.
 * [kt-ir] **The Kotlin emitter reads the IR** (IR record; the AST emitter it
@@ -68,7 +68,7 @@ Conventions:
   of the enclosing class, before the package's fun, so a bare name could
   call something other than the declaration the checker chose: a `for` over
   a concrete pass inside a fn holding an implicit `?next` drove the
-  implicit; `5.show()` and `show@main(5)` beside a local `show` called the
+  implicit; `5.show()` and `main/show(5)` beside a local `show` called the
   local; a handler member calling the top-level fn of its own name recursed
   into itself — each where Rust, whose calls are `crate::` paths
   [rs-shadowed-call], called the declaration [backend-never-wrong]. A fn
@@ -462,15 +462,15 @@ Conventions:
   `NaN` and signed zeros agreed with Rust's IEEE derive. Equality on a struct
   is its Salvo `eq` and no code consults the host's, so the override is gone.
 * [kt-ordered] **A struct's `cmp` is a Salvo fn** — stamped by `: Ordered<self>
-  by auto` [obligation-by] or written by hand — emitted as an ordinary Kotlin
+  by auto/` [obligation-by] or written by hand — emitted as an ordinary Kotlin
   fn over its fields, so a data class no longer gains a generated
   `Comparable`/`compareTo` (comptime rounds, 2026-09-28; the `auto`-driven
   `compareTo` is deleted). What is left of the host's ordering is the runtime
   comparator, `salvo.__salvoCompare_` (runtime file `compare.kt`, emitted only
   when something needs it): `cmp(Str, Str)` reaches it, since `String.compareTo`
   is the wrong order (UTF-16 code units; Salvo's is code points). A `List`'s and
-  a tuple's `cmp` are Salvo (2026-10-06; beside their types, `std.core.list` and
-  `std.core.basic`, since 2026-10-27 [op-unique-shape]), and the generated
+  a tuple's `cmp` are Salvo (2026-10-06; beside their types, `std/core/list` and
+  `std/core/basic`, since 2026-10-27 [op-unique-shape]), and the generated
   `TupleN` classes carry nothing for ordering.
   * [op-order] [op-equality] A comparison operator is Kotlin's own (`a < b`,
     `a == b`) exactly when the checker resolved it to std's intrinsic
@@ -904,7 +904,7 @@ Conventions:
   * Inside a lambda body an effect resolves to the lambda's own parameter
     (innermost-first lookup), not to the enclosing fn's.
   * [effect-member-overload] **An effect's member as a value** (an implicit
-    it fills, or `m@E` written at a fn-typed position, R10 D3) is the one
+    it fills, or `E.m` written at a fn-typed position, R10 D3) is the one
     closure that *does* capture a handler: the value carries its handler, so
     its type has no effect parameter, and the IR hands the emitter an
     ordinary `Lambda` calling the member through the captured instance —
@@ -923,7 +923,7 @@ Conventions:
     union wrappers.
   * A file that throws therefore **imports `salvo.*`**, the same way a file
     using a union wrapper does. Nothing exercised this
-    until `std.test`'s assertions (2026-09-23): every throwing module before
+    until `std/test`'s assertions (2026-09-23): every throwing module before
     them also used a union, which supplied the import by accident, so a
     module that only throws emitted an unresolved `ThrowSignal`.
   * `try { ... }` is Kotlin's own `try`/`catch`, which is an **expression**,
@@ -1969,7 +1969,7 @@ nothing but the monitor.
     holds a `String` and cannot construct the `Faults` *message* (a generated
     class no Salvo fn can name), so the *pool creation site* hands over the
     constructor; `Faulted` is named unqualified, safely, since a file reaching
-    `pool_with_sink(n, sink)` star-imports `std.core.actor`.
+    `pool_with_sink(n, sink)` star-imports `std/core/actor`.
   * **[actor-watch] [actor-on-idle] `Exit` and `Idle` are the scheduler's
     own**: it is Salvo and builds both, so `watch`/`on_idle` hand it only the
     core's token. What the runtime adds for
@@ -2031,7 +2031,7 @@ Reported as codegen errors, never silent wrong code:
 * `copy` of a type with nested mutability or an unknown/generic type
   [kt-copy].
 
-* [proj-disjoint] `Disjoint`'s test for an element, `std.core.ref`'s
+* [proj-disjoint] `Disjoint`'s test for an element, `std/core/ref`'s
   intrinsic `disjoint(a, b)`, is reference identity: `(a !== b)`. Exact for a handle:
   its element is a `canbe Mut` object, never a boxed scalar, and ownership
   means two slots never hold one object.

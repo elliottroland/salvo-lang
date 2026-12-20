@@ -56,7 +56,7 @@ Conventions:
   Rust as `Vec<u8>`, Kotlin as the shipped `salvo.SalvoBytes`; `bytes_of` and
   `mut_bytes` are Salvo over `empty_bytes`, and a `for` over a buffer goes
   through its `BytesIter` pass — the native loop each backend had is gone.)
-  **`Bytes` is std's byte buffer** (`std.core.bytes`, user decision
+  **`Bytes` is std's byte buffer** (`std/core/bytes`, user decision
   2026-09-15), and the payload type of every byte-shaped API — *not*
   `List<Byte>`, which boxed every octet on the JVM and carried a list's
   surface rather than a buffer's.
@@ -267,10 +267,10 @@ Conventions:
   * **A union is the call too, and nothing else** (user decision 2026-12,
     the named-unions design record thirty-second batch (5), retiring the per-arm dispatch of
     2026-11-18): the part needs a `to_str` that takes the union whole. A
-    named union's is the one its body declares (`: ToStr<self> by auto`, or a
-    `fn to_str` written there; `by auto` counts as declaring [union-derive]);
+    named union's is the one its body declares (`: ToStr<self> by auto/`, or a
+    `fn to_str` written there; `by auto/` counts as declaring [union-derive]);
     no text is derived for a union. A union with none is
-    `interp-to-str:no-text`, whose sentence names `: ToStr<self> by auto` for
+    `interp-to-str:no-text`, whose sentence names `: ToStr<self> by auto/` for
     the program's own union without a row, and the carved form
     `"${to_str(x) over *}"` [call-over] for any other (std's, one with a row,
     or an instance holding a free union). The one exception is a **mixed
@@ -342,8 +342,8 @@ Conventions:
     `to_str` itself takes an implicit, filled in turn [implicit-recursive].
 * [interp-struct] **A struct interpolates by opting in** (user decision
   2026-09-28, comptime round 1, replacing the 2026-09-11 default-on
-  derivation): `struct Person : ToStr<self> by auto { … }` stamps the
-  field-wise `to_str` from `std.core.auto` — `Person { name: ann, age: 3 }`,
+  derivation): `struct Person : ToStr<self> by auto/ { … }` stamps the
+  field-wise `to_str` from `std/core/auto` — `Person { name: ann, age: 3 }`,
   Salvo's struct-literal shape, identical on both backends and deliberately not
   Rust's `Debug` or a data class's `toString`. With no `to_str` at all, `${p}`
   is an error naming the clause as the remedy. The stamped body interpolates
@@ -351,7 +351,7 @@ Conventions:
   by [interp-float], a nested struct with its own opt-in — renders inside it,
   where the old derivation stopped at natively renderable fields.
 * [str-parse] **Reading a scalar from a string** (the CLI design record X11, Q4,
-  user decision 2026-10-20). `std.core.string` has `parse_int`, `parse_long`,
+  user decision 2026-10-20). `std/core/string` has `parse_int`, `parse_long`,
   `parse_double` and `parse_bool`, each returning `None` for text that does
   not spell a value, and one `from_str` overloaded by return type
   [fn-overload-return] for `Str?`, `Int?`, `Long?`, `Double?` and `Bool?`,
@@ -367,7 +367,7 @@ Conventions:
     optional sign and decimal digits. Nothing else is accepted.
   * `parse_bool` accepts the spellings Salvo writes, `true` and `false`, and
     no others. It is written in Salvo, not on the platform.
-  * The `from_str` overloads all live in `std.core.string`. The alternative, one
+  * The `from_str` overloads all live in `std/core/string`. The alternative, one
     per type in that type's module, was only needed while overloads could
     not differ by return type alone.
 * [type-tuple] `(A, B, C)` is a tuple type; tuples can be destructured in
@@ -653,7 +653,7 @@ Conventions:
   (`Cancelled Int`) is a tag. **The declaration's own name before a dot always writes the tag**:
   `type Stops = Timeout | Stops.Cancelled | Stops.Failed Int` declares the tags `Cancelled` and
   `Failed` whatever types of those names are in scope, and `Stops.Cancelled` names the tag at a use
-  as before. A type is named through its module with the `@mod` selector, `Cancelled@errors`, in
+  as before. A type is named through its module with a module path, `errors/Cancelled`, in
   every type position (field, parameter, return type, type argument, union arm, `is` head, struct
   literal); it never names a tag. Built in both forms, a payload-less self-qualified tag beside a
   type of its name included (`type Stops = Timeout | Stops.Cancelled` next to `struct Cancelled`,
@@ -683,7 +683,7 @@ Conventions:
   `Cancelled@<module>`. The positions are a payload-less tag as a value (`Checker::tag_value`), a tag
   application (`find_tag`), and an `is` head or `when` arm, whose expected type is the subject's
   (`Checker::head_tag_or_type`; `Bool` tested on a `type AV = S Str | Bool Bool | Null Bool` is the
-  tag, and `Bool@std.core.basic` the type, which matches both `Bool`-payload arms). A struct literal (`Cancelled { n: 1 }`) and a type position name
+  tag, and `std/core/basic/Bool` the type, which matches both `Bool`-payload arms). A struct literal (`Cancelled { n: 1 }`) and a type position name
   the type, as before. `ceiling::UnionTable::lookup` answers `Looked::Both` for such a name when the
   expected union did not pick the tag. Rejected: (a) always ambiguous (it refused 11 check-data
   programs and the generated aws `AttributeValue`'s `Bool Bool` uses), (c) the type always winning.
@@ -1155,7 +1155,7 @@ Conventions:
   scope declares it, `Union.Tag` always. A bare tag two unions declare is
   `union-tag-scope:ambiguous` unless the expected union picks one; a bare tag
   that is also a type name in scope is decided by the expected type, and is
-  `union-tag-scope:type-or-tag` where that decides nothing [union-tag-type-or-tag]; a union declared in the writing module shadows a `std.core` union's
+  `union-tag-scope:type-or-tag` where that decides nothing [union-tag-type-or-tag]; a union declared in the writing module shadows a `std/core` union's
   tag of the same name. **In its own declaration a tag leading an arm is the tag**, even
   when a type of that name is in scope (`Bool Bool`, `Str Str`: `UnionTable::tag_written_at`,
   2026-12-31, N14e). A std module sees only std's unions (std is a fixed
@@ -1728,7 +1728,7 @@ Conventions:
     arm, `unique_shape.rs`'s `Ctx::nominal`) is its own home for the shapes of
     [op-unique-shape], declared in its file, and a written set that qualifies an
     arm with such a union is that union's; [union-arm-home] still reads every
-    other union arm by arm. The `std.core.auto` templates stamp once per named
+    other union arm by arm. The `std/core/auto` templates stamp once per named
     union, over its own arms (a named union among them is one arm, calling its
     own `eq`, `cmp`, `hash`) [comptime-union-flat]; a subset uses its ceiling's.
 * [union-wire] **A union arm crosses the wire by name** (the plan's N15a; the named-unions design record
@@ -2049,7 +2049,7 @@ Conventions:
   (`type-union:tag-payload-conflict` at its conversion) and an arm beside its own payload
   (`Good Int` and `Int`, the one-arm unwrap).
 * [option-arms] **`T?` is std's `Option<T>(s) = Some (T in s) ?| None`** (N7a; the named-unions design record 2
-  (Q1, Q7), 4.3, 4.5, 4.6; fifty-fourth batch, N17f slice 3). `std.core.option` declares it
+  (Q1, Q7), 4.3, 4.5, 4.6; fifty-fourth batch, N17f slice 3). `std/core/option` declares it
   (`@compilerknown`, in the prelude), and
   every type with a `None` arm is an `Option`: `T?` lowers to it (`Ty::optional`), so does a
   written `X | None`, and `A | B | None` is `Option` of the written set `A | B`, which names
@@ -2068,7 +2068,7 @@ Conventions:
     positional arms and the `None` stays outside them.
   - **One declaration** (N17f slice 3): the ceiling of every `T?` is the record the union table
     reads from that declaration (`UnionInfo::is_option`: the key `Option` declared in
-    `std.core.option`; `union_model::option_info`), and every reader of "an `Option`" asks
+    `std/core/option`; `union_model::option_info`), and every reader of "an `Option`" asks
     that record, not a flag on its arms. Its `Some` arm's type is its bare payload (`arm_ty`),
     which is what makes `Int?` read as `Int | None`; a name narrowed to the arm is the one-arm subset
     `Option.Some P` (`Ty::option_some`), no `P` (N24). A program checked without std (a unit
@@ -2160,7 +2160,7 @@ Conventions:
     two, and `None` is the outer `None`); the IR builds `Some` over a payload that may be
     `None` as a `Present` (`Some None` is `Some` of the inner `None`). Code generation spells
     nested optionals on Kotlin, and refuses them on Rust until N13c [option].
-  - **`flat<T>(t: T??) -> T?`** (std `std.core.option`, in the prelude; U10) takes a level
+  - **`flat<T>(t: T??) -> T?`** (std `std/core/option`, in the prelude; U10) takes a level
     off: `None` and `Some None` are both `None`.
   - **The pick:** `?:`, `?.` and `?>` over an `Option` remove its `?|`-marked arm, `None`
     ([arm-marked]), which is the arm they removed before it was marked; a declared union with
@@ -2411,12 +2411,12 @@ Conventions:
   The refusal of a call whose argument would be rebuilt names `::`, not `over`
   (`call_widen_by_retype`, `Checker::rebuilt_operand`).
 * [result-type] **std's `Result<T canbe linear, ...E> = Ok T ?| Err ...E`** (N9a;
-  the named-unions design record 2 (U6, Q22, Q26), 4.6, 7), in `std.core.result`. `Ok` and `Err` are its tags
+  the named-unions design record 2 (U6, Q22, Q26), 4.6, 7), in `std/core/result`. `Ok` and `Err` are its tags
   (no qualifier answers to either, so a written set led by one that no union holds is
   `union-set:none`); `Err` is the `?|` arm, so
   `?:`, `?.` and `?>` take it out [arm-marked]. A written `Ok T | Err E` is `Result<T, E>` by
   the tagged-set rule [union-subset] (U6: the arguments inferred from the payloads; where
-  another union in scope holds the set too, `std.stream`'s `Read`, it is `union-set:ambiguous`,
+  another union in scope holds the set too, `std/stream`'s `Read`, it is `union-set:ambiguous`,
   decision 1: write `Result<T, E>` or `Result.(Ok T | Err E)`), and `Ok T |
   Err E | None` is `Result<T, E>?`; a set with any other arm (`Ok T | Eof | Err E`) is
   `union-set:none`. A `try` is a `Result` [throw-try]. `Result<T>` (an empty row)
@@ -3454,7 +3454,7 @@ Conventions:
     handing a parameter back still sees as the parameter [fn-recursion-same].
 * [op-elvis-guard] **A leaving right side takes its flow effects with it**: a
   `return elem` there moves `elem` on a path the fall-through never shares,
-  so its consumptions are restored at the join (found on `std.heap`'s
+  so its consumptions are restored at the join (found on `std/heap`'s
   sift, 2026-09-24 — the pick's `?: return elem` poisoned the fn's own
   final `return elem`). A value-yielding right side merges its effects as
   ever, since both paths continue.
@@ -3645,7 +3645,7 @@ Conventions:
     it — and `array_by` says the same thing through the ordinary intrinsic
     path. Deleting beat fixing because the form bought nothing the
     constructor does not.
-  * std's `std.core.array` mirrors `std.core.list`'s function surface minus
+  * std's `std/core/array` mirrors `std/core/list`'s function surface minus
     mutation (arrays are fixed-size): `array_of`, `size`, `get`, `first`,
     `iter` (user decision 2026-09-02). `for x in xs` over an array is
     `next(iter(xs))` with std's `iter`, which the backends spell as their native
@@ -3665,11 +3665,11 @@ Conventions:
     borrowed on Rust), after binding the pack, the size and the callback in
     order.
 * [type-checked] **`Checked<T>` is std's "you must look at this"**: a
-  `linear struct` in `std.core.checked` wrapping a value whose obligation is
+  `linear struct` in `std/core/checked` wrapping a value whose obligation is
   discharged by `detach` (read it) or `ignore` (say you meant not to). Dropping
   one is the ordinary linear error [linear-group], which is the whole mechanism —
   no new rule, just the obligation applied to an *answer*.
-  * In `std.core` because std's own returns carry it ([col-bounds]'s `swap`, the
+  * In `std/core` because std's own returns carry it ([col-bounds]'s `swap`, the
     whole filesystem's `Err Checked<FsError>` [fs-surface]), and a type in a
     returned position must be visible wherever the function is.
   * **Looking without discharging is a field read**, `e.value` — the obligation
@@ -3685,7 +3685,7 @@ Conventions:
   out-of-range index is an ordinary outcome in Salvo, reported the way the
   operation's own shape allows, and identically on both backends — never a panic,
   an exception, or a wrapped-around read. (The label was referenced by
-  `std.core.list` before it was written down; defined 2026-09-22 with `swap`.)
+  `std/core/list` before it was written down; defined 2026-09-22 with `swap`.)
   * A **read** answers an optional: `get` on a list, an array or a `Bytes`,
     `char_at` on a `Str`, `slice`/`substring` for a range. Both ends count, and a
     negative index is out of range rather than counted from the back.
@@ -3779,7 +3779,7 @@ Conventions:
   * A **literal** (`[1, 2, 3]`) claims nothing, deliberately unexamined so far:
     the convention is about the constructors (ROADMAP.md records the question).
 * [col-nonempty] std declares **one generic** `qualifier NonEmpty<T canbe
-  linear> of T` in its own module, `std.core.nonempty` (user decision
+  linear> of T` in its own module, `std/core/nonempty` (user decision
   2026-10-30; it was five declarations, one per container, since 2026-09-13):
 
   ```
@@ -3816,7 +3816,7 @@ Conventions:
     `refn swap(list: Mut List<T>, i: Int, j: Int) => list: +NonEmpty`
     (2026-09-23): exchanging two elements cannot change how many there are, and
     `swap`'s own exhaustive clause has to strip the claim like every mutator's.
-    That refinement is what lets `std.heap`'s sift-down keep a `NonEmpty` it was
+    That refinement is what lets `std/heap`'s sift-down keep a `NonEmpty` it was
     handed — the mechanism for "keep a claim across a call that has never heard
     of it" is a refinement written by the claim's **owner**, never a wrapper
     overload at the call site.
@@ -3824,14 +3824,14 @@ Conventions:
     simply *also* applies — both claims are established, since every
     state-qualifier pair composes [qual-no-with] and all matching refinements
     apply [qual-refn-match].
-  * The overload delegates to `get(list, 0) ?: unreachable!()`, **not** to `first@core.list`:
+  * The overload delegates to `get(list, 0) ?: unreachable!()`, **not** to `core/list/first`:
     the scope selector names the module, and within it a `NonEmpty` argument
     re-picks this same overload, which recurses forever.
   * The constructors are Salvo (2026-10-30): only the empty `Mut List()` is
     intrinsic, and the others `add` into it [col-of-nonempty].
 * [col-sorted-list] std declares
   `qualifier Sorted<T>(?cmp: (T, T) -> Int) for List<T>` in
-  `std.core.list` — a **state claim** over a list, and a different mechanic from
+  `std/core/list` — a **state claim** over a list, and a different mechanic from
   the `SortedSet`/`SortedMap` types [col-sorted], which are a representation.
   A `Sorted List<T>` still reaches the whole list surface.
   * **The claim names the ordering it was sorted by** (user decision
@@ -3851,7 +3851,7 @@ Conventions:
     `binary_search` **capture** it from the argument's type, so each is computed
     with the ordering the list is actually in. Before this, both backends sorted
     and searched by the *host's* ordering — Rust's derived `Ord`, Kotlin's
-    `__salvoCompare_` — so a hand-written `cmp@Person` was ignored by all three.
+    `__salvoCompare_` — so a hand-written `Person.cmp` was ignored by all three.
   * `add_sorted(list: Mut Sorted<T>(?cmp) List<T>, elem: T) => list: Mut Sorted, !elem`
     inserts at the position that keeps the order, and names `Sorted` in its
     **own** exhaustive deduction list. Its parameter *demands* the claim, since
@@ -3883,10 +3883,10 @@ Conventions:
     orderable by the checker's hard-coded key list, checked where the claim
     was written [type-slot-resolve].)
 * [col-distinct] std declares `qualifier Distinct<T> for List<T>` in
-  **`std.core.set`**, not `std.core.list`: a constructor must sit beside its qualifier
+  **`std/core/set`**, not `std/core/list`: a constructor must sit beside its qualifier
   [qual-ctor-same-file], and a *set* is what can honestly promise the claim —
   `to_list(set)` answers `-> +Distinct List<T>`. Mint-only, like `Sorted`.
-  `to_list` over a `SortedSet` lives in `std.core.sorted` and so cannot mint it.
+  `to_list` over a `SortedSet` lives in `std/core/sorted` and so cannot mint it.
 * [col-reversed] `reversed(list)` walks a list back to front — an **iterator**
   [iter-protocol], not a copy: `: Next<self, T in _>`, so `for x in
   reversed(xs)` borrows each element [iter-yield-proj] and `xs` stays usable.
@@ -3909,7 +3909,7 @@ Conventions:
     default for a read-only result and borrows from `next`'s one
     kept parameter, `p` [proj-infer]. Until 2026-11-17 it wrote a `holds`
     clause naming `p`, which said the same.
-* [col-idx] `std.core.index` declares `qualifier Idx<C canbe linear>(c: C) for
+* [col-idx] `std/core/index` declares `qualifier Idx<C canbe linear>(c: C) for
   Int` [qual-depend] — `0 <= index < size(c)`, about one particular
   container — with **total overloads** consuming it: `get(list, index:
   Idx(list) Int) -> T in list` (no `None` arm; the locator, so writable
@@ -3935,14 +3935,14 @@ Conventions:
     positions when it is matched [qual-refn-match] (`refn add<T>(list: Mut
     List<T>, …)` inside `Idx<C>`). The writes it refines are exported
     platform fns or Salvo fns, since the owner has to see them, and
-    `+Idx` is trusted only in `std.core.index`, so `indices`/`rev_indices` live
-    there and `std.core.list`'s searches return `(Idx(list) Int)?` proven by
+    `+Idx` is trusted only in `std/core/index`, so `indices`/`rev_indices` live
+    there and `std/core/list`'s searches return `(Idx(list) Int)?` proven by
     `indices` or a test.
   * The **total read is the host's own** (`get_at`), not the optional `get`
     and `!`: a `T?` with `T` optional flattens on the JVM, so `!` read a
     stored `None` of a `List<Str?>` as absence and trapped (the recorded
     defect, fixed 2026-10-05). Same on `Deque`.
-  `std.core.map`'s `KeyOf` has its total `get` too (landed with `preserve`
+  `std/core/map`'s `KeyOf` has its total `get` too (landed with `preserve`
   [qual-preserve], which is what lets a claim survive the `put`s between
   the test and the read). **The index iterators mint the claim**:
   `indices(list)` and `rev_indices(list)` emit `Idx(list) Int` elements —
@@ -3950,7 +3950,7 @@ Conventions:
   refinement-types design, total end to end — and `binary_search`'s found
   arm is `(+Idx(list) Int)?`, so narrowing the optional is the last check
   the result ever needs.
-* [col-buffer] **`std.core.buffer`'s `IntBuffer` and `LongBuffer`** (user
+* [col-buffer] **`std/core/buffer`'s `IntBuffer` and `LongBuffer`** (user
   decisions 2026-10-05, ROADMAP §0j 6g; built 2026-10-05): `iterable platform
   type IntBuffer canbe Mut : Iter<self, Int>`, a fixed-length run (Kotlin
   `IntArray`, Rust `Vec<i32>`; `LongBuffer` over `Long`, `LongArray`,
@@ -3962,11 +3962,11 @@ Conventions:
   (Kotlin `copyOf`); `noremote` like every platform type; no `==`. The
   operations are Salvo over private `int_*`/`long_*` platform fns, since two
   platform fns of one module may not overload.
-* [proj-disjoint] (labelled `ref-disjoint` until 2026-11-17) `std.core.ref` declares `qualifier Disjoint<T>(a: T) for T`
+* [proj-disjoint] (labelled `ref-disjoint` until 2026-11-17) `std/core/ref` declares `qualifier Disjoint<T>(a: T) for T`
   [qual-depend] — `b` does not overlap `a`; for handles to elements, `b` is
   a different element — the proof that two bound mutable handles cannot
   alias [fate-elem-distinct] (user decision 2026-10-10, retiring
-  `std.core.index`'s `NotEq` on indices: a proof about the *handles* holds
+  `std/core/index`'s `NotEq` on indices: a proof about the *handles* holds
   whatever their container's locator does, where `i != j` only meant distinct
   elements for list indexing; renamed from `NotSame` 2026-11-15, user
   decision, since the claim means non-overlap for ranges too).
@@ -3990,7 +3990,7 @@ Conventions:
     checked: they may be one element by design.
   * **std's tests are the compiler's own, and only those** (user decision
     2026-11-17): no generic `disjoint` answers for every type. For
-    elements, `std.core.ref`'s intrinsic `disjoint<T>(a: T, b: T) -> Bool`
+    elements, `std/core/ref`'s intrinsic `disjoint<T>(a: T, b: T) -> Bool`
     is reference identity, `!==` on Kotlin, `!std::ptr::eq` on the
     materialized references on Rust. Projection-ness is not in a type, so
     the checker limits where it applies (`Checker::check_elem_disjoint`,
@@ -4006,7 +4006,7 @@ Conventions:
     fits by type, so the error is `no-test`. A user `disjoint` may replace std's test (§0by's
     DECISION, option (a), user 2026-11-17): the trap below makes a wrong
     one fail identically on both backends. Array slices
-    have their own overload, `std.core.array`'s intrinsic `disjoint(a:
+    have their own overload, `std/core/array`'s intrinsic `disjoint(a:
     Array<T>, b: Array<T>)` [col-slice]: an empty slice overlaps nothing,
     slices of different roots never overlap, and otherwise the runs must
     not share an element (Rust compares the slices' address ranges, Kotlin
@@ -4020,7 +4020,7 @@ Conventions:
   roots); a write *through* either handle leaves it standing (identity, not
   contents: it survives calls like provenance does), rebinding either
   strips it.
-* [col-update] `std.core.list`'s **in-place update** (step ③ of the
+* [col-update] `std/core/list`'s **in-place update** (step ③ of the
   group-borrowing ladder, user decisions 2026-09-24): `update(list:
   List<Mut T>, index: Idx(list) Int, f: (elem: Mut T) -> None)` hands the
   callback the writable projection of the element [proj-handle] — nothing
@@ -4045,12 +4045,12 @@ Conventions:
     message, `salvo: index out of range at <module>:<line>:<col>`
     [col-index-trap], `a > b` included (an agent's call, as Rust's slicing
     traps; ROADMAP §0ca).
-  * std: `std.core.array`'s `slice(a, from, to)` and `slice_all(a)` (both
+  * std: `std/core/array`'s `slice(a, from, to)` and `slice_all(a)` (both
     permissions, Salvo over the range step), `swap` (intrinsic, traps out
     of range), `sort` (stable, in place, over a private intrinsic),
     `reverse` and `fill` (Salvo; `fill` copies its value per element),
     `to_str`, and the `disjoint` overload for arrays [proj-disjoint];
-    `std.core.list`'s `slice(xs, from, to)` (platform locators, Q7) and
+    `std/core/list`'s `slice(xs, from, to)` (platform locators, Q7) and
     `slice_all(xs)`. `sub_list`, which copied, is retired: `copy(slice(xs, a,
     b))` is the copy.
   * A slice is a projection like any other: poisoned by a shape change of
@@ -4059,8 +4059,8 @@ Conventions:
     answering a writable position in a `Mut` parameter **lends** the
     parameter rather than mutating it (`check::locates_in`): the writes are
     the position's.
-  * The intrinsic locators are `std.core.array`'s `range_step` and
-    `std.core.list`'s `slice` (`positions::is_intrinsic_locator`); each
+  * The intrinsic locators are `std/core/array`'s `range_step` and
+    `std/core/list`'s `slice` (`positions::is_intrinsic_locator`); each
     backend writes the run itself ([rs-path]'s range step, [kt-array]).
 * [col-locate] **`get` is the locator** (user decision Q11, 2026-11-15,
   retiring `at`): `get(list, i)` / `get(list, i: Idx(list) Int)`,
@@ -4073,7 +4073,7 @@ Conventions:
   index through `Placed`, a map entry's slot, [rs-host-abi]; Kotlin's host
   answers the element). `first` and `last` on a list and a deque are Salvo
   locators delegating to `get`.
-  * `std.core.list` declares `fns Get<C, L, T> { fn get(c: C, l: L) ->
+  * `std/core/list` declares `fns Get<C, L, T> { fn get(c: C, l: L) ->
     (T in c)? }` (user decision 2026-09-24, ④a slice 3′; renamed from
     `Locate`, then `Ref`, and given `get` for `at` with P3, 2026-11-16, the
     agent's call recorded in COMPLETED.md): what a **position-based**
@@ -4087,7 +4087,7 @@ Conventions:
     list, the entry's slot for a map.
 * [col-salvo] **Most of the list surface is Salvo** (2026-10-03, user
   request): over the intrinsics `get`, `size`, `add`, `swap`, and two new
-  ones, `std.core.list` writes `last`, `is_empty`, `remove_front(list, n)` /
+  ones, `std/core/list` writes `last`, `is_empty`, `remove_front(list, n)` /
   `remove_back(list, n)` and `remove_front_while(list, keep)` /
   `remove_back_while(list, keep)` (each answering the removed elements as a
   `Mut List<T>`, in list order, and `canbe linear`), `slice_all(list)` (the
@@ -4110,7 +4110,7 @@ Conventions:
     element type too, since a **qualifier's type parameter may `canbe
     linear`** (user decision 2026-10-05): `qualifier Idx<C canbe linear>(c:
     C) for Int` claims an index of a list of obligations. Since 2026-10-05 a
-    platform fn of `std.core.list` (the host writes; `std.core.index`'s `Idx` refines
+    platform fn of `std/core/list` (the host writes; `std/core/index`'s `Idx` refines
     it to keep the claims) [col-idx].
 * [str-mut-results] **A list made from a string is the caller's own**:
   `split` and `lines` answer `Mut List<Str>` (2026-10-03, user request).
@@ -4155,7 +4155,7 @@ Conventions:
 * [fs-path-type] **`fs.path.Path` is a path as a value** (user decisions
   2026-10-04, and 2026-10-05 for the module, which moved from `path` to `fs.path`: a struct rather than functions over `Str`, so `Str`'s surface
   and its completion stay free of path operations): `struct Path : Hashed<self>
-  by auto { text: Str }`, built with `path(text)`, read with `to_str`. Its
+  by auto/ { text: Str }`, built with `path(text)`, read with `to_str`. Its
   operations are Salvo: `join(p, child)` (an absolute child replaces, a
   trailing `/` is not doubled), `parent` (`None` above the top; `parent(/a)` is
   `/`), `file_name`, `extension` and `stem` (a lone leading dot is not an
@@ -4165,7 +4165,7 @@ Conventions:
   members, the one-shots, `MemFs`, `RestrictedFs(root: Path)`. The host layer
   below (`RawFs`) and the `FsError` structs keep text: the first is the
   platform boundary, the second a report.
-* [col-span] `std.core.string` declares `struct Span { start: Int, end: Int }`
+* [col-span] `std/core/string` declares `struct Span { start: Int, end: Int }`
   — a struct, not a tuple, because a qualifier cannot apply to a tuple
   [qual-union-arm] — and `qualifier SpanOf(str: Str) for Span`
   [qual-depend]: `0 <= start <= end <= size(str)`, the parse-don't-validate
@@ -4175,7 +4175,7 @@ Conventions:
   value slots (a second `SpanOf` over `Span` would be a duplicate
   [qual-overload]; recorded in ROADMAP.md).
 * [col-deque] **`Deque<T canbe linear> canbe Mut` is std's double-ended
-  queue** (user decision 2026-10-02, runtime D3), `std.core.deque`: O(1) at
+  queue** (user decision 2026-10-02, runtime D3), `std/core/deque`: O(1) at
   both ends. Surface: `Deque(...)`/`Mut Deque(...)` (both shapes) and
   `deque_by`/`mut_deque_by` [col-by]; `add_first`, `add_last`,
   `remove_first`, `remove_last` and `remove_at` (O(n)) moving elements in and
@@ -4227,7 +4227,7 @@ Conventions:
     Where a program needs both readings it holds both containers, which is what
     keeping `eq` out of `Ordered<T>` is for.
   * The slot is part of the type, so **membership depends on it**: the same values
-    collapse differently in `SortedSet<Person>(cmp@Person)` and
+    collapse differently in `SortedSet<Person>(Person.cmp)` and
     `SortedSet<Person>(by_age)`, and neither is the other
     [cmp-carry].
 * [col-key-eligible] **A type is a key exactly when its container's slots
@@ -4245,11 +4245,11 @@ Conventions:
     `hash`/`eq` over each take the parts' own; a set's and a map's hash ignore
     order, as their `==` does), and `List` and tuples sorted keys too. A struct
     or a **named union** is a key when it has the functions, hand-written or
-    `: Hashed<self> by auto` / `: Ordered<self> by auto` [obligation-by]
+    `: Hashed<self> by auto/` / `: Ordered<self> by auto/` [obligation-by]
     (a union's only where its file defines every arm [union-arm-home]). An
     **optional** `T?` is a hash key when `T` is: std's `hash<T>(T?)` (`0` for
-    `None`) and `eq<T>(T?, T?)` [op-optional-operand] in `std.core.union`
-    [union-arm-home] (2026-11-14; `std.core.compare` and `std.core.basic`
+    `None`) and `eq<T>(T?, T?)` [op-optional-operand] in `std/core/union`
+    [union-arm-home] (2026-11-14; `std/core/compare` and `std/core/basic`
     until 2026-12-02), so `Set<Int?>` and `Map<Str?, V>` hold `None` as one key.
     It is no sorted key: std declares no `cmp` over optionals. Any other
     anonymous union, a function value and `Bytes` (one mutable object on
@@ -4328,8 +4328,8 @@ Conventions:
   * **A tuple or a list is a key** since recursive implicit resolution
     (2026-10-06) [implicit-recursive]: std declares `hash`/`eq`/`cmp`
     in Salvo for `List<T>` and for pairs and triples (`eq`/`cmp` beside the
-    types, in `std.core.list` and `std.core.basic` [op-unique-shape]; the hashes
-    in `std.core.compare`), each taking its parts'
+    types, in `std/core/list` and `std/core/basic` [op-unique-shape]; the hashes
+    in `std/core/compare`), each taking its parts'
     own by implicit, so `Mut Set<(Int, Str)>` carries `(hash, eq)` like any
     other key. (Until then this was a deliberate, diagnosed limitation of
     2026-09-26; the text stating it outlived the lift and was corrected
@@ -4457,14 +4457,14 @@ Conventions:
   * Neither backend's native rendering is used, because they disagree with
     each other and with Salvo: Rust's `Debug` for a map quotes string keys
     and writes `:`, Kotlin's `toString` writes `a=1`. A set's and a map's
-    `to_str` are Salvo (`std.core.set`, `std.core.map`, `std.core.sorted`; the maps' since
+    `to_str` are Salvo (`std/core/set`, `std/core/map`, `std/core/sorted`; the maps' since
     2026-10-06, over a key `?to_str` and a value `?to_str`
     [implicit-same-name]), so each element renders by its own `to_str`.
 * [col-map-entries] **A map's `iter` and `values(map)`** (2026-10-06) walk a
   map in insertion order without copying: `iter` emits `MapEntry<K, V>(m)`
   (`{ key: K in m, value: V in m }`), a view struct as [col-enumerate]'s
   `Enumerated` is, and `values` emits `V in map`. They step through the
-  host's slots (`slot_count`, `key_at`, `value_at`, private to `std.core.map`),
+  host's slots (`slot_count`, `key_at`, `value_at`, private to `std/core/map`),
   skipping removed ones.
 * [col-map-iter] **Iterating a map yields its entries** (user decision
   2026-11-14): `Map` and `SortedMap` declare `: Iter<self, MapEntriesIter<K,
@@ -4495,7 +4495,7 @@ Conventions:
   * Their keys need a `cmp` rather than a `hash` and an `eq` — a different
     bar, checked the same way [col-key-eligible]. An anonymous **union** has
     no `cmp` (an ordering of values of different types has no obvious
-    meaning), and a named one asks for one with `: Ordered<self> by auto`.
+    meaning), and a named one asks for one with `: Ordered<self> by auto/`.
   * `min`/`max` on a set and `first_key`/`last_key` on a map are the
     cheap-at-either-end operations an ordered tree exists for; iteration and
     `to_str` are in key order.
@@ -4511,7 +4511,7 @@ Conventions:
     encoding units — so the Kotlin comparator compares code points.
 * [col-equality] **Equality is a capability**: `a == b` is `eq(a, b)`, so a
   struct supports `==` and `!=` exactly when an `eq` for it is in scope —
-  stamped with `: Eq<self> by auto` [obligation-by], or hand-written and
+  stamped with `: Eq<self> by auto/` [obligation-by], or hand-written and
   declared on the type [fn-attached]. That **overturns** the 2026-09-12 decision that
   every struct compares structurally (user decision 2026-09-21): the operator
   now resolves like any call [op-equality], and a type with no `eq` says so.
@@ -4525,7 +4525,7 @@ Conventions:
     `eq(Person, Person)` unless a more specific `eq` takes the qualifier).
   * A **fn-typed field bars the *structural* `eq`**: `Rc<dyn Fn>` has none on
     Rust and Kotlin would compare by reference, so no answer exists that both
-    backends can give — `: Eq<self> by auto` fails at the copy for that field,
+    backends can give — `: Eq<self> by auto/` fails at the copy for that field,
     naming it [comptime-instantiate]. It no
     longer bars the *struct*, which is the capability decision 6 opened: declare
     an `eq` that ignores the field and the type is comparable (and hashable,
@@ -4550,23 +4550,23 @@ Conventions:
   `SortedSet` element or a `SortedMap` key. `canbe hashed` and `canbe ordered`
   are **deleted** (user decision 2026-09-21) — the opt-in became the
   implementation, since there was never anything a declaration could opt into
-  beyond having an ordering. `: Hashed<self> by auto` / `: Ordered<self> by
-  auto` stamp the structural ones [obligation-by], and what a stamped body
+  beyond having an ordering. `: Hashed<self> by auto/` / `: Ordered<self> by
+  auto/` stamp the structural ones [obligation-by], and what a stamped body
   needs of the type is checked where the type is declared, so the error names
   the field rather than surfacing at a distant `Set<Point>`:
-  * `std.core.auto`'s `hash` **refuses** a `canbe Mut` struct [comptime-refuse] — a
+  * `std/core/auto`'s `hash` **refuses** a `canbe Mut` struct [comptime-refuse] — a
     value that can change while a collection holds it corrupts the collection's
     lookup or order, which is the classic silent-corruption bug made a compile
     error;
   * every field must itself have the capability, by ordinary resolution in the
     unrolled copy: `Int`, `Long`, `Str`, `Char` and `Bool` have all three;
     `Double`/`Float` have `eq` and `cmp` (IEEE, since 2026-10-30) and no
-    `hash` (Rust's `f64` is not `Hash`), so `: Eq<self> by auto` and
-    `: Ordered<self> by auto` on a struct holding one work and
-    `: Hashed<self> by auto` reports the field; a nested struct must
+    `hash` (Rust's `f64` is not `Hash`), so `: Eq<self> by auto/` and
+    `: Ordered<self> by auto/` on a struct holding one work and
+    `: Hashed<self> by auto/` reports the field; a nested struct must
     have its own; a **`List` or a tuple** resolves std's Salvo
-    `eq`/`cmp`/`hash` for it (`std.core.list`'s and `std.core.basic`'s
-    `eq`/`cmp`, `std.core.compare`'s `hash`), which take the element types' own (an element
+    `eq`/`cmp`/`hash` for it (`std/core/list`'s and `std/core/basic`'s
+    `eq`/`cmp`, `std/core/compare`'s `hash`), which take the element types' own (an element
     struct's *declared* `cmp` is what orders a list of them, since 2026-10-06
     [implicit-recursive]). Ordering is lexicographic, with a shorter list
     that is a prefix comparing less.
@@ -4636,7 +4636,7 @@ Conventions:
     substitution), in both the checker (`lower_base_ref`) and the
     emitters; no nominal identity.
 * [type-union-body] **A named union's declaration is its arms and its
-  obligations** (`: Eq<self> by auto` stays): its functions are top-level
+  obligations** (`: Eq<self> by auto/` stays): its functions are top-level
   functions with a dotted head (`fn Json.to_str(json: Json) -> Str`) and its
   refinements top-level `refn`s in its file (naming decision 14,
   [body-member]). A body of `fn`s and `refn`s is still accepted until the
@@ -5392,12 +5392,11 @@ Conventions:
   Kept, though std no longer uses it (user decision 2026-10-30): std's
   `NonEmpty` was declared five times over, beside each container it claimed,
   until it became one generic qualifier [col-nonempty].
-  * `rename fn min_opt = min<T>(set: SortedSet<T>)` is still how
-    `min(NonEmpty SortedSet<T>)` delegates to the plain `min`:
-    `min@core.sorted(set)` re-picks the `NonEmpty` overload — a selector names
-    a module, and within it the qualified argument still ranks first — and a
-    rename takes the plain overload out of the shared name *in that file only*
-    (a rename is not importable [fn-rename]), the same escape
+  * `NonEmpty.min(set)` for a `NonEmpty SortedSet<T>` delegates to the plain
+    `min` by its full name, `SortedSet.min(set)`:
+    `core/sorted/min(set)` would re-pick the `NonEmpty` overload — a module path names
+    a module, and within it the qualified argument still ranks first — and the
+    namespace names the plain overload alone, the same escape
     `first(NonEmpty List<T>)` makes by delegating to `get` [col-of-nonempty].
   * A user's same-name qualifier over a particular subject (`qualifier
     NonEmpty<T> for List<T>`) sits beside std's generic one as an overload
@@ -5412,7 +5411,7 @@ Conventions:
   * **Same name *and* same subject is not an overload but a replacement.** A
     module declaring its own `NonEmpty for List<T>` shadows std's, exactly as
     before; two in *one* module are a duplicate ("nothing at a use site could
-    tell them apart"), as are two in different implicitly visible `std.core`
+    tell them apart"), as are two in different implicitly visible `std/core`
     modules.
   * A use whose subject **no** declaration of that name accepts is the same
     error as a single inapplicable declaration ("does not apply to `Int`"),
@@ -5554,7 +5553,7 @@ Conventions:
   `name: Type` entries in its block — making it a **dependent claim**: a
   fact about the subject's relationship to another value (user decisions
   2026-09-23; the refinement-types sequence, step 2). std's first is
-  `std.core.map`'s `qualifier KeyOf<K, V>(map: Map<K, V>) for K`.
+  `std/core/map`'s `qualifier KeyOf<K, V>(map: Map<K, V>) for K`.
   * **The runtime tier is a dependent `qualifies`**: the subject first,
     then one parameter per value slot, each matching its slot's type —
     `KeyOf`'s is exactly `contains_key`. Tested with the **filled block**:
@@ -5812,7 +5811,7 @@ Conventions:
 * [qual-const] A qualifier's value slot may be filled with a **constant**
   — the third slot kind, after fn identities [cmp-carry] and places
   [qual-depend] (user decisions 2026-09-23; the refinement-types sequence,
-  step 6): `std.core.range`'s `qualifier InRange(lo: Int, hi: Int) for Int`,
+  step 6): `std/core/range`'s `qualifier InRange(lo: Int, hi: Int) for Int`,
   used as `InRange(0, 65535) Int`. Compile-time known, so nothing tracks
   it and nothing can invalidate it; the dependent `qualifies` receives the
   constants as ordinary arguments (`n is InRange(0, 100)` lowers to
@@ -6019,20 +6018,20 @@ Conventions:
   tags; a tag whose payload takes the value beside a provenance arm that takes it
   too is `type-union:ambiguous-arm`. (Provenance-arm inference was removed with
   the old iterator protocol, its last user.)
-* [qual-result-tags] std ships the result tags in `std.core.result`: `Ok` and
+* [qual-result-tags] std ships the result tags in `std/core/result`: `Ok` and
   `Err` are the tags of `Result`, and no qualifier answers to either (N9d
   removed `Err`'s, N10b `Ok`'s with its constructor). A file may still
   declare a qualifier of its own of either name.
-  * Own module rather than part of `std.core.basic`: `std.core.basic` declares
+  * Own module rather than part of `std/core/basic`: `std/core/basic` declares
     `Int`, so every program reaches it, and `ok`/`err` living there would
     emit a dead `core/basic.{kt,rs}` into every output
-    [mod-used-only]. `std.core.result` is reached only by programs that
+    [mod-used-only]. `std/core/result` is reached only by programs that
     mention its names.
   * std declares `Result<T, ...E> = Ok T ?| Err ...E` [result-type]: the two-arm
     set is that union, whose `Ok` and `Err` are tags.
 * [type-result-errs] **The accumulating outcome, `Result<T, NonEmpty List<E>>`**
   (the CLI design record X12, Q11; built 2026-10-20 as `Ok T | Errs NonEmpty List<E>`;
-  the named-unions design record Q26 and U9 made it a `Result`, N9b), in `std.core.result`: every error, not
+  the named-unions design record Q26 and U9 made it a `Result`, N9b), in `std/core/result`: every error, not
   the first. The failure is `Err(List(e))` for one error; `both(a, b)` (both values as a pair)
   and `map2(a, b, f)` keep collecting after a failure: two failures give `a`'s errors then
   `b`'s. Joining two error lists copies them, so both take `?copy: (v: E) -> E`, as
@@ -6162,10 +6161,10 @@ Conventions:
   against the inferred facts like any plain entry, which is the whole difference
   from `+Q`: `+Q` is trusted and therefore legal only in the qualifier's own
   file, while this is verified and legal anywhere (user decision 2026-09-23,
-  found on `std.heap`'s `push`).
+  found on `std/heap`'s `push`).
 
   ```
-  // `add` makes the list non-empty (std.core.list's refinement says so) and the
+  // `add` makes the list non-empty (std/core/list's refinement says so) and the
   // sift only swaps, so the heap comes back non-empty — reported, not claimed.
   export fn push<T>(heap: Heap<T>(?cmp) Mut List<T>, elem: T) -> None
   => heap: +Heap NonEmpty Mut, !elem { … }
@@ -6214,7 +6213,7 @@ Conventions:
     not: if the call may not have happened, the caller's own claim is still
     whatever it was, but nothing new has been established. (Before this rule the
     deduction pass suppressed *both* inside a branch, which is why
-    `std.heap`'s sift-down had to swap unconditionally.)
+    `std/heap`'s sift-down had to swap unconditionally.)
   * What a signature *reads* as, and what the deduction pass uses for an
     unconditional promise, is the precondition-free group — so a reader is never
     told a conditional fact as though it always held [qual-refn-docs].
@@ -6562,8 +6561,8 @@ Conventions:
     exists. Under [op-unique-shape] such a function lives with its first
     operand's type, so `"x" == maybe` (`eq(Str, Str?)`) needs one in std.
   * **std's `eq` over optionals** (user decision 2026-11-14): `eq<T>(a: T?,
-    b: T?, ?eq: (T, T) -> Bool)` in `std.core.union` (the one file exempt
-    from [union-arm-home]; `std.core.basic` until 2026-12-02) — both `None`, or both present and equal by `T`'s
+    b: T?, ?eq: (T, T) -> Bool)` in `std/core/union` (the one file exempt
+    from [union-arm-home]; `std/core/basic` until 2026-12-02) — both `None`, or both present and equal by `T`'s
     `eq` — so `==` and `!=` take a possibly-absent operand on either side
     (`"false" == maybe`, `maybe == None`, two `Int?`s). Where both operands
     are certainly present `T`'s own `eq` is more specific [fn-overload-rank],
@@ -6616,12 +6615,12 @@ Conventions:
     (the pipeline record §II.10 P14, as for `==`).
   * **Then the visible declarations and the available effects' members**
     (R10 D3), ranked as the call ranks them; a tie is the call's ambiguity
-    (`m@E` its remedy for a member). Under [op-unique-shape] a concrete type has
+    (`E.m` its remedy for a member). Under [op-unique-shape] a concrete type has
     one candidate, declared in its own file: **a type of your own gets `+`
     by declaring `plus` there** (any right operand, any return type, D-3:
     `times(v: V, k: Int) -> V`), and no import changes what `+` means.
   * **std declares the numbers' operations** beside the types, in
-    `std.core.basic`: intrinsic `plus`, `minus`, `times`, `divide`, `rem`
+    `std/core/basic`: intrinsic `plus`, `minus`, `times`, `divide`, `rem`
     and `neg` for `Int`, `Long`, `Float` and `Double`, each at one width
     (`(Int, Int) -> Int`, `(Int) -> Int`, …). `Byte` has none [type-byte];
     `Str` has none, since `+` does not concatenate (interpolation does).
@@ -6684,7 +6683,7 @@ Conventions:
   * **No widening**: an exponent is not the same kind of operand as a base,
     so `a ** b` is the call at the written types, and a mixed pair is the
     call's business, not [op-promote]'s.
-  * **std declares** (`std.core.basic`) `pow(Int, Int) -> Int`, `pow(Long,
+  * **std declares** (`std/core/basic`) `pow(Int, Int) -> Int`, `pow(Long,
     Int) -> Long`, `pow(Double, Int) -> Double` and `pow_double(Double, Double) ->
     Double`, and nothing else (no `Long ** Long`, no `Float`): an integer
     power **wraps** like the other integer arithmetic [op-wrap] and a
@@ -6734,10 +6733,10 @@ Conventions:
   2026-10-05), not operators — `&`, `|`, `^` and `>>` already mean other
   things: `bit_and`, `bit_or`, `bit_xor`, `bit_not`, `bit_shl`, `bit_shr`
   (arithmetic) and `bit_ushr` (logical), each an `intrinsic fn` for `Int` and
-  `Long` in `std.core.basic`. A shift count is taken modulo the width (the JVM's
+  `Long` in `std/core/basic`. A shift count is taken modulo the width (the JVM's
   rule), so both backends agree for every count, negative ones included.
   `mix_hash` is ordinary Salvo over [op-wrap] since.
-* [op-convert] `std.core.basic` declares the explicit conversions the
+* [op-convert] `std/core/basic` declares the explicit conversions the
   operators point at: `to_int`, `to_long`, `to_float`, `to_double`, one
   overload per source width [platform-intrinsic-fn]. Truncating conversions
   truncate toward zero and **saturate** at the target's bounds
@@ -6760,7 +6759,7 @@ Conventions:
     does not take the operator, while it takes the call.
   * **Then the visible declarations and the available effects' members**
     (R10 D3), ranked as the call ranks them, an ambiguity being the call's
-    (`m@E` its remedy for a member). The operand types are the call's
+    (`E.m` its remedy for a member). The operand types are the call's
     arguments: **qualifiers included** (R10 D5: a `Packed Bag<Int>` overload
     beats `eq<T>(Bag<T>, …)`), and **no same-type rule** (R10 D6: the
     operands meet whatever `cmp` takes them, a mixed one declared with its
@@ -6800,7 +6799,7 @@ Conventions:
     scope the operator is an error **naming the operator** ("no `cmp` for
     `<` on `P`: `<` is `cmp(P, P)`, and no `cmp` in scope takes `(P, P)`")
     and the remedy — a `cmp` inside the type's body, or `: Ordered<self> by
-    auto`; any other refusal of the call is said of the operator ("`<` on `P`
+    auto/`; any other refusal of the call is said of the operator ("`<` on `P`
     is `cmp(P, P)`: …"). A call that reaches a `cmp` not returning `Int` is
     refused at the operator.
   * **At a generic `T`** the only candidate is an enclosing implicit parameter
@@ -6954,7 +6953,7 @@ Conventions:
     [syntax-lowered]) writes a copy of the place for every use of a name —
     a read, a write, a step, an `is` test, a call argument, a struct
     literal's shorthand, a qualifier's value argument (`Idx(str)` is
-    `Idx(parsing.str)`; not a binder `?cmp` or a selected fn `cmp@P`), and a
+    `Idx(parsing.str)`; not a binder `?cmp` or a selected fn `P.cmp`), and a
     type's root, which is the variable the place is reached from (`Str in
     s`, `s` naming `p.str`, is `Str in p`) — so no phase after it meets a use: `++pos` is
     checked, narrowed and emitted as `++parsing.pos`. What may be written
@@ -7872,8 +7871,8 @@ Conventions:
   Each call is resolved exactly as it would be written: the enclosing fn's own
   implicit of the name first [implicit-resolve-body] [implicit-same-name], then
   the available effects' members and the visible fns ranked as one set
-  [effect-member-overload] [fn-overload-rank], a renamed overload under its new
-  name only [fn-rename]. Nothing taking `e` is [iter-resolve]'s error; an
+  [effect-member-overload] [fn-overload-rank], a function of a
+  namespace under its base name [fn-reach]. Nothing taking `e` is [iter-resolve]'s error; an
   ambiguity or a refused fill is the call's, said of the `for` ("`for` over
   `Ctr` is `next(Ctr)`: ambiguous call to `next`: …"). A fn-typed local or an
   ordinary parameter named `next` does not take it, as for an operator (P14).
@@ -7977,7 +7976,7 @@ Conventions:
     say it. A type or an effect alone names no function (`path-slash:recv-no-function`), and the parentheses are
     followed by an argument list (`path-slash:recv-no-args`).
   * An uppercase head (`Net.close`, `List.get`, `Idx.get`) is lowered to the plain call with the receiver as the
-    first argument (`Sugar::RecvCall`), resolved by [fn-reach]. A module path is the selector `x.f@m(args)`
+    first argument (`Sugar::RecvCall`), resolved by [fn-reach]. A module path is the selector `x.(m/f)(args)`
     [fn-overload-at]: the call keeps `x` as its receiver.
 
 * [fn-reach] **A written name is a filter over full names** (user decision 2026-12-17, design D rules 5 and 6; Q-C
@@ -7990,16 +7989,16 @@ Conventions:
   and suggesting the full name or an annotation [fn-overload-ambiguous].
   * **One filter for every way a function is named**: a call, a dot call [fn-uniform], an implicit and its override
     (`cmp = Person.cmp`) [implicit-resolve], a function passed by name [fn-value-select], the lends and iterator
-    lookups that read a callee by name, and a `@module` selector [mod-suffix]. The checker's `overloads_of`,
+    lookups that read a callee by name, and a module path [mod-suffix]. The checker's `overloads_of`,
     `has_callable`, `implicit_candidates`, `select_fn_value` and the resolver's imports all read it, and no string
     test on a name stands in for the namespace structure.
   * **A bare name reaches every function in scope under its full name**: declared in this module, or imported with its
     module, its namespace or its name. So `xs.get(i)` ranks `List.get` and `Idx.get` with no import in user code
     (decision 8). Types, tags and qualifiers need `X.Thing`.
   * **Imports**: an import of a base name brings every function of the module with that base name, flat and namespaced
-    alike (`import m.eq` brings a flat `eq<T>` and `Int.eq` together), each a bare and a qualified candidate; an
+    alike (`import m/eq` brings a flat `eq<T>` and `Int.eq` together), each a bare and a qualified candidate; an
     error only when none exists or none is exported [mod-import]. Under an alias the whole set answers to the alias.
-    A whole-namespace import (`import shop.Person`) brings the namespace's functions under `Person.` and as bare
+    A whole-namespace import (`import shop/Person`) brings the namespace's functions under `Person.` and as bare
     candidates.
   * **N1 (user decision 2026-12-17)**: with a top-level `cmp` and a `Person.cmp` in scope, `let f = cmp` is an
     ambiguity error naming both (`fn-value-select:overloaded`); `let f = Person.cmp` is not.
@@ -8008,8 +8007,8 @@ Conventions:
     a local, or whose last segment is not a lowercase fn name in scope, is no function value. As the override of
     an implicit that a type carries (`empty_heap<Person>(cmp = Person.rank)`) its identity is the declaration's full
     name.
-  * **An effect is the namespace of its members**: `Fs.close(h)` is `close@Fs(h)` and `Net.close` as a value is
-    `close@Net` [effect-at]; the argument types still choose among the overloads inside one effect
+  * **An effect is the namespace of its members**: `Fs.close(h)` is `Fs.close(h)` and `Net.close` as a value is
+    `Net.close` [effect-at]; the argument types still choose among the overloads inside one effect
     [effect-member-overload]. A name the effect has no member of is `effect-at:no-member`.
   * The identity a result type carries names the declaration's own full name, and the declaration's own module's
     candidates for it are the exact ones (`module_overloads`); a leading `/` (`/cmp`) writes that lookup
@@ -8064,7 +8063,7 @@ Conventions:
   * A refinement's target takes the same dotted spelling [qual-refn-match]; a function is imported by its full name
     [mod-import].
   * **A `comptime fn` takes a dotted head too** (decision 12): `comptime fn Struct.cmp<T is Struct>`. The
-    lowercase-name rule is the last segment's. A `by` clause (`by auto`) and a comptime call (`[cmp(…)]`) name the
+    lowercase-name rule is the last segment's. A `by` clause (`by auto/`) and a comptime call (`[cmp(…)]`) name the
     function by that last segment, so a template in a namespace is found as one with a flat head is; the stamped
     function has the name of the `by` that asked for it. A comptime function that is also a constructor is refused
     (`ctor-fn:comptime`).
@@ -8325,7 +8324,7 @@ Conventions:
   the user's modules and stamps, and on std under `salvo analyze` in `lib/`.
 * [fn-overload] Functions overload by parameter types (including
   qualifiers: `full_name(Person)` vs `full_name(Surname Person)`). One rule
-  decides every call, in three steps — `@module`, then the most specific
+  decides every call, in three steps — the module path, then the most specific
   *scope* [fn-overload-scope], then the most specific *signature*
   [fn-overload-rank] — and no single winner is an error
   [fn-overload-ambiguous]. Nothing else takes part — not effects, not
@@ -8351,30 +8350,30 @@ Conventions:
     same-named `T` is a different variable).
 * [fn-overload-scope] **Scope says which functions are *visible*, never which
   one a call means** (user decision 2026-09-26, replacing the scope-precedence
-  rule of 2026-09-07). Functions arrive from `std.core`, from this file's imports
+  rule of 2026-09-07). Functions arrive from `std/core`, from this file's imports
   and from this module, and **every** one that fits the arguments competes on
   signature alone [fn-overload-rank]; no single most specific candidate is an
   error naming the places [fn-overload-ambiguous].
   * So a module declaring its own `size(List<T>)` does **not** quietly take
     over `size(xs)` in its own file: both fit, neither is more specific, and
-    the call writes `size@mymodule(xs)` or `size@core.list(xs)`. The rule it
+    the call writes `mymodule/size(xs)` or `core/list/size(xs)`. The rule it
     replaces made which one ran depend on a ladder the reader had to know std's
     surface to predict — and the previous compromise (pick the nearer scope,
     warn when a *more specific* signature was discarded) still chose, which is
     what the language stopped doing.
-  * `rename fn` [fn-rename] and `import … as` are the remedies for a name used
+  * A namespace (`fn Lists.size`) and `import … as` are the remedies for a name used
     often in one scope: both take one declaration out of the shared name, so
-    the calls need no selector at all. That is the intended shape for a module
+    the calls need no module path at all. That is the intended shape for a module
     that means to work with a shadowing overload throughout.
   * **One declaration is one candidate.** A fn reachable by two routes — an
     implicitly available name that is also a member of the file's own module
-    (std's `test` inside an annex, `std.core.list` inside `std.core.list`) — is not an
+    (std's `test` inside an annex, `std/core/list` inside `std/core/list`) — is not an
     ambiguity: the pool is deduped by declaration before ranking.
   * The rungs above the overload set are unchanged, and they *shadow* rather
     than compete: a fn-typed local, parameter or implicit **is** the function
     the caller chose, and a rename introduces a fresh name. An available
     effect's member is not one of them: it is a candidate of the overload set
-    [effect-member-overload] (R10 P4, built 2026-10-28). `@` is the
+    [effect-member-overload] (R10 P4, built 2026-10-28). a module path is the
     way to reach a fn a local shadows [fn-overload-at]. For an implicit
     position the same two shadow: the override written at the call
     [implicit-override] and the enclosing fn's implicit [implicit-forward].
@@ -8383,7 +8382,7 @@ Conventions:
     candidate, on the reasoning that an implicit has no call site to annotate
     — so a module's own `to_str(List<T>)` silently replaced std's at every
     `${…}` in it. It now competes and is ambiguous, with the override naming
-    the place (`to_str = to_str@main`) or a `rename fn` as the remedy.
+    the place (`to_str = main/to_str`) or a namespace for one as the remedy.
   * **A function passed by name too** (user decision 2026-10-14, ROADMAP 0w):
     it had kept the ladder as well, so `apply(tag, 1)` took a module's
     `tag<T>` where the call `tag(1)` ranks an imported `tag(Int)` above it.
@@ -8513,41 +8512,42 @@ Conventions:
     it suppresses the ambiguity at a call, and an *implicit* wanted at a type not yet inferred leaves the choice to
     the inference's own diagnostic: one mistake, one diagnostic. The winner in
     that state is unspecified.
-* [fn-overload-at] **`f@module(args)`** names the module whose overload is
-  meant, overriding scope precedence: `size@core.list(xs)`,
-  `size@main(xs)`, and `xs.size@core.list()` in dot form (the selector
-  attaches to the *name*). Also valid as a value (`describe@main`). A
-  **capitalized** name after `@` is an effect selector instead
+* [fn-overload-at] **`module/f(args)`** names the module whose overload is
+  meant, overriding scope precedence: `core/list/size(xs)`,
+  `main/size(xs)`, and `xs.(core/list/size)()` in dot form (the path
+  attaches to the *name*). Also valid as a value (`main/describe`). A
+  **capitalized** head before the `.` is an effect or a type instead
   [effect-at].
   * A module path, not a rung keyword: `@mod`/`@import` would ask the reader
     to know which rung a name came in on (user decision 2026-09-07).
-  * A `@module` on a *call* selects an **overload**; it no longer picks a
-    refinement (refinements all apply, [qual-refn-match]). Scoping a
-    refinement to a module is done with `@module` on the `refn` declaration.
+  * A module path on a *call* selects an **overload**; it does not pick a
+    refinement (refinements all apply, [qual-refn-match]).
   * **A selector that changes nothing is a warning** (user decision
     2026-09-26): if the call resolves to the same declaration without it, and
-    no refinement of that callee disagrees in this file, the `@place` is noise —
+    no refinement of that callee disagrees in this file, the module path is noise —
     and noise in a disambiguation spelling reads as evidence that something is
     ambiguous. Still a correct program, so a warning, never an error.
     * "Without it" means what the bare call would reach (2026-10-27, B1
-      census D13): a plain `f@m(x)` whose bare `f(x)` a local or parameter
+      census D13): a plain `m/f(x)` whose bare `f(x)` a local or parameter
       named `f` (an implicit included), a handler's own `send fn`, or an
       effect member would take is never warned about — the selector is the
       way past them. The dot form is the plain call [fn-uniform], so the
       same locals and effect members withhold it, and so does a member of
       the receiver [fn-member-call] (a handler's `send fn` does not: the
       dot form never reaches one). Before, the check ranked the declared fns
-      alone and warned at `show@main(5)` beside a local `show`.
+      alone and warned at `main/show(5)` beside a local `show`.
   * Naming a module with no *fitting* overload is an error listing the
     modules that have one — never a silent fallback.
   * It is the way out of a **shadowed** name: a local of the same name hides
-    every function, and `@` is what reaches one anyway.
+    every function, and a module path is what reaches one anyway.
+<!-- removed by naming P8a: the bullet on a renamed name -->
   * On a renamed name it is an error: a rename already names one
     declaration.
-  * A capitalized name that is a **type** is the third sibling of this family:
-    a type selector, naming a fn declared on it [fn-attached]. Effects and types share the
+  * A capitalized head that is a **type** is the third sibling of this family:
+    it names a fn declared on it (`Person.cmp`) [fn-attached]. Effects and types share the
     capitalized namespace [name-casing] and one name cannot be both in scope,
     so the reading is decided by what the name declares — not by new grammar.
+<!-- removed by naming P8a: `rename fn` -->
 * [fn-rename] **`rename fn add2 = add(a: Int | Str, b: Int | Str)`** gives
   one overload a name of its own (user decision 2026-09-07), which is how an
   ambiguity the ranking cannot settle is settled.
@@ -8636,41 +8636,41 @@ Conventions:
     differ only in their return type (`Int?`, `Bool?`), and nothing here says
     which result is wanted: annotate where the result goes …"), never a pick.
     Across modules the scope ambiguity [fn-overload-ambiguous] is reported
-    instead, with `f@module` as the remedy.
+    instead, with `module/f` as the remedy.
   * **Refused at the declaration** (R-2): return types one of which is a
     subtype of the other (`-> Int` beside `-> Int?`), since an expected
     supertype would fit both (`check_return_overloads`).
   * **Emitted names**: neither backend overloads by return type, so
     [fn-emit-name] gains a sixth level, the return type (`from_str__Str_IntOpt_`).
   * Not covered: effect members still overload by parameters only
-    [effect-member-overload], and `rename fn` names an overload by its
-    parameter list, so it cannot single out one of a return-type set.
+    [effect-member-overload], and a namespace names an overload by its
+    head, so a return-type set shares one name.
 * [fn-value-select] A function passed **by name** is selected by the
   **expected fn type**, by a call's rule [fn-overload-scope] with that type in
   place of an argument list (user decisions 2026-09-07 and 2026-10-14): `@`
-  (`tag@main`, `cmp@Person`) first, when written; then every visible overload
+  (`main/tag`, `Person.cmp`) first, when written; then every visible overload
   competes, whatever rung brought it into scope, each fitted by the type
   (parameters contravariant, result covariant, contract included) without its
   own implicits filled; the most specific signature wins [fn-overload-rank],
   and no single winner is an error naming the candidates by full name and the
-  remedies — the full name, `tag@module` for each module, or `rename`
+  remedies — the full name, `module/tag` for each module, or a namespace
   [fn-overload-ambiguous]. A namespaced fn is a candidate under its base name and
   is one function written in full (`Idx.get`) [fn-reach]. It is
   the implicit resolver's selection (`Checker::select_fn_value`), shared. With
   no expectation a single candidate is taken and an overloaded name is an
-  error naming both remedies (annotate the position, or `rename`). When
+  error naming both remedies (annotate the position, or give one a namespace). When
   candidates exist but none fits, the diagnostic says so and explains why — a
   contract difference does not show in a printed type [fn-contract]. A value
-  written with `@` as a call's argument takes the parameter's expected type as
+  written with a module path as a call's argument takes the parameter's expected type as
   a bare name does (2026-10-14: before, `apply(tag@main, 1)` with a generic
   `tag<T>` reached the call as `(T) -> Str` and found no overload).
   * **An available effect's members are candidates too** (R10 D3, built
     2026-10-28, the pipeline record B3.6): at a fn-typed position the members of the
     name of every effect with an instance in scope compete with the fns, and
     a member winner is a closure over its instance (`Checked::fn_values`,
-    as for `m@E` [effect-at]). Detached from a fn-typed position a member is
-    no value (`fn-value-select:member-not-expected`), as `m@E` is not; a
-    `@module` or `@Type` selector sees no members. `m@E` as a call's argument
+    as for `E.m` [effect-at]). Detached from a fn-typed position a member is
+    no value (`fn-value-select:member-not-expected`), as `E.m` is not; a
+    `@module` or `@Type` selector sees no members. `E.m` as a call's argument
     takes the parameter's type, as a bare name does (found with B3.6: it was
     typed with none and refused).
 * [fn-value] **A function passed by name and a function filling an implicit
@@ -8688,7 +8688,7 @@ Conventions:
   * by name, the linear-generics ban on what a generic binds.
   Selection is one rule too since 2026-10-14 (`Checker::select_fn_value`): a
   call's, at the position's fn type; by name it is preceded by
-  [fn-value-select]'s `@` and its no-expectation rule, and an implicit by the
+  [fn-value-select]'s module path and its no-expectation rule, and an implicit by the
   override and forwarding that shadow [implicit-resolve]. Either way the
   fit compares the declaration's type and contract only
   (`Checker::fn_value_fit`), and only the chosen one's own implicits are then
@@ -9026,10 +9026,10 @@ Conventions:
     Inside parentheses `|` is the union type's.
   * **`else`** is followed by a brace block, on the clause's line.
   * **The call**: an `Expr::Call` whose callee is a name, a `@`-scoped name
-    (`f@module`, `m@Effect`, and `k@self`, a send the checker refuses) or an
+    (`module/f`, `Effect.m`, and `k@self`, a send the checker refuses) or an
     ungrouped field (a dot call, a namespaced fn `Geo.area`), type arguments
-    allowed. A function's name before `over` (a name, `f@module`,
-    `m@Effect`, a chain of names) is the function-value form,
+    allowed. A function's name before `over` (a name, `module/f`,
+    `Effect.m`, a chain of names) is the function-value form,
     [over-fn-value]. Anything else is refused:
     `call-over:fn-value-callee` (a value, `xs[0] over …`, `(f) over …`), `call-over:callee` (`(g())(x)`,
     `(x.f)(a)`), `call-over:safe-nav` (a `?.` call), `call-over:operand` (an
@@ -9084,7 +9084,7 @@ Conventions:
     a namespace (`mod-namespace:not-a-declaration`). Its alternatives are a
     clause's, with no `else` (`call-over:parts-else`). It shares the names of
     types and effects: a list and a struct, type or effect of one name in a
-    module, beside `std.core`'s, or meeting through an import is
+    module, beside `std/core`'s, or meeting through an import is
     `mod-collision:part-list` (a whole-module import leaves the entry out);
     qualifiers and handlers keep their own names, since a bare name in a
     clause is a list or a type and never either of those.
@@ -9206,7 +9206,7 @@ Conventions:
   to Q7 in COMPLETED.md "Design record: unions and `over`";
   docs/language/Unions.md "Passing a carved function"):
   * **Syntax**: `Expr::OverFn { callee, alts, else_block, arg }`, parsed
-    wherever a name, `f@module`, `m@Effect` (`k@self` too, a send the
+    wherever a name, `module/f`, `Effect.m` (`k@self` too, a send the
     checker refuses) or an ungrouped chain of names is followed by an
     `over` clause; the clause is the call form's, `else` included. `arg`
     says the parser read it as a call's argument, positional or named
@@ -9290,7 +9290,7 @@ Conventions:
     `iter` take is ambiguous, and the loop names the call it means (user
     decision 2026-10-30, [iter-for]).
   * **Same-named structs in two modules** (fixed 2026-09-25): a `Ty::Named`
-    carried no module, so a user `Range` beside `std.core.range`'s (then named so) drove the
+    carried no module, so a user `Range` beside `std/core/range`'s (then named so) drove the
     *other* module's `next`, or minted with the other module's `iter`, and both
     target compilers rejected the program — [backend-never-wrong]-grade. The
     fix compared the declarations each side's name resolved to. Since A1 a
@@ -9717,8 +9717,8 @@ Conventions:
     so it carries its handler: its type is the position's, effects and all,
     and a pure `?to_str: (p: Point) -> Str` takes it. The fill counts as a
     use of the instance [fn-effects]. A member and a fn of one signature tie,
-    and the remedies name both: `to_str = to_str@Fmt` (the member as a value,
-    [effect-at]) or `to_str = to_str@main`. Its own implicits are filled as
+    and the remedies name both: `to_str = Fmt.to_str` (the member as a value,
+    [effect-at]) or `to_str = main/to_str`. Its own implicits are filled as
     a fn's are [implicit-recursive]. Not at a **binder** [cmp-binder]: what
     fills a binder is an identity a type carries, and only a named top-level
     fn has one [cmp-carry] (a **DECISION** recorded, the pipeline record §II.10: the
@@ -9748,9 +9748,9 @@ Conventions:
     locality is deliberate.
   * Ambiguity is an error, never a guess: the candidates no rule could
     separate are listed with their modules, and the remedies are the ones an
-    implicit has — the override naming the place (`to_str = to_str@main`;
-    at an interpolation, `${to_str@main(…)}`; at an operator, `cmp@main(a,
-    b)`) or `rename fn`. A module's own same-signature overload beside std's
+    implicit has — the override naming the place (`to_str = main/to_str`;
+    at an interpolation, `${main/to_str(…)}`; at an operator, `main/cmp(a,
+    b)`) or a namespace. A module's own same-signature overload beside std's
     is such an ambiguity, as at a call.
   * Before 2026-10-14 this step differed from a call in three ways: it kept
     only the most specific *rung* with a fitting candidate (the scope
@@ -9805,7 +9805,7 @@ Conventions:
     inside its own body too** (user, forty-sixth batch, Q58 (a)): a recursive
     union's `to_str` calling `List<Json>`'s `to_str` fills its `?to_str: (Json)
     -> Str` with itself, ordinary recursion at run time; likewise `eq` (also
-    `eq(a, b) over *` and `by auto`), `hash`, `cmp`, and a generic reached for
+    `eq(a, b) over *` and `by auto/`), `hash`, `cmp`, and a generic reached for
     the type (`to_json<T>(T?, ?to_json: (T) -> Json)`). Such a fill opens no
     nested level when the function takes no implicits of its own. A candidate
     whose own implicit needs itself at the same type
@@ -9816,12 +9816,12 @@ Conventions:
     [union-recursive], and an implicit wanted at a type that could not be
     inferred is not reported again [type-unknown-lenient].
   * std's `List` and tuple `eq`/`cmp`/`hash`/`to_str` are Salvo on it
-    (`eq`/`cmp`/`to_str` beside the types in `std.core.list` and
-    `std.core.basic` [op-unique-shape], `hash` in `std.core.compare`); the host's structural comparisons are
+    (`eq`/`cmp`/`to_str` beside the types in `std/core/list` and
+    `std/core/basic` [op-unique-shape], `hash` in `std/core/compare`); the host's structural comparisons are
     gone. A tuple takes one implicit per part, of one name at different types
     [implicit-same-name].
   * Not yet: the carried identity is still a flat name [cmp-carry] — a
-    `Set<List<Person>>` records `hash@List`, and the element's `hash` is
+    `Set<List<Person>>` records `List.hash`, and the element's `hash` is
     resolved where the set is *used* rather than carried in the type; and the
     typed override.
 * [implicit-same-name] **Two implicits of one name at different types are
@@ -9909,7 +9909,7 @@ Conventions:
   entry a group name with type arguments (user decisions 2026-09-08,
   roadmap R1), optionally with `by X` naming where the members are stamped from
   [obligation-by]. **A `type` declaration carries the clause too**, written
-  last (`type Source = A | B : ToStr<self> by auto`, `intrinsic type List<T>
+  last (`type Source = A | B : ToStr<self> by auto/`, `intrinsic type List<T>
   canbe Mut : Hashed<self>` — comptime round 2, R-1): a named union opts in
   like a struct, and its fulfilments attach to it the same way [fn-attached].
   Where `?Group<T>` asks the *call site* to supply the members, `: Group<T>`
@@ -9944,6 +9944,7 @@ Conventions:
     and `: Iter<self, It, T>` are promises checked here — and `: Next<self,
     T>` the element type a `?Next<It, T>` spread learns from the iterator's
     type [implicit-group], and a refused `for` the remedy it names.
+<!-- removed by naming P8a: the bullet on a renamed overload -->
   * A **renamed** overload satisfies no member under its old name
     [fn-rename], as it answers no call by it (B1 census D9, B3.3d).
   * **`by` is rejected on an `intrinsic type`** [obligation-by]: `by X`
@@ -10009,10 +10010,10 @@ Conventions:
     fitting candidate teaches; and the [implicit-fit] probe inside it checks
     shapes without inferring again (one level, depth-capped).
   * A **written** implicit teaches through what was written, and a selector
-    narrows it as where the value is checked: `iter = iter@main` binds `It`
+    narrows it as where the value is checked: `iter = main/iter` binds `It`
     as `iter = iter` does, among the fns the `@` names [fn-overload-at]
     [fn-attached] (found by [round-trip], 2026-10-28: a scoped value taught
-    nothing, so `next = next@main` beside it picked another type's `next`).
+    nothing, so `next = main/next` beside it picked another type's `next`).
   * Two-sided unification: the *candidate's* generics bind from the known
     part of the pattern, and then the *caller's* variables bind from the
     instantiated candidate (`infer_read_back`). A part that is still one of
@@ -10040,8 +10041,8 @@ Conventions:
       The `?Iter<C, It, T>` spread [iter-group] is this shape.
     * **Ambiguity is accepted as the price** (user decision 2026-09-10): with
       the container type itself undetermined, several `iter`s match and the
-      choice would be a guess. The remedies are the ordinary ones — a `rename`
-      that makes one of them answer to a different name [fn-rename], or passing
+      choice would be a guess. The remedies are the ordinary ones — a namespace
+      that makes one of them answer to a different name [fn-reach], or passing
       the member by name (`iter = ...`) [implicit-override].
   * Silent when the resolution is ambiguous or absent — [implicit-resolve]
     reports that at the end of the call, so one mistake stays one
@@ -10257,7 +10258,7 @@ Conventions:
     `?to_str: (x: NonEmpty List<Int>) -> Str` (2026-10-14; refused until
     then, ROADMAP 0x).
   * As by name [fn-kept-borrow], a fn reading a borrow of a parameter fits
-    a position passing it: `copy = copy@std.core.basic`, whose parameter is
+    a position passing it: `copy = std/core/basic/copy`, whose parameter is
     `T in _`, fills `?copy: (v: Str) -> Str` (found by [round-trip],
     2026-10-28). A difference a backend renders (`Mut`) still does not.
 * [implicit-fn-only] Implicit parameters are declared on a **fn or an effect
@@ -10686,7 +10687,7 @@ Conventions:
     clause, since those are the two halves of the contract a caller relies on).
     Refused where overloading cannot see the difference: same parameters,
     different return type or different deductions. A caller still names the
-    face with `m@E(…)` where two effects in scope declare the name, which is
+    face with `E.m(…)` where two effects in scope declare the name, which is
     [effect-at] unchanged — it keys on the name, not on the parameters.
   * **The faces are all of one kind.** An `actor effect` beside a plain one is
     refused: a handler is bound one way or the other (`spawn` or `use`), and a
@@ -10749,7 +10750,7 @@ Conventions:
     protocol hash) come from the effect and the member and do not change with how a handler writes the method. A
     sibling send `k@self(…)`, a bare sibling call and `replyto k(…)` name a method by its base name, and
     `actor-send-fn:overloaded-own` refuses a base name two methods share.
-  * **Callers** pick the face as before (`Fs.close(h)`, `close@Fs(h)`) and never see the head.
+  * **Callers** pick the face as before (`Fs.close(h)`, `Fs.close(h)`) and never see the head.
   * **Backends**: dispatch is by (effect, member), never by the method's name alone: the Rust trait impl of each face
     takes the method that serves its member; Kotlin gives a handler with such a method one object per face (the
     backend specs). The same holds for `send fn` members of an actor or mixed handler, on both backends.
@@ -10991,7 +10992,7 @@ Conventions:
     binding of one effect [effect-claim].
   * **A name, resolved like a type alias** (2026-10-20, the pipeline record step 6,
     replacing an AST rewrite that ran before resolution). An alias is a module
-    item: exported, imported (`import caps.App`) and found by the resolver's
+    item: exported, imported (`import caps/App`) and found by the resolver's
     ordinary ladder. Where an effect list is lowered, the checker's
     `expand_effect_refs` replaces an alias entry by its members — deduped,
     order of non-alias entries kept — **each member resolved in the alias's
@@ -11119,7 +11120,7 @@ Conventions:
   Ordered for Effect`; `Effect` is the marker, not a type, and a state
   qualifier for it is `effect-claim:state`). std declares `Ordered` (one
   instance, sends in order, one state) and `ShardKeyOrdered` (same key, same
-  instance, in order) in std.core.actor, `Ordered` implying
+  instance, in order) in std/core/actor, `Ordered` implying
   `ShardKeyOrdered` [qual-imply]; a program declares its own the same way.
   Every single-instance handler of an actor effect in std, the examples and
   the run data writes `for Ordered E` (the sweep of 2026-11-05). A bare `[E]` **assumes nothing** about order or instances, and
@@ -11227,7 +11228,7 @@ Conventions:
   * **Availability decides a bare call first** (user-visible consequence,
     2026-09-14): a name that is both an effect member and an ordinary fn
     resolves to the **fn** wherever no instance of the owning effect is in
-    scope, without `@` anywhere. The multi-owner case always read
+    scope, without a module path or an effect name anywhere. The multi-owner case always read
     availability this way; this is the single-owner case of the same rule.
     Without it, std declaring `Fs` claimed `close`, `write`, `read_line`
     and `position` program-wide, and a program with a `close` of its own
@@ -11237,7 +11238,7 @@ Conventions:
       [effect-dispatch]. (The earlier `fn_over_member_calls` record, written
       only where the fn path won a contest, left std's `core/seq.sv`
       emitting a member dispatch for `add(out, x)` beside a user's `effect
-      Tally { fn add(n: Int) }`, and `to_upper@core.string("hi")` running the
+      Tally { fn add(n: Int) }`, and `core/string/to_upper("hi")` running the
       member; both are history.)
   * **One overload set where the effect *is* available** (user decision
     2026-09-14; one selection since 2026-10-28, R10 P4, the pipeline record B3.5):
@@ -11251,10 +11252,10 @@ Conventions:
     [fs-surface].
     * A **tie** — two candidates fitting, neither more specific, member or
       fn — is the ordinary ambiguity [fn-overload-ambiguous], naming the
-      remedies (`close@Fs(…)` for a member, `close@module(…)` for a fn),
+      remedies (`Fs.close(…)` for a member, `module/close(…)` for a fn),
       never a silent preference. A call nothing fits is the ordinary
       `call-resolve:no-overload`.
-    * `@module` skips the members whole: it names a module's overloads,
+    * A module path skips the members whole: it names a module's overloads,
       which no member is. That is how a fn shadowed by an equally specific
       member is called by hand.
     * The arguments are typed by the lead candidate as for any overloads,
@@ -11312,10 +11313,10 @@ Conventions:
     pushes); an emitter whose `use` *rewrites* the entries already in scope
     saves and restores the whole environment instead.
 
-### Comparison, equality and hashing (std, `std.core.compare`)
+### Comparison, equality and hashing (std, `std/core/compare`)
 
 * [cmp-groups] The three capabilities are **fns groups**, not traits (user
-  decisions 2026-09-21, the ordering round): `std.core.compare` declares
+  decisions 2026-09-21, the ordering round): `std/core/compare` declares
   `Ordered<T> { fn cmp(a: T, b: T) -> Int }`,
   `Eq<T> { fn eq(a: T, b: T) -> Bool }` and
   `Hashed<T> { fn hash(value: T) -> Long }`. Having a capability is "a fn of
@@ -11329,9 +11330,9 @@ Conventions:
     resolves to exactly one visible overload, or says so.
   * **The canonical implementations for the intrinsic types are `intrinsic`
     overloads** [platform-intrinsic-fn], one per type, `cmp` and `eq` declared beside
-    the type [op-unique-shape] (the scalars' in `std.core.basic`, `Str`'s in
-    `std.core.string`; `List`'s and the tuples', in Salvo, in `std.core.list`
-    and `std.core.basic`) and `hash` in `std.core.compare`: `cmp` for `Int`, `Long`, `Byte`,
+    the type [op-unique-shape] (the scalars' in `std/core/basic`, `Str`'s in
+    `std/core/string`; `List`'s and the tuples', in Salvo, in `std/core/list`
+    and `std/core/basic`) and `hash` in `std/core/compare`: `cmp` for `Int`, `Long`, `Byte`,
     `Char`, `Bool`, `Str`, `Double` and `Float` (the floats' IEEE, since
     2026-10-30); `eq` for the same; `hash` for all but the floats. So
     `Double`/`Float` compare and order, and are sorted keys by that `cmp`,
@@ -11429,7 +11430,7 @@ Conventions:
     implicitly visible everywhere anyway. (Until 2026-10-27 the canonicals were
     in `std.core.compare`, so neither route was available.)
 * [body-member] **A type's declaration holds no member bodies** (user decision 2026-12-17, naming decision 14): a
-  struct's body is its fields, a named union's declaration is its arms and obligations (`: Eq<self> by auto` stays), an
+  struct's body is its fields, a named union's declaration is its arms and obligations (`: Eq<self> by auto/` stays), an
   opaque (`platform`/`intrinsic`) type has no body, and a qualifier's body holds only `qualifies`. Every other function
   about the type is a top-level function with a dotted head (`fn Json.to_str(json: Json) -> Str`, `fn
   Positive.half(n: Positive Int) -> Int` [fn-attached] [fn-dotted-head]) and every refinement a top-level `refn` in the
@@ -11475,7 +11476,7 @@ Conventions:
     controls the set, and ranking and [fn-overload-duplicate] apply).
   * **Covered and exempt (D-4).** Covered: top-level fns, fns written in a
     struct's body, stamped fns (a stamp outside the type's file — `fn eq(a:
-    Pt, b: Pt) -> Bool by auto` in another module — is refused like a written
+    Pt, b: Pt) -> Bool by auto/` in another module — is refused like a written
     fn), effect members (functions in scope, the pipeline record §II.10 P4), a
     qualifier's fns. Exempt: a `fns` group's member signatures (they state a
     shape and implement nothing), comptime templates (a `comptime fn` with a
@@ -11484,10 +11485,10 @@ Conventions:
     checked). The last exemption and the qualifier fns' coverage are readings
     to confirm (P10, ROADMAP 0ah).
   * **Structural types have a std home (D-5)**: tuples and fn types
-    `std.core.basic`; arrays `Array<T>` `std.core.array`; an `eff[E]` handle
-    is the type `Eff`, whose home is `std.core.actor`, where it is declared.
+    `std/core/basic`; arrays `Array<T>` `std/core/array`; an `eff[E]` handle
+    is the type `Eff`, whose home is `std/core/actor`, where it is declared.
     A union's home is per arm [union-arm-home] (until 2026-12-02 anonymous
-    unions, `T?` included, had `std.core.basic`). A program without std (a
+    unions, `T?` included, had `std/core/basic`). A program without std (a
     test fixture) has no structural homes and the check skips them. **A bare
     type parameter has no home**, so a shape on `T` is refused: the
     catch-all `fn to_str<T>(x: T)`.
@@ -11507,7 +11508,7 @@ Conventions:
     qualifier (`Ok T`, `Ok List<T>`) is its qualifier's file; otherwise the
     file of its base type, whatever its qualifiers (`Ok Json.Number` is
     `Json.Number`'s; std's for the builtin and std types; tuples and fn
-    types `std.core.basic`, arrays `std.core.array`). A bare type variable
+    types `std/core/basic`, arrays `std/core/array`). A bare type variable
     arm (`T`, `...T`, `Mut T`) has no home, nor has an arm built from type
     variables whose qualifiers are declared in several files, or that has
     only the language's own (`Mut`, `once`, `proj`, nobody's). Qualifiers
@@ -11528,13 +11529,13 @@ Conventions:
     home, so `eq(a: Json?, b: Json?)` belongs with `Json`'s arms; the one
     declaration it cannot support is an operator taking nothing but `None`
     (`union-arm-home:only-none`).
-  * **`std.core.union` is the one exempt file**: it holds `eq<T>(a: T?, b:
+  * **`std/core/union` is the one exempt file**: it holds `eq<T>(a: T?, b:
     T?, ?eq)` and `hash<T>(value: T?, ?hash)`, the optional's own equality
     and hash. Unions are opt-in: std declares no structural `eq` or `hash`
     for a union.
   * **A named union of plain arms is its own home** [union-nominal] (2026-12,
     reversing the 2026-11-29 rule that it was not): it is a type of its own,
-    so `type StrOrInt = Str | Int : Eq<self> by auto`, or an `eq` in its body,
+    so `type StrOrInt = Str | Int : Eq<self> by auto/`, or an `eq` in its body,
     is `StrOrInt`'s and no other union's. A written set is read arm by arm
     unless an arm names its union (`StrOrInt.(Str | Int)`); one the lookup gives
     the union without such a qualifier is still refused here, which only
@@ -11544,9 +11545,9 @@ Conventions:
     was refused, the test running out of depth on the reference.
   * **A stamp is a declaration too**: a `by` clause on a named union stamps
     its members as fns declared in the union's file before resolution, so
-    `type Key = Json | Str : Hashed<self> by auto` is refused at its `by`
+    `type Key = Json | Str : Hashed<self> by auto/` is refused at its `by`
     site (`union-arm-home:by-clause`, naming the stamp-of-another-name
-    remedy), and a written `fn eq(a: Key, b: Key) -> Bool by auto` like any
+    remedy), and a written `fn eq(a: Key, b: Key) -> Bool by auto/` like any
     `eq(Key, Key)`. `hash` is no operator, so `Hashed`'s stamped `hash`
     stays (it keys nothing without an `eq`).
   * Refusals: `union-arm-home:foreign-arm` (an arm defined in another file,
@@ -11555,16 +11556,16 @@ Conventions:
     A refused declaration is a candidate nowhere, as [op-unique-shape]'s.
     The check is `salvo_core::unique_shape` (`Ctx::union_arms`).
   * **std follows it (D-7)**: `cmp`/`eq` for the scalars and the tuples are in
-    `std.core.basic`, `Str`'s (and its `to_str`) in `std.core.string`,
-    `List`'s in `std.core.list`; `std.core.compare` keeps the groups, the
+    `std/core/basic`, `Str`'s (and its `to_str`) in `std/core/string`,
+    `List`'s in `std/core/list`; `std/core/compare` keeps the groups, the
     hashes and `mix_hash`. `unique_shape_tests.rs` checks std has no refusal.
   * **A refused declaration is a candidate nowhere** (B3.3c, closing ROADMAP
     0ag): resolution leaves it out of every scope's fns and members
     (`Resolution::refused_shapes`), and the checker out of the members a body
     reaches through its effect list, so its uses report nothing beyond its
-    refusal — one mistake, one diagnostic. An explicit `m@E` still reaches a
+    refusal — one mistake, one diagnostic. An explicit `E.m` still reaches a
     refused member (the selector names it).
-    A `name@module` *value* naming a refused fn (`to_str = to_str@main`)
+    A `module/name` *value* naming a refused fn (`to_str = main/to_str`)
     is silent too, rather than "no `to_str` in `main`"
     (`Resolution::refused_names`, 2026-10-30).
   * The rule does not select: the comparison operators are the calls they
@@ -11576,18 +11577,17 @@ Conventions:
   rounds; replaces `auto`, which is deleted from the grammar):
 
   ```
-  struct Point : Ordered<self> by auto, Hashed<self> by auto { x: Int, y: Int }
-  export type Source = Manual | Imported : ToStr<self> by auto
+  struct Point : Ordered<self> by auto/, Hashed<self> by auto/ { x: Int, y: Int }
+  export type Source = Manual | Imported : ToStr<self> by auto/
   ```
 
   `X` is a **module**, named by any unambiguous suffix of its path
-  [mod-suffix] so `by auto` reaches `std.core.auto` as `size@list` reaches
-  `std.core.list`, or a `comptime fn` named directly [fn-by]. **A name that is
-  both** is refused as ambiguous rather than defaulted, and each reading has a
-  spelling (user decisions 2026-09-29): `by @auto` is the module — a module
-  stands on the right of an `@`, as it does in `size@list` — and `by
-  auto@mymod` the comptime fn `auto` declared in `mymod`, the call selector
-  [fn-overload-at] reused. For each member of the group the comptime fn of that name
+  [mod-suffix] so `by auto/` reaches `std/core/auto` as `list/size` reaches
+  `std/core/list`, or a `comptime fn` named directly [fn-by]. **A module named
+  on its own ends with `/`** (decisions 3 and 16): `by auto/` is the module and
+  `by auto` the comptime fn, so no name is both, and `by mymod/auto` is the
+  comptime fn `auto` declared in `mymod`, the call's module path [mod-suffix]
+  reused. For each member of the group the comptime fn of that name
   **and of the type's kind** (`<T is Struct>` for a struct, `<T is Union>` for a
   named union) is instantiated at the type, and the result is an ordinary fn
   **declared on the type** [fn-attached]: it travels with it, `?cmp` resolves
@@ -11604,7 +11604,7 @@ Conventions:
     (`Shapes.Point.cmp`), and [fn-dotted-head] does not read it as written.
     Emitted, it is `Point_cmp` on both backends [name-dot].
   * **Stamped and written is the duplicate again** [fn-overload-duplicate]: the
-    two are compared by full name, so `: Hashed<self> by auto` beside `fn
+    two are compared by full name, so `: Hashed<self> by auto/` beside `fn
     A.hash(value: A) -> Long` is `obligation-by:stamped-and-written`. A flat
     `fn hash(value: A)` is another function (an overload at a bare call), not a
     duplicate.
@@ -11629,20 +11629,20 @@ Conventions:
     mismatch, reported at the clause. One path in the code: the clause builds
     the member's declaration (`Stamper::member_decl`) and fills it with the
     written declarations' `Stamper::stamp_into`. (Before, the clause stamped
-    the template's whole signature; since every `std.core.auto` and
-    `std.args` template spells its group member's signature and the default
+    the template's whole signature; since every `std/core/auto` and
+    `std/args` template spells its group member's signature and the default
     contract, no program changed.)
   * **`X` names only what the stamping file can see** (user decision
     2026-10-14, ROADMAP 0s): both readings consider the modules visible from
     the file the clause is written in — its own module, the modules it
     imports (whole, or an item of them), and the implicitly visible ones
-    (`std.core.*`; in a test annex the tested module and `test`/`throw`) — and
+    (`std/core/*`; in a test annex the tested module and `test`/`throw`) — and
     the comptime fns declared in them. A module the file does not see is no
     candidate, so a project module `auto` is no second reading of std's own
     `by auto` (std sees only std; it reported "`by auto` names 2 modules" at
     every std site before) nor of a project file that does not import it. A
     file that imports it has its own ambiguity, reported as before; `by
-    std.core.auto` settles it. A path that names nothing visible but would name
+    std/core/auto` settles it. A path that names nothing visible but would name
     an unimported module or comptime fn says which import to add.
     `ModuleScope::modules` (every module whose declarations the resolver
     added to the file's scope) is the set; the expansion keeps it per file
@@ -11656,7 +11656,7 @@ Conventions:
     a comptime fn over a struct reaches its arms through the field
     [comptime-inline].
   * The clause's argument is `self` [group-self]; two groups asking for the
-    same member (`Eq<self> by auto, Hashed<self> by auto`) ask for one
+    same member (`Eq<self> by auto/, Hashed<self> by auto/`) ask for one
     declaration.
   * **Where the stamping fails** — a field with no `cmp` in scope, a `refuse!`
     — the error lands at the *field* the copy was for, prefixed with what was
@@ -11665,11 +11665,11 @@ Conventions:
     [fn-overload-duplicate], with the clause named as the half to delete.
   * The clause without `by` is only a promise, checked at the declaration
     [group-obligation]: what satisfies it may be a stamped fn (`fn cmp(…) by
-    auto` in the body) or a hand-written one, which is how a type mixes the
+    auto/` in the body) or a hand-written one, which is how a type mixes the
     two.
   * [comptime-generic] **A generic target is stamped generically** (decided
     with §2c, built 2026-10-05, ROADMAP §0j 6i): `struct Wrapper<T> :
-    Ordered<self> by auto` stamps `fn cmp<T>(a: Wrapper<T>, b: Wrapper<T>,
+    Ordered<self> by auto/` stamps `fn cmp<T>(a: Wrapper<T>, b: Wrapper<T>,
     ?Ordered<T>)` — the target's type parameters and their `canbe` opt-ins,
     and one group per parameter a field (or arm) mentions: `?Ordered<T>` for
     `cmp`, `?Eq<T>` for `eq`, `?Hashed<T>` for `hash`, `?ToStr<T>` for
@@ -11737,7 +11737,7 @@ Conventions:
     Point)` **key** reaches the element's Salvo fn [col-hashed-ordered].
 * [obligation-return] **A member that only returns the type is stamped at the
   clause too** (the CLI design record X6, Q7 (a); confirmed 2026-10-20): the clause
-  names its target (`self`), so `struct Serve : FromArgs<self> by args`
+  names its target (`self`), so `struct Serve : FromArgs<self> by args/`
   stamps `from_args(args: List<Str>) -> … Serve …` though no parameter
   mentions `Serve`; the template's bound `T` is substituted in the return as
   in the parameters. Two structs of one module stamping it are return-type
@@ -11762,7 +11762,7 @@ Conventions:
       name: Str,
       age: Int
 
-      fn hash(value: Person) -> Long by auto
+      fn hash(value: Person) -> Long by auto/
       fn eq(a: Person, b: Person) -> Bool { return a.age == b.age }
   }
   ```
@@ -11788,8 +11788,8 @@ Conventions:
     types, return type, effect list and deduction clause — written,
     or defaulted [deduce-default] — and the template supplies **only the
     body**, checked against it like any body against its signature. `fn
-    eq(a: P, b: P) -> Bool => !a by auto` consumes its first argument though
-    `std.core.auto`'s `eq` says `=> a, b`; `fn loud(v: P) [Console] -> Int by
+    eq(a: P, b: P) -> Bool => !a by auto/` consumes its first argument though
+    `std/core/auto`'s `eq` says `=> a, b`; `fn loud(v: P) [Console] -> Int by
     derive` grants the effect a template's body performs. A body performing
     an effect the declaration does not list, or moving a parameter it keeps,
     is an ordinary error of the stamped body, reported as a stamped body's
@@ -11829,7 +11829,7 @@ Conventions:
   * **Stamped** — its type parameter carries a **kind bound spelled as the
     narrowing it is**, `comptime fn cmp<T is Struct>(a: T, b: T) -> Int`, `<T
     is Union>` or `<T is Tuple>` [comptime-tuple], against an arm of
-    `std.core.comptime`'s `Kind` — at most one, and a
+    `std/core/comptime`'s `Kind` — at most one, and a
     module's same-named comptime fns of different kinds are the overloads a
     `by` picks between by the target's kind. A stamped fn is **not callable**:
     it exists only to be instantiated by `by` — or, inside another comptime
@@ -11854,7 +11854,7 @@ Conventions:
     the template only (user decision 2026-10-14): its parameter types and
     return type are checked against the declaration it is stamped into, and
     its effect list and deductions never reach the stamped fn, whose
-    signature is the declaration's [fn-by] [obligation-by]. `std.core.auto` holds `cmp`, `eq`, `hash` and
+    signature is the declaration's [fn-by] [obligation-by]. `std/core/auto` holds `cmp`, `eq`, `hash` and
     `to_str` for structs and unions; a user module may hold its own, reached by
     `by mymodule`.
 * [comptime-generic-fn] **An expanded-in-place comptime fn may be generic**
@@ -11883,7 +11883,7 @@ Conventions:
   declarations the expansion reads the one the file's scope resolves the
   name to (since 2026-10-20 [comptime-instantiate]), and only for a name the
   file does not see the old ladder: the file's own, then an imported one,
-  then `std.core`'s. Before the rule an unimported struct was walked silently.
+  then `std/core`'s. Before the rule an unimported struct was walked silently.
 * [comptime-template-check] **A template is held to its rules where it is
   declared** (user decision 2026-11-05), whether or not anything stamps it, and
   reported once at the template instead of at every `by` site. Checked from the
@@ -11904,7 +11904,7 @@ Conventions:
   tell a mistake in the template from one at the site. Only for a node that
   is the template's text; one the expansion made up has no line to name.
 * [comptime-fields] **What a comptime fn may know about a type is a declared
-  model, `std.core.comptime`** (user decision 2026-09-29, round 8): compile-time
+  model, `std/core/comptime`** (user decision 2026-09-29, round 8): compile-time
   structs, readable and hoverable, never values —
 
   ```
@@ -11957,7 +11957,7 @@ Conventions:
   and `comptime qualifier Named(name: Str) for Struct`, written before a
   struct declaration, ahead of its modifiers and on its line or the line
   above (`Named("rm") export struct Remove`), as Kotlin places annotations.
-  * **Its subject is `std.core.comptime`'s `Field` or `Struct`** (`Arm` and
+  * **Its subject is `std/core/comptime`'s `Field` or `Struct`** (`Arm` and
     `Union` when a use appears), which is the one ordinary position a
     comptime type may be named in. It has **no body** — nothing runs at
     compile time to test it — no type parameters and no fn slots, and its
@@ -11997,9 +11997,9 @@ Conventions:
   expansion names it per copy; the checker sees the ordinary call.
   * Several qualifiers on one arm call the fn named for the run
     (`A_B(value)`), which exists only where someone declared it.
-* [union-derive] **The `std.core.auto` functions of a named union with tags** (N8c; the named-unions design record
+* [union-derive] **The `std/core/auto` functions of a named union with tags** (N8c; the named-unions design record
   4.9, 6.2; the arm call's selector N8d). `eq`, `hash`, `cmp` and `to_str` stamp for every named union,
-  tags included (`type Shape = Circle Int | Square Int | Gone : Eq<self> by auto`): two
+  tags included (`type Shape = Circle Int | Square Int | Gone : Eq<self> by auto/`): two
   values are equal when they hold the same arm, told apart by the tag (`Circle 1` is not
   `Square 1`), and their payloads are equal by the arm's own function; `cmp` orders by the
   arm's position, then the payload; `hash` mixes a constant of the arm (its tag and payload
@@ -12014,7 +12014,7 @@ Conventions:
   references are read where they are written (`tag_of_ref`), so a stamp in std's text finds
   a user's tags. **A union with a row** holds members only an instance knows: a clause on
   its declaration is `union-derive:row-clause`, and its functions are written at an
-  instance (`fn eq(a: Outcome<Int, A | B>, b: Outcome<Int, A | B>) -> Bool by eq@auto`),
+  instance (`fn eq(a: Outcome<Int, A | B>, b: Outcome<Int, A | B>) -> Bool by auto/eq`),
   where a generic union's arms are read at the instance's arguments and the row arm is one
   arm per member, in the members' canonical order (`Expander::instance_arms`): two different
   members are unequal, and order by their names. **A union instance with a free union
@@ -12047,8 +12047,8 @@ Conventions:
   arm from 2026-12, [union-nominal]):
   `T.arms` and a `[when value]` dispatch walk the arms in the order the stamp
   site spells them, for a named union (`type Source = Manual | Imported :
-  Ordered<self> by auto`, its declared order) and a union written out (`fn
-  cmp(a: Imported | Manual, b: Imported | Manual) -> Int by auto`) alike, so
+  Ordered<self> by auto/`, its declared order) and a union written out (`fn
+  cmp(a: Imported | Manual, b: Imported | Manual) -> Int by auto/`) alike, so
   `arm.index` is that position and the structural `cmp` orders different arms
   by it. A named union among the arms of a set with no `None` is one arm:
   `type Key = Json | Str` stamps as `Json | Str`, `Json`'s own `eq` called
@@ -12079,7 +12079,7 @@ Conventions:
   decides the arm. Hash values changed with this rule; they are unspecified
   [cmp-hash-values].
 * [comptime-union-anonymous] **A union written out can be stamped at**: `fn
-  key_eq(a: Json | Str, b: Json | Str) -> Bool by eq@auto`, and `Point?` (the
+  key_eq(a: Json | Str, b: Json | Str) -> Bool by auto/eq`, and `Point?` (the
   union `Point | None`), are union targets with no name: `T is Union` matches
   them, and `T.name` is `None` in a head and in a body (`Union.name` is a
   `Str?`). A union written out that mentions one of the declaration's type
@@ -12096,14 +12096,14 @@ Conventions:
   in each copy (so `return lit.value` fits a slot of the union), `lit.name`
   (its text, a literal of the union of the members' texts, testable with
   `[if lit.name is "json"]`), `lit.index`, `lit.first` and `lit.last`.
-  `.value` on any other binder is an error. `std.core.comptime` models it as
+  `.value` on any other binder is an error. `std/core/comptime` models it as
   `comptime struct Literal { value: Value, name: Str, index: Int, first:
   Bool, last: Bool }`.
 * [comptime-tuple] **A comptime fn can be written over a tuple type** (user
   request 2026-11-09, names the user's): `comptime fn to_json<T is Tuple>(t:
   T) -> Str`, its bound the `Tuple` arm of `Kind` (`CompKind::Tuple`).
   * **`[for index in T.indices]`** unrolls once per element, in order, binding
-    an `Index` (`std.core.comptime`'s `comptime struct Index { index: Int,
+    an `Index` (`std/core/comptime`'s `comptime struct Index { index: Int,
     first: Bool, last: Bool, type: Type }`) exactly as `[for
     field in T.fields]` binds a `Field`: `index.index` (the position, from
     zero), `index.first`, `index.last`, `index.type` (spliced as
@@ -12147,13 +12147,13 @@ Conventions:
     then was refused.)
 * [comptime-call] **A comptime call expands another template** (user idea
   and decisions 2026-11-09): inside a comptime fn, `[name(args)]` or
-  `[name@module(args)]` — the **whole call** in brackets, the template
+  `[module/name(args)]` — the **whole call** in brackets, the template
   reference and an ordinary argument list on the same line (user decision
   2026-11-09: the bracket encloses what is expanded) — stamps the `name`
   template at the type of the **first argument** and becomes an ordinary call
   of what it stamped, the arguments as written.
   * **Spelling**: parsed as a call of one identifier named with its brackets,
-    selector and `()` (`"[to_json@demo()]"`, which no splice name can be;
+    module path and `()` (`"[demo/to_json()]"`, which no splice name can be;
     `parse_comptime_call`); the expansion replaces the callee, so no later
     phase sees it. Outside a comptime fn it is
     `comptime-inline:outside-compfn`. A plain `name(args)` or
@@ -12162,14 +12162,14 @@ Conventions:
     is the splice call of a binder's local or a test's generated fn
     [comptime-access] [test-kind], and an `x` that is neither is
     `comptime-access:not-a-binder`, whose text gives the comptime call's
-    spelling; `[f@m](…)`, which no binder can be, is that error at the
+    spelling; `[m/f](…)`, which no binder can be, is that error at the
     parser. The two forms do not overlap, so neither wins over the other.
-  * **The pick** is `by name@module`'s function reading [fn-by]
+  * **The pick** is `by module/name`'s function reading [fn-by]
     [obligation-by] — no module reading, since a call names a function: the
     comptime fns of that name whose bound kind is the argument type's kind
     (`World::classify`; struct, named union or `Message<X>`, tuple) in a
-    module **the file that writes the call** sees, narrowed by the `@`
-    selector [mod-suffix]. None of that name: `comptime-call:names-nothing`;
+    module **the file that writes the call** sees, narrowed by the module
+    path [mod-suffix]. None of that name: `comptime-call:names-nothing`;
     none of that kind: `comptime-call:no-template`; several:
     `comptime-call:ambiguous`.
   * **The argument's type** is what the expansion knows, with no checker
@@ -12187,7 +12187,7 @@ Conventions:
     say to write the ordinary `name@[site](…)` call. A generic struct at
     written arguments (`Wrapper<Int>`) is stamped at that instance.
   * **A hidden fn** (user decision 1): the template stamped as the
-    declaration `fn <hidden>(…) by name@module` would be — its signature the
+    declaration `fn <hidden>(…) by module/name` would be — its signature the
     template's, instantiated, effects and deductions included
     (`Declared::Hidden`) — generated into the module of the **outer stamp
     site** (the file being expanded), non-exported, named
@@ -12220,7 +12220,7 @@ Conventions:
     without re-checking it, and the IR lowers the declaration's own
     expression in the declaring file.
   * Only a field has one: `arm.default` is an error, as a value and in a
-    head. `std.core.comptime` models it as `Field.default: Value?`, with
+    head. `std/core/comptime` models it as `Field.default: Value?`, with
     `comptime struct Value {}` for a declared value.
   * A default that mentions the struct's own type parameters is lowered
     with them unsubstituted; no std or test struct has one.
@@ -12272,7 +12272,7 @@ Conventions:
     `is` also as `!is` — combined with `&&`, `||`, `!` and parentheses
     [comptime-logic].
   * `[when field.type.kind] { is Struct { … } is Union { … } is Tuple { … } is FnType
-    { … } is Opaque { … } }` — an ordinary `when` over `std.core.comptime`'s `Kind`,
+    { … } is Opaque { … } }` — an ordinary `when` over `std/core/comptime`'s `Kind`,
     **exhaustive** over its arms and, like every `when` with a subject, taking
     no `else` [when-exhaustive], so that a kind added to the language is an
     error in every comptime fn that did not consider it. `is Opaque` matches either of its arms, `Basic` and
@@ -12369,7 +12369,7 @@ Conventions:
   only connective and `field.name == "a" || …` was a parse error.
 * [comptime-eval] **A comptime head is a compile-time expression** (user
   decision 2026-11-05, the routes record §11 and §13): `[if e]`, `[for x in e]` and
-  the new **`[let x = e]`** evaluate `e` over `std.core.comptime`'s model
+  the new **`[let x = e]`** evaluate `e` over `std/core/comptime`'s model
   while the expansion stamps. The twelve hand-parsed condition shapes the
   heads had (`CompCond`) are each a case of it, so every head written before
   parses and means what it did.
@@ -12414,12 +12414,12 @@ Conventions:
     compile-time functions, so the hygiene rule [comptime-hygiene] does not
     read them.
 * [comptime-eval-fns] **A head calls compile-time functions only**: the
-  `comptime intrinsic fn`s `std.core.comptime` declares — `size`, `get`,
+  `comptime intrinsic fn`s `std/core/comptime` declares — `size`, `get`,
   `filter`, `count`, `any`, `all` (user decision 2026-11-05: start limited;
   helpers written in Salvo, and ordinary functions at compile time, are
   ROADMAP items). An ordinary fn named in a head is
   `comptime-eval:runtime-fn`; a name no compile-time function has,
-  `:unknown-fn`. So std.core.list's `size` and the comptime `size` never
+  `:unknown-fn`. So std/core/list's `size` and the comptime `size` never
   meet in one overload set.
   * `comptime intrinsic fn` has no body and no kind bound
     (`comptime-eval-fns:intrinsic-shape`); the expansion implements it, and
@@ -12454,7 +12454,7 @@ Conventions:
     merging two structs finds the field names they share. Both sides must be
     binders; a literal is compared as above.
 * [comptime-kind] **A kind is a type's, and a projection apart from the type**
-  (user decisions 2026-10-20 and 2026-11-09): `std.core.comptime`'s `Type`
+  (user decisions 2026-10-20 and 2026-11-09): `std/core/comptime`'s `Type`
   has `.kind`, an arm of `Kind`, `Struct | Union | Tuple | FnType | Opaque` —
   so a binder's type's kind is `field.type.kind` (`arm.type.kind`,
   `index.type.kind`), the bound type's `T.kind` and a pattern binder's
@@ -12557,7 +12557,7 @@ Conventions:
   (the `by`), in the caller's terms: the literal text with `${T.name}`-style
   names substituted, prefixed "`P` refused:". Spelled with the bang and parens
   of `assert!`/`unreachable!` [assert-fn] — a place that fails (user decision
-  2026-09-29). Legal only inside a comptime fn. `std.core.auto`'s `hash` refuses a
+  2026-09-29). Legal only inside a comptime fn. `std/core/auto`'s `hash` refuses a
   `canbe Mut` struct this way (`[if T.mutable]`), which is the rule `canbe
   hashed` used to carry and the compiler used to check. In an
   expanded-in-place fn there is no stamped type and no `by`: the refusal names
@@ -12611,7 +12611,7 @@ Conventions:
     stamping site where the template's file does not see it.
   * **A function name says which place it means**, explicitly, as an
     ordinary call says which module's overload it means [fn-overload-at]:
-    `name@module` is that module's as the template's file sees it;
+    `module/name` is that module's as the template's file sees it;
     `name@[site]` is the stamping site's, read as the bare name written there
     would be — the stamped fn's own implicits included, so a generic
     target's `?Ordered<T>` serves `cmp@[site](a.item, b.item)`, and its
@@ -12697,12 +12697,12 @@ Conventions:
     type replaced the template's.
 * [comptime-instantiate] **Instantiation is concrete and happens at a `by`
   site only** — an obligation clause or a fn declaration (a third site, an
-  implicit override `eq by auto` at a call, is decided and deferred; ROADMAP
+  implicit override `eq by auto/` at a call, is decided and deferred; ROADMAP
   §2c) — for a stamped fn; an expanded-in-place fn is its own one
   instantiation [comptime-bound]. One specialization per (comptime fn, type), pushed into the target's
   module beside the type on both backends. The expansion runs over the whole
   source set, between the program's interfaces and its bodies
-  (`salvo_core::comptime`), so a `by auto` in any file reads `std.core.auto`
+  (`salvo_core::comptime`), so a `by auto/` in any file reads `std/core/auto`
   and the target's declaration.
   * **Names are looked up through each file's scope** (2026-10-20, the pipeline record
     step 6; by id since 2026-10-30, C4 B): the program's **interfaces** are
@@ -12732,7 +12732,7 @@ Conventions:
     not see means nothing: an expanded-in-place fn's root the file cannot
     see is `name-resolve:unknown-type`, with the import that brings it.
     Until then a name the stamping file did not see fell back to a
-    program-wide ladder (own module, an imported one, `std.core`, the first;
+    program-wide ladder (own module, an imported one, `std/core`, the first;
     in a std file std's declarations only, ROADMAP 0s), which a template's
     own names needed.
   * **A type pattern compares declarations** [comptime-pattern]
@@ -12822,16 +12822,16 @@ Conventions:
     the position the spread is written, and two entries asking for the same
     position at the same type merge [implicit-group].
   * A use site fills the slot with an **identity**: a bare name
-    (`Heap(min_by_age)`), an `@`-scoped canonical (`Heap(cmp@Person)`
+    (`Heap(min_by_age)`), a canonical by its full name (`Heap(Person.cmp)`
     [fn-attached]) or the signature's **binder** (`Heap(?cmp)`, below).
     * A written name means the declaration [implicit-resolve] chooses at the
       slot's fn type, **with no rung fallback** (R10 D23, 2026-10-28): two
       that fit with neither more specific — this module's `by_len` beside an
-      imported one — make the type ambiguous, an error naming `by_len@main`
-      and `by_len@lib` (once per written type, though it is lowered at every
+      imported one — make the type ambiguous, an error naming `main/by_len`
+      and `lib/by_len` (once per written type, though it is lowered at every
       use). Until then `written_declaration` discarded the ambiguity and took
       the most specific *rung*'s declaration, so the written type silently
-      meant `by_len@main` while the call `by_len(a, b)` was refused. Where no
+      meant `main/by_len` while the call `by_len(a, b)` was refused. Where no
       candidate fits, the name's one declaration is named (several: the bare
       name), and the mismatch is reported where the slot is checked.
   * **Static identity is the load-bearing restriction** (decision 12): a fn
@@ -12879,7 +12879,7 @@ Conventions:
       `record_carried_identities` skipped the roots, 2026-11-17.)
   * **Type arguments first, slots after** — one positional reading for a
     qualifier and a keyed type alike (user decision 2026-09-22):
-    `Heap<Person>(cmp@Person) Mut List<Person>`, `SortedSet<Str>(my_cmp)`. A
+    `Heap<Person>(Person.cmp) Mut List<Person>`, `SortedSet<Str>(my_cmp)`. A
     slot's type is instantiated by matching the qualifier's `for` type against the
     value, so `Heap<T>(?cmp: (T, T) -> Int) for List<T>` on a `List<Person>` wants
     `(Person, Person) -> Int`. An argument nobody wrote — a type argument or a
@@ -12917,7 +12917,7 @@ Conventions:
     imports, a private fn included — rather than the reading file's fn of the
     name. Before, both compared equal by name and the reader's `my_hash` was
     called: a silently wrong program. An identity prints as its name, and as
-    `name@module` (a valid written spelling, [fn-overload-at]) only when more
+    `module/name` (a valid written spelling, [fn-overload-at]) only when more
     than one module of the program declares the name.
 * [cmp-binder] **The binder binds bare in the signature** (user decision
   2026-09-21, the ordering round's decision 11): all `?name` occurrences in one
@@ -12932,7 +12932,7 @@ Conventions:
   * **Two occurrences must agree.** `merge(a: Heap(?cmp) Mut List<T>, b:
     Heap(?cmp) Mut List<T>)` forces both arguments to carry the same ordering,
     and a mismatch is the ordinary argument-does-not-fit error, which names
-    both types (`Heap(by_name) Mut List<Person>` against `Heap(cmp@Person) …`).
+    both types (`Heap(by_name) Mut List<Person>` against `Heap(Person.cmp) …`).
     Two independent orderings are two names.
   * **In the body the binder is an ordinary implicit** [implicit-param]: a
     local of fn type, callable, forwarded to inner calls by name and type
@@ -12943,7 +12943,7 @@ Conventions:
   * **A deduction that keeps the qualifier keeps the identity**, automatically:
     the identity lives in the type, and the fn could not have changed it.
   * **What fills a binder must have an identity.** `cmp = my_cmp` and
-    `cmp = cmp@Person` do; a lambda does not, and passing one where the
+    `cmp = Person.cmp` do; a lambda does not, and passing one where the
     signature carries the binder is an error rather than a silently dropped
     claim.
   * [cmp-carry-override] **A carried binder is not written as well** (user
@@ -13053,7 +13053,7 @@ Conventions:
   `let {bytes, stream} = packet`, and `close(Packet)` gives up the stream
   inside. Chunks are provider-sized (64 KiB on the host and in memory) and
   never empty (decision 8).
-* [stream-read] **What a read answers is `std.stream`'s `type Read<T canbe linear, ...E> = Ok T
+* [stream-read] **What a read answers is `std/stream`'s `type Read<T canbe linear, ...E> = Ok T
   ?| End ?| Err ...E`** (the named-unions design record Q28, U3; N9b): `Ok` holds the data, `End` is a unit tag
   (the stream had ended; it was a struct `End {}` before), and `Err` the failure. `End` and `Err`
   are both marked, so `r ?: d` keeps the data and `r ?: return _` hands the ending or the
@@ -13173,12 +13173,12 @@ Conventions:
 * [fs-module] The filesystem is **imported, not implicit** (user decision
   2026-09-26): module `fs` holds the surface, and `fs.host`, `fs.mem` and
   `fs.restricted` hold the implementations. A whole-module import names one
-  module [mod-import-module], so `import std.fs` is the surface alone and each
+  module [mod-import-module], so `import std/fs/` is the surface alone and each
   implementation is its own line — which is the whole point of the split: a
   test that fakes the filesystem never mentions the host's, and a program that
   never opens a file links none of it.
-  * It left `std.core` because nothing in `std.core` needs it and everything in `std.core`
-    is visible everywhere. `std.core.fs` used to be dragged into any program that
+  * It left `std/core` because nothing in `std/core` needs it and everything in `std/core`
+    is visible everywhere. `std/core/fs` used to be dragged into any program that
     iterates or interpolates (it declares a `next` and a `to_str`), which is
     what [mod-used-only]'s name-based half does; an imported module cannot be.
     Measured on `examples/throw-and-release`, which throws and never opens a
@@ -13250,7 +13250,7 @@ Conventions:
 
 * [throw] `throw(message)` leaves the enclosing delimiter instead of
   resuming. It is declared in std (module `throw`, imported rather than
-  implicit — `import std.throw`, so a program that never throws links none of it;
+  implicit — `import std/throw/`, so a program that never throws links none of it;
   a **test annex** gets it without writing one, because the harness and not
   the author puts `[Throw<Failure>]` on a test body [test-implicit-import],
   2026-09-26) as the sole member of
@@ -13533,7 +13533,7 @@ docs/language/ remains the source of truth for everything that does.
     * **Ambiguity is refused, not resolved**: a name that is *also* a
       member of an effect available in the body (a declared dependency,
       once mixed handlers may have them) must say which it means —
-      `k@self(…)` for the servant, `k@E(…)` for the effect [effect-at]. Live
+      `k@self(…)` for the servant, `E.k(…)` for the effect [effect-at]. Live
       in a send member, which sees the dependencies; a sync member does not,
       so a bare name there is the servant send.
   * **Dependencies are the servant's** (the first-slice cut lifted
@@ -14056,11 +14056,11 @@ docs/language/ remains the source of truth for everything that does.
     tried first (the existing rule, unchanged), then the free `send fn`s of the
     name by the call's rule over what a mint knows (user decision 2026-10-28,
     census D18 (a), the pipeline record B3.7): every visible one competes, whatever
-    rung brought it into scope [fn-overload-scope], renames respected; one
+    rung brought it into scope [fn-overload-scope]; one
     fits when it takes the captures plus one more parameter, the token, and
     — where the position fixes the token's type — that parameter takes it;
     the most specific wins [fn-overload-rank], and a tie is refused
-    (`task-mint:ambiguous-send`), naming `replyto k@module(…)`, the module
+    (`task-mint:ambiguous-send`), naming `replyto module/k(…)`, the module
     selector a mint takes (an effect or `self` selector is a parse error,
     `actor-replyto:selector`). Before, the most specific rung won and only a
     tie within it was refused.
@@ -14128,7 +14128,7 @@ docs/language/ remains the source of truth for everything that does.
     a one-shot linear token for the death of an *identity*; a pool has no
     lifecycle and emits a recurring *stream*. So the sink is an ordinary actor
     of an ordinary protocol — `actor effect Faults { send fn faulted(fault:
-    Fault) }` in `std.core.actor` — and needs no new mechanism at all.
+    Fault) }` in `std/core/actor` — and needs no new mechanism at all.
   * **What reaches it**: a faulted **task**, which has no addr to watch, and a
     faulted **actor nobody was watching**. Per-addr `watch` is untouched — the
     sink is the net *beneath* supervision, not its replacement, which is the
@@ -14224,7 +14224,7 @@ docs/language/ remains the source of truth for everything that does.
     activation even though it never leaves the actor.
   * **A selector, not a receiver** (user decision 2026-09-15, revising the
     `self.k(…)` form that shipped for a few hours): `k@self` joins the family
-    `k@E` (an effect's member [effect-at]) and `k@module` (a module's overload
+    `E.k` (an effect's member [effect-at]) and `module/k` (a module's overload
     [fn-overload-at]) — one rule for "the call says which it means" instead of
     a second, dot-shaped mechanism beside it. It is also the spelling the sugar
     tower's merge/join form already assumes
@@ -14331,7 +14331,7 @@ docs/language/ remains the source of truth for everything that does.
     call is an error — there is no argument slot to fill. `replyto!` keeps its
     gate in this position.
 * [actor-types] The three types the forms produce and consume live in
-  **`std.core.actor`**, all `intrinsic` because each is a handle into the
+  **`std/core/actor`**, all `intrinsic` because each is a handle into the
   scheduler its backend ships:
   * **`eff[E]`** — what a `spawn` hands back, and the whole of what one
     actor knows about another. Named for what the design's own prose calls
@@ -14366,7 +14366,7 @@ docs/language/ remains the source of truth for everything that does.
     a capability. **`intrinsic fn thread() [spawn] -> Dedicated Pool`** is the
     other one: a pool of exactly one thread, and the placement a
     `[waitfor]`-carrying handler needs [waitfor-dedicated]. `Dedicated` is a
-    `provenance qualifier` on `Pool`, declared in `std.core.actor` like any other
+    `provenance qualifier` on `Pool`, declared in `std/core/actor` like any other
     — the compiler owns no new vocabulary for it — and the `on` clause
     consumes a value carrying it.
   * An addr is **never linear and freely copied**: a send to a dead actor is
@@ -14413,7 +14413,7 @@ docs/language/ remains the source of truth for everything that does.
     `IoError { message: Str }` already accepts): print it in a diagnostic, do
     not branch on it. The struct rather than a bare `Str` is the growth point
     for a `kind` when a non-fault death becomes expressible.
-  * **The runtime builds it**: `watch` is Salvo (`std.core.actor`), taking the
+  * **The runtime builds it**: `watch` is Salvo (`std/core/actor`), taking the
     core's token out of the reply token (`reply_token` [runtime-handles]) and
     registering it with `runtime.watch`; the scheduler, Salvo too, answers it
     with `erase(Exit { reason })` — so a watcher's payload is an ordinary
@@ -14607,14 +14607,14 @@ docs/language/ remains the source of truth for everything that does.
 ## Time (std, module `time`)
 
 Built 2026-09-18 (step 5 of the second sequence), on the user's decisions of
-the same day. **Not part of `std.core`**: the surface is imported, and one
-`import std.time` [mod-import-module] brings all of it.
+the same day. **Not part of `std/core`**: the surface is imported, and one
+`import std/time/` [mod-import-module] brings all of it.
 
 * [time-types] **Three types, one representation**: `Duration` (a span),
   `Instant` (a point on the wall clock, nanoseconds since the Unix epoch) and
   `Tick` (a point on the monotonic clock, from an arbitrary origin). Each is a
   plain std struct with a single `nanos: Long` field,
-  `: Ordered<self> by auto, Hashed<self> by auto` [obligation-by].
+  `: Ordered<self> by auto/, Hashed<self> by auto/` [obligation-by].
   * **One field, deliberately.** Struct equality is structural
     [col-equality] and fields are public, so a `{secs, nanos}` pair would make
     non-canonical values constructible — `{secs: 1, nanos: 0}` and `{secs: 0,
@@ -14785,8 +14785,8 @@ the same day. **Not part of `std.core`**: the surface is imported, and one
 ## Command-line arguments (std, `args`)
 
 Built 2026-10-18, on the user's decision of the same day (effect over global
-state). **Not part of `std.core`** (user decision, moved out the same day): the
-surface is imported — `import std.args` brings `Args`, `args()` and `HostArgs`
+state). **Not part of `std/core`** (user decision, moved out the same day): the
+surface is imported — `import std/args/` brings `Args`, `args()` and `HostArgs`
 [mod-import-module].
 
 * [cli-args] **`effect Args { fn args() -> List<Str> }`** is the process's
@@ -14897,7 +14897,7 @@ can have one capability without the other.
   joined by spaces; the comment ends at a blank line, so a comment for the
   reader can sit above it apart (`examples/cli`).
 * [args-groups] **A struct-typed field is a group of options** (the CLI design record
-  §10.3, Q15), and the struct it holds declares `: FromArgs<self> by args`
+  §10.3, Q15), and the struct it holds declares `: FromArgs<self> by args/`
   too, since the parent's derive calls its `arg_spec()` and `from_found`:
   * `net: Net` is **flattened**: `Net`'s options are the command's own,
     unprefixed; a name both declare is trapped as the parser starts.
@@ -14939,7 +14939,7 @@ can have one capability without the other.
     fields, two commands of one name. **Refused at the `by` site**: a
     `Subcommand` that is also `Positional` or `Short`, a field type that is
     not a union, a non-struct arm.
-* [args-derive] **`struct S : FromArgs<self> by args` derives a parser**
+* [args-derive] **`struct S : FromArgs<self> by args/` derives a parser**
   (the CLI design record §10.1, Q7, Q13): `fns FromArgs<T> { fn arg_spec() ->
   Spec<T>; fn from_found(found: Found) -> Result<T, NonEmpty
   List<ArgError>> }`, both return-only and picked by type
@@ -15177,7 +15177,7 @@ between endpoints and delivers what arrives into the scheduler.
     builder, and each node's outbound hook. The route-stub views and
     `key_hash` stay host-side until step 12.
   * **`NodeId`** (2026-09-27) is the identity of a node as a Salvo struct
-    (`struct NodeId : Hashed<self> by auto { value: Long }`), answered by
+    (`struct NodeId : Hashed<self> by auto/ { value: Long }`), answered by
     `this_node()`/`new_node()`/`node_of(addr)` and taken by `pool_at`,
     `Node.id`, `Leader.leader() -> NodeId?` and the mechanisms' members. It
     has a wire form because it is compared across machines; a raw `Long` no
@@ -15437,7 +15437,7 @@ between endpoints and delivers what arrives into the scheduler.
   the member's declared parameters, exported when `E` is (`message::
   declare_arms`, in `expand_file`, flagged `StructDecl::message_arm`).
   `message[E]` (user decision 2026-11-05: written as the compiler form it is,
-  beside `eff[…]`; internally std.core.actor's `@compilerknown` `intrinsic
+  beside `eff[…]`; internally std/core/actor's `@compilerknown` `intrinsic
   type Message<E>`, whose written `Message<…>` is `actor-message:old-spelling`,
   as `Eff<…>` is refused for `eff[…]`) is **a named union** the compiler
   synthesizes for `E` (user decision Q99 (a), 2026-12): one arm per send
@@ -15515,7 +15515,7 @@ between endpoints and delivers what arrives into the scheduler.
   body binds the member's parameters, made into its arm, to `sent`'s
   parameter and then runs `sent`'s body (`ir::build::actors`, Phase 1c);
   `sent` itself leaves the impl, so the backends see an ordinary handler.
-  * **`send(to: eff[E], m: message[E]) => !m`** (std.core.actor, an
+  * **`send(to: eff[E], m: message[E]) => !m`** (std/core/actor, an
     intrinsic the IR builder lowers; the overload of the reply's
     `send(reply, value)`, told apart by its signature, `is_forward`) sends
     `m` to `to` as its member: a `Switch` over the arms `m`'s own type
@@ -15559,7 +15559,7 @@ between endpoints and delivers what arrives into the scheduler.
   * **`Elected`** keeps the leader's member and the version it chose at in
     its state, and asks `Leader.leader()` again when the version differs.
   * **`Sharded`'s key** is the implicit `?key: (m: message[E]) -> Long?`
-    found at the `use`: `std.net.shard`'s `key` template, stamped with `fn
+    found at the `use`: `std/net/shard`'s `key` template, stamped with `fn
     key(m: message[P]) [] -> Long? => m by shard`, answers `key_hash` of the
     member's `ShardKey`-marked argument (a comptime qualifier before a send
     parameter's name), or `None`; two marks on one member are the template's
@@ -15624,8 +15624,8 @@ between endpoints and delivers what arrives into the scheduler.
     declaration.
     * **Why it is free**, probed before deciding: the lend is *strictly more
       permissive* than its absence. A candidate whose result holds no borrow
-      simply does not use the lifetime, so `std.core.set`'s snapshotting `iter`
-      fills a lent slot exactly as `std.core.list`'s borrowing one does. No program
+      simply does not use the lifetime, so `std/core/set`'s snapshotting `iter`
+      fills a lent slot exactly as `std/core/list`'s borrowing one does. No program
       that compiled without the lend stops compiling with it.
     * **One shared lifetime, not one per parameter.** The opaque return's hidden
       lifetime has to *be* one of the parameters', and separate lifetimes leave
@@ -15716,7 +15716,7 @@ between endpoints and delivers what arrives into the scheduler.
     no signature change. Accepted (the hover shows the effective clause);
     the remedy, if it bites, is an opt-in exhaustive marker or a lint
     asking for `!p` to be written.
-  * `rename fn` takes no clause; `refn` takes only `+`/`-` entries
+  * `refn` takes only `+`/`-` entries
     [qual-refn]. The LSP hover renders the *effective* clause — written and
     inferred entries alike, Copy scalars and keep-all entries omitted —
     and any `=>[f]` groups.
@@ -15739,7 +15739,7 @@ between endpoints and delivers what arrives into the scheduler.
     and to speak for someone else's call with a `refn` [qual-refn]. Elsewhere it
     is an error naming both remedies. A **generic state** qualifier (`for T`) may
     also be established by the file that declares the subject's type
-    [qual-refn-type] — `std.core.deque` writes `-> +NonEmpty Deque<T>` for
+    [qual-refn-type] — `std/core/deque` writes `-> +NonEmpty Deque<T>` for
     the host's `deque_from`.
   * **It establishes, whether or not the parameter already holds the claim**
     (extended by user decision 2026-09-22, the heap demo's `heapify`): re-applying
@@ -15763,7 +15763,7 @@ between endpoints and delivers what arrives into the scheduler.
   * **The identity is the call's, not the callee's.** A minted claim's arguments
     are substituted at each call site from the resolved type arguments and
     implicits, so `heapify(xs)` and `heapify(xs, cmp = by_name)` produce
-    `Heap<Person>(cmp@Person)` and `Heap<Person>(by_name)` — two types, which is
+    `Heap<Person>(Person.cmp)` and `Heap<Person>(by_name)` — two types, which is
     the whole point of the identity living in the type [cmp-carry]. A `?cmp`
     written in a deduction clause is therefore a **binder occurrence** like one in
     a parameter or return type is.
@@ -18891,7 +18891,7 @@ between endpoints and delivers what arrives into the scheduler.
     (`sort(s.left)`) is still a projection with no known place:
     ROADMAP §0cd. On Rust a view is its positions, with its root passed
     alongside [rs-view] (P5c-2b). `Split` and `split_at` are std's
-    (`std.core.array`, P5c-2b). `split_at(xs: Mut Array<T>, at: Int)`
+    (`std/core/array`, P5c-2b). `split_at(xs: Mut Array<T>, at: Int)`
     takes a plain `Int` (user decision 2026-11-17): an index outside the
     array is clamped, a negative one to 0 and one past the end to
     `size(xs)`, so one half is empty, as at `split_at(xs, 0)` and
@@ -19204,7 +19204,7 @@ between endpoints and delivers what arrives into the scheduler.
   as a fn call does (`let b = step(it)` over `effect Stepper { fn step(p:
   Mut ListIter<Mut Player>(?l)) -> (Mut Player in ?l)?
   => p: Mut }` is a place in `squad`, written through), named by its
-  effect too (`step@Stepper(it)`) [effect-member-call]. A handler's
+  effect too (`Stepper.step(it)`) [effect-member-call]. A handler's
   member body is checked against the declaration as a fn body is: it must
   answer what the view hands out ([proj-readonly-return]). A member some
   `platform handler` serves is host code at every call [platform-proj], and
@@ -19340,7 +19340,7 @@ between endpoints and delivers what arrives into the scheduler.
     FnMut(&T) -> T>` field, members call `(self.copy)(&v)`, the `use` site
     passes a `move` adapter; `copy` at a retagged element position is the
     identity [rs-proj-arm].
-* [copy-fn] `std.core.copy` — `intrinsic fn copy<T>(value: T in ?root)
+* [copy-fn] `std/core/copy` — `intrinsic fn copy<T>(value: T in ?root)
   -> T => value`, which takes a plain parameter in the model (`fn
   copy<T>(value: T) -> T`, point 19) and is written with a slot until a
   kept bare `T` lends a union of projections (transitional, WIP.md) —
@@ -19476,7 +19476,7 @@ between endpoints and delivers what arrives into the scheduler.
   consuming-callback positions (`drain(xs, drop)`). Deliberately without
   `canbe linear`, so a linear argument is refused by the instantiation ban
   [linear-generics]: a linear value ends only in a discharger
-  [linear-group]. (`std.core.discard`, an intrinsic that also ended a linear
+  [linear-group]. (`std/core/discard`, an intrinsic that also ended a linear
   value inside its dischargers, was removed 2026-10-30.)
 * [linear-union-arm] **A union arm may be linear** (O-C2, user decision
   2026-09-12): a union value *is* the value — one handle, not a box
@@ -19721,30 +19721,30 @@ between endpoints and delivers what arrives into the scheduler.
 * [mod-file] `.sv` files are modules; the module path is the file path under
   the source root (no in-file module declaration). The standard library is no
   exception: its tree is `lib/std/` with `lib/` as its source root
-  (`lib/salvo.toml`), so `lib/std/core/list.sv` is module `std.core.list`
+  (`lib/salvo.toml`), so `lib/std/core/list.sv` is module `std/core/list`
   [std-root].
 * [std-root] **`std` is a reserved root** (user decision 2026-10-14, TF-8):
-  every standard-library module is under it — `std.time`, `std.fs.mem`,
-  `std.core.list`, `std.runtime`, `std.test`, `std.throw` — and only the
+  every standard-library module is under it — `std/time`, `std/fs/mem`,
+  `std/core/list`, `std/runtime`, `std/test`, `std/throw` — and only the
   standard library declares modules there: the embedded copy, a tree whose
   manifest says `[project] std = true` (its test annexes included), or a
   `std = true` dependency.
   * A module of any other tree whose path starts with `std` is an error at
     the file, naming the reason ("module `std.core.extra.auto` is under `std`,
     which is reserved for the standard library …"), and it is not implicitly
-    visible [mod-visibility] — so std, which sees only `std.core.*` and what
+    visible [mod-visibility] — so std, which sees only `std/core/*` and what
     it imports, sees only std, whatever the project declares.
   * **The bare spelling is refused with the corrected path named**: an import
-    whose first segment is no module's root while `std.<first>` is std's
-    (`import time`, `import core.list`, `import fs.mem.MemFs`) is "the
+    whose first segment is no module's root while `std/<first>` is std's
+    (`import time`, `import core/list`, `import fs/mem/MemFs`) is "the
     standard library's modules are under `std`: write `import std.time`".
     It resolves nothing — not a fallback that still accepts the old path. A
     project's own module `time` is the project's: the rule applies only when
     nothing else answers to the first segment. A bare `import runtime` is
     refused as [mod-std-internal] rather than corrected towards it.
-  * Selectors are unchanged [mod-suffix]: `size@list`, `between@time`,
-    `by auto` and `@core.list` are suffixes of `std.core.list`,
-    `std.time.between`'s module and `std.core.auto`.
+  * Module paths name a module by a suffix [mod-suffix]: `list/size`,
+    `time/between` and `by auto/` reach `std/core/list`, `std/time` and
+    `std/core/auto`.
   * Emitted names carry the root like any segment: Kotlin package
     `salvo.std.core.list`, Rust module `std_core_list`, output file
     `std/core/list.<ext>`, std's host files at
@@ -19767,9 +19767,9 @@ between endpoints and delivers what arrives into the scheduler.
   file or a directory subtree; blank lines and `#` comments ignored.
   The root itself is exempt from the hidden/cache rules.
 * [mod-visibility] Code sees: everything declared in its own module (all
-  its `.sv` files), and everything **exported** [mod-export] by `std.core.*`
+  its `.sv` files), and everything **exported** [mod-export] by `std/core/*`
   (implicit) or by whatever it imports. The implicit part is std's: a module
-  under `std.core` that a non-std tree declares is refused and not visible
+  under `std/core` that a non-std tree declares is refused and not visible
   [std-root].
 * [struct-opaque] **`opaque struct S { … }`** (user decisions 2026-10-05,
   ROADMAP §0j step 6c; built 2026-10-05): an ordinary struct in its
@@ -19780,15 +19780,15 @@ between endpoints and delivers what arrives into the scheduler.
   `linear`, `noremote` and `export`.
   * The diagnostic names the type as opaque outside its module and lists its
     functions (exported or attached fns whose first parameter is it).
-  * Settled with the decision: `by auto` instances, `copy` and the codecs are
+  * Settled with the decision: `by auto/` instances, `copy` and the codecs are
     generated in the module and usable everywhere; another module's
     qualifier cannot read the fields (its `qualifies` is other-module code);
     the host class keeps its fields under the host contract, so the backends
     change nothing.
   * **A comptime fn instantiated outside the module sees kind `opaque`**
-    (`Basic`): `[when field.type.kind]` takes the `Opaque` arm, so `by auto` and
+    (`Basic`): `[when field.type.kind]` takes the `Opaque` arm, so `by auto/` and
     the codecs call the type's own `eq`/`encode` instead of walking fields,
-    and `fn same(a: Bag, b: Bag) by auto` there is refused naming the
+    and `fn same(a: Bag, b: Bag) by auto/` there is refused naming the
     module to stamp it in [fn-by].
   * Chosen over private fields and over a sealed (read-only) struct: opacity
     is what lets a module change a representation later.
@@ -19808,8 +19808,7 @@ between endpoints and delivers what arrives into the scheduler.
   * **Declarations only.** `export` before an `import` is refused (there is no
     re-export: a module states what *it* declares), before a `refn` (a
     refinement travels with the qualifier whose claim it is about
-    [qual-refn-scope]) and before a `rename` (a name for the writing file's own
-    use [fn-rename]).
+    [qual-refn-scope]).
   * **It applies to the whole declaration, not its parts.** An exported struct
     exports its fields, an exported effect its members, an exported handler its
     state. There is no member- or field-level visibility, and the fields being
@@ -19855,7 +19854,7 @@ between endpoints and delivers what arrives into the scheduler.
   of the module with that **base name**, namespaced ones included (`import
   shop/peek` brings `Heap.peek` and `Deque.peek`) [fn-reach]; where a flat
   function of the name exists too, the flat and the namespaced ones are imported
-  together; `import m.peek as look` aliases the whole set, flat and namespaced alike, and a call of `look` ranks them
+  together; `import m/peek as look` aliases the whole set, flat and namespaced alike, and a call of `look` ranks them
   as a call of `peek` would. An unmarked last segment is always a member; a module on its own ends with `/`
   (`import shop/list/`) [path-slash]. A **namespace member** is imported by its full name: the item starts at the
   first capitalized segment and ends at the lowercase function (`import shop/Person.cmp`,
@@ -19904,7 +19903,7 @@ between endpoints and delivers what arrives into the scheduler.
     the one predicate; the selector sites in the checker and the comptime
     expansion read it. A `by` path matches among the modules its file can see
     only [obligation-by] (2026-10-14).
-* [mod-std-internal] **`std.runtime` is std's own module** (2026-10-02; user
+* [mod-std-internal] **`std/runtime` is std's own module** (2026-10-02; user
   decisions of 2026-10-01, runtime E8): `lib/std/runtime.sv`, and any
   module under `lib/std/runtime/`, may be imported by std's files and by no
   others — whole or by name, whatever it exports. The scheduler every
@@ -19916,8 +19915,8 @@ between endpoints and delivers what arrives into the scheduler.
   declare a module of that path either, since it is under the reserved root
   [std-root].
 * [runtime-layers] **The runtime is a core and its services** (user decision
-  2026-10-02): `lib/std/runtime.sv` (module `std.runtime`) implements the actor forms
-  and may not use them; the modules under `lib/std/runtime/` (`std.runtime.timers`)
+  2026-10-02): `lib/std/runtime.sv` (module `std/runtime`) implements the actor forms
+  and may not use them; the modules under `lib/std/runtime/` (`std/runtime/timers`)
   are services built on it, which may. The core importing a service is
   refused at the import, which keeps the dependency one-way — the scheduler
   never depends on something that depends on the scheduler. The core exports
@@ -19929,9 +19928,9 @@ between endpoints and delivers what arrives into the scheduler.
   `pool_index(Pool) -> Int` and `pool_of(Int) -> Pool` as intrinsics (an `as`
   cast on Rust, nothing on Kotlin), and `reply_token<T>(Reply<T>) -> Token?`
   (2026-10-06), the core's token taken out of a reply token (`None` for one
-  minted on another node), which is how `std.core.actor`'s `watch` and `on_idle`
+  minted on another node), which is how `std/core/actor`'s `watch` and `on_idle`
   are Salvo. A program cannot import `runtime`
-  [mod-export], so it cannot forge a handle; std's `std.core.actor` and `net` are
+  [mod-export], so it cannot forge a handle; std's `std/core/actor` and `net` are
   Salvo over `runtime.routing` through them. `Eff`, `Reply` and `Pool` stay
   `intrinsic type`s: the backends generate the actor machinery and name them
   throughout, so a platform type would buy nothing (user decision 2026-10-05,
@@ -19993,7 +19992,7 @@ between endpoints and delivers what arrives into the scheduler.
     moved to the service `runtime.routing` the same day [net-addr-routable].
     The core calls back `granted(addr, from)` when
     a message that came over the wire leaves a mailbox and `flush_frames()`
-    before an activation. A watch is answered with `std.core.actor`'s `Exit` and
+    before an activation. A watch is answered with `std/core/actor`'s `Exit` and
     an idle hook with its `Idle`, built by the core. The runtime module is
     reached by any program using an actor form (by source text outside
     comments, an over-approximation), and an emitter refuses a build that
@@ -20053,15 +20052,15 @@ between endpoints and delivers what arrives into the scheduler.
     the embedded copies, and the duplicate was refused as a collision; the
     shadowing copy now replaces the embedded one at the same output path.
   * The test harness may import `runtime.test`, since it runs std's annexes.
-* [mod-import-module] `import std.time` imports a whole **module** — every name
-  in it (user decision 2026-09-18, with `std.core.time` moved out to module
+* [mod-import-module] `import std/time/` imports a whole **module** — every name
+  in it (user decision 2026-09-18, with `std/core/time` moved out to module
   `time`: a std surface that is not implicitly visible needs one line to
   reach, not one line per name).
   A module named on its own is written with a trailing `/` (`import std/time/`) [path-slash]. The unmarked
   spelling above is still accepted where the path names a module and no member of the module before it, until the
   old spelling goes; `SALVO_REFUSE_UNMARKED_MODULE_IMPORT` set refuses it with `mod-import-module:unmarked`.
   * **One module, not the tree under it** (user decision 2026-09-26):
-    `import std.fs` brings `std.fs` and `std.fs.mem` takes a second line.
+    `import std/fs/` brings `std/fs` and `std/fs/mem` takes a second line.
     Importing *less* is what an import is for, and importing more is always
     one more statement — so the reading that can be widened by the writer is
     the default. This reverses the prefix sweep the rule shipped with; a path
@@ -20073,24 +20072,24 @@ between endpoints and delivers what arrives into the scheduler.
     has a module prefix in front of it. A single-segment path can only be
     a module, so an unknown one says so and lists the importable modules
     rather than reporting the `module.item` shape.
-  * `import std.core` names no module of its own (`std.core.list`, `std.core.string` and
+  * `import std/core/` names no module of its own (`std/core/list`, `std/core/string` and
     the rest are separate modules) and is **redundant** rather than unknown:
-    everything under `std.core` is visible anyway [mod-visibility].
+    everything under `std/core` is visible anyway [mod-visibility].
   * **A bulk import never fights anything.** It enters at its own ladder
-    rung — above implicit `std.core.*`, below a named import and below this
+    rung — above implicit `std/core/*`, below a named import and below this
     module's own declarations [fn-overload-scope] — and loses *silently*
     both ways, because a convenience import must not break a file that
     declares its own `Span`.
   * **Functions need no diagnostic**: two modules' overloads of one name
-    coexist on the ladder and `f@time(x)` names either [fn-overload-at]
+    coexist on the ladder and `time/f(x)` names either [fn-overload-at]
     (user decision 2026-09-18). Only where two *bulk* imports carry one
     **type** name is there nothing to disambiguate with, so the first in
     module order wins and the second **warns**, naming the named-import
     remedy.
-  * **No alias**: `import std.time as t` is an error. An alias renames one
+  * **No alias**: `import std/time/ as t` is an error. An alias renames one
     imported name, and there are no module-qualified type references for a
     module alias to qualify.
-  * `import std.core` is redundant — reported as a warning rather than adding
+  * `import std/core/` is redundant — reported as a warning rather than adding
     every core name at a second rung, which would put each core overload
     into the set twice (the shape [qual-refn-match] is sensitive to).
 * [obligation-spelling] **Obligations are lowercase keywords** (user
@@ -20301,7 +20300,7 @@ between endpoints and delivers what arrives into the scheduler.
     The Rust backend flattens namespaced names, and overload mangling embeds
     the same spelling [rs-fn-mangling] [fn-emit-name], so the ban is
     checked against the whole scope — own module (all its files),
-    `std.core.*`, and imports — not just the declaring file. No encoding
+    `std/core/*`, and imports — not just the declaring file. No encoding
     escapes this: Rust identifiers are `[A-Za-z0-9_]`, so every encoding
     is also a legal name.
   * **One name, one declaration kind** [name-kind]: a struct, a union, an opaque type, an effect and a qualifier of
@@ -20353,8 +20352,8 @@ between endpoints and delivers what arrives into the scheduler.
   * **Terminal form `namespace X ...`** (literal `...` where the `{` would go)
     puts the rest of the file's items in `X`, extending the body-less
     `[expr-terminal-scope]` form to item level; nothing may follow it at that level.
-  * Only *named declarations* live in a namespace: an `import`, `refn`,
-    `rename` or `test` inside one is an error (they are file- or module-scoped).
+  * Only *named declarations* live in a namespace: an `import`, `refn`
+    or `test` inside one is an error (they are file- or module-scoped).
   * **The leading-dot shorthand `.Thing`** names a namespaced type by a
     **suffix** of its path, resolved against the expected type's shape rather
     than any alias's name: `A.B.C.Thing` may be written `.Thing`, `.C.Thing`,
@@ -20400,28 +20399,28 @@ between endpoints and delivers what arrives into the scheduler.
   [fn-dotted-head]), everything before is the module prefix, and a lowercase
   last segment after no capitalized one is a value (a fn), as before
   [mod-import].
-  * **A whole namespace is importable** [mod-namespace]: `import mod.X` brings
+  * **A whole namespace is importable** [mod-namespace]: `import mod/X` brings
     every exported member under the `X.` prefix (kept written `X.member` — not
     a flat dump like a whole-module import), together with a struct or
-    `type` named `X` itself (`import a.b.Environment` makes `Environment`
+    `type` named `X` itself (`import a/b/Environment` makes `Environment`
     and `Environment.Id` visible), following the precedent that importing an
-    effect brings its members. `import mod.X as Y` rewrites the `X.` prefix
+    effect brings its members. `import mod/X as Y` rewrites the `X.` prefix
     to `Y.` for references in this file.
 * [mod-collision] Non-fn name collisions are errors, not last-win —
   same-name fns form overload sets and are exempt. Reported: a same-kind
   same-name duplicate within one module; the same name declared in two
-  implicitly visible `std.core.*` modules; an import colliding with an
+  implicitly visible `std/core/*` modules; an import colliding with an
   own-module declaration or another import (`as` renames resolve it).
   Deliberate shadowing stays silent: own-module declarations and
-  explicit imports override implicit `std.core.*` visibility.
+  explicit imports override implicit `std/core/*` visibility.
   * Kinds are per-namespace (struct/effect/handler/qualifier/type
     alias/opaque type): same-name declarations of different kinds do
     not collide.
 * [type-name-shadow] **A type name is one name whatever kind declares it**:
   a struct, a type alias or an opaque type. An own declaration or an import
-  of a type name shadows an implicit `std.core` one of *any* of the three kinds,
+  of a type name shadows an implicit `std/core` one of *any* of the three kinds,
   as it always shadowed one of its own kind [mod-collision]. Until 2026-10-20
-  a user `type Field = …` sat beside `std.core.comptime`'s `comptime struct
+  a user `type Field = …` sat beside `std/core/comptime`'s `comptime struct
   Field`, and a use of `Field` meant one or the other depending on which
   table the lookup read first: two lines of one fn read it differently
   (`AddCtx::shadow_core_type` in resolve.rs; ROADMAP §2d item 4).
@@ -20439,8 +20438,8 @@ between endpoints and delivers what arrives into the scheduler.
   resolver chose, the program-wide tables in `Symbols` are keyed by it, and
   a written name is resolved in the scope of **the file that wrote it**
   (the resolved names [name-table]), not of the file where it is lowered — a
-  callee's signature, a field, an alias body. So `import lib.b.Token as
-  BToken` is `lib.b`'s `Token` wherever it flows, and a `Token` from one
+  callee's signature, a field, an alias body. So `import lib/b/Token as
+  BToken` is `lib/b`'s `Token` wherever it flows, and a `Token` from one
   module is refused where another's is expected.
   * A key never reaches a user: diagnostics print the written name — a
     message built from a key is shown through `typekey::shown_text`, applied
@@ -20459,7 +20458,7 @@ between endpoints and delivers what arrives into the scheduler.
     key — file tag, node, span and name [node-file]
     (`Checked::type_ref_span_keys`) — and a handler named in an expression
     (`use H()`) the same way (`Checked::value_span_keys`) [name-table].
-  * A `by auto` stamp reads the stamping module's own declaration of a name
+  * A `by auto/` stamp reads the stamping module's own declaration of a name
     first [comptime-instantiate].
   * **A reading of a declaration's own types resolves the same way**
     (2026-10-20): `Symbols::ref_key` answers the key of a written reference
@@ -20614,7 +20613,7 @@ between endpoints and delivers what arrives into the scheduler.
     not `||`, `!` or `assert!`; a parameter's default sees the parameters
     before it; a state initialiser and a mailbox bound the constructor's
     parameters; a mixed handler's sync member no state
-    [actor-mixed-handler]. A selected name (`f@m`, `m@E`) is never a
+    [actor-mixed-handler]. A selected name (`m/f`, `E.m`) is never a
     local's. A debug build checks, at every variable read, that the binding
     is the one the checker's scopes find (`Checker::check_value_binding`).
   * `Checked::value_span_keys` (by copy key) is the key of the handler a
@@ -20706,7 +20705,7 @@ between endpoints and delivers what arrives into the scheduler.
     name edge — only the pure-fn case is precise enough to narrow.
   * Why the split: a *name* resolves to every module declaring it, so under the
     old name-only rule a program that merely iterated — using the name `next` —
-    pulled in `std.core.range` and whatever it dragged, because `std.core.range`
+    pulled in `std/core/range` and whatever it dragged, because `std/core/range`
     declares a `next` too. The ten checked-in examples lost **11,562 lines** of
     generated code to the narrowing, with nothing added.
   * The two errors point opposite ways, which is why the fn side draws on every
@@ -21184,7 +21183,7 @@ replaced the working document TESTING.md).
   test is run, never referenced.
   * `test` is **contextual**, like `iter fn` and `send fn`: an identifier
     followed by a string literal at item level, so `test` stays an ordinary
-    name everywhere else (`std.test` included).
+    name everywhere else (`std/test` included).
   * The name is a **plain literal**: interpolation is a parse error, because
     `--list` and the filter have to know a test's name without running
     anything.
@@ -21195,7 +21194,7 @@ replaced the working document TESTING.md).
   `runtime.random_double()`, two draws of the scheduler's Lehmer generator
   as one double in [0, 1). Seeded by OS entropy on first use, and by the test's
   seed in an actor test, so its draws repeat there [test-actor]. Not
-  cryptographic. `std.core.console`'s `StdConsole` is a `threadsafe platform
+  cryptographic. `std/core/console`'s `StdConsole` is a `threadsafe platform
   handler` with its host files in `lib/platform/std/core/console.{rs,kt}`; std
   declares no `intrinsic handler` any more.
 * [std-console] **`Console` is the program's standard streams** (user request
@@ -21214,7 +21213,7 @@ replaced the working document TESTING.md).
     the generic one [implicit-fit], so the call is "no matching overload"
     naming the unfilled `?to_str` (`implicit-fit:no-fill`); that includes an
     optional (`T?`), which is not dispatched over its `None`. A union prints
-    through the `to_str` its body declares (`: ToStr<self> by auto`), and
+    through the `to_str` its body declares (`: ToStr<self> by auto/`), and
     one with none prints arm by arm only where the call is carved
     (`println(u) over *` [call-over]); `println(u)` and `"${u}"` are the
     refusals of [union-refusal] and [interp-to-str] (decided 2026-12, N14e:
@@ -21236,7 +21235,7 @@ replaced the working document TESTING.md).
 * [test-kind] **A test's kind is a comptime fn** (user decisions 2026-11-05,
   see COMPLETED.md, test kinds): `test KIND(NAME=CONST, …) "name"(PARAMS) { body }` calls
   `comptime fn KIND(test: Test, ARGS…) [powers] -> Verdict`, found by name
-  (a by-name pick over the kinds visible to the annex, `std.test.kinds` being
+  (a by-name pick over the kinds visible to the annex, `std/test/kinds` being
   implicit [test-implicit-import]); plain `test "…"` is the kind `plain`.
   `plain`, `actor` and `property` are written in std (`std/test/kinds.sv`),
   not known to the compiler. The kind's arguments are comptime constants
@@ -21278,7 +21277,7 @@ replaced the working document TESTING.md).
     one another parameter's claim is about; and its attempt, which draws the
     parameters from the run's `Rng`, shows them when the driver asks, runs
     the property inside `trapped_by_once`, and records the outcome and the
-    draws. The harness loops over `std.test.property`'s driver, starting
+    draws. The harness loops over `std/test/property`'s driver, starting
     each run on a fresh virtual runtime seeded by the run's first draw
     (`begin_property_attempt`). A body may not spawn yet (actor properties
     are the recorded later step; the design keeps a spawning body callable
@@ -21301,7 +21300,7 @@ replaced the working document TESTING.md).
   * **Not yet**: linear parameters (a `Gen` of a linear type, and a lambda
     consuming a linear capture, are both refused today); `spawn` in the
     body; shrinking the interleaving.
-  * **`check(runs, property)`** in `std.test.property` runs the same driver
+  * **`check(runs, property)`** in `std/test/property` runs the same driver
     over a lambda inside an ordinary test, from a fixed seed, throwing one
     `Failure` naming the simplest value that fails; a trap there is not
     caught.
@@ -21346,19 +21345,19 @@ replaced the working document TESTING.md).
     invisible to the module under test, which is what keeps test vocabulary out
     of a shipped surface.
 * [test-implicit-import] Every annex behaves as if it wrote a whole-module
-  import of **`std.test`** (module `test` in the embedded tree): `expect`,
+  import of **`std/test`** (module `test` in the embedded tree): `expect`,
   `expect_eq` and `Failure` are in scope without an import line, at the
   bulk-import rung [mod-import-module] — so a file's own `expect` silently wins
   over the standard one.
-  * **And of `std.test.property`**, the driver a property test's expansion
-    and `check` use [test-property], **and of `std.test.random`** (2026-11-05, with property tests): `Gen`,
+  * **And of `std/test/property`**, the driver a property test's expansion
+    and `check` use [test-property], **and of `std/test/random`** (2026-11-05, with property tests): `Gen`,
     `Rng`, `draw` and std's generators are in scope too, and `by random`
-    names the module's derive. A file that also imports `std.random` writes
+    names the module's derive. A file that also imports `std/random` writes
     `by test.random`, as [mod-suffix] asks of any suffix two visible
     modules share (user decision 2026-11-05: explicit rather than a special
     case).
 * [prop-rng] **A property's randomness is a pure `Rng` value**
-  (`std.test.random`, user decisions 2026-11-05, the property-test record
+  (`std/test/random`, user decisions 2026-11-05, the property-test record
   decisions 4–5): live, splitmix64 over a `Long` seed in Salvo over
   [op-wrap] and [op-bits], so a seed gives the same draws on every backend;
   replaying, the given draws in order and zeros past their end. Every draw
@@ -21366,7 +21365,7 @@ replaced the working document TESTING.md).
   shrunk from. Each primitive draw maps a **zero draw to the simplest
   answer** — `below`/`choose`/`int_in` to their low end, `bool` to `false`,
   `double` to `0.0` — so shrinking draws toward zero shrinks values toward
-  simple ones. Test-only for now (round 3): it moves to `std.random` if
+  simple ones. Test-only for now (round 3): it moves to `std/random` if
   programs ever want it.
 * [prop-gen] **A generator is a value, `Gen<T> { run: (rng: Mut Rng) -> T
   }`, found by its type argument** (user decision 2026-11-05, the
@@ -21456,7 +21455,7 @@ replaced the working document TESTING.md).
   * A test that begins and never reports (a panic, a killed process) is
     reported as `DIED` and named in the summary: a run that ends silently is
     the one failure a report must not lose.
-* [test-trap-expect] `std.test`'s vocabulary for a test *about* a trap, over the
+* [test-trap-expect] `std/test`'s vocabulary for a test *about* a trap, over the
   same catch the harness uses [test-recover]:
   * `trap_of(body: () -> None) -> Str?` — the trap's message, or `None` when the
     body completed.
@@ -21489,19 +21488,19 @@ replaced the working document TESTING.md).
     `Throw` nodes, so both backends print the same message and neither has a rule of its own.
   * A `try` the body writes catches first. A fn of the test file that is no test body covers what it
     throws, as any fn does. Applies to the `plain`, `property` and `actor` kinds alike.
-* [test-recover] (`std.test`'s `trapped_by` is Salvo since 2026-10-04: a call
+* [test-recover] (`std/test`'s `trapped_by` is Salvo since 2026-10-04: a call
   of `runtime.trap_boundary`, the runtime's fault boundary for a lent body,
   rather than an intrinsic each backend lowered.)
   A test that **traps** is that test's failure, not the end of the
   run (user decision 2026-09-23, A-5): a failed `assert!` [assert-trap], a
   subscript out of range, any failure the program is not meant to continue past
   is caught by the **generated harness** and reported like any other failure.
-  * The catch is `std.test`'s `trapped_by(body: () -> Str?) -> Str?`, an
+  * The catch is `std/test`'s `trapped_by(body: () -> Str?) -> Str?`, an
     `intrinsic` lowered to each host's own catch — an exception handler on the
     JVM [kt-assert-trap], `catch_unwind` on Rust [rs-assert-trap]. No language
     surface: catching a trap is something *std* can reach because `intrinsic` is
     how std reaches a host, and it stays confined to test files because
-    `std.test` does [test-implicit-import] — production code still cannot catch
+    `std/test` does [test-implicit-import] — production code still cannot catch
     a trap, which is the stance A-2 took.
   * The harness body **answers** its failure rather than printing it, and
     performs no effects, so nothing has to be threaded into the catch: `try`
@@ -21603,7 +21602,7 @@ replaced the working document TESTING.md).
   under the root, so a `--src` that lies **strictly inside** the found
   project's source root would re-root every module under it (with `[build]
   src = "S"`, `--src S/app` made `S/app/util.sv` module `util`, breaking the
-  project's own `import app.util`; `--src lib/std` made std's files `core.*`,
+  project's own `import app/util/`; `--src lib/std` made std's files `core.*`,
   `time`, … beside the embedded `std.*`, and the analysis did not finish).
   Every command taking `--src` (`run`, `compile`, `build`, `test`, `analyze`,
   `ir`, `facts`, `platform generate`) refuses it before loading anything,
@@ -21669,7 +21668,7 @@ replaced the working document TESTING.md).
   * **Std-ness follows the dependency's own manifest.** A dependency
     declaring a module the embedded std also declares is refused, naming the
     file and the fix (`[project] std = true` in *its* manifest) — a library
-    must not redefine `std.core.list` on its users. With `std = true` it *is* a
+    must not redefine `std/core/list` on its users. With `std = true` it *is* a
     standard library: its files are std and replace the embedded copies they
     name, as [std-shadow] lets a tree do. `mark_std_tree` and
     `apply_std_shadow` leave dependency files alone; `add_dependency` has
@@ -21736,8 +21735,8 @@ replaced the working document TESTING.md).
   codegen error [backend-never-wrong].
   * Two kinds live here. `copy` [copy-fn] dispatches on the argument's
     *type or shape*, which is the whole reason it is an intrinsic, and each
-    backend lowers it itself. Everything else std declares — the `std.core.list`, `std.core.array`
-    and `std.core.string` surface — is a table entry.
+    backend lowers it itself. Everything else std declares — the `std/core/list`, `std/core/array`
+    and `std/core/string` surface — is a table entry.
   * A call's type arguments reach the lowering ([call-type-args]), which
     is how Kotlin's list constructors spell out an element type kotlinc
     cannot infer from an empty argument list (`mutableListOf<Int>()`).
@@ -21834,7 +21833,7 @@ replaced the working document TESTING.md).
     implicit, so a collection prints only where its element does; and
     **`drain` is Salvo** over `into_mut`, `remove_first` and `end_empty` (a
     host fn that traps on a non-empty container), so no effectful callback
-    crosses the boundary. A `std.core` platform fn's Rust type parameters are
+    crosses the boundary. A `std/core` platform fn's Rust type parameters are
     bounded `Clone` for a plain `T` and not at all for a `T canbe linear` —
     an element may then be a borrow — and a struct's carry none (the derives
     bound their own impls). std's Rust wrappers take a lent fn value as
@@ -21898,10 +21897,10 @@ replaced the working document TESTING.md).
       intrinsic key type, which is the host's own hashing and equality
       (`hashCode`/`==`, `DefaultHasher`/`PartialEq`) and code-point order.
       A set or map at the boundary keyed by anything else — a written
-      identity, a hand-written `hash`, a `by auto` stamp, whose `hash` folds
+      identity, a hand-written `hash`, a `by auto/` stamp, whose `hash` folds
       fields its own way — is refused [platform-check].
   * **Refused**: an obligation clause other than `: Iter<self, It, T>`
-    (`by auto` has no fields; comparisons are platform fns), an alias.
+    (`by auto/` has no fields; comparisons are platform fns), an alias.
   * [platform-generic] **Type parameters are opaque to the host** (2026-10-02,
     runtime E1): `platform type Cell<T canbe linear>` and `platform fn
     take<T canbe linear>(c: Cell<T>) -> T`. The host may store a `T`, move
@@ -21987,7 +21986,7 @@ replaced the working document TESTING.md).
     nothing about its shape is checked (the Kotlin shape checks and
     normalizers went with the JVM's collections). One keyed by anything but
     an **intrinsic** identity — written (`SortedSet<Str>(by_len)`), filled
-    from a hand-written `hash`/`eq`/`cmp`, or `by auto` stamped — is refused
+    from a hand-written `hash`/`eq`/`cmp`, or `by auto/` stamped — is refused
     in a result, since the host cannot hash or order it Salvo's way.
 * [platform-factory] **Factories build a union at the boundary** (user
   decisions 2026-10-01, ABI D5). The compiler emits one factory per runtime arm for every union a host builds:
@@ -22308,25 +22307,25 @@ replaced the working document TESTING.md).
   * Known leftover: the LSP def-site table is name-keyed, so
     go-to-definition on a *shared* member name lands on one declaration
     (last collected).
-* [effect-at] `member@Effect(args)` selects the effect a member call goes
-  through — `close@Fs(h)`, dot form `h.close@Net()` — parsed by case: a
-  **capitalized** name after `@` is an effect, a lowercase one starts a
+* [effect-at] `Effect.member(args)` selects the effect a member call goes
+  through — `Fs.close(h)`, dot form `h.(Net.close)()` — parsed by case: a
+  **capitalized** head is an effect, a lowercase one starts a
   module path [fn-overload-at]. The named effect must be in scope, must
   declare the member, and must still have a handler available (the
   selector picks the effect, not a handler out of thin air). The call's
   type arguments keep their [effect-disambiguation] meaning — they pin a
-  generic effect's *instance*: `next_random@Random<Int>()`.
+  generic effect's *instance*: `Random.next_random<Int>()`.
   * **As a value** (R10 D3, 2026-10-28): at a fn-typed position, with an
-    instance of the effect in scope, `m@E` is the member as a closure over
+    instance of the effect in scope, `E.m` is the member as a closure over
     that instance, selected among the effect's members of the name by
     [fn-value-select]'s rule at the position's type (`Checked::fn_values`,
     lowered as an implicit filled by a member is) — the remedy an ambiguous
-    implicit names (`to_str = to_str@Fmt`). Anywhere else it is a call form
-    only, and `let v = close@Fs` is refused.
-  * As a call, `m@E(args)` is the call's selection over E's members alone
+    implicit names (`to_str = Fmt.to_str`). Anywhere else it is a call form
+    only, and `let v = Fs.close` is refused.
+  * As a call, `E.m(args)` is the call's selection over E's members alone
     (`Selector::Effect`): fns and the members of other effects do not
     compete.
-  * The selector is a checker mechanism: it narrows what
+  * The effect name is a checker mechanism: it narrows what
     `Checked::effects_passed` records as the receiver, and emission is the ordinary member
     call.
 * [backend-companion] A backend-native source file next to a module's
@@ -22734,7 +22733,7 @@ replaced the working document TESTING.md).
   by scope ladder [fn-overload-scope] this is load-bearing rather than
   decoration: `size` may be std's, an import's or the module's own, and the
   signature alone does not say which won. The module path is what an
-  `@module` selector would name [fn-overload-at], so it is directly
+  module path would name [fn-overload-at], so it is directly
   actionable. Other declarations carry the same section, but only when they
   come from a *different* file — being told a local declaration is local is
   noise.
@@ -22752,12 +22751,12 @@ replaced the working document TESTING.md).
   since a generic comptime fn is gone from the analysed program once its uses
   are stamped.
 * [lsp-comptime-help] **Help inside a comptime fn's body takes its words
-  from the compile-time model's own declarations** (`std.core.comptime`), not
+  from the compile-time model's own declarations** (`std/core/comptime`), not
   from copies in the server: the hover on a binder, a projection
   (`field.type.kind`, `T.fields`) or a kind word (`Struct`, `Opaque`) is that
   declaration's signature and doc, so renaming or rewording it there moves the
   hover too. `[when field.type.kind]` hovers as the kind, not the type. A call is
-  found by name, a `@module` selector narrowing it and a type-named
+  found by name, a module path narrowing it and a type-named
   constructor (`Mut Str(…)`) included, for hover and go-to-definition.
   Completion after `[` at the start of a statement offers `for`, `when`, `if`,
   `let` and the binders in scope; after a dot, the members of the model struct
@@ -22827,8 +22826,8 @@ replaced the working document TESTING.md).
     `import` line — all of a whole-module import [mod-import-module], the
     segments before the item of a named one, *as one name* however many
     segments it has, so the hover covers `shop.shapes` whichever segment the
-    cursor is on; an `@module` selector [fn-overload-at] [mod-suffix], which
-    the checker records at the selector's span as a `Ref::Module` in
+    cursor is on; a module path [fn-overload-at] [mod-suffix], which
+    the checker records at the path's span as a `Ref::Module` in
     `Checked::refs`, the **full** path it resolved to (a selector that matched
     nothing or two modules is not recorded — it has a diagnostic); and a `by`
     site, whose hover appends a **Module** section for the module its comptime
@@ -22887,7 +22886,7 @@ replaced the working document TESTING.md).
 * [syntax-space] **Spacing tells a name's arguments from what a qualifier
   qualifies** (user decision 2026-11-12). One rule, everywhere: (1) the
   `(` of a name's argument list touches the name, nothing between —
-  calls (`f(x)`, `x.f(a)`, `f@m(x)`, `[f@m(x)]`, `assert!(…)`, `type?(…)`,
+  calls (`f(x)`, `x.f(a)`, `m/f(x)`, `[m/f(x)]`, `assert!(…)`, `type?(…)`,
   `Mut List(…)`, `use H()`, `replyto k(…)`), declarations (`fn f(x: Int)`,
   `fn f<T>(x: T)`, `handler H(dep: D) for E`, effect members, actor
   messages, `qualifier Q<T>(?slot) for T`, `refn f(…)`, a test kind's
@@ -23017,7 +23016,7 @@ replaced the working document TESTING.md).
   the name, as `module.Item` paths (`FileDiagnostic::suggested_imports`).
   * Computed from a whole-program declaration index
     (`Resolution::declared_in`); effect members map to their owning
-    *effect* (importing the effect brings its members). `std.core.*` modules
+    *effect* (importing the effect brings its members). `std/core/*` modules
     are never suggested — they are implicitly visible, so an unknown
     name cannot be fixed by importing from core.
   * Attached at: unknown handler in `use`, unknown effect in an effect
@@ -23046,7 +23045,7 @@ replaced the working document TESTING.md).
   where GitHub keeps it (it strips scripts, `style` and `class`).
   * **Pages**: `Home` (the `[docs] home` file, then a table of the modules),
     one per topic (each `.md` of `[docs] topics`, named by its file, ordered
-    as `home` links them), one per module (`std.core.list` is
+    as `home` links them), one per module (`std/core/list` is
     `std-core-list`; dots in a wiki page name are unreliable), `Index`,
     `_Sidebar` and `_Footer`. Each opens with a comment naming its source.
   * **A module's page** is its module docs [doc-module], a contents table,
@@ -23101,9 +23100,9 @@ replaced the working document TESTING.md).
   * **The program a fence is.** Statements are wrapped in `fn example()
     [use, Console] { … }`, their leading `import` lines kept above the
     wrapper; a fence with a declaration at its left edge is a file as
-    written, and one with a `test` block a test annex (so it sees `std.test`
+    written, and one with a `test` block a test annex (so it sees `std/test`
     [test-implicit-import]).
-  * **What it sees**: `std.core.*`, its own imports, and the module it
+  * **What it sees**: `std/core/*`, its own imports, and the module it
     documents. An example in the module doc or on an exported declaration
     sees that module's exported names, at the named-import rung, so a name
     the example declares collides with one of the module's
@@ -23117,7 +23116,7 @@ replaced the working document TESTING.md).
   * **Its module path** is the documented module's plus `#<owner>.<n>`: the
     documented declaration's name path (`module` for the module doc,
     `Square.side` for a member) and the fence's place among that name's
-    examples (`std.core.seq.#map.0`). It does not move when an example is
+    examples (`std/core/seq.#map.0`). It does not move when an example is
     added elsewhere, so an unedited example is a parse-cache hit
     [lsp-parse-cache] and its declarations keep their ids [decl-id].
   * **Reported at the comment**: what an example's checking finds is
@@ -23234,9 +23233,9 @@ replaced the working document TESTING.md).
     as one error (in JSON mode it goes to stderr, beside an array without
     it); the language server shows it at the start of the document analysed.
     Hidden warnings say nothing.
-  * A project cannot reach it since [std-root] (its module under `std.core` is
+  * A project cannot reach it since [std-root] (its module under `std/core` is
     refused and not visible). One construction is left: a `std = true`
-    *dependency* adding a module under `std.core`, which std sees implicitly,
+    *dependency* adding a module under `std/core`, which std sees implicitly,
     can make std's `by auto` name two modules
     (`errors_in_the_embedded_std_are_one_line`).
   * `salvo_core::diag::{hidden_std_file, hide_std_diagnostics,
@@ -23437,7 +23436,7 @@ replaced the working document TESTING.md).
   containers and handle locators the backends lower. Bare, or followed by a
   note on what depends on it; **hover leaves it out**, like
   `@compilerrules`. A compiler-known *module* carries it in its own doc
-  comment [doc-module] (`std.throw`, `std.test`, `std.runtime`).
+  comment [doc-module] (`std/throw`, `std/test`, `std/runtime`).
   * **One list.** Every such name is a constant in
     `salvo_syntax::known` (`known.rs`), and the compiler uses the constant
     rather than a string of its own; `known::ALL` and `known::MODULES` list
@@ -23556,7 +23555,7 @@ replaced the working document TESTING.md).
     (2026-11-26, the user's demo) [fn-member-call]: the receiver's type is
     a key (`Parsing§main`), and so is a first parameter's: the name it is
     written as, resolved where the fn is declared (through an import alias,
-    `fn half(s: Sq)` beside `import shapes.Square as Sq`) — since
+    `fn half(s: Sq)` beside `import shapes/Square as Sq`) — since
     2026-11-27 [type-identity]; before, they were compared by the written
     name (`typekey::plain`), so another module's struct of the same name
     was offered this one's fns, and a parameter written under an alias was
@@ -23718,7 +23717,7 @@ replaced the working document TESTING.md).
   (2026-10-31, ROADMAP §0be stage (b), `check_cache::dependents`): whose
   scope takes in its module, followed through what each module's files see
   (a signature read through an import names types of modules the reader
-  never imports), so an edit of `std.core` walks everything and one of a
+  never imports), so an edit of `std/core` walks everything and one of a
   leaf module its own files; also every cached file whose rows point into it
   (a `written_types` row for its node, a definition site) and every cached
   file holding an error or an import suggestion (whose text reads the whole
@@ -23793,7 +23792,7 @@ replaced the working document TESTING.md).
   keeps its scope only when building it reported nothing. Over the stamped
   program a file comptime stamped into counts as changed whenever its
   module is a new one, since its declarations are not all in its text. In
-  `lib/` every file sees `std.core.auto`, whose templates the stamping takes
+  `lib/` every file sees `std/core/auto`, whose templates the stamping takes
   out, so before this every scope was built twice per keystroke. The debug
   build's check that a resolution through given scopes equals one building
   them all covers both.
@@ -23882,8 +23881,8 @@ replaced the working document TESTING.md).
   own.**
   * A **test's name**, in place: the string after `test`, refused if the new
     name could not be a plain string literal.
-  * A **module**, from its last path segment in an `import` or an `@module`
-    selector: every import path and selector, and the module's files
+  * A **module**, from its last path segment in an `import` or a module
+    path: every import path and selector, and the module's files
     (`shapes.sv`, `shapes.test.sv`, its backend companions), as one
     `documentChanges` edit with `rename` operations. Offered only to a
     client that declares it applies them; refused for the standard library
@@ -23902,7 +23901,7 @@ replaced the working document TESTING.md).
   `effect-handler-multi:missing-member` adds each member the handler does not
   implement, with the signature its effect declares and a `todo!()` body; a
   call of `to_str`, `cmp` or `hash` that has no overload on a struct of the
-  program offers the obligation that stamps it (`: ToStr<self> by auto`);
+  program offers the obligation that stamps it (`: ToStr<self> by auto/`);
   and a program that declares `platform` handlers or fns is offered `salvo
   platform generate`, run by the server in the document's project
   (`workspace/executeCommand`, `salvo.platformGenerate`).

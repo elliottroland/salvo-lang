@@ -11,7 +11,7 @@ declaring the same functions. (Using loops and the sequence functions is
 the previous page, [Iteration](Iteration.md).)
 
 The whole protocol is declared in
-[std.core.iterator](../../lib/std/core/iterator.sv):
+[std/core/iterator](../../lib/std/core/iterator.sv):
 
 ```salvo
 fns Next<It, T, [E]> {
@@ -133,8 +133,8 @@ Everything that changes what a call means changes what the loop calls:
   ([Implicit parameters](Implicit-Parameters.md));
 - a member `next` of an effect in the function's effect list competes with
   the functions ([Effects and handlers](Effects-and-Handlers.md));
-- a `next` given another name with `rename fn` is no longer a `next`, for
-  the loop as for a call.
+- a `next` declared in a namespace (`fn Walker.next`) is a candidate under its
+  base name, for the loop as for a call.
 
 A `next` counts only with its result shape, an optional `T?`: a `next`
 returning anything else is an ordinary function. When nothing takes
@@ -433,7 +433,7 @@ an ordinary iterator struct holding its source and the source's `next`, the
 same thing you would write by hand, and nothing runs until it is driven.
 Using them, and `detach`, which ends an adaptor and hands back its source,
 is on the [Iteration](Iteration.md#iterators-over-iterators-mapping-taking-)
-page and in [std.core.seq](../../lib/std/core/seq.sv).
+page and in [std/core/seq](../../lib/std/core/seq.sv).
 
 ## There is no iterator *type*
 

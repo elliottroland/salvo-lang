@@ -3,7 +3,7 @@
 ## Overview
 
 Salvo has one loop over sequences, `for x in e`, and a library of functions
-over sequences in [std.core.seq](../../lib/std/core/seq.sv). This page is
+over sequences in [std/core/seq](../../lib/std/core/seq.sv). This page is
 about using them: what a `for` can walk, the eager functions (`map`,
 `filter`, `reduce`), the lazy adaptors (`mapping`, `taking`, …), and writing
 functions of your own that take any iterator. How `for` works underneath,
@@ -124,7 +124,7 @@ end and answers its elements as a list, and
 **`filter` borrows its source's elements.** Its answer is a list of views
 of the elements the iterator walks, not copies, so it can live no longer
 than the source: filter a string or list held in a variable, not a literal
-written in the call. [std.core.seq](../../lib/std/core/seq.sv) gives each
+written in the call. [std/core/seq](../../lib/std/core/seq.sv) gives each
 function's details.
 
 **A list of views passes on.** A type parameter binds any type, a
@@ -295,9 +295,9 @@ travels with the type rather than with each function that takes it:
 : Iter<self, ListIter<T>, T>` above. See
 [A struct that requires them](Implicit-Parameters.md#a-struct-that-requires-them).
 
-`Next` and `Iter` are the pattern, not the only instances: `std.core.compare`
+`Next` and `Iter` are the pattern, not the only instances: `std/core/compare`
 declares `Ordered`, `Eq` and `Hashed` the same way
 ([Comparison, equality and hashing](Comparison-and-Hashing.md)), and
-`std.core.list` declares `Get` for algorithms generic over what a *position*
+`std/core/list` declares `Get` for algorithms generic over what a *position*
 is ([Projections](Projections.md#generic-locators-fns-get)). A type joins any of them by
 declaring one function.

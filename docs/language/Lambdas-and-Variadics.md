@@ -354,14 +354,14 @@ passed to them may log, count or print:
 
 * `map`, `reduce`, `filter` over an iterator, and the lazy adaptors
   (`mapping`, `filtering`, `taking_while`, `skipping_while`), whose callbacks
-  run as the adaptor is driven ([std.core.seq](../../lib/std/core/seq.sv));
+  run as the adaptor is driven ([std/core/seq](../../lib/std/core/seq.sv));
 * `any`, `all`, `count`, `find_first`, `find_last`, `partition`,
   `remove_front_while`, `remove_back_while`, `update`, `drain`, and the `_by`
   builders written in Salvo (`list_by`, `deque_by`)
-  ([std.core.list](../../lib/std/core/list.sv),
-  [std.core.deque](../../lib/std/core/deque.sv));
-* `to_map` ([std.core.map](../../lib/std/core/map.sv)) and `map2`
-  ([std.core.result](../../lib/std/core/result.sv));
+  ([std/core/list](../../lib/std/core/list.sv),
+  [std/core/deque](../../lib/std/core/deque.sv));
+* `to_map` ([std/core/map](../../lib/std/core/map.sv)) and `map2`
+  ([std/core/result](../../lib/std/core/result.sv));
 * the ones std implements on the platform (`filter` over a list, `set_by`,
   `map_by`): the host takes the callback pure, and std's wrapper hands it
   one that passes the pack. `array_by` takes one as well.

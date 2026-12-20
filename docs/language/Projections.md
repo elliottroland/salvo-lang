@@ -1188,7 +1188,7 @@ the bundle pattern of [Implicit parameters](Implicit-Parameters.md), applied
 to positions.
 
 ```salvo
-// std.core.list
+// std/core/list
 fns Get<C, L, T> {
     fn get(c: C, l: L) -> (T in c)?
 }
@@ -2111,7 +2111,7 @@ if b is Disjoint(a) {          // false here: they share xs[2]
 A function that builds two slices it *knows* are disjoint does not make
 the caller test it. [`split_at`](../../lib/std/core/array.sv#fn-split_at)
 answers a struct whose type **states** the claim, and the function proves
-it before building the value. This is how `std.core.array` declares them:
+it before building the value. This is how `std/core/array` declares them:
 
 ```salvo
 struct Split<T>(a) {

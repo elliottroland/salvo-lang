@@ -152,7 +152,7 @@ visible to std. An import that leaves the root off is refused with the path it
 meant:
 
 ```salvo
-import time    // error: the standard library's modules are under `std`: write `import std/time`
+import time    // error: the standard library's modules are under `std`
 ```
 
 The refusal applies only when nothing else answers to the first segment, so a
@@ -166,13 +166,13 @@ A module can also be imported *whole*, which brings every name in it into
 scope with one line:
 
 ```salvo
-import std/time // Instant, Tick, Duration, Clock, Ticker, Timer, millis, between, ...
+import std/time/ // Instant, Tick, Duration, Clock, Ticker, Timer, millis, between, ...
 ```
 
 This is how a std surface that is not implicitly visible stays cheap to use:
 `std/time` is one import rather than a dozen.
 
-**It names one module, not the tree under it.** `import std/fs` does not bring
+**It names one module, not the tree under it.** `import std/fs/` does not bring
 `std/fs/mem`; that is a second line. The reading that imports less is the
 default, because importing more is always one more statement while importing
 less would need new syntax. A path that names no module but has modules under
@@ -181,7 +181,7 @@ it is refused, and the error lists them.
 **It is the weakest way for a name to arrive.** Your own module's declarations
 win over it, and so does a named import, both silently: a file that declares
 its own `Duration` keeps it, and `import other/Duration` beside
-`import std/time` picks the other one. Functions are not shadowed that way: an
+`import std/time/` picks the other one. Functions are not shadowed that way: an
 overload from a bulk import competes with your own on its signature, at a call
 and where an implicit is filled alike, and `time/between(a, b)` names the
 module explicitly.
@@ -192,7 +192,7 @@ name, since a type reference has no module selector. There the first module
 wins and the compiler warns, naming the import that would settle it.
 
 A module import takes no `as` (there is nothing to qualify a renamed module
-with), and `import std/core` is redundant, since `std/core` is always visible.
+with), and `import std/core/` is redundant, since `std/core` is always visible.
 
 ## Exports and privacy
 
@@ -246,7 +246,7 @@ When callers should be able to name a type but not reach inside it, declare it
 **`opaque`**:
 
 ```salvo
-export opaque struct Bag : Eq<self> by auto {
+export opaque struct Bag : Eq<self> by auto/ {
     items: List<Int>,
     total: Int
 }
@@ -260,7 +260,7 @@ In its own module (and that module's `*.test.sv` annex, see
 but its fields are not there: no literal, no field read or write, no spread,
 no destructuring. The error names the type as opaque and lists its functions.
 
-What the module generates for it (`by auto` members, `copy`, the wire form) is
+What the module generates for it (`by auto/` members, `copy`, the wire form) is
 generated in the module and usable everywhere, and a comptime function stamped
 in another module sees the type as `Opaque`, so it calls `Bag`'s own functions
 rather than walking fields it may not see. Opacity is about Salvo code: the
@@ -768,7 +768,7 @@ itself as well as at each use, as do the group name in a struct's obligation
 clause (`: Show<self>`) and the qualifier in an `is` check (`i is Positive`).
 
 **A module hovers wherever it is named**: the module part of an `import` line
-(all of `import std/time`, the `shop/shapes` of `import shop/shapes/label`, as
+(all of `import std/time/`, the `shop/shapes` of `import shop/shapes/label`, as
 one name however many segments), a module in a qualified name (`list/size`,
 `by auto/`), and the module a `by` site took its comptime fn from. The hover
 is `module <full path>` (the full path, whatever suffix was written), then the

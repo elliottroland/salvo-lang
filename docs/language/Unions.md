@@ -224,13 +224,13 @@ i` reaches through as `r is Int` does, and `is Bad` is a dead branch, as `r is B
 arms, and `is None` a dead branch; the name stays the arm in every branch.
 
 ```salvo
-type Json = Object Map<Str, Json> | Str | Null : ToStr<self> {
-    fn to_str(json: Json) -> Str {
-        return when json {
-            is Object { "object" }
-            is Str s { "\"${s}\"" }      // the binder is the `Str`: `"${json}"` would be this function again
-            is Null { "null" }
-        }
+type Json = Object Map<Str, Json> | Str | Null : ToStr<self>
+
+fn Json.to_str(json: Json) -> Str {
+    return when json {
+        is Object { "object" }
+        is Str s { "\"${s}\"" }      // the binder is the `Str`: `"${json}"` would be this function again
+        is Null { "null" }
     }
 }
 ```
@@ -490,7 +490,7 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   With a type written for the value, each branch is checked against that type, as a single value would be:
 
   ```salvo
-  import std/throw
+  import std/throw/
 
   type ParseError = Empty | Bad { pos: Int }
 
@@ -977,7 +977,7 @@ that is the tag's union, the name is the tag; when it is the type, or a union th
 type. In an `is` test or a `when` arm, the expected type is the type of the value being tested, so `is Cancelled` over
 a `Stops` is the tag. Anywhere the expected type decides nothing (there is none, or it
 is some other type), the name is ambiguous (`union-tag-scope:type-or-tag`), and you write `Stops.Cancelled` for the tag
-or `Cancelled@errors` for the type:
+or `errors/Cancelled` for the type:
 
 ```salvo no-check
 struct Cancelled { n: Int }
@@ -996,7 +996,7 @@ fn main() -> None {
 ```
 
 A tag may be written with its union's name before a dot, which is always the tag, whatever types of that name
-are in scope; the type is then named through its module, `Cancelled@errors`:
+are in scope; the type is then named through its module, `errors/Cancelled`:
 
 ```salvo no-check
 struct Failed { n: Int }
@@ -1123,7 +1123,7 @@ An arm can declare its payload in place: its tag, then the braces of its fields.
 message: Str }` is an arm tagged `InvalidValue` over a struct of those two fields, which has no other name:
 
 ```salvo
-type JsonParseError = UnexpectedEnd | InvalidValue { pos: Int, message: Str } : ToStr<self> by auto, Eq<self> by auto
+type JsonParseError = UnexpectedEnd | InvalidValue { pos: Int, message: Str } : ToStr<self> by auto/, Eq<self> by auto/
 
 fn fail(at: Int) -> JsonParseError {
     return InvalidValue { pos: at, message: "bad" }   // the tag, then the fields: the arm of the expected union
@@ -1155,7 +1155,7 @@ fn text(e: JsonParseError) -> Str {
   `union-tag-scope:ambiguous`). Every field is named unless it has a default (`next: Int = 0`); an arm with no
   fields is a tag with no payload, and `Done { }` stays `tag-unit:not-a-struct`.
 - **Parameters, defaults and docs.** The fields take the union's type parameters (`type Page<T> = Empty | Full {
-  items: List<T> }`), their defaults, and a `//` doc comment above each. The union's `: ToStr<self> by auto` and
+  items: List<T> }`), their defaults, and a `//` doc comment above each. The union's `: ToStr<self> by auto/` and
   the other obligations of its clause cover the arm's fields too, and the text of an arm is its tag over its
   fields (`InvalidValue { pos: 3, message: bad }`).
 - **Functions.** A union's functions are in its own body, after the arms (`type U = A | B { x: Int } { fn … }`),
@@ -1837,8 +1837,8 @@ that is wrong is yours to get right, as a hand-written `cmp` is.
 
 ### What an `over` call may be
 
-- **A call.** The callee is a name (`f`), a name with its module (`f@module(u) over …`), an effect's
-  member (`m@Effect(u) over …`; effect members are treated as functions), a function in a namespace
+- **A call.** The callee is a name (`f`), a name with its module (`module/f(u) over …`), an effect's
+  member (`Effect.m(u) over …`; effect members are treated as functions), a function in a namespace
   (`Geo.area(s) over …`; the namespace is not an argument), or a dot call, with or without explicit
   type arguments. A call that is a message send is refused: no send goes through `over`. A value
   (`x over …`) is not a call, except as the function-value form at a call argument
@@ -1959,7 +1959,7 @@ writing the lambda.
   would in the lambda written by hand, not the function the argument is written in.
 - **Only at a call argument**, positional or named, implicit or not. Elsewhere (`let h = f over Json |
   Str`, a default value) it is an error: write the lambda.
-- **`f` is a function name**: a name, `f@module`, an effect's `m@Effect`, or a namespaced `Geo.area`,
+- **`f` is a function name**: a name, `module/f`, an effect's `Effect.m`, or a namespaced `Geo.area`,
   standing for whatever the call `f(…)` written at that point would reach, implicit parameters, effect
   members and function-typed locals included. A local of a function type hides every function of its
   name, as at a call; an implicit parameter is used where the arguments fit it, so different calls may
@@ -2042,9 +2042,9 @@ each: the named list is what keeps them together. Without `over`, the same funct
 
 ### Stamping at a union
 
-`by auto` and `by auto/eq` stamp a union's `eq`, `hash`, `cmp` and `to_str` from `std.core.auto`'s
+`by auto/` and `by auto/eq` stamp a union's `eq`, `hash`, `cmp` and `to_str` from `std/core/auto`'s
 templates, which take a value apart arm by arm and call each arm's own function. A named union stamps
-through its clause (`type Source = Manual | Imported : Ordered<self> by auto`), or through one function
+through its clause (`type Source = Manual | Imported : Ordered<self> by auto/`), or through one function
 declared under a name of your own:
 
 ```salvo
@@ -2071,7 +2071,7 @@ The parameters keep the template's names (`a` and `b`, `value`). What a stamp se
   compare and hash alike (hash values are unspecified, so this changes nothing a program may rely on).
   Where arms overlap (`"a" | Str`), a value is taken by the first arm spelled that holds it, so there
   the order still decides which arm, and which hash, a value gets.
-- **Tags tell arms apart**: in `type Shape = Circle Int | Square Int | Gone : Eq<self> by auto`, `Circle 1`
+- **Tags tell arms apart**: in `type Shape = Circle Int | Square Int | Gone : Eq<self> by auto/`, `Circle 1`
   and `Square 1` are not equal, `Circle 1` and `Circle 1` are, by `Int`'s `eq`. In the template, a tagged arm's
   `arm.type` is its payload's type (`Int`), and a tag with no payload (`Gone`) has the type `None`, so `to_str`
   writes its name. `cmp` orders by the arm's position, then by the payload.
@@ -2081,8 +2081,8 @@ The parameters keep the template's names (`a` and `b`, `value`). What a stamp se
   There the row arm is one arm per member (`Fail A`, `Fail B`, in the order of the members' names), so two
   different members are unequal and each member compares with its own `eq`. A generic union is read at the
   arguments the instance gives it.
-- **The arms must be yours**: `by auto` on a union with an arm declared elsewhere (`type Key = Json |
-  Str : Hashed<self> by auto`) is refused, as an operator over it would be. Stamp under a name of your
+- **The arms must be yours**: `by auto/` on a union with an arm declared elsewhere (`type Key = Json |
+  Str : Hashed<self> by auto/`) is refused, as an operator over it would be. Stamp under a name of your
   own and pass it, as above.
 
 ### When a stamp reaches itself
@@ -2104,9 +2104,9 @@ The exclusion is the call's own: what the function it picks fills its implicits 
 usual. So a recursive type still compares through its containers. In
 
 ```salvo
-struct Leaf : Eq<self> by auto { value: Int }
-struct Branch : Eq<self> by auto { kids: List<Tree> }
-type Tree = Leaf | Branch : Eq<self> by auto
+struct Leaf : Eq<self> by auto/ { value: Int }
+struct Branch : Eq<self> by auto/ { kids: List<Tree> }
+type Tree = Leaf | Branch : Eq<self> by auto/
 ```
 
 `Branch`'s `eq@[site](a.kids, b.kids)` picks `List`'s `eq`, whose `eq` for the elements is `Tree`'s,
@@ -2120,12 +2120,12 @@ position (`f(x)` inside `f(x: Int)`, but not `gcd(b, a)`), with no argument of a
 type and no effects, since any of those may change between the calls; a cycle of such calls between
 functions; and a function every path of which calls itself before it can return. A call the compiler
 already knows cannot run is not counted, and neither is an `iter fn` calling itself, which only builds
-an iterator. A recursive struct stamped `by auto` (`struct Tree : Eq<self> by auto { kids:
+an iterator. A recursive struct stamped `by auto/` (`struct Tree : Eq<self> by auto/ { kids:
 List<Tree> }`) is not warned about: it calls itself on the elements of a field, not with its own values.
 
 ### Ordering
 
-Ordering a union is up to its declaration: `cmp` `by auto` orders values of different arms by the
+Ordering a union is up to its declaration: `cmp` `by auto/` orders values of different arms by the
 position of their arms, as spelled where it is stamped, and two values of one arm by that arm's own
 `cmp`. A union with no `cmp` declared for it has none: compare its values after narrowing, or write a
 function with `over` (the `part_cmp` example [above](#carving-a-union-over)).
@@ -2135,7 +2135,7 @@ function with `over` (the `part_cmp` example [above](#carving-a-union-over)).
 An operator is declared once per shape ([Comparison and
 hashing](Comparison-and-Hashing.md#one-per-type-where-an-operator-is-declared)), in the file that
 declares the type. **A named union is declared in its file**, so its operators belong there, whatever
-its arms are: `type StrOrInt = Str | Int : Eq<self> by auto` gives `StrOrInt` an `eq` of its own, and
+its arms are: `type StrOrInt = Str | Int : Eq<self> by auto/` gives `StrOrInt` an `eq` of its own, and
 no other union of `Str` and `Int`. An instance of a generic union is the union's too: `eq` over `Result<Int, Str>` can
 be declared only where `Result` is, in std. A union written out, and the optional of a union (`Key?`), is declared nowhere
 as a whole, so the rule there is per arm: **an operator (`eq`, `cmp`, `plus`, `minus`, `times`, `divide`, `rem`, `pow`,
@@ -2146,20 +2146,20 @@ its union (`Json.Object`), is defined where the union is, so `to_str(json: Json.
 is spelled.
 
 **`None` is neutral**: it neither makes nor breaks a home, so `eq(a: Json?, b: Json?)` belongs in
-`json.sv`. The one operator it rules out is one taking nothing but `None`. `std.core.union` is the one
+`json.sv`. The one operator it rules out is one taking nothing but `None`. `std/core/union` is the one
 module the rule does not apply to; it holds the optional's `eq<T>(a: T?, b: T?)` and `hash<T>(value:
-T?)`. Tuples' and function types' operators stay in `std.core.basic`, arrays' in `std.core.array`.
+T?)`. Tuples' and function types' operators stay in `std/core/basic`, arrays' in `std/core/array`.
 
 | declaration | where | allowed |
 |---|---|---|
 | `to_str(j: Json)`, `Json = Num \| Txt \| Nul` | `json.sv`, which declares the three structs | yes |
-| `eq<T, E>` over `Result<T, E>` | `std.core.result`, which declares `Result` | yes |
+| `eq<T, E>` over `Result<T, E>` | `std/core/result`, which declares `Result` | yes |
 | `eq(a: Json?, b: Json?)` | `json.sv`: `None` is neutral | yes |
 | `eq` on `type StrOrInt = Str \| Int` | the file declaring `StrOrInt` | yes: the union is its own |
 | `eq` over `Str \| Int` written out | a file of yours: `Str` and `Int` are std's | no |
 | `eq(a: None, b: None)` | a file of yours | no |
 | `eq` over `Result<Int, Str>` | a file of yours: `Result` is std's | no |
-| `type Key = Json \| Str : Hashed<self> by auto` | `json.sv` | yes: `Key` is declared there |
+| `type Key = Json \| Str : Hashed<self> by auto/` | `json.sv` | yes: `Key` is declared there |
 
 **Why a name is enough.** A named union is a type of its own, not another spelling of its arms, so an
 `eq` declared on `StrOrInt` is `StrOrInt`'s alone: a second union of the same arms, or the arms
@@ -2171,7 +2171,7 @@ declare. A named union's own functions come with it by import, so in a file that
 `Json`, `"${j}"` does not reach `Json`'s own `to_str`.
 
 **A named union declares its operators, and a free union has none.** Nothing is derived for a named union: its
-`to_str`, `eq` and the rest are declared in its body, or at the top level of its module, or with `by auto` (which
+`to_str`, `eq` and the rest are declared on it (`fn Json.to_str`), or with `by auto/` (which
 counts as declaring them). A free union has no interpolation and no operator. An interpolated union is the call `to_str(u)`, never split arm by
 arm; write `"${to_str(u) over *}"` where that is meant.
 

@@ -8,8 +8,8 @@ one for tests, or either confined to one directory. The code that reads and
 writes does not change.
 
 ```salvo
-import std/fs
-import std/fs/path
+import std/fs/
+import std/fs/path/
 
 fn word_count(name: Str) [Fs] -> Int => name {
     let text = read_to_str(path(name))   // Result<Str, Checked<FsError>>
@@ -44,33 +44,33 @@ model; the module pages list every operation:
 
 | Module | What it holds |
 |---|---|
-| [`std.fs`](../../lib/std/fs.sv) | the [`Fs`](../../lib/std/fs.sv#effect-fs) effect (operations on paths), [`FsError`](../../lib/std/fs.sv#type-fserror), the one-call reads and writes |
-| [`std.stream`](../../lib/std/stream.sv) | the [`Streams`](../../lib/std/stream.sv#effect-streams) effect, [`InStream`](../../lib/std/stream.sv#struct-instream)/[`OutStream`](../../lib/std/stream.sv#struct-outstream), [`StreamError`](../../lib/std/stream.sv#type-streamerror), [`lines`](../../lib/std/stream.sv#fn-lines) and [`chunks`](../../lib/std/stream.sv#fn-chunks) |
-| [`std.fs.path`](../../lib/std/fs/path.sv) | [`Path`](../../lib/std/fs/path.sv#struct-path) and its operations |
-| [`std.fs.host`](../../lib/std/fs/host.sv), [`std.stream.host`](../../lib/std/stream/host.sv) | the machine's filesystem and streams |
-| [`std.fs.mem`](../../lib/std/fs/mem.sv) | [`MemFs`](../../lib/std/fs/mem.sv#handler-memfs), an in-memory filesystem for tests |
-| [`std.fs.restricted`](../../lib/std/fs/restricted.sv) | [`RestrictedFs`](../../lib/std/fs/restricted.sv#handler-restrictedfs), a filesystem confined to one directory |
+| [`std/fs`](../../lib/std/fs.sv) | the [`Fs`](../../lib/std/fs.sv#effect-fs) effect (operations on paths), [`FsError`](../../lib/std/fs.sv#type-fserror), the one-call reads and writes |
+| [`std/stream`](../../lib/std/stream.sv) | the [`Streams`](../../lib/std/stream.sv#effect-streams) effect, [`InStream`](../../lib/std/stream.sv#struct-instream)/[`OutStream`](../../lib/std/stream.sv#struct-outstream), [`StreamError`](../../lib/std/stream.sv#type-streamerror), [`lines`](../../lib/std/stream.sv#fn-lines) and [`chunks`](../../lib/std/stream.sv#fn-chunks) |
+| [`std/fs/path`](../../lib/std/fs/path.sv) | [`Path`](../../lib/std/fs/path.sv#struct-path) and its operations |
+| [`std/fs/host`](../../lib/std/fs/host.sv), [`std/stream/host`](../../lib/std/stream/host.sv) | the machine's filesystem and streams |
+| [`std/fs/mem`](../../lib/std/fs/mem.sv) | [`MemFs`](../../lib/std/fs/mem.sv#handler-memfs), an in-memory filesystem for tests |
+| [`std/fs/restricted`](../../lib/std/fs/restricted.sv) | [`RestrictedFs`](../../lib/std/fs/restricted.sv#handler-restrictedfs), a filesystem confined to one directory |
 
 ## Two effects: `Fs` and `Streams`
 
 The filesystem is two effects, layered.
 
-* **`Streams`** (module `std.stream`) owns the stream tokens
+* **`Streams`** (module `std/stream`) owns the stream tokens
   `InStream`/`OutStream` and every operation on them (the reads, the writes,
   `in_position`, `out_position`, `in_close`, `out_close`), whoever opened the stream: a file, a network body, a
   buffer.
-* **`Fs`** (module `std.fs`) is the operations on *paths*; opening one mints a
+* **`Fs`** (module `std/fs`) is the operations on *paths*; opening one mints a
   stream into the `Streams` bound around it.
 
 `Streams` is a **prerequisite** of `Fs` (`effect Fs [Streams]`), so wherever
 `Fs` is, `Streams` is, and a program that reads a file still declares `[Fs]`
 alone.
 
-Both are **imported, not implicit**: `import std/fs` brings the path surface
-and `import std/stream` the stream one (a program that names `InStream` or
+Both are **imported, not implicit**: `import std/fs/` brings the path surface
+and `import std/stream/` the stream one (a program that names `InStream` or
 `StreamError` imports it). Each implementation is its own module:
-`std.stream.host` and `std.fs.host` for the machine's, `std.fs.mem` for an
-in-memory fake of both, `std.fs.restricted` for a sandbox. A whole-module
+`std/stream/host` and `std/fs/host` for the machine's, `std/fs/mem` for an
+in-memory fake of both, `std/fs/restricted` for a sandbox. A whole-module
 import names one module, so a test that fakes the filesystem never mentions
 the host's, and a program that never opens a file links none of it.
 
@@ -151,10 +151,10 @@ The composition root is where the filesystem is chosen: streams first, since
 `Fs` needs them bound.
 
 ```salvo
-import std/fs
-import std/fs/path
-import std/fs/host
-import std/stream/host
+import std/fs/
+import std/fs/path/
+import std/fs/host/
+import std/stream/host/
 
 fn main() [use] {
     use StdConsole()
@@ -189,10 +189,10 @@ Two more handlers ship beside the surface, each in its own module, and neither
 is a special case of anything:
 
 ```salvo
-import std/fs
-import std/fs/path
-import std/fs/mem
-import std/fs/restricted
+import std/fs/
+import std/fs/path/
+import std/fs/mem/
+import std/fs/restricted/
 
 fn main() [use] {
     use StdConsole()
@@ -291,12 +291,12 @@ while reading {
 Or hand the loop over: [`chunks(s, size)`](../../lib/std/stream.sv#fn-chunks)
 is an iterator over a stream's bytes (a fresh buffer per step) as
 [`lines(s)`](../../lib/std/stream.sv#fn-lines) is over its lines; both are
-`std.stream`'s, since they work on any stream. The one-shots keep the buffer
+`std/stream`'s, since they work on any stream. The one-shots keep the buffer
 out of sight entirely: [`copy_stream(s, w)`](../../lib/std/stream.sv#fn-copy_stream)
-(`std.stream`'s), and [`copy_file(from, to)`](../../lib/std/fs.sv#fn-copy_file),
+(`std/stream`'s), and [`copy_file(from, to)`](../../lib/std/fs.sv#fn-copy_file),
 [`read_to_bytes(path)`](../../lib/std/fs.sv#fn-read_to_bytes) and
 [`write_bytes_to(path, data)`](../../lib/std/fs.sv#fn-write_bytes_to)
-(`std.fs`'s).
+(`std/fs`'s).
 
 ## Reading without blocking
 
@@ -333,10 +333,10 @@ be piped into a file opened with `open_write`, and a file opened with
 ## Paths
 
 A path is a value of its own, [`Path`](../../lib/std/fs/path.sv#struct-path),
-from `import std/fs/path`, so path operations stay out of `Str`'s way:
+from `import std/fs/path/`, so path operations stay out of `Str`'s way:
 
 ```salvo
-import std/fs/path
+import std/fs/path/
 
 let db = path("/var/data/board.db")
 let dir = parent(db)              // Path?: /var/data

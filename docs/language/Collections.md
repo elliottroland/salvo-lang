@@ -3,18 +3,18 @@
 ## Overview
 
 The standard library has a small set of collections, all generic over their
-element type and all part of `std.core`, so every file sees them without an
+element type and all part of `std/core`, so every file sees them without an
 import:
 
 | Type | What it is | Module |
 |---|---|---|
-| `List<T>` | an ordered sequence, read by index and grown at the end | [std.core.list](../../lib/std/core/list.sv) |
-| `Set<T>` | distinct elements, in insertion order | [std.core.set](../../lib/std/core/set.sv) |
-| `Map<K, V>` | values by key, in insertion order | [std.core.map](../../lib/std/core/map.sv) |
-| `SortedSet<T>`, `SortedMap<K, V>` | a set and a map kept in order | [std.core.sorted](../../lib/std/core/sorted.sv) |
-| `Deque<T>` | a queue with two ends | [std.core.deque](../../lib/std/core/deque.sv) |
-| `IntBuffer`, `LongBuffer` | fixed-length runs of numbers | [std.core.buffer](../../lib/std/core/buffer.sv) |
-| `Array<T>` | an array, the fixed-size sequence a variadic parameter receives | [std.core.array](../../lib/std/core/array.sv) |
+| `List<T>` | an ordered sequence, read by index and grown at the end | [std/core/list](../../lib/std/core/list.sv) |
+| `Set<T>` | distinct elements, in insertion order | [std/core/set](../../lib/std/core/set.sv) |
+| `Map<K, V>` | values by key, in insertion order | [std/core/map](../../lib/std/core/map.sv) |
+| `SortedSet<T>`, `SortedMap<K, V>` | a set and a map kept in order | [std/core/sorted](../../lib/std/core/sorted.sv) |
+| `Deque<T>` | a queue with two ends | [std/core/deque](../../lib/std/core/deque.sv) |
+| `IntBuffer`, `LongBuffer` | fixed-length runs of numbers | [std/core/buffer](../../lib/std/core/buffer.sv) |
+| `Array<T>` | an array, the fixed-size sequence a variadic parameter receives | [std/core/array](../../lib/std/core/array.sv) |
 
 `List`, `Set` and `Map` are the everyday ones. Each is built by a constructor
 named after its type, is immutable unless it is asked for as `Mut`, and is
@@ -167,7 +167,7 @@ value each element becomes. Duplicate keys are last-wins everywhere.
 A [`List`](../../lib/std/core/list.sv#type-list) is read by index with `get`
 and grown at the end with `add` (on a `Mut List`). `for x in xs` walks it in
 order. The whole surface is on the
-[std.core.list](../../lib/std/core/list.sv) page; what follows is how its
+[std/core/list](../../lib/std/core/list.sv) page; what follows is how its
 operations behave.
 
 ### Taking elements out
@@ -285,15 +285,15 @@ over its own `T` writes `T !canbe Mut` too.
 A struct or a named union joins in by *having the functions*:
 
 ```salvo
-struct Point : Ordered<self> by auto, Hashed<self> by auto {
+struct Point : Ordered<self> by auto/, Hashed<self> by auto/ {
     x: Int,
     y: Int
 }
 ```
 
-[`Hashed<self> by auto`](../../lib/std/core/compare.sv#fns-hashed) writes the
+[`Hashed<self> by auto/`](../../lib/std/core/compare.sv#fns-hashed) writes the
 `hash` and `eq` that make it a `Set` element and a `Map` key;
-[`Ordered<self> by auto`](../../lib/std/core/compare.sv#fns-ordered) writes the
+[`Ordered<self> by auto/`](../../lib/std/core/compare.sv#fns-ordered) writes the
 `cmp` that gives it `<`, `<=`, `>` and `>=` and makes it a key of the sorted
 collections. Both are checked where they are written: a `canbe Mut` struct is
 refused (a value that changed while a collection held it would corrupt that
@@ -301,7 +301,7 @@ collection), and every field has to have the capability too, reported at the
 field. A `List` or a tuple compares lexicographically. See
 [Comparison, equality and hashing](Comparison-and-Hashing.md) for the whole
 story, including hand-written implementations, and
-[Compile-time functions](Compile-Time-Functions.md) for what `by auto` writes.
+[Compile-time functions](Compile-Time-Functions.md) for what `by auto/` writes.
 
 ### The identity a container is keyed by
 
@@ -403,7 +403,7 @@ says it on `add`'s behalf, in its own body (see
 
 `NonEmpty` is not only about lists. It is about anything with a `size`
 (`List`, `Set`, `Map`, `SortedSet`, `SortedMap`, `Deque`, `Str`), because it is
-**one generic qualifier**, in `std.core.nonempty`:
+**one generic qualifier**, in `std/core/nonempty`:
 
 ```salvo
 export qualifier NonEmpty<T canbe linear> for T {
@@ -514,7 +514,7 @@ message that would carry one to another node is refused.
 
 ## Buffers
 
-[std.core.buffer](../../lib/std/core/buffer.sv) has two fixed-length runs of
+[std/core/buffer](../../lib/std/core/buffer.sv) has two fixed-length runs of
 numbers, [`IntBuffer`](../../lib/std/core/buffer.sv#type-intbuffer) and
 [`LongBuffer`](../../lib/std/core/buffer.sv#type-longbuffer): the index tables
 a hash structure probes, where a `List<Int>` would box every slot on the JVM.
@@ -543,7 +543,7 @@ An array (`Array<T>`) is a fixed-size sequence, and it exists mostly for the
 *variadic* boundary: `...elems: Array<T>` is what a variadic parameter receives
 ([Lambdas and variadics](Lambdas-and-Variadics.md)). Arrays have no literal
 syntax, and `List(1, 2)` builds a list, not an array, so arrays are constructed
-by function ([std.core.array](../../lib/std/core/array.sv)). The type is
+by function ([std/core/array](../../lib/std/core/array.sv)). The type is
 written like any other container's: `Array<Mut Player>` is an array of
 mutable players, and `Array<Int>?` an optional array.
 

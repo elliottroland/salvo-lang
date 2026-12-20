@@ -139,7 +139,7 @@ Salvo has one.
 ## What a dump prints: the program after expansion
 
 Before names are resolved, the compiler rewrites parts of your program into
-plain Salvo. A `by` clause or an obligation's `by auto` is **stamped**: the
+plain Salvo. A `by` clause or an obligation's `by auto/` is **stamped**: the
 comptime fn it names is instantiated at your type, and its body becomes the
 body of a fn of your module. A comptime call `[to_json(t.[field])]` stamps a
 **hidden fn** and calls it. An `iter fn` becomes a struct and two fns, a
@@ -152,7 +152,7 @@ its decisions shown like any other code.
 Take a struct whose comparison is stamped:
 
 ```salvo
-struct Point : Ordered<self> by auto {
+struct Point : Ordered<self> by auto/ {
     x: Int
     y: Int
 }
@@ -164,14 +164,14 @@ fn main() [use] {
 }
 ```
 
-Its resolve dump shows the `cmp` that `by auto` stamped, back in the
+Its resolve dump shows the `cmp` that `by auto/` stamped, back in the
 struct's body, under a comment saying where it came from: the comptime fn
 `cmp` of module `std.core.auto` (written at line 73 of `std/core/auto.sv`),
 stamped at `Point` for the `by` on line 1:
 
 ```text
 // main.sv — module main
-struct Point : Ordered<self> by auto {
+struct Point : Ordered<self> by auto/ {
     x: Int
     y: Int
 
@@ -345,9 +345,9 @@ export fn describe(n: Int) -> Str {
 and `main` imports them and declares a `describe` of its own:
 
 ```salvo
-import shapes.Point as P
-import shapes.show
-import shapes.describe
+import shapes/Point as P
+import shapes/show
+import shapes/describe
 
 fn describe(s: Str) -> Str => !s {
     return s
@@ -371,9 +371,9 @@ reported as an error on stderr:
 
 ```text
 // main.sv — module main
-import shapes.Point as P
-import shapes.show
-import shapes.describe
+import shapes/Point as P
+import shapes/show
+import shapes/describe
 
 fn describe(s: Str) -> Str => !s {
     return s#{5:13}

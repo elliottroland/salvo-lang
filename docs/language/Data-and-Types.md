@@ -70,7 +70,7 @@ for the scalars are written as the host's operators (see
 [Comparison, equality and hashing](Comparison-and-Hashing.md#what-an-operator-calls)).
 `Bytes`, `None` and `Str` (below) are not basic types, so every operation on
 them is a function call. The scalars and their conversions are documented in
-[std.core.basic](../../lib/std/core/basic.sv).
+[std/core/basic](../../lib/std/core/basic.sv).
 
 ### Bytes
 
@@ -91,7 +91,7 @@ rather than a buffer's. Like `Str` it comes in two shapes:
 
 `bytes_of(...)` and `mut_bytes(...)` construct one. `to_bytes(str)` and
 `str_of_bytes(data)` bridge to text, in UTF-8, and the decoding is strict. The
-module page, [std.core.bytes](../../lib/std/core/bytes.sv), has examples.
+module page, [std/core/bytes](../../lib/std/core/bytes.sv), has examples.
 
 ## Arithmetic
 
@@ -243,7 +243,7 @@ Mixing the integer and the floating-point classes never happens implicitly:
 [`to_long`](../../lib/std/core/basic.sv#fn-to_long),
 [`to_float`](../../lib/std/core/basic.sv#fn-to_float) and
 [`to_double`](../../lib/std/core/basic.sv#fn-to_double) are declared in
-`std.core.basic` for every source width. They truncate toward zero and saturate
+`std/core/basic` for every source width. They truncate toward zero and saturate
 at the target's bounds, identically on both backends, except that
 `to_int(Long)` keeps the low 32 bits.
 
@@ -294,7 +294,7 @@ let str: Str = "hello, world!"
 There is no equivalent of Rust's string-slice type `str`. Text is put together
 by **interpolation**: `"${expr}"` inside a literal inserts the text of a value.
 The string functions (`size`, `split`, `trim`, `index_of`, `replace` and the
-rest) are documented in [std.core.string](../../lib/std/core/string.sv), the
+rest) are documented in [std/core/string](../../lib/std/core/string.sv), the
 module that governs how strings behave.
 
 ### Building a string: `Mut Str`
@@ -313,7 +313,7 @@ set(text, 0, 'H')          // answers whether it wrote; ignorable
 println(text)              // Hello, world!
 ```
 
-Everything else in `std.core.string` takes a plain `Str`, and a `Mut Str`
+Everything else in `std/core/string` takes a plain `Str`, and a `Mut Str`
 reaches all of it by *dropping* its `Mut`, as any qualifier can be dropped:
 `size(text)`, `trim(text)` and `text == other` all work.
 
@@ -356,11 +356,11 @@ an error at the call.
 
 A union is interpolated by the same call, `to_str(u)`, so it needs a `to_str`
 that takes it whole. Nothing makes one up from the arms: a named union declares
-its text in its body, where `: ToStr<self> by auto` writes the one that prints
+its text (`fn Json.to_str`), or `: ToStr<self> by auto/` writes the one that prints
 the arm the value holds, by that arm's own `to_str`:
 
 ```salvo
-type IntOrStr = Int | Str : ToStr<self> by auto
+type IntOrStr = Int | Str : ToStr<self> by auto/
 
 fn show(u: IntOrStr) [Console] {
     println("${u}")      // `3`, or the text itself
@@ -396,12 +396,12 @@ where it is wanted (`to_str = as_hex`). The rule is the same for every
 operator; [Comparison, equality and hashing](Comparison-and-Hashing.md#one-per-type-where-an-operator-is-declared)
 has it whole.
 
-**A struct can get a generated `to_str`.** `: ToStr<self> by auto` writes a
+**A struct can get a generated `to_str`.** `: ToStr<self> by auto/` writes a
 `to_str` that renders the struct in the shape its literal has, identical on
 both backends:
 
 ```salvo
-struct Person : ToStr<self> by auto { name: Str, age: Int }
+struct Person : ToStr<self> by auto/ { name: Str, age: Int }
 println("${Person {name: "ann", age: 3}}")    // Person { name: ann, age: 3 }
 ```
 
@@ -409,10 +409,10 @@ Each field is interpolated in turn, so a nested struct renders with its own
 `to_str`, and needs one, or the error lands on that field. A `to_str` written
 by hand is the other way in. The format is the language's own on purpose:
 leaving it to each target would print different text on the JVM than in Rust.
-How `by auto` works is [Compile-time functions](Compile-Time-Functions.md).
+How `by auto/` works is [Compile-time functions](Compile-Time-Functions.md).
 
 **Declaring the obligation is optional.** A type may say
-[`: ToStr<self>`](../../lib/std/core/basic.sv#fns-tostr) without `by auto`.
+[`: ToStr<self>`](../../lib/std/core/basic.sv#fns-tostr) without `by auto/`.
 That does not change how interpolation works: it checks at the declaration that
 a matching `to_str` exists, so a missing one surfaces where the type is
 defined rather than where it is printed.
@@ -430,7 +430,7 @@ let ratio: Double? = from_str("2.5e-1") // 0.25
 let on: Bool? = from_str("yes")         // None: only `true` and `false`
 ```
 
-`std.core.string` has it for `Str`, `Int`, `Long`, `Double` and `Bool`, and
+`std/core/string` has it for `Str`, `Int`, `Long`, `Double` and `Bool`, and
 under the names `parse_int`, `parse_long`, `parse_double` and `parse_bool`.
 They accept the same text on every backend: an optional sign, digits, and for a
 `Double` a fraction and an exponent. Whitespace, `NaN`, `inf`, hex and type

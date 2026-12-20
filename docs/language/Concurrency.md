@@ -76,10 +76,10 @@ The pieces:
   reply, runs the block, and yields the answer. It needs no capability and no
   declaration.
 
-The module [`std.core.actor`](../../lib/std/core/actor.sv) documents the
+The module [`std/core/actor`](../../lib/std/core/actor.sv) documents the
 types and their guarantees (arrival order, when a send blocks, what happens
 on failure and at shutdown, what things cost), with a supervisor as a worked
-example. The scheduler underneath is [`std.runtime`](../../lib/std/runtime.sv),
+example. The scheduler underneath is [`std/runtime`](../../lib/std/runtime.sv),
 written in Salvo. This page explains the model: what work there is, where it
 runs, and how the same actors run across machines.
 
@@ -130,7 +130,7 @@ fn fetch(id: Int, out: Reply<Str>) [Db] -> None => !out {
 **Choosing the target.** Where several `send fn`s of the name are visible,
 the mint picks among them as a call picks among overloads: by the captures it
 is given, and by the answer the position wants. When two fit equally it is an
-error, and `replyto finish@reports("row", out)` names the module whose
+error, and `replyto reports/finish("row", out)` names the module whose
 `send fn` is meant.
 
 **Members in an effect's namespace.** A handler of several actor effects that
@@ -188,7 +188,7 @@ handler Gathering() for Gather {
 An answer to an actor's continuation joins the actor's queue like any
 message. A **gated** mint, `replyto! k(…)`, closes the actor's queue to
 everything but that answer until it arrives (see
-[`std.core.actor`](../../lib/std/core/actor.sv)).
+[`std/core/actor`](../../lib/std/core/actor.sv)).
 
 **A mint schedules nothing.** `replyto finish(…)` allocates a token and
 decides *where* the continuation will run; the body runs only when someone
@@ -254,7 +254,7 @@ subsequent wait, so "wire it and forget it" is the one shape that quietly
 does nothing. Place the work `on` a pool with workers of its own if it must
 proceed regardless of what `main` does next. (The program ends when `main`
 returns, whatever else is still running; see Shutdown in
-[`std.core.actor`](../../lib/std/core/actor.sv).)
+[`std/core/actor`](../../lib/std/core/actor.sv).)
 
 **What a wait serves** is worth being precise about, because it is
 asymmetric:
@@ -289,7 +289,7 @@ asymmetric:
 An actor that faults dies, and whoever watches it is sent an
 [`Exit`](../../lib/std/core/actor.sv#struct-exit); supervision is written in
 Salvo on top of `watch` (the Failure section of
-[`std.core.actor`](../../lib/std/core/actor.sv) has an example).
+[`std/core/actor`](../../lib/std/core/actor.sv) has an example).
 
 ## Knowing when the work is done: `on_idle`
 
@@ -355,7 +355,7 @@ The layers, bottom up:
 5. a group of actors across those nodes;
 6. a way to bind such a group where a program expects one effect.
 
-Each layer is ordinary Salvo in module [`std.net`](../../lib/std/net.sv),
+Each layer is ordinary Salvo in module [`std/net`](../../lib/std/net.sv),
 whose docs have a complete server and client, and each runs unchanged over
 an in-memory transport, which is how a two-node program runs in one process
 and prints the same thing on both backends.
@@ -366,7 +366,7 @@ At the bottom is module `net`'s transport: bytes between two **endpoints**
 ([`NodeEndpoint`](../../lib/std/net.sv#struct-nodeendpoint)).
 
 ```salvo
-import std/net
+import std/net/
 
 handler Receiving() [Console] for Ordered Inbound {           // frames arrive as messages
     mailbox { capacity: 16 }
@@ -430,7 +430,7 @@ struct Frame { title: Str, canvas: Canvas }       // therefore none either, tran
 
 - [`encode(value)`](../../lib/std/codec.sv#fn-encode) answers the bytes and
   [`decode<Point>(data)`](../../lib/std/codec.sv#fn-decode) reads them back
-  (both from `import std/codec`), `None` when the bytes are not a well-formed
+  (both from `import std/codec/`), `None` when the bytes are not a well-formed
   `Point`. Both are refused at the call for a type with no wire form, naming
   the field or declaration that stops it.
 - std's process-local handles, `Pool` and the file streams, are `noremote` by
@@ -519,7 +519,7 @@ member of its own, registered in its `init` with
 A watcher that subscribes to a node group hears first of every node already
 known, then of every arrival and departure. A node that calls `leave()` on
 its node group tells every peer; a node that stops without leaving is not
-noticed yet (see Nodes leaving in [`std.net`](../../lib/std/net.sv)).
+noticed yet (see Nodes leaving in [`std/net`](../../lib/std/net.sv)).
 
 ### Actor groups
 
@@ -707,7 +707,7 @@ std has three, each generic over the protocol it routes, so the group is all
 it is told:
 
 ```salvo
-import std/net/shard
+import std/net/shard/
 
 actor effect Inventory {
     send fn reserve(ShardKey sku: Str, qty: Int, out: Reply<Str>) => !sku, !out
@@ -727,7 +727,7 @@ checkout(List("apple", "pear", "apple"))   // "apple" lands on the same shard bo
   takes the lightest queue, local members first when asked.
 - **[`Sharded(group)`](../../lib/std/net.sv#handler-sharded)** takes the
   member that owns the message's key: the `key` fn in scope, which
-  [`std.net.shard`](../../lib/std/net/shard.sv) stamps from a
+  [`std/net/shard`](../../lib/std/net/shard.sv) stamps from a
   [`ShardKey`](../../lib/std/net/shard.sv#qualifier-shardkey) mark before a
   send fn's parameter (a message whose member marks none goes to the first
   member; a member may mark one). Two sends for the same key land on the same

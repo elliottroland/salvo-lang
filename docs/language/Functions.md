@@ -336,7 +336,7 @@ core                    // implicitly visible, least specific
 explicit imports        // `import lib/describe`
 this module's own declarations
 the function's own scope    // fn-typed parameters, locals, implicit parameters, effect members
-inner scopes                // a `rename` in a block, a local in a block
+inner scopes                // a local in a block
 ```
 
 Scope decides what is *visible*, not what a call means. Every overload that
@@ -356,9 +356,9 @@ size("abcd")                 // 4: core's, the only one that fits
 ```
 
 If you mean to work with your own overload throughout a module, take it out
-of the shared name: `rename fn size2 = size(list: List<T>)`, or `import …
-as` for an imported one. Both leave the calls selector-free, which is the
-point.
+of the shared name: declare it under a name of its own or in a namespace
+(`fn Lists.size`), or `import … as` for an imported one. Both leave the
+calls free of a module path, which is the point.
 
 A local variable is different: it is not an overload but a value, so it
 hides every function of that name outright, and `@` is how you reach one
@@ -449,28 +449,28 @@ a suffix that fits two modules (`list/` with a `std/core/list` and a
 `import` writes the whole path: it says where a name comes from. See
 [Writing a name](Names-and-Modules.md#writing-a-name).
 
-**`rename` gives one overload a name of its own**, which is how an
+**A namespace gives one overload a name of its own**, which is how an
 ambiguity is settled:
 
 ```salvo
-fn label(n: Even Int) -> Str => n { return "even" }
-fn label(n: Small Int) -> Str => n { return "small" }
+qualifier Even for Int {
+    fn qualifies(n: Int) -> Bool { return n % 2 == 0 }
+}
 
-rename fn label_small = label(n: Small Int)
+qualifier Small for Int {
+    fn qualifies(n: Int) -> Bool { return n < 10 }
+}
 
-label(n)         // the `Even` overload: the only one still called `label`
-label_small(n)   // the other one
+fn Even.label(n: Even Int) -> Str => n { return "even" }
+fn Small.label(n: Small Int) -> Str => n { return "small" }
+
+Even.label(n)    // the `Even` overload
+Small.label(n)   // the other one
 ```
 
-A rename is not an alias: from that point on the renamed overload answers
-*only* to the new name. The parameter list repeats one overload's parameters
-exactly (same names, same types, type parameters positional) and may not
-mention effects, deductions or a return type, so a rename cannot single out
-one of a set of overloads that differ only in their return type. A rename at
-module level applies to the whole module; written inside a function or a
-block it applies from that line to the end of that scope, loops and lambdas
-included. It is not importable: taking an overload out of a shared name is
-the consumer's decision to make.
+A function declared in a namespace is called by its full name, which names it
+alone, whatever else is called `label`. A namespace is importable, so a consumer
+takes in the overloads it wants ([Names and modules](Names-and-Modules.md#namespaces)).
 
 ### Overloading by return type
 
@@ -526,7 +526,7 @@ called as `apply_any(kind)`), the same two fit and the use is the same error.
 So an imported `tag(v: Int)` beside a `tag<T>(v: T)` of your own wins by
 name exactly as `tag(1)` picks it, and a `tag(v: Int)` of your own beside
 the imported one is ambiguous by name as it is at a call: write
-`apply(tag@main, 1)` or `apply(tag@lib, 1)`, or rename one.
+`apply(main/tag, 1)` or `apply(lib/tag, 1)`, or give one a namespace.
 
 `f over P` at a call argument is not passing `f` by name: it stands
 for a lambda whose body is the call `f(…) over P`, so each part chooses its
@@ -536,7 +536,7 @@ function](Unions.md#passing-a-carved-function-f-over-p)).
 **Filling an implicit parameter** is the same query against a type rather
 than an argument list, so it follows the same rule: every visible overload
 that fits competes, the most specific signature wins, and no single winner
-is an error. A renamed overload no longer fills an implicit of its old name.
+is an error.
 
 ```salvo
 struct Foo { n: Int }

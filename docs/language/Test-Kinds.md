@@ -7,7 +7,7 @@ with what set up, and what counts as a pass. You have met three of them in
 [Testing](Testing.md): a plain `test "name"`, `test actor`, and `test
 property`. None of them is built into the compiler. Each is a
 [compile-time function](Compile-Time-Functions.md) written in Salvo, in
-[`std.test.kinds`](../../lib/std/test/kinds.sv), and you can write more.
+[`std/test/kinds`](../../lib/std/test/kinds.sv), and you can write more.
 
 A kind is a `comptime fn` whose first parameter is a `Test`. The `test`
 declaration that names it is the call:
@@ -17,7 +17,7 @@ declaration that names it is the call:
 comptime fn repeated(test: Test, times: Int = 2, runtime: Str = "threaded") [use] -> Verdict {
     let i = 0
     while i < times {
-        let failure = trapped_by@std.test(() -> {
+        let failure = std/test/trapped_by(() -> {
             let outcome = try {
                 [test.body]()
             }
@@ -26,7 +26,7 @@ comptime fn repeated(test: Test, times: Int = 2, runtime: Str = "threaded") [use
                     None
                 }
                 is Err why {
-                    copy@basic(why.message)
+                    basic/copy(why.message)
                 }
             }
         })
@@ -127,15 +127,15 @@ a few things differ from ordinary code.
 
 **Qualify the names the template uses.** A name in a template is looked up at
 the block that uses it, which may be in another module with other names in
-scope. `trapped_by@std.test` and `copy@basic` name the module a function comes
-from, as the kinds in `std.test.kinds` do. Functions from the *test's* module,
+scope. `std/test/trapped_by` and `basic/copy` name the module a function comes
+from, as the kinds in `std/test/kinds` do. Functions from the *test's* module,
 such as a generator the user wrote, are reached with `@[site]`:
 `gen@[site]()`.
 
 **Catch the body's failures yourself.** The body ends at its first failing
 assertion by throwing a `Failure`. A kind that must carry on, or must report
 something of its own, calls the body inside `try`, and a trap (a failed
-`assert!`) inside `trapped_by@std.test`, as `plain` does. A kind that lists
+`assert!`) inside `std/test/trapped_by`, as `plain` does. A kind that lists
 `spawn` cannot do the second, because a lambda cannot spawn; it takes only the
 `try`, and a trap in its own frame ends the process, which the runner recovers
 from in a fresh one.
@@ -149,7 +149,7 @@ and shrinks a failure.
 ```salvo
 no-check
 [for p in test.params] {
-    let [p]: [p.type] = draw_with@std.test.random<[p.type]>(rng, gen@[site]())
+    let [p]: [p.type] = std/test/random/draw_with<[p.type]>(rng, gen@[site]())
 }
 [test.body]([...for p in test.params] { [p] })
 ```
@@ -165,7 +165,7 @@ by the tests of `counter.test.sv`. Sharing a kind between modules, with a
 common test-support module the annexes import, is not built yet.
 
 **In std, for the kinds std ships.** `plain`, `actor` and `property` live in
-[`std.test.kinds`](../../lib/std/test/kinds.sv), which every annex imports
+[`std/test/kinds`](../../lib/std/test/kinds.sv), which every annex imports
 without writing it.
 
 ## What does not work yet

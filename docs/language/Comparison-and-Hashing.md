@@ -19,11 +19,11 @@ has `Ord`, `Eq` and `Hash` traits to implement, and Java has `compareTo`,
 right name and shape declared for the type.
 
 The basic types, strings, lists and tuples come with theirs. A struct of
-your own either asks for the usual field-by-field ones with `by auto`, or
+your own either asks for the usual field-by-field ones with `by auto/`, or
 declares its own:
 
 ```salvo
-struct Point : Ordered<self> by auto, Hashed<self> by auto {
+struct Point : Ordered<self> by auto/, Hashed<self> by auto/ {
     x: Int,
     y: Int
 }
@@ -53,8 +53,8 @@ fn main() [use] -> None {
 ```
 
 `: Ordered<self>` and `: Hashed<self>` name **groups** of functions declared
-in [`std.core.compare`](../../lib/std/core/compare.sv): a promise, checked
-where the type is declared, that the functions exist. `by auto` asks the
+in [`std/core/compare`](../../lib/std/core/compare.sv): a promise, checked
+where the type is declared, that the functions exist. `by auto/` asks the
 standard library to write them.
 
 Because a capability is a function in scope rather than a property of the
@@ -80,7 +80,7 @@ the containers that hold an ordering or a hash.
 ## The three groups
 
 The three capabilities are declared exactly this way, in
-[`std.core.compare`](../../lib/std/core/compare.sv):
+[`std/core/compare`](../../lib/std/core/compare.sv):
 
 ```salvo
 fns Ordered<T> { fn cmp(a: T, b: T) -> Int }
@@ -123,37 +123,26 @@ everything. That is the order a `SortedSet<Double>` keeps, and floats have no
 `hash`, so they are no `Set` elements or `Map` keys.
 
 **Where they are declared.** The intrinsic types' `cmp` and `eq` are declared
-beside the types: the scalars' in [`std.core.basic`](../../lib/std/core/basic.sv),
-`Str`'s in [`std.core.string`](../../lib/std/core/string.sv), and `List`'s
+beside the types: the scalars' in [`std/core/basic`](../../lib/std/core/basic.sv),
+`Str`'s in [`std/core/string`](../../lib/std/core/string.sv), and `List`'s
 and the tuples' with theirs (see [Tuples and lists](#tuples-and-lists)). The
-hashes are in `std.core.compare`, with the groups.
+hashes are in `std/core/compare`, with the groups.
 
 ## Declaring them on your own type
 
-A type of your own joins in by declaring the function. A function **declared
-on a type** travels with it, and there are two ways to declare one on a
-struct: inside its body, or as your file's answer to an obligation it states.
-
-```salvo
-struct Person {
-    name: Str,
-    age: Int
-
-    fn cmp(a: Person, b: Person) -> Int {
-        return cmp(a.age, b.age)
-    }
-}
-```
+A type of your own joins in by declaring the function **on the type**: a
+top-level function whose head names the type (`fn Person.cmp`). It is the
+file's answer to an obligation the type states, or it stands alone.
 
 ```salvo
 struct Person : Ordered<self> { name: Str, age: Int }
 
-fn cmp(a: Person, b: Person) -> Int {
+fn Person.cmp(a: Person, b: Person) -> Int {
     return cmp(a.age, b.age)
 }
 ```
 
-Both declare `cmp` *on* `Person`, and either way it is an ordinary function:
+That declares `cmp` *on* `Person`, and it is an ordinary function:
 `cmp(p, q)` and `p.cmp(q)` reach it, and it takes part in overload ranking
 like anything else. What attachment adds is that it **travels with the
 type**. A module that imports `Person` gets its `cmp` too, so "orderable"
@@ -165,11 +154,9 @@ The obligation form is also a check: `: Ordered<self>` says at the
 declaration that a matching `cmp` exists, rather than failing at some distant
 use.
 
-**Visibility.** A function inside the body takes the struct's own visibility.
-Writing `export` on it is an error, because it is contained in the struct. A
-*detached* fulfilment is its own declaration, so if the type is exported it
-must say `export` too; otherwise the capability would be unreachable in the
-modules that can use the type.
+**Visibility.** A function declared on a type is its own declaration, so if the
+type is exported it must say `export` too; otherwise the capability would be
+unreachable in the modules that can use the type.
 
 **Naming one.** `Person.cmp` names the `cmp` declared in `Person`'s
 namespace, at a call and as a value:
@@ -181,20 +168,20 @@ let younger = min_of(ada, bob, cmp = Person.cmp)
 
 <!-- removed by naming P8a: the `cmp@Person` selector spelling -->
 
-## Stamping them: `by auto`
+## Stamping them: `by auto/`
 
 For the everyday case, comparing the fields in order, you do not write the
-bodies at all. `by auto` **stamps** them from the standard library's
+bodies at all. `by auto/` **stamps** them from the standard library's
 compile-time functions:
 
 ```salvo
-struct Point : Ordered<self> by auto, Hashed<self> by auto { x: Int, y: Int }
+struct Point : Ordered<self> by auto/, Hashed<self> by auto/ { x: Int, y: Int }
 ```
 
 `by X` on an obligation says where the members come from: `X` is a module
 holding a `comptime fn` per member (`auto` is
-[`std.core.auto`](../../lib/std/core/auto.sv), nameable without an import
-because it is in `std.core`), and each is instantiated at this type. What
+[`std/core/auto`](../../lib/std/core/auto.sv), nameable without an import
+because it is in `std/core`), and each is instantiated at this type. What
 comes out is an ordinary function in `Point`'s namespace: `Point.cmp` is its
 full name (a bare `cmp(p, q)` reaches it as it reaches any namespaced function),
 and it travels with the type. A function of the same name and signature written
@@ -207,9 +194,9 @@ agree by construction.
 alias:
 
 ```salvo
-struct Manual : Ordered<self> by auto, Hashed<self> by auto { note: Str }
-struct Imported : Ordered<self> by auto, Hashed<self> by auto { feed: Str, n: Int }
-export type Source = Manual | Imported : Ordered<self> by auto, Hashed<self> by auto
+struct Manual : Ordered<self> by auto/, Hashed<self> by auto/ { note: Str }
+struct Imported : Ordered<self> by auto/, Hashed<self> by auto/ { feed: Str, n: Int }
+export type Source = Manual | Imported : Ordered<self> by auto/, Hashed<self> by auto/
 ```
 
 Arms order by their position as the union is spelled where it is stamped (here,
@@ -217,7 +204,7 @@ as declared), and two values in one arm by that arm's own `cmp`, so each arm has
 to have one (and an `eq` and a `hash` for `Hashed`). A named union inside it is
 one arm, compared by its own `eq`, and `eq` and `hash` tell arms apart by their
 type rather than their position. Arms declared with tags are told apart by
-the tag: with `type Shape = Circle Int | Square Int : Eq<self> by auto`,
+the tag: with `type Shape = Circle Int | Square Int : Eq<self> by auto/`,
 `Circle 1 == Square 1` is `false`, and two `Circle`s compare by `Int`'s `eq`.
 A named union is declared in its file, so it can be stamped this way whatever
 files its arms come from ([Unions](Unions.md#stamping-at-a-union)). A union
@@ -226,9 +213,9 @@ what it compares depends on the members of an instance's row, so you stamp at
 the instance, `fn eq(a: Outcome<Int, A | B>, b: Outcome<Int, A | B>) -> Bool
 by auto/eq`, where two different members are never equal.
 
-A named union also has a body, after the clause, in which its functions are
-declared on it as a struct's are: a hand-written member there meets the
-obligation, and so does a single `fn … by auto`, as below.
+A named union's functions are declared on it as a struct's are
+(`fn Source.cmp`): a hand-written one meets the obligation, and so does a single
+`fn … by auto/`, as below.
 
 **One function at a time.** `by` also works on one function, keeping its
 full signature, which is how a type mixes stamped and hand-written members.
@@ -240,33 +227,33 @@ people have equal names:
 struct Person : Hashed<self> {
     name: Str,
     age: Int
+}
 
-    fn eq(a: Person, b: Person) -> Bool by auto
+fn Person.eq(a: Person, b: Person) -> Bool by auto/eq
 
-    fn hash(value: Person) -> Long => value {
-        return hash(value.name)
-    }
+fn Person.hash(value: Person) -> Long => value {
+    return hash(value.name)
 }
 ```
 
-`: Hashed<self> by auto` is not what you want here, because it would stamp
+`: Hashed<self> by auto/` is not what you want here, because it would stamp
 the `hash` this type writes by hand. A bare `: Hashed<self>` is still the
 promise, checked at the declaration, that a `hash` and an `eq` exist.
 
 **Where errors land.** What a stamped body needs of the type is checked where
 the type is declared, and the error lands on the field it is about. A
-`Double` field has no `hash`, so `: Hashed<self> by auto` on a struct holding
+`Double` field has no `hash`, so `: Hashed<self> by auto/` on a struct holding
 one reports ``in `hash` from `auto` for `Reading.value: Double`: no matching
 overload for `hash(Double)` `` at that field, not at a distant
-`Set<Reading>`. A `canbe Mut` struct is **refused** by `std.core.auto`'s
+`Set<Reading>`. A `canbe Mut` struct is **refused** by `std/core/auto`'s
 `hash`, because a value that can change while a collection holds it corrupts
 the collection; the refusal lands at the clause.
 
 Writing a member by hand *and* stamping it is a duplicate: keep one.
 
 **Nothing is stamped unless you ask.** A struct with no `cmp` cannot be
-compared, one with no `to_str` does not interpolate, and being in `std.core`
-only means `auto` can be named. So a type says `: ToStr<self> by auto` to
+compared, one with no `to_str` does not interpolate, and being in `std/core`
+only means `auto` can be named. So a type says `: ToStr<self> by auto/` to
 print in its literal's shape. How a `comptime fn` is written, for a
 convention of your own, is [Compile-time
 functions](Compile-Time-Functions.md).
@@ -361,16 +348,16 @@ stripped: `eq(a: NonEmpty List<T>, b: List<T>)` is on `List`, and
   group's members do not (they state a shape, they implement nothing), and
   neither does a `comptime fn` template: what it stamps lands on the type,
   and a stamp outside the type's file (`fn eq(a: Person, b: Person) -> Bool
-  by auto` in another module) is refused like a written one.
+  by auto/` in another module) is refused like a written one.
 * **The built-in and structural types** have their home in std: the scalars'
-  and tuples' and fn types' operators are in `std.core.basic`, `Str`'s in
-  `std.core.string`, `List`'s in [`std.core.list`](../../lib/std/core/list.sv),
-  arrays' in [`std.core.array`](../../lib/std/core/array.sv), and an `eff[E]`
-  handle's in [`std.core.actor`](../../lib/std/core/actor.sv). A program
+  and tuples' and fn types' operators are in `std/core/basic`, `Str`'s in
+  `std/core/string`, `List`'s in [`std/core/list`](../../lib/std/core/list.sv),
+  arrays' in [`std/core/array`](../../lib/std/core/array.sv), and an `eff[E]`
+  handle's in [`std/core/actor`](../../lib/std/core/actor.sv). A program
   gives none of them new operators; it passes a named function instead.
 * **A union's home is decided per arm**: an operator on a union is declared
   in a file that defines every arm, `None` aside, and only the optional's
-  `eq` and `hash` are std's, in [`std.core.union`](../../lib/std/core/union.sv)
+  `eq` and `hash` are std's, in [`std/core/union`](../../lib/std/core/union.sv)
   ([Writing an operator for a union](Unions.md#writing-an-operator-for-a-union)).
 * **A type parameter has no home**, so `fn to_str<T>(x: T)`, a catch-all that
   would be every type's text form, is refused.
@@ -400,7 +387,7 @@ the written one would be, with nothing special about the operator:
 * **Then the declarations in scope, and the members of your effects.** An
   available effect's member `eq` is a candidate like a function; beside a
   function of the same signature the operator is ambiguous, and
-  `eq@Same(a, b)` says which.
+  `Same.eq(a, b)` says which.
 * **The operands are the arguments as written.** Their qualifiers take part
   in the ranking (`xs == ys` on two `Packed Bag<Int>`s picks an
   `eq(a: Packed Bag<Int>, b: Packed Bag<Int>)` over the generic one), and the
@@ -495,7 +482,7 @@ declare a `by_age` key two different kinds of set, which a function taking
 both under one `?cmp` refuses. A set always meets the `by_age` it was built
 with, wherever it travels, even a private one, in a file that imports
 neither. Where the name alone would not say which, a type prints it with its
-module: `Set<Person>(age_hash@people, same_age@people)`.
+module: `Set<Person>(people/age_hash, people/same_age)`.
 
 ### Hash and equality are one decision
 
@@ -569,8 +556,8 @@ Written as a plain `Set<T>`, the parameter would ask for the `hash` of a bare
 A keyed container over a **tuple or a list** works the same way. Std declares
 `hash`, `eq` and `cmp` for them in Salvo, each taking its parts' own: `eq`
 and `cmp` beside the types (the tuples', up to six parts, in
-`std.core.basic`, `List`'s in `std.core.list`), the hashes in
-`std.core.compare`. So `Mut Set<(Int, Str)>()` is keyed by `(hash, eq)` like
+`std/core/basic`, `List`'s in `std/core/list`), the hashes in
+`std/core/compare`. So `Mut Set<(Int, Str)>()` is keyed by `(hash, eq)` like
 any other set. A **set or a map** is a key the same way: their `hash` and
 `eq` ignore order, so `Set(1, 2)` and `Set(2, 1)` are one member of a
 `Set<Set<Int>>`.

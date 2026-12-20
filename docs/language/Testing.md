@@ -28,11 +28,11 @@ test heap :: pops come out in order ... FAILED
 
 The tests of module `heap` live in `heap.test.sv`, the module's **test
 annex**, which sees the module's private declarations. Assertions such as
-`expect` and `expect_eq` come from [`std.test`](../../lib/std/test.sv),
+`expect` and `expect_eq` come from [`std/test`](../../lib/std/test.sv),
 which every annex sees without an import; an assertion that does not hold
 *throws*, and the harness reports the test as failed. A test that spawns
 actors is written `test actor` and runs on a single-threaded runtime with a
-virtual clock ([`std.test.actor`](../../lib/std/test/actor.sv)). A test with
+virtual clock ([`std/test/actor`](../../lib/std/test/actor.sv)). A test with
 parameters is written `test property`: it runs over values drawn at random
 for them, and reports the simplest that fails.
 
@@ -109,7 +109,7 @@ read.
 
 ## How a test fails
 
-[`std.test`](../../lib/std/test.sv) is **implicitly available in every
+[`std/test`](../../lib/std/test.sv) is **implicitly available in every
 annex**, which is why no test file imports anything to assert. It behaves as a
 whole-module import, so a declaration of the annex's own (an `expect` of its
 own) silently wins over the standard one.
@@ -182,7 +182,7 @@ A test about actors says so in its kind, and runs on a runtime built for
 testing them:
 
 ```salvo
-// In an annex that imports std.time.
+// In an annex that imports std/time.
 test actor "a session expires an hour after it opens" {
     let timer = spawn DefaultTimer() on pool(1)
     use DefaultTicker()
@@ -195,7 +195,7 @@ test actor "a session expires an hour after it opens" {
 ```
 
 An actor test may `spawn`, and it runs on the **virtual runtime**
-([`std.test.actor`](../../lib/std/test/actor.sv)):
+([`std/test/actor`](../../lib/std/test/actor.sv)):
 
 - **One thread.** A pool starts no threads of its own; the test's own frame
   runs every actor's work while it waits.
@@ -247,7 +247,7 @@ The parameters follow the name, as a function's do. The kind takes
 
 **Where the values come from.** Each parameter's type names a
 *generator*, a [`Gen<T>`](../../lib/std/test/random.sv#struct-gen) found by
-the type it makes. [`std.test.random`](../../lib/std/test/random.sv), which
+the type it makes. [`std/test/random`](../../lib/std/test/random.sv), which
 every test annex sees, declares std's own. They cover the numbers (`Double`
 includes `NaN` and the infinities), `Bool`, `Char`, `Str`, `Bytes`, lists,
 optionals, and std's qualifiers:
@@ -279,7 +279,7 @@ test lists :: the buggy sum adds everything ... FAILED
     re-run: salvo test "lists :: the buggy sum adds everything" --arg seed=84585480
 ```
 
-So each parameter type needs a `to_str` (`: ToStr<self> by auto` gives a
+So each parameter type needs a `to_str` (`: ToStr<self> by auto/` gives a
 struct one).
 
 **How it shrinks.** A run's randomness is a list of draws, and every
@@ -299,7 +299,7 @@ else fresh) and its name, so running one test with a filter draws what the
 full run drew.
 
 **Your own kinds.** `plain`, `actor` and `property` are comptime fns in
-[`std.test.kinds`](../../lib/std/test/kinds.sv), and `test mykind(x=1) "name"
+[`std/test/kinds`](../../lib/std/test/kinds.sv), and `test mykind(x=1) "name"
 { … }` calls one you write. [Writing Test Kinds](Test-Kinds.md) is the page
 for that.
 
@@ -393,7 +393,7 @@ test calc :: and the run goes on ... ok (0 ms)
 3 tests: 2 passed, 1 failed
 ```
 
-Only the harness can do this: the catch is `std.test`'s own, so it exists in
+Only the harness can do this: the catch is `std/test`'s own, so it exists in
 test files and nowhere else. Production code still cannot catch a trap. A
 death the harness *cannot* catch (a process killed outright) is still handled,
 by naming the test that was running and re-running the rest.

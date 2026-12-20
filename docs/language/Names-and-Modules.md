@@ -28,7 +28,7 @@ export fn Square.area(s: Square) -> Double => s { return s.side * s.side }
 
 ```salvo
 // main.sv
-import shop/shapes
+import shop/shapes/
 
 fn main() [use] -> None {
     use StdConsole()
@@ -548,8 +548,7 @@ entries) is an error.
 ## Effect members
 
 An effect is the namespace of its members. `Fs.close(h)` calls the member
-`close` of `Fs`, and the argument types choose among the overloads inside it, as
-`close@Fs(h)` does:
+`close` of `Fs`, and the argument types choose among the overloads inside it:
 
 ```salvo
 effect Fs {

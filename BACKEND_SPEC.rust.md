@@ -139,7 +139,7 @@ Conventions:
   emitted file.
   For a library compile (no `main`), a synthetic `lib.rs` carries the
   attributes and mod declarations.
-  * A Salvo module `std.core.console` emits to `std/core/console.rs` and mounts
+  * A Salvo module `std/core/console` emits to `std/core/console.rs` and mounts
     as `pub mod std_core_console` (path parts joined with `_`): Rust module
     paths are flat, and generated code names its items
     `crate::std_core_console::println__Str_`.
@@ -269,7 +269,7 @@ Conventions:
   during M8.) `Any` has no Rust mapping: a value of it reaching emission is a
   codegen error ([backend-never-wrong]).
   * [type-byte] [type-bytes] `Byte`→`u8`, and **`Bytes` is std's platform
-    type over `Vec<u8>`** (`std.core.bytes` re-exports the host's
+    type over `Vec<u8>`** (`std/core/bytes` re-exports the host's
     `pub type Bytes = Vec<u8>;`, [rs-platform-type]): unboxed, with `Mut`
     erasing as it does for every other type here [type-canbe-mut]. The
     buffer class Kotlin has to ship ([kt-bytes]) is simply what this backend
@@ -320,7 +320,7 @@ Conventions:
   emitted path is that declaration's own name [rs-fn-mangling], so Rust has
   nothing to re-resolve.
 * [rs-shadowed-call] A call that reaches past a **local of the same name**
-  (`f@module(...)`, a call whose arguments do not fit an implicit of its name
+  (`module/f(...)`, a call whose arguments do not fit an implicit of its name
   [implicit-resolve-body], an interpolation's `to_str` inside a fn with an
   implicit `to_str`) needs nothing of its own: every call to a declaration is
   spelled as a path (`crate::<mounted module>::f(...)`, `crate::f(...)` for
@@ -1364,7 +1364,7 @@ the blanket rule:
     call and stops with the same text ([proj-disjoint]).
     The form is a block expression, so it stands in a value position as
     well as a statement.
-  * `Disjoint`'s test for an element, `std.core.ref`'s intrinsic
+  * `Disjoint`'s test for an element, `std/core/ref`'s intrinsic
     `disjoint(a, b)`, is `!std::ptr::eq(a, b)` on the two materialized
     references (the `qualifies` callback's `&T` parameters, unchanged).
   * Kotlin needs none of this — objects alias natively, so the handle is the
@@ -1849,11 +1849,11 @@ the blanket rule:
   * **Bounds**: a type parameter is bound as a Salvo fn's is (`Clone`, none
     for `canbe linear`: linearity is erased in Rust, so a program's `canbe
     linear` host `T` may be bound to a borrow and is handed one), except
-    std's runtime's (`std.runtime`'s `erase`, `Slot<T>`, held across
+    std's runtime's (`std/runtime`'s `erase`, `Slot<T>`, held across
     threads), `Send + 'static` (`Shared::host_static`, user decision 5.i,
     2026-11-24, WP-I2). A borrow bound to one of those cannot cross:
     `rs-host-abi:static` (Kotlin runs it), reachable only from std, since
-    `std.runtime` is std's own [mod-std-internal]. A host that erases its
+    `std/runtime` is std's own [mod-std-internal]. A host that erases its
     `T` (`Box<dyn Any>`) is therefore std's runtime's alone.
   * **Locators** answer what the backend answers for a Salvo locator of
     their signature (`platform_loc_body` hands the host's answer on): over a
@@ -2462,7 +2462,7 @@ the blanket rule:
   * **Every occurrence top-level lent** (`T in ?r` or `(T in ?r)?`,
     read-only; `top_slots` with a read-only `top_rep`), no bare `T`
     beside it, none in the result, and every fn value over `T` given not
-    over the union (a fn by name such as std's `eq@std.core.string`; a
+    over the union (a fn by name such as std's `std/core/string/eq`; a
     lambda or a fill the checker typed over the arms keeps the union,
     below; `ModuleEmitter::mixed_borrow`):
     `T` is the element as a projection of no root (`std_core_union::eq::<&str>`,
@@ -2472,7 +2472,7 @@ the blanket rule:
     value is lent as the element, as at any `T := &B`): `&Some(match &u { Free_AB::V1(__a_) => *__a_,
     Free_AB::V2(__a_) => __a_.as_str() })`. Callbacks over
     `T` are over `&B` (`&mut |__a0_: &&str, __a1_: &&str| …`), which is
-    what the checker's choice of `eq@std.core.string` for the inner `?eq`
+    what the checker's choice of `std/core/string/eq` for the inner `?eq`
     means. The arms are the binding's `arms`; where it records none (a
     top-level slot binds `T := Str`, `?r` to the projection arm's roots:
     `eq(u, w)`) or there is no binding (the call a fill for an implicit
@@ -2892,8 +2892,8 @@ the blanket rule:
     the same element. The container may be a field path at the call:
     `crate::rotate(&mut team.members, __c11__, __c12__)`. Reported, loudly: an
     anchored argument whose position cannot be computed.
-  * **Maps** (2026-10-08; WP-I2, 2026-11-24): `std.core.map`'s and
-    `std.core.sorted`'s `get` are the by-key locators (platform fns whose
+  * **Maps** (2026-10-08; WP-I2, 2026-11-24): `std/core/map`'s and
+    `std/core/sorted`'s `get` are the by-key locators (platform fns whose
     host answers the position, [rs-host-abi]), and a map position is its
     entry's **slot** (in the map's insertion-ordered slab, the sorted map's
     key order; both host types implement `Index<usize>` / `IndexMut<usize>`
@@ -3834,7 +3834,7 @@ the blanket rule:
     (`__leff0_`): a parameter shadows the enclosing fn's handle rather than
     capturing it.
   * [effect-member-overload] **An effect's member as a value** (an implicit
-    it fills, or `m@E` written at a fn-typed position, R10 D3) is the one
+    it fills, or `E.m` written at a fn-typed position, R10 D3) is the one
     closure that captures a handle: the value carries its handler, so its
     type has no handle parameter, and the IR hands the emitter an ordinary
     `Lambda` calling the member through the captured instance —
@@ -4016,12 +4016,12 @@ the blanket rule:
   * [obligation-by] A member **stamped** by a `by` clause is an ordinary Rust fn
     whose body is the unrolled Salvo: `pub fn eq__Point_Point(a: &crate::Point,
     b: &crate::Point) -> bool` compares `a.x` with `b.x`, then `a.y` with `b.y`.
-    Calls, adapter closures and `cmp = cmp@Point` values all reach it as a
+    Calls, adapter closures and `cmp = Point.cmp` values all reach it as a
     named fn, so nothing in this backend learns the member was not written by
     hand — and it takes part in overload mangling like any other body-bearing
     fn. The identities of a `List` or a tuple [col-hashed-ordered] are Salvo
-    (`eq`/`cmp` in `std.core.list` and `std.core.basic` [op-unique-shape],
-    `hash` in `std.core.compare`), not lowerings; `mix_hash` is Salvo too.
+    (`eq`/`cmp` in `std/core/list` and `std/core/basic` [op-unique-shape],
+    `hash` in `std/core/compare`), not lowerings; `mix_hash` is Salvo too.
   * [cmp-hash-values] `hash` is a block expression holding its own
     `std::hash::DefaultHasher`:
     `{ let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(v), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }`

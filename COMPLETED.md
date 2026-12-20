@@ -149,8 +149,8 @@ crates/
 └── salvo-testkit/        # dev-dependency for the test crates: toolchain probing
                           #   (once per binary) + the e2e content-hash cache
 lib/                      # the standard library as a project (lib/salvo.toml, `std = true`, src lib/):
-├── std/                  #   std.core.* (basic, string, list, set, map, sorted, console, …),
-│                         #   std.time, std.fs.*, std.runtime.*, std.test, …
+├── std/                  #   std/core/* (basic, string, list, set, map, sorted, console, …),
+│                         #   std/time, std/fs/*, std/runtime/*, std/test, …
 └── platform/std/         #   std's host files (`lib/platform` is its platform root)
 vscode/                   # VS Code extension: LSP client + generated TextMate grammar
 ```
@@ -167,6 +167,21 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 (`<m>.sv.<ext>`). ROADMAP §0j is shrinking what is left of that list.
 
 ## Decision log — newest first
+
+### 2026-12-28 — The documentation is written in the new naming (naming P7d)
+
+NAMING_PLAN.md P7d. `tools/naming-migrate` ran over `docs/language/` (15 pages, 83 edits: whole-module imports, `by auto/`, the module selectors, eight body members moved to dotted
+heads); 162 fences do not parse as programs (fragments), so the rest was by hand, with a script for the repeating forms: `by auto` and `by args` to `by auto/` and `by args/` (a
+user's own `by` module too), `std.core.list` to `std/core/list` in prose, `name@module` to `module/name`, `name@Type` and `m@E` to `Type.name` and `E.m` in LANGUAGE_SPEC.md,
+both backend specs and ROADMAP.md. Pages that taught the retired forms were rewritten: `Functions.md` (a namespace replaces `rename fn` as the way to take an overload out of a shared
+name), `Comparison-and-Hashing.md` (a function about a type is `fn Person.cmp`; no body route), `Effects-and-Handlers.md` (`Fs.close(h)`, `h.(Net.close)()`), `Compile-Time-Functions.md`
+(`by tag` the function, `by tag/` the module), `Iterators.md`. In LANGUAGE_SPEC.md the rules [fn-overload-at] and [effect-at] are restated with module paths and effect names, the
+`rename fn` bullets and [fn-rename] are marked `removed by naming P8a`, and `[obligation-by]` states decisions 3 and 16.
+
+- **Kept in the old spelling**: dump and hover text (`Dumps.md`, `The-IR.md`, the dump rules of LANGUAGE_SPEC.md and the `Name@module` of a hover, owner P9), the compiler's own help text
+  (`import std.random.Random` in `analyze_tests`), the `--module`/`--emit-ast` flags' dotted path, Kotlin's `return@label` and `this@H`, and what is marked `removed by naming P8a`.
+- **No gate checks a page's fences**: `salvo docs --check` compares the wiki, and the docs tests check the index, the rule labels and std's examples. The 627 fences of the pages were run
+  through `salvo fmt` and `salvo analyze` before and after: no fence that parsed stopped parsing, and no new error id appeared.
 
 ### 2026-12-27 — A clause's stamps live in the type's namespace (naming P4h) ([obligation-by] [fn-attached] [cmp-carry])
 
@@ -69866,7 +69881,7 @@ snapshot diffs.
 - **An interpolation's call is checked with no coercion** (N14e): `interp_call` resolves `to_str(part)` with the part "read,
   not passed", so a candidate that takes the part only by widening it into another union (`Result<Int, Int>` into
   `to_str(StrOrInt)`) resolved silently and the IR converted it; `interp_rewrap` now refuses it. The implicit fit
-  (`arg_fit_fn_value`, `is_subtype`) still accepts it for a nested `?to_str` (ROADMAP 0ct). When adding a `by auto` `to_str` to a
+  (`arg_fit_fn_value`, `is_subtype`) still accepts it for a nested `?to_str` (ROADMAP 0ct). When adding a `by auto/` `to_str` to a
   test's union, check that no other union's value now reaches it.
 - **A mixed value looks like a union of one type** (N14e): after a fill, `Str in xs | Str` may print as `Str | Str`, and an
   element of a list of them is `(Str in xs | Str) in ms | Str`. `is_mixed_position` compares arms with their projections
@@ -70193,7 +70208,7 @@ snapshot diffs.
 
 - **`Int | Str` may be a named union** (2026-11-14): named unions are the
   type their arms spell, so a check data file declaring `type Shape = Int |
-  Str : Hashed<self> by auto` makes every `Int | Str` in it hashable. Pick
+  Str : Hashed<self> by auto/` makes every `Int | Str` in it hashable. Pick
   arms no named union of the program uses when testing anonymous unions.
 
 - **A declaration's field type is not a value's** (2026-11-14,
@@ -72006,7 +72021,7 @@ snapshot diffs.
   a type is written and ask what an omitted argument means there.
 
 - **A type position that is not a type has to be taught to *three* places.**
-  [cmp-carry]'s identities (`Heap(cmp@Person)`) are written where types go, so
+  [cmp-carry]'s identities (`Heap(Person.cmp)`) are written where types go, so
   the checker reaches them by three separate walks: `lower_type_subst` (which
   builds the `Ty`), `validate_type`/`validate_quals` (which report unknown
   *names*), and — the one that is easy to miss — whatever lowers the same syntax
@@ -72017,7 +72032,7 @@ snapshot diffs.
   its correct result; unify the duplicate lowering path first, then add the
   form.
 - **Publishing a resolution into a result type is an ordering constraint, not a
-  mechanism.** `empty_heap(…)` answers `Heap(cmp@Person) Mut List<Person>`
+  mechanism.** `empty_heap(…)` answers `Heap(Person.cmp) Mut List<Person>`
   because `check_call` resolves implicits *before* it substitutes the return
   type, and because binders live in the same substitution map as type variables
   (under a `"?name"` key — `?` is not an identifier character, so the two

@@ -238,8 +238,8 @@ Different effects may declare the same member name: `close` on a file system
 and `close` on a network effect is the natural spelling, not a collision. A
 bare call sees the members of every effect that has a handler in scope, and
 the argument types choose among them like any overloads. When two of them
-take the same arguments, the call picks its effect with `@`, the same
-selector that picks a module's overload:
+take the same arguments, the call picks its effect by naming it, the way
+a module path picks a module's overload:
 
 ```salvo
 fn shut(h: Int) [Fs] -> Str {
@@ -248,21 +248,21 @@ fn shut(h: Int) [Fs] -> Str {
 
 fn both(h: Int) [Fs, Net] -> None {
     close(h)                 // ERROR: Fs's and Net's `close(Int)` both fit
-    close@Fs(h)              // explicit: the Fs member
-    h.close@Net()            // dot form, like any member call
+    Fs.close(h)              // explicit: the Fs member
+    h.(Net.close)()          // dot form, like any member call
 }
 ```
 
-The name after `@` is capitalized, which is what distinguishes an effect
-selector from a module path (`size@core.list(xs)`). A generic effect's
-instance is pinned by the call's type arguments, exactly as without the
-selector: `next_random@Random<Int>()`.
+The head before the `.` is capitalized, which is what distinguishes an effect
+from a module path (`core/list/size(xs)`). A generic effect's instance is
+pinned by the call's type arguments, exactly as without the name:
+`Random.next_random<Int>()`.
 
 **Members as function values.** A member is also a value wherever a function
-type is expected, by its bare name or with the selector: `on_point(show, p)`
+type is expected, by its bare name or with the effect's name: `on_point(show, p)`
 passes the `show` of the effect in scope, as a function bound to that
 handler, when the position's type picks it over any function named `show`;
-`show@Fmt` names it outright. Away from such a position (`let v = show`) a
+`Fmt.show` names it outright. Away from such a position (`let v = show`) a
 member is not a value.
 
 **Overloaded members.** Within a *single* effect a member name may recur
@@ -314,12 +314,12 @@ have defaults, be named at the call, or end in a variadic tail, as a
 function's may. Two rules keep it predictable:
 
 * **Availability first.** A member is a candidate only where its effect has a
-  handler in scope. Without one, the name is the function, no `@` needed.
+  handler in scope. Without one, the name is the function, no effect name needed.
   That is what lets you write a `close` of your own in a program that never
   opens a file.
 * **A tie is an error.** If both sides fit and neither is more specific, the
-  call must say which it means: `close@Fs(…)` for the member,
-  `close@my.module(…)` for the function. Nothing is preferred silently.
+  call must say which it means: `Fs.close(…)` for the member,
+  `my/module/close(…)` for the function. Nothing is preferred silently.
 
 ## Handlers with dependencies, and interception
 

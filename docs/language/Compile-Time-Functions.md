@@ -9,7 +9,7 @@ library write those lines *once*, over the fields of any struct, as a
 one word, `by`:
 
 ```salvo
-struct Point : Ordered<self> by auto, Hashed<self> by auto, ToStr<self> by auto {
+struct Point : Ordered<self> by auto/, Hashed<self> by auto/, ToStr<self> by auto/ {
     x: Int,
     y: Int
 }
@@ -23,7 +23,7 @@ fn main() [use] -> None {
 }
 ```
 
-`: Ordered<self> by auto` says: `Point` promises a `cmp`, and its body comes
+`: Ordered<self> by auto/` says: `Point` promises a `cmp`, and its body comes
 from `auto`, the module [`std/core/auto`](../../lib/std/core/auto.sv). The
 compiler **stamps** that module's `cmp` at `Point`, and the result is an
 ordinary function declared on `Point`, exactly as if you had written it. If
@@ -106,19 +106,18 @@ module may be (`list/size` is `core/list/size`). Being in `std/core` means it
 can be named without an import, and nothing more: **nothing is stamped unless
 you ask**. A struct with no clause has no `cmp` and cannot be compared, and
 one with no `to_str` does not interpolate. `X` may also be a comptime fn named
-directly (`fn cmp(a: P, b: P) -> Int by by_age`). A name that is both a
-module and a comptime fn is refused as ambiguous, and `by tag/` (the module: a
-trailing `/` names a module on its own) or `by mymod/tag` (the function declared
-in `mymod`) says which. Hovering the `by` shows what
+directly (`fn cmp(a: P, b: P) -> Int by by_age`). A bare name is the comptime
+fn and a name with a trailing `/` is the module (`by tag` against `by tag/`);
+`by mymod/tag` is the function declared in `mymod`. Hovering the `by` shows what
 it stamps, from where.
 
 **`X` names only what the file can see**: its own module, the modules it
 imports (whole, or an item of them), and what is implicitly visible
 (`std/core`, and in a test file the module it tests). A derive module of your
-own is imported like any other, `import derive` beside `by derive`, and a
+own is imported like any other, `import derive/` beside `by derive/`, and a
 module you do not import is no reading of a `by` at all. So a project module
 that happens to be called `auto` does not touch the standard library's
-`by auto`, nor a file of yours that does not import it. A file that does
+`by auto/`, nor a file of yours that does not import it. A file that does
 import it has two `auto`s in sight and is told so; `by std/core/auto/` settles
 it.
 
@@ -126,12 +125,12 @@ it.
 alias:
 
 ```salvo
-struct Manual : ToStr<self> by auto { note: Str }
-struct Imported : ToStr<self> by auto { feed: Str, n: Int }
-type Source = Manual | Imported : ToStr<self> by auto
+struct Manual : ToStr<self> by auto/ { note: Str }
+struct Imported : ToStr<self> by auto/ { feed: Str, n: Int }
+type Source = Manual | Imported : ToStr<self> by auto/
 ```
 
-Each arm needs the function itself, here also from `by auto`, since a value
+Each arm needs the function itself, here also from `by auto/`, since a value
 in an arm is handled by that arm's own one (see [Unions](#unions)). A free union, `Str | Int` or any
 `T?`, has no declaration to carry a clause, so it has no functions of its
 own; a comptime fn over a struct that holds one reaches its arms through the
@@ -141,9 +140,9 @@ What a stamp at a union sees ([Unions](Unions.md#stamping-at-a-union)):
 
 - **The order spelled at the stamp site.** A comptime fn sees the union's
   arms in the order they are spelled where it is stamped, for a named union
-  (`type Source = Manual | Imported : Ordered<self> by auto`) and for one
+  (`type Source = Manual | Imported : Ordered<self> by auto/`) and for one
   written out (`fn cmp(a: Manual | Imported, b: Manual | Imported) -> Int by
-  auto`) alike. A stamped declaration that spells one union more than once
+  auto/`) alike. A stamped declaration that spells one union more than once
   must spell it the same way each time, arms in the same order; otherwise
   the error names both spellings.
 - **Flattened arms.** A named union inside the union stamped at is spelled
@@ -154,7 +153,7 @@ What a stamp at a union sees ([Unions](Unions.md#stamping-at-a-union)):
   is a `Str?`, `None` for it. One that mentions the declaration's own type
   parameters (`fn f<V>(a: V | Int) … by …`) is refused: its arms are read
   where the function is declared, and a type parameter has none.
-- **Only your arms.** `by auto` on a union with an arm declared in another
+- **Only your arms.** `by auto/` on a union with an arm declared in another
   file is refused, as an operator over it would be.
 - **An arm with no function of its own is an error**: the template's call at
   each arm is `eq@[site](a, b)`, and a `@[site]` call never resolves to the
@@ -165,11 +164,11 @@ What a stamp at a union sees ([Unions](Unions.md#stamping-at-a-union)):
 
   ```salvo
   struct A { v: Int }
-  struct B : Eq<self> by auto { w: Int }
-  type U = A | B : Eq<self> by auto     // an error at `A`, which has no `eq`
+  struct B : Eq<self> by auto/ { w: Int }
+  type U = A | B : Eq<self> by auto/     // an error at `A`, which has no `eq`
   ```
 
-  A recursive struct (`struct Tree : Eq<self> by auto { kids: List<Tree> }`)
+  A recursive struct (`struct Tree : Eq<self> by auto/ { kids: List<Tree> }`)
   still compares its children: `eq@[site](a.kids, b.kids)` picks `List`'s
   `eq`, and that one's `eq` for the elements, found as any implicit is, is
   the stamp.
@@ -183,15 +182,16 @@ agrees with that equality:
 struct Person : Hashed<self> {
     name: Str,
     age: Int
-
-    fn eq(a: Person, b: Person) -> Bool by auto
-    fn hash(value: Person) -> Long => value { return hash(value.name) }
 }
+
+fn Person.eq(a: Person, b: Person) -> Bool by auto/eq
+
+fn Person.hash(value: Person) -> Long => value { return hash(value.name) }
 ```
 
 The type stamped at is the one the comptime fn's type parameter stands for
 in its signature, read off the declaration's: `fn hash(value: Person) -> Long
-by auto` against `hash<T is Struct>(value: T)` stamps at `Person`, and `fn
+by auto/` against `hash<T is Struct>(value: T)` stamps at `Person`, and `fn
 describe() -> Shown<Point> by describe` against `describe<T is Struct>() ->
 Shown<T>` at `Point`, though it has no parameter. The written signature is
 the function's: its effect list and deduction clause, as written or
@@ -199,14 +199,14 @@ defaulted. It has to have the parameter types and return type the comptime fn
 has at that type (a mismatch names which), and a body beside `by` is an
 error, since the body is what `by` supplies. So a declaration may say more
 than the comptime fn does: `fn eq(a: Person, b: Person) -> Bool => !a by
-auto` consumes its first argument, and `fn loud(v: Person) [Console] -> Int by
-derive` grants a body that prints. A clause is exactly this, once per member,
+auto/` consumes its first argument, and `fn loud(v: Person) [Console] -> Int by
+derive/` grants a body that prints. A clause is exactly this, once per member,
 with the group's signature as the declaration.
 
 **Parameter names.** The parameter names are the comptime fn's: the body is
 its body as written, so the declaration spells its parameters the same way.
 `std/core/auto`'s `hash` names its parameter `value`, so `fn hash(h: Person)
--> Long by auto` is an error at `h`:
+-> Long by auto/` is an error at `h`:
 
 ```text
 error: `fn hash`'s parameter `h` must be named `value`, as `auto`'s `hash`
@@ -224,14 +224,14 @@ members need not take one. A decoder returns the type and takes something
 else:
 
 ```salvo
-import decode
+import decode/
 
 fns FromStrs<T> {
     fn from_strs(args: List<Str>) -> T
 }
 
-struct Serve : FromStrs<self> by decode { port: Int, host: Str }
-struct Stop : FromStrs<self> by decode { force: Bool }
+struct Serve : FromStrs<self> by decode/ { port: Int, host: Str }
+struct Stop : FromStrs<self> by decode/ { force: Bool }
 
 let s: Serve = from_strs(List("80", "web"))
 ```
@@ -239,7 +239,7 @@ let s: Serve = from_strs(List("80", "web"))
 Each struct gets its own `from_strs`, and since they differ only in what they
 return, the type the result goes to chooses ([Functions](Functions.md#overloading-by-return-type)).
 The standard library's command-line parser works this way:
-[`FromArgs<self> by args`](../../lib/std/args.sv#fns-fromargs) in
+[`FromArgs<self> by args/`](../../lib/std/args.sv#fns-fromargs) in
 [`std/args`](../../lib/std/args.sv).
 
 ### Stamping for one call
@@ -257,7 +257,7 @@ let seen: Mut Set<Point> = Mut Set(hash = point_hash, eq = point_eq)
 
 `by auto/hash` names the comptime fn, because a `by` path names one after the
 function it stamps, and `point_hash` is not its name; `fn hash(value: Point)
--> Long by auto` needs no more. The parameters still carry the template's
+-> Long by auto/` needs no more. The parameters still carry the template's
 names (`value`, and `a` and `b`).
 
 ### Whose names a stamped body sees
@@ -360,7 +360,7 @@ A `comptime fn` may be declared in a namespace with a dotted head, as any
 function may ([Names and modules](Names-and-Modules.md#namespaces)):
 `comptime fn Struct.cmp<T is Struct>` and `comptime fn Union.cmp<T is Union>` put
 the template for each kind under the namespace of that kind. A `by` clause and a
-comptime call name a template by its last segment, `by auto` and `[cmp(…)]`, so
+comptime call name a template by its last segment, `by auto/` and `[cmp(…)]`, so
 a template in a namespace is found the way one at the top of a module is. A
 comptime function is not a constructor: `constructor comptime fn` is an error.
 
@@ -1060,19 +1060,19 @@ struct Reading : Ordered<self> {
     sensor: Str,
     unit: Str,
     value: Double
+}
 
-    comptime fn cmp(a: Reading, b: Reading) -> Int => a, b {
-        [for field in Reading.fields] {
-            [if field.name == "value"] {
-                let c = total_cmp(a.value, b.value)    // a total order of your own
-                if c != 0 { return c }
-            } else {
-                let c = cmp(a.[field], b.[field])
-                if c != 0 { return c }
-            }
+comptime fn Reading.cmp(a: Reading, b: Reading) -> Int => a, b {
+    [for field in Reading.fields] {
+        [if field.name == "value"] {
+            let c = total_cmp(a.value, b.value)    // a total order of your own
+            if c != 0 { return c }
+        } else {
+            let c = cmp(a.[field], b.[field])
+            if c != 0 { return c }
         }
-        return 0
     }
+    return 0
 }
 ```
 
@@ -1157,7 +1157,7 @@ with it.
 
 `std/core/auto` is not special. A module of your own holding
 `comptime fn cmp<T is Struct>(…)`, `eq` and `hash`, comparing an `id` field
-only, say, is reached by `import ids` and `by ids`, for every entity in a
+only, say, is reached by `import ids/` and `by ids/`, for every entity in a
 program. A comptime fn is like an `intrinsic fn` in what it writes down (its
 effect list, deductions and return type), and one that a `fns` member is
 fulfilled by must be effect-free, since an implicit parameter may resolve to
@@ -1182,8 +1182,8 @@ error: `Person` refused: Cannot encode a function (from comptime fn `describe`, 
 
 ## Generic structs
 
-A `by auto` on a **generic struct** works: `struct Wrapper<T> : Ordered<self>
-by auto { value: T, n: Int }` stamps `fn cmp<T>(a: Wrapper<T>, b: Wrapper<T>,
+A `by auto/` on a **generic struct** works: `struct Wrapper<T> : Ordered<self>
+by auto/ { value: T, n: Int }` stamps `fn cmp<T>(a: Wrapper<T>, b: Wrapper<T>,
 ?Ordered<T>)`, since the copy for a field of type `T` has nothing to compare
 it by but what the caller hands in. Each type parameter a field mentions gets
 the group (`?Eq<T>` for `eq`, `?Hashed<T>` for `hash`, `?ToStr<T>` for
@@ -1219,5 +1219,5 @@ hand.
 
 An ordinary call is never stamped: the comptime call above exists only inside
 a template, where the expansion knows the argument's type. Recorded rather
-than shipped: `eq by auto` at an ordinary **call**, supplying an implicit by
+than shipped: `eq by auto/` at an ordinary **call**, supplying an implicit by
 stamping, which is how a tuple would get an identity. It is in ROADMAP.md.

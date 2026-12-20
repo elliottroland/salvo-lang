@@ -116,7 +116,7 @@ struct Person {
     age: Int
 }
 
-// `Result` and its `Ok`/`Err` tags come from `std.core.result`; declaring
+// `Result` and its `Ok`/`Err` tags come from `std/core/result`; declaring
 // your own pair of tags takes one line (`type Outcome = Good Int | Bad Str`).
 fn check_age(person: Person) -> Result<Int, Str> {
     if person.age >= 0 {
@@ -157,13 +157,13 @@ fn main() [use] {
   every backend**, so a program's output does not depend on the target it
   was compiled for. Comparison is a **capability**, not a built-in: `a == b` is
   `eq(a, b)` and `a < b` is `cmp(a, b) < 0`, so equality is opt-in and a type
-  joins in by declaring the function — `: Hashed<self> by auto` stamps `hash`
-  and `eq`, `: Ordered<self> by auto` a `cmp` too, checked where they are
-  declared. What `by auto` stamps is a **`comptime fn`** in the standard library: a
+  joins in by declaring the function — `: Hashed<self> by auto/` stamps `hash`
+  and `eq`, `: Ordered<self> by auto/` a `cmp` too, checked where they are
+  declared. What `by auto/` stamps is a **`comptime fn`** in the standard library: a
   function written once over the fields of any struct or the arms of any union
   (`[for field in T.fields] { … }`) and instantiated at your type, so the
   next structural function is a module rather than a compiler change — and
-  nothing is stamped unless a type asks, so `: ToStr<self> by auto` is how a
+  nothing is stamped unless a type asks, so `: ToStr<self> by auto/` is how a
   struct prints in its literal's shape. A structure that *stays* ordered names the ordering it holds as a
   type argument (`Heap<T>(?cmp: (T, T) -> Int)`), so a heap built under one
   ordering is a different type from one built under another and the two refuse
@@ -200,7 +200,7 @@ fn main() [use] {
 - **Functions**: overloading by argument types — every visible function
   competes, whichever module it comes from, and the most specific signature
   wins (a concrete type beats a type variable); an ambiguity is an error, and the
-  caller picks with `size@core.list(xs)` or `rename fn size2 = size(...)` —
+  caller picks with `core/list/size(xs)` or a namespace (`fn Lists.size(...)`) —
   dot-notation
   (`list.size()` ≡ `size(list)`), variadics, lambdas and generics.
   Iteration is ordinary Salvo: an **iterator struct** is a struct with a
@@ -295,7 +295,7 @@ fn main() [use] {
   due at, and a function handed its times declares no effect and needs no fake at
   all. Where a reading must agree with a deadline, a six-line test clock over the
   timer makes them one virtual clock. Imported rather than implicit:
-  `import std.time` brings the whole module.
+  `import std/time/` brings the whole module.
 - **Non-resumption**: a function that may leave early declares
   `[Throw<Str>]` and keeps its own return type; `throw(message)` returns
   `Never`, so intermediate frames stay silent. The delimiter is
@@ -309,9 +309,9 @@ fn main() [use] {
   struct with `proj` fields is a view, and a copy happens only where the
   program writes `copy`.
 - **Files and streams**: `std`'s filesystem is the whole language in one
-  surface, imported rather than implicit (`import std.fs`, with `std.fs.host`, `std.fs.mem`
-  and `std.fs.restricted` beside it). Two effects, layered: **`Streams`** (`import
-  std.stream`) owns the linear `InStream`/`OutStream` tokens and every read and
+  surface, imported rather than implicit (`import std/fs/`, with `std/fs/host`, `std/fs/mem`
+  and `std/fs/restricted` beside it). Two effects, layered: **`Streams`** (`import
+  std/stream/`) owns the linear `InStream`/`OutStream` tokens and every read and
   write on them — whoever opened the stream, a file or a network body — and
   **`Fs`** is the path operations, minting into the `Streams` in scope.
   `Streams` is a *prerequisite* of `Fs` (`effect Fs [Streams]`), so file code
@@ -342,8 +342,8 @@ fn main() [use] {
   unless they say `export`** — so a module's public surface is exactly what it
   writes down, and the standard library's own plumbing is unreachable rather
   than merely undocumented. A name arrives by being in your own file, by being
-  exported from `std.core`, or by an `import` — of one name (`import std.time.Duration`)
-  or of a whole module (`import std.time` — that module, not the tree under it).
+  exported from `std/core`, or by an `import` — of one name (`import std/time/Duration`)
+  or of a whole module (`import std/time/` — that module, not the tree under it).
   Using a private name says so and names
   the fix, rather than claiming the name does not exist. A **dependency** is
   another project: named under `[dependencies]` in `salvo.toml`, found by name

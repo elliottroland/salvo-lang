@@ -136,7 +136,7 @@ implicit parameters in their own right, so they are called unqualified inside
 the body and overridden by their own names outside it. A `fns` group is
 never a value; it exists only to keep a signature short.
 
-`std.core` declares the groups everything else builds on:
+`std/core` declares the groups everything else builds on:
 [`Ordered<T>`](../../lib/std/core/compare.sv#fns-ordered) (`cmp`),
 [`Eq<T>`](../../lib/std/core/compare.sv#fns-eq) (`eq`),
 [`Hashed<T>`](../../lib/std/core/compare.sv#fns-hashed) (`hash` and `eq`
@@ -203,8 +203,8 @@ effects and ignores them.
   specific signature wins: `cmp(Int, Int)` over a generic `cmp<T>`, as in a
   call ([Overload resolution](Functions.md#overload-resolution)). Two that no
   rule separates make the call ambiguous, an error naming both by full name
-  and the remedies: pass the one you mean (`cmp = cmp@main`, or `cmp =
-  Person.cmp` for one in a namespace), or `rename` one. A function in a
+  and the remedies: pass the one you mean (`cmp = main/cmp`, or `cmp =
+  Person.cmp` for one in a namespace), or give one a namespace. A function in a
   namespace is a candidate under its base name, so an implicit `cmp` is filled
   by `Person.cmp` as by a top-level `cmp`
   ([Names and modules](Names-and-Modules.md#reaching-a-function)).
@@ -228,15 +228,15 @@ effects and ignores them.
   `List<Json>` fills that list's `?to_str: (Json) -> Str` with itself, which is
   ordinary recursion at run time (as Rust's `impl Display for Json` formats a
   `Vec<Json>` through itself); so do `eq` (written out, over `over *`, or
-  derived with `by auto`), `hash` and `cmp`:
+  derived with `by auto/`), `hash` and `cmp`:
 
   ```salvo
-  type Json = Array List<Json> | Str : ToStr<self> {
-      fn to_str(json: Json) -> Str {
-          return when json {
-              is Array a { a.to_str() }   // `List<Json>`'s `to_str`, filled with this one
-              is Str s { s }
-          }
+  type Json = Array List<Json> | Str : ToStr<self>
+
+  fn Json.to_str(json: Json) -> Str {
+      return when json {
+          is Array a { a.to_str() }   // `List<Json>`'s `to_str`, filled with this one
+          is Str s { s }
       }
   }
   ```
@@ -244,8 +244,8 @@ effects and ignores them.
   A candidate whose *own* implicit could only be filled by itself at the same
   type (`fn show(x: Foo, ?show: (Foo) -> Str)`) is still the cycle above.
 - **A position over a union is filled by a function that takes it whole.**
-  A named union's own `to_str` (declared in its body, `: ToStr<self> by
-  auto` included) fills it. When none does, the call is refused, as any call
+  A named union's own `to_str` (declared on it as `fn Json.to_str`, `: ToStr<self> by
+  auto/` included) fills it. When none does, the call is refused, as any call
   over a union no function takes whole is
   ([calling a function with a union](Unions.md#calling-a-function-with-a-union)):
   `println(u)` on a `u: Int | Point` cannot fill
@@ -298,8 +298,8 @@ effects and ignores them.
   ```
 
   A member and a function of one signature are ambiguous, and the error
-  names both remedies: `to_str = to_str@Fmt` (the member, written as a
-  value) or `to_str = to_str@main`. Without a handler in scope a member is
+  names both remedies: `to_str = Fmt.to_str` (the member, written as a
+  value) or `to_str = main/to_str`. Without a handler in scope a member is
   no candidate. A slot a type carries
   ([A qualifier that carries one](#a-qualifier-that-carries-one)) takes only
   a top-level function, since a member's handler is not something a type can
@@ -332,7 +332,7 @@ A struct can state that its type parameter must come with a bundle, using a
 *type's*, not each function's:
 
 ```salvo
-// std.core.array: the iterator an array is walked by. `: Next<self, T in l>` is the
+// std/core/array: the iterator an array is walked by. `: Next<self, T in l>` is the
 // obligation: this struct comes with a `next`, and `self` names the struct.
 export struct ArrayIter<T>(l) : Next<self, T in l> canbe Mut {
     items: Array<T> in l,
@@ -370,8 +370,8 @@ the signature's own binder (`Heap<T>(?cmp)`), which is how a generic
 function says "whatever this value carries". A bare name means what an
 implicit of that name would resolve to at the slot's type; if two functions
 fit and neither is more specific (this module's `by_len` and an imported
-one), the type is ambiguous and the error says to write `by_len@main` or
-`by_len@lib`. A function of a namespace is written in full where a call
+one), the type is ambiguous and the error says to write `main/by_len` or
+`lib/by_len`. A function of a namespace is written in full where a call
 overrides an implicit (`empty_heap<Person>(cmp = Person.rank)`).
 
 Three consequences follow, and they are the point:
@@ -419,10 +419,10 @@ implicits on a function: `struct HashMap<K, V>(?Hashed<K>)` has the slots
 
 ## Worked example: `std`'s heap
 
-`import std/heap` brings a binary heap that is **not a container**: it is a
+`import std/heap/` brings a binary heap that is **not a container**: it is a
 claim on an ordinary `List<T>`, arranged and kept by the ordering it was
 built with. Every piece of this page appears in it; its module page is
-[std.heap](../../lib/std/heap.sv).
+[std/heap](../../lib/std/heap.sv).
 
 The claim, with its slot:
 
@@ -473,7 +473,7 @@ export fn push<T>(heap: Heap<T>(?cmp) Mut List<T>, elem: T) -> None
 Using it:
 
 ```salvo
-import std/heap
+import std/heap/
 
 fn main() [use] {
     use StdConsole()
