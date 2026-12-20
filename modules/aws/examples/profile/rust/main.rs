@@ -37,8 +37,8 @@ pub mod platform_std_core_list;
 pub mod platform_std_core_string;
 
 use crate::aws::ProfileCredentials;
+use crate::aws::ProfileCredentials_to_str;
 use crate::std_core_console::Str_println;
-use crate::aws::to_str;
 
 
 pub fn main() {
@@ -48,5 +48,5 @@ pub fn main() {
     crate::std_core_console::Str_println(&__handle__2_, &format!("profile: {}", creds.profile));
     crate::std_core_console::Str_println(&__handle__2_, &format!("path:    {}", creds.path));
     let mut staging: crate::aws::ProfileCredentials = crate::aws::ProfileCredentials { profile: String::from("staging"), path: String::from("/etc/aws/credentials") };
-    crate::std_core_console::Str_println(&__handle__2_, &format!("{}", crate::aws::to_str(&staging)));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("{}", crate::aws::ProfileCredentials_to_str(&staging)));
 }

@@ -7,6 +7,6 @@ fun main() {
     salvo.std.core.console.Str_println(__handle__2_, "profile: ${creds.profile}")
     salvo.std.core.console.Str_println(__handle__2_, "path:    ${creds.path}")
     val staging: salvo.aws.ProfileCredentials = salvo.aws.ProfileCredentials(profile = "staging", path = "/etc/aws/credentials")
-    salvo.std.core.console.Str_println(__handle__2_, "${salvo.aws.toStr(staging)}")
+    salvo.std.core.console.Str_println(__handle__2_, "${salvo.aws.ProfileCredentials_to_str(staging)}")
 }
 

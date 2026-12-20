@@ -29,6 +29,19 @@ impl crate::wire::__Wire_ for Path {
     }
 }
 
+pub fn Path_hash(value: &crate::std_fs_path::Path) -> i64 {
+    let mut h: i64 = 17i64;
+    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&value.value[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
+    return h;
+}
+
+pub fn Path_eq(a: &crate::std_fs_path::Path, b: &crate::std_fs_path::Path) -> bool {
+    if !((&a.value[..] == &b.value[..])) {
+        return false;
+    };
+    return true;
+}
+
 pub fn path(text: &str) -> crate::std_fs_path::Path {
     return crate::std_fs_path::Path { value: (text).to_string() };
 }
@@ -171,17 +184,4 @@ pub fn trim_trailing_slashes(text: &str) -> String {
         t = crate::std_core_string::trim_suffix_platform_(&t, &String::from("/"));
     }
     return t;
-}
-
-pub fn hash(value: &crate::std_fs_path::Path) -> i64 {
-    let mut h: i64 = 17i64;
-    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&value.value[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
-    return h;
-}
-
-pub fn eq(a: &crate::std_fs_path::Path, b: &crate::std_fs_path::Path) -> bool {
-    if !((&a.value[..] == &b.value[..])) {
-        return false;
-    };
-    return true;
 }

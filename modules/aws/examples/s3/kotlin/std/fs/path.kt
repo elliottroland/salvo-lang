@@ -11,6 +11,19 @@ object __Codec_Path_ : salvo.WireCodec<Path> {
     override fun dec(inp: salvo.WireIn): Path = Path(salvo.StrCodec.dec(inp))
 }
 
+fun Path_hash(value: Path): Long {
+    var h: Long = 17L
+    h = salvo.std.core.compare.mixHash(h, (value.value).hashCode().toLong())
+    return h
+}
+
+fun Path_eq(a: Path, b: Path): Boolean {
+    if (!(((a.value) == (b.value)))) {
+        return false
+    }
+    return true
+}
+
 fun path(text: String): Path {
     return Path(value = text)
 }
@@ -153,18 +166,5 @@ fun trimTrailingSlashes(text: String): String {
         t = salvo.std.core.string.trimSuffixPlatform_(t, "/")
     }
     return t
-}
-
-fun hash(value: Path): Long {
-    var h: Long = 17L
-    h = salvo.std.core.compare.mixHash(h, (value.value).hashCode().toLong())
-    return h
-}
-
-fun eq(a: Path, b: Path): Boolean {
-    if (!(((a.value) == (b.value)))) {
-        return false
-    }
-    return true
 }
 

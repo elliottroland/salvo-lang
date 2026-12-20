@@ -13,6 +13,16 @@ object __Codec_ProfileCredentials_ : salvo.WireCodec<ProfileCredentials> {
     override fun dec(inp: salvo.WireIn): ProfileCredentials = ProfileCredentials(salvo.StrCodec.dec(inp), salvo.StrCodec.dec(inp))
 }
 
+fun ProfileCredentials_to_str(value: ProfileCredentials): String {
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Str_Mut_new(mutableListOf<String>("ProfileCredentials {"))
+    salvo.std.core.string.Str_append_platform_(out, " ")
+    salvo.std.core.string.Str_append_platform_(out, "profile: ${value.profile}")
+    salvo.std.core.string.Str_append_platform_(out, ", ")
+    salvo.std.core.string.Str_append_platform_(out, "path: ${value.path}")
+    salvo.std.core.string.Str_append_platform_(out, " }")
+    return out.toString()
+}
+
 class EnvironmentCredentials
 
 object __Codec_EnvironmentCredentials_ : salvo.WireCodec<EnvironmentCredentials> {
@@ -81,15 +91,5 @@ object __Codec_AwsError_ : salvo.WireCodec<AwsError> {
         salvo.StrCodec.enc(v.message, out)
     }
     override fun dec(inp: salvo.WireIn): AwsError = AwsError(salvo.StrCodec.dec(inp), salvo.StrCodec.dec(inp))
-}
-
-fun toStr(value: ProfileCredentials): String {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Str_Mut_new(mutableListOf<String>("ProfileCredentials {"))
-    salvo.std.core.string.Str_append_platform_(out, " ")
-    salvo.std.core.string.Str_append_platform_(out, "profile: ${value.profile}")
-    salvo.std.core.string.Str_append_platform_(out, ", ")
-    salvo.std.core.string.Str_append_platform_(out, "path: ${value.path}")
-    salvo.std.core.string.Str_append_platform_(out, " }")
-    return out.toString()
 }
 

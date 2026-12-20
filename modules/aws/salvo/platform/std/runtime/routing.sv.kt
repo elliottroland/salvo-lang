@@ -147,6 +147,27 @@ object __Codec_RemoteRef_ : salvo.WireCodec<RemoteRef> {
     override fun dec(inp: salvo.WireIn): RemoteRef = RemoteRef(salvo.LongCodec.dec(inp), salvo.LongCodec.dec(inp), salvo.LongCodec.dec(inp))
 }
 
+fun RemoteRef_hash(value: RemoteRef): Long {
+    var h: Long = 17L
+    h = salvo.std.core.compare.mixHash(h, (value.node).hashCode().toLong())
+    h = salvo.std.core.compare.mixHash(h, (value.actor).hashCode().toLong())
+    h = salvo.std.core.compare.mixHash(h, (value.bits).hashCode().toLong())
+    return h
+}
+
+fun RemoteRef_eq(a: RemoteRef, b: RemoteRef): Boolean {
+    if (!(((a.node) == (b.node)))) {
+        return false
+    }
+    if (!(((a.actor) == (b.actor)))) {
+        return false
+    }
+    if (!(((a.bits) == (b.bits)))) {
+        return false
+    }
+    return true
+}
+
 data class ReplyParts(
     val node: Long,
     val kind: Int,
@@ -177,6 +198,23 @@ object __Codec_ControlKey_ : salvo.WireCodec<ControlKey> {
         salvo.StrCodec.enc(v.channel, out)
     }
     override fun dec(inp: salvo.WireIn): ControlKey = ControlKey(salvo.LongCodec.dec(inp), salvo.StrCodec.dec(inp))
+}
+
+fun ControlKey_hash(value: ControlKey): Long {
+    var h: Long = 17L
+    h = salvo.std.core.compare.mixHash(h, (value.node).hashCode().toLong())
+    h = salvo.std.core.compare.mixHash(h, (value.channel).hashCode().toLong())
+    return h
+}
+
+fun ControlKey_eq(a: ControlKey, b: ControlKey): Boolean {
+    if (!(((a.node) == (b.node)))) {
+        return false
+    }
+    if (!(((a.channel) == (b.channel)))) {
+        return false
+    }
+    return true
 }
 
 data class Parked(
@@ -549,7 +587,7 @@ class Routes : RouteTable {
     var poolNode: salvo.platform.std.core.map.MutMap<Int, Long> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<Int, Long>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     var bits: salvo.platform.std.core.map.MutMap<Int, Long> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<Int, Long>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     var remote: salvo.platform.std.core.map.MutMap<Int, RemoteRef> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<Int, RemoteRef>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    var proxies: salvo.platform.std.core.map.MutMap<RemoteRef, Int> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<RemoteRef, Int>>(), { __a0_ -> salvo.std.runtime.routing.hash__RemoteRef_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__RemoteRef_RemoteRef_(__a0_, __a1_) })
+    var proxies: salvo.platform.std.core.map.MutMap<RemoteRef, Int> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<RemoteRef, Int>>(), { __a0_ -> salvo.std.runtime.routing.RemoteRef_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.RemoteRef_eq(__a0_, __a1_) })
     var credits: salvo.platform.std.core.map.MutMap<Int, Int> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<Int, Int>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     var heldN: salvo.platform.std.core.map.MutMap<Int, Int> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<Int, Int>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     var routes: salvo.platform.std.core.map.MutMap<Long, salvo.platform.std.core.bytes.Bytes> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<Long, salvo.platform.std.core.bytes.Bytes>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
@@ -558,7 +596,7 @@ class Routes : RouteTable {
     var outbox: salvo.platform.std.core.list.MutList<Staged> = mutableListOf<Staged>()
     var taskKeys: salvo.platform.std.core.list.MutList<Long> = mutableListOf<Long>()
     var tasks: salvo.platform.std.core.list.MutList<ExportedTask> = mutableListOf<ExportedTask>()
-    var controls: salvo.platform.std.core.map.MutMap<ControlKey, Int> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<ControlKey, Int>>(), { __a0_ -> salvo.std.runtime.routing.hash__ControlKey_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__ControlKey_ControlKey_(__a0_, __a1_) })
+    var controls: salvo.platform.std.core.map.MutMap<ControlKey, Int> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<ControlKey, Int>>(), { __a0_ -> salvo.std.runtime.routing.ControlKey_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.ControlKey_eq(__a0_, __a1_) })
     var local: List<kotlin.Pair<String, String>> = salvo.std.core.list.List_new_empty()
     var peers: salvo.platform.std.core.map.MutMap<Long, List<kotlin.Pair<String, String>>> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<Long, List<kotlin.Pair<String, String>>>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     var deadEntry: Int = (-1)
@@ -607,7 +645,7 @@ class Routes : RouteTable {
             }
             return Import.MakeDead(MakeDead())
         }
-        val p: Int? = salvo.std.core.map.Map_get_platform_(proxies, r, { __a0_ -> salvo.std.runtime.routing.hash__RemoteRef_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__RemoteRef_RemoteRef_(__a0_, __a1_) })
+        val p: Int? = salvo.std.core.map.Map_get_platform_(proxies, r, { __a0_ -> salvo.std.runtime.routing.RemoteRef_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.RemoteRef_eq(__a0_, __a1_) })
         if ((p != null)) {
             val idx: Int = p!!
             return Import.Found(Found(idx = idx))
@@ -615,13 +653,13 @@ class Routes : RouteTable {
         return Import.MakeProxy(MakeProxy())
     }
     override fun registerProxy(r: RemoteRef, idx: Int, here: Long): Int {
-        val existing: Int? = salvo.std.core.map.Map_get_platform_(proxies, r, { __a0_ -> salvo.std.runtime.routing.hash__RemoteRef_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__RemoteRef_RemoteRef_(__a0_, __a1_) })
+        val existing: Int? = salvo.std.core.map.Map_get_platform_(proxies, r, { __a0_ -> salvo.std.runtime.routing.RemoteRef_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.RemoteRef_eq(__a0_, __a1_) })
         if ((existing != null)) {
             val e: Int = existing!!
             return e
         }
         salvo.std.core.map.putPlatform_(remote, idx, r, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-        salvo.std.core.map.putPlatform_(proxies, r, idx, { __a0_ -> salvo.std.runtime.routing.hash__RemoteRef_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__RemoteRef_RemoteRef_(__a0_, __a1_) })
+        salvo.std.core.map.putPlatform_(proxies, r, idx, { __a0_ -> salvo.std.runtime.routing.RemoteRef_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.RemoteRef_eq(__a0_, __a1_) })
         salvo.std.core.map.putPlatform_(credits, idx, 0, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         val frame: salvo.platform.std.core.bytes.Bytes = salvo.salvoEncode(Frame.OpenFrame(OpenFrame(to = r.node, actor = r.actor, bits = r.bits, from = here)), salvo.unions.salvo_std_runtime_routing_FrameCodec())
         salvo.std.runtime.routing.stageIn(routes, outbound, outbox, parked, here, r.node, frame)
@@ -727,7 +765,7 @@ class Routes : RouteTable {
         if (!(salvo.std.core.set.containsPlatform_(hosted, to, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }))) {
             return false
         }
-        val p: Int? = salvo.std.core.map.Map_get_platform_(proxies, r, { __a0_ -> salvo.std.runtime.routing.hash__RemoteRef_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__RemoteRef_RemoteRef_(__a0_, __a1_) })
+        val p: Int? = salvo.std.core.map.Map_get_platform_(proxies, r, { __a0_ -> salvo.std.runtime.routing.RemoteRef_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.RemoteRef_eq(__a0_, __a1_) })
         if ((p != null)) {
             val idx: Int = p!!
             val i: Int = idx
@@ -781,10 +819,10 @@ class Routes : RouteTable {
         return null
     }
     override fun watchChannel(node: Long, channel: String, sink: Int) {
-        salvo.std.core.map.putPlatform_(controls, ControlKey(node = node, channel = channel), sink, { __a0_ -> salvo.std.runtime.routing.hash__ControlKey_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__ControlKey_ControlKey_(__a0_, __a1_) })
+        salvo.std.core.map.putPlatform_(controls, ControlKey(node = node, channel = channel), sink, { __a0_ -> salvo.std.runtime.routing.ControlKey_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.ControlKey_eq(__a0_, __a1_) })
     }
     override fun channelSink(node: Long, channel: String): Int {
-        val s: Int? = salvo.std.core.map.Map_get_platform_(controls, ControlKey(node = node, channel = channel), { __a0_ -> salvo.std.runtime.routing.hash__ControlKey_(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.eq__ControlKey_ControlKey_(__a0_, __a1_) })
+        val s: Int? = salvo.std.core.map.Map_get_platform_(controls, ControlKey(node = node, channel = channel), { __a0_ -> salvo.std.runtime.routing.ControlKey_hash(__a0_) }, { __a0_, __a1_ -> salvo.std.runtime.routing.ControlKey_eq(__a0_, __a1_) })
         if ((s != null)) {
             val sink: Int = s!!
             return sink
@@ -1033,7 +1071,7 @@ fun sameActor(a: Int, b: Int): Boolean {
     if ((!(__module_use0_0_.isProxy(a)) && !(__module_use0_0_.isProxy(b)))) {
         return false
     }
-    return salvo.std.runtime.routing.eq__RemoteRef_RemoteRef_(salvo.std.runtime.routing.identity(a), salvo.std.runtime.routing.identity(b))
+    return salvo.std.runtime.routing.RemoteRef_eq(salvo.std.runtime.routing.identity(a), salvo.std.runtime.routing.identity(b))
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
@@ -1381,43 +1419,5 @@ fun viewWait(group: Int, seen: Long, nanos: Long) {
     }
     salvo.std.runtime.parkNanosPlatform_(me, nanos)
     __module_use0_0_.dropViewWaiter(id)
-}
-
-fun hash__RemoteRef_(value: RemoteRef): Long {
-    var h: Long = 17L
-    h = salvo.std.core.compare.mixHash(h, (value.node).hashCode().toLong())
-    h = salvo.std.core.compare.mixHash(h, (value.actor).hashCode().toLong())
-    h = salvo.std.core.compare.mixHash(h, (value.bits).hashCode().toLong())
-    return h
-}
-
-fun eq__RemoteRef_RemoteRef_(a: RemoteRef, b: RemoteRef): Boolean {
-    if (!(((a.node) == (b.node)))) {
-        return false
-    }
-    if (!(((a.actor) == (b.actor)))) {
-        return false
-    }
-    if (!(((a.bits) == (b.bits)))) {
-        return false
-    }
-    return true
-}
-
-fun hash__ControlKey_(value: ControlKey): Long {
-    var h: Long = 17L
-    h = salvo.std.core.compare.mixHash(h, (value.node).hashCode().toLong())
-    h = salvo.std.core.compare.mixHash(h, (value.channel).hashCode().toLong())
-    return h
-}
-
-fun eq__ControlKey_ControlKey_(a: ControlKey, b: ControlKey): Boolean {
-    if (!(((a.node) == (b.node)))) {
-        return false
-    }
-    if (!(((a.channel) == (b.channel)))) {
-        return false
-    }
-    return true
 }
 
