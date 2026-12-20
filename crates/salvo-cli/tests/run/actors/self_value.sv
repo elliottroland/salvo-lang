@@ -83,3 +83,57 @@ fn main() [use, spawn] {
 //= member
 //= 1 1
 //= 10
+
+//--- a_bare_call_of_an_own_send_fn_runs_after_the_current_activation
+actor effect Steps {
+    send fn start(out: Reply<Str>) => !out
+    send fn later(out: Reply<Str>) => !out
+}
+
+handler Stepping() for Ordered Steps {
+    mailbox { capacity: 8 }
+    state { log: Str = "" }
+    send fn start(out: Reply<Str>) {
+        later(out)
+        log = "${log}start;"
+    }
+    send fn later(out: Reply<Str>) {
+        log = "${log}later;"
+        out.send(copy(log))
+    }
+}
+
+fn main() [use, spawn] {
+    use StdConsole()
+    let s = spawn Stepping() on pool(1)
+    println(waitfor out: Reply<Str> { s.start(out) })
+}
+//= stdout
+//= start;later;
+
+//--- a_bare_own_send_in_a_used_handler_runs_inline
+actor effect Steps {
+    send fn start(out: Reply<Str>) => !out
+    send fn later(out: Reply<Str>) => !out
+}
+
+handler Stepping() for Ordered Steps {
+    mailbox { capacity: 8 }
+    state { log: Str = "" }
+    send fn start(out: Reply<Str>) {
+        later(out)
+        log = "${log}start;"
+    }
+    send fn later(out: Reply<Str>) {
+        log = "${log}later;"
+        out.send(copy(log))
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    use Stepping()
+    println(waitfor out: Reply<Str> { start(out) })
+}
+//= stdout
+//= later;

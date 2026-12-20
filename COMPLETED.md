@@ -168,6 +168,26 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-31 — Own calls through `self` (naming P8d) ([handler-own-call] [actor-self-send] [actor-free-send-fn])
+
+NAMING_PLAN.md P8d, NAMING.md decision 19 (user, 2026-12-17).
+
+- **A bare call of an own `send fn` schedules it** like `self.k(…)`: `check_own_send` in the checker, before the general ladder, reusing `check_self_send` (`Callee::OwnSend`); an enqueue when
+  spawned, the inline call when `use`-bound. A mixed handler's servant send keeps `check_servant_send`. The old error pointing at `self.k(…)` (`effect-available:own-effect` for a `send fn`)
+  fires only for `Effect.k()` now.
+- **`self.k(…)` reaches a plain member** inline: `check_self_send` sets `bare_own_call` and `self_own_only` and resolves through `resolve_named_call`, so it records `Callee::OwnCall` and the
+  backends need nothing new; no function or effect member of the name competes. `actor-self-send:not-send` is gone.
+- **`handler-own-call:ambiguous`**: a bare `k(…)` with an own member `k` and a function `k` in scope names `self.k(…)` and `module/k(…)`. "In scope" is any visible function of the name,
+  whatever its parameters, so a handler member named like a std function (`next`, `size`) needs `self.`. Rewritten for it: `actors/own_member_in_a_mixed_handler.sv`,
+  `effects/own_members.sv` and one check case. The lambda refusal covers send members too.
+- **Tests**: check data `handlers/own_member_default.sv` (the ambiguity and both remedies for a plain member and a send member, `self.k` on a plain member with checked arguments and no
+  member, a bare own send, a lambda), `actors/self_send.sv` (the not-send case and two bare-call cases rewritten); run data `actors/self_value.sv` (a bare own send after the activation
+  when spawned, inline when `use`d), `effects/own_members.sv` (`self.k` on a plain member).
+- **Review fixes**: the ambiguity also covers a mixed handler's bare send (`check_servant_send`); an own member comes before a dependency's member of the name, as decision 18 says for
+  plain members (a check case records it for a send member); `self.k(…)` on a plain member from a mixed handler's servant is `actor-self-send:servant-plain`; the own-effect remedy
+  names `self.k(…)` for both kinds. The remedy's `module/k(…)` names the first visible function of the name.
+- **Open question for the user**: should the ambiguity count only the functions the call's arguments could reach? Today a handler member named like any visible std function is flagged.
+
 ### 2026-12-31 — Handlers call their own members by default; no `@` is left (naming P8c) ([handler-own-call] [handler-dep-name] [actor-self-send] [handler-init] [comptime-hygiene] [at-selector])
 
 NAMING_PLAN.md P8c, NAMING.md decision 18 (user, 2026-12-17). Built in slices, each its own commit.

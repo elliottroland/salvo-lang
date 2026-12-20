@@ -11083,10 +11083,21 @@ Conventions:
   * An own member's implicit parameters are filled at the call as any
     fn's are; a type mismatch is the call's error, never a fall-through to
     a function of the name.
-  * A `send fn` keeps its own rules: in a mixed handler a bare call of one
-    is the servant send [actor-mixed-handler]; elsewhere it is sent with
-    `self.k(…)` [actor-self-send]. A mixed handler's servant runs no sync
-    member, so the rule applies in its façade only.
+  * **A bare call of an own `send fn` is `self.k(…)`** (user decision
+    2026-12-17, the naming build's decision 19) [actor-self-send]: an enqueue
+    on the actor's mailbox when the handler is spawned, the inline call when it
+    is `use`-bound, the same as a free `send fn` called by name
+    [actor-free-send-fn]. In a mixed handler it is the servant send
+    [actor-mixed-handler]. A mixed handler's servant runs no sync member, so
+    the plain-member rule applies in its façade only.
+  * **`self.k(…)` names the own member `k` of any kind**: a plain member runs
+    inline as the bare call does, a `send fn` is scheduled; no function and
+    no effect member of the name competes. A name the handler has no member
+    of is `actor-self-send:no-member`.
+  * **A member and a function of the name** (`handler-own-call:ambiguous`):
+    a bare `k(…)` with an own member `k` (of any kind) and a function `k` in
+    scope is refused, naming `self.k(…)` and `module/k(…)`. A local of the name
+    still comes first.
   * `Checked::calls` records `Callee::OwnCall`, the IR `ExprKind::OwnCall`;
     each backend calls the member on the handler itself (Rust through the
     face's trait with `self`, its arguments evaluated first; Kotlin on
@@ -14126,8 +14137,9 @@ docs/language/ remains the source of truth for everything that does.
     the explicit spelling of the façade send. It is also the
     **disambiguator** where a bare call would be ambiguous — see the servant
     send rule under [actor-mixed-handler].
-  * `k` must be a member of the enclosing handler and a **`send fn`**: a
-    member that answers would have to wait for itself. Arguments are typed
+  * `k` must be a member of the enclosing handler. A **`send fn`** is
+    scheduled as above; a plain member answers, so it is not a message, and
+    `self.k(…)` runs it inline [handler-own-call]. Arguments are typed
     against its parameters and *consumed* — the message outlives this
     activation even though it never leaves the actor.
   * **A receiver form on the word `self`** (user decision 2026-12-17, the
@@ -14140,8 +14152,7 @@ docs/language/ remains the source of truth for everything that does.
     value. `self` is a keyword in an expression (a local cannot be named
     `self`); it stays a contextual word in types (`<self>`, `canbe self`).
   * `effect-available:own-effect` (a member of the handler's own effect
-    called with no other instance in scope) names this form as the remedy
-    when the member is a `send fn`, and the bare call otherwise.
+    called with no other instance in scope) names `self.k(…)` as the remedy.
 * [actor-no-closure] **No first-pass form crosses a closure**: `spawn`,
   `waitfor` and `replyto` are all errors inside a lambda body, and so is
   `self.k(…)` — `self` names nothing there. A function

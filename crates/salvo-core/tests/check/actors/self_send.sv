@@ -53,8 +53,7 @@ handler Readying() for Ready {
     mailbox { capacity: 1 }
 
     send fn start(n: Int) {
-        //~ error[actor-self-send:not-send]
-        self.ready()
+        let _r: Bool = self.ready()
     }
 
     fn ready() -> Bool {
@@ -88,9 +87,8 @@ handler Typing() for Typed {
     send fn step(n: Int) {}
 }
 
-// The self-dispatch diagnostic names the remedy that exists: calling one's
-// own effect member unqualified is still refused, but for a `send fn` the
-// message points at `self.k(…)`.
+// [handler-own-call] A bare call of one's own `send fn` is the self-send,
+// the same as `self.k(…)`.
 handler Counting2() for Counter {
     mailbox { capacity: 1 }
 
@@ -99,7 +97,6 @@ handler Counting2() for Counter {
     }
 
     send fn bump(n: Int) {
-        //~ error[effect-available:own-effect]
         bump(n)
     }
 
@@ -109,8 +106,7 @@ handler Counting2() for Counter {
 }
 
 // [actor-private-send] A `send fn` no face declares is a **private** member:
-// reachable by `self.k(…)` and `replyto k(…)`, refused to a bare call (with
-// the selector named), and carrying the free send fn's written, all-consumed
+// reachable by `self.k(…)`, a bare call and `replyto k(…)`, and carrying the free send fn's written, all-consumed
 // clause [actor-free-send-fn] since no effect declaration mirrors it. A
 // private member consuming a linear parameter discharges it by its own
 // clause. (The deadlock graph's nodes are effects, so forwarding to another
@@ -135,7 +131,6 @@ handler Careless() for Counter {
     state {
         sum: Int = 0
     }
-    //~ error[call-resolve:unknown-fn]
     send fn bump(n: Int) { helper("x") }
     send fn total(out: Reply<Int>) { out.send(sum) }
     //~ error[actor-mixed-handler:send-clause]

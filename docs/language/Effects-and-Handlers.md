@@ -430,12 +430,30 @@ handler Counting for Calc {
 ```
 
 A name the handler has no member for resolves as it does anywhere else: the
-effects in scope, then functions. A local of the name still comes first, and
-`module/name(…)` reaches a function the member's name hides. This is the
-same rule as a method calling a sibling method in Kotlin or Java (an
-implicit `this`). A `send fn` is a message rather than a call, so it keeps
-its own spelling, `self.k(…)`
+effects in scope, then functions. A local of the name still comes first. This
+is the same rule as a method calling a sibling method in Kotlin or Java (an
+implicit `this`). A bare call of an own `send fn` is the same call as
+`self.k(…)`: it schedules the member, an enqueue on the actor's mailbox when
+the handler is spawned and the inline call when it is `use`-bound
 ([Concurrency](Concurrency.md)).
+
+`self.k(…)` names the handler's own member `k` of any kind: a plain member
+runs inline, a `send fn` is scheduled. A bare `k(…)` where the handler has a
+member `k` and a function `k` is in scope is ambiguous, and the error names
+both spellings:
+
+```salvo
+fn width(n: Int) -> Str { return "free${n}" }
+
+handler Plain for Calc {
+    fn width(n: Int) -> Int { return n }
+    fn twice(n: Int) -> Int { return self.width(n) + self.width(n) }  // the member
+    fn label(n: Int) -> Str { return main/width(n) }                  // the function
+}
+```
+
+A lambda cannot call an own member, bare or through `self`: a function value
+runs wherever it is called, and the member runs on this activation's handler.
 
 ## Prerequisites: an effect that needs another in scope
 
@@ -668,8 +686,10 @@ handler with no actor face has no `self`. A handler that names its own
 address is spawn-only, because a `use`-bound instance has none; the `use`
 says so, as it does for a handler that parks with `replyto`.
 
-`self.k(args)` is a send to the handler's own mailbox: the current activation
-finishes, then `k` runs as its own. Where two methods of the handler share a
+`self.k(args)` on a `send fn` is a send to the handler's own mailbox: the
+current activation finishes, then `k` runs as its own, and a bare `k(args)` of
+an own `send fn` means the same. On a plain member `self.k(args)` is the inline
+call. Where two methods of the handler share a
 base name the effect is written, `self.(Ask.arrived)(out)`. In a `use`-bound
 handler there is no mailbox, and `self.k(args)` is the inline member call.
 

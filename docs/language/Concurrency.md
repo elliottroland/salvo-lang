@@ -139,7 +139,9 @@ of plain effects does: `send fn Counter.bump(n: Int)` and `send fn
 Logger.bump(msg: Str)` are the methods for `Counter`'s and `Logger`'s `bump`
 ([Effects and handlers](Effects-and-Handlers.md#two-effects-one-member-name)).
 A continuation minted with `replyto k(…)` or a sibling send `self.k(…)` names
-the member by its base name while that name is one method of the handler. When
+the member by its base name while that name is one method of the handler. A
+bare call of an own `send fn` is the same sibling send as `self.k(…)`: it
+enqueues when the handler is spawned and runs inline when it is `use`-bound. When
 two methods share a base name, the effect is named as a call names it,
 `replyto Ask.arrived(out)` and `self.(Ask.arrived)(out, "x")`; the bare
 `arrived` is then ambiguous and refused, with the qualified forms named in the

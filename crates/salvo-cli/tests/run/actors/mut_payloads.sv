@@ -113,7 +113,7 @@ handler Keeping() for Counter {
     fn bump(label: Str) -> Str => !label {
         let t = Mut Tally { label: label, n: 10 }
         return waitfor got: Reply<Str> {
-            add(t, got)
+            self.add(t, got)
         }
     }
 }

@@ -56,7 +56,7 @@ fn main() [use] {
 //= hello n4
 //= n5
 
-//--- an_own_member_comes_before_a_function_of_the_name
+//--- self_dot_names_the_member_beside_a_function_of_the_name
 effect Sizes {
     fn size(n: Int) -> Int
     fn twice(n: Int) -> Int
@@ -66,7 +66,7 @@ fn size(n: Int) -> Int { return 100 + n }
 
 handler Plain for Sizes {
     fn size(n: Int) -> Int { return n }
-    fn twice(n: Int) -> Int { return size(n) + main/size(n) }
+    fn twice(n: Int) -> Int { return self.size(n) + main/size(n) }
 }
 
 fn main() [use] {
@@ -99,3 +99,28 @@ fn main() [use] {
 }
 //= stdout
 //= *1* *2*
+
+//--- self_dot_calls_a_plain_member_inline
+effect Calc {
+    fn double(n: Int) -> Int
+    fn quad(n: Int) -> Int
+    fn calls() -> Int
+}
+
+handler Counting for Calc {
+    state { count: Int = 0 }
+    fn double(n: Int) -> Int {
+        count = count + 1
+        return n + n
+    }
+    fn quad(n: Int) -> Int { return self.double(self.double(n)) }
+    fn calls() -> Int { return count }
+}
+
+fn main() [use] {
+    use StdConsole()
+    use Counting()
+    println("${quad(3)} after ${calls()} calls")
+}
+//= stdout
+//= 12 after 2 calls

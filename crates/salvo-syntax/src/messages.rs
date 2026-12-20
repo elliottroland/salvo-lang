@@ -3239,10 +3239,10 @@ messages! {
     actor_self_send_no_member = "actor-self-send:no-member" (handler: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
         "handler `{handler}` has no member `{member}` to send to"
     );
-    /// A self-send to a member that is not a `send fn`.
-    actor_self_send_not_send = "actor-self-send:not-send" (member: &dyn std::fmt::Display) => format!(
-        "`{member}` is not a `send fn`, so `self.{member}(…)` cannot reach it: a \
-         self-send is a message, and a member that answers would have to wait for itself"
+    /// `self.k(…)` on a plain member from a mixed handler's servant.
+    actor_self_send_servant_plain = "actor-self-send:servant-plain" (member: &dyn std::fmt::Display, handler: &dyn std::fmt::Display) => format!(
+        "`{member}` is a plain member of mixed handler `{handler}`, which runs on its façade: a send member runs on \
+         the servant and cannot call it"
     );
     /// `self.k` as a value.
     actor_self_send_member_value = "actor-self-send:member-value" (member: &dyn std::fmt::Display) => format!(
@@ -3975,6 +3975,11 @@ messages! {
         "`{member}` is a member of handler `{handler}`, which a lambda cannot call: a function value runs \
          wherever it is called, and the member runs on this activation's handler. Call it outside the lambda \
          and capture the result"
+    );
+    /// A bare call whose name is both an own member and a function in scope.
+    handler_own_call_ambiguous = "handler-own-call:ambiguous" (member: &dyn std::fmt::Display, handler: &dyn std::fmt::Display, module: &dyn std::fmt::Display) => format!(
+        "`{member}` is a member of handler `{handler}` and a function of `{module}`, so a bare call cannot say \
+         which: write `self.{member}(…)` for the member or `{module}/{member}(…)` for the function"
     );
     /// A bare call of an own member whose name two faces share.
     handler_own_call_overloaded = "handler-own-call:overloaded" (member: &dyn std::fmt::Display, handler: &dyn std::fmt::Display) => format!(

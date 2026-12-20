@@ -4930,6 +4930,10 @@ struct Checker<'p, 'r> {
     /// [handler-own-call] Set by a bare call by name: the handler's own
     /// member of that name is the call's candidate before anything else.
     bare_own_call: bool,
+    /// [handler-own-call] Set by `self.k(…)` on a plain member: only the
+    /// handler's own members are candidates, and no function of the name
+    /// competes.
+    self_own_only: bool,
     /// [mod-use] The effects the module's own `use H()` lines bind: in scope
     /// in every function of the module, never declared by one.
     module_avails: Vec<EffectAvail>,
@@ -5889,6 +5893,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             handler_dep_names: Vec::new(),
             pinned_dep: None,
             bare_own_call: false,
+            self_own_only: false,
             lambda_handler: None,
             module_avails: Vec::new(),
             runtime_files: Vec::new(),
@@ -24653,7 +24658,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// own mailbox when the handler is spawned, and the ordinary inline member
     /// call when it is `use`d — which is what a local binding of a `send`
     /// protocol already does.
-    fn check_self_send(&mut self, member: &'p Ident, args: &'p [Expr], span: Span) -> Ty {
+    fn check_self_send(&mut self, member: &'p Ident, args: &'p [Expr], expected: Option<&Ty>, span: Span) -> Ty {
         let Some(h) = self.own_handler else {
             for a in args {
                 self.check_expr(a, None);
@@ -24679,11 +24684,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             );
             return Ty::Unknown;
         };
-        // A self-send is a *message*, so its target is a send member: an
-        // ordinary member would have to answer, and a member cannot wait for
-        // itself.
+        // [handler-own-call] A plain member answers, so it cannot be a
+        // message: `self.k(…)` reaches it as the inline own call.
         if !first.is_send {
-            self.error(span, messages::actor_self_send_not_send(&member.name));
+            let arg_refs: Vec<&'p Expr> = args.iter().collect();
+            self.bare_own_call = true;
+            self.self_own_only = true;
+            return self.resolve_named_call(&member.name, member.span, &[], &arg_refs, &[], expected, None, span);
         }
         // [fn-overload] The target and its arguments by the call's rule
         // (the pipeline record B3.7, D24 (a)).
@@ -25359,6 +25366,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         if targets.is_empty() {
             return None;
         }
+        let written = self.written_scope(id);
+        if self.own_call_ambiguous(&id.name, &h.name.name, written, args, span) {
+            return Some(Ty::Unknown);
+        }
         let claimed: Vec<String> = self
             .effect_members_here(id.name.as_str())
             .map(|ms| {
@@ -25394,6 +25405,49 @@ impl<'p, 'r> Checker<'p, 'r> {
         let _ = servant;
         self.record_callee(self.key(span), Callee::OwnSend { member: target.name.name.clone() });
         Some(Ty::none())
+    }
+
+    /// [handler-own-call] A bare call of the name of one of the handler's own
+    /// members, where a function of the name is also in scope, is refused
+    /// naming both spellings. `true` once reported (the arguments are checked
+    /// here, so nothing cascades from them).
+    fn own_call_ambiguous(
+        &mut self,
+        name: &str,
+        handler: &str,
+        written: Option<&ModuleScope<'p>>,
+        args: &[&'p Expr],
+        span: Span,
+    ) -> bool {
+        let Some(module) = self.overloads_in(written, name).first().map(|e| e.module.to_string().replace('.', "/")) else {
+            return false;
+        };
+        for a in args {
+            self.check_expr(a, None);
+        }
+        self.error(span, messages::handler_own_call_ambiguous(&name, &handler, &module));
+        true
+    }
+
+    /// [handler-own-call] [actor-self-send] A bare call naming one of the
+    /// enclosing handler's own `send fn` members is `self.k(…)`: scheduled
+    /// when the handler is spawned, inline when it is `use`d. A function of
+    /// the name in scope makes it ambiguous. `None` when the name is no own
+    /// send member (a mixed handler's are the servant's, taken before).
+    fn check_own_send(&mut self, id: &'p Ident, args: &'p [Expr], expected: Option<&Ty>, span: Span) -> Option<Ty> {
+        let h = self.own_handler?;
+        if self.facade_handler.is_some() || self.lookup(&id.name).is_some() {
+            return None;
+        }
+        if !h.fns.iter().any(|f| f.is_send && crate::handler_method_head(&f.name.name).1 == id.name) {
+            return None;
+        }
+        let written = self.written_fns.take();
+        let arg_refs: Vec<&'p Expr> = args.iter().collect();
+        if self.own_call_ambiguous(&id.name, &h.name.name, written, &arg_refs, span) {
+            return Some(Ty::Unknown);
+        }
+        Some(self.check_self_send(id, args, expected, span))
     }
 
     /// [actor-self-send] [actor-mixed-handler] A send to one of the
@@ -52965,7 +53019,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // callee shape rather than as a receiver that has to be told apart
         // from a value.
         if let Expr::SelfScoped { name, .. } = callee {
-            return self.check_self_send(name, args, span);
+            return self.check_self_send(name, args, expected, span);
         }
         if let Expr::Field { base, field, grouped, .. } = callee {
             let name = field.name.as_str();
@@ -53149,6 +53203,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return ty;
             }
             self.written_fns = self.written_scope(id);
+            if let Some(ty) = self.check_own_send(id, args, expected, span) {
+                return ty;
+            }
             self.type_callee_next = type_callee;
             self.bare_own_call = true;
             return self.resolve_named_call(
@@ -56441,6 +56498,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // handler's own member of that name first, run inline; only
         // when it has none does the name resolve as it does elsewhere.
         let own_first = std::mem::take(&mut self.bare_own_call) && at.is_none();
+        let self_only = std::mem::take(&mut self.self_own_only);
         let own_cands: Vec<CallCand<'p>> = match self.own_handler {
             Some(h) if own_first => h
                 .fns
@@ -56453,8 +56511,33 @@ impl<'p, 'r> Checker<'p, 'r> {
             _ => Vec::new(),
         };
         let own_called = !own_cands.is_empty();
+        if self_only && !own_called {
+            if pre_typed.is_none() {
+                for a in args {
+                    self.check_expr(a, None);
+                }
+            }
+            let handler = self.own_handler.map(|h| h.name.name.clone()).unwrap_or_default();
+            let plain = self
+                .own_handler
+                .is_some_and(|h| h.fns.iter().any(|f| !f.is_send && crate::handler_method_head(&f.name.name).1 == name));
+            if plain {
+                self.error(span, messages::actor_self_send_servant_plain(&name, &handler));
+            } else {
+                self.error(span, messages::actor_self_send_no_member(&handler, &name));
+            }
+            return Ty::Unknown;
+        }
+        if own_called && !self_only {
+            // [handler-own-call] A function of the name in scope is as much the call's meaning as the member.
+            let handler = self.own_handler.map(|h| h.name.name.clone()).unwrap_or_default();
+            let arg_refs: &[&'p Expr] = if pre_typed.is_none() { args } else { &[] };
+            if self.own_call_ambiguous(&name, &handler, written, arg_refs, span) {
+                return Ty::Unknown;
+            }
+        }
         if let Some(h) = self.lambda_handler.filter(|_| own_first && self.own_handler.is_none()) {
-            if h.fns.iter().any(|f| !f.is_send && crate::handler_method_head(&f.name.name).1 == name) {
+            if h.fns.iter().any(|f| crate::handler_method_head(&f.name.name).1 == name) {
                 if pre_typed.is_none() {
                     for a in args {
                         self.check_expr(a, None);
@@ -59149,7 +59232,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     )
                 } else {
                     format!(
-                        "Call it bare, `{}(…)`, to run this handler's own member",
+                        "Call it as `self.{}(…)` to run this handler's own member",
                         member.name.name
                     )
                 };
