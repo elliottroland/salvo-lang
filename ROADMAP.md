@@ -7010,11 +7010,6 @@ several are "revisit only if a customer appears".
   `local Console` dependency was deferred with "I might have misunderstood what
   `local` means", so re-read [use-local] and [effect-local] with the user before
   building anything here.
-- **`fn qualifies@Positive`** — migrating qualifier bodies' `fn qualifies` to the
-  `@`-scoped shape canonicals used. Note that the shape it would migrate *to*
-  changed on 2026-09-26 [fn-attached], so this is now "should a qualifier's
-  `qualifies` be declared on its subject type?" and wants re-deciding rather than
-  implementing. Handler members stay put: they interact with handler state.
 - **Constants: literal establishment and constant subtyping** — the refinement
   round's two remainders. Literal establishment is `listen(8080)` proving itself
   (compile-time evaluation of `qualifies`); constant subtyping is
