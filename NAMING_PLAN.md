@@ -740,6 +740,12 @@ Every package: entry gate, code, grep checks, acceptance tests named in advance,
 - **Tests:** the same-module overload areas are rewritten, not preserved: each case that tested an overload within one module becomes a case with namespaces (`overloads/rank.sv`, `returns.sv`, `scope.sv`, `union_arms.sv`, `values.sv`; `selector.sv` and `rename.sv` were handled in P7b). New check data: `names/unique.sv` (the diagnostic; two namespaces fine; one namespace twice an error; qualifier body plus namespace of one name an error), `refinements/duplicate_lint.sv`.
 - **Exit gate:** full warm nextest and one fresh run; `salvo analyze` over `lib/`, `examples/`, `modules/aws` clean.
 
+### P8c. No `@` left: own members by default, named dependencies, `self`, `[site]/` (decision 18)
+
+- **Entry:** P8b landed.
+- **Code:** handler-body name resolution (a bare call reaches the handler's own member first, inline); named dependencies in a handler's effect list (`[inner: Greeter]`, parser, resolve, the dependency binding, `inner.k(…)` as a call on the bound instance; required when the handler implements the same effect, with an error naming the fix); `self.k(…)` as the own-mailbox send replacing `k@self` (inline when `use`-bound), `self.(E.k)(…)` replacing `E.k@self`; `self` as a value of type `eff[actor faces]` replacing `self@Face` (spawn-only; no actor face, no `self`); `[site]/name` replacing `name@[site]`; the last `@` forms become parse errors. Both backends (self-send and address lowering unchanged in meaning; P4d's wire pins stay green). A script rewrites the ~168 `@` sites and every interceptor (named dependency + `inner.k`) across std, examples, modules/aws, test data, docs.
+- **Acceptance (named in advance):** check data `handlers/own_member_default.sv`, `handlers/named_dependency.sv` (interception named, the unnamed-interception error, two instances of a generic effect), `handlers/self_value.sv` (multi-face fit, projection, plain-face and no-face errors, spawn-only), `comptime/site_slash.sv`; run data on both backends for an interceptor, a self-send ordering case, a `self` hand-off; docs (Effects-and-Handlers.md, Concurrency.md, Compile-Time-Functions.md; present tense), spec, COMPLETED entry.
+
 ### P9. Tooling to finish
 
 - **Left by P4d2 (user, 2026-12-17: in scope before closing):** go-to-definition, references and rename link a dotted `replyto Ask.arrived(…)` and `Ask.arrived@self(…)` to the method `send fn Ask.arrived`, with LSP tests.
@@ -835,8 +841,9 @@ P0, P1 (parallel) ──> hard stop 1 ──> P2 ─┐
 | P6a | done | be3f33f02 | notes/NM-P6a.md; red tests listed with owners P7a–c/P9 |
 | P6b | done | da646c388 | notes/NM-P6b.md; batch 1: 61 red, all P7a–c/P9 (notes/NM-batch1.md) |
 | P7a to P7d | P7a done (4fcc3d249); P7b done (174719d4a); P4h done (790230dcb); P7c done (d6bb1f37a); P7d done (d79c4324a) | | sequential in the main tree, not lanes |
-| P8a | committed be35a23a4; batch gate and uniqueness measurement running | | hard stop 3 after it |
-| P8b | not started | | |
+| P8a | done | be35a23a4, b2f901106, 4453e223a | batch 2 green but P9; hard stop 3 passed (decision 18) |
+| P8b | running | | |
+| P8c | not started | | decision 18 |
 | P9 | not started | | |
 | P10 | not started | | |
 
