@@ -58,6 +58,10 @@ pub fn fn_call(
         // into 0..255 exactly as `as i32` does.
         ("to_byte", Some("Int")) => format!("({}).toUByte()", a(0)),
         ("Byte.to_int", Some("Byte")) => format!("({}).toInt()", a(0)),
+        // std.throw ----------------------------------------------------------
+        // [error-trace-read] [kt-trace-hidden-field] The trace of a `Result`: the runtime's
+        // `traceParts`, built into std's structs by std's own `errorTraceOfParts`.
+        ("ErrorTrace.from", Some("Result")) => format!("salvo.std.throw_.errorTraceOfParts(salvo.traceParts(salvo.traceOf({})))", a(0)),
         // std.core.basic and std.core.string (`cmp`, `eq`), std.core.compare
         // (`hash`) ------------------------------------------------------------
         // [cmp-groups] The canonical `cmp`/`eq`/`hash` at each intrinsic type;
@@ -408,11 +412,6 @@ mod tests {
         let mut missing = Vec::new();
         for (module, name, recv) in intrinsic_decls() {
             if LOWERED_BY_THE_EMITTER.contains(&name.as_str()) || boxed_read(&name, recv.as_deref()) {
-                continue;
-            }
-            // [error-trace-read] Not lowered on Kotlin until Kotlin records traces: a program that
-            // calls `ErrorTrace.from` gets the "no lowering" error, never a wrong answer.
-            if name == "ErrorTrace.from" {
                 continue;
             }
             if fn_call(&name, recv.as_deref(), &args, &["T".to_string()]).is_none() {

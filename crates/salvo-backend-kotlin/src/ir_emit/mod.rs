@@ -395,7 +395,7 @@ struct ModuleEmitter<'a, 'p> {
     throws: Option<Ty>,
     /// [kt-throw-return] The `try`s open in the enclosing fn or lambda, innermost last: the label
     /// of the `run` a throw leaves and the outcome's type.
-    tries: Vec<(String, Ty)>,
+    tries: Vec<(String, Ty, Option<String>)>,
     /// Numbers the labels of `try`s.
     try_seq: usize,
     /// [kt-throw-return] The types of the locals every member of the handler being rendered sees.
@@ -811,6 +811,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             Ty::Var(v) | Ty::RootedVar { name: v, .. } => v.clone(),
             Ty::Never => qualify_kt_if(self.qualify, "Nothing"),
+            // [error-trace-store] The trace a narrowing binds.
+            Ty::Trace => "salvo.Trace?".to_string(),
             Ty::Lit(l) => self.ty(&Ty::named(l.base())),
             _ if t.is_none_ty() => qualify_kt_if(self.qualify, "Unit"),
             // [proj-type] Root references live in links and struct roots,
@@ -1777,8 +1779,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             // [ir-retype] Spelled before emission (`salvo_backend::retype`).
             Stmt::Retype { .. } => unreachable!("a re-typing is spelled before emission"),
-            Stmt::Narrow { local, ty, from, from_ty, because, .. } => {
+            Stmt::Narrow { local, ty, from, from_ty, because, trace, .. } => {
                 let src = self.place(from, indent);
+                // [error-trace-store] [kt-trace-hidden-field] The trace of the `Result` whose `Err`
+                // arm this selects, bound for the throws of the arm.
+                if let Some(t) = trace {
+                    self.local_tys.insert(t.clone(), Ty::Trace);
+                    self.out.push_str(&format!("{pad}val {}: salvo.Trace? = salvo.traceOf({src})\n", kt_local(t)));
+                }
                 // [kt-union-class] A sealed optional narrowed past `None` (`j ?: …` over a
                 // `Json?`) is that union: the IR may name its arms positionally.
                 let sealed_ty = self.narrowed_sealed(from_ty, ty);
@@ -2447,13 +2455,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 FnRef::Local(l) => kt_local(l),
             },
-            ExprKind::Try { body, .. } => self.try_expr(e, body, indent),
-            // [error-trace-element] `origin`, `cause` and `site` are the trace's: no trace is kept on
-            // this backend yet.
-            ExprKind::Throw { message, .. } => {
-                // [kt-throw-return] To the innermost `try`, or out of the fn.
+            ExprKind::Try { body, site } => self.try_expr(e, body, site, indent),
+            // [kt-throw-return] [kt-trace] To the innermost `try`, or out of the fn, with a trace that
+            // starts at the throw, continues the `Result` rethrown or chains its `cause`.
+            ExprKind::Throw { message, origin, cause, site } => {
                 let m = self.expr(message, indent);
-                self.propagate(&m, &message.ty, None)
+                let el = site.as_ref().map(Self::element_lit);
+                let trace = match (origin, cause, &el) {
+                    (salvo_core::ir::ThrowOrigin::Continue(src), _, Some(el)) => format!("salvo.traceContinued({}, {el})", self.trace_of(src, indent)),
+                    (salvo_core::ir::ThrowOrigin::Continue(src), _, None) => self.trace_of(src, indent),
+                    (salvo_core::ir::ThrowOrigin::Fresh, Some(c), Some(el)) => format!("salvo.traceCause({el}, {})", self.trace_of(c, indent)),
+                    (salvo_core::ir::ThrowOrigin::Fresh, _, Some(el)) => format!("salvo.traceStart({el})"),
+                    (salvo_core::ir::ThrowOrigin::Fresh, _, None) => "null".to_string(),
+                };
+                self.propagate(&m, &message.ty, &trace, None)
             }
             ExprKind::Assert { cond, message, at } => {
                 // [assert-trap] [kt-assert-trap] Salvo's failure, naming the
@@ -2537,16 +2552,23 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
-    /// [kt-throw-return] A thrown message `m` of type `mt`: to the innermost `try`, as its
-    /// outcome's `Err`, or out of the fn in a `salvo.Try`. `thrown` names the callee's `Thrown`
-    /// marker when `m` is its message, which is returned as it is where no conversion lands it.
-    fn propagate(&mut self, m: &str, mt: &Ty, thrown: Option<&str>) -> String {
+    /// [kt-throw-return] [kt-trace] A thrown message `m` of type `mt` with the trace `trace` (a
+    /// `salvo.Trace?` expression): to the innermost `try`, as its outcome's `Err` holding the
+    /// trace with the `try`'s `caught` element, or out of the fn in a `salvo.Try`. `thrown` names
+    /// the callee's `Thrown` marker when `m` is its message and `trace` its trace, with the
+    /// element a call added: the marker is returned as it is where no conversion lands it.
+    fn propagate(&mut self, m: &str, mt: &Ty, trace: &str, thrown: Option<(&str, Option<&str>)>) -> String {
         self.s.needs_throw.set(true);
-        if let Some((label, outcome)) = self.tries.last().cloned() {
+        if let Some((label, outcome, site)) = self.tries.last().cloned() {
             let arms: Vec<Ty> = outcome.strip_quals().value_arms().into_iter().cloned().collect();
             let msg = arms.get(1).cloned().unwrap_or(Ty::Unknown);
             let conv = self.into_row(m, mt, &msg);
+            let trace = match &site {
+                Some(el) => format!("salvo.tracePush({trace}, {el})"),
+                None => trace.to_string(),
+            };
             let err = match self.union_arm(&outcome, 1) {
+                Some((ctor, _)) if self.traced_arm(&outcome, 1) => format!("salvo.withTrace({ctor}({conv}), {trace})"),
                 Some((ctor, _)) => format!("{ctor}({conv})"),
                 None => conv,
             };
@@ -2557,8 +2579,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Some(t) => {
                 let conv = self.into_row(m, mt, &t);
                 match thrown {
-                    Some(var) if conv == m => format!("return {class}({var})"),
-                    _ => format!("return {class}(salvo.Thrown({conv}))"),
+                    Some((var, None)) if conv == m => format!("return {class}({var})"),
+                    Some((var, Some(el))) if conv == m => format!("return {class}(salvo.thrownPassed({var}, {el}))"),
+                    _ => format!("return {class}(salvo.Thrown({conv}, {trace}))"),
                 }
             }
             None => {
@@ -2566,6 +2589,36 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 "kotlin.TODO()".to_string()
             }
         }
+    }
+
+    /// [kt-trace] An element's constant text, as a Kotlin string literal.
+    pub(crate) fn element_lit(site: &salvo_core::ir::Hop) -> String {
+        format!("\"{}\"", crate::emit::escape_string(&site.text()).replace('\u{1f}', "\\u001F"))
+    }
+
+    /// [kt-trace] The site of a call that may throw, as an element literal.
+    fn call_element(e: &Expr) -> Option<String> {
+        match &e.kind {
+            ExprKind::Call { site, .. } | ExprKind::MemberCall { site, .. } | ExprKind::HandlerCall { site, .. } | ExprKind::OwnCall { site, .. } => site.as_ref().map(Self::element_lit),
+            _ => None,
+        }
+    }
+
+    /// [kt-trace-hidden-field] Whether arm `arm` of `u` is the `Err` of std's `Result`, which holds
+    /// the trace of a caught failure.
+    pub(super) fn traced_arm(&mut self, u: &Ty, arm: usize) -> bool {
+        let is_result = u.strip_quals().instance().is_some_and(|(key, _)| key == salvo_syntax::known::RESULT_TYPE);
+        is_result && self.sealed(u).is_some_and(|n| n.tags.get(arm).is_some_and(|t| t == "Err"))
+    }
+
+    /// [error-trace-store] [kt-trace-hidden-field] The trace a `TraceSource` reads, as a
+    /// `salvo.Trace?`: a narrowing's trace local, or the trace of the `Result` a compiler `Let` or a
+    /// place holds (read, never moved).
+    fn trace_of(&mut self, src: &salvo_core::ir::TraceSource, indent: usize) -> String {
+        let place = src.place();
+        let is_trace = place.steps.is_empty() && matches!(self.local_tys.get(&place.root), Some(Ty::Trace));
+        let text = self.place(&place, indent);
+        if is_trace { text } else { format!("salvo.traceOf({text})") }
     }
 
     /// [kt-throw-return] [throw-row] A message `code` of type `from` placed into the row `to`:
@@ -2596,14 +2649,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [throw-try] [kt-throw-return] `try { … }`: a `run` labelled for the throws that leave it,
     /// whose value is the body's, in the `Ok` arm of the outcome, or a thrown message in the
     /// `Err` arm. `break`, `continue` and `return` in the body leave the enclosing loop or fn.
-    fn try_expr(&mut self, e: &Expr, body: &Block, indent: usize) -> String {
+    fn try_expr(&mut self, e: &Expr, body: &Block, site: &Option<salvo_core::ir::Hop>, indent: usize) -> String {
         self.s.needs_throw.set(true);
         let pad = "    ".repeat(indent);
         let inner = "    ".repeat(indent + 1);
         let outcome = &e.ty;
         self.try_seq += 1;
         let label = format!("__try{}_", self.try_seq);
-        self.tries.push((label.clone(), outcome.clone()));
+        self.tries.push((label.clone(), outcome.clone(), site.as_ref().map(Self::element_lit)));
         let saved = std::mem::take(&mut self.out);
         self.block_stmts(body, indent + 1);
         let value = match &body.value {
@@ -2770,11 +2823,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if let (Some(caller_m), Some(caller_ret), Some(callee_ret)) = (self.throws.clone(), self.ret_ty.clone(), callee_ret) {
                 if self.ty(&mt) == self.ty(&caller_m) && self.ty(&callee_ret) == self.ty(&caller_ret) && self.ty(&e.ty) == self.ty(&caller_ret) {
                     self.forwarded = true;
-                    return code;
+                    return match Self::call_element(e) {
+                        Some(el) => format!("salvo.passTry({code}, {el})"),
+                        None => code,
+                    };
                 }
             }
         }
-        let prop = self.propagate("__m_.message", &mt, Some("__m_"));
+        let prop = match Self::call_element(e) {
+            Some(el) => self.propagate("__m_.message", &mt, &format!("salvo.tracePush(__m_.trace, {el})"), Some(("__m_", Some(&el)))),
+            None => self.propagate("__m_.message", &mt, "__m_.trace", Some(("__m_", None))),
+        };
         format!("salvo.orReturn({code}) {{ __m_ -> {prop} }}")
     }
 
@@ -3048,7 +3107,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         match self.union_arm(&e.ty, i) {
                             Some((ctor, _)) => {
                                 let cls = self.arm_star(&args[0].ty, i);
-                                out.push(format!("is {cls} -> {ctor}({inner})"))
+                                let built = format!("{ctor}({inner})");
+                                // [kt-trace-hidden-field] A copy shares the trace.
+                                let built = if self.traced_arm(&args[0].ty, i) && self.traced_arm(&e.ty, i) { format!("salvo.carryTrace(it, {built})") } else { built };
+                                out.push(format!("is {cls} -> {built}"))
                             }
                             None => identity = true,
                         }
@@ -3520,7 +3582,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             Some(r) => self.rewrap_inner(&format!("({payload} as {at})"), &r.from, &r.to, Some(&r.arms), Some(&r.inner)),
                             None => format!("{payload} as {at}"),
                         };
-                        arms.push(format!("{lhs} -> {ctor}({value})"));
+                        let built = format!("{ctor}({value})");
+                        // [kt-trace-hidden-field] A `Result`'s `Err` keeps its trace across the conversion.
+                        let built = if n >= 2 && self.traced_arm(from, i) && self.traced_arm(to, j) { format!("salvo.carryTrace(it, {built})") } else { built };
+                        arms.push(format!("{lhs} -> {built}"));
                     }
                 }
                 None => {
@@ -3599,7 +3664,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let pat = if n >= 2 { format!("is {}", self.arm_star(&from, i)) } else { "else".to_string() };
             let read = if n >= 2 { format!("it{}", self.arm_value(&from, i)) } else { "it".to_string() };
             let val = format!("({read} as {at}){sfx}");
-            out.push(format!("{pat} -> {ctor}({val})"));
+            let built = format!("{ctor}({val})");
+            let built = if n >= 2 && self.traced_arm(&from, i) && self.traced_arm(to, j) { format!("salvo.carryTrace(it, {built})") } else { built };
+            out.push(format!("{pat} -> {built}"));
         }
         if from.has_none_arm() && to.strip_quals().has_none_arm() {
             out.insert(0, "null -> null".to_string());

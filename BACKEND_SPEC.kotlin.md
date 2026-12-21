@@ -921,9 +921,9 @@ Conventions:
     allocates nothing and a reference value is not boxed; a primitive `T` is boxed through
     the `Any?` (a primitive-specialised answer is a later optimisation, ROADMAP). Neither is
     ever a Salvo value, so `value is Thrown<*>` tells them apart. The marker carries the
-    message only; the error traces build adds the trace.
-  * `throw(m)` is `return salvo.Try(salvo.Thrown(m))`, or `return@__tryN_ <Err of m>` inside a
-    `try`. A call of a throwing callee (a named fn, a fn-typed local, a lambda parameter) is
+    message and the failure's trace [kt-trace].
+  * `throw(m)` is `return salvo.Try(salvo.Thrown(m, TRACE))`, or `return@__tryN_ <Err of m>`
+    inside a `try`. A call of a throwing callee (a named fn, a fn-typed local, a lambda parameter) is
     `salvo.orReturn(call) { __m_ -> <propagate> }`, an inline fn whose lambda leaves the caller
     (a non-local `return`): the value of the call on success, and on failure the message
     placed into the landing row (`into_row`, the role of Rust's `into_union`: an arm of the
@@ -932,8 +932,10 @@ Conventions:
     hoist is needed.
   * **Forwarding.** A call that is the whole of a `return` (or of a body's value), with no type
     arguments, whose callee throws the caller's message type and answers the caller's result
-    type, is returned as it is: `return salvo.main.leaf(n)`, no unwrapping and no new `Try`.
-    Any other call unwraps and wraps again.
+    type, is returned as it is, no unwrapping and no new `Try`: `return salvo.main.leaf(n)`,
+    or `return salvo.passTry(salvo.main.leaf(n), ELEMENT)` where the call has a site
+    [kt-trace] (a failure gets the call's element, a success is the same value). Any other
+    call unwraps and wraps again.
   * `try { … }` is `kotlin.run<Outcome> __tryN_@{ … }`: the body's tail is the `Ok` arm, a throw
     in it is `return@__tryN_ Err(message)`, and a throw in a nested `try` leaves that one, the
     innermost [throw-try-innermost]. `break`, `continue` and `return` in the body leave the loop
@@ -964,6 +966,43 @@ Conventions:
 
 ## Qualifiers
 
+* [error-trace] [kt-trace] **A failure is a `salvo.Thrown<M>`**: the message (`message`) and its
+  `salvo.Trace?` (`trace`), from `try.kt`, which is emitted with any program that throws or holds
+  std's `Result`. It records what Rust's `trace.rs` does [rs-trace-thrown], with the same caps, the
+  same element text and the same `parts` the reader builds the structs from [error-trace-read].
+  * A `salvo.Trace` is one node of an immutable list, newest first, so a copy of a `Result`
+    shares it and two copies that rethrow independently do not disturb each other. An element
+    is the compiler's constant string `kind\u001Fmodule:line:col\u001Ffunction`
+    [error-trace-element]; a site costs no table and no object. A trace holds at most 64 nodes:
+    a push beyond rebuilds the outer part over the 16 innermost (O(64) per push) and counts the
+    dropped elements in `omitted`. The garbage collector frees the list, so there is no
+    iterative drop.
+  * `throw(m)` is `salvo.Thrown(m, salvo.traceStart(ELEMENT))`; `throw(m, cause = r)` is
+    `salvo.traceCause(ELEMENT, <trace of r>)`; `r ?: throw(_)` is
+    `salvo.traceContinued(<trace of r>, ELEMENT)` [error-trace-continue]. A call's failure arm is
+    `salvo.thrownPassed(__m_, ELEMENT)` (the element added to the marker's trace; a message that
+    is converted into the landing row builds a new `Thrown` over `salvo.tracePush(__m_.trace,
+    ELEMENT)`), and a `try` adds its `caught` element as it builds the `Err`. A throw or a call
+    with no site keeps the trace as it is. **The success path gains nothing**: a call's value is
+    unwrapped as before, and a trace is only allocated on a failure.
+  * [error-trace-read] `ErrorTrace.from(r)` is
+    `salvo.std.throw_.errorTraceOfParts(salvo.traceParts(salvo.traceOf(r)))`.
+* [error-trace-store] [kt-trace-hidden-field] **The `Err` of std's `Result` holds the trace in
+  its body**: `data class Err<T, E>(override val value: E) : Result<T, E>, salvo.Traced { override
+  var trace: salvo.Trace? = null }`, and no other union's class has one.
+  * A property in the body of a data class is no part of its `equals`, `hashCode` or `toString`, so
+    equality, hashing, ordering, `when` and interpolation of a `Result` ignore the trace without
+    further code. The constructor takes the payload only, so every `Err` a host file builds, a
+    codec decodes and a `MakeUnion` writes has no trace (`null`).
+  * **Set** by `salvo.withTrace(Err(m), trace)` where a `try` builds its `Err`, once, before the
+    value is visible to anything else. **Carried** where an arm is rebuilt into another `Result`
+    (a widening or conversion, a copy, a borrowed-form read): `salvo.carryTrace(it, <rebuilt
+    arm>)`, which shares the source's trace. **Dropped** where the target is no `Result`
+    (the free union `Ok T | Err E`).
+  * **A narrowing that binds a trace** reads `salvo.traceOf(r)` into its local before the narrowing;
+    Kotlin moves nothing, so a `cause = r` read later reads the same trace.
+  * [error-trace-wire] The generated codec encodes the payload only and decodes an `Err` with no
+    trace, so only a remote proxy (which encodes) drops it; an in-process send passes the object.
 * [qual-erasure] Qualifiers erase entirely from emitted Kotlin; wrapper
   arm choice, casts, predicate calls, and mangled names are what survive.
   * **Refinements [qual-refn] reach output only through that list.** A

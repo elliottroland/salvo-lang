@@ -1195,7 +1195,7 @@ fun<T, V> parseValid(args: List<String>, validate: (T) -> salvo.Try<V, ArgError>
         (parsed is salvo.std.core.result.Result.Ok<*, *>) -> {
             val parsedOk2: T = ((parsed as salvo.std.core.result.Result.Ok<*, *>).value as T)
             val checked: salvo.std.core.result.Result<V, ArgError> = kotlin.run<salvo.std.core.result.Result<V, ArgError>> __try1_@{
-                salvo.std.core.result.Result.Ok<V, ArgError>(salvo.orReturn(validate(parsedOk2)) { __m_ -> return@__try1_ salvo.std.core.result.Result.Err<V, ArgError>(__m_.message) })
+                salvo.std.core.result.Result.Ok<V, ArgError>(salvo.orReturn(validate(parsedOk2)) { __m_ -> return@__try1_ salvo.withTrace(salvo.std.core.result.Result.Err<V, ArgError>(__m_.message), salvo.tracePush(salvo.tracePush(__m_.trace, "call\u001Fstd/args:1810:17\u001Fstd/args/parse_valid"), "caught\u001Fstd/args:1809:27\u001Fstd/args/parse_valid")) })
             }
             when {
                 (checked is salvo.std.core.result.Result.Ok<*, *>) -> {

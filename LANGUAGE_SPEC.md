@@ -13330,7 +13330,7 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
     returns a `Result` it builds, which has no trace. The trace of a failure
     that came from a host function starts at the Salvo call that turns its
     `Result` into a throw (`read(p) ?: throw(_)`).
-  * *Built on Rust; Kotlin records no trace yet.*
+  * *Built on both backends.*
 * [error-trace-element] **A trace is a list of elements, innermost first**,
   in the order the failure travelled. An element is a kind, a place and a
   function.
@@ -13353,7 +13353,7 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
     longer one keeps the innermost 16 and the outermost 47 and counts the rest
     in `omitted`; a chain of causes keeps the 16 newest and counts the rest in
     `causes_omitted`.
-  * *The IR carries each site (`Hop`, on `Call`, `MemberCall`, `HandlerCall`, `OwnCall` and `Try`, and on `Throw`); Rust records the elements, Kotlin not yet.*
+  * *The IR carries each site (`Hop`, on `Call`, `MemberCall`, `HandlerCall`, `OwnCall` and `Try`, and on `Throw`); both backends record the elements.*
 * [error-trace-store] **Where the trace lives.** While a failure travels, it
   is part of what travels (the `Thrown<M>` of a `ControlFlow`'s `Break` on Rust,
   the `salvo.Thrown` marker of a `salvo.Try` on Kotlin) and nothing is cleared. After a `try` catches it, it is a hidden
@@ -13379,7 +13379,7 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
     value.
   * **A host function builds a `Result` with no trace**; the generated host
     ABI carries the field.
-  * *The IR carries the narrowing's trace (`Narrow.trace`); Rust stores the trace, Kotlin not yet.*
+  * *The IR carries the narrowing's trace (`Narrow.trace`); both backends store the trace.*
 * [error-trace-continue] **What is written decides which trace a `throw`
   has.** `throw(m)` starts one, also in `is Err e { throw(e) }`, where `e` is
   a plain payload. `r ?: throw(_)` continues the trace of `r` with a `Rethrown`
@@ -13391,7 +13391,7 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
   * **The compiler's own rethrows always continue.** A test body's escaped
     throw, which the harness fills in with a message [test-fail], continues the
     outcome's trace under whatever text it gives.
-  * *Built on Rust; Kotlin records no trace yet.*
+  * *Built on both backends.*
 * [error-trace-cause] **`throw(m, cause = r)` starts a trace whose cause is
   the trace of `r`.** `cause` is a named argument of `throw` and of nothing
   else; a positional second argument is `throw-cause:positional`.
@@ -13407,7 +13407,7 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
     indexed element `xs[i]`) is evaluated once into a compiler local, in the
     written order of the arguments, and that local is read. Which narrowing a
     `throw` reads is decided by place equality: `a.r` and `a.s` are two places.
-  * *Built on Rust; Kotlin records no trace yet.*
+  * *Built on both backends.*
 * [error-trace-read] **`ErrorTrace.from(r)` reads the trace of a `Result`.**
   `fn ErrorTrace.from<T, ...E>(r: Result<T, ...E>) -> ErrorTrace?` in
   `std/throw/` is a function of `ErrorTrace`'s namespace that answers `None`
@@ -13426,15 +13426,14 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
     line `caused by:`, also flush left, in the same layout, and a cut chain ends
     with the line `... N causes ...` (`... 1 cause ...` for one). The text is
     ASCII only and has no trailing newline.
-  * *Built on Rust; on Kotlin a call of `ErrorTrace.from` is refused as an
-    intrinsic with no lowering until Kotlin records traces.*
+  * *Built on both backends.*
 * [error-trace-wire] **A `Result` that is encoded loses its trace.** The
   codec writes the payload and decodes an `Err` that has none, so a `Result`
   that reaches an actor on another node is read as `None` by `ErrorTrace.from`.
   A send to an actor on the same machine moves the value with its trace, on
   both backends, and so does a send of a protocol that has a wire form when
   its target is local: only the proxy of a remote address encodes.
-  * *Built on Rust; Kotlin records no trace yet.*
+  * *Built on both backends.*
 * [error-trace-test] **A failed test reports the trace under its message.**
   The test harness [test-kind] turns the trace of a failed test's outcome into
   the detail lines of the report, in the layout of [error-trace-read]: the

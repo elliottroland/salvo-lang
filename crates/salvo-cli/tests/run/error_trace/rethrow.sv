@@ -4,8 +4,8 @@
 // so the two backends are compared by their output.
 
 //--- rethrow
-// BACKENDS: rust
-// (Kotlin records no trace yet; the Kotlin side of this case comes with Kotlin's recording.)
+// Both backends run this case and print the same text.
+// (The traces below name lines of this file; keep the header's length.)
 import std/throw/
 
 fn parse(s: Str) [Throw<Str>] -> Int => s {

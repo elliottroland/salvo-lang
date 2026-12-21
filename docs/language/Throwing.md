@@ -405,11 +405,13 @@ Use the pattern for meaning and the trace for location; neither replaces the oth
 
 Both backends implement throwing without colouring any function the author
 did not annotate: a function that declares `[Throw<M>]` returns its outcome, and
-a throw is a plain return. Rust returns `ControlFlow<M, T>`, and each call of such
-a function passes the message on with `?`-style propagation. Kotlin returns a
-`salvo.Try<T, M>`, which holds the value or the message, and each call site returns
-the message on to the innermost `try` or out of the function. A function value of a throwing type
-returns the same outcome, and a throw inside a lambda leaves that lambda.
+a throw is a plain return. Rust returns a `ControlFlow` whose `Break` holds the message
+and its trace, and each call of such a function passes the failure on with
+`?`-style propagation. Kotlin returns a `salvo.Try<T, M>`, which holds the value or a
+marker with the message and its trace, and each call site returns the failure on to the
+innermost `try` or out of the function. Both add the call's element to the trace on the
+failure path only. A function value of a throwing type returns the same outcome, and a
+throw inside a lambda leaves that lambda.
 
 ## Every error, not the first
 

@@ -261,6 +261,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             let payload = self.ty(p);
             // The arms are invariant (a payload may use a parameter invariantly); the interface is `out`, so `Ok<Int, Nothing>` is a `Result<Int, Str>`.
+            // [kt-trace-hidden-field] std's `Result` keeps a caught failure's trace beside its `Err`'s
+            // payload, in the body: the data class's equality, hashing and text ignore it.
+            if key == salvo_syntax::known::RESULT_TYPE && a.tag == "Err" {
+                self.s.needs_throw.set(true);
+                out.push_str(&format!(
+                    "    data class {cls}{list}(override val value: {payload}) : {plain}{list}, salvo.Traced {{\n        override var trace: salvo.Trace? = null\n    }}\n"
+                ));
+                continue;
+            }
             out.push_str(&format!("    data class {cls}{list}(override val value: {payload}) : {plain}{list}\n"));
         }
         out.push_str("}\n");
@@ -403,7 +412,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let at = self.ty(a);
             // [kt-free-union] A free union's member is its own object; any other arm holds it in `value`.
             let read = self.arm_value(from, i);
-            cases.push(format!("is {pat} -> {ctor}(it{read} as {at})"));
+            let built = format!("{ctor}(it{read} as {at})");
+            // [kt-trace-hidden-field] A `Result`'s `Err` keeps its trace across the conversion.
+            let built = if self.traced_arm(from, i) && self.traced_arm(to, map[i]) { format!("salvo.carryTrace(it, {built})") } else { built };
+            cases.push(format!("is {pat} -> {built}"));
         }
         cases.push("else -> throw IllegalStateException(\"salvo: unreachable union arm\")".to_string());
         format!("((({code}) as Any?).let {{ when (it) {{ {} }} }} as {target})", cases.join("; "))

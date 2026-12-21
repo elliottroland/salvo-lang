@@ -9,7 +9,7 @@
 // the propagation assertion scoped to `measure`).
 // The `Try` class is generated once for the program.
 //~ emits(try.kt): value class Try<out T, out M>(val value: Any?)
-//~ emits(try.kt): class Thrown<out M>(@JvmField val message: M)
+//~ emits(try.kt): class Thrown<out M>(@JvmField val message: M, @JvmField val trace: Trace? = null)
 //~ !emits(try.kt): RuntimeException
 // [throw] The effect itself emits nothing: there are no handlers to
 // implement, so an interface for it would be dead code. (The test this came
@@ -38,7 +38,7 @@ fn parse(line: Str) [Throw<Str>, Console] -> Int => !line {
     println("parse ${line}")
     if size(line) == 0 {
         // `throw` returns the message out of the fn.
-        //~ emits: return salvo.Try(salvo.Thrown("empty line"))
+        //~ emits: return salvo.Try(salvo.Thrown("empty line", salvo.traceStart("throw\u001Fmain:
         throw("empty line")
     }
     return size(line)
@@ -79,7 +79,7 @@ fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
     for line in lines {
         // A throw leaves the `run` of the `try` as its `Err`, and no signal is caught.
         //~ emits: kotlin.run<salvo.std.core.result.Result<Int, Over>> __try1_@{
-        //~ emits: return@__try1_ salvo.std.core.result.Result.Err<Int, Over>(__m_.message)
+        //~ emits: return@__try1_ salvo.withTrace(salvo.std.core.result.Result.Err<Int, Over>(__m_.message), salvo.tracePush(salvo.tracePush(__m_.trace, "call\u001Fmain:
         //~ !emits: catch (
         let inner = try {
             limit(size(line))
@@ -203,7 +203,7 @@ import std/throw/
 
 //~ emits: f: (Int) -> salvo.Try<Int, String>
 fn apply(n: Int, f: (n: Int) [Throw<Str>] -> Int) [Throw<Str>] -> Int => f {
-    //~ emits: salvo.orReturn(f(n)) { __m_ -> return salvo.Try(__m_) }
+    //~ emits: salvo.orReturn(f(n)) { __m_ -> return salvo.Try(salvo.thrownPassed(__m_, "call\u001Fmain:
     return f(n) + 1
 }
 
@@ -220,12 +220,12 @@ fn leaf(n: Int) [Throw<Str>] -> Int {
 }
 
 fn forward(n: Int) [Throw<Str>] -> Int {
-    //~ emits:     return salvo.main.leaf(n)
+    //~ emits:     return salvo.passTry(salvo.main.leaf(n), "call\u001Fmain:
     return leaf(n)
 }
 
 fn not_forward(n: Int) [Throw<Str>] -> Int {
-    //~ emits:     return salvo.Try((salvo.orReturn(salvo.main.leaf(n)) { __m_ -> return salvo.Try(__m_) } + 1))
+    //~ emits:     return salvo.Try((salvo.orReturn(salvo.main.leaf(n)) { __m_ -> return salvo.Try(salvo.thrownPassed(__m_, "call\u001Fmain:
     return leaf(n) + 1
 }
 
@@ -238,21 +238,4 @@ struct A { x: Int }
 //~ refused[union-row:grow-not-yet]
 fn generic<...E>(r: Result<Int, ...E>) [Throw<A | ...E>] -> Int => !r {
     return r ?: throw(_)
-}
-
-//--- error_trace_from_is_not_lowered_yet
-// [error-trace-read] Kotlin records no trace yet: a call of `ErrorTrace.from` is refused, never
-// answered wrongly. A program that imports `std/throw/` and throws without reading a trace
-// emits as before (the cases above).
-//~ refused[platform-intrinsic-fn:unsupported-by-kotlin]
-import std/throw/
-
-fn load() [Throw<Str>] -> Int {
-    throw("no")
-}
-
-fn main() [use] {
-    use StdConsole()
-    let r = try { load() }
-    println("${ErrorTrace.from(r) is ErrorTrace}")
 }

@@ -170,6 +170,70 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-22 — Error traces T3: Kotlin records the same trace as Rust ([kt-trace] [kt-trace-hidden-field] [error-trace-read] [error-trace-wire])
+
+Fourth built package of the error-traces plan (ERROR_TRACES_PLAN.md, T3). Both backends now record the path a failure travels and print the
+same text: the 20 programs of `run/error_trace/` run on both and compare against one expected output (the `BACKENDS: rust` marks are gone,
+and `ErrorTrace.from` is no longer exempt from Kotlin's `intrinsic_keys_complete`).
+
+**Kotlin.** `salvo.Thrown<M>` is the message and a `salvo.Trace?` (`runtime/try.kt`, emitted as `try.kt`, now with any program that holds
+std's `Result`). A trace is an immutable linked list of `salvo.Trace` nodes, newest first, the same algorithm and caps as the Rust runtime
+(`tracePush` past 64 elements keeps the innermost 16 and the outermost 47 and counts the rest; `traceCause` chains a cause and keeps the 16
+newest; `traceContinued` starts a `throw` element when there is nothing to continue; `traceParts` is the flat list std's
+`errorTraceOfParts` builds the structs from). The garbage collector frees it, so there is no iterative drop. The emitter writes
+`throw(m)` as `salvo.Thrown(m, salvo.traceStart(ELEMENT))` (or `traceCause`, `traceContinued` per the IR's `origin` and `cause`), a call's
+failure arm as `salvo.thrownPassed(__m_, ELEMENT)` (a converted message builds a new `Thrown` over `salvo.tracePush(__m_.trace, ELEMENT)`),
+a forwarded call as `salvo.passTry(call, ELEMENT)`, and a `try` adds its `caught` element as it builds the `Err`. A narrowing that binds a
+trace emits `val __traceN_: salvo.Trace? = salvo.traceOf(r)`; Kotlin moves nothing, so this is a read, kept for the shape the IR gives.
+`Ty::Trace` is `salvo.Trace?`. The success path of a call is unchanged.
+
+**The hidden field.** std's `Result.Err` is `data class Err<T, E>(override val value: E) : Result<T, E>, salvo.Traced { override var trace:
+salvo.Trace? = null }`: a property in the body is no part of the data class's `equals`, `hashCode` or `toString`, so equality, hashing,
+ordering, `when` and interpolation ignore it with no further code, and a host file's `Result.Err(x)` and a decoded one have `null`. A `try`
+sets it once with `salvo.withTrace` before the `Err` is visible. An arm rebuilt into another `Result` (rewrap, copy, the borrowed-form read
+and the sealed bridge) goes through `salvo.carryTrace(it, …)`; one rebuilt into the free union drops it. The codec writes the payload only, so
+only a remote proxy drops the trace and an in-process send passes the object.
+
+**Other.** `lib/platform` and `modules/aws/salvo/platform` regenerated (the `Err` class and `try.sv.kt`); the Kotlin trees of `examples/{cli,
+cluster,files,throw-and-release}` and `modules/aws/examples/{ddb,s3,sqs}` regenerated (those holding a `Result` gain `try.kt`); three Kotlin
+goldens accepted (the `Err` class and `try.kt` in the program). Status markers in LANGUAGE_SPEC.md and Throwing.md say both backends.
+
+**Tests.** The 20 run cases (their two header lines were replaced by two other comment lines, so every line number in the expected traces
+stayed); Kotlin emit data `throwing/error_trace.sv` (the Rust file's cases, the forwarded call, `cause`, the hidden field, the carry on a
+widening and a copy), `throwing/throw.sv` updated for the element arguments, `error_trace_from_is_not_lowered_yet` deleted; std's format golden
+`lib/std/throw.test.sv` passes on both backends.
+
+**Numbers.** E0's loop on the real generated code (`loop -> mid -> step`, 10^8 iterations, ns per iteration, medians of three for JIT on and a
+single repetition pair with `-XX:-Inline`; a run on a machine at load average 6 to 19, so ±15%): the program is
+`tmp/t3/bench/main.sv` (retired with the commit), compiled by the compiler before K1 (exceptions), and by this tree with its trace arguments
+removed by hand (the K1 shape) and as emitted (T3).
+
+| JIT | failures | `mid` | exception | Try, no trace | Try + trace | trace over exception |
+|---|---|---|---|---|---|---|
+| on | none | unwraps | 1.37 | 1.37 | 1.39 | 1.0x |
+| on | none | forwards | 1.37 | 1.38 | 1.35 | 1.0x |
+| on | 1 in 1000 | unwraps | 2.96 | 2.52 | 3.45 | 1.2x |
+| on | 1 in 1000 | forwards | 3.28 | 2.56 | 3.30 | 1.0x |
+| `-XX:-Inline` | none | unwraps | 11.49 | 38.82 | 39.71 | 3.5x |
+| `-XX:-Inline` | none | forwards | 11.33 | 13.48 | 19.96 | 1.8x |
+| `-XX:-Inline` | 1 in 1000 | unwraps | 13.35 | 38.62 | 38.67 | 2.9x |
+| `-XX:-Inline` | 1 in 1000 | forwards | 12.62 | 15.05 | 14.88 | 1.2x |
+
+Young collections at 64 MB young, 1 in 1000 failures: 59 (exception), 30 (Try), 60 (Try + trace, either `mid`). With the JIT on a trace costs at most 1.2x
+the exception baseline; without inlining the numbers are K1's (3.5x worst case, the user's accepted row), and the trace adds nothing to them but the
+forwarded success path (`passTry`'s check, 13.5 to 20.0). Std's Kotlin bytecode, compiled alone: 803 classes, 2 640 986 bytes before T3 and 806
+classes, 2 654 364 bytes after (+0.51%, of which the runtime's trace classes are about 10 KB); with K1's 0.06% the 15% veto is not approached.
+
+**Found, not fixed (ROADMAP 0de).** A narrowed `Err` returned as its `Result` (`if r is Err { return r }`) loses the trace on both backends: the
+return builds a fresh `Err` from the payload.
+
+**Gates.** `cargo build` warning-free; warm `cargo nextest run --no-fail-fast --build-jobs 4 --test-threads 4`: 1114 tests, 1113 passed in 479 s and the
+wiki test failed until `salvo docs` regenerated it (then green); the fresh run (`SALVO_E2E_FRESH=1`, same flags): 1113 passed and `run_data::every_program_runs`
+hit the 360 s ceiling at 627 s in all, at a load average of 80 to 100, and passed alone fresh in 261 s; `modules/aws/check.sh` all checks passed (after
+regenerating the aws Kotlin examples), `salvo analyze` in `lib/` clean, std's 182 tests pass on both backends, `salvo docs --check` and
+`tools/check-doc-examples.py --code-unchanged` pass. One gpu-reviewer round (0 blocking; the intrinsic arm moved off the `to_byte` comment, emit
+data added for `passTry`, `traceCause` and `carryTrace`).
+
 ### 2026-12-21 — Error traces T2: Rust records where a failure was thrown, passed on and caught ([error-trace] [rs-trace-thrown] [rs-trace-hidden-field] [error-trace-read] [error-trace-wire])
 
 Third built package of the error-traces plan (ERROR_TRACES_PLAN.md, T2; T2a, a struct referring to itself through an optional, and the

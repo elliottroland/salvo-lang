@@ -8,6 +8,8 @@ package salvo.std.core.result
 sealed interface Result<out T, out E> {
     val value: Any?
     data class Ok<T, E>(override val value: T) : Result<T, E>
-    data class Err<T, E>(override val value: E) : Result<T, E>
+    data class Err<T, E>(override val value: E) : Result<T, E>, salvo.Traced {
+        override var trace: salvo.Trace? = null
+    }
 }
 

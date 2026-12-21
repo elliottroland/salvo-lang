@@ -64,7 +64,7 @@ what it left is §0ek.
 
 ### Then: error traces (ERROR_TRACES.md)
 
-Decided (ERROR_TRACES.md section 0, user 2026-12-17): the error path is recorded in every program and carried with the failure (C2), `throw(m, cause = r)` chains a caught failure, `ErrorTrace.from(r)` returns an `ErrorTrace` with a readable `to_str`, generated Kotlin propagates throws through a `salvo.Try` as Rust does through `ControlFlow`, `salvo test` prints the trace. The build plan is ERROR_TRACES_PLAN.md. Built: K1, T1, T2 (Rust records traces; COMPLETED.md). Next: T3 (Kotlin recording; removes the `BACKENDS: rust` marks of `run/error_trace/` and the Kotlin `intrinsic_keys_complete` exemption for `ErrorTrace.from`), T4, T5.
+Decided (ERROR_TRACES.md section 0, user 2026-12-17): the error path is recorded in every program and carried with the failure (C2), `throw(m, cause = r)` chains a caught failure, `ErrorTrace.from(r)` returns an `ErrorTrace` with a readable `to_str`, generated Kotlin propagates throws through a `salvo.Try` as Rust does through `ControlFlow`, `salvo test` prints the trace. The build plan is ERROR_TRACES_PLAN.md. Built: K1, T1, T2, T3 (both backends record traces and print the same text; COMPLETED.md). Next: T4, T5.
 
 ### Then: call ambiguity, call-argument lifting and `over` as sugar
 
@@ -854,6 +854,13 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
   until the factories get a name of their own (N15a, host positions of named unions).
 
 ### 0de — Left by N10a and error traces K1, `Throw` on both backends (2026-12-21, 2027-03)
+
+- **A narrowed `Err` returned as its `Result` loses its trace, on both backends** (found by error traces T3): `fn same(r: Result<Int, A>) [] -> Result<Int, A> => !r {
+  if r is Err { return r }; return r }` called with a caught `Result` answers an `Err` whose `ErrorTrace.from` is `None`. The narrowing's local is the
+  payload, and returning it as the union builds a fresh `Err` (`MakeUnion`), which has no trace; the same for `is Err e { r }` in a `when` and for a
+  widening return (`Result<Int, A | B>`). `copy(r)` and a whole-`Result` widening carry it. The fix needs an IR fact (a narrowing that is returned
+  or stored as the `Result` it was cut from carries `Narrow.trace` into the rebuilt arm), so it is T1-shaped work on the builder plus both emitters;
+  the rule [error-trace-store] ("a std function that forwards an `Err` it received") says it should be carried.
 
 - **Rust: a `break` or `continue` inside a `try` body does not compile** (found by K1, 2027-03): the `try` is a labelled block and rustc
   refuses an unlabelled `break` or `continue` through one (E0695). Repro: `for i in List(0, 1, 2) { let r = try { if i == 1 { continue }; check(i) }; … }`,
