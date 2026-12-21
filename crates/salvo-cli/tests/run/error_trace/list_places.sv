@@ -30,16 +30,16 @@ fn main() [use] {
     println(ErrorTrace.from(b)?.to_str() ?: "none")
 }
 //= stdout
-//= throw    main:6:5    in main/fail
-//= call     main:19:29  in main/main
-//= caught   main:19:23  in main/main
-//= rethrow  main:10:21  in main/first_of
-//= call     main:20:19  in main/main
-//= caught   main:20:13  in main/main
+//= thrown    main:6:5    in main/fail
+//= called    main:19:29  in main/main
+//= caught    main:19:23  in main/main
+//= rethrown  main:10:21  in main/first_of
+//= called    main:20:19  in main/main
+//= caught    main:20:13  in main/main
 //= --
-//= throw    main:6:5    in main/fail
-//= call     main:19:51  in main/main
-//= caught   main:19:45  in main/main
-//= rethrow  main:14:21  in main/second_of
-//= call     main:23:19  in main/main
-//= caught   main:23:13  in main/main
+//= thrown    main:6:5    in main/fail
+//= called    main:19:51  in main/main
+//= caught    main:19:45  in main/main
+//= rethrown  main:14:21  in main/second_of
+//= called    main:23:19  in main/main
+//= caught    main:23:13  in main/main

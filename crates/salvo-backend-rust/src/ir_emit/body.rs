@@ -885,7 +885,7 @@ pub(crate) fn walk_expr<'b>(e: &'b Expr, fs: &mut impl FnMut(&'b Stmt), fe: &mut
             args.iter().for_each(&mut sub);
         }
         ExprKind::Construct { fields } => fields.iter().for_each(|(_, v)| sub(v)),
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::CarryTrace { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Spread { value } => sub(value),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::CarryTrace { value, .. } | ExprKind::Returned { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Spread { value } => sub(value),
         ExprKind::Handle { instance } => sub(instance),
         ExprKind::AddrInstance { addr } => sub(addr),
         // [error-trace-cause] The sources are places of locals, read through the `Throw` node `fe`
@@ -3816,6 +3816,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let built = self.value(value, indent);
                 let trace = self.trace_of(source, indent);
                 format!("({built}).with_trace_({trace})")
+            }
+            // [error-trace-returned] [rs-trace-returned] A failing `Result` leaves with the element added.
+            ExprKind::Returned { value, site } => {
+                self.s.needs_trace = true;
+                let built = self.value(value, indent);
+                format!("({built}).returned_({})", Self::element_lit(site))
             }
             ExprKind::Int(v) => match e.ty.strip_quals() {
                 Ty::Named { name, .. } if name == "Long" => format!("{v}i64"),

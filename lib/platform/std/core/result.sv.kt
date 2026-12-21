@@ -10,6 +10,11 @@ sealed interface Result<out T, out E> {
     data class Ok<T, E>(override val value: T) : Result<T, E>
     data class Err<T, E>(override val value: E) : Result<T, E>, salvo.Traced {
         override var trace: salvo.Trace? = null
+        override fun retraced(t: salvo.Trace?): salvo.Traced {
+            val copy = Err<T, E>(value)
+            copy.trace = t
+            return copy
+        }
     }
 }
 

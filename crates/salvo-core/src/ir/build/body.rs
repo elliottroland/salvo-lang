@@ -98,6 +98,9 @@ pub struct Lower<'a, 'p> {
     /// [error-trace-element] The fn is the run fn of a `test` block, the kind's own code: its
     /// calls and `try` record no element.
     pub(crate) trace_off: bool,
+    /// [error-trace-returned] The fn or lambda being lowered returns std's `Result`: what it
+    /// returns records a `Returned` element.
+    pub(crate) records_return: bool,
 }
 
 impl<'a, 'p> Lower<'a, 'p> {
@@ -133,6 +136,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             retired: Vec::new(),
             fn_label: ctx.program.files[file_idx].module.slashed(),
             trace_off: false,
+            records_return: false,
         }
     }
 
@@ -155,7 +159,28 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// [`Self::call_site`] for a call the checker keyed apart from its span (a `for`'s `next`
     /// and `iter`, an interpolated part's `to_str`).
     pub(crate) fn call_site_key(&self, key: crate::check::Key, span: Span) -> Option<Hop> {
-        self.ctx.checked.throw_calls.contains_key(&key).then(|| self.site(HopKind::Call, span)).flatten()
+        self.ctx.checked.throw_calls.contains_key(&key).then(|| self.site(HopKind::Called, span)).flatten()
+    }
+
+    /// [error-trace-returned] Whether what a fn or lambda returns (`ret`) records where it was returned.
+    pub(crate) fn returns_result(&self, ret: &Ty) -> bool {
+        !self.trace_off && crate::ir::trace::is_plain_result(ret)
+    }
+
+    /// [error-trace-returned] `value`, handed to the caller from `span`: a failing `Result` adds a
+    /// `Returned` element there. Nothing for a value that is no `Result` or cannot be an `Err`.
+    pub(crate) fn returned(&self, value: Expr, span: Span) -> Expr {
+        let can_fail = match value.ty.strip_quals() {
+            Ty::Subset { arms, .. } => arms.iter().collect::<Vec<usize>>() != [0],
+            _ => true,
+        };
+        if !self.records_return || !can_fail || !crate::ir::trace::is_plain_result(&value.ty) {
+            return value;
+        }
+        match self.site(HopKind::Returned, span) {
+            Some(site) => Expr { ty: value.ty.clone(), span: value.span, kind: ExprKind::Returned { value: Box::new(value), site } },
+            None => value,
+        }
     }
 
     pub fn finish(self) -> Vec<String> {
@@ -419,6 +444,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 self.note_fact(fact);
             }
         }
+        self.records_return = self.returns_result(ret);
         let mut body = self.block(block, value);
         self.reread_wrapped_arms(&mut body);
         // [error-trace-store] The traces the throws read, bound where the `Err` arm was selected.
@@ -671,7 +697,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     let mut x = self.expr(v);
                     // A returned local is consumed [deduce-consume].
                     self.consume_if_owned(&mut x);
-                    x
+                    self.returned(x, *span)
                 });
                 vec![Stmt::Return(v, *span)]
             }

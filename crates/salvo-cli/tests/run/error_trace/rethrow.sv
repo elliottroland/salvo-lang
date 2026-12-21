@@ -39,14 +39,14 @@ fn main() [use] {
     println(ErrorTrace.from(h)?.to_str() ?: "none")
 }
 //= stdout
-//= throw    main:7:9    in main/parse
-//= call     main:13:19  in main/load
-//= caught   main:13:13  in main/load
-//= rethrow  main:14:17  in main/load
-//= call     main:27:19  in main/main
-//= caught   main:27:13  in main/main
+//= thrown    main:7:9    in main/parse
+//= called    main:13:19  in main/load
+//= caught    main:13:13  in main/load
+//= rethrown  main:14:17  in main/load
+//= called    main:27:19  in main/main
+//= caught    main:27:13  in main/main
 //= --
-//= throw    main:22:17  in main/by_hand
-//= call     main:30:19  in main/main
-//= caught   main:30:13  in main/main
+//= thrown    main:22:17  in main/by_hand
+//= called    main:30:19  in main/main
+//= caught    main:30:13  in main/main
 //= none

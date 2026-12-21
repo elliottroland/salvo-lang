@@ -142,9 +142,10 @@ export effect Throw<...M> {
 // What an element of an error trace records.
 //
 // `Thrown` is the `throw` that started the trace, `Called` a call that passed
-// the failure on, `Caught` the `try` that caught it, and `Rethrown` an
-// `r ?: throw(_)` that continued the trace of `r`. They print as `throw`,
-// `call`, `caught` and `rethrow`.
+// the failure on, `Caught` the `try` that caught it, `Rethrown` an
+// `r ?: throw(_)` that continued the trace of `r`, and `Returned` a `return`
+// or final expression that handed the failing `Result` to its caller. They
+// print as `thrown`, `called`, `caught`, `rethrown` and `returned`.
 //
 // ```
 // fn word(kind: ErrorTraceElementKind) [] -> Str => kind {
@@ -153,11 +154,12 @@ export effect Throw<...M> {
 //         is Called { "passed on" }
 //         is Caught { "caught" }
 //         is Rethrown { "thrown again" }
+//         is Returned { "handed back" }
 //     }
 // }
 // ```
 // @compilerrules [error-trace-element]
-export type ErrorTraceElementKind = ErrorTraceElementKind.Thrown | ErrorTraceElementKind.Called | ErrorTraceElementKind.Caught | ErrorTraceElementKind.Rethrown
+export type ErrorTraceElementKind = ErrorTraceElementKind.Thrown | ErrorTraceElementKind.Called | ErrorTraceElementKind.Caught | ErrorTraceElementKind.Rethrown | ErrorTraceElementKind.Returned
 
 // One place a failure passed through: what happened there, where, and in
 // which function.
@@ -301,14 +303,17 @@ fn error_trace_of_parts(parts: List<Str>?) [] -> ErrorTrace? => !parts {
 
 // The kind of an element, by the word the runtime gives it.
 fn element_kind(word: Str) [] -> ErrorTraceElementKind => word {
-    if word == "call" {
+    if word == "called" {
         return Called
     }
     if word == "caught" {
         return Caught
     }
-    if word == "rethrow" {
+    if word == "rethrown" {
         return Rethrown
+    }
+    if word == "returned" {
+        return Returned
     }
     return Thrown
 }
@@ -318,7 +323,7 @@ fn element_kind(word: Str) [] -> ErrorTraceElementKind => word {
 // lines of its cause.
 //
 // Each line is the element's kind, its place and `in` with its function, in
-// three columns: the kind is padded to nine characters and the place to the
+// three columns: the kind is padded to ten characters and the place to the
 // longest place of the trace plus two. Elements that were not kept show as
 // one line, `... 9940 elements ...`, where they were dropped (`... 1 element
 // ...` for one); causes that were not kept as `... 2 causes ...` at the end
@@ -329,9 +334,9 @@ fn element_kind(word: Str) [] -> ErrorTraceElementKind => word {
 // ```
 // fn show(t: ErrorTrace) [Console] -> None {
 //     println(t.to_str())
-//     // throw    config:6:5        in config/read_port
-//     // call     config:10:12      in config/load
-//     // call     config/test:2:16  in test "loads a port"
+//     // thrown    config:6:5        in config/read_port
+//     // called    config:10:12      in config/load
+//     // called    config/test:2:16  in test "loads a port"
 // }
 // ```
 // @compilerrules [error-trace-read]
@@ -364,10 +369,11 @@ fn padded(text: Str, width: Int) [] -> Str => text, width {
 
 fn kind_word(kind: ErrorTraceElementKind) [] -> Str => kind {
     return when kind {
-        is Thrown { "throw" }
-        is Called { "call" }
+        is Thrown { "thrown" }
+        is Called { "called" }
         is Caught { "caught" }
-        is Rethrown { "rethrow" }
+        is Rethrown { "rethrown" }
+        is Returned { "returned" }
     }
 }
 
@@ -385,7 +391,7 @@ fn write_section(out: Mut Str, trace: ErrorTrace) [] -> None => out: Mut, trace 
         if i == 16 && trace.omitted > 0 {
             add_line(out, "... ${trace.omitted} ${plural(trace.omitted, "element", "elements")} ...")
         }
-        add_line(out, "${padded(kind_word(element.kind), 9)}${padded(element.at, width)}in ${element.function}")
+        add_line(out, "${padded(kind_word(element.kind), 10)}${padded(element.at, width)}in ${element.function}")
         i = i + 1
     }
     if i <= 16 && trace.omitted > 0 {

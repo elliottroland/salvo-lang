@@ -131,15 +131,15 @@ class HostRawStreams : RawStreams {
         if ((r.fault != null)) {
             val f: salvo.std.runtime.streams.Fault = r.fault!!
             salvo.std.runtime.streams.checkinIn(handle, e)
-            return salvo.std.core.result.Result.Err<String, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(source, f))
+            return salvo.returnedAt<salvo.std.core.result.Result<String, salvo.std.stream.StreamError>>(salvo.std.core.result.Result.Err<String, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(source, f)), "returned\u001Fstd/stream/host:162:13\u001Fstd/stream/host/HostRawStreams.raw_read_all")
         }
         val text: String? = salvo.std.runtime.streams.decode(e, r.data)
         salvo.std.runtime.streams.checkinIn(handle, e)
         if ((text != null)) {
             val t: String = text!!
-            return salvo.std.core.result.Result.Ok<String, salvo.std.stream.StreamError>(t)
+            return salvo.returnedAt<salvo.std.core.result.Result<String, salvo.std.stream.StreamError>>(salvo.std.core.result.Result.Ok<String, salvo.std.stream.StreamError>(t), "returned\u001Fstd/stream/host:167:13\u001Fstd/stream/host/HostRawStreams.raw_read_all")
         }
-        return salvo.std.core.result.Result.Err<String, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(source, salvo.std.runtime.streams.Fault(utf8 = true, message = "")))
+        return salvo.returnedAt<salvo.std.core.result.Result<String, salvo.std.stream.StreamError>>(salvo.std.core.result.Result.Err<String, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(source, salvo.std.runtime.streams.Fault(utf8 = true, message = ""))), "returned\u001Fstd/stream/host:169:9\u001Fstd/stream/host/HostRawStreams.raw_read_all")
     }
     override fun rawReadBytes(handle: Long, max: Int): salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.stream.StreamError> {
         val e: salvo.std.runtime.streams.InEntry = salvo.std.runtime.streams.checkoutIn(handle)
@@ -148,9 +148,9 @@ class HostRawStreams : RawStreams {
         salvo.std.runtime.streams.checkinIn(handle, e)
         if ((r.fault != null)) {
             val f: salvo.std.runtime.streams.Fault = r.fault!!
-            return salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(source, f))
+            return salvo.returnedAt<salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.stream.StreamError>>(salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(source, f)), "returned\u001Fstd/stream/host:178:13\u001Fstd/stream/host/HostRawStreams.raw_read_bytes")
         }
-        return salvo.std.core.result.Result.Ok<salvo.platform.std.core.bytes.Bytes, salvo.std.stream.StreamError>(r.data)
+        return salvo.returnedAt<salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.stream.StreamError>>(salvo.std.core.result.Result.Ok<salvo.platform.std.core.bytes.Bytes, salvo.std.stream.StreamError>(r.data), "returned\u001Fstd/stream/host:180:9\u001Fstd/stream/host/HostRawStreams.raw_read_bytes")
     }
     override fun rawReadToBytes(handle: Long, buf: salvo.platform.std.core.bytes.MutBytes, max: Int): salvo.std.core.result.Result<Int, salvo.std.stream.StreamError> {
         val e: salvo.std.runtime.streams.InEntry = salvo.std.runtime.streams.checkoutIn(handle)
@@ -159,10 +159,10 @@ class HostRawStreams : RawStreams {
         salvo.std.runtime.streams.checkinIn(handle, e)
         if ((r.fault != null)) {
             val f: salvo.std.runtime.streams.Fault = r.fault!!
-            return salvo.std.core.result.Result.Err<Int, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(source, f))
+            return salvo.returnedAt<salvo.std.core.result.Result<Int, salvo.std.stream.StreamError>>(salvo.std.core.result.Result.Err<Int, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(source, f)), "returned\u001Fstd/stream/host:189:13\u001Fstd/stream/host/HostRawStreams.raw_read_to_bytes")
         }
         salvo.std.core.bytes.appendPlatform_(buf, r.data)
-        return salvo.std.core.result.Result.Ok<Int, salvo.std.stream.StreamError>(salvo.std.core.bytes.sizePlatform_(r.data))
+        return salvo.returnedAt<salvo.std.core.result.Result<Int, salvo.std.stream.StreamError>>(salvo.std.core.result.Result.Ok<Int, salvo.std.stream.StreamError>(salvo.std.core.bytes.sizePlatform_(r.data)), "returned\u001Fstd/stream/host:192:9\u001Fstd/stream/host/HostRawStreams.raw_read_to_bytes")
     }
     override fun rawReadToStr(handle: Long, buf: salvo.platform.std.core.string.MutStr): salvo.std.core.result.Result<Long, salvo.std.stream.StreamError> {
         val e: salvo.std.runtime.streams.InEntry = salvo.std.runtime.streams.checkoutIn(handle)
@@ -171,7 +171,7 @@ class HostRawStreams : RawStreams {
         if ((r.fault != null)) {
             val f: salvo.std.runtime.streams.Fault = r.fault!!
             salvo.std.runtime.streams.checkinIn(handle, e)
-            return salvo.std.core.result.Result.Err<Long, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(source, f))
+            return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.stream.StreamError>>(salvo.std.core.result.Result.Err<Long, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(source, f)), "returned\u001Fstd/stream/host:201:13\u001Fstd/stream/host/HostRawStreams.raw_read_to_str")
         }
         val count: Long = (salvo.std.core.bytes.sizePlatform_(r.data)).toLong()
         val text: String? = salvo.std.runtime.streams.decode(e, r.data)
@@ -179,9 +179,9 @@ class HostRawStreams : RawStreams {
         if ((text != null)) {
             val t: String = text!!
             salvo.std.core.string.Str_append_platform_(buf, t)
-            return salvo.std.core.result.Result.Ok<Long, salvo.std.stream.StreamError>(count)
+            return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.stream.StreamError>>(salvo.std.core.result.Result.Ok<Long, salvo.std.stream.StreamError>(count), "returned\u001Fstd/stream/host:208:13\u001Fstd/stream/host/HostRawStreams.raw_read_to_str")
         }
-        return salvo.std.core.result.Result.Err<Long, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(source, salvo.std.runtime.streams.Fault(utf8 = true, message = "")))
+        return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.stream.StreamError>>(salvo.std.core.result.Result.Err<Long, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(source, salvo.std.runtime.streams.Fault(utf8 = true, message = ""))), "returned\u001Fstd/stream/host:210:9\u001Fstd/stream/host/HostRawStreams.raw_read_to_str")
     }
     override fun rawReadLineToStr(handle: Long, buf: salvo.platform.std.core.string.MutStr): Boolean {
         val line: String? = salvo.std.stream.host.nextLine(handle)
@@ -204,9 +204,9 @@ class HostRawStreams : RawStreams {
         val failed: salvo.std.runtime.streams.Fault? = salvo.std.runtime.streams.closeIn(handle, e)
         if ((failed != null)) {
             val f: salvo.std.runtime.streams.Fault = failed!!
-            return salvo.std.core.result.Result.Err<Unit, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(source, f))
+            return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.stream.StreamError>>(salvo.std.core.result.Result.Err<Unit, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(source, f)), "returned\u001Fstd/stream/host:234:13\u001Fstd/stream/host/HostRawStreams.raw_close_read")
         }
-        return salvo.std.core.result.Result.Ok<Unit, salvo.std.stream.StreamError>(Unit)
+        return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.stream.StreamError>>(salvo.std.core.result.Result.Ok<Unit, salvo.std.stream.StreamError>(Unit), "returned\u001Fstd/stream/host:236:9\u001Fstd/stream/host/HostRawStreams.raw_close_read")
     }
     override fun rawWrite(handle: Long, text: String): Long {
         val e: salvo.std.runtime.streams.OutEntry = salvo.std.runtime.streams.checkoutOut(handle)
@@ -233,9 +233,9 @@ class HostRawStreams : RawStreams {
         salvo.std.runtime.streams.checkinOut(handle, e)
         if ((failed != null)) {
             val f: salvo.std.runtime.streams.Fault = failed!!
-            return salvo.std.core.result.Result.Err<Unit, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(source, f))
+            return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.stream.StreamError>>(salvo.std.core.result.Result.Err<Unit, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(source, f)), "returned\u001Fstd/stream/host:266:13\u001Fstd/stream/host/HostRawStreams.raw_flush")
         }
-        return salvo.std.core.result.Result.Ok<Unit, salvo.std.stream.StreamError>(Unit)
+        return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.stream.StreamError>>(salvo.std.core.result.Result.Ok<Unit, salvo.std.stream.StreamError>(Unit), "returned\u001Fstd/stream/host:268:9\u001Fstd/stream/host/HostRawStreams.raw_flush")
     }
     override fun rawCloseWrite(handle: Long): salvo.std.core.result.Result<Unit, salvo.std.stream.StreamError> {
         val e: salvo.std.runtime.streams.OutEntry = salvo.std.runtime.streams.checkoutOut(handle)
@@ -243,9 +243,9 @@ class HostRawStreams : RawStreams {
         val failed: salvo.std.runtime.streams.Fault? = salvo.std.runtime.streams.closeOut(handle, e)
         if ((failed != null)) {
             val f: salvo.std.runtime.streams.Fault = failed!!
-            return salvo.std.core.result.Result.Err<Unit, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(source, f))
+            return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.stream.StreamError>>(salvo.std.core.result.Result.Err<Unit, salvo.std.stream.StreamError>(salvo.std.stream.host.kind(source, f)), "returned\u001Fstd/stream/host:276:13\u001Fstd/stream/host/HostRawStreams.raw_close_write")
         }
-        return salvo.std.core.result.Result.Ok<Unit, salvo.std.stream.StreamError>(Unit)
+        return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.stream.StreamError>>(salvo.std.core.result.Result.Ok<Unit, salvo.std.stream.StreamError>(Unit), "returned\u001Fstd/stream/host:278:9\u001Fstd/stream/host/HostRawStreams.raw_close_write")
     }
     @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
     override fun rawReceive(handle: Long, reply: salvo.SalvoReply) {
@@ -295,11 +295,11 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
         return when {
             (r is salvo.std.core.result.Result.Ok<*, *>) -> {
                 val rOk: String = ((r as salvo.std.core.result.Result.Ok<*, *>).value as String)
-                return salvo.std.core.result.Result.Ok<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(rOk)
+                return salvo.returnedAt<salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Ok<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(rOk), "returned\u001Fstd/stream/host:369:17\u001Fstd/stream/host/DefaultStreams.read_all")
             }
             (r is salvo.std.core.result.Result.Err<*, *>) -> {
                 val rErr: salvo.std.stream.StreamError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.stream.StreamError)
-                return salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr))
+                return salvo.returnedAt<salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr)), "returned\u001Fstd/stream/host:372:17\u001Fstd/stream/host/DefaultStreams.read_all")
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream/host:367:9"))
@@ -312,11 +312,11 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
         return when {
             (r is salvo.std.core.result.Result.Ok<*, *>) -> {
                 val rOk2: salvo.platform.std.core.bytes.Bytes = ((r as salvo.std.core.result.Result.Ok<*, *>).value as salvo.platform.std.core.bytes.Bytes)
-                return salvo.std.core.result.Result.Ok<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(rOk2)
+                return salvo.returnedAt<salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Ok<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(rOk2), "returned\u001Fstd/stream/host:381:17\u001Fstd/stream/host/DefaultStreams.read_bytes")
             }
             (r is salvo.std.core.result.Result.Err<*, *>) -> {
                 val rErr2: salvo.std.stream.StreamError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.stream.StreamError)
-                return salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr2))
+                return salvo.returnedAt<salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr2)), "returned\u001Fstd/stream/host:384:17\u001Fstd/stream/host/DefaultStreams.read_bytes")
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream/host:379:9"))
@@ -329,11 +329,11 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
         return when {
             (r is salvo.std.core.result.Result.Ok<*, *>) -> {
                 val rOk3: Int = ((r as salvo.std.core.result.Result.Ok<*, *>).value as Int)
-                return salvo.std.core.result.Result.Ok<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(rOk3)
+                return salvo.returnedAt<salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Ok<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(rOk3), "returned\u001Fstd/stream/host:393:17\u001Fstd/stream/host/DefaultStreams.read_to_bytes")
             }
             (r is salvo.std.core.result.Result.Err<*, *>) -> {
                 val rErr3: salvo.std.stream.StreamError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.stream.StreamError)
-                return salvo.std.core.result.Result.Err<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr3))
+                return salvo.returnedAt<salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Err<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr3)), "returned\u001Fstd/stream/host:396:17\u001Fstd/stream/host/DefaultStreams.read_to_bytes")
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream/host:391:9"))
@@ -346,11 +346,11 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
         return when {
             (r is salvo.std.core.result.Result.Ok<*, *>) -> {
                 val rOk4: Long = ((r as salvo.std.core.result.Result.Ok<*, *>).value as Long)
-                return salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(rOk4)
+                return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(rOk4), "returned\u001Fstd/stream/host:405:17\u001Fstd/stream/host/DefaultStreams.read_to_str")
             }
             (r is salvo.std.core.result.Result.Err<*, *>) -> {
                 val rErr4: salvo.std.stream.StreamError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.stream.StreamError)
-                return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr4))
+                return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr4)), "returned\u001Fstd/stream/host:408:17\u001Fstd/stream/host/DefaultStreams.read_to_str")
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream/host:403:9"))
@@ -369,11 +369,11 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
         return when {
             (r is salvo.std.core.result.Result.Ok<*, *>) -> {
                 val r__1_: Unit = ((r as salvo.std.core.result.Result.Ok<*, *>).value as Unit)
-                return salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(Unit)
+                return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(Unit), "returned\u001Fstd/stream/host:425:17\u001Fstd/stream/host/DefaultStreams.in_close")
             }
             (r is salvo.std.core.result.Result.Err<*, *>) -> {
                 val rErr5: salvo.std.stream.StreamError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.stream.StreamError)
-                return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr5))
+                return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr5)), "returned\u001Fstd/stream/host:428:17\u001Fstd/stream/host/DefaultStreams.in_close")
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream/host:423:9"))
@@ -406,11 +406,11 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
         return when {
             (r is salvo.std.core.result.Result.Ok<*, *>) -> {
                 val r__1_: Unit = ((r as salvo.std.core.result.Result.Ok<*, *>).value as Unit)
-                return salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(Unit)
+                return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(Unit), "returned\u001Fstd/stream/host:466:17\u001Fstd/stream/host/DefaultStreams.flush")
             }
             (r is salvo.std.core.result.Result.Err<*, *>) -> {
                 val rErr6: salvo.std.stream.StreamError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.stream.StreamError)
-                return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr6))
+                return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr6)), "returned\u001Fstd/stream/host:469:17\u001Fstd/stream/host/DefaultStreams.flush")
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream/host:464:9"))
@@ -423,11 +423,11 @@ class DefaultStreams(private val __dep0_: RawStreams) : salvo.std.stream.Streams
         return when {
             (r is salvo.std.core.result.Result.Ok<*, *>) -> {
                 val r__1_: Unit = ((r as salvo.std.core.result.Result.Ok<*, *>).value as Unit)
-                return salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(Unit)
+                return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(Unit), "returned\u001Fstd/stream/host:478:17\u001Fstd/stream/host/DefaultStreams.out_close")
             }
             (r is salvo.std.core.result.Result.Err<*, *>) -> {
                 val rErr7: salvo.std.stream.StreamError = ((r as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.stream.StreamError)
-                return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr7))
+                return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(rErr7)), "returned\u001Fstd/stream/host:481:17\u001Fstd/stream/host/DefaultStreams.out_close")
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream/host:476:9"))

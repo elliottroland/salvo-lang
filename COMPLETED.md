@@ -170,6 +170,46 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-22 — A returned failing `Result` records where it was returned, and the printed words are participles (T6) ([error-trace-returned] [error-trace-element] [rs-trace-returned] [kt-trace-returned])
+
+**What it does (user, 2026-12-22).** At each `return`, and at the final expression of a lambda, in a function or lambda whose return type is std's `Result` itself, an `Err` that
+leaves adds an element `returned <place> in <fn>`: the place is the `return` keyword, or the start of the lambda's final expression. A hand-built `Err` that is returned starts a
+trace there, so `ErrorTrace.from` answers a trace for it from that point (this revises Q-C, where an `Err` that never left its function had none: it still has none until it
+is returned). An `Ok` adds nothing and costs one check of the arm; storing, passing as an argument, putting in a list, a type variable `T`, the free union `Ok T | Err E` and
+an optional `Result<T, E>?` add nothing, since the return type decides and not the value. A caught `Err` that is returned gets `returned` on top of its throw path, and
+`r ?: throw(_)` continues all of it. Functions have no implicit return, so a function records at its `return`s only; a lambda's final expression is the other site. std's own
+`Result` functions (`map2`, `both`, ...) record like any: a failure that passes through one shows a `returned` line in `std/core/result/<fn>`.
+
+**The printed words** match the kind names: `thrown`, `called`, `caught`, `rethrown`, `returned` (were `throw`, `call`, `caught`, `rethrow`). The kind column is ten characters
+(the longest word plus two), the place column as before. Every printed form was rewritten: std's `to_str`, `element_kind`, the element constants in core (`HopKind::word`), both
+runtimes' "fresh" element, the run data of `run/error_trace/`, `test_command_tests`, the emit data and goldens that show element text, Throwing.md, Testing.md, the specs and
+std's doc comments. The quoted examples of the design record below keep the words they were written with.
+
+**Built.** IR: `ExprKind::Returned { value, site: Hop }`, built by `Lower::returned` at a `Stmt::Return` value and at a lambda's tail, when `Lower::records_return` (the fn's or
+lambda's return type satisfies `trace::is_plain_result`: a `Result` instance or subset, and not an optional of one, which the checker types as a `Result` instance with a `None`
+arm of its own) and the value's type is a `Result` that is not statically only `Ok`; no site in the run fn of a test block. Every walker that visits `CarryTrace`'s value visits
+it (flow, obligations, gate, walk, check, refs, mut_fields, trace). The one walker that needed more than the pattern was `walk::expr_lists` (`block_stmt_lists_mut`): it did not
+look through wrappers, so a `return when ... { is Err e { r } }` lost the narrowing's trace binding until it looked through `Returned`; the obligations
+pass's `recurse_expr` likewise did not, so a `return waitfor ...` in a `Result` fn lost its reply token's gain (std's `pipe` doc example reported a leak) until it did. Rust: `(<value>).returned_(ELEMENT)`, a
+method generated beside `with_trace_` that pushes onto the trace of an `Err` and leaves an `Ok`. Kotlin: `salvo.returnedAt<R>(<value>, ELEMENT)`; the `Err` class gained
+`retraced`, which answers a new `Err` over the same payload with the pushed trace, so a copy that shares the first object keeps its own trace. Kotlin's inference lost the expected
+type through the wrapper, so the call and `carriedTrace` now spell their type argument.
+
+**Tests.** Run data `error_trace/returned.sv` (a hand-built `Err` returned through two functions, a caught `Err` returned then rethrown, lambdas, an `Ok` path, a stored, passed
+and generic `Result` and an optional, adding nothing), the expected output of every other `error_trace` case rewritten (new `returned` lines checked against the source line of each),
+`ir_trace_tests.rs` (`a_return_of_a_result_has_a_site_and_nothing_else_has`), the check data `throws/error_trace_read.sv` (a `when` over the kinds now has the fifth arm), the emit
+data of both backends, std's `throw.test.sv`, and a `returned_reads` case (a field, a copy and a moved parameter returned).
+
+**Gates.** `cargo build -j 4` warning-free; one gpu-reviewer round (0 issues; it asked for a case returning a read, added); warm `cargo nextest run --no-fail-fast
+--build-jobs 4 --test-threads 4`: 1122 tests, first run 1114 passed in 516 s (the doc-example leak above and seven `test_command_tests` expectations whose places are
+`std/test:N:N`, which the rewrite had missed), then all 1122 passed in 434 s; `modules/aws/check.sh` all checks passed (113 s); std's 182 tests pass on both backends;
+`salvo analyze` in `lib/` clean; `salvo docs --check` up to date. `tools/check-doc-examples.py --code-unchanged` reports the one intended code change in `lib/std/throw.sv`.
+
+**Found, not fixed (ROADMAP 0de).** Two lambda typings that this package did not touch and the new tests wrote around: (1) a block lambda whose final expression is `Ok n`, passed
+where `(Int) -> Result<Int, Str>` is expected, emits the bare `n` on Rust (rustc E0308); (2) an expression lambda `(n) -> Err "x"` in the same position is emitted returning the
+payload type (`-> String` on Rust). Both read as the lambda's own inferred return type (a one-arm subset) not being converted to the expected `Result`; the tests write the
+`Result` out with a typed local.
+
 ### 2026-12-22 — Error traces: where a failure was thrown, passed on and caught (K1, T1, T2a, T2, T3, T3b, T4, T5) ([error-trace] [error-trace-element] [error-trace-store] [error-trace-continue] [error-trace-cause] [error-trace-read] [error-trace-wire] [error-trace-test] [throw-cause] [kt-throw-return] [kt-trace] [kt-trace-hidden-field] [rs-trace-thrown] [rs-trace-hidden-field] [type-no-cycle-optional])
 
 **What it does.** A Salvo failure carries the path it travelled. `throw(m)` starts a trace; each call of a throwing function that passes the failure on adds an element; the
@@ -68618,6 +68658,11 @@ only in all printed text and docs: the split line reads `... 9939 elements ...` 
 exception, and works on main): each package committed the part its code made true.
 
 ### Later answers
+
+- **T6 (user, 2026-12-22): a returned failing `Result` records where, and the printed words are participles.** The record of "Error traces" above says the printed kinds are
+  `throw`, `call`, `caught` and `rethrow`, and that an `Err` written by hand has no trace. Since T6 an element is added at each `return` of a function or lambda declared to return
+  std's `Result` (kind `Returned`, printed `returned`), a hand-built `Err` that is returned starts a trace there, and the words print `thrown`, `called`, `caught`, `rethrown`,
+  `returned` with a ten-character kind column. The examples quoted in this record, and the sample traces in the entries above, show the words and columns they were written with.
 
 - **Kotlin names (user, 2026-12-20):** a throwing fn returns `salvo.Try<T, M>` (success type first, matching `Result<T, E>`, named after the `try {}` block); the failure is
   `salvo.Thrown<M>` on both backends, a message plus its trace (Rust: the `Break` payload of `ControlFlow<Thrown<M>, T>`).

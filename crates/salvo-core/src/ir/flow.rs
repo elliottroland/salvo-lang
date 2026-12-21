@@ -2525,7 +2525,7 @@ fn each_operand(e: &Expr, f: &mut impl FnMut(&Expr)) {
         | ExprKind::Handle { instance: value } => f(value),
         // [error-trace-cause] The message, then the traces it reads: each a read of its place,
         // never a move.
-        ExprKind::Throw { message: value, .. } | ExprKind::CarryTrace { value, .. } => {
+        ExprKind::Throw { message: value, .. } | ExprKind::CarryTrace { value, .. } | ExprKind::Returned { value, .. } => {
             f(value);
             for s in e.kind.trace_sources() {
                 f(&s.read(Ty::Trace, e.span));
@@ -2808,7 +2808,7 @@ impl Always<'_> {
                 self.expr(message).then(|| self.all(&reads)).then(|| self.exits())
             }
             // [error-trace-store] The trace a rebuilt `Err` carries is read after it is built.
-            ExprKind::CarryTrace { value, .. } => {
+            ExprKind::CarryTrace { value, .. } | ExprKind::Returned { value, .. } => {
                 let reads: Vec<Expr> = e.kind.trace_sources().into_iter().map(|s| s.read(Ty::Trace, e.span)).collect();
                 self.expr(value).then(|| self.all(&reads))
             }

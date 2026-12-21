@@ -35,15 +35,15 @@ fn main() [use] {
     show(r)
 }
 //= stdout
-//= throw    main:10:5   in main/fail
-//= call     main:19:19  in main/main
-//= caught   main:19:13  in main/main
-//= throw    main:10:5   in main/fail
-//= call     main:19:19  in main/main
-//= caught   main:19:13  in main/main
-//= throw    main:10:5   in main/fail
-//= call     main:19:19  in main/main
-//= caught   main:19:13  in main/main
-//= throw    main:10:5   in main/fail
-//= call     main:19:19  in main/main
-//= caught   main:19:13  in main/main
+//= thrown    main:10:5   in main/fail
+//= called    main:19:19  in main/main
+//= caught    main:19:13  in main/main
+//= thrown    main:10:5   in main/fail
+//= called    main:19:19  in main/main
+//= caught    main:19:13  in main/main
+//= thrown    main:10:5   in main/fail
+//= called    main:19:19  in main/main
+//= caught    main:19:13  in main/main
+//= thrown    main:10:5   in main/fail
+//= called    main:19:19  in main/main
+//= caught    main:19:13  in main/main

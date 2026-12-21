@@ -243,7 +243,7 @@ fn written_locals(f: &mut FnDecl, modes: &Modes) -> HashSet<String> {
 /// to them, so it counts as a write to what it walks.
 fn written_locals_in(f: &mut FnDecl, modes: &Modes, walks: bool) -> HashSet<String> {
     fn peel(mut e: &Expr) -> &Expr {
-        while let ExprKind::DropMut { value } | ExprKind::Present { value } | ExprKind::CarryTrace { value, .. } | ExprKind::Widen { value } | ExprKind::BorrowAs { value, .. } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } = &e.kind {
+        while let ExprKind::DropMut { value } | ExprKind::Present { value } | ExprKind::CarryTrace { value, .. } | ExprKind::Returned { value, .. } | ExprKind::Widen { value } | ExprKind::BorrowAs { value, .. } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } = &e.kind {
             e = value;
         }
         e

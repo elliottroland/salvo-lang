@@ -90,17 +90,17 @@ pub fn read_size(console_: &crate::std_core_console::Console, mut name: String, 
 pub fn parse_port(text: &str) -> std::ops::ControlFlow<crate::trace::Thrown<String>, i32> {
     let mut n: Option<i32> = crate::std_core_string::parse_int_platform_(text);
     if n.is_none() {
-        return std::ops::ControlFlow::Break(crate::trace::Thrown::start(format!("not a number: {}", text), "throw\u{1f}main:64:9\u{1f}main/parse_port"));
+        return std::ops::ControlFlow::Break(crate::trace::Thrown::start(format!("not a number: {}", text), "thrown\u{1f}main:64:9\u{1f}main/parse_port"));
     };
     let mut n_some = n.unwrap();
     if (n_some < 1i32) {
-        return std::ops::ControlFlow::Break(crate::trace::Thrown::start(String::from("port must be positive"), "throw\u{1f}main:68:9\u{1f}main/parse_port"));
+        return std::ops::ControlFlow::Break(crate::trace::Thrown::start(String::from("port must be positive"), "thrown\u{1f}main:68:9\u{1f}main/parse_port"));
     };
     return std::ops::ControlFlow::Continue(n_some);
 }
 
 pub fn port_of(config: &str) -> std::ops::ControlFlow<crate::trace::Thrown<String>, i32> {
-    let mut port: i32 = (match crate::parse_port(config) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => return std::ops::ControlFlow::Break(crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push("call\u{1f}main:77:16\u{1f}main/port_of") }) });
+    let mut port: i32 = (match crate::parse_port(config) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => return std::ops::ControlFlow::Break(crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push("called\u{1f}main:77:16\u{1f}main/port_of") }) });
     return std::ops::ControlFlow::Continue(i32::wrapping_mul(port, 1i32));
 }
 
@@ -109,16 +109,16 @@ pub fn port_from_file(console_: &crate::std_core_console::Console, mut name: Str
     let mut from: String = (handle.name).to_string();
     crate::close(console_, handle);
     crate::std_core_console::Str_println(console_, &format!("2. reading a port out of {}", from));
-    return std::ops::ControlFlow::Continue((match crate::parse_port(text) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => return std::ops::ControlFlow::Break(crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push("call\u{1f}main:91:12\u{1f}main/port_from_file") }) }));
+    return std::ops::ControlFlow::Continue((match crate::parse_port(text) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => return std::ops::ControlFlow::Break(crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push("called\u{1f}main:91:12\u{1f}main/port_from_file") }) }));
 }
 
 pub fn strict_port(text: &str) -> std::ops::ControlFlow<crate::trace::Thrown<crate::StrOrInt>, i32> {
     if (crate::std_core_string::size_platform_(text) == 0i32) {
-        { let __t_ = crate::trace::Thrown::start(String::from("empty"), "throw\u{1f}main:98:9\u{1f}main/strict_port"); return std::ops::ControlFlow::Break(crate::trace::Thrown { msg: crate::StrOrInt::Str(__t_.msg), trace: __t_.trace }) };
+        { let __t_ = crate::trace::Thrown::start(String::from("empty"), "thrown\u{1f}main:98:9\u{1f}main/strict_port"); return std::ops::ControlFlow::Break(crate::trace::Thrown { msg: crate::StrOrInt::Str(__t_.msg), trace: __t_.trace }) };
     };
     let mut n: Option<i32> = crate::std_core_string::parse_int_platform_(text);
     if n.is_none() {
-        { let __t_ = crate::trace::Thrown::start(crate::std_core_string::size_platform_(text), "throw\u{1f}main:102:9\u{1f}main/strict_port"); return std::ops::ControlFlow::Break(crate::trace::Thrown { msg: crate::StrOrInt::Int(__t_.msg), trace: __t_.trace }) };
+        { let __t_ = crate::trace::Thrown::start(crate::std_core_string::size_platform_(text), "thrown\u{1f}main:102:9\u{1f}main/strict_port"); return std::ops::ControlFlow::Break(crate::trace::Thrown { msg: crate::StrOrInt::Int(__t_.msg), trace: __t_.trace }) };
     };
     let mut n_some2 = n.unwrap();
     return std::ops::ControlFlow::Continue(n_some2);
@@ -126,7 +126,7 @@ pub fn strict_port(text: &str) -> std::ops::ControlFlow<crate::trace::Thrown<cra
 
 pub fn report(console_: &crate::std_core_console::Console, label: &str, config: &str) {
     let mut outcome: crate::std_core_result::Result<i32, String> = ('try1_: {
-        crate::std_core_result::Result::Ok((match crate::port_of(config) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => { let __t_ = crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push("call\u{1f}main:115:9\u{1f}main/report") }; break 'try1_ crate::std_core_result::Result::Err(__t_.msg, __t_.trace.push("caught\u{1f}main:114:19\u{1f}main/report")) } }))
+        crate::std_core_result::Result::Ok((match crate::port_of(config) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => { let __t_ = crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push("called\u{1f}main:115:9\u{1f}main/report") }; break 'try1_ crate::std_core_result::Result::Err(__t_.msg, __t_.trace.push("caught\u{1f}main:114:19\u{1f}main/report")) } }))
     });
     if matches!(outcome, crate::std_core_result::Result::Ok(_)) {
         let mut outcome_ok = match &outcome { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
@@ -149,7 +149,7 @@ pub fn main() {
     crate::report(&__handle__2_, &String::from("good"), &String::from("8080"));
     crate::report(&__handle__2_, &String::from("bad"), &String::from("http"));
     let mut guarded: crate::std_core_result::Result<i32, String> = ('try1_: {
-        crate::std_core_result::Result::Ok((match crate::port_from_file(&__handle__2_, String::from("ports.txt"), &String::from("-1")) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => { let __t_ = crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push("call\u{1f}main:142:9\u{1f}main/main") }; break 'try1_ crate::std_core_result::Result::Err(__t_.msg, __t_.trace.push("caught\u{1f}main:141:19\u{1f}main/main")) } }))
+        crate::std_core_result::Result::Ok((match crate::port_from_file(&__handle__2_, String::from("ports.txt"), &String::from("-1")) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => { let __t_ = crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push("called\u{1f}main:142:9\u{1f}main/main") }; break 'try1_ crate::std_core_result::Result::Err(__t_.msg, __t_.trace.push("caught\u{1f}main:141:19\u{1f}main/main")) } }))
     });
     if matches!(guarded, crate::std_core_result::Result::Ok(_)) {
         let mut guarded_ok = match &guarded { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
@@ -161,7 +161,7 @@ pub fn main() {
         panic!("salvo: unhandled union arm at main:144:5");
     };
     let mut mixed: crate::std_core_result::Result<i32, crate::StrOrInt> = ('try2_: {
-        crate::std_core_result::Result::Ok((match crate::strict_port(&String::from("")) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => { let __t_ = crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push("call\u{1f}main:156:9\u{1f}main/main") }; break 'try2_ crate::std_core_result::Result::Err(__t_.msg, __t_.trace.push("caught\u{1f}main:155:17\u{1f}main/main")) } }))
+        crate::std_core_result::Result::Ok((match crate::strict_port(&String::from("")) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => { let __t_ = crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push("called\u{1f}main:156:9\u{1f}main/main") }; break 'try2_ crate::std_core_result::Result::Err(__t_.msg, __t_.trace.push("caught\u{1f}main:155:17\u{1f}main/main")) } }))
     });
     if matches!(mixed, crate::std_core_result::Result::Ok(_)) {
         let mut mixed_ok = match &mixed { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
@@ -183,7 +183,7 @@ pub fn main() {
     };
     let mut outer: crate::std_core_result::Result<i32, String> = ('try3_: {
         let mut inner: crate::std_core_result::Result<i32, String> = ('try4_: {
-            crate::std_core_result::Result::Ok((match crate::parse_port(&String::from("nope")) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => { let __t_ = crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push("call\u{1f}main:179:13\u{1f}main/main") }; break 'try4_ crate::std_core_result::Result::Err(__t_.msg, __t_.trace.push("caught\u{1f}main:178:21\u{1f}main/main")) } }))
+            crate::std_core_result::Result::Ok((match crate::parse_port(&String::from("nope")) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => { let __t_ = crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push("called\u{1f}main:179:13\u{1f}main/main") }; break 'try4_ crate::std_core_result::Result::Err(__t_.msg, __t_.trace.push("caught\u{1f}main:178:21\u{1f}main/main")) } }))
         });
         crate::std_core_result::Result::Ok(if matches!(inner, crate::std_core_result::Result::Ok(_)) {
             let mut inner_ok = match &inner { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
@@ -192,7 +192,7 @@ pub fn main() {
         } else if matches!(inner, crate::std_core_result::Result::Err(_, ..)) {
             let mut inner_err = match &inner { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
             crate::std_core_console::Str_println(&__handle__2_, &format!("3. inner caught: {}", inner_err));
-            (match crate::parse_port(&String::from("also nope")) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => { let __t_ = crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push("call\u{1f}main:188:17\u{1f}main/main") }; break 'try3_ crate::std_core_result::Result::Err(__t_.msg, __t_.trace.push("caught\u{1f}main:177:17\u{1f}main/main")) } })
+            (match crate::parse_port(&String::from("also nope")) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => { let __t_ = crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push("called\u{1f}main:188:17\u{1f}main/main") }; break 'try3_ crate::std_core_result::Result::Err(__t_.msg, __t_.trace.push("caught\u{1f}main:177:17\u{1f}main/main")) } })
         } else {
             panic!("salvo: unhandled union arm at main:181:9");
         })

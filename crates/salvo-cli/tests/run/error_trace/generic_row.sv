@@ -50,13 +50,13 @@ fn main() [use] {
 }
 //= stdout
 //= missing port
-//= throw    main:14:5   in main/find
-//= call     main:25:21  in main/lookup
-//= call     main:34:19  in main/main
-//= caught   main:34:13  in main/main
+//= thrown    main:14:5   in main/find
+//= called    main:25:21  in main/lookup
+//= called    main:34:19  in main/main
+//= caught    main:34:13  in main/main
 //= --
-//= throw    main:19:9   in main/validate
-//= call     main:42:32  in main/main.<lambda>
-//= call     main:29:12  in main/passed
-//= call     main:42:19  in main/main
-//= caught   main:42:13  in main/main
+//= thrown    main:19:9   in main/validate
+//= called    main:42:32  in main/main.<lambda>
+//= called    main:29:12  in main/passed
+//= called    main:42:19  in main/main
+//= caught    main:42:13  in main/main

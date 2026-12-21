@@ -268,6 +268,8 @@ impl Annotator<'_, '_> {
             ExprKind::Test { subject, .. } => self.recurse_expr(subject),
             ExprKind::Try { body, .. } => self.block(body),
             ExprKind::Lambda { body, .. } => self.block(body),
+            // [error-trace-returned] What a `return` hands back, a `waitfor` or a `when` among it.
+            ExprKind::Returned { value, .. } => self.recurse_expr(value),
             // [actor-waitfor] A `waitfor` mints a linear reply token the body
             // must send to; it is gained at the body's start and must be
             // settled before the body ends.
@@ -408,7 +410,7 @@ fn walk_expr(e: &Expr, f: &mut impl FnMut(&Expr)) {
         | ExprKind::DropMut { value }
         | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
-        | ExprKind::CarryTrace { value, .. }
+        | ExprKind::CarryTrace { value, .. } | ExprKind::Returned { value, .. }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
         | ExprKind::Spread { value } => walk_expr(value, f),

@@ -982,6 +982,10 @@ Conventions:
     a push beyond rebuilds the outer part over the 16 innermost (O(64) per push) and counts the
     dropped elements in `omitted`. The garbage collector frees the list, so there is no
     iterative drop.
+  * [error-trace-returned] [kt-trace-returned] **A returned `Result`** is `salvo.returnedAt<R>(<value>,
+    ELEMENT)` (the IR's `Returned`): an `Err` is answered by a new `Err` over the same payload whose
+    trace is the old one with the element pushed (`salvo.Traced.retraced`, so a copy that shares the
+    first object keeps its own trace), an `Ok` is the same object.
   * `throw(m)` is `salvo.Thrown(m, salvo.traceStart(ELEMENT))`; `throw(m, cause = r)` is
     `salvo.traceCause(ELEMENT, <trace of r>)`; `r ?: throw(_)` is
     `salvo.traceContinued(<trace of r>, ELEMENT)` [error-trace-continue]. A call's failure arm is
@@ -1003,7 +1007,7 @@ Conventions:
     value is visible to anything else. **Carried** where an arm is rebuilt into another `Result`
     (a widening or conversion, a copy, a borrowed-form read): `salvo.carryTrace(it, <rebuilt
     arm>)`, which shares the source's trace. A narrowed `Err` used whole as its `Result` is rebuilt
-    from the payload and then given the trace the narrowing bound: `salvo.carriedTrace(<rebuilt>,
+    from the payload and then given the trace the narrowing bound: `salvo.carriedTrace<R>(<rebuilt>,
     <trace local>)` (the IR's `CarryTrace`). **Dropped** where the target is no `Result`
     (the free union `Ok T | Err E`).
   * **A narrowing that binds a trace** reads `salvo.traceOf(r)` into its local before the narrowing;

@@ -13,7 +13,7 @@ fn inner() [Throw<Str>] -> Int {
 // line before it reads the trace.
 //~ emits(main.rs): let __trace4_: crate::trace::Trace = (result).__trace_();
 //~|         let mut err = match result { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-//~|         return std::ops::ControlFlow::Break(crate::trace::Thrown::start_with_cause(err, "throw\u{1f}main:16:22\u{1f}main/wrap", &__trace4_.clone()))
+//~|         return std::ops::ControlFlow::Break(crate::trace::Thrown::start_with_cause(err, "thrown\u{1f}main:16:22\u{1f}main/wrap", &__trace4_.clone()))
 fn wrap() [Throw<Str>] -> Int {
     let result = try { inner() }
     when result {
@@ -25,7 +25,7 @@ fn wrap() [Throw<Str>] -> Int {
 // `?: throw(_)` continues the trace read before its narrowing.
 //~ emits(main.rs): let __trace4_: crate::trace::Trace = (result).__trace_();
 //~|         let mut __rest1_ = match &result { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-//~|         return std::ops::ControlFlow::Break(crate::trace::Thrown::continued(__rest1_.to_string(), &__trace4_.clone(), "rethrow\u{1f}main:26:22\u{1f}main/passed_on"))
+//~|         return std::ops::ControlFlow::Break(crate::trace::Thrown::continued(__rest1_.to_string(), &__trace4_.clone(), "rethrown\u{1f}main:26:22\u{1f}main/passed_on"))
 fn passed_on() [Throw<Str>] -> Int {
     let result = try { inner() }
     return result ?: throw(_)

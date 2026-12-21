@@ -232,11 +232,11 @@ fun openLines(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
         (opened is salvo.std.core.result.Result.Err<*, *>) -> {
             val __trace3_: salvo.Trace? = salvo.traceOf(opened)
             val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-            return salvo.carriedTrace(salvo.std.core.result.Result.Err<salvo.std.stream.Lines, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_)
+            return salvo.returnedAt<salvo.std.core.result.Result<salvo.std.stream.Lines, salvo.std.core.checked.Checked<FsError>>>(salvo.carriedTrace<salvo.std.core.result.Result<salvo.std.stream.Lines, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<salvo.std.stream.Lines, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_), "returned\u001Fstd/fs:349:13\u001Fstd/fs/open_lines")
         }
         (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
             val openedOk: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
-            return salvo.std.core.result.Result.Ok<salvo.std.stream.Lines, salvo.std.core.checked.Checked<FsError>>(salvo.std.stream.lines(openedOk))
+            return salvo.returnedAt<salvo.std.core.result.Result<salvo.std.stream.Lines, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Ok<salvo.std.stream.Lines, salvo.std.core.checked.Checked<FsError>>(salvo.std.stream.lines(openedOk)), "returned\u001Fstd/fs:352:13\u001Fstd/fs/open_lines")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:347:5"))
@@ -251,11 +251,11 @@ fun openChunks(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.p
         (opened is salvo.std.core.result.Result.Err<*, *>) -> {
             val __trace3_: salvo.Trace? = salvo.traceOf(opened)
             val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-            return salvo.carriedTrace(salvo.std.core.result.Result.Err<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_)
+            return salvo.returnedAt<salvo.std.core.result.Result<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<FsError>>>(salvo.carriedTrace<salvo.std.core.result.Result<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_), "returned\u001Fstd/fs:394:13\u001Fstd/fs/open_chunks")
         }
         (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
             val openedOk2: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
-            return salvo.std.core.result.Result.Ok<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<FsError>>(salvo.std.stream.chunks(openedOk2, size))
+            return salvo.returnedAt<salvo.std.core.result.Result<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Ok<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<FsError>>(salvo.std.stream.chunks(openedOk2, size)), "returned\u001Fstd/fs:397:13\u001Fstd/fs/open_chunks")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:392:5"))
@@ -270,7 +270,7 @@ fun readToStr(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
         (opened is salvo.std.core.result.Result.Err<*, *>) -> {
             val __trace3_: salvo.Trace? = salvo.traceOf(opened)
             val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-            return salvo.carriedTrace(salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_)
+            return salvo.returnedAt<salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<FsError>>>(salvo.carriedTrace<salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_), "returned\u001Fstd/fs:431:13\u001Fstd/fs/read_to_str")
         }
         (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
             val openedOk3: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
@@ -284,16 +284,16 @@ fun readToStr(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
                         val closedErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
                         salvo.std.core.checked.ignore(closedErr)
                     }
-                    return salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(contentErr))
+                    return salvo.returnedAt<salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(contentErr)), "returned\u001Fstd/fs:444:21\u001Fstd/fs/read_to_str")
                 }
                 (content is salvo.std.core.result.Result.Ok<*, *>) -> {
                     val contentOk: String = ((content as salvo.std.core.result.Result.Ok<*, *>).value as String)
                     val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.inClose(s)
                     if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
                         val closedErr2: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                        return salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr2))
+                        return salvo.returnedAt<salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr2)), "returned\u001Fstd/fs:449:25\u001Fstd/fs/read_to_str")
                     }
-                    return salvo.std.core.result.Result.Ok<String, salvo.std.core.checked.Checked<FsError>>(contentOk)
+                    return salvo.returnedAt<salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Ok<String, salvo.std.core.checked.Checked<FsError>>(contentOk), "returned\u001Fstd/fs:451:21\u001Fstd/fs/read_to_str")
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:436:13"))
@@ -313,7 +313,7 @@ fun readLines(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
         (opened is salvo.std.core.result.Result.Err<*, *>) -> {
             val __trace3_: salvo.Trace? = salvo.traceOf(opened)
             val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-            return salvo.carriedTrace(salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_)
+            return salvo.returnedAt<salvo.std.core.result.Result<List<String>, salvo.std.core.checked.Checked<FsError>>>(salvo.carriedTrace<salvo.std.core.result.Result<List<String>, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_), "returned\u001Fstd/fs:484:13\u001Fstd/fs/read_lines")
         }
         (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
             val openedOk4: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
@@ -335,10 +335,10 @@ fun readLines(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
             val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.stream.Lines_close(streams_, p)
             if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
                 val closedErr3: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                return salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr3))
+                return salvo.returnedAt<salvo.std.core.result.Result<List<String>, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr3)), "returned\u001Fstd/fs:494:17\u001Fstd/fs/read_lines")
             }
             val done: List<String> = out
-            return salvo.std.core.result.Result.Ok<List<String>, salvo.std.core.checked.Checked<FsError>>(done)
+            return salvo.returnedAt<salvo.std.core.result.Result<List<String>, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Ok<List<String>, salvo.std.core.checked.Checked<FsError>>(done), "returned\u001Fstd/fs:497:13\u001Fstd/fs/read_lines")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:482:5"))
@@ -353,7 +353,7 @@ fun writeStr(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pat
         (opened is salvo.std.core.result.Result.Err<*, *>) -> {
             val __trace3_: salvo.Trace? = salvo.traceOf(opened)
             val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-            return salvo.carriedTrace(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_)
+            return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>>>(salvo.carriedTrace<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_), "returned\u001Fstd/fs:524:13\u001Fstd/fs/write_str")
         }
         (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
             val openedOk5: salvo.std.stream.OutStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.OutStream)
@@ -362,9 +362,9 @@ fun writeStr(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pat
             val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.outClose(s)
             if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
                 val closedErr4: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr4))
+                return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr4)), "returned\u001Fstd/fs:531:17\u001Fstd/fs/write_str")
             }
-            return salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<FsError>>(written)
+            return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<FsError>>(written), "returned\u001Fstd/fs:533:13\u001Fstd/fs/write_str")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:522:5"))
@@ -379,7 +379,7 @@ fun readToBytes(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.
         (opened is salvo.std.core.result.Result.Err<*, *>) -> {
             val __trace3_: salvo.Trace? = salvo.traceOf(opened)
             val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-            return salvo.carriedTrace(salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_)
+            return salvo.returnedAt<salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>>(salvo.carriedTrace<salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_), "returned\u001Fstd/fs:560:13\u001Fstd/fs/read_to_bytes")
         }
         (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
             val openedOk6: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
@@ -393,15 +393,15 @@ fun readToBytes(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.
                     val closedErr5: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
                     salvo.std.core.checked.ignore(closedErr5)
                 }
-                return salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(fillingErr))
+                return salvo.returnedAt<salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(fillingErr)), "returned\u001Fstd/fs:571:17\u001Fstd/fs/read_to_bytes")
             }
             val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.inClose(s)
             if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
                 val closedErr6: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                return salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr6))
+                return salvo.returnedAt<salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr6)), "returned\u001Fstd/fs:575:17\u001Fstd/fs/read_to_bytes")
             }
             val done: salvo.platform.std.core.bytes.Bytes = buf
-            return salvo.std.core.result.Result.Ok<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(done)
+            return salvo.returnedAt<salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Ok<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(done), "returned\u001Fstd/fs:578:13\u001Fstd/fs/read_to_bytes")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:558:5"))
@@ -416,7 +416,7 @@ fun writeBytesTo(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs
         (opened is salvo.std.core.result.Result.Err<*, *>) -> {
             val __trace3_: salvo.Trace? = salvo.traceOf(opened)
             val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-            return salvo.carriedTrace(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_)
+            return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>>>(salvo.carriedTrace<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_), "returned\u001Fstd/fs:602:13\u001Fstd/fs/write_bytes_to")
         }
         (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
             val openedOk7: salvo.std.stream.OutStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.OutStream)
@@ -425,9 +425,9 @@ fun writeBytesTo(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs
             val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.outClose(s)
             if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
                 val closedErr7: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr7))
+                return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(closedErr7)), "returned\u001Fstd/fs:609:17\u001Fstd/fs/write_bytes_to")
             }
-            return salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<FsError>>(written)
+            return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<FsError>>(written), "returned\u001Fstd/fs:611:13\u001Fstd/fs/write_bytes_to")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:600:5"))
@@ -442,7 +442,7 @@ fun copyFile(fs_: Fs, streams_: salvo.std.stream.Streams, from: salvo.std.fs.pat
         (opened is salvo.std.core.result.Result.Err<*, *>) -> {
             val __trace3_: salvo.Trace? = salvo.traceOf(opened)
             val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-            return salvo.carriedTrace(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_)
+            return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>>>(salvo.carriedTrace<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_), "returned\u001Fstd/fs:643:13\u001Fstd/fs/copy_file")
         }
         (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
             val openedOk8: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
@@ -457,7 +457,7 @@ fun copyFile(fs_: Fs, streams_: salvo.std.stream.Streams, from: salvo.std.fs.pat
                         val closedErr8: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
                         salvo.std.core.checked.ignore(closedErr8)
                     }
-                    return salvo.carriedTrace(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(created__2_), __trace8_)
+                    return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>>>(salvo.carriedTrace<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(created__2_), __trace8_), "returned\u001Fstd/fs:654:21\u001Fstd/fs/copy_file")
                 }
                 (created is salvo.std.core.result.Result.Ok<*, *>) -> {
                     val createdOk: salvo.std.stream.OutStream = ((created as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.OutStream)
@@ -476,7 +476,7 @@ fun copyFile(fs_: Fs, streams_: salvo.std.stream.Streams, from: salvo.std.fs.pat
                                 val shutSErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((shutS as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
                                 salvo.std.core.checked.ignore(shutSErr)
                             }
-                            return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(movedErr))
+                            return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(movedErr)), "returned\u001Fstd/fs:672:29\u001Fstd/fs/copy_file")
                         }
                         (moved is salvo.std.core.result.Result.Ok<*, *>) -> {
                             val movedOk: Long = ((moved as salvo.std.core.result.Result.Ok<*, *>).value as Long)
@@ -486,13 +486,13 @@ fun copyFile(fs_: Fs, streams_: salvo.std.stream.Streams, from: salvo.std.fs.pat
                                     val shutSErr2: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((shutS as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
                                     salvo.std.core.checked.ignore(shutSErr2)
                                 }
-                                return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(shutWErr2))
+                                return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(shutWErr2)), "returned\u001Fstd/fs:679:33\u001Fstd/fs/copy_file")
                             }
                             if ((shutS is salvo.std.core.result.Result.Err<*, *>)) {
                                 val shutSErr3: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((shutS as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                                return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(shutSErr3))
+                                return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(salvo.std.fs.fsStreamError(shutSErr3)), "returned\u001Fstd/fs:682:33\u001Fstd/fs/copy_file")
                             }
-                            return salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<FsError>>(movedOk)
+                            return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<FsError>>>(salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<FsError>>(movedOk), "returned\u001Fstd/fs:684:29\u001Fstd/fs/copy_file")
                         }
                         else -> {
                             throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs:664:21"))

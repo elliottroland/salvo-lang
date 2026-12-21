@@ -35,17 +35,17 @@ fn main/read_size(lent console_: Console; moved name: Str, lent want: Int) -> In
 fn main/parse_port(lent text: Str) -> Int throws Str {
   bind#1 let n: Int? = call std/core/string/parse_int(read text)
   branch#2 cond#0 check#3 (read n is none) {
-    throw(concat("not a number: ", read text)) site[throw main:64:9 in main/parse_port]
+    throw(concat("not a number: ", read text)) site[thrown main:64:9 in main/parse_port]
   }
   narrow#4[held arm 0] n_some: Int = n
   branch#5 cond#0 (read n_some < 1) {
-    throw("port must be positive") site[throw main:68:9 in main/parse_port]
+    throw("port must be positive") site[thrown main:68:9 in main/parse_port]
   }
   return !read n_some
 }
 
 fn main/port_of(lent config: Str) -> Int throws Str {
-  bind#1 let port: Int = call main/parse_port(read config) site[call main:77:16 in main/port_of]
+  bind#1 let port: Int = call main/parse_port(read config) site[called main:77:16 in main/port_of]
   return (read port * 1)
 }
 
@@ -56,16 +56,16 @@ fn main/port_from_file(lent console_: Console; moved name: Str, lent text: Str) 
   obligation release [handle]
   call main/close(read console_, !read handle)
   call std/core/console/Str.println(read console_, concat("2. reading a port out of ", read from))
-  return call main/parse_port(read text) site[call main:91:12 in main/port_from_file]
+  return call main/parse_port(read text) site[called main:91:12 in main/port_from_file]
 }
 
 fn main/strict_port(lent text: Str) -> Int throws Str | Int {
   branch#1 cond#0 (call std/core/string/size(read text) == 0) {
-    throw("empty") site[throw main:98:9 in main/strict_port]
+    throw("empty") site[thrown main:98:9 in main/strict_port]
   }
   bind#2 let n: Int? = call std/core/string/parse_int(read text)
   branch#3 cond#0 check#4 (read n is none) {
-    throw(call std/core/string/size(read text)) site[throw main:102:9 in main/strict_port]
+    throw(call std/core/string/size(read text)) site[thrown main:102:9 in main/strict_port]
   }
   narrow#5[held arm 0] n_some2: Int = n
   return !read n_some2
@@ -73,7 +73,7 @@ fn main/strict_port(lent text: Str) -> Int throws Str | Int {
 
 fn main/report(lent console_: Console; lent label: Str, lent config: Str) -> None {
   bind#1 let outcome: Int | Str = try[Int | Str] site[caught main:114:19 in main/report] {
-    value call main/port_of(read config) site[call main:115:9 in main/report]
+    value call main/port_of(read config) site[called main:115:9 in main/report]
   }
   switch#2 read outcome {
     arm#0 (arm 0) {
@@ -100,7 +100,7 @@ fn main/main() -> None {
   call main/report(read __handle~2, "good", "8080")
   call main/report(read __handle~2, "bad", "http")
   bind#5 let guarded: Int | Str = try[Int | Str] site[caught main:141:19 in main/main] {
-    value call main/port_from_file(read __handle~2, "ports.txt", "-1") site[call main:142:9 in main/main]
+    value call main/port_from_file(read __handle~2, "ports.txt", "-1") site[called main:142:9 in main/main]
   }
   switch#6 read guarded {
     arm#0 (arm 0) {
@@ -116,7 +116,7 @@ fn main/main() -> None {
     }
   }
   bind#9 let mixed: Int | (Str | Int) = try[Int | (Str | Int)] site[caught main:155:17 in main/main] {
-    value call main/strict_port("") site[call main:156:9 in main/main]
+    value call main/strict_port("") site[called main:156:9 in main/main]
   }
   switch#10 read mixed {
     arm#0 (arm 0) {
@@ -146,7 +146,7 @@ fn main/main() -> None {
   }
   bind#22 let outer: Int | Str = try[Int | Str] site[caught main:177:17 in main/main] {
     bind#17 let inner: Int | Str = try[Int | Str] site[caught main:178:21 in main/main] {
-      value call main/parse_port("nope") site[call main:179:13 in main/main]
+      value call main/parse_port("nope") site[called main:179:13 in main/main]
     }
     value switch#18 read inner {
       arm#0 (arm 0) {
@@ -157,7 +157,7 @@ fn main/main() -> None {
       arm#1 (arm 1) {
         narrow#21[switch#18.arm#1] inner_err: Str = inner
         call std/core/console/Str.println(read __handle~2, concat("3. inner caught: ", read inner_err))
-        value call main/parse_port("also nope") site[call main:188:17 in main/main]
+        value call main/parse_port("also nope") site[called main:188:17 in main/main]
       }
       arm#2 (else) {
         unreachable("unhandled union arm") at main:181:9

@@ -6,6 +6,11 @@ sealed interface Result<out T, out E> {
     data class Ok<T, E>(override val value: T) : Result<T, E>
     data class Err<T, E>(override val value: E) : Result<T, E>, salvo.Traced {
         override var trace: salvo.Trace? = null
+        override fun retraced(t: salvo.Trace?): salvo.Traced {
+            val copy = Err<T, E>(value)
+            copy.trace = t
+            return copy
+        }
     }
 }
 
@@ -51,11 +56,11 @@ fun<A, B, E> both(a: Result<A, List<E>>, b: Result<B, List<E>>, copy: (E) -> E):
                     val bOk: B = ((b as Result.Ok<*, *>).value as B)
                     val x: A = aOk
                     val y: B = bOk
-                    return Result.Ok<kotlin.Pair<A, B>, List<E>>(kotlin.Pair(x, y))
+                    return salvo.returnedAt<Result<kotlin.Pair<A, B>, List<E>>>(Result.Ok<kotlin.Pair<A, B>, List<E>>(kotlin.Pair(x, y)), "returned\u001Fstd/core/result:188:21\u001Fstd/core/result/both")
                 }
                 (b is Result.Err<*, *>) -> {
                     val bErr: List<E> = ((b as Result.Err<*, *>).value as List<E>)
-                    return Result.Err<kotlin.Pair<A, B>, List<E>>(bErr)
+                    return salvo.returnedAt<Result<kotlin.Pair<A, B>, List<E>>>(Result.Err<kotlin.Pair<A, B>, List<E>>(bErr), "returned\u001Fstd/core/result:191:21\u001Fstd/core/result/both")
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:184:13"))
@@ -67,11 +72,11 @@ fun<A, B, E> both(a: Result<A, List<E>>, b: Result<B, List<E>>, copy: (E) -> E):
             when {
                 (b is Result.Ok<*, *>) -> {
                     val b__1_: B = ((b as Result.Ok<*, *>).value as B)
-                    return Result.Err<kotlin.Pair<A, B>, List<E>>(aErr)
+                    return salvo.returnedAt<Result<kotlin.Pair<A, B>, List<E>>>(Result.Err<kotlin.Pair<A, B>, List<E>>(aErr), "returned\u001Fstd/core/result:198:21\u001Fstd/core/result/both")
                 }
                 (b is Result.Err<*, *>) -> {
                     val bErr2: List<E> = ((b as Result.Err<*, *>).value as List<E>)
-                    return Result.Err<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.joined(aErr, bErr2, copy))
+                    return salvo.returnedAt<Result<kotlin.Pair<A, B>, List<E>>>(Result.Err<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.joined(aErr, bErr2, copy)), "returned\u001Fstd/core/result:201:21\u001Fstd/core/result/both")
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:196:13"))
@@ -94,11 +99,11 @@ fun<A, B, C, E, Fx> map2(fx_: Fx, a: Result<A, List<E>>, b: Result<B, List<E>>, 
                     val bOk2: B = ((b as Result.Ok<*, *>).value as B)
                     val x: A = aOk2
                     val y: B = bOk2
-                    return Result.Ok<C, List<E>>(f(fx_, x, y))
+                    return salvo.returnedAt<Result<C, List<E>>>(Result.Ok<C, List<E>>(f(fx_, x, y)), "returned\u001Fstd/core/result:231:21\u001Fstd/core/result/map2")
                 }
                 (b is Result.Err<*, *>) -> {
                     val bErr3: List<E> = ((b as Result.Err<*, *>).value as List<E>)
-                    return Result.Err<C, List<E>>(bErr3)
+                    return salvo.returnedAt<Result<C, List<E>>>(Result.Err<C, List<E>>(bErr3), "returned\u001Fstd/core/result:234:21\u001Fstd/core/result/map2")
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:227:13"))
@@ -110,11 +115,11 @@ fun<A, B, C, E, Fx> map2(fx_: Fx, a: Result<A, List<E>>, b: Result<B, List<E>>, 
             when {
                 (b is Result.Ok<*, *>) -> {
                     val b__1_: B = ((b as Result.Ok<*, *>).value as B)
-                    return Result.Err<C, List<E>>(aErr2)
+                    return salvo.returnedAt<Result<C, List<E>>>(Result.Err<C, List<E>>(aErr2), "returned\u001Fstd/core/result:241:21\u001Fstd/core/result/map2")
                 }
                 (b is Result.Err<*, *>) -> {
                     val bErr4: List<E> = ((b as Result.Err<*, *>).value as List<E>)
-                    return Result.Err<C, List<E>>(salvo.std.core.result.joined(aErr2, bErr4, copy))
+                    return salvo.returnedAt<Result<C, List<E>>>(Result.Err<C, List<E>>(salvo.std.core.result.joined(aErr2, bErr4, copy)), "returned\u001Fstd/core/result:244:21\u001Fstd/core/result/map2")
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:239:13"))

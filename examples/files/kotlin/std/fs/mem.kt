@@ -38,18 +38,18 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
         val pathText: String = salvo.std.fs.path.toStr(path)
         val content: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.map.Map_get_platform_(files, pathText, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         if ((content == null)) {
-            return salvo.std.core.result.Result.Err<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.NotFound(salvo.std.fs.NotFound(path = pathText))))
+            return salvo.returnedAt<salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>>(salvo.std.core.result.Result.Err<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.NotFound(salvo.std.fs.NotFound(path = pathText)))), "returned\u001Fstd/fs/mem:120:13\u001Fstd/fs/mem/MemFs.open_read")
         }
         val handle: Long = salvo.std.stream.freshHandle()
         val contentSome: salvo.platform.std.core.bytes.Bytes = content!!
         salvo.std.core.map.putPlatform_(reads, handle, MemRead(source = pathText, data = contentSome, at = 0, failed = false), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-        return salvo.std.core.result.Result.Ok<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.stream.InStream(handle = handle))
+        return salvo.returnedAt<salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>>(salvo.std.core.result.Result.Ok<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.stream.InStream(handle = handle)), "returned\u001Fstd/fs/mem:125:9\u001Fstd/fs/mem/MemFs.open_read")
     }
     override fun openReadAt(path: salvo.std.fs.path.Path, offset: Long): salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
         val content: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.map.Map_get_platform_(files, pathText, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         if ((content == null)) {
-            return salvo.std.core.result.Result.Err<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.NotFound(salvo.std.fs.NotFound(path = pathText))))
+            return salvo.returnedAt<salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>>(salvo.std.core.result.Result.Err<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.NotFound(salvo.std.fs.NotFound(path = pathText)))), "returned\u001Fstd/fs/mem:132:13\u001Fstd/fs/mem/MemFs.open_read_at")
         }
         var at: Int = (offset).toInt()
         if ((at < 0)) {
@@ -62,14 +62,14 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
         }
         val handle: Long = salvo.std.stream.freshHandle()
         salvo.std.core.map.putPlatform_(reads, handle, MemRead(source = pathText, data = contentSome2, at = at, failed = false), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-        return salvo.std.core.result.Result.Ok<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.stream.InStream(handle = handle))
+        return salvo.returnedAt<salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>>(salvo.std.core.result.Result.Ok<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.stream.InStream(handle = handle)), "returned\u001Fstd/fs/mem:148:9\u001Fstd/fs/mem/MemFs.open_read_at")
     }
     override fun openWrite(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
         val handle: Long = salvo.std.stream.freshHandle()
         val empty: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(mutableListOf<salvo.platform.std.core.bytes.Bytes>())
         salvo.std.core.map.putPlatform_(writes, handle, MemWrite(path = pathText, buffer = empty), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-        return salvo.std.core.result.Result.Ok<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.stream.OutStream(handle = handle))
+        return salvo.returnedAt<salvo.std.core.result.Result<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>>(salvo.std.core.result.Result.Ok<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.stream.OutStream(handle = handle)), "returned\u001Fstd/fs/mem:156:9\u001Fstd/fs/mem/MemFs.open_write")
     }
     override fun openAppend(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
@@ -82,7 +82,7 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
         }
         val handle: Long = salvo.std.stream.freshHandle()
         salvo.std.core.map.putPlatform_(writes, handle, MemWrite(path = pathText, buffer = start), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-        return salvo.std.core.result.Result.Ok<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.stream.OutStream(handle = handle))
+        return salvo.returnedAt<salvo.std.core.result.Result<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>>(salvo.std.core.result.Result.Ok<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.stream.OutStream(handle = handle)), "returned\u001Fstd/fs/mem:170:9\u001Fstd/fs/mem/MemFs.open_append")
     }
     override fun exists(path: salvo.std.fs.path.Path): Boolean {
         val pathText: String = salvo.std.fs.path.toStr(path)
@@ -96,20 +96,20 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
         val content: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.map.Map_get_platform_(files, pathText, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         if ((content == null)) {
             if (salvo.std.fs.mem.fsHasChildren(files, pathText)) {
-                return salvo.std.core.result.Result.Ok<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.FileInfo(size = 0L, isDir = true))
+                return salvo.returnedAt<salvo.std.core.result.Result<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>>(salvo.std.core.result.Result.Ok<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.FileInfo(size = 0L, isDir = true)), "returned\u001Fstd/fs/mem:186:17\u001Fstd/fs/mem/MemFs.metadata")
             }
-            return salvo.std.core.result.Result.Err<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.NotFound(salvo.std.fs.NotFound(path = pathText))))
+            return salvo.returnedAt<salvo.std.core.result.Result<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>>(salvo.std.core.result.Result.Err<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.NotFound(salvo.std.fs.NotFound(path = pathText)))), "returned\u001Fstd/fs/mem:188:13\u001Fstd/fs/mem/MemFs.metadata")
         }
         val contentSome3: salvo.platform.std.core.bytes.Bytes = content!!
-        return salvo.std.core.result.Result.Ok<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.FileInfo(size = (salvo.std.core.bytes.sizePlatform_(contentSome3)).toLong(), isDir = false))
+        return salvo.returnedAt<salvo.std.core.result.Result<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>>(salvo.std.core.result.Result.Ok<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.fs.FileInfo(size = (salvo.std.core.bytes.sizePlatform_(contentSome3)).toLong(), isDir = false)), "returned\u001Fstd/fs/mem:191:9\u001Fstd/fs/mem/MemFs.metadata")
     }
     override fun listDir(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
         if (salvo.std.core.map.containsKeyPlatform_(files, pathText, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })) {
-            return salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.NotADirectory(salvo.std.fs.NotADirectory(path = pathText))))
+            return salvo.returnedAt<salvo.std.core.result.Result<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>>(salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.NotADirectory(salvo.std.fs.NotADirectory(path = pathText)))), "returned\u001Fstd/fs/mem:197:13\u001Fstd/fs/mem/MemFs.list_dir")
         }
         if (!(salvo.std.fs.mem.fsHasChildren(files, pathText))) {
-            return salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.NotFound(salvo.std.fs.NotFound(path = pathText))))
+            return salvo.returnedAt<salvo.std.core.result.Result<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>>(salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.NotFound(salvo.std.fs.NotFound(path = pathText)))), "returned\u001Fstd/fs/mem:200:13\u001Fstd/fs/mem/MemFs.list_dir")
         }
         val names: salvo.platform.std.core.set.MutSet<String> = salvo.std.core.set.Set_Mut_new_platform_(mutableListOf<String>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         val prefix: String = "${pathText}/"
@@ -142,44 +142,44 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
             }
         }
         val sorted: List<String> = salvo.std.core.list.sort(salvo.std.core.set.toListPlatform_(names), { __a0_, __a1_ -> salvo.__salvoCompare_(__a0_, __a1_) })
-        return salvo.std.core.result.Result.Ok<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(sorted)
+        return salvo.returnedAt<salvo.std.core.result.Result<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>>(salvo.std.core.result.Result.Ok<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(sorted), "returned\u001Fstd/fs/mem:221:9\u001Fstd/fs/mem/MemFs.list_dir")
     }
     override fun createDirs(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
-        return salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(Unit)
+        return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>>(salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(Unit), "returned\u001Fstd/fs/mem:228:9\u001Fstd/fs/mem/MemFs.create_dirs")
     }
     override fun delete(path: salvo.std.fs.path.Path): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
         if (salvo.std.core.map.containsKeyPlatform_(files, pathText, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })) {
             salvo.std.core.map.removePlatform_(files, pathText, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-            return salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(Unit)
+            return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>>(salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(Unit), "returned\u001Fstd/fs/mem:235:13\u001Fstd/fs/mem/MemFs.delete")
         }
         if (salvo.std.fs.mem.fsHasChildren(files, pathText)) {
-            return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.IoError(salvo.std.fs.IoError(path = pathText, message = "directory not empty"))))
+            return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>>(salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.IoError(salvo.std.fs.IoError(path = pathText, message = "directory not empty")))), "returned\u001Fstd/fs/mem:238:13\u001Fstd/fs/mem/MemFs.delete")
         }
-        return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.NotFound(salvo.std.fs.NotFound(path = pathText))))
+        return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>>(salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.NotFound(salvo.std.fs.NotFound(path = pathText)))), "returned\u001Fstd/fs/mem:240:9\u001Fstd/fs/mem/MemFs.delete")
     }
     override fun renamePath(from: salvo.std.fs.path.Path, to: salvo.std.fs.path.Path): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> {
         val fromText: String = salvo.std.fs.path.toStr(from)
         val toText: String = salvo.std.fs.path.toStr(to)
         val content: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.map.Map_get_platform_(files, fromText, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         if ((content == null)) {
-            return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.NotFound(salvo.std.fs.NotFound(path = fromText))))
+            return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>>(salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(salvo.std.fs.FsError.NotFound(salvo.std.fs.NotFound(path = fromText)))), "returned\u001Fstd/fs/mem:248:13\u001Fstd/fs/mem/MemFs.rename_path")
         }
         val contentSome4: salvo.platform.std.core.bytes.Bytes = content!!
         val bytes: salvo.platform.std.core.bytes.Bytes = contentSome4
         salvo.std.core.map.removePlatform_(files, fromText, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         salvo.std.core.map.putPlatform_(files, toText, bytes, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-        return salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(Unit)
+        return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>>(salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(Unit), "returned\u001Fstd/fs/mem:254:9\u001Fstd/fs/mem/MemFs.rename_path")
     }
     override fun readLine(s: salvo.std.stream.InStream): String? {
         return salvo.std.fs.mem.memReadLine(reads, s.handle)
     }
     override fun readAll(s: salvo.std.stream.InStream): salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> {
-        return salvo.std.fs.mem.memReadAll(reads, s.handle)
+        return salvo.returnedAt<salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.fs.mem.memReadAll(reads, s.handle), "returned\u001Fstd/fs/mem:265:9\u001Fstd/fs/mem/MemFs.read_all")
     }
     override fun readBytes(s: salvo.std.stream.InStream, max: Int): salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> {
-        return salvo.std.fs.mem.memReadBytes(reads, s.handle, max)
+        return salvo.returnedAt<salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.fs.mem.memReadBytes(reads, s.handle, max), "returned\u001Fstd/fs/mem:269:9\u001Fstd/fs/mem/MemFs.read_bytes")
     }
     @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
     override fun readToBytes(s: salvo.std.stream.InStream, buf: salvo.platform.std.core.bytes.MutBytes, max: Int): salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> {
@@ -188,13 +188,13 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
             (got is salvo.std.core.result.Result.Err<*, *>) -> {
                 val __trace3_: salvo.Trace? = salvo.traceOf(got)
                 val got__1_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                return salvo.carriedTrace(salvo.std.core.result.Result.Err<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(got__1_), __trace3_)
+                return salvo.returnedAt<salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.carriedTrace<salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Err<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(got__1_), __trace3_), "returned\u001Fstd/fs/mem:280:17\u001Fstd/fs/mem/MemFs.read_to_bytes")
             }
             (got is salvo.std.core.result.Result.Ok<*, *>) -> {
                 val gotOk: salvo.platform.std.core.bytes.Bytes = ((got as salvo.std.core.result.Result.Ok<*, *>).value as salvo.platform.std.core.bytes.Bytes)
                 val data: salvo.platform.std.core.bytes.Bytes = gotOk
                 salvo.std.core.bytes.appendPlatform_(buf, data)
-                return salvo.std.core.result.Result.Ok<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.bytes.sizePlatform_(data))
+                return salvo.returnedAt<salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Ok<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.bytes.sizePlatform_(data)), "returned\u001Fstd/fs/mem:285:17\u001Fstd/fs/mem/MemFs.read_to_bytes")
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs/mem:278:9"))
@@ -208,13 +208,13 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
             (got is salvo.std.core.result.Result.Err<*, *>) -> {
                 val __trace3_: salvo.Trace? = salvo.traceOf(got)
                 val got__1_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                return salvo.carriedTrace(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(got__1_), __trace3_)
+                return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.carriedTrace<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(got__1_), __trace3_), "returned\u001Fstd/fs/mem:294:17\u001Fstd/fs/mem/MemFs.read_to_str")
             }
             (got is salvo.std.core.result.Result.Ok<*, *>) -> {
                 val gotOk2: String = ((got as salvo.std.core.result.Result.Ok<*, *>).value as String)
                 val text: String = gotOk2
                 salvo.std.core.string.Str_append_platform_(buf, text)
-                return salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.string.byteSizePlatform_(text))
+                return salvo.returnedAt<salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.string.byteSizePlatform_(text)), "returned\u001Fstd/fs/mem:299:17\u001Fstd/fs/mem/MemFs.read_to_str")
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs/mem:292:9"))
@@ -249,9 +249,9 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
         val source: String = open.source
         salvo.std.core.map.removePlatform_(reads, s.handle, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         if (failed) {
-            return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(salvo.std.stream.StreamError.InvalidUtf8(salvo.std.stream.InvalidUtf8(source = source))))
+            return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(salvo.std.stream.StreamError.InvalidUtf8(salvo.std.stream.InvalidUtf8(source = source)))), "returned\u001Fstd/fs/mem:328:13\u001Fstd/fs/mem/MemFs.in_close")
         }
-        return salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(Unit)
+        return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(Unit), "returned\u001Fstd/fs/mem:330:9\u001Fstd/fs/mem/MemFs.in_close")
     }
     @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
     override fun receive(s: salvo.std.stream.InStream, reply: salvo.SalvoReply) {
@@ -305,13 +305,13 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
     override fun flush(s: salvo.std.stream.OutStream): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> {
         val open: MemWrite = salvo.std.fs.mem.memWriteState(writes, s.handle)
         salvo.std.core.map.putPlatform_(files, open.path, open.buffer, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-        return salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(Unit)
+        return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(Unit), "returned\u001Fstd/fs/mem:389:9\u001Fstd/fs/mem/MemFs.flush")
     }
     override fun outClose(s: salvo.std.stream.OutStream): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> {
         val open: MemWrite = salvo.std.fs.mem.memWriteState(writes, s.handle)
         salvo.std.core.map.putPlatform_(files, open.path, open.buffer, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         salvo.std.core.map.removePlatform_(writes, s.handle, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-        return salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(Unit)
+        return salvo.returnedAt<salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Ok<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(Unit), "returned\u001Fstd/fs/mem:396:9\u001Fstd/fs/mem/MemFs.out_close")
     }
 }
 
@@ -432,7 +432,7 @@ fun memReadAll(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handle:
     val open: MemRead = salvo.std.fs.mem.memReadState(reads, handle)
     val source: String = open.source
     if (open.failed) {
-        return salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(salvo.std.stream.StreamError.InvalidUtf8(salvo.std.stream.InvalidUtf8(source = source))))
+        return salvo.returnedAt<salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(salvo.std.stream.StreamError.InvalidUtf8(salvo.std.stream.InvalidUtf8(source = source)))), "returned\u001Fstd/fs/mem:503:9\u001Fstd/fs/mem/mem_read_all")
     }
     val bytes: salvo.platform.std.core.bytes.Bytes = open.data
     val end: Int = salvo.std.core.bytes.sizePlatform_(bytes)
@@ -451,18 +451,18 @@ fun memReadAll(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handle:
     val text: String? = salvo.std.core.bytes.strOfBytesPlatform_(rest)
     if ((text == null)) {
         salvo.std.core.map.putPlatform_(reads, handle, MemRead(source = source, data = bytes, at = end, failed = true), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-        return salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(salvo.std.stream.StreamError.InvalidUtf8(salvo.std.stream.InvalidUtf8(source = source))))
+        return salvo.returnedAt<salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(salvo.std.stream.StreamError.InvalidUtf8(salvo.std.stream.InvalidUtf8(source = source)))), "returned\u001Fstd/fs/mem:511:9\u001Fstd/fs/mem/mem_read_all")
     }
     salvo.std.core.map.putPlatform_(reads, handle, MemRead(source = source, data = bytes, at = end, failed = false), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     val t: String = text!!
-    return salvo.std.core.result.Result.Ok<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(t)
+    return salvo.returnedAt<salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Ok<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(t), "returned\u001Fstd/fs/mem:515:5\u001Fstd/fs/mem/mem_read_all")
 }
 
 fun memReadBytes(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handle: Long, max: Int): salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> {
     val open: MemRead = salvo.std.fs.mem.memReadState(reads, handle)
     val source: String = open.source
     if (open.failed) {
-        return salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(salvo.std.stream.StreamError.InvalidUtf8(salvo.std.stream.InvalidUtf8(source = source))))
+        return salvo.returnedAt<salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(salvo.std.core.checked.checked(salvo.std.stream.StreamError.InvalidUtf8(salvo.std.stream.InvalidUtf8(source = source)))), "returned\u001Fstd/fs/mem:527:9\u001Fstd/fs/mem/mem_read_bytes")
     }
     val bytes: salvo.platform.std.core.bytes.Bytes = open.data
     var stop: Int = (open.at + max)
@@ -486,6 +486,6 @@ fun memReadBytes(reads: salvo.platform.std.core.map.MutMap<Long, MemRead>, handl
         }
     }
     salvo.std.core.map.putPlatform_(reads, handle, MemRead(source = source, data = bytes, at = stop, failed = false), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    return salvo.std.core.result.Result.Ok<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(taken)
+    return salvo.returnedAt<salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>>(salvo.std.core.result.Result.Ok<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(taken), "returned\u001Fstd/fs/mem:540:5\u001Fstd/fs/mem/mem_read_bytes")
 }
 

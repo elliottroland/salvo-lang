@@ -206,8 +206,9 @@ solution to a problem already solved.
 ## Where a failure came from
 
 **A failure carries the path it travelled.** A `throw` records where it was
-thrown, every call that passed it on records its call site, and the `try`
-that caught it records itself. The path is kept with the failure, so it is
+thrown, every call that passed it on records its call site, the `try`
+that caught it records itself, and a function that returns a failing `Result`
+records where it returned it. The path is kept with the failure, so it is
 still there when the caught `Result` is stored, returned or thrown again, and
 a program can read it and a test report prints it. Recording runs only when a
 failure travels: a call that returns normally pays nothing.
@@ -239,9 +240,9 @@ failure travels: a call that returns normally pays nothing.
 ```text
 test config :: loads a port ... FAILED
     not a number: 80x
-    throw    config:6:5        in config/read_port
-    call     config:10:12      in config/load
-    call     config/test:2:16  in test "loads a port"
+    thrown    config:6:5        in config/read_port
+    called    config:10:12      in config/load
+    called    config/test:2:16  in test "loads a port"
 ```
 
 The elements are listed innermost first, in the order the failure travelled:
@@ -254,8 +255,9 @@ same on the Rust and the Kotlin backend. A program reads the same trace with
 
 A trace is a list of **elements**, each an `ErrorTraceElement` with three fields:
 
-- `kind`, an `ErrorTraceElementKind`: `Thrown`, `Called`, `Caught` or
-  `Rethrown`, printed `throw`, `call`, `caught` and `rethrow`.
+- `kind`, an `ErrorTraceElementKind`: `Thrown`, `Called`, `Caught`,
+  `Rethrown` or `Returned`, printed `thrown`, `called`, `caught`, `rethrown`
+  and `returned`.
 - `at`, the place in source, `module:line:col`. The module is spelled as in an
   import, with `/` between its segments (`std/core/list:153:12`), and the
   test annex of `config` is `config/test`.
@@ -269,9 +271,35 @@ A trace is a list of **elements**, each an `ErrorTraceElement` with three fields
 | `Called` | a call of a throwing function or fn value that passes the failure on, at the call |
 | `Caught` | the `try` that catches the failure |
 | `Rethrown` | `r ?: throw(_)`, which continues the trace of `r` |
+| `Returned` | a `return`, or the final expression of a lambda, that hands a failing `Result` to the caller |
 
 A call that does not throw adds nothing, and neither does a function that
 only declares `[Throw<M>]`: an element is made where a failure moves.
+
+**A returned `Result`.** A function or lambda whose return type is std's
+`Result` adds a `Returned` element when it returns an `Err`: at the `return`
+keyword, or at the start of a lambda's final expression. An `Err` written by
+hand starts its trace there, so `ErrorTrace.from` answers a trace for it from
+that point on.
+
+```text
+fn parse(text: Str) -> Result<Int, Str> {
+    if size(text) == 0 {
+        return Err "empty"            // returned  parser:3:9  in parser/parse
+    }
+    return Ok size(text)
+}
+
+fn load(text: Str) -> Result<Int, Str> {
+    return parse(text)                // returned  parser:9:5  in parser/load
+}
+```
+
+An `Ok` adds nothing. Only a `return` records: storing a `Result` in a field or
+a list, passing it as an argument and reading it from a variable add nothing,
+and neither does a function whose return type is a type variable
+(`fn id<T>(x: T) -> T`), the free union `Ok T | Err E` or an optional
+`Result<T, E>?`.
 
 ### What starts, continues and chains a trace
 
@@ -305,12 +333,12 @@ A test whose second line is `let port = load_checked("80x")` reports both paths,
 failure first and its cause under `caused by:`:
 
 ```text
-throw    config:17:22      in config/load_checked
-call     config/test:2:16  in test "loads a port"
+thrown    config:17:22      in config/load_checked
+called    config/test:2:16  in test "loads a port"
 caused by:
-throw    config:6:5    in config/read_port
-call     config:14:24  in config/load_checked
-caught   config:14:18  in config/load_checked
+thrown    config:6:5    in config/read_port
+called    config:14:24  in config/load_checked
+caught    config:14:18  in config/load_checked
 ```
 
 `cause` is a named argument of `throw` and nothing else: `throw(m, r)` and a
@@ -395,13 +423,13 @@ The repeated `call` lines are shortened here: the report prints 16 elements
 before the cut line and 47 after it.
 
 ```text
-throw    deep:7:5        in deep/down
-call     deep:5:16       in deep/down
-call     deep:5:16       in deep/down
+thrown    deep:7:5        in deep/down
+called    deep:5:16       in deep/down
+called    deep:5:16       in deep/down
 ... 9940 elements ...
-call     deep:5:16       in deep/down
-call     deep:11:12      in deep/start
-call     deep/test:2:13  in test "goes deep"
+called    deep:5:16       in deep/down
+called    deep:11:12      in deep/start
+called    deep/test:2:13  in test "goes deep"
 ```
 
 **Caps.** A trace of up to 64 elements is kept whole. A longer one keeps the

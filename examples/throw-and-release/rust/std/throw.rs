@@ -75,11 +75,29 @@ impl crate::wire::__Wire_ for ErrorTraceElementKind_Rethrown_ {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct ErrorTraceElementKind_Returned_ {
+}
+crate::lent::lent_by_clone!([] ErrorTraceElementKind_Returned_);
+
+impl crate::wire::__Wire_ for ErrorTraceElementKind_Returned_ {
+    fn __name_() -> String {
+        "Returned".to_string()
+    }
+    fn __enc_(&self, out: &mut Vec<u8>) {
+    }
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
+        Some(Self {
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum ErrorTraceElementKind {
     Thrown(crate::std_throw::ErrorTraceElementKind_Thrown_),
     Called(crate::std_throw::ErrorTraceElementKind_Called_),
     Caught(crate::std_throw::ErrorTraceElementKind_Caught_),
     Rethrown(crate::std_throw::ErrorTraceElementKind_Rethrown_),
+    Returned(crate::std_throw::ErrorTraceElementKind_Returned_),
 }
 crate::lent::lent_by_clone!([] ErrorTraceElementKind);
 
@@ -90,6 +108,7 @@ impl crate::wire::__Wire_ for ErrorTraceElementKind {
             ErrorTraceElementKind::Called(_) => "Called",
             ErrorTraceElementKind::Caught(_) => "Caught",
             ErrorTraceElementKind::Rethrown(_) => "Rethrown",
+            ErrorTraceElementKind::Returned(_) => "Returned",
         }.to_string())
     }
     fn __name_() -> String {
@@ -113,6 +132,10 @@ impl crate::wire::__Wire_ for ErrorTraceElementKind {
                 crate::wire::__enc_name_("Rethrown", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
+            ErrorTraceElementKind::Returned(v) => {
+                crate::wire::__enc_name_("Returned", out);
+                crate::wire::__Wire_::__enc_(v, out);
+            }
         }
     }
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
@@ -121,6 +144,7 @@ impl crate::wire::__Wire_ for ErrorTraceElementKind {
             "Called" => Some(ErrorTraceElementKind::Called(crate::wire::__Wire_::__dec_(r)?)),
             "Caught" => Some(ErrorTraceElementKind::Caught(crate::wire::__Wire_::__dec_(r)?)),
             "Rethrown" => Some(ErrorTraceElementKind::Rethrown(crate::wire::__Wire_::__dec_(r)?)),
+            "Returned" => Some(ErrorTraceElementKind::Returned(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -270,14 +294,17 @@ pub fn error_trace_of_parts(mut parts: Option<Vec<String>>) -> Option<crate::std
 }
 
 pub fn element_kind(word: &str) -> crate::std_throw::ErrorTraceElementKind {
-    if (&word[..] == &String::from("call")[..]) {
+    if (&word[..] == &String::from("called")[..]) {
         return crate::std_throw::ErrorTraceElementKind::Called(crate::std_throw::ErrorTraceElementKind_Called_ {});
     };
     if (&word[..] == &String::from("caught")[..]) {
         return crate::std_throw::ErrorTraceElementKind::Caught(crate::std_throw::ErrorTraceElementKind_Caught_ {});
     };
-    if (&word[..] == &String::from("rethrow")[..]) {
+    if (&word[..] == &String::from("rethrown")[..]) {
         return crate::std_throw::ErrorTraceElementKind::Rethrown(crate::std_throw::ErrorTraceElementKind_Rethrown_ {});
+    };
+    if (&word[..] == &String::from("returned")[..]) {
+        return crate::std_throw::ErrorTraceElementKind::Returned(crate::std_throw::ErrorTraceElementKind_Returned_ {});
     };
     return crate::std_throw::ErrorTraceElementKind::Thrown(crate::std_throw::ErrorTraceElementKind_Thrown_ {});
 }
@@ -312,18 +339,21 @@ pub fn padded(text: &str, mut width: i32) -> String {
 pub fn kind_word(kind: &crate::std_throw::ErrorTraceElementKind) -> String {
     return if matches!(kind, crate::std_throw::ErrorTraceElementKind::Thrown(_)) {
         let mut kind__1_ = match &kind { crate::std_throw::ErrorTraceElementKind::Thrown(__v_) => __v_, _ => unreachable!() };
-        String::from("throw")
+        String::from("thrown")
     } else if matches!(kind, crate::std_throw::ErrorTraceElementKind::Called(_)) {
         let mut kind__2_ = match &kind { crate::std_throw::ErrorTraceElementKind::Called(__v_) => __v_, _ => unreachable!() };
-        String::from("call")
+        String::from("called")
     } else if matches!(kind, crate::std_throw::ErrorTraceElementKind::Caught(_)) {
         let mut kind__3_ = match &kind { crate::std_throw::ErrorTraceElementKind::Caught(__v_) => __v_, _ => unreachable!() };
         String::from("caught")
     } else if matches!(kind, crate::std_throw::ErrorTraceElementKind::Rethrown(_)) {
         let mut kind__4_ = match &kind { crate::std_throw::ErrorTraceElementKind::Rethrown(__v_) => __v_, _ => unreachable!() };
-        String::from("rethrow")
+        String::from("rethrown")
+    } else if matches!(kind, crate::std_throw::ErrorTraceElementKind::Returned(_)) {
+        let mut kind__5_ = match &kind { crate::std_throw::ErrorTraceElementKind::Returned(__v_) => __v_, _ => unreachable!() };
+        String::from("returned")
     } else {
-        panic!("salvo: unhandled union arm at std/throw:366:12");
+        panic!("salvo: unhandled union arm at std/throw:371:12");
     };
 }
 
@@ -340,7 +370,7 @@ pub fn write_section(out: &mut String, trace: &crate::std_throw::ErrorTrace) {
         if ((i == 16i32) && (trace.omitted > 0i32)) {
             crate::std_throw::add_line(&mut *out, &format!("... {} {} ...", trace.omitted, crate::std_throw::plural(trace.omitted, &String::from("element"), &String::from("elements"))));
         };
-        crate::std_throw::add_line(&mut *out, &format!("{}{}in {}", crate::std_throw::padded(&crate::std_throw::kind_word(&element.kind), 9i32), crate::std_throw::padded(&element.at, width), element.function));
+        crate::std_throw::add_line(&mut *out, &format!("{}{}in {}", crate::std_throw::padded(&crate::std_throw::kind_word(&element.kind), 10i32), crate::std_throw::padded(&element.at, width), element.function));
         i = i32::wrapping_add(i, 1i32);
     }
     if ((i <= 16i32) && (trace.omitted > 0i32)) {

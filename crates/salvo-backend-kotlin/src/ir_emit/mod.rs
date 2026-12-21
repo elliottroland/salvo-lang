@@ -2173,10 +2173,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             // [kt-option-box] `Some v` is `v`, unless the optional may hold a box.
             // [error-trace-store] [kt-trace-hidden-field] A rebuilt `Err` holds the trace of the `Result` it was cut from.
+            // [error-trace-returned] [kt-trace-returned] A failing `Result` leaves with the element added.
+            ExprKind::Returned { value, site } => {
+                self.s.needs_throw.set(true);
+                let built = self.expr(value, indent);
+                let t = self.ty(&e.ty);
+                format!("salvo.returnedAt<{t}>({built}, {})", Self::element_lit(site))
+            }
             ExprKind::CarryTrace { value, source } => {
                 let built = self.expr(value, indent);
                 let trace = self.trace_of(source, indent);
-                format!("salvo.carriedTrace({built}, {trace})")
+                let t = self.ty(&e.ty);
+                format!("salvo.carriedTrace<{t}>({built}, {trace})")
             }
             ExprKind::Present { value } if boxes(&e.ty) => {
                 let v = self.expr(value, indent);
@@ -4107,7 +4115,7 @@ fn assigned_locals(b: &Block) -> HashSet<Local> {
                     expr(v, out);
                 }
             }
-            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::CarryTrace { value, .. } | ExprKind::Spread { value } => expr(value, out),
+            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::CarryTrace { value, .. } | ExprKind::Returned { value, .. } | ExprKind::Spread { value } => expr(value, out),
             _ => {}
         }
     }

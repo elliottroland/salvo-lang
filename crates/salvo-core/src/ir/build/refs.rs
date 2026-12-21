@@ -331,7 +331,7 @@ fn expr(e: &mut Expr, env: &mut HashMap<String, Ty>, lends: &Lends) {
         | ExprKind::DropMut { value }
         | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
-        | ExprKind::CarryTrace { value, .. }
+        | ExprKind::CarryTrace { value, .. } | ExprKind::Returned { value, .. }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
         | ExprKind::Spread { value } => expr(value, env, lends),

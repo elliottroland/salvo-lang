@@ -42,7 +42,7 @@ fn main() [use] {
 //= stdout
 //= bound why
 //= text why
-//= throw    main:8:5    in main/fail
-//= call     main:20:19  in main/main
-//= caught   main:20:13  in main/main
+//= thrown    main:8:5    in main/fail
+//= called    main:20:19  in main/main
+//= caught    main:20:13  in main/main
 //= right why

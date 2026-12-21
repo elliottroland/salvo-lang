@@ -266,7 +266,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if key == salvo_syntax::known::RESULT_TYPE && a.tag == "Err" {
                 self.s.needs_throw.set(true);
                 out.push_str(&format!(
-                    "    data class {cls}{list}(override val value: {payload}) : {plain}{list}, salvo.Traced {{\n        override var trace: salvo.Trace? = null\n    }}\n"
+                    "    data class {cls}{list}(override val value: {payload}) : {plain}{list}, salvo.Traced {{\n        override var trace: salvo.Trace? = null\n        override fun retraced(t: salvo.Trace?): salvo.Traced {{\n            val copy = {cls}{list}(value)\n            copy.trace = t\n            return copy\n        }}\n    }}\n"
                 ));
                 continue;
             }

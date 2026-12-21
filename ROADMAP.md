@@ -884,6 +884,9 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
   Rethink if a host function's failure needs its own place in a trace.
 - **Rust: a lambda that throws nothing in a list of throwing fn values does not compile** (found by error traces T5, 2026-12-22): `let fs: List<() [Throw<Str>] -> None> = List(() -> { })` then `for f in fs { let _r = try { f() } }` fails rustc (E0308, `expected ControlFlow<Thrown<String>>, found ()`: the lambda is emitted answering the bare
   value in the list literal's argument); Kotlin runs it. Same family as the list-of-named-fns item above.
+- **A lambda's inferred return type is not converted to the `Result` it is passed as** (found by error traces T6, 2026-12-22): `apply((n) -> { if n < 0 { return Err "x" }; Ok n }, 1)`
+  with `fn apply(f: (Int) -> Result<Int, Str>, n: Int) -> Result<Int, Str>` fails rustc on Rust (E0308: the block's final `Ok n` is emitted as the bare `n`), and `apply((n) -> Err "x", 1)`
+  emits the lambda returning `String`. A lambda that writes its `Result` out with a typed local (`let r: Result<Int, Str> = Ok n` then `r`) works; `run/error_trace/returned.sv` does so.
 - **The `CarryTrace` rebuild with no `Err` narrowing behind it is untested** (error traces T3b, `ir/trace.rs` `pass_expr`): the builder wraps a read of a narrowed `Result`
   in `CarryTrace` with the narrowing's local as the provisional source, and `bind_traces` removes the node (`None => *e = *value`) when no narrowing selecting `Err` binds a
   trace, and for a `Place` source. No program in `run/error_trace/narrowed_err.sv` reaches those two arms, so they have no test; they are the safe fallback (a trace-less

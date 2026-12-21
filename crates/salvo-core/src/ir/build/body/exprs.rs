@@ -2278,7 +2278,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 crate::ir::TraceSource::Local(local)
             }
         });
-        let site = self.site(if matches!(origin, crate::ir::ThrowOrigin::Fresh) { HopKind::Throw } else { HopKind::Rethrow }, span);
+        let site = self.site(if matches!(origin, crate::ir::ThrowOrigin::Fresh) { HopKind::Thrown } else { HopKind::Rethrown }, span);
         let throw = Expr { ty: Ty::Never, span, kind: ExprKind::Throw { message: Box::new(m), origin, cause, site } };
         if prelude.is_empty() {
             throw
@@ -2929,12 +2929,23 @@ impl<'a, 'p> Lower<'a, 'p> {
             let local = self.bind(&p.name.name, pty.clone());
             ps.push(Param { local, ty: pty, mode, variadic: false, check: None, span: p.span });
         }
+        // [error-trace-returned] What the lambda returns records where, as a fn's does.
+        let records = self.returns_result(&ret);
+        let saved_records = std::mem::replace(&mut self.records_return, records);
         let block = match body {
             LambdaBody::Expr(e) => {
                 let v = self.expr(e);
+                let v = self.returned(v, e.span());
                 Block { stmts: Vec::new(), value: Some(Box::new(v)), span: e.span() }
             }
-            LambdaBody::Block(b) => self.block(b, !ret.is_none_ty() && !ret.is_unknown()),
+            LambdaBody::Block(b) => {
+                let mut block = self.block(b, !ret.is_none_ty() && !ret.is_unknown());
+                if let Some(tail) = block.value.take() {
+                    let at = b.stmts.last().map_or(tail.span, |s| s.span());
+                    block.value = Some(Box::new(self.returned(*tail, at)));
+                }
+                block
+            }
             // [expr-terminal-lambda] Filled by the parser before lowering.
             LambdaBody::Terminal => Block { stmts: Vec::new(), value: None, span },
         };
@@ -2944,6 +2955,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             pack_stmts.extend(block.stmts);
             Block { stmts: pack_stmts, ..block }
         };
+        self.records_return = saved_records;
         self.effect_env.truncate(saved_env_len);
         self.fn_label = saved_label;
         self.loop_results = saved_loops;
@@ -5227,7 +5239,7 @@ fn visit_reads(e: &Expr, f: &mut dyn FnMut(&Local)) {
         ExprKind::Test { subject, .. } => visit_reads(subject, f),
         ExprKind::Lambda { body, .. } | ExprKind::Try { body, .. } => block(body, f),
         // [error-trace-cause] The message, then the locals the throw reads the traces of.
-        ExprKind::Throw { message: value, .. } | ExprKind::CarryTrace { value, .. } => {
+        ExprKind::Throw { message: value, .. } | ExprKind::CarryTrace { value, .. } | ExprKind::Returned { value, .. } => {
             visit_reads(value, f);
             for s in e.kind.trace_sources() {
                 f(s.root());
@@ -5306,7 +5318,7 @@ fn loop_body_value(v: &Expr) -> bool {
 /// is the expression's own, so the read is never a borrow being returned.
 fn consume_under_coercions(e: &mut Expr) {
     match &mut e.kind {
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::Widen { value } | ExprKind::CarryTrace { value, .. } => consume_under_coercions(value),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::Widen { value } | ExprKind::CarryTrace { value, .. } | ExprKind::Returned { value, .. } => consume_under_coercions(value),
         ExprKind::Read { place, consume, .. } if place.steps.is_empty() => *consume = true,
         _ => {}
     }

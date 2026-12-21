@@ -40,6 +40,16 @@ pub(crate) fn result_key(ty: &Ty) -> Option<String> {
     }
 }
 
+/// [error-trace-returned] Whether `ty` is std's `Result` itself: not an optional of one (a `Result`
+/// type with a `None` arm of its own beside its arguments), a free union or a type variable.
+pub(crate) fn is_plain_result(ty: &Ty) -> bool {
+    match ty.strip_quals() {
+        Ty::Subset { ceiling, .. } => crate::typekey::plain(&ceiling.info.key) == salvo_syntax::known::RESULT_TYPE,
+        Ty::Inst { key, args, view } => crate::typekey::plain(key) == salvo_syntax::known::RESULT_TYPE && (!view.has_none_arm() || args.iter().any(Ty::is_none_ty)),
+        _ => false,
+    }
+}
+
 /// One narrowing in scope.
 #[derive(Clone)]
 struct Scoped {
@@ -273,13 +283,13 @@ fn pass_expr(e: &mut Expr, st: &mut State) {
                         st.captured(at, &t);
                         *origin = ThrowOrigin::Continue(TraceSource::Local(t));
                         if let Some(h) = site {
-                            h.kind = HopKind::Rethrow;
+                            h.kind = HopKind::Rethrown;
                         }
                     }
                     None => {
                         *origin = ThrowOrigin::Fresh;
                         if let Some(h) = site {
-                            h.kind = HopKind::Throw;
+                            h.kind = HopKind::Thrown;
                         }
                     }
                 }
@@ -351,7 +361,7 @@ fn pass_expr(e: &mut Expr, st: &mut State) {
         | ExprKind::WrapArm { value, .. }
         | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
-        | ExprKind::CarryTrace { value, .. }
+        | ExprKind::CarryTrace { value, .. } | ExprKind::Returned { value, .. }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
         | ExprKind::Spread { value }

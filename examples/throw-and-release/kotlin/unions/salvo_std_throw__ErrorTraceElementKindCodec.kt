@@ -8,6 +8,7 @@ class salvo_std_throw__ErrorTraceElementKindCodec(private val allow: Set<String>
             is salvo.std.throw_.ErrorTraceElementKind.Called -> { salvo.StrCodec.enc("Called", out); salvo.std.throw_.__Codec_ErrorTraceElementKind_Called_.enc(v.value, out) }
             is salvo.std.throw_.ErrorTraceElementKind.Caught -> { salvo.StrCodec.enc("Caught", out); salvo.std.throw_.__Codec_ErrorTraceElementKind_Caught_.enc(v.value, out) }
             is salvo.std.throw_.ErrorTraceElementKind.Rethrown -> { salvo.StrCodec.enc("Rethrown", out); salvo.std.throw_.__Codec_ErrorTraceElementKind_Rethrown_.enc(v.value, out) }
+            is salvo.std.throw_.ErrorTraceElementKind.Returned -> { salvo.StrCodec.enc("Returned", out); salvo.std.throw_.__Codec_ErrorTraceElementKind_Returned_.enc(v.value, out) }
         }
     }
     override fun dec(inp: salvo.WireIn): salvo.std.throw_.ErrorTraceElementKind {
@@ -18,6 +19,7 @@ class salvo_std_throw__ErrorTraceElementKindCodec(private val allow: Set<String>
             "Called" -> salvo.std.throw_.ErrorTraceElementKind.Called(salvo.std.throw_.__Codec_ErrorTraceElementKind_Called_.dec(inp))
             "Caught" -> salvo.std.throw_.ErrorTraceElementKind.Caught(salvo.std.throw_.__Codec_ErrorTraceElementKind_Caught_.dec(inp))
             "Rethrown" -> salvo.std.throw_.ErrorTraceElementKind.Rethrown(salvo.std.throw_.__Codec_ErrorTraceElementKind_Rethrown_.dec(inp))
+            "Returned" -> salvo.std.throw_.ErrorTraceElementKind.Returned(salvo.std.throw_.__Codec_ErrorTraceElementKind_Returned_.dec(inp))
             else -> throw salvo.WireError()
         }
     }

@@ -201,7 +201,7 @@ pub fn Packet_close(streams_: &crate::std_stream::Streams, mut p: crate::std_str
     let mut __destructured__1_: crate::std_stream::Packet = p;
     let mut bytes: crate::std_core_bytes::Bytes = __destructured__1_.bytes;
     let mut stream: crate::std_stream::InStream = __destructured__1_.stream;
-    return streams_.in_close(stream);
+    return (streams_.in_close(stream)).returned_("returned\u{1f}std/stream:231:5\u{1f}std/stream/Packet.close");
 }
 
 pub trait __Stateless_Streams_: Send + Sync {
@@ -437,7 +437,7 @@ pub fn Lines_next(streams_: &crate::std_stream::Streams, p: &mut crate::std_stre
 }
 
 pub fn Lines_close(streams_: &crate::std_stream::Streams, mut p: crate::std_stream::Lines) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
-    return streams_.in_close(p.s);
+    return (streams_.in_close(p.s)).returned_("returned\u{1f}std/stream:468:5\u{1f}std/stream/Lines.close");
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -470,7 +470,7 @@ pub fn Chunks_next(streams_: &crate::std_stream::Streams, p: &mut crate::std_str
 }
 
 pub fn Chunks_close(streams_: &crate::std_stream::Streams, mut p: crate::std_stream::Chunks) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
-    return streams_.in_close(p.s);
+    return (streams_.in_close(p.s)).returned_("returned\u{1f}std/stream:541:5\u{1f}std/stream/Chunks.close");
 }
 
 pub fn stream_chunk_size() -> i32 {
@@ -488,7 +488,7 @@ pub fn fill_from(streams_: &crate::std_stream::Streams, s: &crate::std_stream::I
         if matches!(got, crate::std_core_result::Result::Err(_, ..)) {
             let __trace7_: crate::trace::Trace = (got).__trace_();
             let mut got__1_ = match got { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-            return (crate::std_core_result::Result::Err(got__1_, crate::trace::Trace::none())).with_trace_(__trace7_.clone());
+            return ((crate::std_core_result::Result::Err(got__1_, crate::trace::Trace::none())).with_trace_(__trace7_.clone())).returned_("returned\u{1f}std/stream:586:17\u{1f}std/stream/fill_from");
         } else if matches!(got, crate::std_core_result::Result::Ok(_)) {
             let mut got_ok2 = match &got { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
             let mut n: i32 = got_ok2;
@@ -500,7 +500,7 @@ pub fn fill_from(streams_: &crate::std_stream::Streams, s: &crate::std_stream::I
             panic!("salvo: unhandled union arm at std/stream:584:9");
         };
     }
-    return crate::std_core_result::Result::Ok(total);
+    return (crate::std_core_result::Result::Ok(total)).returned_("returned\u{1f}std/stream:597:5\u{1f}std/stream/fill_from");
 }
 
 pub fn copy_stream(streams_: &crate::std_stream::Streams, s: &crate::std_stream::InStream, w: &crate::std_stream::OutStream) -> crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
@@ -516,7 +516,7 @@ pub fn copy_stream(streams_: &crate::std_stream::Streams, s: &crate::std_stream:
         if matches!(got, crate::std_core_result::Result::Err(_, ..)) {
             let __trace8_: crate::trace::Trace = (got).__trace_();
             let mut got__1_ = match got { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-            return (crate::std_core_result::Result::Err(got__1_, crate::trace::Trace::none())).with_trace_(__trace8_.clone());
+            return ((crate::std_core_result::Result::Err(got__1_, crate::trace::Trace::none())).with_trace_(__trace8_.clone())).returned_("returned\u{1f}std/stream:618:17\u{1f}std/stream/copy_stream");
         } else if matches!(got, crate::std_core_result::Result::Ok(_)) {
             let mut got_ok3 = match &got { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
             let mut n: i32 = got_ok3;
@@ -529,7 +529,7 @@ pub fn copy_stream(streams_: &crate::std_stream::Streams, s: &crate::std_stream:
             panic!("salvo: unhandled union arm at std/stream:616:9");
         };
     }
-    return crate::std_core_result::Result::Ok(total);
+    return (crate::std_core_result::Result::Ok(total)).returned_("returned\u{1f}std/stream:630:5\u{1f}std/stream/copy_stream");
 }
 
 pub fn write_int(streams_: &crate::std_stream::Streams, s: &crate::std_stream::OutStream, mut v: i32) -> i64 {

@@ -32,6 +32,14 @@ object __Codec_ErrorTraceElementKind_Rethrown_ : salvo.WireCodec<ErrorTraceEleme
     override fun dec(inp: salvo.WireIn): ErrorTraceElementKind_Rethrown_ = ErrorTraceElementKind_Rethrown_()
 }
 
+class ErrorTraceElementKind_Returned_
+
+object __Codec_ErrorTraceElementKind_Returned_ : salvo.WireCodec<ErrorTraceElementKind_Returned_> {
+    override fun enc(v: ErrorTraceElementKind_Returned_, out: salvo.WireOut) {
+    }
+    override fun dec(inp: salvo.WireIn): ErrorTraceElementKind_Returned_ = ErrorTraceElementKind_Returned_()
+}
+
 
 sealed interface ErrorTraceElementKind {
     val value: Any?
@@ -39,6 +47,7 @@ sealed interface ErrorTraceElementKind {
     data class Called(override val value: salvo.std.throw_.ErrorTraceElementKind_Called_) : ErrorTraceElementKind
     data class Caught(override val value: salvo.std.throw_.ErrorTraceElementKind_Caught_) : ErrorTraceElementKind
     data class Rethrown(override val value: salvo.std.throw_.ErrorTraceElementKind_Rethrown_) : ErrorTraceElementKind
+    data class Returned(override val value: salvo.std.throw_.ErrorTraceElementKind_Returned_) : ErrorTraceElementKind
 }
 
 data class ErrorTraceElement(
@@ -148,14 +157,17 @@ fun errorTraceOfParts(parts: List<String>?): ErrorTrace? {
 }
 
 fun elementKind(word: String): ErrorTraceElementKind {
-    if (((word) == ("call"))) {
+    if (((word) == ("called"))) {
         return ErrorTraceElementKind.Called(ErrorTraceElementKind_Called_())
     }
     if (((word) == ("caught"))) {
         return ErrorTraceElementKind.Caught(ErrorTraceElementKind_Caught_())
     }
-    if (((word) == ("rethrow"))) {
+    if (((word) == ("rethrown"))) {
         return ErrorTraceElementKind.Rethrown(ErrorTraceElementKind_Rethrown_())
+    }
+    if (((word) == ("returned"))) {
+        return ErrorTraceElementKind.Returned(ErrorTraceElementKind_Returned_())
     }
     return ErrorTraceElementKind.Thrown(ErrorTraceElementKind_Thrown_())
 }
@@ -192,11 +204,11 @@ fun kindWord(kind: ErrorTraceElementKind): String {
     return when {
         (kind is ErrorTraceElementKind.Thrown) -> {
             val kind__1_: ErrorTraceElementKind_Thrown_ = ((kind as ErrorTraceElementKind.Thrown).value as ErrorTraceElementKind_Thrown_)
-            "throw"
+            "thrown"
         }
         (kind is ErrorTraceElementKind.Called) -> {
             val kind__2_: ErrorTraceElementKind_Called_ = ((kind as ErrorTraceElementKind.Called).value as ErrorTraceElementKind_Called_)
-            "call"
+            "called"
         }
         (kind is ErrorTraceElementKind.Caught) -> {
             val kind__3_: ErrorTraceElementKind_Caught_ = ((kind as ErrorTraceElementKind.Caught).value as ErrorTraceElementKind_Caught_)
@@ -204,10 +216,14 @@ fun kindWord(kind: ErrorTraceElementKind): String {
         }
         (kind is ErrorTraceElementKind.Rethrown) -> {
             val kind__4_: ErrorTraceElementKind_Rethrown_ = ((kind as ErrorTraceElementKind.Rethrown).value as ErrorTraceElementKind_Rethrown_)
-            "rethrow"
+            "rethrown"
+        }
+        (kind is ErrorTraceElementKind.Returned) -> {
+            val kind__5_: ErrorTraceElementKind_Returned_ = ((kind as ErrorTraceElementKind.Returned).value as ErrorTraceElementKind_Returned_)
+            "returned"
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/throw:366:12"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/throw:371:12"))
         }
     }
 }
@@ -225,7 +241,7 @@ fun writeSection(out: salvo.platform.std.core.string.MutStr, trace: ErrorTrace) 
         if (((i == 16) && (trace.omitted > 0))) {
             salvo.std.throw_.addLine(out, "... ${trace.omitted} ${salvo.std.throw_.plural(trace.omitted, "element", "elements")} ...")
         }
-        salvo.std.throw_.addLine(out, "${salvo.std.throw_.padded(salvo.std.throw_.kindWord(element.kind), 9)}${salvo.std.throw_.padded(element.at, width)}in ${element.function}")
+        salvo.std.throw_.addLine(out, "${salvo.std.throw_.padded(salvo.std.throw_.kindWord(element.kind), 10)}${salvo.std.throw_.padded(element.at, width)}in ${element.function}")
         i = (i + 1)
     }
     if (((i <= 16) && (trace.omitted > 0))) {

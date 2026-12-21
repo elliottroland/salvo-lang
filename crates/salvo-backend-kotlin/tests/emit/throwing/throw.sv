@@ -38,7 +38,7 @@ fn parse(line: Str) [Throw<Str>, Console] -> Int => !line {
     println("parse ${line}")
     if size(line) == 0 {
         // `throw` returns the message out of the fn.
-        //~ emits: return salvo.Try(salvo.Thrown("empty line", salvo.traceStart("throw\u001Fmain:
+        //~ emits: return salvo.Try(salvo.Thrown("empty line", salvo.traceStart("thrown\u001Fmain:
         throw("empty line")
     }
     return size(line)
@@ -79,7 +79,7 @@ fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
     for line in lines {
         // A throw leaves the `run` of the `try` as its `Err`, and no signal is caught.
         //~ emits: kotlin.run<salvo.std.core.result.Result<Int, Over>> __try1_@{
-        //~ emits: return@__try1_ salvo.withTrace(salvo.std.core.result.Result.Err<Int, Over>(__m_.message), salvo.tracePush(salvo.tracePush(__m_.trace, "call\u001Fmain:
+        //~ emits: return@__try1_ salvo.withTrace(salvo.std.core.result.Result.Err<Int, Over>(__m_.message), salvo.tracePush(salvo.tracePush(__m_.trace, "called\u001Fmain:
         //~ !emits: catch (
         let inner = try {
             limit(size(line))
@@ -203,7 +203,7 @@ import std/throw/
 
 //~ emits: f: (Int) -> salvo.Try<Int, String>
 fn apply(n: Int, f: (n: Int) [Throw<Str>] -> Int) [Throw<Str>] -> Int => f {
-    //~ emits: salvo.orReturn(f(n)) { __m_ -> return salvo.Try(salvo.thrownPassed(__m_, "call\u001Fmain:
+    //~ emits: salvo.orReturn(f(n)) { __m_ -> return salvo.Try(salvo.thrownPassed(__m_, "called\u001Fmain:
     return f(n) + 1
 }
 
@@ -220,12 +220,12 @@ fn leaf(n: Int) [Throw<Str>] -> Int {
 }
 
 fn forward(n: Int) [Throw<Str>] -> Int {
-    //~ emits:     return salvo.passTry(salvo.main.leaf(n), "call\u001Fmain:
+    //~ emits:     return salvo.passTry(salvo.main.leaf(n), "called\u001Fmain:
     return leaf(n)
 }
 
 fn not_forward(n: Int) [Throw<Str>] -> Int {
-    //~ emits:     return salvo.Try((salvo.orReturn(salvo.main.leaf(n)) { __m_ -> return salvo.Try(salvo.thrownPassed(__m_, "call\u001Fmain:
+    //~ emits:     return salvo.Try((salvo.orReturn(salvo.main.leaf(n)) { __m_ -> return salvo.Try(salvo.thrownPassed(__m_, "called\u001Fmain:
     return leaf(n) + 1
 }
 

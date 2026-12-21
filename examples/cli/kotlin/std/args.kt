@@ -1129,7 +1129,7 @@ fun section(spec: Spec, group: String?): String {
 }
 
 fun<T> parseArgs(args: List<String>, argSpec: () -> Spec, fromFound: (Found) -> salvo.std.core.result.Result<T, List<ArgError>>): salvo.std.core.result.Result<T, List<ArgError>> {
-    return salvo.std.args.parseNamed(args, null, argSpec, fromFound)
+    return salvo.returnedAt<salvo.std.core.result.Result<T, List<ArgError>>>(salvo.std.args.parseNamed(args, null, argSpec, fromFound), "returned\u001Fstd/args:1626:5\u001Fstd/args/parse_args")
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
@@ -1149,7 +1149,7 @@ fun<T> parseNamed(args: List<String>, prefix: String?, argSpec: () -> Spec, from
     val found: Found = salvo.std.args.scan(spec, args)
     if (found.help) {
         val help: ArgError = ArgError.HelpRequested(HelpRequested(text = salvo.std.args.helpText(spec)))
-        return salvo.std.core.result.Result.Err<T, List<ArgError>>(salvo.std.core.list.List_new(help, mutableListOf<ArgError>()))
+        return salvo.returnedAt<salvo.std.core.result.Result<T, List<ArgError>>>(salvo.std.core.result.Result.Err<T, List<ArgError>>(salvo.std.core.list.List_new(help, mutableListOf<ArgError>())), "returned\u001Fstd/args:1671:9\u001Fstd/args/parse_named")
     }
     val r: salvo.std.core.result.Result<T, List<ArgError>> = fromFound(found)
     if ((r is salvo.std.core.result.Result.Err<*, *>)) {
@@ -1159,11 +1159,11 @@ fun<T> parseNamed(args: List<String>, prefix: String?, argSpec: () -> Spec, from
             if ((one is ArgError.HelpRequested)) {
                 val one__3_: HelpRequested = ((one as ArgError.HelpRequested).value as HelpRequested)
                 val help: ArgError = e
-                return salvo.std.core.result.Result.Err<T, List<ArgError>>(salvo.std.core.list.List_new(help, mutableListOf<ArgError>()))
+                return salvo.returnedAt<salvo.std.core.result.Result<T, List<ArgError>>>(salvo.std.core.result.Result.Err<T, List<ArgError>>(salvo.std.core.list.List_new(help, mutableListOf<ArgError>())), "returned\u001Fstd/args:1680:17\u001Fstd/args/parse_named")
             }
         }
     }
-    return r
+    return salvo.returnedAt<salvo.std.core.result.Result<T, List<ArgError>>>(r, "returned\u001Fstd/args:1684:5\u001Fstd/args/parse_named")
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
@@ -1191,22 +1191,22 @@ fun<T, V> parseValid(args: List<String>, validate: (T) -> salvo.Try<V, ArgError>
         (parsed is salvo.std.core.result.Result.Err<*, *>) -> {
             val __trace3_: salvo.Trace? = salvo.traceOf(parsed)
             val parsed__1_: List<ArgError> = ((parsed as salvo.std.core.result.Result.Err<*, *>).value as List<ArgError>)
-            return salvo.carriedTrace(salvo.std.core.result.Result.Err<V, List<ArgError>>(parsed__1_), __trace3_)
+            return salvo.returnedAt<salvo.std.core.result.Result<V, List<ArgError>>>(salvo.carriedTrace<salvo.std.core.result.Result<V, List<ArgError>>>(salvo.std.core.result.Result.Err<V, List<ArgError>>(parsed__1_), __trace3_), "returned\u001Fstd/args:1806:13\u001Fstd/args/parse_valid")
         }
         (parsed is salvo.std.core.result.Result.Ok<*, *>) -> {
             val parsedOk2: T = ((parsed as salvo.std.core.result.Result.Ok<*, *>).value as T)
             val checked: salvo.std.core.result.Result<V, ArgError> = kotlin.run<salvo.std.core.result.Result<V, ArgError>> __try1_@{
-                salvo.std.core.result.Result.Ok<V, ArgError>(salvo.orReturn(validate(parsedOk2)) { __m_ -> return@__try1_ salvo.withTrace(salvo.std.core.result.Result.Err<V, ArgError>(__m_.message), salvo.tracePush(salvo.tracePush(__m_.trace, "call\u001Fstd/args:1810:17\u001Fstd/args/parse_valid"), "caught\u001Fstd/args:1809:27\u001Fstd/args/parse_valid")) })
+                salvo.std.core.result.Result.Ok<V, ArgError>(salvo.orReturn(validate(parsedOk2)) { __m_ -> return@__try1_ salvo.withTrace(salvo.std.core.result.Result.Err<V, ArgError>(__m_.message), salvo.tracePush(salvo.tracePush(__m_.trace, "called\u001Fstd/args:1810:17\u001Fstd/args/parse_valid"), "caught\u001Fstd/args:1809:27\u001Fstd/args/parse_valid")) })
             }
             when {
                 (checked is salvo.std.core.result.Result.Ok<*, *>) -> {
                     val checkedOk: V = ((checked as salvo.std.core.result.Result.Ok<*, *>).value as V)
-                    return salvo.std.core.result.Result.Ok<V, List<ArgError>>(checkedOk)
+                    return salvo.returnedAt<salvo.std.core.result.Result<V, List<ArgError>>>(salvo.std.core.result.Result.Ok<V, List<ArgError>>(checkedOk), "returned\u001Fstd/args:1814:21\u001Fstd/args/parse_valid")
                 }
                 (checked is salvo.std.core.result.Result.Err<*, *>) -> {
                     val checkedErr: ArgError = ((checked as salvo.std.core.result.Result.Err<*, *>).value as ArgError)
                     val e: ArgError = checkedErr
-                    return salvo.std.core.result.Result.Err<V, List<ArgError>>(salvo.std.core.list.List_new(e, mutableListOf<ArgError>()))
+                    return salvo.returnedAt<salvo.std.core.result.Result<V, List<ArgError>>>(salvo.std.core.result.Result.Err<V, List<ArgError>>(salvo.std.core.list.List_new(e, mutableListOf<ArgError>())), "returned\u001Fstd/args:1818:21\u001Fstd/args/parse_valid")
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/args:1812:13"))

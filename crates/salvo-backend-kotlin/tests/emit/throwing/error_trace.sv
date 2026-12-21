@@ -8,7 +8,7 @@ import std/throw/
 fn parse(s: Str) [Throw<Str>] -> Int => s {
     if size(s) == 0 {
         // A throw starts a trace at its own element.
-        //~ emits: return salvo.Try(salvo.Thrown("empty", salvo.traceStart("throw\u001Fmain:7:9\u001Fmain/parse")))
+        //~ emits: return salvo.Try(salvo.Thrown("empty", salvo.traceStart("thrown\u001Fmain:7:9\u001Fmain/parse")))
         throw("empty")
     }
     return size(s)
@@ -16,9 +16,9 @@ fn parse(s: Str) [Throw<Str>] -> Int => s {
 
 // The failure arm of a call holds one `thrownPassed` with the call's element, and the success
 // path is the value, as before: no recording on the success path.
-//~ emits: salvo.orReturn(salvo.main.parse(s)) { __m_ -> return salvo.Try(salvo.thrownPassed(__m_, "call\u001Fmain:18:12\u001Fmain/twice")) }
+//~ emits: salvo.orReturn(salvo.main.parse(s)) { __m_ -> return salvo.Try(salvo.thrownPassed(__m_, "called\u001Fmain:18:12\u001Fmain/twice")) }
 // The call's element literal appears once.
-//~ emits 1: "call\u001Fmain:18:12\u001Fmain/twice"
+//~ emits 1: "called\u001Fmain:18:12\u001Fmain/twice"
 fn twice(s: Str) [Throw<Str>] -> Int => s {
     return parse(s) * 2
 }
@@ -34,7 +34,7 @@ fn quiet(n: Int) [] -> Int {
 fn main() [use] {
     use StdConsole()
     // A `try` adds its `caught` element to the trace it puts in the `Err`.
-    //~ emits: salvo.tracePush(salvo.tracePush(__m_.trace, "call\u001Fmain:33:19\u001Fmain/main"), "caught\u001Fmain:33:13\u001Fmain/main")
+    //~ emits: salvo.tracePush(salvo.tracePush(__m_.trace, "called\u001Fmain:33:19\u001Fmain/main"), "caught\u001Fmain:33:13\u001Fmain/main")
     let r = try { twice("") }
     println("${r is Err} ${quiet(1)}")
 }
@@ -50,7 +50,7 @@ import std/throw/
 
 fn rethrow(r: Result<Int, Str>) [Throw<Str>] -> Int => !r {
     //~ emits: val __trace3_: salvo.Trace? = salvo.traceOf(r)
-    //~ emits: salvo.Thrown(__rest1_, salvo.traceContinued(__trace3_, "rethrow\u001Fmain:
+    //~ emits: salvo.Thrown(__rest1_, salvo.traceContinued(__trace3_, "rethrown\u001Fmain:
     return r ?: throw(_)
 }
 
@@ -68,7 +68,7 @@ fn leaf(n: Int) [Throw<Str>] -> Int {
 }
 
 fn forward(n: Int) [Throw<Str>] -> Int {
-    //~ emits: return salvo.passTry(salvo.main.leaf(n), "call\u001Fmain:
+    //~ emits: return salvo.passTry(salvo.main.leaf(n), "called\u001Fmain:
     return leaf(n)
 }
 
@@ -76,7 +76,7 @@ fn chained(r: Result<Int, Str>) [Throw<Str>] -> Int => !r {
     when r {
         is Ok n { return n }
         is Err e {
-            //~ emits: salvo.traceCause("throw\u001Fmain:
+            //~ emits: salvo.traceCause("thrown\u001Fmain:
             throw("while loading: ${e}", cause = r)
         }
     }

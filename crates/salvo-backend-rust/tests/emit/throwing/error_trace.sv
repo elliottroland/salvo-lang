@@ -8,7 +8,7 @@ import std/throw/
 fn parse(s: Str) [Throw<Str>] -> Int => s {
     if size(s) == 0 {
         // A throw starts a trace at its own element.
-        //~ emits(main.rs): return std::ops::ControlFlow::Break(crate::trace::Thrown::start(String::from("empty"), "throw\u{1f}main:7:9\u{1f}main/parse"));
+        //~ emits(main.rs): return std::ops::ControlFlow::Break(crate::trace::Thrown::start(String::from("empty"), "thrown\u{1f}main:7:9\u{1f}main/parse"));
         throw("empty")
     }
     return size(s)
@@ -16,9 +16,9 @@ fn parse(s: Str) [Throw<Str>] -> Int => s {
 
 // The `Break` arm of a call holds one `.push(` with the call's element, and the
 // `Continue` arm is the value, as before: no recording on the success path.
-//~ emits(main.rs): (match crate::parse(s) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => return std::ops::ControlFlow::Break(crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push("call\u{1f}main:18:12\u{1f}main/twice") }) })
+//~ emits(main.rs): (match crate::parse(s) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => return std::ops::ControlFlow::Break(crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push("called\u{1f}main:18:12\u{1f}main/twice") }) })
 // The call's element literal appears once.
-//~ emits(main.rs) 1: "call\u{1f}main:18:12\u{1f}main/twice"
+//~ emits(main.rs) 1: "called\u{1f}main:18:12\u{1f}main/twice"
 fn twice(s: Str) [Throw<Str>] -> Int => s {
     return parse(s) * 2
 }

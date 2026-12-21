@@ -46,7 +46,7 @@ fn close_file(h: FileHandle) [Console] -> None => !h {
 fn parse(line: Str) [Throw<Str>, Console] -> Int => !line {
     println("parse ${line}")
     if size(line) == 0 {
-        //~ emits(main.rs): return std::ops::ControlFlow::Break(crate::trace::Thrown::start(String::from("empty line"), "throw\u{1f}main:
+        //~ emits(main.rs): return std::ops::ControlFlow::Break(crate::trace::Thrown::start(String::from("empty line"), "thrown\u{1f}main:
         throw("empty line")
     }
     //~ emits(main.rs): return std::ops::ControlFlow::Continue(
@@ -82,7 +82,7 @@ fn measure(line: Str) [Throw<Str>, Console] -> Int => !line {
     let h = open_file(1)
     let fd = copy(h.fd)
     //~ emits(main.rs): crate::close_file(console_, h);
-    //~|     let mut n: i32 = (match crate::parse(console_, line) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => return std::ops::ControlFlow::Break(crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push("call\u{1f}main:
+    //~|     let mut n: i32 = (match crate::parse(console_, line) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => return std::ops::ControlFlow::Break(crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push("called\u{1f}main:
     close_file(h)
     let n = parse(line)
     return n + fd

@@ -42,17 +42,17 @@ fn main() [use] {
     println(ErrorTrace.from(y)?.to_str() ?: "none")
 }
 //= stdout
-//= throw    main:20:9   in main/chain_s
-//= call     main:32:19  in main/main
-//= caught   main:32:13  in main/main
+//= thrown    main:20:9   in main/chain_s
+//= called    main:32:19  in main/main
+//= caught    main:32:13  in main/main
 //= caused by:
-//= throw    main:15:5   in main/second
-//= call     main:31:49  in main/main
-//= caught   main:31:43  in main/main
+//= thrown    main:15:5   in main/second
+//= called    main:31:49  in main/main
+//= caught    main:31:43  in main/main
 //= --
-//= throw    main:15:5   in main/second
-//= call     main:31:49  in main/main
-//= caught   main:31:43  in main/main
-//= rethrow  main:26:19  in main/continue_s
-//= call     main:35:19  in main/main
-//= caught   main:35:13  in main/main
+//= thrown    main:15:5   in main/second
+//= called    main:31:49  in main/main
+//= caught    main:31:43  in main/main
+//= rethrown  main:26:19  in main/continue_s
+//= called    main:35:19  in main/main
+//= caught    main:35:13  in main/main

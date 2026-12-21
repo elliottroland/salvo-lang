@@ -29,6 +29,14 @@ impl<T, E> Result<T, E> {
             other => other,
         }
     }
+
+    pub fn returned_(self, element: &'static str) -> Self {
+        match self {
+            Result::Err(e, t) => Result::Err(e, t.push(element)),
+            #[allow(unreachable_patterns)]
+            other => other,
+        }
+    }
 }
 crate::lent::lent_by_clone!([T, E] Result<T, E>);
 

@@ -57,6 +57,6 @@ fn main() [use, spawn] {
 //= stdout
 //= decoded lost on the wire
 //= none
-//= throw    main:28:5   in main/fail
-//= call     main:33:19  in main/main
-//= caught   main:33:13  in main/main
+//= thrown    main:28:5   in main/fail
+//= called    main:33:19  in main/main
+//= caught    main:33:13  in main/main

@@ -62,9 +62,9 @@ fun Tool_from_found(found: salvo.std.args.Found): salvo.std.core.result.Result<T
         salvo.std.args.groupErrors(errors, r, 0)
     }
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
-        return salvo.std.core.result.Result.Err<Tool, List<salvo.std.args.ArgError>>(errors)
+        return salvo.returnedAt<salvo.std.core.result.Result<Tool, List<salvo.std.args.ArgError>>>(salvo.std.core.result.Result.Err<Tool, List<salvo.std.args.ArgError>>(errors), "returned\u001Fmain:15:30\u001Fmain/Tool.from_found")
     }
-    return salvo.std.core.result.Result.Ok<Tool, List<salvo.std.args.ArgError>>(Tool(verbose = salvo.std.args.eval(fun(): Boolean {
+    return salvo.returnedAt<salvo.std.core.result.Result<Tool, List<salvo.std.args.ArgError>>>(salvo.std.core.result.Result.Ok<Tool, List<salvo.std.args.ArgError>>(Tool(verbose = salvo.std.args.eval(fun(): Boolean {
         return salvo.std.args.given(found, "verbose")
     }), command = salvo.std.args.eval(fun(): ServeOrFetch? {
         val s: salvo.std.args.Spec = salvo.main.Serve_arg_spec()
@@ -76,7 +76,7 @@ fun Tool_from_found(found: salvo.std.args.Found): salvo.std.core.result.Result<T
             return ServeOrFetch.Fetch(salvo.std.args.built(salvo.std.args.parseNamed(found.rest, found.path, ::Fetch_arg_spec, ::Fetch_from_found)))
         }
         return null
-    })))
+    }))), "returned\u001Fmain:15:30\u001Fmain/Tool.from_found")
 }
 
 data class Serve(
@@ -202,9 +202,9 @@ fun Serve_from_found(found: salvo.std.args.Found): salvo.std.core.result.Result<
         return null
     }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
-        return salvo.std.core.result.Result.Err<Serve, List<salvo.std.args.ArgError>>(errors)
+        return salvo.returnedAt<salvo.std.core.result.Result<Serve, List<salvo.std.args.ArgError>>>(salvo.std.core.result.Result.Err<Serve, List<salvo.std.args.ArgError>>(errors), "returned\u001Fmain:26:31\u001Fmain/Serve.from_found")
     }
-    return salvo.std.core.result.Result.Ok<Serve, List<salvo.std.args.ArgError>>(Serve(net = salvo.std.args.eval(fun(): Net {
+    return salvo.returnedAt<salvo.std.core.result.Result<Serve, List<salvo.std.args.ArgError>>>(salvo.std.core.result.Result.Ok<Serve, List<salvo.std.args.ArgError>>(Serve(net = salvo.std.args.eval(fun(): Net {
         return salvo.std.args.built(salvo.main.Net_from_found(found))
     }), port = salvo.std.args.eval(fun(): Int {
         return salvo.std.args.readValue(found, "port", kotlin.run {
@@ -243,7 +243,7 @@ fun Serve_from_found(found: salvo.std.args.Found): salvo.std.core.result.Result<
             return all
         }
         return throw AssertionError(("salvo: " + ("`files` was checked as required") + " at main:49:16"))
-    })))
+    }))), "returned\u001Fmain:26:31\u001Fmain/Serve.from_found")
 }
 
 data class Net(
@@ -319,9 +319,9 @@ fun Net_from_found(found: salvo.std.args.Found): salvo.std.core.result.Result<Ne
         return null
     }, { __a0_ -> salvo.std.core.string.Int_from_str(__a0_) })
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
-        return salvo.std.core.result.Result.Err<Net, List<salvo.std.args.ArgError>>(errors)
+        return salvo.returnedAt<salvo.std.core.result.Result<Net, List<salvo.std.args.ArgError>>>(salvo.std.core.result.Result.Err<Net, List<salvo.std.args.ArgError>>(errors), "returned\u001Fmain:53:29\u001Fmain/Net.from_found")
     }
-    return salvo.std.core.result.Result.Ok<Net, List<salvo.std.args.ArgError>>(Net(host = salvo.std.args.eval(fun(): String {
+    return salvo.returnedAt<salvo.std.core.result.Result<Net, List<salvo.std.args.ArgError>>>(salvo.std.core.result.Result.Ok<Net, List<salvo.std.args.ArgError>>(Net(host = salvo.std.args.eval(fun(): String {
         return salvo.std.args.readValue(found, "host", "127.0.0.1", fun(v: String): String? {
             return (if (true) {
                 v
@@ -331,7 +331,7 @@ fun Net_from_found(found: salvo.std.args.Found): salvo.std.core.result.Result<Ne
         }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
     }), workers = salvo.std.args.eval(fun(): Int? {
         return salvo.std.args.readOptional(found, "workers", { __a0_ -> salvo.std.core.string.Int_from_str(__a0_) })
-    })))
+    }))), "returned\u001Fmain:53:29\u001Fmain/Net.from_found")
 }
 
 data class Tls(
@@ -406,9 +406,9 @@ fun Tls_from_found(found: salvo.std.args.Found): salvo.std.core.result.Result<Tl
         return null
     }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
-        return salvo.std.core.result.Result.Err<Tls, List<salvo.std.args.ArgError>>(errors)
+        return salvo.returnedAt<salvo.std.core.result.Result<Tls, List<salvo.std.args.ArgError>>>(salvo.std.core.result.Result.Err<Tls, List<salvo.std.args.ArgError>>(errors), "returned\u001Fmain:60:29\u001Fmain/Tls.from_found")
     }
-    return salvo.std.core.result.Result.Ok<Tls, List<salvo.std.args.ArgError>>(Tls(cert = salvo.std.args.eval(fun(): String {
+    return salvo.returnedAt<salvo.std.core.result.Result<Tls, List<salvo.std.args.ArgError>>>(salvo.std.core.result.Result.Ok<Tls, List<salvo.std.args.ArgError>>(Tls(cert = salvo.std.args.eval(fun(): String {
         return salvo.std.args.readValue(found, "cert", null, fun(v: String): String? {
             return (if (true) {
                 v
@@ -424,7 +424,7 @@ fun Tls_from_found(found: salvo.std.args.Found): salvo.std.core.result.Result<Tl
                 null
             })
         }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
-    })))
+    }))), "returned\u001Fmain:60:29\u001Fmain/Tls.from_found")
 }
 
 data class Fetch(
@@ -518,9 +518,9 @@ fun Fetch_from_found(found: salvo.std.args.Found): salvo.std.core.result.Result<
         return null
     }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
-        return salvo.std.core.result.Result.Err<Fetch, List<salvo.std.args.ArgError>>(errors)
+        return salvo.returnedAt<salvo.std.core.result.Result<Fetch, List<salvo.std.args.ArgError>>>(salvo.std.core.result.Result.Err<Fetch, List<salvo.std.args.ArgError>>(errors), "returned\u001Fmain:68:31\u001Fmain/Fetch.from_found")
     }
-    return salvo.std.core.result.Result.Ok<Fetch, List<salvo.std.args.ArgError>>(Fetch(source = salvo.std.args.eval(fun(): InputSource {
+    return salvo.returnedAt<salvo.std.core.result.Result<Fetch, List<salvo.std.args.ArgError>>>(salvo.std.core.result.Result.Ok<Fetch, List<salvo.std.args.ArgError>>(Fetch(source = salvo.std.args.eval(fun(): InputSource {
         val s: salvo.std.args.Spec = salvo.main.FromUrl_arg_spec()
         if (salvo.std.args.anyGiven(found, s)) {
             return InputSource.FromUrl(salvo.std.args.built(salvo.main.FromUrl_from_found(found)))
@@ -543,7 +543,7 @@ fun Fetch_from_found(found: salvo.std.args.Found): salvo.std.core.result.Result<
             return all
         }
         return throw AssertionError(("salvo: " + ("`header` was checked as required") + " at main:75:5"))
-    })))
+    }))), "returned\u001Fmain:68:31\u001Fmain/Fetch.from_found")
 }
 
 data class FromUrl(
@@ -620,9 +620,9 @@ fun FromUrl_from_found(found: salvo.std.args.Found): salvo.std.core.result.Resul
         return null
     }, { __a0_ -> salvo.std.core.string.Int_from_str(__a0_) })
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
-        return salvo.std.core.result.Result.Err<FromUrl, List<salvo.std.args.ArgError>>(errors)
+        return salvo.returnedAt<salvo.std.core.result.Result<FromUrl, List<salvo.std.args.ArgError>>>(salvo.std.core.result.Result.Err<FromUrl, List<salvo.std.args.ArgError>>(errors), "returned\u001Fmain:78:33\u001Fmain/FromUrl.from_found")
     }
-    return salvo.std.core.result.Result.Ok<FromUrl, List<salvo.std.args.ArgError>>(FromUrl(url = salvo.std.args.eval(fun(): String {
+    return salvo.returnedAt<salvo.std.core.result.Result<FromUrl, List<salvo.std.args.ArgError>>>(salvo.std.core.result.Result.Ok<FromUrl, List<salvo.std.args.ArgError>>(FromUrl(url = salvo.std.args.eval(fun(): String {
         return salvo.std.args.readValue(found, "url", null, fun(v: String): String? {
             return (if (true) {
                 v
@@ -638,7 +638,7 @@ fun FromUrl_from_found(found: salvo.std.args.Found): salvo.std.core.result.Resul
                 null
             })
         }, { __a0_ -> salvo.std.core.string.Int_from_str(__a0_) })
-    })))
+    }))), "returned\u001Fmain:78:33\u001Fmain/FromUrl.from_found")
 }
 
 data class FromFile(
@@ -690,9 +690,9 @@ fun FromFile_from_found(found: salvo.std.args.Found): salvo.std.core.result.Resu
         return null
     }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
-        return salvo.std.core.result.Result.Err<FromFile, List<salvo.std.args.ArgError>>(errors)
+        return salvo.returnedAt<salvo.std.core.result.Result<FromFile, List<salvo.std.args.ArgError>>>(salvo.std.core.result.Result.Err<FromFile, List<salvo.std.args.ArgError>>(errors), "returned\u001Fmain:85:34\u001Fmain/FromFile.from_found")
     }
-    return salvo.std.core.result.Result.Ok<FromFile, List<salvo.std.args.ArgError>>(FromFile(file = salvo.std.args.eval(fun(): String {
+    return salvo.returnedAt<salvo.std.core.result.Result<FromFile, List<salvo.std.args.ArgError>>>(salvo.std.core.result.Result.Ok<FromFile, List<salvo.std.args.ArgError>>(FromFile(file = salvo.std.args.eval(fun(): String {
         return salvo.std.args.readValue(found, "file", null, fun(v: String): String? {
             return (if (true) {
                 v
@@ -700,7 +700,7 @@ fun FromFile_from_found(found: salvo.std.args.Found): salvo.std.core.result.Resu
                 null
             })
         }, { __a0_ -> salvo.std.core.string.Str_from_str(__a0_) })
-    })))
+    }))), "returned\u001Fmain:85:34\u001Fmain/FromFile.from_found")
 }
 
 class FromStdin
@@ -728,9 +728,9 @@ fun FromStdin_from_found(found: salvo.std.args.Found): salvo.std.core.result.Res
         salvo.std.core.list.addPlatform_(errors, e)
     }
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
-        return salvo.std.core.result.Result.Err<FromStdin, List<salvo.std.args.ArgError>>(errors)
+        return salvo.returnedAt<salvo.std.core.result.Result<FromStdin, List<salvo.std.args.ArgError>>>(salvo.std.core.result.Result.Err<FromStdin, List<salvo.std.args.ArgError>>(errors), "returned\u001Fmain:91:35\u001Fmain/FromStdin.from_found")
     }
-    return salvo.std.core.result.Result.Ok<FromStdin, List<salvo.std.args.ArgError>>(FromStdin())
+    return salvo.returnedAt<salvo.std.core.result.Result<FromStdin, List<salvo.std.args.ArgError>>>(salvo.std.core.result.Result.Ok<FromStdin, List<salvo.std.args.ArgError>>(FromStdin()), "returned\u001Fmain:91:35\u001Fmain/FromStdin.from_found")
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")

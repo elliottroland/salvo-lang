@@ -18,10 +18,11 @@ struct Bad {
 
 fn kind_name(k: ErrorTraceElementKind) [] -> Str => k {
     return when k {
-        is Thrown { "throw" }
-        is Called { "call" }
+        is Thrown { "thrown" }
+        is Called { "called" }
         is Caught { "caught" }
-        is Rethrown { "rethrow" }
+        is Rethrown { "rethrown" }
+        is Returned { "returned" }
     }
 }
 

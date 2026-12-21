@@ -3922,7 +3922,7 @@ the blanket rule:
   any program that throws or holds std's `Result`.
   * A `Trace` is `Option<Arc<Node>>`, newest element first: immutable, so `Clone` shares it and two
     copies that rethrow independently do not disturb each other. An element is the constant
-    `&'static str` the compiler writes [error-trace-element] (`"call\u{1f}main:9:12\u{1f}main/load"`);
+    `&'static str` the compiler writes [error-trace-element] (`"called\u{1f}main:9:12\u{1f}main/load"`);
     a site costs no table and no object. `Drop` walks the list iteratively, so the trace of a deep
     recursion cannot overflow the stack.
   * `throw(m)` is `Thrown::start(m, ELEMENT)`; `throw(m, cause = r)` is
@@ -3932,6 +3932,9 @@ the blanket rule:
     `Break` arm adds the call's element with one `.push(`; a `try`'s adds its `caught` element as it
     builds the `Err`. A throw or a call with no site (the test harness's own) keeps the trace as it is.
   * **The success path gains nothing**: the `Continue` arm of a call is the value, as before.
+  * [error-trace-returned] [rs-trace-returned] **A returned `Result`** is
+    `(<value>).returned_(ELEMENT)` (the IR's `Returned`), a method generated beside `with_trace_` that
+    pushes the element onto the trace of an `Err` (an empty trace starts there) and leaves an `Ok` as it is.
   * **Size**: a throwing fn's `ControlFlow` grows by 8 bytes when the value is smaller than the
     message (`()` or an `Int` beside a `Str`), by 16 when both are small (an `Int` message), and not
     at all when the value is a `Result`, a list or any larger type (measured with `rustc -O`).

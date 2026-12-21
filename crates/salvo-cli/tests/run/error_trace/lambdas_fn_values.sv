@@ -38,19 +38,19 @@ fn main() [use] {
     println(ErrorTrace.from(c)?.to_str() ?: "none")
 }
 //= stdout
-//= throw    main:7:9    in main/check
-//= call     main:22:50  in main/main.<lambda>
-//= call     main:23:19  in main/main
-//= caught   main:23:13  in main/main
+//= thrown    main:7:9    in main/check
+//= called    main:22:50  in main/main.<lambda>
+//= called    main:23:19  in main/main
+//= caught    main:23:13  in main/main
 //= --
-//= throw    main:7:9    in main/check
-//= call     main:27:19  in main/main
-//= caught   main:27:13  in main/main
+//= thrown    main:7:9    in main/check
+//= called    main:27:19  in main/main
+//= caught    main:27:13  in main/main
 //= --
-//= throw    main:7:9    in main/check
-//= call     main:30:45  in main/main.<lambda>.<lambda>
-//= call     main:17:14  in main/twice
-//= call     main:30:32  in main/main.<lambda>
-//= call     main:17:14  in main/twice
-//= call     main:30:19  in main/main
-//= caught   main:30:13  in main/main
+//= thrown    main:7:9    in main/check
+//= called    main:30:45  in main/main.<lambda>.<lambda>
+//= called    main:17:14  in main/twice
+//= called    main:30:32  in main/main.<lambda>
+//= called    main:17:14  in main/twice
+//= called    main:30:19  in main/main
+//= caught    main:30:13  in main/main

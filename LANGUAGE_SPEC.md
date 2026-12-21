@@ -13315,9 +13315,10 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
     [flow-use-after-move], and one whose payload is linear is refused as any
     linear value live across a throw [throw-linear].
 * [error-trace] **A failure carries the path it travelled** (user decisions
-  2026-12-17 and 2026-12-20). A `throw` starts a trace, every call that
-  passes the failure on adds an element, and the `try` that catches it adds
-  one [error-trace-element]. The trace is kept in the failure while it
+  2026-12-17, 2026-12-20 and 2026-12-22). A `throw` starts a trace, every call that
+  passes the failure on adds an element, the `try` that catches it adds
+  one, and so does a function that returns a failing `Result`
+  [error-trace-element]. The trace is kept in the failure while it
   travels and in the caught `Err` afterwards [error-trace-store], and a
   program reads it with `ErrorTrace.from` [error-trace-read].
   * **Recorded in every program**, in tests and in production, with no
@@ -13335,11 +13336,13 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
   function.
   * **Kind**: `Thrown` (a `throw` that starts a trace), `Called` (a call of a
     function or fn value that may throw, at the call site, when the failure
-    passes through it), `Caught` (the `try` that catches it) and `Rethrown`
-    (`r ?: throw(_)` continuing the trace of `r` [error-trace-continue]).
-    Each is a tag of the named union `ErrorTraceElementKind`, printed `throw`,
-    `call`, `caught` and `rethrow`.
-  * **Place**: `module:line:col` of the throw, the call or the `try`, written
+    passes through it), `Caught` (the `try` that catches it), `Rethrown`
+    (`r ?: throw(_)` continuing the trace of `r` [error-trace-continue]) and
+    `Returned` (a `return` or final expression that hands a failing `Result`
+    to the caller [error-trace-returned]). Each is a tag of the named union
+    `ErrorTraceElementKind`, printed as the participle of its name: `thrown`,
+    `called`, `caught`, `rethrown` and `returned`.
+  * **Place**: `module:line:col` of the throw, the call, the `try` or the return, written
     as a trap's place is [assert-trap]: a module is spelled with `/` between
     its segments (`std/core/list:153:12`), the test annex of `config` is
     `config/test`, and a node copied or stamped lands where a diagnostic for
@@ -13391,6 +13394,27 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
   * **The compiler's own rethrows always continue.** A test body's escaped
     throw, which the harness fills in with a message [test-fail], continues the
     outcome's trace under whatever text it gives.
+* [error-trace-returned] **A `Result` that is returned records where.** At each
+  `return`, and at the final expression of a lambda, in a function or lambda
+  whose return type is std's `Result` itself, an `Err` that leaves adds a
+  `Returned` element: the place is the `return` keyword, or the start of the
+  final expression, and the function is the one that contains it
+  [error-trace-element]. An `Err` with no trace (written by hand) starts its
+  trace there.
+  * **An `Ok` adds nothing**; it costs one check of the arm.
+  * **Only a return records.** Storing a `Result`, passing it as an argument,
+    putting it in a list and reading it from a variable add nothing.
+  * **The return type decides, not the value.** A type variable
+    (`fn id<T>(x: T) -> T`), the free union `Ok T | Err E`, an optional
+    `Result<T, E>?` and any other type add nothing, whatever value is returned.
+    A lambda's return type is the one the checker gives it.
+  * **A caught `Err` that is returned** has the `Returned` element on top of
+    its path, and `r ?: throw(_)` on it continues all of it
+    [error-trace-continue].
+  * The run fn of a `test` block and the nodes of a stamped test kind record no
+    element [error-trace-test].
+  * *The IR carries the return as `Returned { value, site }`; both backends emit
+    the append.*
 * [error-trace-cause] **`throw(m, cause = r)` starts a trace whose cause is
   the trace of `r`.** `cause` is a named argument of `throw` and of nothing
   else; a positional second argument is `throw-cause:positional`.
@@ -13416,8 +13440,8 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
     `ErrorTraceElement` has `kind: ErrorTraceElementKind`, `at: Str` and
     `function: Str`.
   * `to_str` is Salvo code in std, so its text is the same on both backends:
-    one line per element, the kind spelled in lower case (`throw`, `call`,
-    `caught`, `rethrow`) and padded to nine columns, `at` padded to the
+    one line per element, the kind spelled in lower case (`thrown`, `called`,
+    `caught`, `rethrown`, `returned`) and padded to ten columns, `at` padded to the
     longest `at` of the trace plus two, then `in <function>`; the cut of
     [error-trace-element] is one line `... N elements ...` (`... 1 element ...`
     for one) between the elements kept, flush left like them; a cause follows a

@@ -33,10 +33,10 @@ fn main() [use] {
     println("${ErrorTrace.from(ok) is ErrorTrace}")
 }
 //= stdout
-//= throw    main:7:9    in main/parse
-//= call     main:13:12  in main/twice
-//= call     main:18:19  in main/main
-//= caught   main:18:13  in main/main
+//= thrown    main:7:9    in main/parse
+//= called    main:13:12  in main/twice
+//= called    main:18:19  in main/main
+//= caught    main:18:13  in main/main
 //= 4 0 false 0
 //= main:7:9 | main/parse
 //= main:13:12 | main/twice

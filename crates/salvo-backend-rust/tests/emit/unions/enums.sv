@@ -16,10 +16,10 @@ type Precise = Yes Str | NoStr Str | NoBool Bool
 fn parse_age(input: Int) -> Result<Int, Str> {
     if input >= 0 {
         // Wrap at return boundaries, positional arm identity.
-        //~ emits: return crate::std_core_result::Result::Ok(input);
+        //~ emits: crate::std_core_result::Result::Ok(input)
         return Ok(input)
     }
-    //~ emits: return crate::std_core_result::Result::Err(String::from("negative age"), crate::trace::Trace::none());
+    //~ emits: crate::std_core_result::Result::Err(String::from("negative age"), crate::trace::Trace::none())
     return Err("negative age")
 }
 

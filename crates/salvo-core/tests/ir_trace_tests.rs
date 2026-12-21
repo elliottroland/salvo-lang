@@ -181,7 +181,7 @@ fn a_pick_continues_the_trace_of_its_result() {
     let ir = dump();
     let f = func(&ir, "continues");
     assert!(f.contains("narrow#4[switch#2.arm#1] __rest1_: Str = r trace __trace4_: Trace"), "{f}");
-    assert!(f.contains("throw(read __rest1_) continues __trace4_ site[rethrow main:"), "{f}");
+    assert!(f.contains("throw(read __rest1_) continues __trace4_ site[rethrown main:"), "{f}");
     assert!(!f.contains(" cause "), "{f}");
 }
 
@@ -191,7 +191,7 @@ fn a_payload_thrown_on_and_a_wrapped_message_start_a_trace() {
     for name in ["fresh", "wrapped"] {
         let f = func(&ir, name);
         assert!(!f.contains("continues"), "{name}:\n{f}");
-        assert!(f.contains("site[throw main:"), "{name}:\n{f}");
+        assert!(f.contains("site[thrown main:"), "{name}:\n{f}");
         assert!(!f.contains("trace __"), "{name}: nothing reads a trace, so no narrowing binds one\n{f}");
     }
 }
@@ -202,14 +202,14 @@ fn a_cause_in_the_arm_reads_the_trace_its_narrowing_bound() {
     let f = func(&ir, "moved");
     // The narrowing that moves the payload out binds the trace first, and the cause reads it.
     assert!(f.contains("narrow#3[switch#1.arm#1] err: Str in result = result trace __trace3_: Trace"), "{f}");
-    assert!(f.contains("cause __trace3_ site[throw main:"), "{f}");
+    assert!(f.contains("cause __trace3_ site[thrown main:"), "{f}");
 }
 
 #[test]
 fn a_cause_outside_the_arm_reads_its_place() {
     let ir = dump();
     let f = func(&ir, "elsewhere");
-    assert!(f.contains("cause place r site[throw main:"), "{f}");
+    assert!(f.contains("cause place r site[thrown main:"), "{f}");
 }
 
 #[test]
@@ -245,7 +245,7 @@ fn an_assignment_or_a_writable_pass_ends_what_a_narrowing_says_of_its_place() {
     let ir = dump();
     for name in ["reassigned", "repaired", "looped"] {
         let f = func(&ir, name);
-        assert!(f.contains("cause place a.r site[throw main:"), "{name}:\n{f}");
+        assert!(f.contains("cause place a.r site[thrown main:"), "{name}:\n{f}");
         assert!(!f.contains("trace __trace"), "{name}: the trace read before the assignment is not the place's now\n{f}");
     }
 }
@@ -275,16 +275,16 @@ fn a_throwing_call_and_a_try_have_a_site_and_no_other_call_has() {
     let ir = dump();
     let f = func(&ir, "main");
     // `continues` throws; `quiet` does not.
-    assert!(f.contains("call main/continues() site[call main:"), "{f}");
+    assert!(f.contains("call main/continues() site[called main:"), "{f}");
     assert!(f.contains("call main/quiet()") && !f.contains("call main/quiet() site"), "{f}");
     assert!(f.contains("try[") && f.contains("site[caught main:"), "{f}");
-    // Over the whole program: a `site[call` for each call of a throwing callee, a `site[caught` for each `try`.
+    // Over the whole program: a `site[called` for each call of a throwing callee, a `site[caught` for each `try`.
     let throwing_callees = ["step", "continues", "load"];
     let mut calls = 0;
     let mut quiet_calls = 0;
     for line in ir.lines().filter(|l| l.contains("call main/")) {
         let callee = line.split("call main/").nth(1).unwrap().split('(').next().unwrap();
-        let sited = line.contains("site[call");
+        let sited = line.contains("site[called");
         if throwing_callees.contains(&callee) {
             assert!(sited, "{line}");
             calls += 1;
@@ -301,7 +301,7 @@ fn a_throwing_call_and_a_try_have_a_site_and_no_other_call_has() {
 fn a_site_names_its_place_and_function() {
     let ir = dump();
     let f = func(&ir, "continues");
-    assert!(f.contains("site[call main:"), "{f}");
+    assert!(f.contains("site[called main:"), "{f}");
     assert!(f.contains(" in main/continues]"), "{f}");
     let l = func(&ir, "lambdas");
     assert!(l.contains(".<lambda>]") || l.contains(" in main/lambdas]"), "{l}");
@@ -318,7 +318,7 @@ fn a_stamped_test_kind_records_no_site_and_the_body_does() {
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, Some("k/test")).expect("checks");
     assert!(errors.is_empty(), "{errors:?}");
     // The body: where `origin::landing` says, in `test "name"`.
-    assert!(text.contains("call k/fail() site[call k/test:4:13 in test \"first\"]"), "{text}");
+    assert!(text.contains("call k/fail() site[called k/test:4:13 in test \"first\"]"), "{text}");
     assert!(text.contains("try[Int | Str] site[caught k/test:8:13 in test \"second\"]"), "{text}");
     // The run fn is the kind's: its call of the body and its `try` have none.
     let run = text.split("export fn k/test/__salvo_test_k_test_0_(").nth(1).expect("run fn");
@@ -454,4 +454,77 @@ fn the_walkers_see_the_reads_of_a_throw() {
         }
     }
     assert!(throws >= 10 && reads >= 6, "{throws} {reads}");
+}
+
+// [error-trace-returned] A `Returned` node wraps what a function or lambda declared to return
+// std's `Result` hands to its caller, and nothing else.
+const RETURNED_SRC: &str = r#"
+import std/throw/
+
+fn plain(n: Int) -> Result<Int, Str> {
+    if n < 0 {
+        return Err "negative"
+    }
+    return Ok n
+}
+
+fn only_ok(n: Int) -> Result<Int, Str> {
+    let ok: Result<Int, Str> = Ok n
+    return ok
+}
+
+fn generic<T>(x: T) -> T => !x {
+    return x
+}
+
+fn optional(r: Result<Int, Str>) -> Result<Int, Str>? => !r {
+    return r
+}
+
+fn count(n: Int) -> Int {
+    return n
+}
+
+fn apply(f: (Int) -> Result<Int, Str>, n: Int) -> Int {
+    let _r = f(n)
+    return n
+}
+
+fn lambdas() -> Int {
+    let _a = apply((n) -> {
+        if n < 0 {
+            return Err "negative"
+        }
+        let r: Result<Int, Str> = Ok n
+        r
+    }, 1)
+    return generic(0)
+}
+"#;
+
+fn returned_dump() -> String {
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", RETURNED_SRC)]);
+    let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("checks");
+    assert!(errors.is_empty(), "{errors:?}");
+    text
+}
+
+#[test]
+fn a_return_of_a_result_has_a_site_and_nothing_else_has() {
+    let ir = returned_dump();
+    let plain = func(&ir, "plain");
+    // Each `return` of the `Result` is wrapped, an `Ok` too: only the arm decides at run time.
+    assert_eq!(plain.matches("returned(").count(), 2, "{plain}");
+    assert!(plain.contains("site[returned main:6:9 in main/plain]"), "{plain}");
+    assert!(plain.contains("site[returned main:8:5 in main/plain]"), "{plain}");
+    assert_eq!(func(&ir, "only_ok").matches("returned(").count(), 1);
+    // The return type decides: a type variable, an optional and an `Int` add nothing.
+    for name in ["fn main/generic", "fn main/optional(", "fn main/count("] {
+        let start = ir.find(name).unwrap_or_else(|| panic!("no `{name}` in\n{ir}"));
+        let rest = &ir[start..];
+        assert!(!rest[..rest.find("\n}\n").unwrap()].contains("returned("), "{name}\n{ir}");
+    }
+    let lambdas = func(&ir, "lambdas");
+    assert!(lambdas.matches("returned(").count() >= 1, "{lambdas}");
+    assert!(lambdas.contains(".<lambda>]"), "{lambdas}");
 }

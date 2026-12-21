@@ -159,7 +159,7 @@ fn expr(e: &mut Expr, f: &mut impl FnMut(&mut Expr)) {
         | ExprKind::DropMut { value }
         | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
-        | ExprKind::CarryTrace { value, .. }
+        | ExprKind::CarryTrace { value, .. } | ExprKind::Returned { value, .. }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
         | ExprKind::Spread { value } => expr(value, f),
@@ -539,7 +539,7 @@ fn expr_tys(e: &mut Expr, f: &mut impl FnMut(&mut Ty)) {
         | ExprKind::DropMut { value }
         | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
-        | ExprKind::CarryTrace { value, .. }
+        | ExprKind::CarryTrace { value, .. } | ExprKind::Returned { value, .. }
         | ExprKind::Widen { value }
         | ExprKind::Spread { value } => expr_tys(value, f),
         ExprKind::Tuple(xs) | ExprKind::List(xs) | ExprKind::Array(xs) | ExprKind::Concat(xs) => exprs_tys(xs, f),
@@ -709,6 +709,8 @@ fn expr_lists(e: &mut Expr, f: &mut impl FnMut(&mut Vec<Stmt>)) {
             }
         }
         ExprKind::Lambda { body, .. } | ExprKind::Try { body, .. } | ExprKind::WaitFor { body, .. } => block_lists(body, f),
+        // [error-trace-returned] A returned value that is a `when` or an `if`.
+        ExprKind::Returned { value, .. } => expr_lists(value, f),
         _ => {}
     }
 }

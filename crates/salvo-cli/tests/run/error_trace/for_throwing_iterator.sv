@@ -34,7 +34,7 @@ fn main() [use] {
 }
 //= stdout
 //= too big: 3
-//= throw    main:7:9    in main/check
-//= call     main:15:21  in main/total
-//= call     main:22:19  in main/main
-//= caught   main:22:13  in main/main
+//= thrown    main:7:9    in main/check
+//= called    main:15:21  in main/total
+//= called    main:22:19  in main/main
+//= caught    main:22:13  in main/main

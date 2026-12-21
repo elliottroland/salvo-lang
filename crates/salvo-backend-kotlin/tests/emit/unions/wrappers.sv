@@ -15,10 +15,10 @@ type Precise = Yes Str | NoStr Str | NoBool Bool
 fn parse_age(input: Int) -> Result<Int, Str> {
     if input >= 0 {
         // Wrap at return boundaries, positional arm identity.
-        //~ emits: return salvo.std.core.result.Result.Ok<Int, String>(input)
+        //~ emits: salvo.std.core.result.Result.Ok<Int, String>(input)
         return Ok(input)
     }
-    //~ emits: return salvo.std.core.result.Result.Err<Int, String>("negative age")
+    //~ emits: salvo.std.core.result.Result.Err<Int, String>("negative age")
     return Err("negative age")
 }
 

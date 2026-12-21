@@ -21,7 +21,7 @@ const CAUSES: u32 = 16;
 
 struct Node {
     element: &'static str,
-    /// The element is printed as a `throw`: a rethrow that found no trace to continue.
+    /// The element is printed as `thrown`: a rethrow that found no trace to continue.
     fresh: bool,
     prev: Option<Arc<Node>>,
     /// The nodes from this one to the oldest.
@@ -175,7 +175,7 @@ impl Trace {
     }
 
     /// [error-trace-continue] `r ?: throw(_)`: the trace of `r` with `element` added, or, for an `Err`
-    /// written by hand, a trace that starts there (printed as a `throw`).
+    /// written by hand, a trace that starts there (printed as `thrown`).
     pub fn continued(&self, element: &'static str) -> Trace {
         if self.0.is_none() {
             return Trace::first(element, true, None);
@@ -192,7 +192,7 @@ impl Trace {
         while let Some(n) = at {
             let mut parts = n.element.splitn(3, '\u{1f}');
             let kind = parts.next().unwrap_or("");
-            let kind = if n.fresh { "throw" } else { kind };
+            let kind = if n.fresh { "thrown" } else { kind };
             out.push([kind.to_string(), parts.next().unwrap_or("").to_string(), parts.next().unwrap_or("").to_string()]);
             at = n.prev.clone();
         }

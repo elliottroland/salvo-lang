@@ -440,10 +440,10 @@ pub fn open_lines(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams
     return if matches!(opened, crate::std_core_result::Result::Err(_, ..)) {
         let __trace3_: crate::trace::Trace = (opened).__trace_();
         let mut opened__1_ = match opened { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-        return (crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
+        return ((crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone())).returned_("returned\u{1f}std/fs:349:13\u{1f}std/fs/open_lines");
     } else if matches!(opened, crate::std_core_result::Result::Ok(_)) {
         let mut opened_ok = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-        return crate::std_core_result::Result::Ok(crate::std_stream::lines(opened_ok));
+        return (crate::std_core_result::Result::Ok(crate::std_stream::lines(opened_ok))).returned_("returned\u{1f}std/fs:352:13\u{1f}std/fs/open_lines");
     } else {
         panic!("salvo: unhandled union arm at std/fs:347:5");
     };
@@ -454,10 +454,10 @@ pub fn open_chunks(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Stream
     return if matches!(opened, crate::std_core_result::Result::Err(_, ..)) {
         let __trace3_: crate::trace::Trace = (opened).__trace_();
         let mut opened__1_ = match opened { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-        return (crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
+        return ((crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone())).returned_("returned\u{1f}std/fs:394:13\u{1f}std/fs/open_chunks");
     } else if matches!(opened, crate::std_core_result::Result::Ok(_)) {
         let mut opened_ok2 = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-        return crate::std_core_result::Result::Ok(crate::std_stream::chunks(opened_ok2, size));
+        return (crate::std_core_result::Result::Ok(crate::std_stream::chunks(opened_ok2, size))).returned_("returned\u{1f}std/fs:397:13\u{1f}std/fs/open_chunks");
     } else {
         panic!("salvo: unhandled union arm at std/fs:392:5");
     };
@@ -468,7 +468,7 @@ pub fn read_to_str(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Stream
     return if matches!(opened, crate::std_core_result::Result::Err(_, ..)) {
         let __trace3_: crate::trace::Trace = (opened).__trace_();
         let mut opened__1_ = match opened { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-        return (crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
+        return ((crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone())).returned_("returned\u{1f}std/fs:431:13\u{1f}std/fs/read_to_str");
     } else if matches!(opened, crate::std_core_result::Result::Ok(_)) {
         let mut opened_ok3 = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut s: crate::std_stream::InStream = opened_ok3;
@@ -480,15 +480,15 @@ pub fn read_to_str(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Stream
                 let mut closed_err = match closed { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
                 crate::std_core_checked::ignore::<crate::std_stream::StreamError>(closed_err);
             };
-            return crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(content_err), crate::trace::Trace::none());
+            return (crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(content_err), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs:444:21\u{1f}std/fs/read_to_str");
         } else if matches!(content, crate::std_core_result::Result::Ok(_)) {
             let mut content_ok = match content { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.in_close(s);
             if matches!(closed, crate::std_core_result::Result::Err(_, ..)) {
                 let mut closed_err2 = match closed { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-                return crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(closed_err2), crate::trace::Trace::none());
+                return (crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(closed_err2), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs:449:25\u{1f}std/fs/read_to_str");
             };
-            return crate::std_core_result::Result::Ok(content_ok);
+            return (crate::std_core_result::Result::Ok(content_ok)).returned_("returned\u{1f}std/fs:451:21\u{1f}std/fs/read_to_str");
         } else {
             panic!("salvo: unhandled union arm at std/fs:436:13");
         }
@@ -502,7 +502,7 @@ pub fn read_lines(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams
     return if matches!(opened, crate::std_core_result::Result::Err(_, ..)) {
         let __trace3_: crate::trace::Trace = (opened).__trace_();
         let mut opened__1_ = match opened { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-        return (crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
+        return ((crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone())).returned_("returned\u{1f}std/fs:484:13\u{1f}std/fs/read_lines");
     } else if matches!(opened, crate::std_core_result::Result::Ok(_)) {
         let mut opened_ok4 = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut p: crate::std_stream::Lines = crate::std_stream::lines(opened_ok4);
@@ -520,10 +520,10 @@ pub fn read_lines(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams
         let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = crate::std_stream::Lines_close(streams_, p);
         if matches!(closed, crate::std_core_result::Result::Err(_, ..)) {
             let mut closed_err3 = match closed { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(closed_err3), crate::trace::Trace::none());
+            return (crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(closed_err3), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs:494:17\u{1f}std/fs/read_lines");
         };
         let mut done: Vec<String> = out.clone();
-        return crate::std_core_result::Result::Ok(done);
+        return (crate::std_core_result::Result::Ok(done)).returned_("returned\u{1f}std/fs:497:13\u{1f}std/fs/read_lines");
     } else {
         panic!("salvo: unhandled union arm at std/fs:482:5");
     };
@@ -534,7 +534,7 @@ pub fn write_str(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams,
     return if matches!(opened, crate::std_core_result::Result::Err(_, ..)) {
         let __trace3_: crate::trace::Trace = (opened).__trace_();
         let mut opened__1_ = match opened { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-        return (crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
+        return ((crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone())).returned_("returned\u{1f}std/fs:524:13\u{1f}std/fs/write_str");
     } else if matches!(opened, crate::std_core_result::Result::Ok(_)) {
         let mut opened_ok5 = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut s: crate::std_stream::OutStream = opened_ok5;
@@ -542,9 +542,9 @@ pub fn write_str(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams,
         let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.out_close(s);
         if matches!(closed, crate::std_core_result::Result::Err(_, ..)) {
             let mut closed_err4 = match closed { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(closed_err4), crate::trace::Trace::none());
+            return (crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(closed_err4), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs:531:17\u{1f}std/fs/write_str");
         };
-        return crate::std_core_result::Result::Ok(written);
+        return (crate::std_core_result::Result::Ok(written)).returned_("returned\u{1f}std/fs:533:13\u{1f}std/fs/write_str");
     } else {
         panic!("salvo: unhandled union arm at std/fs:522:5");
     };
@@ -555,7 +555,7 @@ pub fn read_to_bytes(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Stre
     return if matches!(opened, crate::std_core_result::Result::Err(_, ..)) {
         let __trace3_: crate::trace::Trace = (opened).__trace_();
         let mut opened__1_ = match opened { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-        return (crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
+        return ((crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone())).returned_("returned\u{1f}std/fs:560:13\u{1f}std/fs/read_to_bytes");
     } else if matches!(opened, crate::std_core_result::Result::Ok(_)) {
         let mut opened_ok6 = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut s: crate::std_stream::InStream = opened_ok6;
@@ -568,15 +568,15 @@ pub fn read_to_bytes(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Stre
                 let mut closed_err5 = match closed { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
                 crate::std_core_checked::ignore::<crate::std_stream::StreamError>(closed_err5);
             };
-            return crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(filling_err), crate::trace::Trace::none());
+            return (crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(filling_err), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs:571:17\u{1f}std/fs/read_to_bytes");
         };
         let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.in_close(s);
         if matches!(closed, crate::std_core_result::Result::Err(_, ..)) {
             let mut closed_err6 = match closed { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(closed_err6), crate::trace::Trace::none());
+            return (crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(closed_err6), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs:575:17\u{1f}std/fs/read_to_bytes");
         };
         let mut done: crate::std_core_bytes::Bytes = buf.clone();
-        return crate::std_core_result::Result::Ok(done);
+        return (crate::std_core_result::Result::Ok(done)).returned_("returned\u{1f}std/fs:578:13\u{1f}std/fs/read_to_bytes");
     } else {
         panic!("salvo: unhandled union arm at std/fs:558:5");
     };
@@ -587,7 +587,7 @@ pub fn write_bytes_to(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Str
     return if matches!(opened, crate::std_core_result::Result::Err(_, ..)) {
         let __trace3_: crate::trace::Trace = (opened).__trace_();
         let mut opened__1_ = match opened { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-        return (crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
+        return ((crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone())).returned_("returned\u{1f}std/fs:602:13\u{1f}std/fs/write_bytes_to");
     } else if matches!(opened, crate::std_core_result::Result::Ok(_)) {
         let mut opened_ok7 = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut s: crate::std_stream::OutStream = opened_ok7;
@@ -595,9 +595,9 @@ pub fn write_bytes_to(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Str
         let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.out_close(s);
         if matches!(closed, crate::std_core_result::Result::Err(_, ..)) {
             let mut closed_err7 = match closed { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(closed_err7), crate::trace::Trace::none());
+            return (crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(closed_err7), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs:609:17\u{1f}std/fs/write_bytes_to");
         };
-        return crate::std_core_result::Result::Ok(written);
+        return (crate::std_core_result::Result::Ok(written)).returned_("returned\u{1f}std/fs:611:13\u{1f}std/fs/write_bytes_to");
     } else {
         panic!("salvo: unhandled union arm at std/fs:600:5");
     };
@@ -608,7 +608,7 @@ pub fn copy_file(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams,
     return if matches!(opened, crate::std_core_result::Result::Err(_, ..)) {
         let __trace3_: crate::trace::Trace = (opened).__trace_();
         let mut opened__1_ = match opened { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-        return (crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
+        return ((crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone())).returned_("returned\u{1f}std/fs:643:13\u{1f}std/fs/copy_file");
     } else if matches!(opened, crate::std_core_result::Result::Ok(_)) {
         let mut opened_ok8 = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut s: crate::std_stream::InStream = opened_ok8;
@@ -621,7 +621,7 @@ pub fn copy_file(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams,
                 let mut closed_err8 = match closed { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
                 crate::std_core_checked::ignore::<crate::std_stream::StreamError>(closed_err8);
             };
-            return (crate::std_core_result::Result::Err(created__2_, crate::trace::Trace::none())).with_trace_(__trace8_.clone());
+            return ((crate::std_core_result::Result::Err(created__2_, crate::trace::Trace::none())).with_trace_(__trace8_.clone())).returned_("returned\u{1f}std/fs:654:21\u{1f}std/fs/copy_file");
         } else if matches!(created, crate::std_core_result::Result::Ok(_)) {
             let mut created_ok = match created { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             let mut w: crate::std_stream::OutStream = created_ok;
@@ -638,7 +638,7 @@ pub fn copy_file(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams,
                     let mut shut_s_err = match shut_s { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
                     crate::std_core_checked::ignore::<crate::std_stream::StreamError>(shut_s_err);
                 };
-                return crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(moved_err), crate::trace::Trace::none());
+                return (crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(moved_err), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs:672:29\u{1f}std/fs/copy_file");
             } else if matches!(moved, crate::std_core_result::Result::Ok(_)) {
                 let mut moved_ok = match &moved { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
                 if matches!(shut_w, crate::std_core_result::Result::Err(_, ..)) {
@@ -647,13 +647,13 @@ pub fn copy_file(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams,
                         let mut shut_s_err2 = match shut_s { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
                         crate::std_core_checked::ignore::<crate::std_stream::StreamError>(shut_s_err2);
                     };
-                    return crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(shut_w_err2), crate::trace::Trace::none());
+                    return (crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(shut_w_err2), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs:679:33\u{1f}std/fs/copy_file");
                 };
                 if matches!(shut_s, crate::std_core_result::Result::Err(_, ..)) {
                     let mut shut_s_err3 = match shut_s { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-                    return crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(shut_s_err3), crate::trace::Trace::none());
+                    return (crate::std_core_result::Result::Err(crate::std_fs::fs_stream_error(shut_s_err3), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs:682:33\u{1f}std/fs/copy_file");
                 };
-                return crate::std_core_result::Result::Ok(moved_ok);
+                return (crate::std_core_result::Result::Ok(moved_ok)).returned_("returned\u{1f}std/fs:684:29\u{1f}std/fs/copy_file");
             } else {
                 panic!("salvo: unhandled union arm at std/fs:664:21");
             }

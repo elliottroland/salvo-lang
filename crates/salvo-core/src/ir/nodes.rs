@@ -34,23 +34,26 @@ impl Local {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HopKind {
     /// A `throw` that starts a trace.
-    Throw,
+    Thrown,
     /// A call of a function or fn value that may throw.
-    Call,
+    Called,
     /// The `try` that catches a failure.
     Caught,
     /// A `throw` that continues the trace of a `Result` [error-trace-continue].
-    Rethrow,
+    Rethrown,
+    /// A `return` or a final expression that hands a failing `Result` to its caller [error-trace-returned].
+    Returned,
 }
 
 impl HopKind {
     /// The word the element is printed with.
     pub fn word(self) -> &'static str {
         match self {
-            HopKind::Throw => "throw",
-            HopKind::Call => "call",
+            HopKind::Thrown => "thrown",
+            HopKind::Called => "called",
             HopKind::Caught => "caught",
-            HopKind::Rethrow => "rethrow",
+            HopKind::Rethrown => "rethrown",
+            HopKind::Returned => "returned",
         }
     }
 }
@@ -1022,6 +1025,11 @@ pub enum ExprKind {
     /// narrowing's trace, or removes the node when no narrowing of an `Err` arm explains it.
     /// `ty` is `value`'s.
     CarryTrace { value: Box<Expr>, source: TraceSource },
+    /// [error-trace-returned] The value a `return` or a lambda's final expression hands to its
+    /// caller, in a function or lambda whose return type is std's `Result`: a failing `Result`
+    /// leaves with `site` added to its trace (a trace started there for an `Err` written by hand);
+    /// an `Ok` is the same value. `ty` is `value`'s.
+    Returned { value: Box<Expr>, site: Hop },
     /// [ir-coerce] a value placed into an optional's present arm (`ty` is
     /// the optional): Rust's `Some`, nothing on Kotlin.
     Present { value: Box<Expr> },

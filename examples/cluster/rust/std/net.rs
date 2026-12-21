@@ -2319,7 +2319,7 @@ impl MemTransport {
 impl crate::std_net::__Stateless_Transport_ for MemTransport {
     fn listen(&self, at: &crate::std_net::NodeEndpoint, sink: usize) -> crate::std_core_result::Result<(), crate::std_net::NetError> {
         crate::scheduler::salvo_send_wire(self.net, crate::std_net::__Msg_MemNet_::Attach((at).clone(), sink), crate::std_net::__PROTO_MemNet_);
-        return crate::std_core_result::Result::Ok(());
+        return (crate::std_core_result::Result::Ok(())).returned_("returned\u{1f}std/net:2145:9\u{1f}std/net/MemTransport.listen");
     }
     fn unlisten(&self, at: &crate::std_net::NodeEndpoint) {
         crate::scheduler::salvo_send_wire(self.net, crate::std_net::__Msg_MemNet_::Detach((at).clone()), crate::std_net::__PROTO_MemNet_);
@@ -2332,11 +2332,11 @@ impl crate::std_net::__Stateless_Transport_ for MemTransport {
             *crate::scheduler::salvo_wait(__wid_).downcast::<Option<usize>>().expect("the awaited answer")
         };
         if sink.is_none() {
-            return crate::std_core_result::Result::Err(crate::std_net::NetError::Unreachable(crate::std_net::Unreachable { to: (to).clone() }), crate::trace::Trace::none());
+            return (crate::std_core_result::Result::Err(crate::std_net::NetError::Unreachable(crate::std_net::Unreachable { to: (to).clone() }), crate::trace::Trace::none())).returned_("returned\u{1f}std/net:2157:13\u{1f}std/net/MemTransport.deliver");
         };
         let mut sink_some2 = sink.unwrap();
         crate::scheduler::salvo_send_wire(sink_some2, crate::std_net::__Msg_Inbound_::ReceiveFrame((self.me).clone(), frame), crate::std_net::__PROTO_Inbound_);
-        return crate::std_core_result::Result::Ok(());
+        return (crate::std_core_result::Result::Ok(())).returned_("returned\u{1f}std/net:2161:9\u{1f}std/net/MemTransport.deliver");
     }
     fn local_endpoint(&self) -> crate::std_net::NodeEndpoint {
         return (self.me).clone();

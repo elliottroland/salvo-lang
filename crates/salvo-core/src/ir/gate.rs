@@ -525,7 +525,7 @@ fn expr(x: &Expr, e: &mut impl FnMut(&Expr), t: &mut impl FnMut(&Ty)) {
         | ExprKind::DropMut { value }
         | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
-        | ExprKind::CarryTrace { value, .. }
+        | ExprKind::CarryTrace { value, .. } | ExprKind::Returned { value, .. }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
         | ExprKind::Spread { value } => expr(value, e, t),

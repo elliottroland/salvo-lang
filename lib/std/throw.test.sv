@@ -27,7 +27,7 @@ test "one line per element, innermost first, in three columns" {
         element(Called, "config:10:12", "config/load"),
         element(Caught, "config/test:2:16", "test \"loads a port\""),
     ), 0)
-    expect_eq(t.to_str(), "throw    config:6:5        in config/read_port\ncall     config:10:12      in config/load\ncaught   config/test:2:16  in test \"loads a port\"")
+    expect_eq(t.to_str(), "thrown    config:6:5        in config/read_port\ncalled    config:10:12      in config/load\ncaught    config/test:2:16  in test \"loads a port\"")
 }
 
 test "each kind prints its word" {
@@ -35,9 +35,10 @@ test "each kind prints its word" {
         element(Thrown, "a:1:1", "a/f"),
         element(Called, "a:2:1", "a/g"),
         element(Rethrown, "a:3:1", "a/h"),
-        element(Caught, "a:4:1", "a/main"),
+        element(Returned, "a:4:1", "a/i"),
+        element(Caught, "a:5:1", "a/main"),
     ), 0)
-    expect_eq(t.to_str(), "throw    a:1:1  in a/f\ncall     a:2:1  in a/g\nrethrow  a:3:1  in a/h\ncaught   a:4:1  in a/main")
+    expect_eq(t.to_str(), "thrown    a:1:1  in a/f\ncalled    a:2:1  in a/g\nrethrown  a:3:1  in a/h\nreturned  a:4:1  in a/i\ncaught    a:5:1  in a/main")
 }
 
 test "a cause follows its trace, flush left, with its own column widths" {
@@ -48,7 +49,7 @@ test "a cause follows its trace, flush left, with its own column widths" {
         cause: cause,
         causes_omitted: 0,
     }
-    expect_eq(t.to_str(), "throw    app:3:5   in app/load\ncaught   app:8:13  in app/main\ncaused by:\nthrow    lib/deep:120:9  in lib/deep/parse")
+    expect_eq(t.to_str(), "thrown    app:3:5   in app/load\ncaught    app:8:13  in app/main\ncaused by:\nthrown    lib/deep:120:9  in lib/deep/parse")
 }
 
 test "omitted elements show as one line after the innermost sixteen" {
@@ -60,9 +61,9 @@ test "omitted elements show as one line after the innermost sixteen" {
     // The place column is as wide as the longest place, `m:10002:1`, plus two.
     let lines = t.to_str().split("\n")
     expect_eq(lines.size(), 64)
-    expect_eq(lines.get(15) ?: "", "call     m:16:1     in m/f16")
+    expect_eq(lines.get(15) ?: "", "called    m:16:1     in m/f16")
     expect_eq(lines.get(16) ?: "", "... 9939 elements ...")
-    expect_eq(lines.get(17) ?: "", "call     m:9956:1   in m/f9956")
+    expect_eq(lines.get(17) ?: "", "called    m:9956:1   in m/f9956")
 }
 
 test "one omitted element is singular" {
@@ -77,17 +78,19 @@ test "one omitted element is singular" {
 test "omitted causes show as one line at the end" {
     let first = ErrorTrace { elements: List(element(Thrown, "a:1:1", "a/f")), omitted: 0, cause: None, causes_omitted: 0 }
     let two = ErrorTrace { elements: List(element(Thrown, "a:2:1", "a/g")), omitted: 0, cause: first, causes_omitted: 2 }
-    expect_eq(two.to_str(), "throw    a:2:1  in a/g\ncaused by:\nthrow    a:1:1  in a/f\n... 2 causes ...")
+    expect_eq(two.to_str(), "thrown    a:2:1  in a/g\ncaused by:\nthrown    a:1:1  in a/f\n... 2 causes ...")
     let one = ErrorTrace { elements: List(element(Thrown, "a:2:1", "a/g")), omitted: 0, cause: None, causes_omitted: 1 }
-    expect_eq(one.to_str(), "throw    a:2:1  in a/g\n... 1 cause ...")
+    expect_eq(one.to_str(), "thrown    a:2:1  in a/g\n... 1 cause ...")
 }
 
 test "a runtime's flat parts become the nested trace" {
-    let parts = List("$", "3", "#", "0", "throw", "a:1:1", "a/f", "#", "5", "throw", "a:2:1", "a/g", "caught", "a:3:1", "a/main")
+    let parts = List("$", "3", "#", "0", "thrown", "a:1:1", "a/f", "#", "5", "thrown", "a:2:1", "a/g", "returned", "a:3:1", "a/h", "caught", "a:4:1", "a/main")
     let t = error_trace_of_parts(parts) ?: unreachable!()
     expect_eq(t.causes_omitted, 3)
     expect_eq(t.omitted, 5)
-    expect_eq(t.elements.size(), 2)
+    expect_eq(t.elements.size(), 3)
+    let lines = t.to_str().split("\n")
+    expect_eq(lines.get(1) ?: "", "returned  a:3:1  in a/h")
     let cause = t.cause ?: unreachable!()
     expect_eq(cause.elements.size(), 1)
     expect_eq(cause.causes_omitted, 0)

@@ -278,8 +278,8 @@ test lists :: the buggy sum adds everything ... FAILED
     expected 2, got 0
     falsified after 2 of 100 runs, shrunk 19 times
       xs = [0, 0, 0, 2]
-    throw    std/test:154:9  in std/test/expect_eq
-    call     lists/test:6:5  in test "the buggy sum adds everything"
+    thrown    std/test:154:9  in std/test/expect_eq
+    called    lists/test:6:5  in test "the buggy sum adds everything"
     re-run: salvo test "lists :: the buggy sum adds everything" --arg seed=-6174850918687595106
 ```
 
@@ -554,13 +554,13 @@ test "port is 80" {
 ```text
 test config :: port is 80 ... FAILED
     expected 80, got 8080
-    throw    std/test:154:9   in std/test/expect_eq
-    call     config/test:3:5  in test "port is 80"
+    thrown    std/test:154:9   in std/test/expect_eq
+    called    config/test:3:5  in test "port is 80"
 ```
 
-Each line is an element of the trace, innermost first: the kind (`throw`,
-`call`, `caught` or `rethrow`), the module, line and column, and the function
-that holds the place. The kind column is nine characters wide and the place
+Each line is an element of the trace, innermost first: the kind (`thrown`,
+`called`, `caught`, `rethrown` or `returned`), the module, line and column, and
+the function that holds the place. The kind column is ten characters wide and the place
 column as wide as the longest place plus two, so the lines align. A test's own
 function is `test "name"`.
 
@@ -572,12 +572,12 @@ shows both paths, the new failure first and its cause after `caused by:`:
 ```text
 test config :: loads a port ... FAILED
     bad config: not a number: 80x
-    throw    config:17:22      in config/load_checked
-    call     config/test:2:16  in test "loads a port"
+    thrown    config:17:22      in config/load_checked
+    called    config/test:2:16  in test "loads a port"
     caused by:
-    throw    config:6:5    in config/read_port
-    call     config:14:24  in config/load_checked
-    caught   config:14:18  in config/load_checked
+    thrown    config:6:5    in config/read_port
+    called    config:14:24  in config/load_checked
+    caught    config:14:18  in config/load_checked
 ```
 
 A trace of more than 64 elements prints its innermost 16, a line

@@ -1686,7 +1686,7 @@ class __Actor_MemNetwork_(private val handler: MemNetwork) : salvo.SalvoActor {
 class MemTransport(private val me: NodeEndpoint, private val net: Int) : Transport {
     override fun listen(at: NodeEndpoint, sink: Int): salvo.std.core.result.Result<Unit, NetError> {
         salvo.SalvoSched.sendWire(net, __Msg_MemNet_.Attach(at, sink), __PROTO_MemNet_, __Codec___Msg_MemNet__)
-        return salvo.std.core.result.Result.Ok<Unit, NetError>(Unit)
+        return salvo.returnedAt<salvo.std.core.result.Result<Unit, NetError>>(salvo.std.core.result.Result.Ok<Unit, NetError>(Unit), "returned\u001Fstd/net:2145:9\u001Fstd/net/MemTransport.listen")
     }
     override fun unlisten(at: NodeEndpoint) {
         salvo.SalvoSched.sendWire(net, __Msg_MemNet_.Detach(at), __PROTO_MemNet_, __Codec___Msg_MemNet__)
@@ -1700,11 +1700,11 @@ class MemTransport(private val me: NodeEndpoint, private val net: Int) : Transpo
             salvo.SalvoSched.awaitReply(__wid_) as Int?
         }
         if ((sink == null)) {
-            return salvo.std.core.result.Result.Err<Unit, NetError>(NetError.Unreachable(Unreachable(to = to)))
+            return salvo.returnedAt<salvo.std.core.result.Result<Unit, NetError>>(salvo.std.core.result.Result.Err<Unit, NetError>(NetError.Unreachable(Unreachable(to = to))), "returned\u001Fstd/net:2157:13\u001Fstd/net/MemTransport.deliver")
         }
         val sinkSome2: Int = sink!!
         salvo.SalvoSched.sendWire(sinkSome2, __Msg_Inbound_.ReceiveFrame(me, frame), __PROTO_Inbound_, __Codec___Msg_Inbound__)
-        return salvo.std.core.result.Result.Ok<Unit, NetError>(Unit)
+        return salvo.returnedAt<salvo.std.core.result.Result<Unit, NetError>>(salvo.std.core.result.Result.Ok<Unit, NetError>(Unit), "returned\u001Fstd/net:2161:9\u001Fstd/net/MemTransport.deliver")
     }
     override fun localEndpoint(): NodeEndpoint {
         return me

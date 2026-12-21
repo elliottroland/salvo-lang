@@ -123,18 +123,18 @@ impl crate::std_fs::__Stateful_Fs_ for MemFs {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         let mut content: Option<&crate::std_core_bytes::Bytes> = { match crate::std_core_map::Map_get_platform_(&self.files, &path_text, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])) { Some(__l1__) => Some(&self.files[__l1__]), None => None } };
         if content.is_none() {
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(crate::std_fs::FsError::NotFound(crate::std_fs::NotFound { path: (path_text).to_string() })), crate::trace::Trace::none());
+            return (crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(crate::std_fs::FsError::NotFound(crate::std_fs::NotFound { path: (path_text).to_string() })), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs/mem:120:13\u{1f}std/fs/mem/MemFs.open_read");
         };
         let mut handle: i64 = crate::std_stream::fresh_handle();
         let mut content_some = content.unwrap();
         crate::std_core_map::put_platform_::<i64, crate::std_fs_mem::MemRead>(&mut self.reads, handle, crate::std_fs_mem::MemRead { source: (path_text).to_string(), data: (content_some).clone(), at: 0i32, failed: false }, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
-        return crate::std_core_result::Result::Ok(crate::std_stream::InStream { handle: handle });
+        return (crate::std_core_result::Result::Ok(crate::std_stream::InStream { handle: handle })).returned_("returned\u{1f}std/fs/mem:125:9\u{1f}std/fs/mem/MemFs.open_read");
     }
     fn open_read_at(&mut self, path: &crate::std_fs_path::Path, offset: i64) -> crate::std_core_result::Result<crate::std_stream::InStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         let mut content: Option<&crate::std_core_bytes::Bytes> = { match crate::std_core_map::Map_get_platform_(&self.files, &path_text, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])) { Some(__l1__) => Some(&self.files[__l1__]), None => None } };
         if content.is_none() {
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(crate::std_fs::FsError::NotFound(crate::std_fs::NotFound { path: (path_text).to_string() })), crate::trace::Trace::none());
+            return (crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(crate::std_fs::FsError::NotFound(crate::std_fs::NotFound { path: (path_text).to_string() })), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs/mem:132:13\u{1f}std/fs/mem/MemFs.open_read_at");
         };
         let mut at: i32 = ((offset) as i32);
         if (at < 0i32) {
@@ -147,14 +147,14 @@ impl crate::std_fs::__Stateful_Fs_ for MemFs {
         };
         let mut handle: i64 = crate::std_stream::fresh_handle();
         crate::std_core_map::put_platform_::<i64, crate::std_fs_mem::MemRead>(&mut self.reads, handle, crate::std_fs_mem::MemRead { source: (path_text).to_string(), data: (content_some2).clone(), at: at, failed: false }, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
-        return crate::std_core_result::Result::Ok(crate::std_stream::InStream { handle: handle });
+        return (crate::std_core_result::Result::Ok(crate::std_stream::InStream { handle: handle })).returned_("returned\u{1f}std/fs/mem:148:9\u{1f}std/fs/mem/MemFs.open_read_at");
     }
     fn open_write(&mut self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<crate::std_stream::OutStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         let mut handle: i64 = crate::std_stream::fresh_handle();
         let mut empty: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(crate::lent::SalvoArray(vec![]));
         crate::std_core_map::put_platform_::<i64, crate::std_fs_mem::MemWrite>(&mut self.writes, handle, crate::std_fs_mem::MemWrite { path: (path_text).to_string(), buffer: empty }, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
-        return crate::std_core_result::Result::Ok(crate::std_stream::OutStream { handle: handle });
+        return (crate::std_core_result::Result::Ok(crate::std_stream::OutStream { handle: handle })).returned_("returned\u{1f}std/fs/mem:156:9\u{1f}std/fs/mem/MemFs.open_write");
     }
     fn open_append(&mut self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<crate::std_stream::OutStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
@@ -167,7 +167,7 @@ impl crate::std_fs::__Stateful_Fs_ for MemFs {
         };
         let mut handle: i64 = crate::std_stream::fresh_handle();
         crate::std_core_map::put_platform_::<i64, crate::std_fs_mem::MemWrite>(&mut self.writes, handle, crate::std_fs_mem::MemWrite { path: (path_text).to_string(), buffer: start }, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
-        return crate::std_core_result::Result::Ok(crate::std_stream::OutStream { handle: handle });
+        return (crate::std_core_result::Result::Ok(crate::std_stream::OutStream { handle: handle })).returned_("returned\u{1f}std/fs/mem:170:9\u{1f}std/fs/mem/MemFs.open_append");
     }
     fn exists(&mut self, path: &crate::std_fs_path::Path) -> bool {
         let mut path_text: String = crate::std_fs_path::to_str(path);
@@ -181,20 +181,20 @@ impl crate::std_fs::__Stateful_Fs_ for MemFs {
         let mut content: Option<&crate::std_core_bytes::Bytes> = { match crate::std_core_map::Map_get_platform_(&self.files, &path_text, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])) { Some(__l1__) => Some(&self.files[__l1__]), None => None } };
         if content.is_none() {
             if crate::std_fs_mem::fs_has_children(&self.files, &path_text) {
-                return crate::std_core_result::Result::Ok(crate::std_fs::FileInfo { size: 0i64, is_dir: true });
+                return (crate::std_core_result::Result::Ok(crate::std_fs::FileInfo { size: 0i64, is_dir: true })).returned_("returned\u{1f}std/fs/mem:186:17\u{1f}std/fs/mem/MemFs.metadata");
             };
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(crate::std_fs::FsError::NotFound(crate::std_fs::NotFound { path: (path_text).to_string() })), crate::trace::Trace::none());
+            return (crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(crate::std_fs::FsError::NotFound(crate::std_fs::NotFound { path: (path_text).to_string() })), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs/mem:188:13\u{1f}std/fs/mem/MemFs.metadata");
         };
         let mut content_some3 = content.unwrap();
-        return crate::std_core_result::Result::Ok(crate::std_fs::FileInfo { size: ((crate::std_core_bytes::size_platform_(content_some3)) as i64), is_dir: false });
+        return (crate::std_core_result::Result::Ok(crate::std_fs::FileInfo { size: ((crate::std_core_bytes::size_platform_(content_some3)) as i64), is_dir: false })).returned_("returned\u{1f}std/fs/mem:191:9\u{1f}std/fs/mem/MemFs.metadata");
     }
     fn list_dir(&mut self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<Vec<String>, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         if crate::std_core_map::contains_key_platform_::<String, crate::std_core_bytes::Bytes>(&self.files, &path_text, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])) {
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(crate::std_fs::FsError::NotADirectory(crate::std_fs::NotADirectory { path: (path_text).to_string() })), crate::trace::Trace::none());
+            return (crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(crate::std_fs::FsError::NotADirectory(crate::std_fs::NotADirectory { path: (path_text).to_string() })), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs/mem:197:13\u{1f}std/fs/mem/MemFs.list_dir");
         };
         if !(crate::std_fs_mem::fs_has_children(&self.files, &path_text)) {
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(crate::std_fs::FsError::NotFound(crate::std_fs::NotFound { path: (path_text).to_string() })), crate::trace::Trace::none());
+            return (crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(crate::std_fs::FsError::NotFound(crate::std_fs::NotFound { path: (path_text).to_string() })), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs/mem:200:13\u{1f}std/fs/mem/MemFs.list_dir");
         };
         let mut names: crate::std_core_set::Set<String> = crate::std_core_set::Set_Mut_new_platform_::<String>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
         let mut prefix: String = format!("{}/", path_text);
@@ -224,35 +224,35 @@ impl crate::std_fs::__Stateful_Fs_ for MemFs {
             };
         }
         let mut sorted: Vec<String> = crate::std_core_list::sort::<String>(&crate::std_core_set::to_list_platform_::<String>(&names), &mut |__a0_: &str, __a1_: &str| (Ord::cmp(&__a0_[..], &__a1_[..]) as i32));
-        return crate::std_core_result::Result::Ok(sorted);
+        return (crate::std_core_result::Result::Ok(sorted)).returned_("returned\u{1f}std/fs/mem:221:9\u{1f}std/fs/mem/MemFs.list_dir");
     }
     fn create_dirs(&mut self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
-        return crate::std_core_result::Result::Ok(());
+        return (crate::std_core_result::Result::Ok(())).returned_("returned\u{1f}std/fs/mem:228:9\u{1f}std/fs/mem/MemFs.create_dirs");
     }
     fn delete(&mut self, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut path_text: String = crate::std_fs_path::to_str(path);
         if crate::std_core_map::contains_key_platform_::<String, crate::std_core_bytes::Bytes>(&self.files, &path_text, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])) {
             crate::std_core_map::remove_platform_::<String, crate::std_core_bytes::Bytes>(&mut self.files, &path_text, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
-            return crate::std_core_result::Result::Ok(());
+            return (crate::std_core_result::Result::Ok(())).returned_("returned\u{1f}std/fs/mem:235:13\u{1f}std/fs/mem/MemFs.delete");
         };
         if crate::std_fs_mem::fs_has_children(&self.files, &path_text) {
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(crate::std_fs::FsError::IoError(crate::std_fs::IoError { path: (path_text).to_string(), message: String::from("directory not empty") })), crate::trace::Trace::none());
+            return (crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(crate::std_fs::FsError::IoError(crate::std_fs::IoError { path: (path_text).to_string(), message: String::from("directory not empty") })), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs/mem:238:13\u{1f}std/fs/mem/MemFs.delete");
         };
-        return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(crate::std_fs::FsError::NotFound(crate::std_fs::NotFound { path: (path_text).to_string() })), crate::trace::Trace::none());
+        return (crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(crate::std_fs::FsError::NotFound(crate::std_fs::NotFound { path: (path_text).to_string() })), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs/mem:240:9\u{1f}std/fs/mem/MemFs.delete");
     }
     fn rename_path(&mut self, from: &crate::std_fs_path::Path, to: &crate::std_fs_path::Path) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_fs::FsError>> {
         let mut from_text: String = crate::std_fs_path::to_str(from);
         let mut to_text: String = crate::std_fs_path::to_str(to);
         let mut content: Option<&crate::std_core_bytes::Bytes> = { match crate::std_core_map::Map_get_platform_(&self.files, &from_text, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])) { Some(__l1__) => Some(&self.files[__l1__]), None => None } };
         if content.is_none() {
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(crate::std_fs::FsError::NotFound(crate::std_fs::NotFound { path: (from_text).to_string() })), crate::trace::Trace::none());
+            return (crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_fs::FsError>(crate::std_fs::FsError::NotFound(crate::std_fs::NotFound { path: (from_text).to_string() })), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs/mem:248:13\u{1f}std/fs/mem/MemFs.rename_path");
         };
         let mut content_some4 = content.unwrap();
         let mut bytes: crate::std_core_bytes::Bytes = (content_some4).clone();
         crate::std_core_map::remove_platform_::<String, crate::std_core_bytes::Bytes>(&mut self.files, &from_text, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
         crate::std_core_map::put_platform_::<String, crate::std_core_bytes::Bytes>(&mut self.files, (to_text).to_string(), bytes, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
-        return crate::std_core_result::Result::Ok(());
+        return (crate::std_core_result::Result::Ok(())).returned_("returned\u{1f}std/fs/mem:254:9\u{1f}std/fs/mem/MemFs.rename_path");
     }
 }
 
@@ -261,22 +261,22 @@ impl crate::std_stream::__Stateful_Streams_ for MemFs {
         return crate::std_fs_mem::mem_read_line(&mut self.reads, s.handle);
     }
     fn read_all(&mut self, s: &crate::std_stream::InStream) -> crate::std_core_result::Result<String, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
-        return crate::std_fs_mem::mem_read_all(&mut self.reads, s.handle);
+        return (crate::std_fs_mem::mem_read_all(&mut self.reads, s.handle)).returned_("returned\u{1f}std/fs/mem:265:9\u{1f}std/fs/mem/MemFs.read_all");
     }
     fn read_bytes(&mut self, s: &crate::std_stream::InStream, max: i32) -> crate::std_core_result::Result<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
-        return crate::std_fs_mem::mem_read_bytes(&mut self.reads, s.handle, max);
+        return (crate::std_fs_mem::mem_read_bytes(&mut self.reads, s.handle, max)).returned_("returned\u{1f}std/fs/mem:269:9\u{1f}std/fs/mem/MemFs.read_bytes");
     }
     fn read_to_bytes(&mut self, s: &crate::std_stream::InStream, buf: &mut crate::std_core_bytes::Bytes, max: i32) -> crate::std_core_result::Result<i32, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
         let mut got: crate::std_core_result::Result<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = crate::std_fs_mem::mem_read_bytes(&mut self.reads, s.handle, max);
         return if matches!(got, crate::std_core_result::Result::Err(_, ..)) {
             let __trace3_: crate::trace::Trace = (got).__trace_();
             let mut got__1_ = match got { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-            return (crate::std_core_result::Result::Err(got__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
+            return ((crate::std_core_result::Result::Err(got__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone())).returned_("returned\u{1f}std/fs/mem:280:17\u{1f}std/fs/mem/MemFs.read_to_bytes");
         } else if matches!(got, crate::std_core_result::Result::Ok(_)) {
             let mut got_ok = match &got { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             let mut data = got_ok;
             crate::std_core_bytes::append_platform_(&mut *buf, data);
-            return crate::std_core_result::Result::Ok(crate::std_core_bytes::size_platform_(data));
+            return (crate::std_core_result::Result::Ok(crate::std_core_bytes::size_platform_(data))).returned_("returned\u{1f}std/fs/mem:285:17\u{1f}std/fs/mem/MemFs.read_to_bytes");
         } else {
             panic!("salvo: unhandled union arm at std/fs/mem:278:9");
         };
@@ -286,12 +286,12 @@ impl crate::std_stream::__Stateful_Streams_ for MemFs {
         return if matches!(got, crate::std_core_result::Result::Err(_, ..)) {
             let __trace3_: crate::trace::Trace = (got).__trace_();
             let mut got__1_ = match got { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-            return (crate::std_core_result::Result::Err(got__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
+            return ((crate::std_core_result::Result::Err(got__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone())).returned_("returned\u{1f}std/fs/mem:294:17\u{1f}std/fs/mem/MemFs.read_to_str");
         } else if matches!(got, crate::std_core_result::Result::Ok(_)) {
             let mut got_ok2 = match &got { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             let mut text = got_ok2;
             crate::std_core_string::Str_append_platform_(&mut *buf, text);
-            return crate::std_core_result::Result::Ok(crate::std_core_string::byte_size_platform_(text));
+            return (crate::std_core_result::Result::Ok(crate::std_core_string::byte_size_platform_(text))).returned_("returned\u{1f}std/fs/mem:299:17\u{1f}std/fs/mem/MemFs.read_to_str");
         } else {
             panic!("salvo: unhandled union arm at std/fs/mem:292:9");
         };
@@ -320,9 +320,9 @@ impl crate::std_stream::__Stateful_Streams_ for MemFs {
         let mut source: String = (open.source).to_string();
         crate::std_core_map::remove_platform_::<i64, crate::std_fs_mem::MemRead>(&mut self.reads, s.handle, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
         if failed {
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(crate::std_stream::StreamError::InvalidUtf8(crate::std_stream::InvalidUtf8 { source: source })), crate::trace::Trace::none());
+            return (crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(crate::std_stream::StreamError::InvalidUtf8(crate::std_stream::InvalidUtf8 { source: source })), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs/mem:328:13\u{1f}std/fs/mem/MemFs.in_close");
         };
-        return crate::std_core_result::Result::Ok(());
+        return (crate::std_core_result::Result::Ok(())).returned_("returned\u{1f}std/fs/mem:330:9\u{1f}std/fs/mem/MemFs.in_close");
     }
     fn write(&mut self, s: &crate::std_stream::OutStream, text: &str) -> i64 {
         return crate::std_fs_mem::mem_append(&mut self.writes, s.handle, &crate::std_core_bytes::to_bytes_platform_(text));
@@ -342,13 +342,13 @@ impl crate::std_stream::__Stateful_Streams_ for MemFs {
     fn flush(&mut self, s: &crate::std_stream::OutStream) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
         let mut open: crate::std_fs_mem::MemWrite = crate::std_fs_mem::mem_write_state(&self.writes, s.handle);
         crate::std_core_map::put_platform_::<String, crate::std_core_bytes::Bytes>(&mut self.files, (open.path).to_string(), (open.buffer).clone(), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
-        return crate::std_core_result::Result::Ok(());
+        return (crate::std_core_result::Result::Ok(())).returned_("returned\u{1f}std/fs/mem:389:9\u{1f}std/fs/mem/MemFs.flush");
     }
     fn out_close(&mut self, s: crate::std_stream::OutStream) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
         let mut open: crate::std_fs_mem::MemWrite = crate::std_fs_mem::mem_write_state(&self.writes, s.handle);
         crate::std_core_map::put_platform_::<String, crate::std_core_bytes::Bytes>(&mut self.files, (open.path).to_string(), (open.buffer).clone(), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
         crate::std_core_map::remove_platform_::<i64, crate::std_fs_mem::MemWrite>(&mut self.writes, s.handle, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
-        return crate::std_core_result::Result::Ok(());
+        return (crate::std_core_result::Result::Ok(())).returned_("returned\u{1f}std/fs/mem:396:9\u{1f}std/fs/mem/MemFs.out_close");
     }
     fn receive(&mut self, s: crate::std_stream::InStream, reply: crate::scheduler::SalvoReply) {
         let mut got: crate::std_core_result::Result<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = crate::std_fs_mem::mem_read_bytes(&mut self.reads, s.handle, 65536i32);
@@ -487,7 +487,7 @@ pub fn mem_read_all(reads: &mut crate::std_core_map::Map<i64, crate::std_fs_mem:
     let mut open: crate::std_fs_mem::MemRead = crate::std_fs_mem::mem_read_state(&*reads, handle);
     let mut source: String = (open.source).to_string();
     if open.failed {
-        return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(crate::std_stream::StreamError::InvalidUtf8(crate::std_stream::InvalidUtf8 { source: source })), crate::trace::Trace::none());
+        return (crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(crate::std_stream::StreamError::InvalidUtf8(crate::std_stream::InvalidUtf8 { source: source })), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs/mem:503:9\u{1f}std/fs/mem/mem_read_all");
     };
     let mut bytes: crate::std_core_bytes::Bytes = (open.data).clone();
     let mut end: i32 = crate::std_core_bytes::size_platform_(&bytes);
@@ -503,18 +503,18 @@ pub fn mem_read_all(reads: &mut crate::std_core_map::Map<i64, crate::std_fs_mem:
     let mut text: Option<String> = crate::std_core_bytes::str_of_bytes_platform_(&rest);
     if text.is_none() {
         crate::std_core_map::put_platform_::<i64, crate::std_fs_mem::MemRead>(&mut *reads, handle, crate::std_fs_mem::MemRead { source: (source).to_string(), data: bytes, at: end, failed: true }, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
-        return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(crate::std_stream::StreamError::InvalidUtf8(crate::std_stream::InvalidUtf8 { source: (source).to_string() })), crate::trace::Trace::none());
+        return (crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(crate::std_stream::StreamError::InvalidUtf8(crate::std_stream::InvalidUtf8 { source: (source).to_string() })), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs/mem:511:9\u{1f}std/fs/mem/mem_read_all");
     };
     crate::std_core_map::put_platform_::<i64, crate::std_fs_mem::MemRead>(&mut *reads, handle, crate::std_fs_mem::MemRead { source: (source).to_string(), data: bytes, at: end, failed: false }, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
     let mut t = text.unwrap();
-    return crate::std_core_result::Result::Ok(t);
+    return (crate::std_core_result::Result::Ok(t)).returned_("returned\u{1f}std/fs/mem:515:5\u{1f}std/fs/mem/mem_read_all");
 }
 
 pub fn mem_read_bytes(reads: &mut crate::std_core_map::Map<i64, crate::std_fs_mem::MemRead>, mut handle: i64, mut max: i32) -> crate::std_core_result::Result<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
     let mut open: crate::std_fs_mem::MemRead = crate::std_fs_mem::mem_read_state(&*reads, handle);
     let mut source: String = (open.source).to_string();
     if open.failed {
-        return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(crate::std_stream::StreamError::InvalidUtf8(crate::std_stream::InvalidUtf8 { source: source })), crate::trace::Trace::none());
+        return (crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(crate::std_stream::StreamError::InvalidUtf8(crate::std_stream::InvalidUtf8 { source: source })), crate::trace::Trace::none())).returned_("returned\u{1f}std/fs/mem:527:9\u{1f}std/fs/mem/mem_read_bytes");
     };
     let mut bytes: crate::std_core_bytes::Bytes = (open.data).clone();
     let mut stop: i32 = i32::wrapping_add(open.at, max);
@@ -535,5 +535,5 @@ pub fn mem_read_bytes(reads: &mut crate::std_core_map::Map<i64, crate::std_fs_me
         }
     };
     crate::std_core_map::put_platform_::<i64, crate::std_fs_mem::MemRead>(&mut *reads, handle, crate::std_fs_mem::MemRead { source: (source).to_string(), data: bytes, at: stop, failed: false }, &mut |__a0_: i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: i64, __a1_: i64| ((__a0_) == (__a1_)));
-    return crate::std_core_result::Result::Ok(taken);
+    return (crate::std_core_result::Result::Ok(taken)).returned_("returned\u{1f}std/fs/mem:540:5\u{1f}std/fs/mem/mem_read_bytes");
 }

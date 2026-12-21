@@ -914,7 +914,7 @@ fn throw_returns_a_try_and_try_tests_it() {
         .and_then(|s| s.split("\nfun ").next())
         .unwrap();
     assert!(
-        measure.contains("val n: Int = salvo.orReturn(salvo.main.parse(console_, line)) { __m_ -> return salvo.Try(salvo.thrownPassed(__m_, \"call\\u001Fmain:"),
+        measure.contains("val n: Int = salvo.orReturn(salvo.main.parse(console_, line)) { __m_ -> return salvo.Try(salvo.thrownPassed(__m_, \"called\\u001Fmain:"),
         "expected the message passed on in:\n{measure}"
     );
 }

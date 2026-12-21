@@ -63,7 +63,7 @@ private const val CAUSES = 16
  */
 class Trace internal constructor(
     @JvmField val element: String,
-    /** The element prints as a `throw`: a rethrow that found no trace to continue. */
+    /** The element prints as `thrown`: a rethrow that found no trace to continue. */
     @JvmField val fresh: Boolean,
     @JvmField val prev: Trace?,
     /** The nodes from this one to the oldest. */
@@ -83,6 +83,9 @@ class Cause internal constructor(
 /** std's `Result.Err` holds the trace of a caught failure beside its payload [kt-trace-hidden-field]. */
 interface Traced {
     var trace: Trace?
+
+    /** The same `Err` holding `t`: a new object, so a copy sharing this one keeps its own trace. */
+    fun retraced(t: Trace?): Traced
 }
 
 /** `r` with `t` as its trace; `r` is the `Err` just built. */
@@ -95,6 +98,16 @@ fun <R : Traced> withTrace(r: R, t: Trace?): R {
 fun <R> carriedTrace(r: R, t: Trace?): R {
     (r as? Traced)?.trace = t
     return r
+}
+
+/**
+ * [kt-trace-returned] `r` handed to a caller: an `Err` leaves with `element` added to its trace (a
+ * trace started there when it has none); an `Ok` is the same value.
+ */
+@Suppress("UNCHECKED_CAST")
+fun <R> returnedAt(r: R, element: String): R {
+    if (r !is Traced) return r
+    return r.retraced(tracePush(r.trace, element)) as R
 }
 
 /** [kt-trace-hidden-field] `to` (an `Err` just built) carrying the trace of `from`, an `Err` it replaces. */
@@ -186,7 +199,7 @@ fun traceCause(element: String, cause: Trace?): Trace {
 
 /**
  * `r ?: throw(_)`: the trace of `r` with `element` added, or, for an `Err` written by hand, a
- * trace that starts there (printed as a `throw`).
+ * trace that starts there (printed as `thrown`).
  */
 fun traceContinued(t: Trace?, element: String): Trace {
     if (t == null) return Trace(element, true, null, 1, 0L, null)
@@ -205,7 +218,7 @@ private fun section(nodes: Trace?, out: MutableList<String>) {
     for (i in elements.indices.reversed()) {
         val n = elements[i]
         val parts = n.element.split('\u001F', limit = 3)
-        out.add(if (n.fresh) "throw" else parts[0])
+        out.add(if (n.fresh) "thrown" else parts[0])
         out.add(parts.getOrElse(1) { "" })
         out.add(parts.getOrElse(2) { "" })
     }

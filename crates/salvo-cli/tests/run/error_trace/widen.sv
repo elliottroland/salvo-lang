@@ -41,11 +41,12 @@ fn main() [use] {
     println(ErrorTrace.from(row)?.to_str() ?: "none")
 }
 //= stdout
-//= throw    main:14:5   in main/fail_a
-//= call     main:30:24  in main/main
-//= caught   main:30:18  in main/main
+//= thrown    main:14:5   in main/fail_a
+//= called    main:30:24  in main/main
+//= caught    main:30:18  in main/main
+//= returned  main:25:5   in main/widened
 //= --
-//= throw    main:14:5   in main/fail_a
-//= call     main:21:12  in main/either
-//= call     main:34:21  in main/main
-//= caught   main:34:15  in main/main
+//= thrown    main:14:5   in main/fail_a
+//= called    main:21:12  in main/either
+//= called    main:34:21  in main/main
+//= caught    main:34:15  in main/main

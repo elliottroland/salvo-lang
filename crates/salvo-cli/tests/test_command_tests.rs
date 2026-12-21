@@ -233,9 +233,9 @@ fn the_report_and_its_output_read_the_same_on_both_backends() {
                 test calc :: the annex sees a private helper ... ok (N ms)\n\
                 test calc :: a failure names both values ... FAILED\n\
                 \x20   expected 5, got 4\n\
-                \x20   throw    std/test:N:N    in std/test/expect_eq\n\
-                \x20   call     calc/test:11:5  in test \"a failure names both values\"\n";
-    let failure = "test calc :: a loud failure ... \n  fail line\ntest calc :: a loud failure ... FAILED\n    expected 5, got 4\n    throw    std/test:N:N    in std/test/expect_eq\n    call     calc/test:28:5  in test \"a loud failure\"\n";
+                \x20   thrown    std/test:N:N    in std/test/expect_eq\n\
+                \x20   called    calc/test:11:5  in test \"a failure names both values\"\n";
+    let failure = "test calc :: a loud failure ... \n  fail line\ntest calc :: a loud failure ... FAILED\n    expected 5, got 4\n    thrown    std/test:N:N    in std/test/expect_eq\n    called    calc/test:28:5  in test \"a loud failure\"\n";
     for (backend, tool) in [("rust", "rustc"), ("kotlin", "kotlinc")] {
         if !have(tool) {
             eprintln!("skipping {backend}: {tool} not found on PATH");
@@ -727,59 +727,59 @@ test actor "an actor test" {
     let expected = [
         "test errs :: to_str is the message ... FAILED",
         "    boom 7",
-        "    throw    errs:18:5      in errs/boom",
-        "    call     errs/test:4:5  in test \"to_str is the message\"",
+        "    thrown    errs:18:5      in errs/boom",
+        "    called    errs/test:4:5  in test \"to_str is the message\"",
         "test errs :: no to_str: the name ... FAILED",
         "    Quiet",
-        "    throw    errs:22:5      in errs/quiet",
-        "    call     errs/test:8:5  in test \"no to_str: the name\"",
+        "    thrown    errs:22:5      in errs/quiet",
+        "    called    errs/test:8:5  in test \"no to_str: the name\"",
         "test errs :: a body that throws nothing passes ... ok (N ms)",
         "test errs :: a row: the first member ... FAILED",
         "    boom 1",
-        "    throw    errs:31:9       in errs/either",
-        "    call     errs/test:16:5  in test \"a row: the first member\"",
+        "    thrown    errs:31:9       in errs/either",
+        "    called    errs/test:16:5  in test \"a row: the first member\"",
         "test errs :: a row: the second member ... FAILED",
         "    Quiet",
-        "    throw    errs:34:9       in errs/either",
-        "    call     errs/test:20:5  in test \"a row: the second member\"",
+        "    thrown    errs:34:9       in errs/either",
+        "    called    errs/test:20:5  in test \"a row: the second member\"",
         "test errs :: a row that is not thrown passes ... ok (N ms)",
         "test errs :: a written throw of a Str ... FAILED",
         "    own text",
-        "    throw    errs/test:28:5  in test \"a written throw of a Str\"",
+        "    thrown    errs/test:28:5  in test \"a written throw of a Str\"",
         "test errs :: a Str and a Failure ... FAILED",
         "    second",
-        "    throw    errs/test:34:9  in test \"a Str and a Failure\"",
+        "    thrown    errs/test:34:9  in test \"a Str and a Failure\"",
         "test errs :: a Failure keeps its message ... FAILED",
         "    my failure",
-        "    throw    errs/test:40:5  in test \"a Failure keeps its message\"",
+        "    thrown    errs/test:40:5  in test \"a Failure keeps its message\"",
         "test errs :: a named union member ... FAILED",
         "    Code",
-        "    throw    errs:41:9       in errs/coded",
-        "    call     errs/test:44:5  in test \"a named union member\"",
+        "    thrown    errs:41:9       in errs/coded",
+        "    called    errs/test:44:5  in test \"a named union member\"",
         "test errs :: a named union row, its other member ... FAILED",
         "    boom 5",
-        "    throw    errs:44:9       in errs/coded",
-        "    call     errs/test:48:5  in test \"a named union row, its other member\"",
+        "    thrown    errs:44:9       in errs/coded",
+        "    called    errs/test:48:5  in test \"a named union row, its other member\"",
         "test errs :: a removed arm thrown on ... FAILED",
         "    Quiet",
-        "    throw    errs/test:52:25  in test \"a removed arm thrown on\"",
+        "    thrown    errs/test:52:25  in test \"a removed arm thrown on\"",
         "test errs :: an expectation before a throw ... FAILED",
         "    expected 2, got 1",
-        "    throw    std/test:N:N    in std/test/expect_eq",
-        "    call     errs/test:57:5  in test \"an expectation before a throw\"",
+        "    thrown    std/test:N:N    in std/test/expect_eq",
+        "    called    errs/test:57:5  in test \"an expectation before a throw\"",
         "test errs :: a try of the body catches first ... ok (N ms)",
         "test errs :: a return before the throw ... ok (N ms)",
         "test errs :: a throw in a loop ... FAILED",
         "    Quiet",
-        "    throw    errs:34:9       in errs/either",
-        "    call     errs/test:78:9  in test \"a throw in a loop\"",
+        "    thrown    errs:34:9       in errs/either",
+        "    called    errs/test:78:9  in test \"a throw in a loop\"",
         "test errs :: a struct and a Str: the Str ... FAILED",
         "    str branch",
-        "    throw    errs/test:84:9  in test \"a struct and a Str: the Str\"",
+        "    thrown    errs/test:84:9  in test \"a struct and a Str: the Str\"",
         "test errs :: a struct and a Str: the struct ... FAILED",
         "    boom 7",
-        "    throw    errs:18:5       in errs/boom",
-        "    call     errs/test:93:5  in test \"a struct and a Str: the struct\"",
+        "    thrown    errs:18:5       in errs/boom",
+        "    called    errs/test:93:5  in test \"a struct and a Str: the struct\"",
         "test errs :: a property ... FAILED",
         "    boom 7",
     ]
@@ -916,8 +916,8 @@ fn a_failed_expect_eq_prints_its_error_trace() {
         "port is 80",
         "test config :: port is 80 ... FAILED\n\
          \x20   expected 80, got 8080\n\
-         \x20   throw    std/test:N:N     in std/test/expect_eq\n\
-         \x20   call     config/test:3:5  in test \"port is 80\"\n",
+         \x20   thrown    std/test:N:N     in std/test/expect_eq\n\
+         \x20   called    config/test:3:5  in test \"port is 80\"\n",
     );
 }
 
@@ -929,12 +929,12 @@ fn a_json_style_cause_prints_both_sections() {
         "loads checked",
         "test config :: loads checked ... FAILED\n\
          \x20   bad config: not a number: 80x\n\
-         \x20   throw    config:13:22      in config/load_checked\n\
-         \x20   call     config/test:7:16  in test \"loads checked\"\n\
+         \x20   thrown    config:13:22      in config/load_checked\n\
+         \x20   called    config/test:7:16  in test \"loads checked\"\n\
          \x20   caused by:\n\
-         \x20   throw    config:6:5    in config/read_port\n\
-         \x20   call     config:10:24  in config/load_checked\n\
-         \x20   caught   config:10:18  in config/load_checked\n",
+         \x20   thrown    config:6:5    in config/read_port\n\
+         \x20   called    config:10:24  in config/load_checked\n\
+         \x20   caught    config:10:18  in config/load_checked\n",
     );
 }
 
@@ -959,8 +959,8 @@ fn a_property_failure_prints_the_trace_of_the_shrunk_case() {
          \x20   too long: 3\n\
          \x20   falsified after 1 of 50 runs, shrunk 31 times\n\
          \x20     xs = [0, 0, 0]\n\
-         \x20   throw    config:19:9        in config/small\n\
-         \x20   call     config/test:16:13  in test \"short lists\"\n\
+         \x20   thrown    config:19:9        in config/small\n\
+         \x20   called    config/test:16:13  in test \"short lists\"\n\
          \x20   re-run: salvo test \"config :: short lists\" --arg seed=7057546455894103815\n",
     );
 }
@@ -977,7 +977,7 @@ fn a_multi_line_message_keeps_its_layout_above_the_trace() {
          \x20   \n\
          \x20            ^\n\
          \x20   \n\
-         \x20   throw    config/test:26:5  in test \"a long message\"\n",
+         \x20   thrown    config/test:26:5  in test \"a long message\"\n",
     );
 }
 
@@ -989,7 +989,7 @@ fn a_nul_in_a_message_stays_in_the_message() {
         "a nul",
         "test config :: a nul ... FAILED\n\
          \x20   a\0b\n\
-         \x20   throw    config/test:30:5  in test \"a nul\"\n",
+         \x20   thrown    config/test:30:5  in test \"a nul\"\n",
     );
 }
 
@@ -1000,12 +1000,12 @@ fn an_actor_failure_prints_its_error_trace() {
         "an actor test",
         "test config :: an actor test ... FAILED\n\
          \x20   bad config: not a number: x\n\
-         \x20   throw    config:13:22       in config/load_checked\n\
-         \x20   call     config/test:21:16  in test \"an actor test\"\n\
+         \x20   thrown    config:13:22       in config/load_checked\n\
+         \x20   called    config/test:21:16  in test \"an actor test\"\n\
          \x20   caused by:\n\
-         \x20   throw    config:6:5    in config/read_port\n\
-         \x20   call     config:10:24  in config/load_checked\n\
-         \x20   caught   config:10:18  in config/load_checked\n",
+         \x20   thrown    config:6:5    in config/read_port\n\
+         \x20   called    config:10:24  in config/load_checked\n\
+         \x20   caught    config:10:18  in config/load_checked\n",
     );
 }
 

@@ -39,17 +39,17 @@ fn main() [use] {
     println(ErrorTrace.from(b)?.to_str() ?: "none")
 }
 //= stdout
-//= throw    main:18:22  in main/wrap
-//= call     main:29:19  in main/main
-//= caught   main:29:13  in main/main
+//= thrown    main:18:22  in main/wrap
+//= called    main:29:19  in main/main
+//= caught    main:29:13  in main/main
 //= caused by:
-//= throw    main:10:5   in main/inner
-//= call     main:15:24  in main/wrap
-//= caught   main:15:18  in main/wrap
+//= thrown    main:10:5   in main/inner
+//= called    main:15:24  in main/wrap
+//= caught    main:15:18  in main/wrap
 //= --
-//= throw    main:10:5   in main/inner
-//= call     main:23:24  in main/passed_on
-//= caught   main:23:18  in main/passed_on
-//= rethrow  main:24:22  in main/passed_on
-//= call     main:32:19  in main/main
-//= caught   main:32:13  in main/main
+//= thrown    main:10:5   in main/inner
+//= called    main:23:24  in main/passed_on
+//= caught    main:23:18  in main/passed_on
+//= rethrown  main:24:22  in main/passed_on
+//= called    main:32:19  in main/main
+//= caught    main:32:13  in main/main

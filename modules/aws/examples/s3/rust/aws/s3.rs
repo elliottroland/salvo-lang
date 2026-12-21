@@ -65,7 +65,7 @@ pub struct PutObjectInput {
 crate::lent::lent_by_ref!([] PutObjectInput);
 
 pub fn PutObjectInput_close(streams_: &crate::std_stream::Streams, mut value: crate::aws_s3::PutObjectInput) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
-    return streams_.in_close(value.body);
+    return (streams_.in_close(value.body)).returned_("returned\u{1f}aws/s3:403:5\u{1f}aws/s3/PutObjectInput.close");
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -282,7 +282,7 @@ pub struct GetObjectOutput {
 crate::lent::lent_by_ref!([] GetObjectOutput);
 
 pub fn GetObjectOutput_close(streams_: &crate::std_stream::Streams, mut value: crate::aws_s3::GetObjectOutput) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
-    return streams_.in_close(value.body);
+    return (streams_.in_close(value.body)).returned_("returned\u{1f}aws/s3:739:5\u{1f}aws/s3/GetObjectOutput.close");
 }
 
 #[derive(Clone, Debug, PartialEq)]

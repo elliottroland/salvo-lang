@@ -43,17 +43,17 @@ fn main() [use] {
     println(ErrorTrace.from(c)?.to_str() ?: "none")
 }
 //= stdout
-//= throw    main:7:9    in main/check
-//= call     main:17:19  in main/in_argument
-//= call     main:30:19  in main/main
-//= caught   main:30:13  in main/main
+//= thrown    main:7:9    in main/check
+//= called    main:17:19  in main/in_argument
+//= called    main:30:19  in main/main
+//= caught    main:30:13  in main/main
 //= --
-//= throw    main:7:9    in main/check
-//= call     main:21:21  in main/in_interpolation
-//= call     main:33:19  in main/main
-//= caught   main:33:13  in main/main
+//= thrown    main:7:9    in main/check
+//= called    main:21:21  in main/in_interpolation
+//= called    main:33:19  in main/main
+//= caught    main:33:13  in main/main
 //= --
-//= throw    main:7:9    in main/check
-//= call     main:25:17  in main/in_elvis
-//= call     main:36:19  in main/main
-//= caught   main:36:13  in main/main
+//= thrown    main:7:9    in main/check
+//= called    main:25:17  in main/in_elvis
+//= called    main:36:19  in main/main
+//= caught    main:36:13  in main/main

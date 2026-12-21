@@ -48,12 +48,12 @@ fn main() [use] {
 }
 //= stdout
 //= at 3: expected a number
-//= throw    main:25:22  in main/parse
-//= call     main:31:19  in main/main
-//= caught   main:31:13  in main/main
+//= thrown    main:25:22  in main/parse
+//= called    main:31:19  in main/main
+//= caught    main:31:13  in main/main
 //= caused by:
-//= throw    main:12:9   in main/next_number
-//= call     main:18:12  in main/parse_inner
-//= call     main:22:24  in main/parse
-//= caught   main:22:18  in main/parse
+//= thrown    main:12:9   in main/next_number
+//= called    main:18:12  in main/parse_inner
+//= called    main:22:24  in main/parse
+//= caught    main:22:18  in main/parse
 //= cause has 4 elements

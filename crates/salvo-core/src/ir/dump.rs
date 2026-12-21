@@ -826,6 +826,11 @@ impl<'a> Dumper<'a> {
                 self.source(source);
                 self.out.push(')');
             }
+            ExprKind::Returned { value, site } => {
+                self.out.push_str("returned(");
+                self.expr(value, indent);
+                let _ = write!(self.out, ", site[{} {} in {}])", site.kind.word(), site.at, site.function);
+            }
             ExprKind::Present { value } => {
                 self.out.push_str("present(");
                 self.expr(value, indent);

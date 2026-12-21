@@ -965,6 +965,11 @@ sealed interface Result<out T, out E> {
     data class Ok<T, E>(override val value: T) : Result<T, E>
     data class Err<T, E>(override val value: E) : Result<T, E>, salvo.Traced {
         override var trace: salvo.Trace? = null
+        override fun retraced(t: salvo.Trace?): salvo.Traced {
+            val copy = Err<T, E>(value)
+            copy.trace = t
+            return copy
+        }
     }
 }
 
@@ -1010,11 +1015,11 @@ fun<A, B, E> both(a: Result<A, List<E>>, b: Result<B, List<E>>, copy: (E) -> E):
                     val bOk: B = ((b as Result.Ok<*, *>).value as B)
                     val x: A = aOk
                     val y: B = bOk
-                    return Result.Ok<kotlin.Pair<A, B>, List<E>>(kotlin.Pair(x, y))
+                    return salvo.returnedAt<Result<kotlin.Pair<A, B>, List<E>>>(Result.Ok<kotlin.Pair<A, B>, List<E>>(kotlin.Pair(x, y)), "returned\u001Fstd/core/result:188:21\u001Fstd/core/result/both")
                 }
                 (b is Result.Err<*, *>) -> {
                     val bErr: List<E> = ((b as Result.Err<*, *>).value as List<E>)
-                    return Result.Err<kotlin.Pair<A, B>, List<E>>(bErr)
+                    return salvo.returnedAt<Result<kotlin.Pair<A, B>, List<E>>>(Result.Err<kotlin.Pair<A, B>, List<E>>(bErr), "returned\u001Fstd/core/result:191:21\u001Fstd/core/result/both")
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:184:13"))
@@ -1026,11 +1031,11 @@ fun<A, B, E> both(a: Result<A, List<E>>, b: Result<B, List<E>>, copy: (E) -> E):
             when {
                 (b is Result.Ok<*, *>) -> {
                     val b__1_: B = ((b as Result.Ok<*, *>).value as B)
-                    return Result.Err<kotlin.Pair<A, B>, List<E>>(aErr)
+                    return salvo.returnedAt<Result<kotlin.Pair<A, B>, List<E>>>(Result.Err<kotlin.Pair<A, B>, List<E>>(aErr), "returned\u001Fstd/core/result:198:21\u001Fstd/core/result/both")
                 }
                 (b is Result.Err<*, *>) -> {
                     val bErr2: List<E> = ((b as Result.Err<*, *>).value as List<E>)
-                    return Result.Err<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.joined(aErr, bErr2, copy))
+                    return salvo.returnedAt<Result<kotlin.Pair<A, B>, List<E>>>(Result.Err<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.joined(aErr, bErr2, copy)), "returned\u001Fstd/core/result:201:21\u001Fstd/core/result/both")
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:196:13"))
@@ -1053,11 +1058,11 @@ fun<A, B, C, E, Fx> map2(fx_: Fx, a: Result<A, List<E>>, b: Result<B, List<E>>, 
                     val bOk2: B = ((b as Result.Ok<*, *>).value as B)
                     val x: A = aOk2
                     val y: B = bOk2
-                    return Result.Ok<C, List<E>>(f(fx_, x, y))
+                    return salvo.returnedAt<Result<C, List<E>>>(Result.Ok<C, List<E>>(f(fx_, x, y)), "returned\u001Fstd/core/result:231:21\u001Fstd/core/result/map2")
                 }
                 (b is Result.Err<*, *>) -> {
                     val bErr3: List<E> = ((b as Result.Err<*, *>).value as List<E>)
-                    return Result.Err<C, List<E>>(bErr3)
+                    return salvo.returnedAt<Result<C, List<E>>>(Result.Err<C, List<E>>(bErr3), "returned\u001Fstd/core/result:234:21\u001Fstd/core/result/map2")
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:227:13"))
@@ -1069,11 +1074,11 @@ fun<A, B, C, E, Fx> map2(fx_: Fx, a: Result<A, List<E>>, b: Result<B, List<E>>, 
             when {
                 (b is Result.Ok<*, *>) -> {
                     val b__1_: B = ((b as Result.Ok<*, *>).value as B)
-                    return Result.Err<C, List<E>>(aErr2)
+                    return salvo.returnedAt<Result<C, List<E>>>(Result.Err<C, List<E>>(aErr2), "returned\u001Fstd/core/result:241:21\u001Fstd/core/result/map2")
                 }
                 (b is Result.Err<*, *>) -> {
                     val bErr4: List<E> = ((b as Result.Err<*, *>).value as List<E>)
-                    return Result.Err<C, List<E>>(salvo.std.core.result.joined(aErr2, bErr4, copy))
+                    return salvo.returnedAt<Result<C, List<E>>>(Result.Err<C, List<E>>(salvo.std.core.result.joined(aErr2, bErr4, copy)), "returned\u001Fstd/core/result:244:21\u001Fstd/core/result/map2")
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:239:13"))
@@ -1391,11 +1396,11 @@ fun UptoIter2_next(__p_: UptoIter2): Int? {
 }
 
 fun failed(why: String): salvo.std.core.result.Result<Int, String> {
-    return salvo.std.core.result.Result.Err<Int, String>(why)
+    return salvo.returnedAt<salvo.std.core.result.Result<Int, String>>(salvo.std.core.result.Result.Err<Int, String>(why), "returned\u001Fmain:27:5\u001Fmain/failed")
 }
 
 fun done(n: Int): salvo.std.core.result.Result<Int, String> {
-    return salvo.std.core.result.Result.Ok<Int, String>(n)
+    return salvo.returnedAt<salvo.std.core.result.Result<Int, String>>(salvo.std.core.result.Result.Ok<Int, String>(n), "returned\u001Fmain:31:5\u001Fmain/done")
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
@@ -1650,7 +1655,7 @@ private const val CAUSES = 16
  */
 class Trace internal constructor(
     @JvmField val element: String,
-    /** The element prints as a `throw`: a rethrow that found no trace to continue. */
+    /** The element prints as `thrown`: a rethrow that found no trace to continue. */
     @JvmField val fresh: Boolean,
     @JvmField val prev: Trace?,
     /** The nodes from this one to the oldest. */
@@ -1670,6 +1675,9 @@ class Cause internal constructor(
 /** std's `Result.Err` holds the trace of a caught failure beside its payload [kt-trace-hidden-field]. */
 interface Traced {
     var trace: Trace?
+
+    /** The same `Err` holding `t`: a new object, so a copy sharing this one keeps its own trace. */
+    fun retraced(t: Trace?): Traced
 }
 
 /** `r` with `t` as its trace; `r` is the `Err` just built. */
@@ -1682,6 +1690,16 @@ fun <R : Traced> withTrace(r: R, t: Trace?): R {
 fun <R> carriedTrace(r: R, t: Trace?): R {
     (r as? Traced)?.trace = t
     return r
+}
+
+/**
+ * [kt-trace-returned] `r` handed to a caller: an `Err` leaves with `element` added to its trace (a
+ * trace started there when it has none); an `Ok` is the same value.
+ */
+@Suppress("UNCHECKED_CAST")
+fun <R> returnedAt(r: R, element: String): R {
+    if (r !is Traced) return r
+    return r.retraced(tracePush(r.trace, element)) as R
 }
 
 /** [kt-trace-hidden-field] `to` (an `Err` just built) carrying the trace of `from`, an `Err` it replaces. */
@@ -1773,7 +1791,7 @@ fun traceCause(element: String, cause: Trace?): Trace {
 
 /**
  * `r ?: throw(_)`: the trace of `r` with `element` added, or, for an `Err` written by hand, a
- * trace that starts there (printed as a `throw`).
+ * trace that starts there (printed as `thrown`).
  */
 fun traceContinued(t: Trace?, element: String): Trace {
     if (t == null) return Trace(element, true, null, 1, 0L, null)
@@ -1792,7 +1810,7 @@ private fun section(nodes: Trace?, out: MutableList<String>) {
     for (i in elements.indices.reversed()) {
         val n = elements[i]
         val parts = n.element.split('\u001F', limit = 3)
-        out.add(if (n.fresh) "throw" else parts[0])
+        out.add(if (n.fresh) "thrown" else parts[0])
         out.add(parts.getOrElse(1) { "" })
         out.add(parts.getOrElse(2) { "" })
     }
