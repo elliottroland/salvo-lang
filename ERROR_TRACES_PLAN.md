@@ -507,8 +507,8 @@ D0 and E0 run in parallel. K1 and T1 are parallel lanes (different crates: the K
 | T1 | done | 1d77200f5 | nextest 1114/1114; notes/ET-T1.md |
 | T2 | done | 74f747334, 2e1e02386, 998419c9a | nextest 1114/1114; notes/ET-T2.md |
 | T3 | done | cd28b601d | identical traces; hard stop 2 passed; T3b next |
-| T4 | running | | T3b 90710241f landed before it |
-| T5 | not started | | |
+| T4 | done | e15567d25 | T3b 90710241f before it; nextest 1121/1121 |
+| T5 | running | | hard stop 3 |
 
 ## 11. How the plan retires
 
