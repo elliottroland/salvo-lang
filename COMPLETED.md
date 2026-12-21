@@ -170,6 +170,17 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-21 — Collecting a subset's type variables does not unfold a recursive union ([union-subset-arguments])
+
+`salvo analyze` on the user's demo overflowed the compiler's stack: `has_unbound_ceiling_var`'s helpers `collect_vars` and
+`mentions` (check.rs) walked a type's `union_arms()`, so a recursive named union reached through a subset's ceiling arguments
+(`repr(json: (Json in ?s)?)` called with `map.get(k)`, where `Json` holds `Map<Str, Json>`) unfolded without end. Both now read a
+named union instance (`Ty::Subset`) through its ceiling's arguments only, which is where its type variables are. Check data
+`named_unions/recursive_subset_parameters.sv` (the demo's shape overflowed before the fix; two neighbouring shapes that did not
+are kept beside it). Walkers over `union_arms()` that recurse with no visited set or depth guard, not shown to loop (a scan, not
+verified one by one): `elem_state_dropped` (check.rs), `split_option`, `nested_option_test`, `union_test_for`, `expand_message_in`
+(check.rs), `ref_of` and `recurse_expr` (ir/obligations.rs), `ty_of` (ir/build/erased.rs; `erase` has its `ERASING` guard).
+
 ### 2026-12-21 — A struct may refer to itself through an optional (error traces T2a) ([type-no-cycle-optional] [rs-recursive-struct])
 
 **Decision (user, 2026-12-21).** `struct ErrorTrace { …, cause: ErrorTrace?, … }` was refused (`type-no-cycle:contains-itself`),

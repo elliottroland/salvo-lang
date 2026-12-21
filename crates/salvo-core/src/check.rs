@@ -50102,7 +50102,12 @@ fn unify_payload(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool 
 /// [union-subset-arguments] Whether `ty` holds a subset with an argument that is a generic of the
 /// callee, bound by no argument and mentioned by none of the arms the subset holds.
 fn has_unbound_ceiling_var(ty: &Ty, subst: &HashMap<String, Ty>, generics: &HashSet<String>) -> bool {
+    // A named union's variables are in its ceiling's arguments: its arms unfold the union
+    // again when it is recursive (`Json` holds `List<Json>`), so they are never walked.
     fn collect_vars<'t>(t: &'t Ty, out: &mut Vec<&'t String>) {
+        if let Ty::Subset { ceiling, .. } = t {
+            return ceiling.args.iter().for_each(|a| collect_vars(a, out));
+        }
         if let Some(arms) = t.union_arms() {
             return arms.iter().for_each(|a| collect_vars(a, out));
         }
@@ -50116,6 +50121,9 @@ fn has_unbound_ceiling_var(ty: &Ty, subst: &HashMap<String, Ty>, generics: &Hash
         }
     }
     fn mentions(t: &Ty, name: &str) -> bool {
+        if let Ty::Subset { ceiling, .. } = t {
+            return ceiling.args.iter().any(|a| mentions(a, name));
+        }
         if let Some(arms) = t.union_arms() {
             return arms.iter().any(|a| mentions(a, name));
         }
