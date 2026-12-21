@@ -188,8 +188,8 @@ export struct ErrorTraceElement {
 //
 // `elements` holds a trace of up to 64 elements whole; a longer trace keeps
 // the innermost 16 and the outermost 47.
-// `omitted` counts the elements dropped between them, so a trace of 10 002
-// recorded elements has 63 in `elements` and 9 939 in `omitted`. A chain of
+// `omitted` counts the elements dropped between them, so a trace of 10 003
+// recorded elements has 63 in `elements` and 9 940 in `omitted`. A chain of
 // causes keeps the 16 newest; `causes_omitted` counts the older ones dropped.
 // A trace is immutable, and copying one shares it.
 //
@@ -320,7 +320,7 @@ fn element_kind(word: Str) [] -> ErrorTraceElementKind => word {
 // Each line is the element's kind, its place and `in` with its function, in
 // three columns: the kind is padded to nine characters and the place to the
 // longest place of the trace plus two. Elements that were not kept show as
-// one line, `... 9939 elements ...`, where they were dropped (`... 1 element
+// one line, `... 9940 elements ...`, where they were dropped (`... 1 element
 // ...` for one); causes that were not kept as `... 2 causes ...` at the end
 // (`... 1 cause ...` for one). `caused by:` and these lines are flush left.
 // The text is ASCII only, has no trailing newline, and is the same on both

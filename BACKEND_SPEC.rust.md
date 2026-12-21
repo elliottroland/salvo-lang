@@ -3932,6 +3932,9 @@ the blanket rule:
     `Break` arm adds the call's element with one `.push(`; a `try`'s adds its `caught` element as it
     builds the `Err`. A throw or a call with no site (the test harness's own) keeps the trace as it is.
   * **The success path gains nothing**: the `Continue` arm of a call is the value, as before.
+  * **Size**: a throwing fn's `ControlFlow` grows by 8 bytes when the value is smaller than the
+    message (`()` or an `Int` beside a `Str`), by 16 when both are small (an `Int` message), and not
+    at all when the value is a `Result`, a list or any larger type (measured with `rustc -O`).
   * **Bounded** [error-trace-element]: a push beyond 64 elements rebuilds the outer part over the
     shared 16 innermost nodes (O(64) per push), counting the dropped elements; a chain of causes is
     stored flat, each cause's own elements with its causes stripped, the 16 newest kept and the rest

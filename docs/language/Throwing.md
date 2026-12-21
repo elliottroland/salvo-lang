@@ -212,7 +212,7 @@ still there when the caught `Result` is stored, returned or thrown again, and
 a program can read it and a test report prints it. Recording runs only when a
 failure travels: a call that returns normally pays nothing.
 
-```salvo no-check
+```text
 // config.sv
  1  import std/throw/
  2
@@ -290,7 +290,7 @@ continue or chain one.
   To keep the old path under a new message, name `r` with `cause`.
 - `throw(m, cause = r)` starts a trace whose **cause** is the trace of `r`.
 
-```salvo no-check
+```text
 // config.sv, continued
 13  fn load_checked(text: Str) [Throw<Str>] -> Int {
 14      let result = try { read_port(text) }
@@ -331,7 +331,7 @@ alone.
 
 ### Reading a trace
 
-```salvo no-check
+```salvo
 fn ErrorTrace.from<T, ...E>(r: Result<T, ...E>) -> ErrorTrace?
 ```
 
@@ -339,7 +339,7 @@ fn ErrorTrace.from<T, ...E>(r: Result<T, ...E>) -> ErrorTrace?
 trace its `Err` carries, or `None` for an `Ok` and for an `Err` built by hand.
 It does not consume `r`.
 
-```salvo no-check
+```salvo
 let made = try { load("80x") }
 let by_hand: Result<Int, Str> = Err "x"
 ErrorTrace.from(made)       // Some(trace)
@@ -362,26 +362,51 @@ place, and `in` with the function, in three columns. The kind column is nine
 characters wide, and the place column is as wide as the trace's longest place
 plus two. A cause follows after a `caused by:` line, flush left like the
 elements, and its lines are in the same layout. Long traces are cut as
-described below, and the cut shows as a line of three dots, `... 1203
-elements ...`, between the elements kept (`... 1 element ...` for one). When
-the chain of causes was cut too, the last line is `... 2 causes ...` (`... 1
-cause ...` for one). The text is ASCII only and has no trailing newline.
+described below, and the cut shows as a line of three dots between the elements
+kept (`... 1203 elements ...`, or `... 1 element ...` for one). When the chain of
+causes was cut too, the last line is `... 2 causes ...` (`... 1 cause ...` for
+one). The text is ASCII only and has no trailing newline.
 
-```text
-throw    deep:4:5        in deep/down
-call     deep:9:12       in deep/down
-call     deep:9:12       in deep/down
-... 9939 elements ...
-call     deep:9:12       in deep/down
-call     deep:14:5       in deep/start
-call     deep/test:2:16  in test "goes deep"
+```salvo
+import std/throw/
+
+fn down(n: Int) [Throw<Str>] -> Int {
+    if n > 0 {
+        return down(n - 1)
+    }
+    throw("bottom")
+}
+
+fn start() [Throw<Str>] -> Int {
+    return down(10000)
+}
 ```
 
-(The first three lines stand for the 16 innermost elements and the last three
-for the outermost 47.)
+A test that calls it on its second line reports the trace below:
+
+```salvo
+test "goes deep" {
+    let n = start()
+    expect_eq(n, 0)
+}
+```
+
+The repeated `call` lines are shortened here: the report prints 16 elements
+before the cut line and 47 after it.
+
+```text
+throw    deep:7:5        in deep/down
+call     deep:5:16       in deep/down
+call     deep:5:16       in deep/down
+... 9940 elements ...
+call     deep:5:16       in deep/down
+call     deep:11:12      in deep/start
+call     deep/test:2:13  in test "goes deep"
+```
+
 **Caps.** A trace of up to 64 elements is kept whole. A longer one keeps the
-innermost 16 and the outermost 47, with `omitted` counting the rest (in a recursion 10 000 calls
-deep, the 10 002 elements recorded become the 63 kept and `omitted` is 9 939).
+innermost 16 and the outermost 47, with `omitted` counting the rest (in the recursion above, 10 000 calls
+deep, the 10 003 elements recorded become the 63 kept and `omitted` is 9 940).
 Keeping the outermost elements shows who started the work, and the innermost
 where it failed. A chain of causes keeps the 16 newest, and `causes_omitted`
 counts those dropped, so a loop that chains each failure to the previous one
@@ -390,7 +415,7 @@ stays bounded. Both caps bound what is stored, and so what is printed.
 ### Where the trace is kept
 
 - **In flight**, the trace travels with the failure from the `throw` to the
-  `try`, without any cost on a call that returns normally.
+  `try`. A call that returns normally records nothing.
 - **After the `try`**, it stays in the `Err` of the `Result` the `try`
   made, as a hidden field of std's [`Result`](../../lib/std/core/result.sv#type-result).
   The field is not part of the value:
@@ -437,7 +462,7 @@ struct ConfigError {
     why: Str
 }
 
-fn load_config(path: Str) [Throw<ConfigError>] -> Config {
+fn load_config(path: Str) [Throw<ConfigError>] -> Config => !path {
     let result = try { read_config(path) }
     when result {
         is Ok config { return config }
@@ -456,7 +481,7 @@ knows something its caller does not. Two things combine well:
 - Add `cause = result` to the `throw`, and the report shows where the inner
   failure travelled below the new one.
 
-```salvo no-check
+```salvo
 is Err why { throw(ConfigError { path, why }, cause = result) }
 ```
 

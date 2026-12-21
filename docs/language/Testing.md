@@ -278,7 +278,7 @@ test lists :: the buggy sum adds everything ... FAILED
     expected 2, got 0
     falsified after 2 of 100 runs, shrunk 19 times
       xs = [0, 0, 0, 2]
-    throw    std/test:148:9  in std/test/expect_eq
+    throw    std/test:154:9  in std/test/expect_eq
     call     lists/test:6:5  in test "the buggy sum adds everything"
     re-run: salvo test "lists :: the buggy sum adds everything" --arg seed=-6174850918687595106
 ```
@@ -554,7 +554,7 @@ test "port is 80" {
 ```text
 test config :: port is 80 ... FAILED
     expected 80, got 8080
-    throw    std/test:148:9   in std/test/expect_eq
+    throw    std/test:154:9   in std/test/expect_eq
     call     config/test:3:5  in test "port is 80"
 ```
 
@@ -581,7 +581,7 @@ test config :: loads a port ... FAILED
 ```
 
 A trace of more than 64 elements prints its innermost 16, a line
-`... 9939 elements ...` that says how many were left out, and its outermost 47;
+`... 9940 elements ...` that says how many were left out, and its outermost 47;
 a cut chain of causes ends with `... 2 causes ...`. The report is ASCII only.
 
 A message of several lines keeps its own layout, and the trace follows it

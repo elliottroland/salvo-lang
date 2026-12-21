@@ -922,6 +922,11 @@ Conventions:
     the `Any?` (a primitive-specialised answer is a later optimisation, ROADMAP). Neither is
     ever a Salvo value, so `value is Thrown<*>` tells them apart. The marker carries the
     message and the failure's trace [kt-trace].
+  * **Cost** (measured on a loop of two nested throwing calls, 10^8 iterations): with the JIT inlining,
+    a success costs the same as the exception shape it replaced (1.0x) and a failure 1.0x to 1.2x
+    with the trace; with inlining off the worst case is 3.5x for a primitive `T` the callee unwraps
+    and 1.8x where the call is forwarded. Std's bytecode grows 0.5%; a throwing call site grows by
+    about 107 bytes over the exception shape (about 121 in all).
   * `throw(m)` is `return salvo.Try(salvo.Thrown(m, TRACE))`, or `return@__tryN_ <Err of m>`
     inside a `try`. A call of a throwing callee (a named fn, a fn-typed local, a lambda parameter) is
     `salvo.orReturn(call) { __m_ -> <propagate> }`, an inline fn whose lambda leaves the caller

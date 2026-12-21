@@ -23,7 +23,7 @@ with total `get`/`swap`/`substr` overloads, `preserve` entries, claim-minting
 passes, and constant slots), everything-is-an-expression control
 flow (a bare `{ … }` block included, and a comptime `[when]`/`[if]` as a value; a
 `do … while` loop is the one statement-only loop), algebraic effects with handler dependencies, non-resumption
-(`throw`/`try`, with an error trace recorded on Rust and read with `ErrorTrace.from`), implicit parameters and obligation groups (each operator's
+(`throw`/`try`, with the path a failure travelled recorded on both backends, read with `ErrorTrace.from` and printed by `salvo test`), implicit parameters and obligation groups (each operator's
 function on a type declared once, in the type's own file [op-unique-shape], and the
 comparison and arithmetic operators, `**` among them, the calls they name), linear types with a
 designated `close`, projections (views of a place, `T in c`, writable
@@ -170,46 +170,143 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
-### 2026-12-22 — Error traces T4: `salvo test` prints the trace under a failed test ([error-trace-test])
+### 2026-12-22 — Error traces: where a failure was thrown, passed on and caught (K1, T1, T2a, T2, T3, T3b, T4, T5) ([error-trace] [error-trace-element] [error-trace-store] [error-trace-continue] [error-trace-cause] [error-trace-read] [error-trace-wire] [error-trace-test] [throw-cause] [kt-throw-return] [kt-trace] [kt-trace-hidden-field] [rs-trace-thrown] [rs-trace-hidden-field] [type-no-cycle-optional])
 
-- **What it does:** the three test kinds (`plain`, `actor`, `property`) read `ErrorTrace.from(outcome)` of the `try` that runs the test body and
-  turn it into detail lines (`ErrorTrace.to_str`, split at line ends). The report prints them under the message, in the decided format. A
-  property test shows the trace of its final replay (the shrunk failure's last attempt), after its parameters and before `re-run:`. A trap is
-  not a throw: its report is the message and its place, no trace.
-- **No elements to drop:** T1 records nothing for a test kind's own nodes (the run fn's call and `try`), so the last element of a trace is the
-  user's call in `test "name"`. The CLI tests show it on both backends; nothing is filtered by module.
-- **How the trace leaves the trap catch:** `trapped_by` answers a `Str?` and a lambda that captures a `Mut` list moves it, so the kinds pack
-  the trace with the message (`std/test/with_trace`: message, NUL, trace text, split at the last NUL) and unpack it after the catch
-  (`failure_message`, `failure_trace`). A trap's message is not packed. `PropertyRun` gained `trace` (set on the final replay); `record` unpacks.
-- **A multi-line message was broken before this:** `print_verdict` put the whole message after `##salvo-test fail`, so its second and later lines
-  came out as loose output after the report. It now sends the first line there and the rest as detail lines ahead of the trace.
-- **Std's own places in a report** (`std/test:148:9 in std/test/expect_eq`) move with every edit above `expect_eq` in `lib/std/test.sv`; the CLI
-  tests compare them as `std/test:N:N` (`normalize_std_places`, which keeps the token's width, so the expected text assumes a three-digit
-  line and a one-digit column). Docs show the current number.
-- **Tests:** `test_command_tests.rs`: `a_failed_expect_eq_prints_its_error_trace`, `a_json_style_cause_prints_both_sections`,
-  `a_trap_prints_no_trace`, `a_property_failure_prints_the_trace_of_the_shrunk_case`, `an_actor_failure_prints_its_error_trace`,
-  `a_multi_line_message_keeps_its_layout_above_the_trace` (one report per backend, each block compared with one expected text on both);
-  `a_test_body_may_throw_any_error` and the report test gained their trace lines. Docs: Testing.md "What a failure reports" and the property
-  report, Throwing.md's report examples, `[error-trace-test]` built on both backends.
+**What it does.** A Salvo failure carries the path it travelled. `throw(m)` starts a trace; each call of a throwing function that passes the failure on adds an element; the
+`try` that catches it adds one; `r ?: throw(_)` continues the trace of `r`; `throw(m, cause = r)` starts a trace whose cause is `r`'s. An element is a constant string
+(kind, `module:line:col`, the enclosing function's full name) the compiler writes, so both backends print the same text, and recording runs only on the failure path. The
+trace stays in the caught `Err` of std's `Result` as a hidden field that equality, hashing, ordering, `when` and interpolation ignore, and `ErrorTrace.from(r)` (std/throw/)
+answers an `ErrorTrace?` with `elements`, `omitted`, `cause` and `causes_omitted` and a `to_str`. `salvo test` prints it under a failed test. To make both backends propagate
+alike, Kotlin stopped throwing exceptions: a throwing fn returns a `salvo.Try<T, M>`, as Rust returns a `ControlFlow`. The user's decisions, the measurements, the options
+rejected and what the survey of other languages found are in "Design record: error traces" below; the rules are in LANGUAGE_SPEC.md, both backend specs, Throwing.md, Testing.md
+and std's doc comments; what it left is ROADMAP.md §0de, and the parked follow-ons (a caller-location implicit, a `salvo run` trace printer, a std context helper, actor faults)
+are under "Recorded, not scheduled" and "Then: actor faults".
 
-### 2026-12-22 — Error traces T3b: a narrowed `Err` returned whole keeps its trace ([error-trace-store] [kt-trace-hidden-field] [rs-trace-hidden-field])
+**The commits.** K1 `8374a5b6b` (Kotlin returns a `Try`), T1 `1d77200f5` (the `cause` argument and the IR facts), T2a `74f747334` (a struct refers to itself through an optional)
+with the urgent fix `2e1e02386` ("Collecting a subset's type variables does not unfold a recursive union", its own entry below), T2 `998419c9a` (Rust records), T3 `cd28b601d`
+(Kotlin records), T3b `90710241f` (a narrowed `Err` returned whole), T4 `e15567d25` (the harness report), and T5, the retirement, this commit. The per-package entries that stood
+here are consolidated below, each under its package's name. D0, the docs, was never a commit of its own (the user works on main and answered no to the exception): its text sat
+in the working tree through Hard stop 0b and each package committed the part its code made true; T5 reconciled the rest.
 
-- **Scope (user, 2026-12-22):** the plan's second item, naming the callee in a `call` element, was dropped: each call line's callee is the
-  `in` function of the line above, so it only repeats. The element text stays `kind US at US in`.
-- **The defect:** `if r is Err { return r }` (and `let x = r`, a nested narrow, a `when` arm widened into `Result<T, A | B>`) read the
-  narrowed name whole by rebuilding an `Err` from the payload, which had no trace. A `when` arm returning `r` unmoved already read the
-  storage (`reread_wrapped_arms`) and kept it.
-- **The fix, an IR fact:** `ExprKind::CarryTrace { value, source }`. The builder wraps the conversion of an identifier the checker typed as a
-  `Result` narrowed to `Err`, when the converted type is still a `Result` (not the free union), with the narrowing's own local as the
-  provisional source. `bind_traces` resolves it as it does a continuation: the narrowing selecting `Err` binds its trace (`Narrow.trace`) and the
-  node reads that local; with no such narrowing the node is removed. A user-written `Err(e)` is no read of a narrowed name, so it stays
-  trace-less. `trace_sources` lists the node's source, so flow, the IR check and the lambda captures treat it as a throw's.
-- **Backends:** Kotlin `salvo.carriedTrace(built, trace)` (runtime `try.kt`); Rust `(built).with_trace_(trace.clone())`, `with_trace_` generated
-  beside `__trace_`. Run data `error_trace/narrowed_err.sv` (if, nested, stored, `when` arm, widened arm and if, by hand: none), on both backends.
+#### K1: Kotlin returns a `salvo.Try` from a throwing function ([kt-throw-return])
 
-### 2026-12-22 — Error traces T3: Kotlin records the same trace as Rust ([kt-trace] [kt-trace-hidden-field] [error-trace-read] [error-trace-wire])
+First built package of the error-traces build. No trace yet; nothing a user can observe changed except that a throw no longer unwinds the JVM stack.
 
-Fourth built package of the error-traces plan (ERROR_TRACES_PLAN.md, T3). Both backends now record the path a failure travels and print the
+**What it is.** `fn f(..) [Throw<M>] -> T` is `fun f(..): salvo.Try<T, M>` on Kotlin; a fn type with `Throw<M>` answers the same. `salvo.Try<T, M>` is a `@JvmInline value class` over one `Any?` (`runtime/try.kt`, emitted as `try.kt`): the value on success, a `salvo.Thrown<M>` marker (the message) on failure. `throw(m)` is `return salvo.Try(salvo.Thrown(m))`, or `return@__tryN_ Err(m)` inside a `try`. A throwing call is `salvo.orReturn(call) { __m_ -> <propagate> }`, an inline fn whose lambda returns from the caller; the message is placed into the landing row by `into_row` (the Kotlin role of Rust's `into_union`). A `try` is `kotlin.run<Outcome> __tryN_@{ … }`; `break`, `continue` and `return` in its body leave the loop or fn around it. A call that is the whole of a `return` is forwarded (the callee's `Try` as it is) when the callee throws the caller's message type and answers the caller's result type. A throw in a non-inline lambda returns that lambda's own `Try`, and a lambda or fn value filling a throwing slot (a call argument, a `let` with a written type, a `return`) answers the slot's `Try` whether or not it throws (`slot_expr`); a fn-typed local of unrecorded type (a handler's constructor parameter and state are recorded per handler) is refused rather than called plainly.
+
+**Deleted:** `ThrowSignal` and `throwsignal.kt`, the message tags (`signal_tag`, `arm_tags_distinct`, `signal_of`), the re-tag wrapper, and the three `kt-throw-generic:*` refusals. Their run cases are in `run/throwing/kotlin_returns.sv` (`Throw<List<E>>` thrown and caught, a generic throwing fn passed as a value, a generic row at three bindings with a widening conversion); the one refusal kept in spirit, a call whose type arguments the IR does not hold, is the generic `kt-ir-unsupported-node` that Rust uses too.
+
+**Other changes.** `runtime_names.sv` declares `Try` and `Thrown` structs (name clashes with the runtime); the checked-in Kotlin of `examples/cli` and `examples/throw-and-release` regenerated; Throwing.md's "How the backends implement it" and `[kt-throw-return]` in BACKEND_SPEC.kotlin.md (replacing `[kt-throw-signal]`, `[kt-throw-tag]`, `[kt-throw-generic]`).
+
+**Found, not fixed (Rust, ROADMAP 0de):** a `break` or `continue` inside a `try` body fails rustc (E0695, the `try` is a labelled block). The case is `run/throwing/kotlin_returns.sv#break_and_continue_inside_a_try`, marked `BACKENDS: kotlin`.
+
+**Numbers (E0's loop on the real generated code, `loop -> mid -> step`, 10^8 iterations, ns per iteration, medians of three; load average 4 to 12).** The baseline is the same generated file edited back to the exception shape. Both versions build a `Result` per iteration for the `try`, so the figures are the whole program's loop, not the bare calls of E0's table.
+
+| JIT | failures | `mid` unwraps | `mid` forwards |
+|---|---|---|---|
+| on | none | 0.92 exception, 0.86 Try (0.9x) | 1.41, 1.43 (1.0x) |
+| on | 1 in 1000 | 2.85, 2.47 (0.9x) | 2.83, 2.29 (0.8x) |
+| `-XX:-Inline` | none | 11.8, 41.3 (3.5x) | 11.5, 20.2 (1.8x) |
+| `-XX:-Inline` | 1 in 1000 | 11.3, 39.9 (3.5x) | 11.7, 27.6 (2.4x) |
+
+Young collections at 64 MB young for the 1-in-1000 loop: 59 (exception) and 30 (Try). The forwarding rule halves the no-inlining cost (3.5x to 1.8x to 2.4x); with the JIT on the value class costs nothing measurable here. The no-inlining row is the worst case the user accepted at Hard stop 1.
+
+**Tests.** `cargo nextest run` warm, `--test-threads 4`: 1098 passed, 513 s at a load average of 4 to 12 (new programs are run data, so the count is unchanged: `run/throwing/kotlin_returns.sv` has 14 programs, `emit/throwing/throw.sv` 5 new cases); the 175 std tests pass on both backends; `modules/aws/check.sh`, `salvo analyze` in `lib/`, `salvo docs` and `tools/check-doc-examples.py --code-unchanged` pass.
+
+#### T1: the `cause` argument of `throw`, and the IR facts of where a failure is thrown and caught ([throw-cause] [error-trace-cause] [error-trace-continue] [error-trace-element] [error-trace-store])
+
+Second built package of the error-traces build. Nothing a user can observe changed except that `throw(m, cause = r)` is now checked (it was silently ignored); no backend records a trace, and both ignore the new IR fields.
+
+**Checker.** `throw`'s second argument is `cause`, named only: a positional one is `throw-cause:positional`, another name `throw-cause:unknown-argument`, two causes `throw-cause:twice`, a value that is not std's `Result` (any value type and error row, a whole union or a subset of its arms) `throw-cause:not-result`. The argument is an ordinary read, so a moved `Result` is the ordinary use of a moved value and a linear payload is the ordinary leak across a throw. The ids need a rule, so `[throw-cause]` is a rule of its own beside `[error-trace-cause]`. `Checked::throw_calls` records the key of every call that may throw (a callee declaring `[Throw<M>]`, a fn value that may throw), found in the two places effects are resolved, whether or not a `Throw` is in scope; the builder reads it to put a `site` on the call.
+
+**IR.** `Throw { message, origin: Fresh | Continue(TraceSource), cause: Option<TraceSource>, site }`; `site: Option<Hop>` on `Call`, `MemberCall`, `HandlerCall`, `OwnCall` and `Try`; `Narrow.trace: Option<Local>`; `Ty::Trace` (IR only). A `Hop` is the element: kind (`throw`, `call`, `caught`, `rethrow`), `module:line:col` as a trap's place is spelled, and the full name of the function (`module/name`, `<function>.<lambda>`, `test "name"`); `Hop::text()` is the constant a backend will emit. `ir/trace.rs`: `bind_traces` resolves, at the end of each fn body, a continuation (`r ?: throw(_)`, whose message is the pick's `__restN_` binder) and a `cause` that names the place an enclosing narrowing was made from to the trace that narrowing binds when its `Err` arm is selected, so the trace is read before the arm moves the payload out. Which arm a narrowing selects is read from the test that justifies it (`Arm`, `Test`, `Cond`, `After`, `Held`; an `else` takes the one arm left of two). A continuation whose narrowing is not a `Result`'s `Err` arm is a fresh throw. A narrowing says nothing of its place after an assignment to the place (a loop body's assignment counts from the loop's first statement) or after a call that is handed the place writable (`Mut`); a `cause` then stays a place read where the throw is. A lambda that reads a trace bound outside it captures it. A `cause` that is no index-free place (a call, a `try`, an indexed element) is bound to a compiler `Let` after the message, which is bound first so the two evaluate in written order. The run fn of a test block records no element (`Stamp::is_test_run_fn`: its call of the body and its `try` are the harness's), and neither does `test_escape`, whose throws continue the outcome's trace (`__escaped_trace_`); the user's body records as any fn does.
+
+**Walkers.** Every walker that visits `Throw` visits what it reads: `flow` (a read of each source after the message, in both the use-after-move walk and the liveness walk), `refs`, `walk` (the places, in both the expression and the type walks), `ir::check` (a `Local` source must be a `Let` or a narrowing trace bound before it, a `Place` source holds no index: `error-trace-cause:source-undeclared`, `:source-indexed`), `dump`, the builder's `visit_reads`, and the Rust emitter's `names_in`; the others ignore the sources with a comment.
+
+**Tests.** `check/throws/error_trace.sv` (the checker cases, including a moved `Result` and a linear payload); `ir_trace_tests.rs` (16: continue, fresh, wrapped, the moved payload, place equality, computed and indexed causes, assignment and writable-pass invalidation, a lambda's capture, two continuations, the three arms of `test_escape`, site counts, a stamped test kind, the two IR-check failures, the walkers' reads); the IR dump golden `ir_throw-and-release` (only `site[…]` text added).
+
+**Not done, noted for T2.** A `Result` narrowed by a justification none of the above decodes keeps its `cause` as a place read where the throw is. A write to the place through anything but an assignment or a `Mut` argument (a handler's state, a closure that writes it) does not end a narrowing's say. The sites of a call the checker synthesizes through a path not recorded in `throw_calls` (none found beyond a `for`'s `next` and an interpolated `to_str`, which are keyed apart and covered) would have no element.
+
+#### T2a: a struct may refer to itself through an optional ([type-no-cycle-optional] [rs-recursive-struct])
+
+**Decision (user, 2026-12-21).** `struct ErrorTrace { …, cause: ErrorTrace?, … }` was refused (`type-no-cycle:contains-itself`),
+as was every struct that reaches itself through `T?` or an alias of it. The rule is now: a struct may refer to itself when every
+path from it back to itself goes through an optional of one payload; one direct, union-arm or tuple path still refuses it, with
+the message naming an optional or a container as the remedy. `List<T>` was already accepted and stays so.
+
+**What it took.** `check_struct_cycle`'s `type_reaches` stops at a `Nullable` (and at a written `T | None`) whose payload is
+one type (`single_payload`, through aliases); an optional of a multi-arm union stays an edge, because a backend spells it as one
+enum beside `None` with no pointer to put at the optional. Kotlin needed nothing (nullable references). Rust declares the struct
+as a record and an alias, `LinkRec_` and `type Link = Box<LinkRec_>`, chosen per struct (`Shared::boxed_struct`: a field `T?`
+whose payload lays the struct out inline again) so that `Option<Box<…>>` is spelled by the one alias everywhere (fields, `&Link`,
+clones, narrowed reads, lists) with no change to those sites. Changed: the literal (`Box::new(LinkRec_ { … })`), derives, `Debug`
+and the wire codec move to the record (`Box<T>` has the codec of `T`), an iterative `Drop` on the record (each field holding the
+struct again is taken and queued), and a consuming field read out of a boxed record copies (a spread, `{...l, value: 2}`, moves
+fields, which a record with a `Drop` cannot lose).
+
+**Options explored.** A wrapper type for the field only (`Option<Rec<Link>>`) needed a conversion at every read, borrow, narrow
+and assignment of the field. Boxing at the field with a plain `Option<Box<Link>>` has the same cost. The alias costs a heap
+allocation per node of a recursive struct, wherever it is used, and nothing else.
+
+**Gotchas.** A record with a `Drop` rejects any field move (E0509): the spread was the one site that moved. A cycle through two
+structs drops one level per struct, and the derived `Clone`, `PartialEq`, a stamped `Hashed<self> by auto/` and a user's own recursive
+function use one frame per node: a chain of 10^6 overflows an `==`, not its drop. `Ordered` and `ToStr` stamps refuse a `T?` field
+(`cmp(Link?, Link?)` and interpolating a `None`-able value are existing rules), so a recursive struct writes those by hand.
+`Mut` through an optional field's narrowing (`is Mut Cell n`) is not available, as before.
+
+**Tests.** Check data `deduce/structs.sv` (accepted through `?`, `| None`, an alias, two optionals, a mutual pair; refused direct,
+through a field, through a multi-arm optional, with one direct field beside an optional); run data
+`types/recursive_optional_structs.sv` (both backends: a chain built, read, compared, printed, a tree, a mutual pair, an alias, a
+mutation, a spread, and a chain of 10^5 dropped); Rust emit data `types/recursive_structs.sv`.
+
+#### T2: Rust records where a failure was thrown, passed on and caught ([error-trace] [rs-trace-thrown] [rs-trace-hidden-field] [error-trace-read] [error-trace-wire])
+
+Third built package of the error-traces build (T2a, a struct referring to itself through an optional, and the
+fix for unfolding a recursive union were committed before it). On Rust every program now records the path a failure travels and keeps
+it in the `Err` a `try` builds; std reads it with `ErrorTrace.from(r)` and prints it with `to_str`. Kotlin records nothing yet (T3): a
+Kotlin call of `ErrorTrace.from` is refused as an intrinsic with no lowering, and a program that only imports `std/throw/` emits as before.
+
+**Rust.** A throwing function returns `ControlFlow<crate::trace::Thrown<M>, T>`; `Thrown<M>` is the message and a `Trace`, an immutable
+`Option<Arc<Node>>` list of the compiler's constant element strings, newest first, in the runtime file `trace.rs`. `throw` starts a trace
+(`start`, `start_with_cause`, `continued` per the IR's `origin` and `cause`), a call's `Break` arm pushes the call's element, and a `try`
+pushes `caught` as it builds `Err(msg, trace)`; the `Continue` arm and a fn with no throwing call are unchanged. The cap is built in the
+runtime: past 64 elements a push rebuilds the outer 47 over the shared innermost 16 and counts the rest; a cause chain is stored flat
+(each cause's own elements, its causes stripped), keeps the 16 newest and counts the others; `Drop` is iterative. std's `Result` has
+`Err(E, Trace)` and no other enum has the field: patterns that read the payload skip it (`Err(v, ..)`), an `Err` written by hand, a factory's,
+a decoded one and a host file's (`Result::err(x)`, generated beside the enum) have `Trace::none()`, an arm rebuilt into another `Result`
+(widening, generic instance, copy) carries it (`__tr_`), and one rebuilt into the free union `Ok T | Err E` drops it. `Trace`'s
+`PartialEq` is always true and its `Debug` empty, so equality, hashing, ordering and printing ignore it. A narrowing that binds a trace
+reads `__trace_()` on the line before the narrowing, which may move the payload out. The wire impl writes the payload only.
+`ABI_REVISION` is 3 (the host ABI's `Result` changed); `lib/platform` was regenerated.
+
+**std.** `lib/std/throw.sv` holds D0's declarations (the stub file is deleted): `ErrorTraceElementKind`, `ErrorTraceElement`, `ErrorTrace
+{ elements, omitted, cause: ErrorTrace?, causes_omitted }`, the intrinsic `ErrorTrace.from` (Rust: `Trace::parts`, a flat list that std's
+private `error_trace_of_parts` builds into the nested structs, so the structs are built once, in Salvo) and `ErrorTrace.to_str` (the format,
+in Salvo, the same on both backends).
+
+**Decisions made inside the plan (flag).** The tags of `ErrorTraceElementKind` are written self-qualified
+(`ErrorTraceElementKind.Thrown | …`): a tag is told apart by its written name across the program, so a project `struct Thrown` took the
+name and std stopped checking for that program (run/types/runtime_names.sv declares one). The surface is unchanged. The tag-misspelling
+warning no longer compares a tag with effect names (`Thrown` beside the effect `Throw`): an effect is no arm a union could hold.
+
+**Gotchas.** A local closure whose `Break` type rustc infers only from its call fails when the call reads `__m_.msg` (E0282): a fn-value
+call's `Break` arm binds `__m_` at its type first. The import collector must treat `trace` as a runtime module, or `use crate::trace::Thrown;`
+clashes with a user type `Thrown`. A run-data case's line numbers count from the line after `//--- name`.
+
+**Tests.** Run data `run/error_trace/` (20 cases, `BACKENDS: rust` until T3: throw/call/caught order, rethrow, cause, a cause chain cut
+at 16, the moved payload, the non-place causes, field and list places, a stored and copied trace, widening, equality/hashing/ordering,
+patterns and interpolation, lambdas and fn values, generic rows, expression positions, a throwing iterator, a 10 000-deep recursion, the
+wire drop); Rust emit data `throwing/error_trace.sv` and `throwing/error_trace_moved.sv`; Kotlin emit data
+`throwing/throw.sv#error_trace_from_is_not_lowered_yet`; check data `throws/error_trace_read.sv` and
+`named_unions/tag_like_type.sv#a_tag_near_an_effect_is_quiet`; std's format golden `lib/std/throw.test.sv` (7 tests).
+**Gates.** `cargo build` warning-free; one warm `cargo nextest run --no-fail-fast --build-jobs 4 --test-threads 4`: 1114 tests, all
+passed, 459 s (7 min 47 s with the build); `modules/aws/check.sh` all checks passed after regenerating `modules/aws/salvo/platform` for
+ABI 3 (110 s); `salvo analyze` in `lib/` clean; std's 182 tests green on both backends; `salvo docs` regenerated. Two gpu-reviewer rounds:
+the first found three stale comments in body.rs and suggested an O(1) push past the cap (kept: the plan's O(64)); the second approved.
+
+#### T3: Kotlin records the same trace as Rust ([kt-trace] [kt-trace-hidden-field] [error-trace-read] [error-trace-wire])
+
+Fourth built package of the error-traces build . Both backends now record the path a failure travels and print the
 same text: the 20 programs of `run/error_trace/` run on both and compare against one expected output (the `BACKENDS: rust` marks are gone,
 and `ErrorTrace.from` is no longer exempt from Kotlin's `intrinsic_keys_complete`).
 
@@ -271,50 +368,69 @@ regenerating the aws Kotlin examples), `salvo analyze` in `lib/` clean, std's 18
 `tools/check-doc-examples.py --code-unchanged` pass. One gpu-reviewer round (0 blocking; the intrinsic arm moved off the `to_byte` comment, emit
 data added for `passTry`, `traceCause` and `carryTrace`).
 
-### 2026-12-21 — Error traces T2: Rust records where a failure was thrown, passed on and caught ([error-trace] [rs-trace-thrown] [rs-trace-hidden-field] [error-trace-read] [error-trace-wire])
+#### T3b: a narrowed `Err` returned whole keeps its trace ([error-trace-store] [kt-trace-hidden-field] [rs-trace-hidden-field])
 
-Third built package of the error-traces plan (ERROR_TRACES_PLAN.md, T2; T2a, a struct referring to itself through an optional, and the
-fix for unfolding a recursive union were committed before it). On Rust every program now records the path a failure travels and keeps
-it in the `Err` a `try` builds; std reads it with `ErrorTrace.from(r)` and prints it with `to_str`. Kotlin records nothing yet (T3): a
-Kotlin call of `ErrorTrace.from` is refused as an intrinsic with no lowering, and a program that only imports `std/throw/` emits as before.
+- **Scope (user, 2026-12-22):** the plan's second item, naming the callee in a `call` element, was dropped: each call line's callee is the
+  `in` function of the line above, so it only repeats. The element text stays `kind US at US in`.
+- **The defect:** `if r is Err { return r }` (and `let x = r`, a nested narrow, a `when` arm widened into `Result<T, A | B>`) read the
+  narrowed name whole by rebuilding an `Err` from the payload, which had no trace. A `when` arm returning `r` unmoved already read the
+  storage (`reread_wrapped_arms`) and kept it.
+- **The fix, an IR fact:** `ExprKind::CarryTrace { value, source }`. The builder wraps the conversion of an identifier the checker typed as a
+  `Result` narrowed to `Err`, when the converted type is still a `Result` (not the free union), with the narrowing's own local as the
+  provisional source. `bind_traces` resolves it as it does a continuation: the narrowing selecting `Err` binds its trace (`Narrow.trace`) and the
+  node reads that local; with no such narrowing the node is removed. A user-written `Err(e)` is no read of a narrowed name, so it stays
+  trace-less. `trace_sources` lists the node's source, so flow, the IR check and the lambda captures treat it as a throw's.
+- **Backends:** Kotlin `salvo.carriedTrace(built, trace)` (runtime `try.kt`); Rust `(built).with_trace_(trace.clone())`, `with_trace_` generated
+  beside `__trace_`. Run data `error_trace/narrowed_err.sv` (if, nested, stored, `when` arm, widened arm and if, by hand: none), on both backends.
 
-**Rust.** A throwing function returns `ControlFlow<crate::trace::Thrown<M>, T>`; `Thrown<M>` is the message and a `Trace`, an immutable
-`Option<Arc<Node>>` list of the compiler's constant element strings, newest first, in the runtime file `trace.rs`. `throw` starts a trace
-(`start`, `start_with_cause`, `continued` per the IR's `origin` and `cause`), a call's `Break` arm pushes the call's element, and a `try`
-pushes `caught` as it builds `Err(msg, trace)`; the `Continue` arm and a fn with no throwing call are unchanged. The cap is built in the
-runtime: past 64 elements a push rebuilds the outer 47 over the shared innermost 16 and counts the rest; a cause chain is stored flat
-(each cause's own elements, its causes stripped), keeps the 16 newest and counts the others; `Drop` is iterative. std's `Result` has
-`Err(E, Trace)` and no other enum has the field: patterns that read the payload skip it (`Err(v, ..)`), an `Err` written by hand, a factory's,
-a decoded one and a host file's (`Result::err(x)`, generated beside the enum) have `Trace::none()`, an arm rebuilt into another `Result`
-(widening, generic instance, copy) carries it (`__tr_`), and one rebuilt into the free union `Ok T | Err E` drops it. `Trace`'s
-`PartialEq` is always true and its `Debug` empty, so equality, hashing, ordering and printing ignore it. A narrowing that binds a trace
-reads `__trace_()` on the line before the narrowing, which may move the payload out. The wire impl writes the payload only.
-`ABI_REVISION` is 3 (the host ABI's `Result` changed); `lib/platform` was regenerated.
+#### T4: `salvo test` prints the trace under a failed test ([error-trace-test])
 
-**std.** `lib/std/throw.sv` holds D0's declarations (the stub file is deleted): `ErrorTraceElementKind`, `ErrorTraceElement`, `ErrorTrace
-{ elements, omitted, cause: ErrorTrace?, causes_omitted }`, the intrinsic `ErrorTrace.from` (Rust: `Trace::parts`, a flat list that std's
-private `error_trace_of_parts` builds into the nested structs, so the structs are built once, in Salvo) and `ErrorTrace.to_str` (the format,
-in Salvo, the same on both backends).
+- **What it does:** the three test kinds (`plain`, `actor`, `property`) read `ErrorTrace.from(outcome)` of the `try` that runs the test body and
+  turn it into detail lines (`ErrorTrace.to_str`, split at line ends). The report prints them under the message, in the decided format. A
+  property test shows the trace of its final replay (the shrunk failure's last attempt), after its parameters and before `re-run:`. A trap is
+  not a throw: its report is the message and its place, no trace.
+- **No elements to drop:** T1 records nothing for a test kind's own nodes (the run fn's call and `try`), so the last element of a trace is the
+  user's call in `test "name"`. The CLI tests show it on both backends; nothing is filtered by module.
+- **How the trace leaves the trap catch:** `trapped_by` answers a `Str?` and a lambda that captures a `Mut` list moves it, so the kinds pack
+  the trace with the message (`std/test/with_trace`: message, NUL, trace text, split at the last NUL) and unpack it after the catch
+  (`failure_message`, `failure_trace`). A trap's message is not packed. `PropertyRun` gained `trace` (set on the final replay); `record` unpacks.
+- **A multi-line message was broken before this:** `print_verdict` put the whole message after `##salvo-test fail`, so its second and later lines
+  came out as loose output after the report. It now sends the first line there and the rest as detail lines ahead of the trace.
+- **Std's own places in a report** (`std/test:154:9 in std/test/expect_eq`) move with every edit above `expect_eq` in `lib/std/test.sv`; the CLI
+  tests compare them as `std/test:N:N` (`normalize_std_places`, which keeps the token's width, so the expected text assumes a three-digit
+  line and a one-digit column). Docs show the current number.
+- **Tests:** `test_command_tests.rs`: `a_failed_expect_eq_prints_its_error_trace`, `a_json_style_cause_prints_both_sections`,
+  `a_trap_prints_no_trace`, `a_property_failure_prints_the_trace_of_the_shrunk_case`, `an_actor_failure_prints_its_error_trace`,
+  `a_multi_line_message_keeps_its_layout_above_the_trace` (one report per backend, each block compared with one expected text on both);
+  `a_test_body_may_throw_any_error` and the report test gained their trace lines. Docs: Testing.md "What a failure reports" and the property
+  report, Throwing.md's report examples, `[error-trace-test]` built on both backends.
 
-**Decisions made inside the plan (flag).** The tags of `ErrorTraceElementKind` are written self-qualified
-(`ErrorTraceElementKind.Thrown | …`): a tag is told apart by its written name across the program, so a project `struct Thrown` took the
-name and std stopped checking for that program (run/types/runtime_names.sv declares one). The surface is unchanged. The tag-misspelling
-warning no longer compares a tag with effect names (`Thrown` beside the effect `Throw`): an effect is no arm a union could hold.
+#### T5: the retirement
 
-**Gotchas.** A local closure whose `Break` type rustc infers only from its call fails when the call reads `__m_.msg` (E0282): a fn-value
-call's `Break` arm binds `__m_` at its type first. The import collector must treat `trace` as a runtime module, or `use crate::trace::Thrown;`
-clashes with a user type `Thrown`. A run-data case's line numbers count from the line after `//--- name`.
+The retirement. No compiler change; the documents and the std doc comments were reconciled with what was built, and the two working documents were folded into the record.
 
-**Tests.** Run data `run/error_trace/` (20 cases, `BACKENDS: rust` until T3: throw/call/caught order, rethrow, cause, a cause chain cut
-at 16, the moved payload, the non-place causes, field and list places, a stored and copied trace, widening, equality/hashing/ordering,
-patterns and interpolation, lambdas and fn values, generic rows, expression positions, a throwing iterator, a 10 000-deep recursion, the
-wire drop); Rust emit data `throwing/error_trace.sv` and `throwing/error_trace_moved.sv`; Kotlin emit data
-`throwing/throw.sv#error_trace_from_is_not_lowered_yet`; check data `throws/error_trace_read.sv` and
-`named_unions/tag_like_type.sv#a_tag_near_an_effect_is_quiet`; std's format golden `lib/std/throw.test.sv` (7 tests).
-**Gates.** `cargo build` warning-free; one warm `cargo nextest run --no-fail-fast --build-jobs 4 --test-threads 4`: 1114 tests, all
-passed, 459 s (7 min 47 s with the build); `modules/aws/check.sh` all checks passed after regenerating `modules/aws/salvo/platform` for
-ABI 3 (110 s); `salvo analyze` in `lib/` clean; std's 182 tests green on both backends; `salvo docs` regenerated. Two gpu-reviewer rounds:
-the first found three stale comments in body.rs and suggested an O(1) push past the cap (kept: the plan's O(64)); the second approved.
+- **Docs reconciled (present tense, ASCII report text).** Throwing.md, Testing.md, the `[error-trace*]` and `[throw-cause]` rules, both backend specs and std's doc comments in
+  `lib/std/throw.sv` and `lib/std/test.sv` say what is built: the "Built on both backends" markers of the rules are gone (there was no "Not yet implemented" left), the `no-check`
+  fences of Throwing.md are real fences (the two numbered two-file listings are `text`, with the gutter), and `[error-trace-element]` says a stamped test kind's nodes record no
+  element (it said they land at the test block's name; E0 found the place, T1 chose to record nothing). `lib/std/test.sv`'s module doc gained a paragraph on the report.
+- **Examples checked against real output.** No test compiles the fences of `docs/language/`, so a scratch project ran `salvo test` on both backends over Throwing.md's `config`
+  example (the report with `caused by:`, `config:6:5`, `config:10:12`, `config/test:2:16`, `config:17:22`, `config:14:24`, `config:14:18`), `std/test:154:9` in Testing.md, the
+  `ErrorTrace.from` reads and the `ConfigError` context example. Two numbers were wrong: the recursion example printed `... 9939 elements ...` (the real figures for a
+  recursion 10 000 calls deep are 10 003 recorded elements, 63 kept and `omitted` 9 940, and the example now carries its source and the line numbers of its real report), and the
+  `ConfigError` example moved `path` into the struct without `=> !path`, which the checker refuses. The cost sentence "without any cost on a call that returns normally" became "a
+  call that returns normally records nothing" (Kotlin's success path checks the marker), and the backend specs carry E0's measured sizes and costs: `[rs-trace-thrown]` the
+  8 and 16 bytes `Thrown<M>` adds to a `ControlFlow`, `[kt-throw-return]` the ratios to the exception shape and the 0.5% bytecode growth of std.
+- **Moved.** The decisions, the measurements, the options rejected and the survey's findings are "Design record: error traces" below; the open items are ROADMAP.md §0de (four
+  new: platform functions that throw (Q-G (b)), the Rust lambda in a list of throwing fn values, the untested `CarryTrace` fallback, and the O(64) push, beside the six the
+  packages had left) and "Recorded, not scheduled" (the parked follow-ons); the rules were already in the specs. The ROADMAP's "Then: error traces" is "Done: error traces".
+  ERROR_TRACES.md and ERROR_TRACES_PLAN.md are deleted (`git show 1445fdd8d:ERROR_TRACES.md`); `notes/ET-*.md` (gitignored) are left in place.
+- **Label audit.** Every `[error-trace*]`, `[throw-cause]`, `[kt-trace*]`, `[rs-trace*]`, `[kt-throw-return]`, `[rs-throw-controlflow]`, `[type-no-cycle-optional]` and
+  `[rs-recursive-struct]` label in `crates/` and `lib/` is defined in a spec; the removed `[kt-throw-signal]`, `[kt-throw-tag]` and `[kt-throw-generic]` appear only in this file.
+- **Gates (fresh).** `cargo build -j 4` warning-free; `SALVO_E2E_FRESH=1 cargo nextest run --no-fail-fast --build-jobs 4 --test-threads 4`: 1121 tests, 1115 passed in 637 s, at a
+  load average of 60 to 70: the five trace-report CLI tests of `test_command_tests` failed with an empty report and `run_data::every_program_runs` timed out at the 360 s ceiling;
+  the same binary run fresh alone passed (24 tests, 36 s) and `run_data` run fresh alone with `cargo test` passed (259 s). `modules/aws/check.sh` all checks passed (114 s);
+  `salvo analyze` in `lib/` clean; `salvo test --src lib` 182 of 182 on both backends (Rust 42 s with the build, Kotlin 26 s); `salvo docs --check` up to date;
+  `tools/check-doc-examples.py --code-unchanged`: 52 files, no code changes. One gpu-reviewer review of the retirement diff.
 
 ### 2026-12-21 — Collecting a subset's type variables does not unfold a recursive union ([union-subset-arguments])
 
@@ -326,77 +442,6 @@ named union instance (`Ty::Subset`) through its ceiling's arguments only, which 
 are kept beside it). Walkers over `union_arms()` that recurse with no visited set or depth guard, not shown to loop (a scan, not
 verified one by one): `elem_state_dropped` (check.rs), `split_option`, `nested_option_test`, `union_test_for`, `expand_message_in`
 (check.rs), `ref_of` and `recurse_expr` (ir/obligations.rs), `ty_of` (ir/build/erased.rs; `erase` has its `ERASING` guard).
-
-### 2026-12-21 — A struct may refer to itself through an optional (error traces T2a) ([type-no-cycle-optional] [rs-recursive-struct])
-
-**Decision (user, 2026-12-21).** `struct ErrorTrace { …, cause: ErrorTrace?, … }` was refused (`type-no-cycle:contains-itself`),
-as was every struct that reaches itself through `T?` or an alias of it. The rule is now: a struct may refer to itself when every
-path from it back to itself goes through an optional of one payload; one direct, union-arm or tuple path still refuses it, with
-the message naming an optional or a container as the remedy. `List<T>` was already accepted and stays so.
-
-**What it took.** `check_struct_cycle`'s `type_reaches` stops at a `Nullable` (and at a written `T | None`) whose payload is
-one type (`single_payload`, through aliases); an optional of a multi-arm union stays an edge, because a backend spells it as one
-enum beside `None` with no pointer to put at the optional. Kotlin needed nothing (nullable references). Rust declares the struct
-as a record and an alias, `LinkRec_` and `type Link = Box<LinkRec_>`, chosen per struct (`Shared::boxed_struct`: a field `T?`
-whose payload lays the struct out inline again) so that `Option<Box<…>>` is spelled by the one alias everywhere (fields, `&Link`,
-clones, narrowed reads, lists) with no change to those sites. Changed: the literal (`Box::new(LinkRec_ { … })`), derives, `Debug`
-and the wire codec move to the record (`Box<T>` has the codec of `T`), an iterative `Drop` on the record (each field holding the
-struct again is taken and queued), and a consuming field read out of a boxed record copies (a spread, `{...l, value: 2}`, moves
-fields, which a record with a `Drop` cannot lose).
-
-**Options explored.** A wrapper type for the field only (`Option<Rec<Link>>`) needed a conversion at every read, borrow, narrow
-and assignment of the field. Boxing at the field with a plain `Option<Box<Link>>` has the same cost. The alias costs a heap
-allocation per node of a recursive struct, wherever it is used, and nothing else.
-
-**Gotchas.** A record with a `Drop` rejects any field move (E0509): the spread was the one site that moved. A cycle through two
-structs drops one level per struct, and the derived `Clone`, `PartialEq`, a stamped `Hashed<self> by auto/` and a user's own recursive
-function use one frame per node: a chain of 10^6 overflows an `==`, not its drop. `Ordered` and `ToStr` stamps refuse a `T?` field
-(`cmp(Link?, Link?)` and interpolating a `None`-able value are existing rules), so a recursive struct writes those by hand.
-`Mut` through an optional field's narrowing (`is Mut Cell n`) is not available, as before.
-
-**Tests.** Check data `deduce/structs.sv` (accepted through `?`, `| None`, an alias, two optionals, a mutual pair; refused direct,
-through a field, through a multi-arm optional, with one direct field beside an optional); run data
-`types/recursive_optional_structs.sv` (both backends: a chain built, read, compared, printed, a tree, a mutual pair, an alias, a
-mutation, a spread, and a chain of 10^5 dropped); Rust emit data `types/recursive_structs.sv`.
-
-### 2027-03 — Error traces T1: the `cause` argument of `throw`, and the IR facts of where a failure is thrown and caught ([throw-cause] [error-trace-cause] [error-trace-continue] [error-trace-element] [error-trace-store])
-
-Second built package of the error-traces plan (ERROR_TRACES_PLAN.md, T1). Nothing a user can observe changed except that `throw(m, cause = r)` is now checked (it was silently ignored); no backend records a trace, and both ignore the new IR fields.
-
-**Checker.** `throw`'s second argument is `cause`, named only: a positional one is `throw-cause:positional`, another name `throw-cause:unknown-argument`, two causes `throw-cause:twice`, a value that is not std's `Result` (any value type and error row, a whole union or a subset of its arms) `throw-cause:not-result`. The argument is an ordinary read, so a moved `Result` is the ordinary use of a moved value and a linear payload is the ordinary leak across a throw. The ids need a rule, so `[throw-cause]` is a rule of its own beside `[error-trace-cause]`. `Checked::throw_calls` records the key of every call that may throw (a callee declaring `[Throw<M>]`, a fn value that may throw), found in the two places effects are resolved, whether or not a `Throw` is in scope; the builder reads it to put a `site` on the call.
-
-**IR.** `Throw { message, origin: Fresh | Continue(TraceSource), cause: Option<TraceSource>, site }`; `site: Option<Hop>` on `Call`, `MemberCall`, `HandlerCall`, `OwnCall` and `Try`; `Narrow.trace: Option<Local>`; `Ty::Trace` (IR only). A `Hop` is the element: kind (`throw`, `call`, `caught`, `rethrow`), `module:line:col` as a trap's place is spelled, and the full name of the function (`module/name`, `<function>.<lambda>`, `test "name"`); `Hop::text()` is the constant a backend will emit. `ir/trace.rs`: `bind_traces` resolves, at the end of each fn body, a continuation (`r ?: throw(_)`, whose message is the pick's `__restN_` binder) and a `cause` that names the place an enclosing narrowing was made from to the trace that narrowing binds when its `Err` arm is selected, so the trace is read before the arm moves the payload out. Which arm a narrowing selects is read from the test that justifies it (`Arm`, `Test`, `Cond`, `After`, `Held`; an `else` takes the one arm left of two). A continuation whose narrowing is not a `Result`'s `Err` arm is a fresh throw. A narrowing says nothing of its place after an assignment to the place (a loop body's assignment counts from the loop's first statement) or after a call that is handed the place writable (`Mut`); a `cause` then stays a place read where the throw is. A lambda that reads a trace bound outside it captures it. A `cause` that is no index-free place (a call, a `try`, an indexed element) is bound to a compiler `Let` after the message, which is bound first so the two evaluate in written order. The run fn of a test block records no element (`Stamp::is_test_run_fn`: its call of the body and its `try` are the harness's), and neither does `test_escape`, whose throws continue the outcome's trace (`__escaped_trace_`); the user's body records as any fn does.
-
-**Walkers.** Every walker that visits `Throw` visits what it reads: `flow` (a read of each source after the message, in both the use-after-move walk and the liveness walk), `refs`, `walk` (the places, in both the expression and the type walks), `ir::check` (a `Local` source must be a `Let` or a narrowing trace bound before it, a `Place` source holds no index: `error-trace-cause:source-undeclared`, `:source-indexed`), `dump`, the builder's `visit_reads`, and the Rust emitter's `names_in`; the others ignore the sources with a comment.
-
-**Tests.** `check/throws/error_trace.sv` (the checker cases, including a moved `Result` and a linear payload); `ir_trace_tests.rs` (16: continue, fresh, wrapped, the moved payload, place equality, computed and indexed causes, assignment and writable-pass invalidation, a lambda's capture, two continuations, the three arms of `test_escape`, site counts, a stamped test kind, the two IR-check failures, the walkers' reads); the IR dump golden `ir_throw-and-release` (only `site[…]` text added).
-
-**Not done, noted for T2.** A `Result` narrowed by a justification none of the above decodes keeps its `cause` as a place read where the throw is. A write to the place through anything but an assignment or a `Mut` argument (a handler's state, a closure that writes it) does not end a narrowing's say. The sites of a call the checker synthesizes through a path not recorded in `throw_calls` (none found beyond a `for`'s `next` and an interpolated `to_str`, which are keyed apart and covered) would have no element.
-
-### 2027-03 — Error traces K1: Kotlin returns a `salvo.Try` from a throwing function ([kt-throw-return])
-
-First built package of the error-traces plan (ERROR_TRACES_PLAN.md, section 0a). No trace yet; nothing a user can observe changed except that a throw no longer unwinds the JVM stack.
-
-**What it is.** `fn f(..) [Throw<M>] -> T` is `fun f(..): salvo.Try<T, M>` on Kotlin; a fn type with `Throw<M>` answers the same. `salvo.Try<T, M>` is a `@JvmInline value class` over one `Any?` (`runtime/try.kt`, emitted as `try.kt`): the value on success, a `salvo.Thrown<M>` marker (the message) on failure. `throw(m)` is `return salvo.Try(salvo.Thrown(m))`, or `return@__tryN_ Err(m)` inside a `try`. A throwing call is `salvo.orReturn(call) { __m_ -> <propagate> }`, an inline fn whose lambda returns from the caller; the message is placed into the landing row by `into_row` (the Kotlin role of Rust's `into_union`). A `try` is `kotlin.run<Outcome> __tryN_@{ … }`; `break`, `continue` and `return` in its body leave the loop or fn around it. A call that is the whole of a `return` is forwarded (the callee's `Try` as it is) when the callee throws the caller's message type and answers the caller's result type. A throw in a non-inline lambda returns that lambda's own `Try`, and a lambda or fn value filling a throwing slot (a call argument, a `let` with a written type, a `return`) answers the slot's `Try` whether or not it throws (`slot_expr`); a fn-typed local of unrecorded type (a handler's constructor parameter and state are recorded per handler) is refused rather than called plainly.
-
-**Deleted:** `ThrowSignal` and `throwsignal.kt`, the message tags (`signal_tag`, `arm_tags_distinct`, `signal_of`), the re-tag wrapper, and the three `kt-throw-generic:*` refusals. Their run cases are in `run/throwing/kotlin_returns.sv` (`Throw<List<E>>` thrown and caught, a generic throwing fn passed as a value, a generic row at three bindings with a widening conversion); the one refusal kept in spirit, a call whose type arguments the IR does not hold, is the generic `kt-ir-unsupported-node` that Rust uses too.
-
-**Other changes.** `runtime_names.sv` declares `Try` and `Thrown` structs (name clashes with the runtime); the checked-in Kotlin of `examples/cli` and `examples/throw-and-release` regenerated; Throwing.md's "How the backends implement it" and `[kt-throw-return]` in BACKEND_SPEC.kotlin.md (replacing `[kt-throw-signal]`, `[kt-throw-tag]`, `[kt-throw-generic]`).
-
-**Found, not fixed (Rust, ROADMAP 0de):** a `break` or `continue` inside a `try` body fails rustc (E0695, the `try` is a labelled block). The case is `run/throwing/kotlin_returns.sv#break_and_continue_inside_a_try`, marked `BACKENDS: kotlin`.
-
-**Numbers (E0's loop on the real generated code, `loop -> mid -> step`, 10^8 iterations, ns per iteration, medians of three; load average 4 to 12).** The baseline is the same generated file edited back to the exception shape. Both versions build a `Result` per iteration for the `try`, so the figures are the whole program's loop, not the bare calls of E0's table.
-
-| JIT | failures | `mid` unwraps | `mid` forwards |
-|---|---|---|---|
-| on | none | 0.92 exception, 0.86 Try (0.9x) | 1.41, 1.43 (1.0x) |
-| on | 1 in 1000 | 2.85, 2.47 (0.9x) | 2.83, 2.29 (0.8x) |
-| `-XX:-Inline` | none | 11.8, 41.3 (3.5x) | 11.5, 20.2 (1.8x) |
-| `-XX:-Inline` | 1 in 1000 | 11.3, 39.9 (3.5x) | 11.7, 27.6 (2.4x) |
-
-Young collections at 64 MB young for the 1-in-1000 loop: 59 (exception) and 30 (Try). The forwarding rule halves the no-inlining cost (3.5x to 1.8x to 2.4x); with the JIT on the value class costs nothing measurable here. The no-inlining row is the worst case the user accepted at Hard stop 1.
-
-**Tests.** `cargo nextest run` warm, `--test-threads 4`: 1098 passed, 513 s at a load average of 4 to 12 (new programs are run data, so the count is unchanged: `run/throwing/kotlin_returns.sv` has 14 programs, `emit/throwing/throw.sv` 5 new cases); the 175 std tests pass on both backends; `modules/aws/check.sh`, `salvo analyze` in `lib/`, `salvo docs` and `tools/check-doc-examples.py --code-unchanged` pass.
 
 ### 2027-01-04 — The naming rework: module paths with `/`, unique full names, constructors, namespaces, no `@` (naming P0–P10) ([path-slash] [name-recv-qual] [fn-reach] [fn-unique] [fn-dotted-head] [ctor-fn] [ctor-sugar] [ctor-names] [name-kind] [body-member] [handler-member-ns] [handler-own-call] [handler-dep-name] [mod-import-module] [dump-spelling] [lsp-completion])
 
@@ -68490,7 +68535,201 @@ modules without the trailing `/` where no import or `by` is meant; dotted heads 
 
 Open questions raised by the build and left to the user: see ROADMAP.md ("Left by naming").
 
-## Test inventory (1098 under `cargo nextest` after the naming retirement (fresh, `--test-threads 4`: 1097 passed in 604 s, `run_data::every_program_runs` passed alone in 253 s after reaching the 360 s ceiling; the gates named in the decision-log entry "The naming rework" green); 1068 under `cargo nextest` after N20 (fresh, `SALVO_E2E_FRESH=1`, `--test-threads 4`: 1065 passed in 722 s; the wiki regenerated, one parser snapshot's spans accepted, and `run_data::every_program_runs` passed alone in 244 s after it reached the 360 s ceiling beside the rest at that thread count; `modules/aws/check.sh`, `salvo docs`, `salvo analyze` in `lib/` and the 175 std tests green); 1065 under `cargo nextest` after N23c (the narrowing view removed), all green after three inline programs were rewritten to binders, 418 s warm at `--test-threads 4`; `modules/aws/check.sh`, `salvo docs`, `salvo analyze` and the 175 std tests green); 1081 under `cargo nextest` after N23a (binders as projections), all green after the end-gate fixes (four Rust emit data files re-annotated for the arm matched again at its use, `types/narrowed_mut.sv` two cases changed (a binder assigned whole is `binder-projection:assigned-whole`), one `ir_union_tests.rs` assertion, `examples/files/rust/main.rs` regenerated), 347 s warm at `--test-threads 4`; `modules/aws/check.sh`, `salvo docs`, `salvo analyze` green); 1079 under `cargo nextest` on 2027-02-25 after N19b, 1077 passed then the two failures fixed (a Rust emit annotation naming `Timeout` for the unit struct now `TimeoutOrInt_Timeout_`, and the wiki), 424 s warm at `--test-threads 4`; `modules/aws/check.sh`, `salvo analyze` and the 175 std tests green; 1075 under `cargo nextest` on 2027-02-21 after N17b-3 S9, all green, 414 s warm at `--test-threads 4` (`ty_union_gate.rs` −4; `types.rs` unit +2 in C2a; `anon_set_tests` +2 on Rust, `sealed::tests` +1 on Kotlin; `modules/aws/check.sh`, `salvo analyze` and the 175 std tests green); 1047 under `cargo nextest` on 2027-01-17 after N17f slice 4, all green, 301 s warm (check data `named_unions/overload_union.sv` new, 11 cases); 1047 under `cargo nextest` on 2027-01-16 after N17f slice 3, all green, 340 s warm (check data `named_unions/option_union.sv` new, 7 cases; `rank_union_over_option.sv` renamed `union_and_option_unranked.sv`; `ceiling_tests.rs` +1; run data `named_unions/option_union.sv` new, 4 programs); 1045 under `cargo nextest` on 2027-01-10 after N17d-2, all green, 325 s warm after a `salvo-core` rebuild (check data `named_unions/expected_binds.sv` new, 6 cases; run data `named_unions/expected_binds_call.sv` new, 4 programs, `named_unions/qualified_tag_apply.sv` new, 2 programs); 1045 under `cargo nextest` on 2027-01-09 after N17e's written `Mut T in (c | o)`, all green, 267 s warm (check data `places/mixed_pins.sv` +2 cases, `slots/bind.sv` two annotations become `proj!`; run data `types/mixed_writable.sv` +1 program); 1045 under `cargo nextest` on 2027-01-09 after N17e's rows join, all green, 343 s warm (check data `named_unions/rows_join.sv` new, 4 cases; run data `named_unions/rows_join.sv` new, 2 programs); 1045 under `cargo nextest` on 2027-01-09 after N17e's narrowed payloads, all green, 318 s warm (check data `named_unions/narrowed_payload.sv` new, `over/subjects.sv` +1 case; run data `named_unions/narrowed_payload.sv` new, 3 programs; 314 s on the re-run after review); 1045 under `cargo nextest` on 2027-01-08 after N17e's first part, all green, 323 s warm (check data `named_unions/subtype_arms.sv` new, `one_arm_lift.sv` +4, `over/subjects.sv` +2, cases in `over/fn_values.sv`, `over/refusals.sv`, `named_unions/demo_json.sv` rewritten); 1045 under `cargo nextest` on 2027-01-07 after N17b-5 (a named value in a join is a root), all green, 310 s warm after an emitter change (every Rust program's `seq.rs` moved, so its stamps missed) (LSP `hover_shows_a_named_value_among_a_joins_roots` +1; run data `types/mixed_writable.sv` +3 programs; Rust emit data `types/held.sv` +3 with one refusal replaced; check data `places/mixed_pins.sv` +3 cases with one replaced; five Rust goldens accepted for `Held::Name`); 1044 under `cargo nextest` on 2027-01-05 after N17b-4 (writable projections owned on some path), all green, 258 s at load 46–124 (run data `types/mixed_writable.sv` +7 programs, Rust emit data `types/held.sv` +5, check data `places/mixed_pins.sv` +3 cases, five Rust goldens accepted for `seq.rs`'s `Held`); 1044 under `cargo nextest` on 2027-01-03 after N17b-3 S4d-2 (`Str in (xs | None)`), all green, 334 s at load after a `salvo-core` rebuild (check data `places/mixed_pins.sv` +2, `places/projections.sv` and `syntax/in_spelling.sv` cases rewritten; Rust emit data `types/mixed_args.sv` replaced by `types/mixed_cow.sv`; four run cases Kotlin-only, ROADMAP 0dv); 1041 under `cargo nextest` on 2026-12-31 after the one-arm member names fix, all green, 342 s at load (run data `named_unions/one_arm_members.sv` +4, emit data `unions/free_enum.sv` +2 on Rust); 1041 under `cargo nextest` on 2026-12-31 after the named-unions design record package N15a part 2, all green, 447 s at load after a `salvo-core` rebuild (run data `named_unions/host_subset.sv`, `wire_subset.sv` +5; check data `named_unions/wire_subset_host.sv`, `wire_subset.sv` +1; emit cases +1 per backend); 1013 under `cargo nextest` on 2026-12-29 after the named-unions design record package N13a2's first slice, all green, 317 s at load (run data `named_unions/rust_enum_boundary.sv` +1; `codegen_tests` one test replaced); 1014 under `cargo nextest` on 2026-12-28 after the named-unions design record package N13a1 rebased over N14a (run data `named_unions/nested_generic.sv`; 2 emit annotations in `types/borrowed_slots.sv`), red `run_data::every_program_runs` holding the three Rust programs of ROADMAP 0cp (owner N13a2), 491 s at load ~75; 1011 under `cargo nextest` on 2026-12-28 after the named-unions design record package N14a and its bridge fix (Kotlin lane worktree; 8 `pair_arms` unit tests), red `run_data::every_program_runs` holding the seven Rust programs of ROADMAP 0cp (owner N13a1), every Kotlin program green, 315 s with a cold `kotlinc` (the worktree's socket path is too long for the warm one) (emit data `unions/tags.sv` one case widened, 19 Kotlin annotations rewritten); 989 under `cargo nextest` on 2026-12-25 after the named-unions design record package N11b, red `run_data::every_program_runs` holding the seven Rust programs of ROADMAP 0cp (owner N13a1), 318 s on a loaded machine (check data `named_unions/other.sv`; run data `named_unions/other_tag.sv`, `platform/boundary.sv` +2); 988 under `cargo nextest` on 2026-12-22 after the named-unions design record package N10b, red `run_data::every_program_runs` holding the seven Rust programs of ROADMAP 0cp (owner N13a1), 332 s on a loaded machine (check data `named_unions/{try_result,row_param_value}.sv`, `derived_free_union.sv` +2; run data `named_unions/{try_roundtrip,row_param_value,free_union_eq_over}.sv`); 988 under `cargo nextest` on 2026-12-19 after the named-unions design record package N9c, red `run_data::every_program_runs` holding five Rust programs (ROADMAP 0cp, owner N13a1) and the Kotlin `platform/host_values.sv` cases (ROADMAP 0dd), 282 s (check data `named_unions/read.sv` +1); 988 under `cargo nextest` on 2026-12-18 after the named-unions design record package N9b, red `run_data::every_program_runs` holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 302 s (std `core/result.test.sv`; check data `named_unions/read.sv`, cases in `result.sv`, `comptime/not_this_stamp.sv`; run data `named_unions/stream_read.sv`); 988 under `cargo nextest` on 2026-12-17 after the named-unions design record package N8d, red `run_data::every_program_runs` holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 644 s on a machine at load 60–160 (`analyze_tests::a_doubled_std_analysis_finishes_promptly` timed out at its 60 s deadline in that run and passed alone in 12 s) (check data `comptime/not_this_stamp.sv`, `named_unions/rank_union_over_option.sv`; run data `named_unions/derived_eq_not_this_stamp.sv`); 988 under `cargo nextest` on 2026-12-15 after the named-unions design record package N8c, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 262 s (check data `named_unions/{member_tags,over_row_arm,row_generic,derived}.sv`, `subsets.sv` +1, `comptime/tuples.sv` one case rewritten; run data `named_unions/{over_row_arm,derived_eq_result}.sv`, `claim_arms.sv` +1); 988 under `cargo nextest` on 2026-12-14 after the named-unions design record package N8b, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 264 s (check data `named_unions/{widening,propagation}.sv`, `free_unions.sv` +3, `subsets.sv` +1; run data `named_unions/{propagate,free_widen}.sv`); 988 under `cargo nextest` on 2026-12-13 after the named-unions design record package N8a, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 274 s (check data `named_unions/{rows,free_unions}.sv`, `not_yet.sv` cut to the literal cases; run data `named_unions/free_union_runtime.sv`; emit data `unions/row_grow_refused.sv` per backend); 988 under `cargo nextest` on 2026-12-12 after the named-unions design record package N7c, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 294 s (check data `named_unions/nested_option.sv`, `tags/optional_payload.sv` rewritten; emit data `unions/nested_option_refused.sv` +11 per backend; run data `tags/payload.sv` +1); 987 under `cargo nextest` on 2026-12-11 after the named-unions design record package N7b, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 258 s (check data `named_unions/marked_arms.sv`; run data `named_unions/marked_arms.sv`); 987 under `cargo nextest` on 2026-12-08 after the named-unions design record package N6a2, one red test, `run_data::every_program_runs`, holding the seven Rust programs (ROADMAP 0co, 0cp, owner N13a1) and `regressions/the_defect_round_of_2026_09_25.sv#unions_of_borrows` on both backends (ROADMAP, N5c3), 227 s (check data `named_unions/{variance,one_arm_lift}.sv`; `variance_tests.rs` 6; run data `named_unions/unwrap_mut.sv`); 981 under `cargo nextest` on 2026-12-07 after the named-unions design record package N5c3, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0co, 0cp, owner N13a1), 246 s (check data `named_unions/claims.sv` rewritten); 973 under `cargo nextest` on 2026-12-06 after the named-unions design record package N5c2, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0co, 0cp, owner N13a1), 246 s (check data `named_unions/{root_generic,tag_payload_claims}.sv`, `tags/borrows.sv` +10 programs; run data `tags/borrowed_union_payload.sv`, `named_unions/root_generic_union.sv`); 973 the same day after the named-unions design record package N5c1, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0co, 0cp, owner N13a1), 244 s (check data `named_unions/{claims,mut_arm_payload}.sv`, `mut_arm_legacy.sv` renamed `mut_sets.sv`; run data `named_unions/mut_union.sv`; `types_model_tests.rs` 16); 972 the same day after the named-unions design record package N5b, one red test, `run_data::every_program_runs`, holding seven Rust programs (ROADMAP 0co, 0cp) (check data `named_unions/{disjoint,tagged_variables,tag_like_type}.sv`; run data `named_unions/claim_arms.sv`); 972 the same day after the named-unions design record package N5a, one red test, `run_data::every_program_runs`, holding six Rust programs (ROADMAP 0co, 0cp) (check data `named_unions/nested.sv`; run data `named_unions/nested_unions.sv`); 972 the same day after the named-unions design record package N4b, one red (ROADMAP 0co) (check data `named_unions/{narrowing,subsets}.sv`; run data `named_unions/{subset_when,narrow_use}.sv`; emit data `unions/named.sv` on both backends); all green: 972 under `cargo nextest` on 2026-12-06, after the named-unions design record package N4a1 (`types_model_tests.rs` 15; check data `named_unions/whole_ceiling.sv`; run data area `named_unions`, `bridge_legacy.sv`); 970 the same day after the named-unions design record package N3 (check data `named_unions/tag_application.sv`, `qualified_tag_application`; `a_tag_hovers_and_completes` removed); 970 the same day after the named-unions design record package N2b (`ceiling_tests.rs` 24; check data `named_unions/{declarations,tag_scope}.sv`); 946 the same day after N2a (`types_model_tests.rs` 13, `ty_union_gate.rs` 4); 929 the same day after N1; 923 the same day, after the named-unions design record package N0a (check-data area `named_unions`, `wire_tests.rs` +1; run data `unions/pins_today.sv`); 921 the same day, after the named-unions design record package 6b-3 (`check::tag_borrow_tests` 4, 2 `types.rs` unit tests, `tag_borrow_tests.rs` 2; check data `tags/borrows.sv`); 913 the same day, after the named-unions design record package 6b-1 (4 `types.rs` unit tests; check data `tags/claims.sv`); 909 the day before, after the named-unions design record package 6a-ii (`tag_erase_tests.rs`, 12; check data `tags/{unit,selection,wire,optional_payload}.sv`; run data area `tags`); 897 the same day after the named-unions design record package 6a-i (`tag_tests.rs`, 6 types.rs unit tests, check data `tags/{arms,transparency,shape,payload_claims}.sv`, emit data `unions/tags.sv` on both backends); 886 the same day after package 4e; 884 under `cargo nextest` on 2026-12-05, after the named-unions design record package 4b (check-data area `dispatch`, `a_refused_call_over_a_union_names_over`); 882 the same day after the named-unions design record package 3b (`retype_colons.rs` +1, `golden_tests.rs` +1; data `check/conversions/retype_statement.sv`, `run/unions/retype_statement.sv`); 880 the same day after the named-unions design record package 4a (`retype_colons.rs` +1; data `check/conversions/explicit_conversion.sv`, `run/unions/explicit_conversion.sv`); 879 the same day after the named-unions design record package 5 (check-data area `tags`, `a_tag_hovers_and_completes`; data `syntax/tag_application.sv`, corpus `tags.sv`); 877 the same day after the named-unions design record package 3 (`retype_colons.rs` +4; data `check/conversions/retype_expected.sv`, `run/unions/retype_expected.sv`, print fixture `retype_forms`); 873 the same day after the named-unions design record package 2 (`retype_colons.rs`, 12); 861 on 2026-12-04, after the named-unions design record package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Design record: error traces (ERROR_TRACES.md, ERROR_TRACES_PLAN.md; retired 2026-12-22)
+
+The design document asked where a failure came from: when the user's JSON parser failed a test with `Expected end of JSON definition`, nothing said which of the
+seven `throw` sites ran, which function called it, or which test line started it, and the user fell back on `println` calls inside the parser. It was written
+2026-12-17 as a survey of the design space with eight questions (Q1 to Q8), answered the same day; the build plan (ERROR_TRACES_PLAN.md, reviewed in two rounds)
+asked ten more (Q-A to Q-J), answered 2026-12-20; the user then read the docs (Hard stop 0b), E0's numbers (Hard stop 1), the first real traces (Hard stop 2) and
+the harness report. The build is the decision-log entry "Error traces" above; the rules are in LANGUAGE_SPEC.md (`[throw-cause]`, `[error-trace]` to
+`[error-trace-test]`), BACKEND_SPEC.rust.md (`[rs-trace-thrown]`, `[rs-trace-hidden-field]`, `[rs-throw-controlflow]`) and BACKEND_SPEC.kotlin.md (`[kt-trace]`,
+`[kt-trace-hidden-field]`, `[kt-throw-return]`), the narrative is `docs/language/Throwing.md` ("Where a failure came from", "Adding context to a failure") and
+`Testing.md` ("What a failure reports"), and the std types are documented in `lib/std/throw.sv`. The retired documents stay readable in git
+(`git show 1445fdd8d:ERROR_TRACES.md`, `:ERROR_TRACES_PLAN.md`). This section keeps what the specs do not: the decisions with their reasons, the options not taken, the
+measurements the choices rested on, and what the survey found.
+
+### What the problem was
+
+A Salvo failure carried a message, and a trap one location; a `throw` carried none. "Stack trace" means three different things in other languages: a snapshot of the
+whole stack when the error is built (Java, JavaScript) or when a panic starts (Go, Rust with `RUST_BACKTRACE`); the path the error travelled while unwinding (Python
+tracebacks, .NET, OCaml backtraces, Zig error return traces); and a trace the programmer writes (Go `%w`, Rust `anyhow::Context`, Roc's `? |_| Tag`, Python
+`add_note`). The first fits Salvo badly: Rust has no unwinding for a `throw` (a throwing fn returns `ControlFlow::Break`), so there is no stack to capture where it
+matters and a native backtrace would name generated `.rs` lines; Kotlin threw a stackless `ThrowSignal`, and turning stacks on would name generated `.kt` lines, so the
+two backends would print different traces, while Salvo's examples and `expected.txt` files are identical on both. A Salvo `throw` can never escape to `main`
+[throw-not-main] or cross an actor member, so it always lands in a `try`, and only the path from the throw to the `try` matters: the second family. Rust already
+had exactly one place where a throw is propagated (the `Break` arm of the `match` around every throwing call), so a Zig-style trace cost nothing on the success path
+there; the real cost was on Kotlin, which propagated by invisible unwinding.
+
+### The decisions (user, 2026-12-17, section 0 of ERROR_TRACES.md)
+
+- **Q1 (b): the path is recorded whenever Salvo runs**, in tests and in production, not only in `salvo test` reports. **Q7 (a)**: recording is emitted in every program.
+- **Q2a, option C2: the trace travels with the failure** (Rust's `Break` payload, Kotlin's carrier) **and stays in the caught `Err` as a hidden field**; nothing is cleared;
+  a stored `Result` keeps its origin.
+- **Q2b (a), spelled `cause`:** `throw(pretty_err(str, err), cause = result)` starts a new trace with the caught failure's trace below it; `throw(m)` starts a trace;
+  `?: throw(_)` continues one.
+- **Q2c (a): a `Result` sent in an actor message drops its trace at the wire** (refined by Q-E below).
+- **Q3, revised: Kotlin stops using exceptions for throws.** Generated Kotlin returns an outcome as Rust does, so both backends propagate the same way, the elements
+  are recorded at the same call sites, and the behaviour is visible in platform functions too (Q-G narrowed that last clause). This replaced option (a) of the
+  survey (a `try/catch` per call site that pushes and rethrows).
+- **Q4 (b):** programs read the trace, with a type of its own and a readable `to_str`; this is also how the behaviour is tested. (Spelled `ErrorTrace.from(r)`, Q-C.)
+- **Q5 (a):** no caller-location implicit now. **Q6:** actor faults are scheduled after call ambiguity (ROADMAP). **Q8 (a):** Throwing.md has a section on the
+  context pattern.
+
+### The plan's questions and the user's answers (2026-12-20 unless noted)
+
+- **Q-A, as recommended: the format.** One line per element, innermost first: kind, `module:line:col`, `in` the enclosing function's full name; the cause under
+  `caused by:`; the harness's own elements are not shown. Rejected: Zig's layout (location first, the source line under it: needs source text at run time, which
+  Salvo does not embed) and one line `a <- b <- c` (no room for locations).
+- **Q-B, as recommended: elements spell modules with `/`**, like imports. Traps already printed `/` (`std/core/list:153:12`) when E0 looked, so the planned change to
+  `trap_location` was only a test. The test annex of `config` is `config/test`.
+- **Q-C, as recommended, with a different spelling:** `ErrorTrace.from(r)` answers `ErrorTrace?`, `None` for an `Ok` and for a hand-built `Err`; it is a function of
+  `ErrorTrace`'s namespace and not a free `error_trace(r)`, and not a `constructor fn`, because it returns an optional. Rejected: an empty `ErrorTrace` for "no
+  trace" (no trace and a trace are different facts, and `?:` supplies a default where one is wanted).
+- **Q-D, as recommended: only std's `Result` has the hidden field.** On Rust `Err(E, Trace)`, a `Result<i32, String>` grows from 24 to 32 bytes; on Kotlin a body
+  property of the `Err` data class, which equality, hashing and `copy` ignore. Equality, hashing, ordering, `when`, `is` bindings and interpolation ignore it; a
+  free `Ok T | Err E` has none. Rejected: every union arm named `Err`, or an opt-in marker on the union (both widen the change to user types with no use today). The
+  host ABI changed (`ABI_REVISION` 3) and Rust host files build `Err` with `Result::err(x)`.
+- **Q-E, as recommended: only encoding drops a trace.** An in-process send moves the value with its trace, on both backends, even for a protocol with a wire form;
+  only the proxy of a remote address encodes and so drops it. E0 verified the Kotlin premise by identity hash (the same object on both sides of a send). Rejected:
+  stripping the trace on every send (a deep walk of every message value).
+- **Q-F: the value class** (Hard stop 1, 2026-12-20). See the measurements below. Vetoes the user set: more than 3x slower on the 10^8-iteration throwing-call
+  loop, or more than 15% growth of std's Kotlin bytecode (the user does not mind growth).
+- **Q-G (a) for now, rethink if it bites: a platform function takes no part in tracing.** It may declare no effect, so it returns a `Result` it builds, which has no
+  trace; the trace starts at the Salvo call that turns it into a throw (`read(p) ?: throw(_)`). Departs from section 0's "visible in platform functions too".
+  Rejected for now (b): allow `[Throw<M>]` on `platform fn` and `intrinsic fn`, the host returning `ControlFlow<Thrown<M>, T>` or `salvo.Try`; no std function
+  would use it and it adds a host ABI shape (ROADMAP).
+- **Q-H, as recommended: `cause` is a checker rule on the `throw` call** (a documented named argument), not a second parameter of the `Throw` effect's member,
+  which would be a generic member of an effect, a case the language has nowhere else. Named only; any `Result` whatever its value type and error row; read without
+  consuming; a non-`Result` is `throw-cause:not-result`.
+- **Q-I, as recommended, with renames (user): the std API.** The sketch was `Hop`, `hops`, `HopKind`; the user's names are `ErrorTraceElement`, the field `elements`
+  (`t.elements`, `t.elements.size()`), `ErrorTraceElementKind`, and the field `function` (`fn` is a keyword). `kind` is a named union and not a `Str`, so a `when` over
+  it is exhaustive and a new kind is a compile error in every user `when`. The elements are public so a test can assert on them. The cap is 64 elements, the
+  innermost 16 and the outermost 47 beyond that, with a count of the rest; the cause chain is capped at 16 with a count. Rejected: 128 with 32/95; no cap (a 10^6-deep
+  recursion would store 10^6 nodes).
+- **Q-J, as recommended: only a message exactly `_` continues a trace.** `r ?: throw(wrap(_))` and `r ?: throw("ctx: ${_}")` start a trace; `cause = r` keeps the old
+  path under a new message. The compiler's own rethrows (a test body's escaped throw) always continue.
+
+### Hard stop 0b: feedback on the documents (user, 2026-12-20)
+
+1. The cap shape as written (whole up to 64; 16 and 47 beyond), with a line where the split happens. 2. `caused by:` flush left. 3. No user-visible word "elided", and ASCII
+only in all printed text and docs: the split line reads `... 9939 elements ...` and a cut cause chain `... 2 causes ...` (singular for one); the fields are `omitted` and
+`causes_omitted`. 4. `?: throw(_)` on a hand-built `Err` adds a `Thrown` element. 5. Element places as written: a `Called` element at the start of the callee expression,
+`Caught` at the `try` keyword, `Thrown` at the `throw` keyword. The docs were written first and read before any code; they were not committed alone (the user answered no to the
+exception, and works on main): each package committed the part its code made true.
+
+### Later answers
+
+- **Kotlin names (user, 2026-12-20):** a throwing fn returns `salvo.Try<T, M>` (success type first, matching `Result<T, E>`, named after the `try {}` block); the failure is
+  `salvo.Thrown<M>` on both backends, a message plus its trace (Rust: the `Break` payload of `ControlFlow<Thrown<M>, T>`).
+- **T2 stop (2026-12-21):** (1) **a struct may reach itself through an optional field** (`struct ErrorTrace { …, cause: ErrorTrace?, … }`), a language change built as T2a
+  ([type-no-cycle-optional]); (2) the kind arms are the past participles `Thrown | Called | Caught | Rethrown`, printed `throw`, `call`, `caught`, `rethrow`. The first agent
+  had stopped on both: the struct was refused as infinitely large, and an arm `Throw` clashed with the effect `Throw`.
+- **Hard stop 2 (2026-12-21):** the printed format stands. **The callee suffix was withdrawn:** a `call` line ending `  -> <callee>` would only repeat the `in` function of the
+  line above it (each call line's callee is the next line up's function), so the element text stays kind, place, function. It was a compile-time constant, so it would have cost
+  nothing at run time; it was dropped for being redundant. Fixed instead (T3b): a narrowed `Err` returned as its `Result` keeps its trace.
+
+### The measurements (E0, 2026-12-21, no compiler change; the sources were in `notes/ET-E0-files/`)
+
+A loop `loop -> mid -> step`, two nested throwing calls with an empty body, 10^8 iterations, medians of the last three of six repetitions in one JVM; macOS, 10 cores,
+JDK 21, kotlinc 2.4.0, load average 4 to 12 (rows agree within 15%). Ratios are to today's exception (`ThrowSignal`) in the same row.
+
+| encoding (Int return) | success only | 1 failure in 1000 | no inlining, 1 in 1000 |
+|---|---|---|---|
+| exception (`ThrowSignal`, stackless) | 0.64 ns | 1.13 ns | 2.8 ns |
+| sealed `ControlFlow` with trace (the plan) | 1.29 (2.0x) | 6.22 (5.5x), 64 B | 20.8 to 24 (8x) |
+| sealed, no trace | 1.27 (2.0x) | 4.79 (4.2x) | 20.6 (7.4x) |
+| sealed with a primitive-specialised success (`ContinueInt`) | 0.64 (1.0x) | 1.62 (1.4x), 16 B | 8.0 (2.9x) |
+| sentinel (`Any?` or a `Fail` object) | 0.64 (1.0x) | 2.59 (2.3x) | 9.96 (3.6x) |
+| **value class `Try` with trace** | **0.64 (1.0x)** | **2.56 (2.3x)**, 16 B | 17.8 to 18.2 (6.4x) |
+| value class, `mid` forwards the `Try` | 0.63 (1.0x) | 2.53 (2.2x) | 11.6 (4.2x) |
+
+With a reference return (`String`) the value class allocates nothing (0 B at 1 in 1000) and is 1.0x to 1.5x with the JIT on, 2.1x to 2.2x without inlining (sealed 2.8x to
+3.3x, sentinel 1.5x). A failure is the opposite: a returned marker is far cheaper than an exception unwinding frames the JIT did not inline (302 ns against 6 to 33 ns per
+failing iteration without inlining). The plain sealed encoding broke the user's 3x veto on the realistic row (5.4x), which is why Q-F reopened: almost all of it is the
+`Continue` (16 B) and the `Integer` it wraps (16 B), twice per iteration. **The value class** passes the veto on the realistic row without a family of primitive-specialised
+classes and wins outright for reference returns; its no-inlining row is a worst case the user accepted (a helper call the JIT does not fold, and one `Integer` box per
+iteration), and **forwarding a callee's `Try` unchanged** where the caller's `T` and `M` match (no unwrap, no rebox) saves one box per such call (11.0 against 18.6 ns
+without inlining). The K1 and T3 runs on the real generated code (numbers in the decision-log entry) came out lower still: 1.0x with the JIT on, 1.8x to 3.5x without inlining.
+
+Other E0 results. **Bytecode:** std's Kotlin output (782 classes, 2 587 612 bytes) grows 0.06% in the K1 shape and 0.14% in the T3 shape, because std throws in only 7
+places; per user call site +92 B (K1), +107 B (value class) or +118 B (sealed with trace), and the one throwing-call-heavy corpus in the repository (364 `expect*` calls in
+`lib/**/*.test.sv`) extrapolates to 1.3% to 1.7% of std's class bytes: the 15% veto was never approached. **`try` as `kotlin.run<..> label@{ .. }`** in kotlinc 2.4:
+non-local `break` and `continue` through an inline lambda work, `return@label` is the throw, `finally` blocks run on every exit, nested `try`s land innermost; kotlinc refuses
+`return@label`, `break` and `continue` across a non-inline lambda, which matches Salvo's rule that a throw in a lambda leaves the lambda. **Where a stamped test kind's call
+lands:** at the test block's name in the annex (`k/test:3:12`), not in `std/test/kinds`, so a filter by module could not drop the harness's elements; the compiler records no
+element for those nodes instead (`site: None`). **`Thrown<M>` on Rust** (`rustc -O`): a throwing fn's `ControlFlow` grows 8 bytes when the value is smaller than the message
+(`Str` message with `()` or `Int`), 16 when both are small (an `Int` message), and not at all when the value is a `Result`, a list or any larger type.
+
+### What the survey found (ERROR_TRACES.md section 3, kept in brief)
+
+- **Stack at construction or panic** (Java and Kotlin fill the stack in the `Throwable` constructor, except with `writableStackTrace = false`, which is what `ThrowSignal`
+  used; Python, JavaScript, Go panics): proportional to depth per error, names host frames, differs per backend. Worst fit, kept only as what traps already show.
+- **Rust:** a panic always prints message and `Location` (`#[track_caller]`), the backtrace only with `RUST_BACKTRACE=1`, and `Backtrace::capture()` costs one cached
+  environment check by default. `anyhow::Context` wraps an error and prints a `Caused by:` list: the model for `cause`.
+- **Zig error return traces** are the design this follows: the trace of the *return sites* an error passed through, "no stack trace" in the langref's words (its example
+  returns `PermissionDenied` after catching `FileNotFound` and prints both paths). Cost: on by default in debug builds only; one write in the first non-failable caller to
+  initialise a `StackTrace { index, instruction_addresses[N] }`, a pointer to it as a hidden first parameter of every failable function, and a call at each error return that
+  stores the return address and bumps an index modulo `N` (a ring buffer, so a long path keeps the last `N`). Salvo differs on three points: the trace travels with the
+  failure instead of a shared buffer, elements are source constants instead of addresses (no debug info is needed to print them), and the cap keeps both ends.
+- **OCaml** `Printexc.record_backtrace` records where the most recent exception was raised and propagated, per thread and not per exception: the staleness problem
+  (the "last error" is a per-thread fact) that the carried design avoids.
+- **Programmer-written context** (Go `%w` and `errors.Is`/`As`, `anyhow::Context`, Python `add_note`, Roc's `? |_| Tag`): cheap and on the error path only, but only what the
+  author wrote; the pattern is in Throwing.md ("Adding context to a failure") and complements the trace (the trace says where, the context says what the program was doing).
+- **Swift:** `throws` and `try` as in Salvo, no stack captured; `#fileID`/`#line` default arguments deliver the caller's location. **Java checked exceptions** are the
+  nearest analogue to `[Throw<M>]` and still capture a stack.
+- **Koka:** `exn` is an effect and a function whose type has none cannot throw an unhandled exception, the same guarantee as `[Throw<M>]`; library functions take a location
+  as an implicit parameter filled by the compiler (`?kk-file-line`). Whether `exn` carries a location was not verified. That implicit is what Q5 declined for now.
+- **Roc:** errors are `Try` values, `?` returns early, the tag chosen says which step failed, and there is no trace; `crash` is platform-defined; a failing top-level `expect`
+  prints the source of the failing expression (a different trick: the expression instead of the location, impossible for a library function like `expect_eq`).
+- **Haskell `HasCallStack`** pushes the call site at each call of an annotated function; unannotated functions break the chain. `[Throw<M>]` already marks the functions an
+  error path can pass through, so Salvo needs no annotation.
+- **Erlang and Elixir** keep the failing process's own stack; it crosses to a supervisor, but not the identity of the sender. Actor faults are Q6, not this work.
+- **Spans** (`tracing`, OpenTelemetry): a library over effects needing no language change; not an answer to the question.
+
+### The options not taken
+
+- **A: a backend-native stack trace.** Differs per backend and names generated code (above).
+- **B1: a location in the visible `Err` payload.** Changes what `try` produces (`[throw-try]` said the arm "holds nothing but the message"), `Throw<M>`'s row, the generated union
+  and the wire format. **B2: the last throw site in a per-thread slot.** Names the outer `throw` (the informative site was overwritten when the parser threw again) and, for
+  `expect_eq`, the `throw` inside std and not the test's line; a stored `Result` thrown later reports the later site.
+- **C: the path in a per-thread ring buffer** (Zig's shape). Needs a clearing rule, and a trace that is stale or lost when a `Result` is stored, returned or thrown later; on
+  Kotlin it needed a catch-and-rethrow per call.
+- **C3: the path in a visible `Thrown` value** (a std struct beside the error, the `Err` arm holding `Thrown<...E>`). The user asked for it on 2026-12-17; the survey found it
+  needs a language extension (a row parameter is taken only by a `type`, an `effect` or a `fn`; `...E` goes only into a union's row argument, a tag's payload, a `Throw` entry
+  or a fn parameter, not a struct field) and narrowing by error type moves one level down. The user chose the hidden field.
+- **D: a `HasCallStack`-like implicit** that functions opt into: good for trap blame and assertion helpers, a poor fit for this problem; declined (Q5), recorded in ROADMAP.
+- **E: programmer-written context alone**: kept as the complementary pattern (Q8). **F: a test-runner-only report**: the first step the survey recommended; replaced by Q1 (b).
+  **G: debugger and tracing integration**: not an answer to the immediate question.
+- **D0 as a docs-only commit on an `error-traces` branch** (the plan's recommendation): the user answered no (works on main); the docs lived in the working tree through Hard
+  stop 0b and landed with the packages.
+- **Kotlin encodings:** the plain sealed `ControlFlow` (5.4x on the realistic row), a primitive-specialised sealed family (`ContinueInt`; 1.4x with the JIT, 2.9x without, but a
+  class family; deferred, ROADMAP), a sentinel (fast, but an unchecked cast at every call site: a missed check is a `ClassCastException` and not a compile error), and
+  per-function `catch` that records functions instead of call lines (would have printed a coarser trace on both backends to keep the text identical).
+- **The callee suffix on `call` elements** (withdrawn, above).
+- **An O(1) push beyond the cap.** The Rust push past 64 elements rebuilds the outer 47 over the shared innermost 16 (O(64)); a reviewer suggested O(1) and the plan's O(64) was
+  kept (ROADMAP).
+
+### Gotchas
+
+- **A tag is told apart by its written name across the program.** std's `ErrorTraceElementKind` tags are written self-qualified (`ErrorTraceElementKind.Thrown | …`), because a project
+  `struct Thrown` (run/types/runtime_names.sv declares one) took the name and std stopped checking for that program. The other std unit tags (`End`, `Busy`, `Unknown`, `Retire`)
+  are not immune (ROADMAP). The tag-misspelling warning no longer compares a tag with effect names (`Thrown` beside the effect `Throw`).
+- **A narrowing's trace must be read before the arm moves the payload out.** `bind_traces` binds it at the narrowing (`Narrow.trace`); Rust reads `__trace_()` on the line before. A
+  rebuild of a `Result` from a narrowed `Err` (`return r`) builds from the payload, which has no trace, and needs `CarryTrace` (T3b).
+- **Every place that rebuilds a `Result` arm must copy the trace** (`arm_built`, `arm_path`, Kotlin `convert_union` and rewrap, `into_union`); a missed one loses a trace silently and
+  never wrongly. The gates are the `widen` and `narrowed_err` run cases and a grep of every `Err(` construction in the emitters.
+- **Kotlin:** a `Try` is mangled when it is the receiver of an extension function, so host `.kt` files call non-mangled helpers; kotlinc inserts a `checkNotNull` with a message string
+  at `as Int`. **Rust:** a local closure whose `Break` type is inferred only from its call fails rustc (E0282) when the call reads `__m_.msg`, so a fn-value call's `Break` arm binds
+  `__m_` at its type first; the import collector treats `trace` as a runtime module, or `use crate::trace::Thrown;` clashes with a user type `Thrown`; a record with a `Drop` rejects
+  any field move (E0509; why a spread out of a boxed record copies).
+- **A run-data case's line numbers count from the line after `//--- name`**, and the expected traces pin them; a header comment of the case changes every number.
+- **std's own places in a report** (`std/test:154:9`) move with every edit above `expect_eq` in `lib/std/test.sv`; CLI tests compare them as `std/test:N:N` (`normalize_std_places`).
+  The docs show the current number; re-check `std/test:154:9` in Testing.md after an edit of that file.
+- **Docs fences are not compiled** (see the gotcha below): the examples of Throwing.md and Testing.md were checked in T5 by a scratch project that ran `salvo test` on both examples and
+  the recursion, and the page's `ConfigError` example was missing `=> !path` (a struct literal moves `path`).
+- **A value class's cost shows only without inlining**, and then as a helper call plus one box; the realistic loops are the JIT-on rows.
+
+## Test inventory (1121 under `cargo nextest` after the error traces retirement (fresh, `--test-threads 4`: 1115 passed in 637 s at a load average of 60 to 70; the five trace-report tests of `test_command_tests` and `run_data::every_program_runs` (the 360 s ceiling) failed there and passed alone fresh in 36 s and 259 s; the gates named in the decision-log entry "Error traces" green; T5 added no test, T4 had taken the count from 1114 to 1121); 1098 under `cargo nextest` after the naming retirement (fresh, `--test-threads 4`: 1097 passed in 604 s, `run_data::every_program_runs` passed alone in 253 s after reaching the 360 s ceiling; the gates named in the decision-log entry "The naming rework" green); 1068 under `cargo nextest` after N20 (fresh, `SALVO_E2E_FRESH=1`, `--test-threads 4`: 1065 passed in 722 s; the wiki regenerated, one parser snapshot's spans accepted, and `run_data::every_program_runs` passed alone in 244 s after it reached the 360 s ceiling beside the rest at that thread count; `modules/aws/check.sh`, `salvo docs`, `salvo analyze` in `lib/` and the 175 std tests green); 1065 under `cargo nextest` after N23c (the narrowing view removed), all green after three inline programs were rewritten to binders, 418 s warm at `--test-threads 4`; `modules/aws/check.sh`, `salvo docs`, `salvo analyze` and the 175 std tests green); 1081 under `cargo nextest` after N23a (binders as projections), all green after the end-gate fixes (four Rust emit data files re-annotated for the arm matched again at its use, `types/narrowed_mut.sv` two cases changed (a binder assigned whole is `binder-projection:assigned-whole`), one `ir_union_tests.rs` assertion, `examples/files/rust/main.rs` regenerated), 347 s warm at `--test-threads 4`; `modules/aws/check.sh`, `salvo docs`, `salvo analyze` green); 1079 under `cargo nextest` on 2027-02-25 after N19b, 1077 passed then the two failures fixed (a Rust emit annotation naming `Timeout` for the unit struct now `TimeoutOrInt_Timeout_`, and the wiki), 424 s warm at `--test-threads 4`; `modules/aws/check.sh`, `salvo analyze` and the 175 std tests green; 1075 under `cargo nextest` on 2027-02-21 after N17b-3 S9, all green, 414 s warm at `--test-threads 4` (`ty_union_gate.rs` −4; `types.rs` unit +2 in C2a; `anon_set_tests` +2 on Rust, `sealed::tests` +1 on Kotlin; `modules/aws/check.sh`, `salvo analyze` and the 175 std tests green); 1047 under `cargo nextest` on 2027-01-17 after N17f slice 4, all green, 301 s warm (check data `named_unions/overload_union.sv` new, 11 cases); 1047 under `cargo nextest` on 2027-01-16 after N17f slice 3, all green, 340 s warm (check data `named_unions/option_union.sv` new, 7 cases; `rank_union_over_option.sv` renamed `union_and_option_unranked.sv`; `ceiling_tests.rs` +1; run data `named_unions/option_union.sv` new, 4 programs); 1045 under `cargo nextest` on 2027-01-10 after N17d-2, all green, 325 s warm after a `salvo-core` rebuild (check data `named_unions/expected_binds.sv` new, 6 cases; run data `named_unions/expected_binds_call.sv` new, 4 programs, `named_unions/qualified_tag_apply.sv` new, 2 programs); 1045 under `cargo nextest` on 2027-01-09 after N17e's written `Mut T in (c | o)`, all green, 267 s warm (check data `places/mixed_pins.sv` +2 cases, `slots/bind.sv` two annotations become `proj!`; run data `types/mixed_writable.sv` +1 program); 1045 under `cargo nextest` on 2027-01-09 after N17e's rows join, all green, 343 s warm (check data `named_unions/rows_join.sv` new, 4 cases; run data `named_unions/rows_join.sv` new, 2 programs); 1045 under `cargo nextest` on 2027-01-09 after N17e's narrowed payloads, all green, 318 s warm (check data `named_unions/narrowed_payload.sv` new, `over/subjects.sv` +1 case; run data `named_unions/narrowed_payload.sv` new, 3 programs; 314 s on the re-run after review); 1045 under `cargo nextest` on 2027-01-08 after N17e's first part, all green, 323 s warm (check data `named_unions/subtype_arms.sv` new, `one_arm_lift.sv` +4, `over/subjects.sv` +2, cases in `over/fn_values.sv`, `over/refusals.sv`, `named_unions/demo_json.sv` rewritten); 1045 under `cargo nextest` on 2027-01-07 after N17b-5 (a named value in a join is a root), all green, 310 s warm after an emitter change (every Rust program's `seq.rs` moved, so its stamps missed) (LSP `hover_shows_a_named_value_among_a_joins_roots` +1; run data `types/mixed_writable.sv` +3 programs; Rust emit data `types/held.sv` +3 with one refusal replaced; check data `places/mixed_pins.sv` +3 cases with one replaced; five Rust goldens accepted for `Held::Name`); 1044 under `cargo nextest` on 2027-01-05 after N17b-4 (writable projections owned on some path), all green, 258 s at load 46–124 (run data `types/mixed_writable.sv` +7 programs, Rust emit data `types/held.sv` +5, check data `places/mixed_pins.sv` +3 cases, five Rust goldens accepted for `seq.rs`'s `Held`); 1044 under `cargo nextest` on 2027-01-03 after N17b-3 S4d-2 (`Str in (xs | None)`), all green, 334 s at load after a `salvo-core` rebuild (check data `places/mixed_pins.sv` +2, `places/projections.sv` and `syntax/in_spelling.sv` cases rewritten; Rust emit data `types/mixed_args.sv` replaced by `types/mixed_cow.sv`; four run cases Kotlin-only, ROADMAP 0dv); 1041 under `cargo nextest` on 2026-12-31 after the one-arm member names fix, all green, 342 s at load (run data `named_unions/one_arm_members.sv` +4, emit data `unions/free_enum.sv` +2 on Rust); 1041 under `cargo nextest` on 2026-12-31 after the named-unions design record package N15a part 2, all green, 447 s at load after a `salvo-core` rebuild (run data `named_unions/host_subset.sv`, `wire_subset.sv` +5; check data `named_unions/wire_subset_host.sv`, `wire_subset.sv` +1; emit cases +1 per backend); 1013 under `cargo nextest` on 2026-12-29 after the named-unions design record package N13a2's first slice, all green, 317 s at load (run data `named_unions/rust_enum_boundary.sv` +1; `codegen_tests` one test replaced); 1014 under `cargo nextest` on 2026-12-28 after the named-unions design record package N13a1 rebased over N14a (run data `named_unions/nested_generic.sv`; 2 emit annotations in `types/borrowed_slots.sv`), red `run_data::every_program_runs` holding the three Rust programs of ROADMAP 0cp (owner N13a2), 491 s at load ~75; 1011 under `cargo nextest` on 2026-12-28 after the named-unions design record package N14a and its bridge fix (Kotlin lane worktree; 8 `pair_arms` unit tests), red `run_data::every_program_runs` holding the seven Rust programs of ROADMAP 0cp (owner N13a1), every Kotlin program green, 315 s with a cold `kotlinc` (the worktree's socket path is too long for the warm one) (emit data `unions/tags.sv` one case widened, 19 Kotlin annotations rewritten); 989 under `cargo nextest` on 2026-12-25 after the named-unions design record package N11b, red `run_data::every_program_runs` holding the seven Rust programs of ROADMAP 0cp (owner N13a1), 318 s on a loaded machine (check data `named_unions/other.sv`; run data `named_unions/other_tag.sv`, `platform/boundary.sv` +2); 988 under `cargo nextest` on 2026-12-22 after the named-unions design record package N10b, red `run_data::every_program_runs` holding the seven Rust programs of ROADMAP 0cp (owner N13a1), 332 s on a loaded machine (check data `named_unions/{try_result,row_param_value}.sv`, `derived_free_union.sv` +2; run data `named_unions/{try_roundtrip,row_param_value,free_union_eq_over}.sv`); 988 under `cargo nextest` on 2026-12-19 after the named-unions design record package N9c, red `run_data::every_program_runs` holding five Rust programs (ROADMAP 0cp, owner N13a1) and the Kotlin `platform/host_values.sv` cases (ROADMAP 0dd), 282 s (check data `named_unions/read.sv` +1); 988 under `cargo nextest` on 2026-12-18 after the named-unions design record package N9b, red `run_data::every_program_runs` holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 302 s (std `core/result.test.sv`; check data `named_unions/read.sv`, cases in `result.sv`, `comptime/not_this_stamp.sv`; run data `named_unions/stream_read.sv`); 988 under `cargo nextest` on 2026-12-17 after the named-unions design record package N8d, red `run_data::every_program_runs` holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 644 s on a machine at load 60–160 (`analyze_tests::a_doubled_std_analysis_finishes_promptly` timed out at its 60 s deadline in that run and passed alone in 12 s) (check data `comptime/not_this_stamp.sv`, `named_unions/rank_union_over_option.sv`; run data `named_unions/derived_eq_not_this_stamp.sv`); 988 under `cargo nextest` on 2026-12-15 after the named-unions design record package N8c, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 262 s (check data `named_unions/{member_tags,over_row_arm,row_generic,derived}.sv`, `subsets.sv` +1, `comptime/tuples.sv` one case rewritten; run data `named_unions/{over_row_arm,derived_eq_result}.sv`, `claim_arms.sv` +1); 988 under `cargo nextest` on 2026-12-14 after the named-unions design record package N8b, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 264 s (check data `named_unions/{widening,propagation}.sv`, `free_unions.sv` +3, `subsets.sv` +1; run data `named_unions/{propagate,free_widen}.sv`); 988 under `cargo nextest` on 2026-12-13 after the named-unions design record package N8a, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 274 s (check data `named_unions/{rows,free_unions}.sv`, `not_yet.sv` cut to the literal cases; run data `named_unions/free_union_runtime.sv`; emit data `unions/row_grow_refused.sv` per backend); 988 under `cargo nextest` on 2026-12-12 after the named-unions design record package N7c, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 294 s (check data `named_unions/nested_option.sv`, `tags/optional_payload.sv` rewritten; emit data `unions/nested_option_refused.sv` +11 per backend; run data `tags/payload.sv` +1); 987 under `cargo nextest` on 2026-12-11 after the named-unions design record package N7b, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 258 s (check data `named_unions/marked_arms.sv`; run data `named_unions/marked_arms.sv`); 987 under `cargo nextest` on 2026-12-08 after the named-unions design record package N6a2, one red test, `run_data::every_program_runs`, holding the seven Rust programs (ROADMAP 0co, 0cp, owner N13a1) and `regressions/the_defect_round_of_2026_09_25.sv#unions_of_borrows` on both backends (ROADMAP, N5c3), 227 s (check data `named_unions/{variance,one_arm_lift}.sv`; `variance_tests.rs` 6; run data `named_unions/unwrap_mut.sv`); 981 under `cargo nextest` on 2026-12-07 after the named-unions design record package N5c3, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0co, 0cp, owner N13a1), 246 s (check data `named_unions/claims.sv` rewritten); 973 under `cargo nextest` on 2026-12-06 after the named-unions design record package N5c2, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0co, 0cp, owner N13a1), 246 s (check data `named_unions/{root_generic,tag_payload_claims}.sv`, `tags/borrows.sv` +10 programs; run data `tags/borrowed_union_payload.sv`, `named_unions/root_generic_union.sv`); 973 the same day after the named-unions design record package N5c1, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0co, 0cp, owner N13a1), 244 s (check data `named_unions/{claims,mut_arm_payload}.sv`, `mut_arm_legacy.sv` renamed `mut_sets.sv`; run data `named_unions/mut_union.sv`; `types_model_tests.rs` 16); 972 the same day after the named-unions design record package N5b, one red test, `run_data::every_program_runs`, holding seven Rust programs (ROADMAP 0co, 0cp) (check data `named_unions/{disjoint,tagged_variables,tag_like_type}.sv`; run data `named_unions/claim_arms.sv`); 972 the same day after the named-unions design record package N5a, one red test, `run_data::every_program_runs`, holding six Rust programs (ROADMAP 0co, 0cp) (check data `named_unions/nested.sv`; run data `named_unions/nested_unions.sv`); 972 the same day after the named-unions design record package N4b, one red (ROADMAP 0co) (check data `named_unions/{narrowing,subsets}.sv`; run data `named_unions/{subset_when,narrow_use}.sv`; emit data `unions/named.sv` on both backends); all green: 972 under `cargo nextest` on 2026-12-06, after the named-unions design record package N4a1 (`types_model_tests.rs` 15; check data `named_unions/whole_ceiling.sv`; run data area `named_unions`, `bridge_legacy.sv`); 970 the same day after the named-unions design record package N3 (check data `named_unions/tag_application.sv`, `qualified_tag_application`; `a_tag_hovers_and_completes` removed); 970 the same day after the named-unions design record package N2b (`ceiling_tests.rs` 24; check data `named_unions/{declarations,tag_scope}.sv`); 946 the same day after N2a (`types_model_tests.rs` 13, `ty_union_gate.rs` 4); 929 the same day after N1; 923 the same day, after the named-unions design record package N0a (check-data area `named_unions`, `wire_tests.rs` +1; run data `unions/pins_today.sv`); 921 the same day, after the named-unions design record package 6b-3 (`check::tag_borrow_tests` 4, 2 `types.rs` unit tests, `tag_borrow_tests.rs` 2; check data `tags/borrows.sv`); 913 the same day, after the named-unions design record package 6b-1 (4 `types.rs` unit tests; check data `tags/claims.sv`); 909 the day before, after the named-unions design record package 6a-ii (`tag_erase_tests.rs`, 12; check data `tags/{unit,selection,wire,optional_payload}.sv`; run data area `tags`); 897 the same day after the named-unions design record package 6a-i (`tag_tests.rs`, 6 types.rs unit tests, check data `tags/{arms,transparency,shape,payload_claims}.sv`, emit data `unions/tags.sv` on both backends); 886 the same day after package 4e; 884 under `cargo nextest` on 2026-12-05, after the named-unions design record package 4b (check-data area `dispatch`, `a_refused_call_over_a_union_names_over`); 882 the same day after the named-unions design record package 3b (`retype_colons.rs` +1, `golden_tests.rs` +1; data `check/conversions/retype_statement.sv`, `run/unions/retype_statement.sv`); 880 the same day after the named-unions design record package 4a (`retype_colons.rs` +1; data `check/conversions/explicit_conversion.sv`, `run/unions/explicit_conversion.sv`); 879 the same day after the named-unions design record package 5 (check-data area `tags`, `a_tag_hovers_and_completes`; data `syntax/tag_application.sv`, corpus `tags.sv`); 877 the same day after the named-unions design record package 3 (`retype_colons.rs` +4; data `check/conversions/retype_expected.sv`, `run/unions/retype_expected.sv`, print fixture `retype_forms`); 873 the same day after the named-unions design record package 2 (`retype_colons.rs`, 12); 861 on 2026-12-04, after the named-unions design record package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose
@@ -69802,6 +70041,10 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
+- **The trace-report CLI tests are load-sensitive.** `test_command_tests`'s five report tests (`a_failed_expect_eq_prints_its_error_trace`, `a_json_style_cause_prints_both_sections`,
+  `a_property_failure_prints_the_trace_of_the_shrunk_case`, `a_multi_line_message_keeps_its_layout_above_the_trace`, `a_nul_in_a_message_stays_in_the_message`) each run `salvo test` on
+  both backends in their own process under nextest; at a load average of 60 to 70 all five failed with an empty report (`no \`port is 80\` in`), and all pass alone (24 tests in 36 s).
+  Read a run's load average before chasing them, and re-run the binary alone.
 - **Retiring a working document keeps its numbering.** LANGUAGE_SPEC.md, the specs and code comments cite "the named-unions design record
   4.3" and "batch 36"; the record in this file keeps the named-unions design record whole under its own section numbers so those resolve. Cut the
   numbers and the citations dangle.

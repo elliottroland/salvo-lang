@@ -33,6 +33,12 @@
 // Several independent facts are several tests, so that one failure does not
 // hide another.
 //
+// **A failure reports the path it travelled.** `salvo test` prints the error
+// trace of a thrown failure under its message, innermost element first, so
+// the last line names the line of the test that started the call. A trap has
+// no trace, only its message and place. A test reads a trace with
+// [ErrorTrace.from].
+//
 // **Your own assertions are ordinary functions.** A helper that declares
 // `[Throw<Failure>]` can call these and be called from a test; there is
 // nothing to register. Write it in the annex, beside the tests that use it,

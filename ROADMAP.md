@@ -62,13 +62,15 @@ roots-in-types build, 2026-11-25; what it left is §0ce). 816 tests green
 Built and retired (2027-01-04): module paths with `/`, unique full names, constructors, namespaces, no `@`. The record is COMPLETED.md (the decision-log entry "The naming rework" and "Design record: naming");
 what it left is §0ek.
 
-### Then: error traces (ERROR_TRACES.md)
+### Done: error traces
 
-Decided (ERROR_TRACES.md section 0, user 2026-12-17): the error path is recorded in every program and carried with the failure (C2), `throw(m, cause = r)` chains a caught failure, `ErrorTrace.from(r)` returns an `ErrorTrace` with a readable `to_str`, generated Kotlin propagates throws through a `salvo.Try` as Rust does through `ControlFlow`, `salvo test` prints the trace. The build plan is ERROR_TRACES_PLAN.md. Built: K1, T1, T2, T3, T4 (both backends record traces, print the same text and `salvo test` shows it under a failed test; COMPLETED.md). Next: T5.
+Built and retired (2026-12-22): a failure carries the path it travelled, `throw(m, cause = r)` chains a caught failure, `ErrorTrace.from(r)` reads the trace, generated Kotlin returns a
+`salvo.Try` as Rust returns a `ControlFlow`, and `salvo test` prints the trace under a failed test. The record is COMPLETED.md (the decision-log entry "Error traces" and "Design
+record: error traces"); what it left is §0de, and the parked follow-ons are under "Recorded, not scheduled".
 
 ### Then: call ambiguity, call-argument lifting and `over` as sugar
 
-After naming and error traces; the user wants the three designed together (2026-12-17):
+After naming and error traces (both done); the user wants the three designed together (2026-12-17):
 
 - **Call arguments lift into a union**, as returns, annotated lets, fields and defaults already do ([union-lift]): with `type J = Number Int | Text Str` and `fn k(j: J)`, `k(5)` calls `k(Number 5)` (today `call-resolve:no-overload`). A lift ranks as conversions do, below an exact match ([fn-overload-rank]). User decision.
 - **`over` is only syntactic sugar**: each leaf is exactly the `when` a user could write, with no rule of its own. Today an `over` leaf's argument may be read as the arm's payload ([union-arm-reading]'s exception, `ConvertStep::UnwrapArm`, ranked by [union-rank-payload]: `over_part_as_payload` / `over_part_as_union` in check.rs), which a written `if x is Number { g(x) }` refuses. Direction: `desugar::over_when` builds leaves with binders (`x is #{over} x_p`, the call passing `x_p` where the chosen overload takes the payload and `x` where it takes the arm), and the exception goes. Revisit [call-over-leaf]'s strictness and [call-over-unit]'s tag answers in that light.
@@ -82,7 +84,7 @@ After naming and error traces; the user wants the three designed together (2026-
 
 After the call-ambiguity item. Writing a reverse of `to_json` (`from_json` in the user's demo/json.sv) surfaced these; its TODO comments are the starting list: hover does not work inside comptime bodies for ordinary types and bindings (`value` in a `[when field.type]` arm); no completion of `[…]` splices (`[from_json_inner(...)]`) or of `refuse!`; a non-exhaustive `[when field.type]` should be reported; a missing `from_json` for a field's type should be reported at the declaration rather than at the stamp; `[site]` should default to the functions visible at the stamping site rather than read as ambiguous (the need to write `map/get` or `Throw.throw`); `repr` needing an explicit `copy`; errors reported at the stamp point at the template, not at what the user wrote (`this check can never succeed` for `value is Number num` where `value` is `Json in json | Null`; a `?:` default `Json.Null` turning an optional into a union with `Null`). Also from the same work: the compiler overflowed its stack on a recursive union reached through a subset parameter (fixed, 2e1e02386).
 
-### Then: actor faults name their actor and member (ERROR_TRACES.md Q6)
+### Then: actor faults name their actor and member (error traces Q6)
 
 After the call-ambiguity item (user, 2026-12-17). Today an actor that traps with nobody watching prints `salvo: an uncaught fault on pool 1: salvo: negative at main:7:9`, naming the trap but not which actor or member ran, nor who sent the message. Add the actor's name and the member to the fault line (`… on pool 1 in Worker.double: …`), perhaps the sender.
 
@@ -853,7 +855,7 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
   union of one runtime arm crosses as its base. The open-arm-beside-a-tag program of `run/platform/boundary.sv` is Kotlin-only
   until the factories get a name of their own (N15a, host positions of named unions).
 
-### 0de — Left by N10a and error traces K1, `Throw` on both backends (2026-12-21, 2027-03)
+### 0de — Left by N10a and error traces, `Throw` on both backends (2026-12-21, 2027-03)
 
 - **Rust: a `break` or `continue` inside a `try` body does not compile** (found by K1, 2027-03): the `try` is a labelled block and rustc
   refuses an unlabelled `break` or `continue` through one (E0695). Repro: `for i in List(0, 1, 2) { let r = try { if i == 1 { continue }; check(i) }; … }`,
@@ -875,6 +877,26 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **Kotlin: a primitive-specialised answer for a throwing function** (user, Hard stop 1, 2026-12-20): `salvo.Try<Int, M>` boxes its `Int` through the
   `Any?`; a `ContinueInt`-style specialisation would remove the box for a hot primitive-returning throwing function that the JIT does not inline
   (E0: 7x of the exception shape without inlining, 2.3x with it; the real generated loop 3.5x without inlining, 1.0x with it). Build it only if such a loop shows up.
+- **Platform functions that throw** (user, Q-G (b), 2026-12-20; (a) was chosen "for now, rethink if it bites"): a `platform fn` or `intrinsic fn` may declare no effect, so a host
+  function reports failure by returning a `Result` it builds, which has no trace, and the trace of a failure from the host starts at the Salvo call that turns it into a throw
+  (`read(p) ?: throw(_)`). Repro: `platform fn host_fail() [Throw<Str>] -> Int` is refused ("may not declare effects: its body is host code"). Allowing it would let a host file
+  return `ControlFlow<Thrown<M>, T>` (Rust) or a `salvo.Try` (Kotlin) through helpers (`Thrown::new(m)`, `salvo.Thrown(m, …)`) and add a host ABI shape; nothing in std uses it.
+  Rethink if a host function's failure needs its own place in a trace.
+- **Rust: a lambda that throws nothing in a list of throwing fn values does not compile** (found by error traces T5, 2026-12-22): `let fs: List<() [Throw<Str>] -> None> = List(() -> { })` then `for f in fs { let _r = try { f() } }` fails rustc (E0308, `expected ControlFlow<Thrown<String>>, found ()`: the lambda is emitted answering the bare
+  value in the list literal's argument); Kotlin runs it. Same family as the list-of-named-fns item above.
+- **The `CarryTrace` rebuild with no `Err` narrowing behind it is untested** (error traces T3b, `ir/trace.rs` `pass_expr`): the builder wraps a read of a narrowed `Result`
+  in `CarryTrace` with the narrowing's local as the provisional source, and `bind_traces` removes the node (`None => *e = *value`) when no narrowing selecting `Err` binds a
+  trace, and for a `Place` source. No program in `run/error_trace/narrowed_err.sv` reaches those two arms, so they have no test; they are the safe fallback (a trace-less
+  rebuild, never a wrong trace). Add a case if a justification other than the five `bind_traces` decodes ever narrows a `Result` to `Err`.
+- **Three edges of the trace binding that no program reaches today** (error traces T1, 2026-12-21; none reproduced, each a place a future change could expose): (1) a write to a
+  narrowed `Result`'s place through anything but an assignment or a `Mut` argument (a handler's state, a closure that writes it) does not end the narrowing's say in
+  `ir/trace.rs`, so a later `cause = r` could read the old binding; (2) a `Result` narrowed by a justification other than `Arm`, `Test`, `Cond`, `After` or `Held` (a claim, a
+  loop value) selects no arm, so its `cause` stays a place read and its `?: throw(_)` becomes a fresh throw; none narrows a `Result` to `Err` today; (3) a call the checker
+  synthesizes through a path not recorded in `Checked::throw_calls` would have no element (a `for`'s `next` and an interpolated `to_str` are covered).
+- **A push past the trace cap is O(64)** (reviewer suggestion in T2, kept as planned): the Rust runtime's `Trace::push` beyond 64 elements rebuilds the outer 47 over the shared
+  innermost 16, and Kotlin's `tracePush` does the same, so a recursion deeper than 64 pays 47 node allocations per call on the failure path. Repro: a 10^5-deep recursion that
+  throws at the bottom (`run/error_trace/deep_recursion.sv` is 10^4). An O(1) push would keep a ring of the outer 47 in a node with a start index; build it if a deep failing
+  recursion shows in a profile.
 
 ### 0dd — Left by N9c, the `Result` sweep outside run data (2026-12-19)
 
@@ -6672,6 +6694,16 @@ reports one error, since many `eq`s suppress it as an ambiguity).
 nor hides this.
 
 ## Recorded, not scheduled
+
+- **Parked by error traces** (user, 2026-12-17 and 2026-12-20; the record is COMPLETED.md "Design record: error traces"):
+  - **A caller-location implicit** (Q5 (a): not now). A compiler-filled `Location` parameter, as Koka's `?kk-file-line` and Swift's `#line` do, so a trap in a helper
+    (`halve`, a custom assertion, a std `?: unreachable!()`) names the call that was wrong and not the `assert!` inside the helper. A trace says where a failure travelled,
+    not whom to blame for a trap; the two compose.
+  - **A trace printer for `salvo run`.** A failure that ends a program is a trap or an uncaught actor fault, neither of which carries a trace today; a `try` at the top of
+    `main` whose `Err` the program prints reads the trace with `ErrorTrace.from(r)?.to_str()` itself. Nothing prints one for the user.
+  - **A std helper for the context pattern.** Throwing.md shows `throw(ConfigError { path, why }, cause = result)` written by hand at each layer; a std function that wraps a
+    `Result`'s failure with context was left out (a std API decision).
+  - **Actor faults** name their actor and member: the item "Then: actor faults name their actor and member" above.
 
 - **Kotlin union arms allocate on every write** (user, 2026-12, to revisit after the named-unions build is done). A union arm is an
   immutable `data class X(override val value: …)`, so assigning a union variable (`o = n + 1` after `o is Int n`) builds a new arm and
