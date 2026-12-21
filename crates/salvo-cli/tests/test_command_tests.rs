@@ -232,8 +232,10 @@ fn the_report_and_its_output_read_the_same_on_both_backends() {
     let calc = "test calc :: doubling works ... ok (N ms)\n\
                 test calc :: the annex sees a private helper ... ok (N ms)\n\
                 test calc :: a failure names both values ... FAILED\n\
-                \x20   expected 5, got 4\n";
-    let failure = "test calc :: a loud failure ... \n  fail line\ntest calc :: a loud failure ... FAILED\n    expected 5, got 4\n";
+                \x20   expected 5, got 4\n\
+                \x20   throw    std/test:N:N    in std/test/expect_eq\n\
+                \x20   call     calc/test:11:5  in test \"a failure names both values\"\n";
+    let failure = "test calc :: a loud failure ... \n  fail line\ntest calc :: a loud failure ... FAILED\n    expected 5, got 4\n    throw    std/test:N:N    in std/test/expect_eq\n    call     calc/test:28:5  in test \"a loud failure\"\n";
     for (backend, tool) in [("rust", "rustc"), ("kotlin", "kotlinc")] {
         if !have(tool) {
             eprintln!("skipping {backend}: {tool} not found on PATH");
@@ -246,7 +248,7 @@ fn the_report_and_its_output_read_the_same_on_both_backends() {
             let mut all = vec!["test", "--backend", backend, "--src", "."];
             all.extend_from_slice(args);
             let out = salvo_in(&dir, &all);
-            (normalize_ms(&String::from_utf8_lossy(&out.stdout)), out.status.success(), String::from_utf8_lossy(&out.stderr).to_string())
+            (normalize_std_places(&normalize_ms(&String::from_utf8_lossy(&out.stdout))), out.status.success(), String::from_utf8_lossy(&out.stderr).to_string())
         };
         let (stdout, ok, stderr) = run(&["--output", "all"]);
         assert_eq!(
@@ -391,6 +393,26 @@ fn std_tests_pass_on(backend: &str, tool: &str) {
         "{backend}: {stdout}"
     );
     stamp.verified();
+}
+
+/// A line and column inside std (`std/test:148:9`) move with every edit of
+/// std's source, so a report that names one is compared with `N:N`. The
+/// token keeps its width, so the expected text still assumes a three-digit
+/// line and a one-digit column.
+fn normalize_std_places(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("std/test:") {
+        let after = at + "std/test:".len();
+        out.push_str(&rest[..after]);
+        let tail = &rest[after..];
+        let len = tail.find(|c: char| !c.is_ascii_digit() && c != ':').unwrap_or(tail.len());
+        out.push_str("N:N");
+        out.push_str(&" ".repeat(len.saturating_sub(3)));
+        rest = &tail[len..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Timings are the one part of the report that cannot be asserted.
@@ -702,25 +724,67 @@ test actor "an actor test" {
     boom()
 }
 "#;
-    let expected = "test errs :: to_str is the message ... FAILED\n    boom 7\n\
-         test errs :: no to_str: the name ... FAILED\n    Quiet\n\
-         test errs :: a body that throws nothing passes ... ok (N ms)\n\
-         test errs :: a row: the first member ... FAILED\n    boom 1\n\
-         test errs :: a row: the second member ... FAILED\n    Quiet\n\
-         test errs :: a row that is not thrown passes ... ok (N ms)\n\
-         test errs :: a written throw of a Str ... FAILED\n    own text\n\
-         test errs :: a Str and a Failure ... FAILED\n    second\n\
-         test errs :: a Failure keeps its message ... FAILED\n    my failure\n\
-         test errs :: a named union member ... FAILED\n    Code\n\
-         test errs :: a named union row, its other member ... FAILED\n    boom 5\n\
-         test errs :: a removed arm thrown on ... FAILED\n    Quiet\n\
-         test errs :: an expectation before a throw ... FAILED\n    expected 2, got 1\n\
-         test errs :: a try of the body catches first ... ok (N ms)\n\
-         test errs :: a return before the throw ... ok (N ms)\n\
-         test errs :: a throw in a loop ... FAILED\n    Quiet\n\
-         test errs :: a struct and a Str: the Str ... FAILED\n    str branch\n\
-         test errs :: a struct and a Str: the struct ... FAILED\n    boom 7\n\
-         test errs :: a property ... FAILED\n    boom 7\n";
+    let expected = [
+        "test errs :: to_str is the message ... FAILED",
+        "    boom 7",
+        "    throw    errs:18:5      in errs/boom",
+        "    call     errs/test:4:5  in test \"to_str is the message\"",
+        "test errs :: no to_str: the name ... FAILED",
+        "    Quiet",
+        "    throw    errs:22:5      in errs/quiet",
+        "    call     errs/test:8:5  in test \"no to_str: the name\"",
+        "test errs :: a body that throws nothing passes ... ok (N ms)",
+        "test errs :: a row: the first member ... FAILED",
+        "    boom 1",
+        "    throw    errs:31:9       in errs/either",
+        "    call     errs/test:16:5  in test \"a row: the first member\"",
+        "test errs :: a row: the second member ... FAILED",
+        "    Quiet",
+        "    throw    errs:34:9       in errs/either",
+        "    call     errs/test:20:5  in test \"a row: the second member\"",
+        "test errs :: a row that is not thrown passes ... ok (N ms)",
+        "test errs :: a written throw of a Str ... FAILED",
+        "    own text",
+        "    throw    errs/test:28:5  in test \"a written throw of a Str\"",
+        "test errs :: a Str and a Failure ... FAILED",
+        "    second",
+        "    throw    errs/test:34:9  in test \"a Str and a Failure\"",
+        "test errs :: a Failure keeps its message ... FAILED",
+        "    my failure",
+        "    throw    errs/test:40:5  in test \"a Failure keeps its message\"",
+        "test errs :: a named union member ... FAILED",
+        "    Code",
+        "    throw    errs:41:9       in errs/coded",
+        "    call     errs/test:44:5  in test \"a named union member\"",
+        "test errs :: a named union row, its other member ... FAILED",
+        "    boom 5",
+        "    throw    errs:44:9       in errs/coded",
+        "    call     errs/test:48:5  in test \"a named union row, its other member\"",
+        "test errs :: a removed arm thrown on ... FAILED",
+        "    Quiet",
+        "    throw    errs/test:52:25  in test \"a removed arm thrown on\"",
+        "test errs :: an expectation before a throw ... FAILED",
+        "    expected 2, got 1",
+        "    throw    std/test:N:N    in std/test/expect_eq",
+        "    call     errs/test:57:5  in test \"an expectation before a throw\"",
+        "test errs :: a try of the body catches first ... ok (N ms)",
+        "test errs :: a return before the throw ... ok (N ms)",
+        "test errs :: a throw in a loop ... FAILED",
+        "    Quiet",
+        "    throw    errs:34:9       in errs/either",
+        "    call     errs/test:78:9  in test \"a throw in a loop\"",
+        "test errs :: a struct and a Str: the Str ... FAILED",
+        "    str branch",
+        "    throw    errs/test:84:9  in test \"a struct and a Str: the Str\"",
+        "test errs :: a struct and a Str: the struct ... FAILED",
+        "    boom 7",
+        "    throw    errs:18:5       in errs/boom",
+        "    call     errs/test:93:5  in test \"a struct and a Str: the struct\"",
+        "test errs :: a property ... FAILED",
+        "    boom 7",
+    ]
+    .join("\n")
+        + "\n";
     for (backend, tool) in [("rust", "rustc"), ("kotlin", "kotlinc")] {
         if !have(tool) {
             eprintln!("skipping {backend}: {tool} not found on PATH");
@@ -730,15 +794,219 @@ test actor "an actor test" {
         fs::write(dir.join("errs.sv"), source).unwrap();
         fs::write(dir.join("errs.test.sv"), tests).unwrap();
         let out = salvo_in(&dir, &["test", "--src", ".", "--backend", backend]);
-        let stdout = normalize_ms(&String::from_utf8_lossy(&out.stdout));
+        let stdout = normalize_std_places(&normalize_ms(&String::from_utf8_lossy(&out.stdout)));
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success(), "{backend}: the failing tests fail the run");
-        assert!(stdout.starts_with(expected), "{backend}:\n{stdout}\nstderr: {stderr}");
+        assert!(stdout.starts_with(&expected), "{backend}:\n{stdout}\nstderr: {stderr}");
         // The property test's counterexample and the actor test's failure follow its message.
         assert!(stdout.contains("test errs :: an actor test ... FAILED\n    boom 7\n"), "{backend}: {stdout}");
         assert!(stdout.contains("20 tests: 4 passed, 16 failed"), "{backend}: {stdout}");
     }
     stamp.verified();
+}
+
+// ===== error traces under a failed test [error-trace-test] =====
+
+const TRACE_SOURCE: &str = r#"import std/throw/
+
+export fn read_port(text: Str) [Throw<Str>] -> Int {
+    let n = parse_int(text)
+    if n is Some port { return port }
+    throw("not a number: ${text}")
+}
+
+export fn load_checked(text: Str) [Throw<Str>] -> Int {
+    let result = try { read_port(text) }
+    when result {
+        is Ok port { return port }
+        is Err why { throw("bad config: ${why}", cause = result) }
+    }
+}
+
+export fn small(xs: List<Int>) [Throw<Str>] -> Int {
+    if size(xs) > 2 {
+        throw("too long: ${size(xs)}")
+    }
+    return size(xs)
+}
+"#;
+
+const TRACE_TESTS: &str = r#"test "port is 80" {
+    let port = 8080
+    expect_eq(port, 80)
+}
+
+test "loads checked" {
+    let port = load_checked("80x")
+    expect_eq(port, 80)
+}
+
+test "traps" {
+    assert!(1 > 2, "nope")
+}
+
+test property(runs=50) "short lists"(xs: List<Int>) {
+    let n = small(xs)
+    expect(n < 3, "short")
+}
+
+test actor "an actor test" {
+    let port = load_checked("x")
+    expect_eq(port, 1)
+}
+
+test "a long message" {
+    throw("bad input at 3:\n  {\"a\": x\n\n         ^\n")
+}
+
+test "a nul" {
+    throw("a\0b")
+}
+"#;
+
+/// The report of `TRACE_SOURCE` and `TRACE_TESTS` on each backend, built once
+/// for the four tests below; `None` when a toolchain is missing.
+fn trace_reports() -> &'static Option<[String; 2]> {
+    static REPORTS: std::sync::OnceLock<Option<[String; 2]>> = std::sync::OnceLock::new();
+    REPORTS.get_or_init(|| {
+        if !have("rustc") || !have("kotlinc") {
+            eprintln!("skipping: rustc or kotlinc not found on PATH");
+            return None;
+        }
+        let mut reports = Vec::new();
+        for backend in ["rust", "kotlin"] {
+            let dir = work_dir(&format!("trace_report_{backend}"));
+            fs::write(dir.join("config.sv"), TRACE_SOURCE).unwrap();
+            fs::write(dir.join("config.test.sv"), TRACE_TESTS).unwrap();
+            let out = salvo_in(&dir, &["test", "--src", ".", "--backend", backend, "--arg", "run_seed=7"]);
+            let stdout = normalize_std_places(&normalize_ms(&String::from_utf8_lossy(&out.stdout)));
+            assert!(!out.status.success(), "{backend}: {stdout}");
+            reports.push(stdout);
+        }
+        Some([reports.remove(0), reports.remove(0)])
+    })
+}
+
+/// One test's block of the report: its header line up to the next header.
+fn report_of(report: &str, test: &str) -> String {
+    let header = format!("test config :: {test} ... ");
+    let start = report.find(&header).unwrap_or_else(|| panic!("no `{test}` in\n{report}"));
+    let rest = &report[start..];
+    let end = rest[1..].find("\ntest ").or_else(|| rest.find("\n\n")).map(|at| at + 2).unwrap_or(rest.len());
+    rest[..end].trim_end_matches('\n').to_string() + "\n"
+}
+
+fn trace_block(test: &str, expected: &str) {
+    let Some(stamp) = e2e_stamp(&format!("trace_{test}"), &["rustc", "kotlinc"]) else {
+        return;
+    };
+    let Some([rust, kotlin]) = trace_reports() else {
+        return;
+    };
+    assert_eq!(report_of(rust, test), expected, "rust");
+    assert_eq!(report_of(kotlin, test), expected, "kotlin");
+    stamp.verified();
+}
+
+/// [error-trace-test] A failed `expect_eq` reports the throw inside std and
+/// the line of the user's call, and nothing of the harness that ran the test.
+#[test]
+fn a_failed_expect_eq_prints_its_error_trace() {
+    trace_block(
+        "port is 80",
+        "test config :: port is 80 ... FAILED\n\
+         \x20   expected 80, got 8080\n\
+         \x20   throw    std/test:N:N     in std/test/expect_eq\n\
+         \x20   call     config/test:3:5  in test \"port is 80\"\n",
+    );
+}
+
+/// [error-trace-test] A failure that chains its cause prints both traces,
+/// the new failure first and the cause after `caused by:`.
+#[test]
+fn a_json_style_cause_prints_both_sections() {
+    trace_block(
+        "loads checked",
+        "test config :: loads checked ... FAILED\n\
+         \x20   bad config: not a number: 80x\n\
+         \x20   throw    config:13:22      in config/load_checked\n\
+         \x20   call     config/test:7:16  in test \"loads checked\"\n\
+         \x20   caused by:\n\
+         \x20   throw    config:6:5    in config/read_port\n\
+         \x20   call     config:10:24  in config/load_checked\n\
+         \x20   caught   config:10:18  in config/load_checked\n",
+    );
+}
+
+/// [error-trace-test] A trap is not a throw: its report keeps the message and
+/// the place it names, and has no trace.
+#[test]
+fn a_trap_prints_no_trace() {
+    trace_block(
+        "traps",
+        "test config :: traps ... FAILED\n\
+         \x20   salvo: nope at config/test:12:5\n",
+    );
+}
+
+/// [error-trace-test] A property test shows the trace of the shrunk failure's
+/// last attempt, under its arguments and above the line that runs it again.
+#[test]
+fn a_property_failure_prints_the_trace_of_the_shrunk_case() {
+    trace_block(
+        "short lists",
+        "test config :: short lists ... FAILED\n\
+         \x20   too long: 3\n\
+         \x20   falsified after 1 of 50 runs, shrunk 31 times\n\
+         \x20     xs = [0, 0, 0]\n\
+         \x20   throw    config:19:9        in config/small\n\
+         \x20   call     config/test:16:13  in test \"short lists\"\n\
+         \x20   re-run: salvo test \"config :: short lists\" --arg seed=7057546455894103815\n",
+    );
+}
+
+/// [error-trace-test] A message of several lines keeps its layout and the
+/// trace follows it.
+#[test]
+fn a_multi_line_message_keeps_its_layout_above_the_trace() {
+    trace_block(
+        "a long message",
+        "test config :: a long message ... FAILED\n\
+         \x20   bad input at 3:\n\
+         \x20     {\"a\": x\n\
+         \x20   \n\
+         \x20            ^\n\
+         \x20   \n\
+         \x20   throw    config/test:26:5  in test \"a long message\"\n",
+    );
+}
+
+/// [error-trace-test] A NUL inside a message is part of the message: the
+/// kinds pack a trace after the last one.
+#[test]
+fn a_nul_in_a_message_stays_in_the_message() {
+    trace_block(
+        "a nul",
+        "test config :: a nul ... FAILED\n\
+         \x20   a\0b\n\
+         \x20   throw    config/test:30:5  in test \"a nul\"\n",
+    );
+}
+
+/// [error-trace-test] An actor test reports the trace of its failure too.
+#[test]
+fn an_actor_failure_prints_its_error_trace() {
+    trace_block(
+        "an actor test",
+        "test config :: an actor test ... FAILED\n\
+         \x20   bad config: not a number: x\n\
+         \x20   throw    config:13:22       in config/load_checked\n\
+         \x20   call     config/test:21:16  in test \"an actor test\"\n\
+         \x20   caused by:\n\
+         \x20   throw    config:6:5    in config/read_port\n\
+         \x20   call     config:10:24  in config/load_checked\n\
+         \x20   caught   config:10:18  in config/load_checked\n",
+    );
 }
 
 /// [test-actor] [test-kind] Actor tests run on the virtual runtime, in a

@@ -269,14 +269,18 @@ error naming the `Gen` it wanted, and one whose generator cannot be called
 NonEmpty List<Int>`.
 
 **What a failure reports.** The property's failure first, then where it was
-found, how far it shrank, the parameters, and the line that runs it again:
+found, how far it shrank, the parameters, the error trace of the shrunk
+failure ([What a failure reports](#what-a-failure-reports) has its format),
+and the line that runs it again:
 
 ```text
 test lists :: the buggy sum adds everything ... FAILED
-    expected 1, got 0
-    falsified after 1 of 100 runs, shrunk 26 times
-      xs = [0, 0, 0, 1]
-    re-run: salvo test "lists :: the buggy sum adds everything" --arg seed=84585480
+    expected 2, got 0
+    falsified after 2 of 100 runs, shrunk 19 times
+      xs = [0, 0, 0, 2]
+    throw    std/test:148:9  in std/test/expect_eq
+    call     lists/test:6:5  in test "the buggy sum adds everything"
+    re-run: salvo test "lists :: the buggy sum adds everything" --arg seed=-6174850918687595106
 ```
 
 So each parameter type needs a `to_str` (`: ToStr<self> by auto/` gives a
@@ -535,6 +539,67 @@ salvo: value is absent at std/core/list:153:12
 
 The mechanism underneath is each target's own trap (a panic on Rust, an
 `AssertionError` on the JVM), because neither program is meant to continue.
+
+**A failure that was thrown reports the path it travelled** under its message
+([Throwing](Throwing.md#where-a-failure-came-from)). A failed `expect_eq` is
+one:
+
+```salvo
+test "port is 80" {
+    let port = 8080
+    expect_eq(port, 80)
+}
+```
+
+```text
+test config :: port is 80 ... FAILED
+    expected 80, got 8080
+    throw    std/test:148:9   in std/test/expect_eq
+    call     config/test:3:5  in test "port is 80"
+```
+
+Each line is an element of the trace, innermost first: the kind (`throw`,
+`call`, `caught` or `rethrow`), the module, line and column, and the function
+that holds the place. The kind column is nine characters wide and the place
+column as wide as the longest place plus two, so the lines align. A test's own
+function is `test "name"`.
+
+The same report for a test whose second line is
+`let port = load_checked("80x")`, where `load_checked` chains a failure to its
+cause ([Throwing](Throwing.md#what-starts-continues-and-chains-a-trace)),
+shows both paths, the new failure first and its cause after `caused by:`:
+
+```text
+test config :: loads a port ... FAILED
+    bad config: not a number: 80x
+    throw    config:17:22      in config/load_checked
+    call     config/test:2:16  in test "loads a port"
+    caused by:
+    throw    config:6:5    in config/read_port
+    call     config:14:24  in config/load_checked
+    caught   config:14:18  in config/load_checked
+```
+
+A trace of more than 64 elements prints its innermost 16, a line
+`... 9939 elements ...` that says how many were left out, and its outermost 47;
+a cut chain of causes ends with `... 2 causes ...`. The report is ASCII only.
+
+A message of several lines keeps its own layout, and the trace follows it
+(a JSON parser's failure prints the offending input and a caret, then its
+path).
+
+- **The harness's own elements are not shown.** The harness calls each test
+  inside a `try`; the call and the catch that belong to it are never recorded,
+  so the last element is the line of the test that made the call.
+- **A property test shows the trace of the last attempt of the shrunk
+  failure**, under the arguments it failed with.
+- **A trap has no trace.** It is not a throw, and the report shows the
+  message and the place it names, as in [Traps in tests](#traps-in-tests).
+  Its place is spelled with `/` as an element's is
+  (`salvo: value is absent at std/core/list:153:12`).
+- **A `Result` that was never thrown has no trace.** `ErrorTrace.from`
+  answers `None` for it, and a test that wants a trace reads it with
+  `ErrorTrace.from` and prints it with `to_str`.
 
 ## Checking a type when compiling: `type!`
 

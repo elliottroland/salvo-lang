@@ -60,6 +60,8 @@ export struct PropertyRun canbe Mut {
     // The final replay's parameters and outcome.
     shown: List<Str>
     last: Str?
+    // The final replay's error trace, one report line per element.
+    trace: List<Str>
 }
 
 // A fresh driver for [runs] runs from [seed].
@@ -78,7 +80,8 @@ export fn property_run(runs: Int, seed: Long) [] -> Mut PropertyRun {
         shrinks: 0,
         steps: 0,
         shown: List<Str>(),
-        last: None
+        last: None,
+        trace: List<Str>()
     }
 }
 
@@ -121,15 +124,17 @@ export fn wants_shown(run: PropertyRun) [] -> Bool => run {
 }
 
 // Records how the run [next_attempt] readied went: its failure, or `None`;
-// the draws it made; and, on the final replay, its parameters as text.
-// @compilerrules [test-property]
+// the draws it made; and, on the final replay, its parameters as text. A
+// failure is the packed text of [std/test/with_trace]: its message, and its
+// error trace on the final replay.
+// @compilerrules [test-property, error-trace-test]
 export fn record(run: Mut PropertyRun, failure: Str?, draws: List<Long>, shown: List<Str>) [] -> None
 => run: Mut, !failure, !draws, !shown {
     if run.phase == 0 {
         if failure is Str failure_str {
             run.phase = 1
             run.best = trimmed(draws)
-            run.message = failure_str
+            run.message = failure_message(failure_str)
             run.found_at = run.done + 1
             refill(run)
         } else {
@@ -142,7 +147,7 @@ export fn record(run: Mut PropertyRun, failure: Str?, draws: List<Long>, shown: 
             let t = trimmed(draws)
             if simpler(t, run.best) {
                 run.best = t
-                run.message = failure_str2
+                run.message = failure_message(failure_str2)
                 run.shrinks = run.shrinks + 1
                 refill(run)
             }
@@ -150,7 +155,12 @@ export fn record(run: Mut PropertyRun, failure: Str?, draws: List<Long>, shown: 
         return
     }
     if run.phase == 2 {
-        run.last = failure
+        if failure is Str replayed {
+            run.last = failure_message(replayed)
+            run.trace = failure_trace(replayed)
+        } else {
+            run.last = None
+        }
         run.shown = shown
         run.phase = 3
     }
@@ -210,7 +220,7 @@ export fn shown_line(name: Str, text: Str) [] -> Str => name, text {
 // What the property test answers once its runs and shrinking are done: the
 // failure (or `Flaky`, when its simplest case passed on replay) with where it
 // was found, its parameters and the line that runs it again, or `Passed`.
-// @compilerrules [test-property, test-kind]
+// @compilerrules [test-property, test-kind, error-trace-test]
 export fn report_of(run: PropertyRun, seed: Long, id: Str) [] -> Verdict => run, seed, id {
     let lines = verdict(run)
     if size(lines) == 0 {
@@ -226,6 +236,9 @@ export fn report_of(run: PropertyRun, seed: Long, id: Str) [] -> Verdict => run,
         } else {
             add(detail, copy(line))
         }
+    }
+    for line in run.trace {
+        add(detail, copy(line))
     }
     add(detail, "re-run: salvo test \"${id}\" --arg seed=${seed}")
     if flaky(run) {

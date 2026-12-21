@@ -283,6 +283,66 @@ export fn expect_trap_with(
     }
 }
 
+// [trapped_by] answers a `Str?` and a fn value cannot hand anything else out
+// (a lambda that captures a list moves it), so a test kind packs a failure's
+// trace with its message and unpacks it after the catch. The pack is the
+// message, a NUL, then the trace text; it is split at the last NUL, so a
+// NUL inside a message survives. A trap's own message is not packed.
+
+// A thrown failure packed for [trapped_by]: the message, then the report text
+// of its error trace after a NUL (nothing after it for a failure without a
+// trace). Internal to the test kinds.
+//
+// @param message  the failure's message
+// @param trace    the trace of the failure, from [ErrorTrace.from]
+// @compilerrules [error-trace-test]
+export fn with_trace(message: Str, trace: ErrorTrace?) [] -> Str => message, trace {
+    if trace is ErrorTrace t {
+        return "${message}\0${t.to_str()}"
+    }
+    return "${message}\0"
+}
+
+// The message of a failure [with_trace] packed, without its trace; a trap's
+// message is returned as it is.
+// @compilerrules [error-trace-test]
+export fn failure_message(failure: Str) [] -> Str => failure {
+    if split_last(failure, "\0") is Some pair {
+        let (message, _) = pair
+        return copy(message)
+    }
+    return copy(failure)
+}
+
+// The lines of the trace of a failure [with_trace] packed: one per element,
+// as [ErrorTrace.to_str] prints them, and none for a failure without a trace.
+// @compilerrules [error-trace-test]
+export fn failure_trace(failure: Str) [] -> Mut List<Str> => failure {
+    let lines = Mut List<Str>()
+    if split_last(failure, "\0") is Some pair {
+        let (_, trace) = pair
+        if size(trace) > 0 {
+            for line in split(trace, "\n") {
+                add(lines, copy(line))
+            }
+        }
+    }
+    return lines
+}
+
+// The report lines of [trace]: one per element as [ErrorTrace.to_str] prints
+// them, and none for a failure without a trace.
+// @compilerrules [error-trace-test]
+export fn trace_lines(trace: ErrorTrace?) [] -> Mut List<Str> => trace {
+    let lines = Mut List<Str>()
+    if trace is ErrorTrace t {
+        for line in split(t.to_str(), "\n") {
+            add(lines, copy(line))
+        }
+    }
+    return lines
+}
+
 // ===== what a test kind answers, and what it is given
 
 // A test that held.
@@ -456,23 +516,40 @@ export fn Str.arg_or_manifest(config: TestConfig, key: Str, fallback: Str) [] ->
 
 // Prints [verdict] as the protocol lines the runner renders: the detail
 // lines, then the verdict. What the generated harness calls after each test.
-// @compilerrules [test-kind, test-report]
+//
+// A message of several lines is sent as its first line with the others ahead
+// of the detail lines, so the report shows the message whole and the trace
+// under it.
+// @compilerrules [test-kind, test-report, error-trace-test]
 export fn print_verdict(verdict: Verdict) [Console] -> None => verdict {
     when verdict {
         is Passed {
             println("##salvo-test ok")
         }
         is Failed verdict_failed {
-            for line in verdict_failed.detail {
-                println("##salvo-test detail ${line}")
-            }
-            println("##salvo-test fail ${verdict_failed.message}")
+            print_failure(false, verdict_failed.message, verdict_failed.detail)
         }
         is Flaky verdict_flaky {
-            for line in verdict_flaky.detail {
-                println("##salvo-test detail ${line}")
-            }
-            println("##salvo-test flaky ${verdict_flaky.message}")
+            print_failure(true, verdict_flaky.message, verdict_flaky.detail)
         }
+    }
+}
+
+fn print_failure(flaky: Bool, message: Str, detail: List<Str>) [Console] -> None
+=> flaky, message, detail {
+    let lines = split(message, "\n")
+    let first = get(lines, 0) ?: ""
+    let at = 1
+    while at < size(lines) {
+        println("##salvo-test detail ${get(lines, at) ?: ""}")
+        at = at + 1
+    }
+    for line in detail {
+        println("##salvo-test detail ${line}")
+    }
+    if flaky {
+        println("##salvo-test flaky ${first}")
+    } else {
+        println("##salvo-test fail ${first}")
     }
 }

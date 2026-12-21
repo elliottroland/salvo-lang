@@ -64,7 +64,7 @@ what it left is §0ek.
 
 ### Then: error traces (ERROR_TRACES.md)
 
-Decided (ERROR_TRACES.md section 0, user 2026-12-17): the error path is recorded in every program and carried with the failure (C2), `throw(m, cause = r)` chains a caught failure, `ErrorTrace.from(r)` returns an `ErrorTrace` with a readable `to_str`, generated Kotlin propagates throws through a `salvo.Try` as Rust does through `ControlFlow`, `salvo test` prints the trace. The build plan is ERROR_TRACES_PLAN.md. Built: K1, T1, T2, T3 (both backends record traces and print the same text; COMPLETED.md). Next: T4, T5.
+Decided (ERROR_TRACES.md section 0, user 2026-12-17): the error path is recorded in every program and carried with the failure (C2), `throw(m, cause = r)` chains a caught failure, `ErrorTrace.from(r)` returns an `ErrorTrace` with a readable `to_str`, generated Kotlin propagates throws through a `salvo.Try` as Rust does through `ControlFlow`, `salvo test` prints the trace. The build plan is ERROR_TRACES_PLAN.md. Built: K1, T1, T2, T3, T4 (both backends record traces, print the same text and `salvo test` shows it under a failed test; COMPLETED.md). Next: T5.
 
 ### Then: call ambiguity, call-argument lifting and `over` as sugar
 

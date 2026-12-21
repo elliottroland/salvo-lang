@@ -36,23 +36,24 @@ import std/throw/
 
 // A test with no kind written: its body, in the threaded runtime, a failed
 // expectation or a trap its failure.
-// @compilerrules [test-kind, test-recover]
+// @compilerrules [test-kind, test-recover, error-trace-test]
 comptime fn plain(test: Test, runtime: Str = "threaded") [use] -> Verdict {
     let failure = std/test/trapped_by(() -> {
         let outcome = try {
             [test.body]()
         }
+        let trace = ErrorTrace.from(outcome)
         return when outcome {
             is Ok {
                 None
             }
             is Err why {
-                basic/copy(why.message)
+                std/test/with_trace(basic/copy(why.message), trace)
             }
         }
     })
-    if failure is Str message {
-        return Failed { message: message, detail: List<Str>() }
+    if failure is Str packed {
+        return Failed { message: std/test/failure_message(packed), detail: std/test/failure_trace(packed) }
     }
     return Passed {}
 }
@@ -62,18 +63,19 @@ comptime fn plain(test: Test, runtime: Str = "threaded") [use] -> Verdict {
 // its own frame ends the process, which the runner recovers from in a fresh
 // one (an actor test cannot be wrapped in a trap catch, since its body spawns
 // and a lambda cannot).
-// @compilerrules [test-kind, test-actor]
+// @compilerrules [test-kind, test-actor, error-trace-test]
 comptime fn actor(test: Test, seed: Long = 0, runtime: Str = "virtual") [use, spawn] -> Verdict {
     std/test/actor/begin_actor_test(seed)
     let outcome = try {
         [test.body]()
     }
+    let trace = ErrorTrace.from(outcome)
     return when outcome {
         is Ok {
             Passed {}
         }
         is Err why {
-            Failed { message: basic/copy(why.message), detail: List<Str>() }
+            Failed { message: basic/copy(why.message), detail: std/test/trace_lines(trace) }
         }
     }
 }
@@ -82,7 +84,7 @@ comptime fn actor(test: Test, seed: Long = 0, runtime: Str = "virtual") [use, sp
 // from its type's generator, shrunk to the simplest failure. `seed` pins the
 // run; without one, it is derived from the run's seed and the test's id, and
 // the report's `re-run:` line names it.
-// @compilerrules [test-kind, test-property]
+// @compilerrules [test-kind, test-property, error-trace-test]
 comptime fn property(test: Test, runs: Int = 100, seed: Long? = None, runtime: Str = "virtual") [use] -> Verdict {
     let pinned = seed ?: std/test/property/derive_seed([test.config], test.id)
     let run = std/test/property/property_run(runs, pinned)
@@ -102,12 +104,13 @@ comptime fn property(test: Test, runs: Int = 100, seed: Long? = None, runtime: S
             let outcome = try {
                 [test.body]([...for p in test.params] { [p] })
             }
+            let trace = ErrorTrace.from(outcome)
             return when outcome {
                 is Ok {
                     None
                 }
                 is Err why {
-                    basic/copy(why.message)
+                    std/test/with_trace(basic/copy(why.message), trace)
                 }
             }
         })

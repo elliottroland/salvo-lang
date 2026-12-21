@@ -13440,10 +13440,13 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
   the detail lines of the report, in the layout of [error-trace-read]: the
   elements of the failure, then its causes. The harness's own elements (the
   call of the test body and the catch of its failure, made by the kind that
-  runs it) are dropped, a property test shows the trace of the last
-  attempt of the shrunk failure, and a trap shows its place and no trace.
-  `expect`, `expect_eq` and `expect_trap` get elements as any `throw` does.
-  * *Not yet implemented.*
+  runs it) are never recorded, so the last element is the line of the test
+  that made the call (the body's own function is `test "name"`). A property
+  test shows the trace of the last attempt of the shrunk failure, between its
+  parameters and its `re-run:` line, and a trap shows its place and no trace.
+  `expect`, `expect_eq` and `expect_trap` get elements as any `throw` does. A
+  message of several lines is shown whole, with the trace under it.
+  * *Built on both backends.*
 
 ## Actors — effect handlers bound asynchronously (phase 5 — being built)
 

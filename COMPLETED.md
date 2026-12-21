@@ -170,6 +170,28 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-22 — Error traces T4: `salvo test` prints the trace under a failed test ([error-trace-test])
+
+- **What it does:** the three test kinds (`plain`, `actor`, `property`) read `ErrorTrace.from(outcome)` of the `try` that runs the test body and
+  turn it into detail lines (`ErrorTrace.to_str`, split at line ends). The report prints them under the message, in the decided format. A
+  property test shows the trace of its final replay (the shrunk failure's last attempt), after its parameters and before `re-run:`. A trap is
+  not a throw: its report is the message and its place, no trace.
+- **No elements to drop:** T1 records nothing for a test kind's own nodes (the run fn's call and `try`), so the last element of a trace is the
+  user's call in `test "name"`. The CLI tests show it on both backends; nothing is filtered by module.
+- **How the trace leaves the trap catch:** `trapped_by` answers a `Str?` and a lambda that captures a `Mut` list moves it, so the kinds pack
+  the trace with the message (`std/test/with_trace`: message, NUL, trace text, split at the last NUL) and unpack it after the catch
+  (`failure_message`, `failure_trace`). A trap's message is not packed. `PropertyRun` gained `trace` (set on the final replay); `record` unpacks.
+- **A multi-line message was broken before this:** `print_verdict` put the whole message after `##salvo-test fail`, so its second and later lines
+  came out as loose output after the report. It now sends the first line there and the rest as detail lines ahead of the trace.
+- **Std's own places in a report** (`std/test:148:9 in std/test/expect_eq`) move with every edit above `expect_eq` in `lib/std/test.sv`; the CLI
+  tests compare them as `std/test:N:N` (`normalize_std_places`, which keeps the token's width, so the expected text assumes a three-digit
+  line and a one-digit column). Docs show the current number.
+- **Tests:** `test_command_tests.rs`: `a_failed_expect_eq_prints_its_error_trace`, `a_json_style_cause_prints_both_sections`,
+  `a_trap_prints_no_trace`, `a_property_failure_prints_the_trace_of_the_shrunk_case`, `an_actor_failure_prints_its_error_trace`,
+  `a_multi_line_message_keeps_its_layout_above_the_trace` (one report per backend, each block compared with one expected text on both);
+  `a_test_body_may_throw_any_error` and the report test gained their trace lines. Docs: Testing.md "What a failure reports" and the property
+  report, Throwing.md's report examples, `[error-trace-test]` built on both backends.
+
 ### 2026-12-22 — Error traces T3b: a narrowed `Err` returned whole keeps its trace ([error-trace-store] [kt-trace-hidden-field] [rs-trace-hidden-field])
 
 - **Scope (user, 2026-12-22):** the plan's second item, naming the callee in a `call` element, was dropped: each call line's callee is the

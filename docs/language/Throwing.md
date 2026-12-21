@@ -209,8 +209,46 @@ solution to a problem already solved.
 thrown, every call that passed it on records its call site, and the `try`
 that caught it records itself. The path is kept with the failure, so it is
 still there when the caught `Result` is stored, returned or thrown again, and
-a program can read it. Recording runs only when a
+a program can read it and a test report prints it. Recording runs only when a
 failure travels: a call that returns normally pays nothing.
+
+```salvo no-check
+// config.sv
+ 1  import std/throw/
+ 2
+ 3  fn read_port(text: Str) [Throw<Str>] -> Int {
+ 4      let n = parse_int(text)
+ 5      if n is Some port { return port }
+ 6      throw("not a number: ${text}")
+ 7  }
+ 8
+ 9  fn load(text: Str) [Throw<Str>] -> Int {
+10      return read_port(text)
+11  }
+
+// config.test.sv
+ 1  test "loads a port" {
+ 2      let port = load("80x")
+ 3      expect_eq(port, 80)
+ 4  }
+```
+
+`salvo test` reports the failure with the path under the message
+([Testing](Testing.md#what-a-failure-reports)):
+
+```text
+test config :: loads a port ... FAILED
+    not a number: 80x
+    throw    config:6:5        in config/read_port
+    call     config:10:12      in config/load
+    call     config/test:2:16  in test "loads a port"
+```
+
+The elements are listed innermost first, in the order the failure travelled:
+the `throw` at line 6, the call of `read_port` at line 10, and the call of
+`load` in the test that made it. The text comes from the compiler and is the
+same on the Rust and the Kotlin backend. A program reads the same trace with
+[`ErrorTrace.from`](#reading-a-trace).
 
 ### The elements
 
@@ -251,6 +289,29 @@ continue or chain one.
   `r ?: throw("while loading: ${_}")` and `r ?: throw(wrap(_))` are new throws.
   To keep the old path under a new message, name `r` with `cause`.
 - `throw(m, cause = r)` starts a trace whose **cause** is the trace of `r`.
+
+```salvo no-check
+// config.sv, continued
+13  fn load_checked(text: Str) [Throw<Str>] -> Int {
+14      let result = try { read_port(text) }
+15      when result {
+16          is Ok port { return port }
+17          is Err why { throw("bad config: ${why}", cause = result) }
+18      }
+19  }
+```
+
+A test whose second line is `let port = load_checked("80x")` reports both paths, the new
+failure first and its cause under `caused by:`:
+
+```text
+throw    config:17:22      in config/load_checked
+call     config/test:2:16  in test "loads a port"
+caused by:
+throw    config:6:5    in config/read_port
+call     config:14:24  in config/load_checked
+caught   config:14:18  in config/load_checked
+```
 
 `cause` is a named argument of `throw` and nothing else: `throw(m, r)` and a
 `cause` anywhere but a `throw` are errors. It takes any `Result`, whatever its
