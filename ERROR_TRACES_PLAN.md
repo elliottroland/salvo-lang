@@ -505,8 +505,8 @@ D0 and E0 run in parallel. K1 and T1 are parallel lanes (different crates: the K
 | E0 | done | | Hard stop 1 passed 2026-12-20; notes/ET-E0.md |
 | K1 | done | 8374a5b6b | value class `Try<T, M>`; nextest 1098/1098; re-measured (notes/ET-K1.md) |
 | T1 | done | 1d77200f5 | nextest 1114/1114; notes/ET-T1.md |
-| T2 | running | | |
-| T3 | not started | | |
+| T2 | done | 74f747334, 2e1e02386, 998419c9a | nextest 1114/1114; notes/ET-T2.md |
+| T3 | running | | |
 | T4 | not started | | |
 | T5 | not started | | |
 
