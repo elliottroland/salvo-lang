@@ -971,6 +971,81 @@ the path or the buffer can be written from a catch.
 Treated here as a separate representation question (Q3d), not a
 prerequisite for traces.
 
+### 5.3c Option C3: the path in a visible `Thrown` value
+
+Added 2026-12-17 after the user asked whether the path could live in a
+std value beside the error, `Thrown<…>`, which a `try` then holds in its
+`Err` arm. This is C2 with the hidden field made a type: `try` produces
+`Result<T, Thrown<…>>` and a program reads the path as a field. The
+open choice is where the error row goes.
+
+**(A) One `Thrown` per failure, over the whole row:**
+`Result<T, Thrown<A, B>>`, with `Thrown` holding `error: ...E` and
+`trace: Trace`.
+
+- One path per failure, which is what a path is: a failure travels one way
+  whatever its error type, and `?: throw(_)` carries the one value on.
+- Narrowing by error type is one level down:
+  `is Err t { when t.error { is A a { … } is B b { … } } }`. `Thrown` is a
+  struct, not a union arm, so no chain head reaches inside it.
+- **Needs a language extension (verified).** A row parameter is taken only
+  by a `type`, an `effect` or a `fn` ("only a `type`, an `effect` or a `fn`
+  takes a row parameter"), and `...E` goes only into a union's row argument,
+  a tag's payload, a `Throw` entry or a fn parameter, not a struct field
+  (nor a struct-like arm's field). A plain `struct Thrown<E> { error: E, … }`
+  over a written union works, but a free union of named error types such as
+  `A | B` cannot be written in a type position without declaring it ("no
+  union in scope has the arms `A | B`").
+- **Widening needs a rebuild (verified).** A user struct is covariant in a
+  parameter it only reads ([union-variance]): `Thrown<E.(A1 | B1)>` passes
+  where a `Thrown<E>` is read, on both backends. But `Thrown<E.A1>` (a
+  one-arm subset, held as its payload) and `Thrown<A>` into a row holding
+  `A` and `B` are refused inside a container, because they are not one value
+  at run time. Joining two `try`s with different error types
+  (`if c { try { fa() } } else { try { fb() } }`) or passing a narrower
+  `Thrown` to a wider parameter would need a rebuilding conversion of
+  `Thrown`, which [union-variance] refuses for containers today.
+
+**(B) A row of `Thrown`s, one per error type:**
+`Result<T, Thrown<A>, Thrown<B>>`.
+
+- Joins work today: error rows join as the union of their members
+  ([type-union-join]).
+- Narrowing is one level: a type test on a row member,
+  `is Err Thrown<A> t`.
+- **Needs row mapping**, a type-level feature Salvo does not have: `try`
+  over a body that throws the row `M` produces `...Thrown<M>`, one per
+  member, and every generic function over `Result<T, ...E>` that catches or
+  rethrows must spell the mapped row in its signature.
+- The type says "one path per error type", which is not what happens, and
+  every signature writes `Thrown` once per member.
+
+**Against C2 (hidden field) plus a reader function.** Both forms make the
+path a visible part of `try`'s type, so `Thrown` reaches every signature
+that returns or passes on a `try` result, and a hand-built `Err(e)` is a
+second kind of error result with no path. (Two sites in the repository
+return a `try` today, out of 151 `try`s; tests compare a `try` against a
+hand-built `Err` with `expect_eq`, which would need the error read out.)
+C2 with a std reader (`trace(r)`, Q4 (b)) keeps `try` as `Result<T, E>` and
+changes no signature; its price is a hidden field that equality, hashing
+and the wire format must ignore.
+
+| | C2 + reader | C3 (A) one `Thrown` | C3 (B) row of `Thrown`s |
+|---|---|---|---|
+| `try`'s type | `Result<T, E>` | `Result<T, Thrown<...E>>` | `Result<T, ...Thrown<E>>` |
+| Path readable by a program | through `trace(r)` | `t.trace` | `t.trace` |
+| New language feature | hidden field in `Err` | a row in a struct field, and a rebuilding conversion of `Thrown` | row mapping |
+| Joins of two `try`s | as today | need the rebuild | work today |
+| Narrowing by error type | as today | one level down (`t.error`) | as today, one level |
+| Signatures touched | none | every one passing a `try` result | every one passing a `try` result |
+
+**Assessment.** If the path is to be in the type, (A) is the better model:
+one path per failure, and its two gaps (a row in a struct field, a rebuild
+when a `Thrown` widens) are contained compiler work. (B) costs a type-level
+feature for a model that misstates what a path is. Neither is cheaper for
+users than C2 with a reader, which is still the recommendation (Q2a); C3 (A)
+is the choice if the user wants the path explicit in types.
+
 ### 5.4 Option D: a `HasCallStack`-like implicit that functions opt into
 
 *Idea:* a compiler-known implicit parameter, for example
@@ -1180,11 +1255,20 @@ is the per-thread buffer. Q2b and Q2c apply only if it is C2.
   removes the stale-hop problem, because every failure begins with a throw.
   But the cause form names the wrong path if anything else threw and
   recovered between the catch and the rethrow.
+- **(d) In a visible `Thrown` value (option C3, section 5.3c):** `try`
+  produces `Result<T, Thrown<...E>>` (one `Thrown` over the row) or
+  `Result<T, ...Thrown<E>>` (a row of `Thrown`s). The path is a field
+  programs read. Each form needs a language extension (a row in a struct
+  field and a rebuilding conversion, or row mapping), and `Thrown` reaches
+  every signature that passes a `try` result on.
 
 **Recommendation: (b).** It is the only store under which every `throw` form
 records the right path whatever ran in between, and it needs no global state.
 Its costs are one pointer in each `Break` and caught `Err`, and a
 representation change to `Result`. The JSON case needs the cause form.
+With a std reader (Q4 (b)) it gives programs the path without (d)'s reach
+into signatures; (d)'s one-`Thrown` form is the choice if the path should
+be explicit in types.
 
 #### Clearing rules, if Q2a is (a)
 

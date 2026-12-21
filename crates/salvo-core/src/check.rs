@@ -265,6 +265,9 @@ struct Viable<'p> {
     effect: Option<&'p EffectDecl>,
     /// [fn-overload-exact] It fits only by rebuilding a free union's row at an argument.
     rebuilds_row: bool,
+    /// [fn-overload-exact] [type-union-join] It binds a type variable to the join of its arguments'
+    /// types: it fits only by joining them.
+    joins_args: bool,
 }
 
 /// [proj-handle] Why a written `Mut … in _` has no place to write
@@ -3679,6 +3682,7 @@ fn file_checker<'r, 'p>(
         .iter()
         .map(|f| f.is_std && f.module.is_std_internal())
         .collect();
+    crate::union_model::clear_join_ceilings();
     checker
 }
 
@@ -5103,6 +5107,10 @@ struct Checker<'p, 'r> {
     /// [union-nominal] The one-arm union whose tag `find_tag` found, taken by its caller
     /// at once, for `tag_applied` to type the application as that union, not as its tag.
     one_arm_tag: Option<(&'p ast::TypeDecl, String)>,
+    /// [type-union-open-never] The generic union whose tag `find_tag` found with an argument the
+    /// payload does not fix and no expected type to take it from: the declaration, its key, the
+    /// arm and the arm's declared payload. Taken by the caller at once, for `tag_applied`.
+    open_tag: Option<OpenTag<'p>>,
     /// [union-tag-auto-apply] The one-arm subset a qualified auto-tagged arm applied to a value is.
     auto_arm_subset: Option<Ty>,
     /// [union-join] The union whose tag `find_tag` found last, taken by its caller at once.
@@ -5115,6 +5123,10 @@ struct Checker<'p, 'r> {
     /// `Two`'s), by the application's node: a join reads it, so two unions' tags over one
     /// payload are two unions, not one tag.
     tag_app_unions: HashMap<Key, String>,
+    /// [type-union-join] [`Self::ensure_joins`]'s cache, by module scope and writer module.
+    join_scope_cache: HashMap<(usize, usize), crate::union_model::JoinScope>,
+    /// [union-join] [`Self::join_ceilings`]'s cache, by module scope and writer module.
+    join_ceiling_cache: HashMap<(usize, usize), std::rc::Rc<Vec<crate::union_model::JoinCeiling>>>,
     /// [union-ceiling] The declared record of each union a use lowered as its
     /// whole ceiling, by the declaration's address (`None`: the union stays a
     /// structural alias for now).
@@ -5727,16 +5739,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Item::Fn(f) => {
                     self.own_fn = Some(self.resolution.decls.fn_at(self.file_idx, item_idx));
                     self.own_stamp = f.stamped.as_ref();
+                    crate::union_model::clear_join_ceilings();
                     let saved_scope = self.scope;
                     if let Some(&i) = self.resolution.fn_stamp_scope.get(&(f as *const FnDecl as usize)) {
-                        self.scope = &self.resolution.stamp_scopes[i];
+                        self.set_scope(&self.resolution.stamp_scopes[i]);
                     }
                     let saved = self.enter_generics(&f.generics);
                     self.record_sig_facts(f);
                     self.generics = saved;
                     self.flush_copy_warnings();
-                    self.scope = saved_scope;
+                    self.set_scope(saved_scope);
                     self.own_stamp = None;
+                    crate::union_model::clear_join_ceilings();
                     self.own_fn = None;
                 }
                 Item::Qualifier(q) => {
@@ -5903,11 +5917,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             unions: None,
             declaring_union: None,
             one_arm_tag: None,
+            open_tag: None,
             auto_arm_subset: None,
             found_tag_union: None,
             found_tag_info: None,
             found_arm_payload: None,
             tag_app_unions: HashMap::new(),
+            join_scope_cache: HashMap::new(),
+            join_ceiling_cache: HashMap::new(),
             ceiling_infos: HashMap::new(),
             filled_infos: None,
             recursive_expanding: Vec::new(),
@@ -6240,6 +6257,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.own_fn = Some(key);
         self.own_decl = Some(f);
         self.own_stamp = f.stamped.as_ref();
+        crate::union_model::clear_join_ceilings();
         self.splice = crate::origin::SpliceScopes::of(self.own_stamp);
         self.site_hidden = match self.own_stamp {
             Some(s) if s.template_file.is_some() => f.params.iter().filter(|p| !p.implicit).map(|p| p.name.name.clone()).collect(),
@@ -6250,7 +6268,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // fns for the positions with no written name.
         let saved_scope = self.scope;
         if let Some(&i) = self.resolution.fn_stamp_scope.get(&(f as *const FnDecl as usize)) {
-            self.scope = &self.resolution.stamp_scopes[i];
+            self.set_scope(&self.resolution.stamp_scopes[i]);
         }
         // [comptime-root-visible] A type an expanded-in-place comptime fn
         // names as a root (`Pt` in `[for field in Pt.fields]`) is a type
@@ -6339,11 +6357,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         self.actor_owner = saved_owner;
         self.flush_copy_warnings();
-        self.scope = saved_scope;
+        self.set_scope(saved_scope);
         self.own_task = None;
         self.own_fn = None;
         self.own_decl = None;
         self.own_stamp = None;
+        crate::union_model::clear_join_ceilings();
         self.splice = Default::default();
         self.site_hidden.clear();
         self.own_discharges.clear();
@@ -12881,6 +12900,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         if pool.iter().any(|&i| !viable[i].rebuilds_row) {
             pool.retain(|&i| !viable[i].rebuilds_row);
         }
+        // [fn-overload-exact] [type-union-join] A candidate that fits only by joining the types one
+        // type variable is bound to (`pick(1, "s")` as `T = IntOrStr`) yields to one that fits without.
+        if pool.iter().any(|&i| !viable[i].joins_args) {
+            pool.retain(|&i| !viable[i].joins_args);
+        }
         // [type-widen] A candidate that takes an argument only by changing its union into another
         // (`Result<Int, Int>` into `to_str(Number)`), which the call refuses unless it is written,
         // yields to one that takes it as it is.
@@ -13465,6 +13489,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return;
             }
         }
+        // [type-union-open-never] A local that is one arm of a union (`let e = Err "a"`) is held
+        // at that arm: the annotation naming the whole union takes either arm.
+        if let Expr::Ident(id) = target {
+            if self.inferred_local(&id.name) {
+                if let Some(full) = joined_open_arms(value_ty, target_ty) {
+                    self.error(at, messages::var_no_widen_open_arm(&id.name, value_ty, target_ty, &full));
+                    return;
+                }
+            }
+        }
         self.error(at, messages::var_no_widen_assign_mismatch(value_ty, target_ty));
     }
 
@@ -13753,6 +13787,19 @@ impl<'p, 'r> Checker<'p, 'r> {
             Expr::Call { callee, .. } => matches!(&**callee, Expr::Ident(n) if self.symbols.union_tags.contains(n.name.as_str()) || n.name.rsplit_once('.').is_some_and(|(_, t)| self.symbols.union_tags.contains(t))),
             _ => false,
         }
+    }
+
+    /// [type-union-open-never] Whether every candidate of a call returns one of its own type
+    /// parameters, bare: the call's expected type then says nothing about its arguments.
+    fn returns_a_bare_generic(&mut self, candidates: &[CallCand<'p>]) -> bool {
+        !candidates.is_empty()
+            && candidates.iter().all(|cand| {
+                let CallCand::Fn(e) = cand else { return false };
+                let saved = self.enter_cand_generics(cand);
+                let ret = self.fn_return_ty(e.decl);
+                self.generics = saved;
+                matches!(ret.strip_quals(), Ty::Var(_))
+            })
     }
 
     /// [call-expected-binds] The type every candidate of a call takes at argument `i` once the
@@ -29436,10 +29483,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         // Seeded first: a cycle (refused at the declaration) ends here.
         self.implied_cache.insert(key.to_string(), Vec::new());
         let saved_scope = self.scope;
+        let saved_joins = crate::union_model::take_join_ceilings();
         let saved_errors = self.out.errors.len();
         let saved_implying = std::mem::replace(&mut self.implying, true);
         if let Some(own) = self.resolution.decls.file_of(decl.name.span) {
-            self.scope = &self.resolution.scopes[own];
+            self.set_scope(&self.resolution.scopes[own]);
         }
         let saved_generics = self.enter_generics(&decl.generics);
         let base = match &decl.of {
@@ -29460,6 +29508,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.generics = saved_generics;
         self.implying = saved_implying;
         self.scope = saved_scope;
+        crate::union_model::restore_join_ceilings(saved_joins);
         self.out.errors.truncate(saved_errors);
         self.implied_cache.insert(key.to_string(), out.clone());
         out
@@ -30121,10 +30170,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         if let Some(own) = own {
             let saved_scope = self.scope;
+            let saved_joins = crate::union_model::take_join_ceilings();
             let saved_errors = self.out.errors.len();
-            self.scope = &self.resolution.scopes[own];
+            self.set_scope(&self.resolution.scopes[own]);
             let out = self.written_fn_id_here(arg, want, false);
             self.scope = saved_scope;
+            crate::union_model::restore_join_ceilings(saved_joins);
             self.out.errors.truncate(saved_errors);
             return out;
         }
@@ -30503,7 +30554,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 payloads.push(payload);
                 decls.push(crate::types::ArmDecl { tag, auto_tagged, payload: Ty::Var(param), ..decl.clone() });
             }
-            let info = std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params, arms: decls, none_arm: false });
+            let info = std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params, arms: decls, none_arm: false, row: None });
             let n = info.arms.len();
             let whole = Ty::subset(crate::types::Ceiling::new(info, payloads), crate::types::ArmSet::all(n));
             return (whole.union_arms() == Some(arms)).then_some(whole);
@@ -30789,9 +30840,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         let errors = self.out.errors.len();
         // The union is read where its tag was written (a stamp's copy reads in the stamp's scope).
         let written_in = self.scope_of(first);
-        let saved_scope = std::mem::replace(&mut self.scope, written_in);
+        let saved_scope = self.scope;
+        let saved_joins = crate::union_model::take_join_ceilings();
+        self.set_scope(written_in);
         let whole = self.lower_type_subst(&union_head_type(first), subst, depth);
         self.scope = saved_scope;
+        crate::union_model::restore_join_ceilings(saved_joins);
         let mut ceiling = match whole {
             Ty::Subset { ceiling, .. } => ceiling,
             Ty::Unknown => return Ty::Unknown,
@@ -31296,7 +31350,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 other => crate::types::ArmDecl { tag: other.arm_tag().unwrap_or_default().to_string(), payload: other.clone(), marked, auto_tagged: true, home: String::new() },
             })
             .collect();
-        Some(std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params, arms: decls, none_arm }))
+        Some(std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params, arms: decls, none_arm, row: row_position(alias) }))
     }
 
     fn lower_base_ref_inner(&mut self, base: &TypeRef, subst: &HashMap<String, Ty>, depth: usize) -> Ty {
@@ -31819,44 +31873,47 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.join_union(arms, tails)
     }
 
-    /// [union-join-rows] Values of instances of one union whose rows differ, every other argument
-    /// alike (`Result<Int, ParseError>` and `Result<Int, IoError>`), join to the instance whose row
-    /// is the union of the rows (`Result<Int, ParseError | IoError>`), holding every arm any of them
-    /// holds; each value widens into it as a free union does. `None` for any other join. Read before
-    /// the expected type's lift, which takes no union-valued tail of this shape: an expected wider
-    /// instance widens the join again where the value is placed.
-    fn join_rows(&self, arms: &[Ty]) -> Option<Ty> {
+    /// [union-join-rows] [type-union-join] Values that are subsets of one union whose type arguments
+    /// differ join to the smallest subset holding them all, each argument the join of theirs
+    /// ([`Self::join_values`]): `Result<Int, Never>.Ok` and `Result<Never, Str>.Err` are
+    /// `Result<Int, Str>.(Ok | Err)`, and instances whose rows differ (`Result<Int, ParseError>` and
+    /// `Result<Int, IoError>`) take the union of the rows, each value widening into it as a free
+    /// union does. `None` for any other join (subsets of one ceiling, or of different unions, are
+    /// [`Self::join_union`]'s). Read before the expected type's lift, which takes no union-valued
+    /// tail of this shape: an expected wider instance widens the join again where the value is placed.
+    fn join_rows(&mut self, arms: &[Ty]) -> Option<Ty> {
         let live: Vec<&Ty> = arms.iter().filter(|a| !matches!(a, Ty::Never)).collect();
         let Some(Ty::Subset { ceiling: first, .. }) = live.first().map(|a| a.strip_quals()) else { return None };
         if live.len() < 2 || live.iter().any(|a| !a.quals().is_empty() || a.is_option() || a.is_lit_set()) {
             return None;
         }
-        let row = self.symbols.type_aliases.get(first.key.as_str()).and_then(|d| row_position(d))?;
-        let mut held: Vec<usize> = Vec::new();
-        let mut members: Vec<Ty> = Vec::new();
         let mut differs = false;
         for a in &live {
-            let Ty::Subset { ceiling, arms, .. } = a else { return None };
+            let Ty::Subset { ceiling, .. } = a else { return None };
             if ceiling.key != first.key || ceiling.args.len() != first.args.len() || !ceiling.narrowed.is_empty() {
                 return None;
             }
-            if ceiling.args.iter().zip(&first.args).enumerate().any(|(i, (x, y))| i != row && x != y) {
-                return None;
-            }
-            let r = ceiling.args.get(row)?;
-            if r.is_unknown() || crate::types::mentions_var(r) {
-                return None;
-            }
-            differs |= *r != first.args[row];
-            members.push(r.clone());
-            held.extend(arms.iter());
+            differs |= ceiling.args != first.args;
         }
         if !differs {
             return None;
         }
-        let mut args = first.args.clone();
-        args[row] = Ty::free_of(members);
-        Some(Ty::subset(first.with_args(args), crate::types::ArmSet::of(held)))
+        live.iter().skip(1).try_fold((*live[0]).clone(), |joined, a| self.join_values(&joined, a))
+    }
+
+    /// [type-union-join] [`crate::types::join_types`] with the checker's lookup of the declared union
+    /// in scope that holds two values no union holds yet (`Empty` and `Bad { pos: 1 }`): the one
+    /// visible union holding both, or `None` (nothing is reported here; the join's caller reports).
+    fn join_values(&mut self, a: &Ty, b: &Ty) -> Option<Ty> {
+        let this = &mut *self;
+        crate::types::join_types(a, b, &mut |x, y| {
+            let saved = this.value_expected.take();
+            let mark = this.out.errors.len();
+            let found = this.join_arms_in_ceiling(&[x.clone(), y.clone()], Span::default());
+            this.out.errors.truncate(mark);
+            this.value_expected = saved;
+            found
+        })
     }
 
     /// [union-unwrap] [arm-marked] A join of a one-arm subset with values of its payload's type
@@ -31997,8 +32054,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         if picks.is_empty() {
             // [union-join] Tag applications that already enter the expected union one by one
             // (`Good a` and `Good b`) join to it: as one tag they would be placed twice.
-            let all_tags = tails.iter().all(|t| matches!(t.logical, Ty::Tagged { .. } | Ty::Never));
-            return all_tags.then_some(expected);
+            // [type-union-join] So does a tag application beside values of the union: each branch
+            // is checked against the expected type, as a direct initializer is (`Err(Empty)` beside
+            // a `Result<Int, E>`, where the tags' join would put `Empty` and `E` under one `Err`).
+            let some_tag = tails.iter().any(|t| matches!(t.logical, Ty::Tagged { .. }));
+            return some_tag.then_some(expected);
         }
         self.join_lifts.extend(picks);
         Some(expected)
@@ -32104,10 +32164,71 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [type-union-join] The scope names are read in. The unions a join looks in are those of the
+    /// scope in force ([`Self::ensure_joins`]), so a change of scope drops the ones set.
+    fn set_scope(&mut self, scope: &'r ModuleScope<'p>) {
+        self.scope = scope;
+        crate::union_model::clear_join_ceilings();
+    }
+
+    /// [type-union-join] Makes the unions visible at this scope and writer the ones the unifier joins a
+    /// type variable's arguments in, as the join of an `if` here looks in them. Run where an expression
+    /// is checked (a unify is reached from one), and only when the scope or writer differs from the
+    /// one the unions were set for.
+    fn ensure_joins(&mut self) {
+        let key = (self.scope as *const ModuleScope<'p> as usize, self.writer_module() as *const _ as usize);
+        if crate::union_model::join_ceilings_key() == Some(key) {
+            return;
+        }
+        if let Some(found) = self.join_scope_cache.get(&key) {
+            crate::union_model::set_join_ceilings(key, found.clone());
+            return;
+        }
+        let ceilings = self.join_ceilings();
+        // The claims an arm of a visible union carries that a joined value may carry too
+        // ([`Self::claimed_arm`]'s: provenance and label claims).
+        let mut claims: HashSet<String> = HashSet::new();
+        for c in ceilings.iter() {
+            for arm in &c.info.arms {
+                for q in arm.payload.quals() {
+                    if q.name == "Mut" || self.is_provenance_qual(&q.name) || self.is_label_qual(&q.name) {
+                        claims.insert(q.name.clone());
+                    }
+                }
+            }
+        }
+        let scope = crate::union_model::JoinScope { ceilings, claims: std::rc::Rc::new(claims) };
+        self.join_scope_cache.insert(key, scope.clone());
+        crate::union_model::set_join_ceilings(key, scope);
+    }
+
+    /// [union-join] The declared unions visible here, each with its ceiling and whether it has a
+    /// row, as [`crate::union_model::ceilings_holding`] looks for the one that holds a join's values.
+    /// Cached per module scope and writer.
+    fn join_ceilings(&mut self) -> std::rc::Rc<Vec<crate::union_model::JoinCeiling>> {
+        let Some(unions) = self.unions else { return std::rc::Rc::new(Vec::new()) };
+        let at = (self.scope as *const ModuleScope<'p> as usize, self.writer_module() as *const _ as usize);
+        if let Some(found) = self.join_ceiling_cache.get(&at) {
+            return found.clone();
+        }
+        let writer = crate::ceiling::Writer { module: self.writer_module() };
+        let visible: Vec<(String, &'p ast::TypeDecl, &str)> = unions.visible(self.scope, &writer).into_iter().map(|(n, d)| (n, d.decl, d.key)).collect();
+        let mut out = Vec::new();
+        for (name, decl, key) in visible {
+            let Some(info) = self.ceiling_info_for(decl, key, 0) else { continue };
+            out.push(crate::union_model::JoinCeiling { name, info, row: decl.row.is_some() });
+        }
+        let out = std::rc::Rc::new(out);
+        self.join_ceiling_cache.insert(at, out.clone());
+        out
+    }
+
     /// [union-join] The ceiling subset that holds `arms`, `None` when the join stays the
     /// structural union of them (and `union-join:none` or `:ambiguous` where a union is asked for).
     fn join_arms_in_ceiling(&mut self, arms: &[Ty], at: Span) -> Option<Ty> {
-        let Some(unions) = self.unions else { return None };
+        if self.unions.is_none() {
+            return None;
+        }
         if arms.len() < 2
             || arms.iter().any(|a| a.is_none_ty() || a.is_unknown() || a.is_set() || a.is_mut() || matches!(a, Ty::Never) || !self.ceiling_arm_ok(a))
         {
@@ -32131,97 +32252,19 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             return None;
         }
-        // A tag over two payloads, or an arm beside its own payload (`Good Int` and `Int`), is
-        // told where the value is converted (`type-union:tag-payload-conflict`, the one-arm unwrap).
-        // Two tags over one payload type are no such conflict, so with no type written for the
-        // value they are looked for in a union as any arms are (`Many 1` and `Few 1`).
-        let tags: Vec<&Ty> = arms.iter().map(Ty::untag).collect();
-        let shared = tags.iter().enumerate().any(|(i, t)| tags[..i].contains(t));
-        if arms.iter().any(|a| matches!(a, Ty::Tagged { .. }) && arms.contains(a.untag())) || (shared && self.value_expected.is_some()) {
-            return None;
-        }
-        let tag_of = |a: &Ty| if let Ty::Tagged { tag, .. } = a { Some(tag.clone()) } else { None };
-        let names: Vec<String> = arms.iter().filter_map(tag_of).collect();
-        if names.iter().enumerate().any(|(i, t)| names[..i].contains(t)) {
-            return None;
-        }
-        // A type written for the value that holds every arm and has no ceiling of its own
-        // (a set with `None` in it) is what the join is.
-        // An optional of a set (`StrOrInt?`) asks for the set: the join of its present values.
-        let expected_core: Option<Ty> = self.value_expected.as_ref().map(|e| {
-            let e = e.strip_quals();
-            e.option_payload().map(Ty::strip_quals).filter(|p| p.is_set()).cloned().unwrap_or_else(|| e.clone())
-        });
-        if let Some(expected) = expected_core.as_ref() {
-            if expected.is_union_like() && !expected.is_set() && arms.iter().all(|a| expected.value_arms().contains(&a)) {
-                return None;
-            }
-        }
-        let writer = crate::ceiling::Writer { module: self.writer_module() };
-        let visible = unions.visible(self.scope, &writer);
-        let mut found: Vec<(String, Ty)> = Vec::new();
-        for (name, d) in visible {
-            // [union-row] A union with a row is found only by the expected type, which says
-            // what the row holds (a `Result<Int, Str>` an `Ok 1` and an `Err "x"` join in).
-            let expects_it = matches!(expected_core.as_ref(), Some(Ty::Subset { ceiling, .. }) if ceiling.key == d.key);
-            if d.decl.row.is_some() && !expects_it {
-                continue;
-            }
-            let Some(info) = self.ceiling_info_for(d.decl, d.key, 0) else { continue };
-            let vars: Vec<Ty> = info.params.iter().map(|p| Ty::Var(p.clone())).collect();
-            let mut bound: Vec<Option<Ty>> = vec![None; info.params.len()];
-            let mut used: Vec<usize> = Vec::new();
-            let arm_ty = |i: usize| crate::union_model::unfold_self(&info.arm_ty(i, &vars), &info);
-            // An arm that is a bare type variable takes any value: the other arms are tried first.
-            let mut order: Vec<usize> = (0..info.arms.len()).collect();
-            order.sort_by_key(|&i| matches!(info.arm_ty(i, &vars).untag(), Ty::Var(_)));
-            let holds = arms.iter().all(|a| {
-                order.iter().copied().any(|i| {
-                    let mut trial = bound.clone();
-                    // [union-recursive] An arm naming its own union reads it as the union, as a value's type does.
-                    // [union-nominal] Where this union is the type written for the value, several
-                    // values may enter one arm that is a named union (`Int` and `Long` into the
-                    // `Number` of `Text Str | Number | Null`).
-                    let nested = |arm: &Ty| expects_it && arm.is_set() && !crate::types::mentions_var(arm) && crate::types::converts_into(a, arm);
-                    let fits = (!used.contains(&i) || (expects_it && arm_ty(i).is_set()))
-                        && (crate::union_model::bind_params(&arm_ty(i), a, &info.params, &mut trial) || nested(&arm_ty(i)));
-                    if fits {
-                        bound = trial;
-                        if !used.contains(&i) {
-                            used.push(i);
-                        }
-                    }
-                    fits
-                })
-            });
-            if !holds || bound.iter().any(Option::is_none) {
-                continue;
-            }
-            let args: Vec<Ty> = bound.into_iter().flatten().collect();
-            found.push((name, Ty::subset(crate::types::Ceiling::new(info, args), crate::types::ArmSet::of(used))));
-        }
+        let ceilings = self.join_ceilings();
         let text = arms.iter().map(|a| a.to_string()).collect::<Vec<_>>().join("`, `");
-        if let Some(Ty::Subset { ceiling, .. }) = expected_core.clone() {
-            if let Some((_, set)) = found.iter().find(|(_, t)| matches!(t, Ty::Subset { ceiling: c, .. } if c.key == ceiling.key && c.args == ceiling.args)) {
-                // [union-recursive] The expected type's own ceiling: the one looked up here may
-                // be another reading of a union that names itself.
-                if let Ty::Subset { arms, .. } = set {
-                    return Some(Ty::subset(ceiling.clone(), arms.clone()));
-                }
-                return Some(set.clone());
-            }
-        }
-        match found.len() {
-            1 => Some(found.remove(0).1),
-            0 => {
+        match crate::union_model::select_holding(arms, &ceilings, self.value_expected.as_ref()) {
+            crate::union_model::Held::Skip => None,
+            crate::union_model::Held::Found(held) => Some(held),
+            crate::union_model::Held::Missing => {
                 if at.is_written() && !self.judging_annotation {
                     self.report_join_none(arms, at);
                 }
                 None
             }
-            _ => {
+            crate::union_model::Held::Ambiguous(names) => {
                 if at.is_written() && !self.judging_annotation {
-                    let names: Vec<String> = found.iter().map(|(n, _)| n.clone()).collect();
                     self.error(at, messages::union_join_ambiguous(&text, &names.join("`, `")));
                 }
                 None
@@ -32735,10 +32778,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         let own = self.resolution.decls.file_of(h.name.span);
         if let Some(own) = own.filter(|f| *f != self.file_idx) {
             let saved_scope = self.scope;
+            let saved_joins = crate::union_model::take_join_ceilings();
             let saved_errors = self.out.errors.len();
-            self.scope = &self.resolution.scopes[own];
+            self.set_scope(&self.resolution.scopes[own]);
             let out = self.handler_dep_list_here(h);
             self.scope = saved_scope;
+            crate::union_model::restore_join_ceilings(saved_joins);
             self.out.errors.truncate(saved_errors);
             return out;
         }
@@ -32753,9 +32798,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             return vec![Vec::new(); h.of.len()];
         }
         let saved_scope = self.scope;
+        let saved_joins = crate::union_model::take_join_ceilings();
         let saved_errors = self.out.errors.len();
         if let Some(own) = self.resolution.decls.file_of(h.name.span) {
-            self.scope = &self.resolution.scopes[own];
+            self.set_scope(&self.resolution.scopes[own]);
         }
         let out: Vec<Vec<Qual>> = h
             .of
@@ -32764,6 +32810,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .map(|(of, claims)| self.lower_claims(claims, &face_shown(of)))
             .collect();
         self.scope = saved_scope;
+        crate::union_model::restore_join_ceilings(saved_joins);
         self.out.errors.truncate(saved_errors);
         out
     }
@@ -33459,9 +33506,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         if let Some((first, _)) = heads.iter().find_map(|a| head_arm(a)) {
             let written_in = self.scope_of(first);
-            let saved_scope = std::mem::replace(&mut self.scope, written_in);
+            let saved_scope = self.scope;
+            let saved_joins = crate::union_model::take_join_ceilings();
+            self.set_scope(written_in);
             self.validate_type(&union_head_type(first));
             self.scope = saved_scope;
+            crate::union_model::restore_join_ceilings(saved_joins);
             for (_, payload) in heads.iter().filter_map(|a| head_arm(a)) {
                 if let Some(payload) = payload {
                     self.validate_type(&payload);
@@ -34251,12 +34301,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// bare variable (`Good Int`, `Good Mut List<Int>`). An arm with another claim too (`Good
     /// NonEmpty Str`) is a declaration's arm ([`Checker::claims_payload_arm`]), not a written set's.
     fn ceiling_arm_ok(&self, arm: &Ty) -> bool {
-        plain_union_arm(arm)
-            || (self.claimed_arm(arm)
-                && matches!(arm, Ty::Qualified { quals, base }
-                    if quals.iter().all(|q| q.links.is_empty() && q.args.is_empty() && !q.effect && q.drop_block().is_none())
-                        && plain(base)
-                        && !matches!(**base, Ty::Lit(_) | Ty::Var(_))))
+        ceiling_arm_with(arm, |a| self.claimed_arm(a))
     }
 
     /// [union-claim-arm] An arm that is a plain type but for claims a declared qualifier makes,
@@ -36660,6 +36705,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let found = self.find_tag(&tag.name, tag.span, expected);
         // Taken now: checking the payload may look up other tags.
         let one_arm = self.one_arm_tag.take();
+        let open = self.open_tag.take();
         let tag_union = self.found_tag_union.take();
         let tag_info = self.found_tag_info.take();
         let auto_arm = self.auto_arm_subset.take();
@@ -36752,7 +36798,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             Some(None) => Ty::Unknown,
             Some(Some((bare, _))) => {
-                let ty = self.tag_applied(&bare, payload_ty, one_arm, span);
+                let ty = self.tag_applied(&bare, payload_ty, one_arm, open, span);
                 if let (Ty::Tagged { .. }, Some(key)) = (&ty, tag_union) {
                     let at = self.key(span);
                     self.tag_app_unions.insert(at, key);
@@ -36781,6 +36827,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// declare the name, and says what a generic union's other arguments are.
     fn find_tag(&mut self, name: &str, at: Span, expected: Option<&Ty>) -> Option<Option<(String, Option<Ty>)>> {
         self.one_arm_tag = None;
+        self.open_tag = None;
         self.auto_arm_subset = None;
         self.found_arm_payload = None;
         let unions = self.unions?;
@@ -36854,8 +36901,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         // An expected type an earlier error left unknown says nothing more: one mistake, one
         // diagnostic [type-unknown-lenient].
         if info.params.iter().any(|p| !mentions_this_var(&arm_payload, p)) && expected.is_none_or(|e| e.is_unknown()) {
+            // [type-union-open-never] With no expected type at all, the application is the
+            // one-arm subset with `Never` for each argument the payload leaves open.
             if expected.is_none() {
-                self.error(at, messages::union_tag_apply_no_expected(&bare, &hit.visible));
+                self.open_tag = Some(OpenTag { decl: hit.declared.decl, key: hit.declared.key.to_string(), arm: hit.arm, payload: arm_payload.clone() });
+                return Some(Some((bare, None)));
             }
             return Some(None);
         }
@@ -36992,10 +37042,28 @@ impl<'p, 'r> Checker<'p, 'r> {
         payload
     }
 
+    /// [type-union-open-never] The type of a tag applied to `payload` where the union's arguments
+    /// the payload leaves open have nothing to come from: the one-arm subset of the union whose
+    /// arguments are what the payload binds in the arm's declared payload, and `Never` for the
+    /// rest (for a row parameter `Never` is the empty row [union-row]). `None` when the payload
+    /// does not meet the declaration's, where the application keeps its structural type and the
+    /// conversion into the union reports the mismatch.
+    fn open_tag_subset(&mut self, open: &OpenTag<'p>, payload: &Ty) -> Option<Ty> {
+        let declared = self.unions?.declared(open.decl)?;
+        let info = self.ceiling_info_for(open.decl, &open.key, 0)?;
+        let arm = ceiling_index(&declared.info, &info, open.arm);
+        let mut subst = HashMap::new();
+        if !unify(&open.payload, payload, &mut subst) {
+            return None;
+        }
+        let args: Vec<Ty> = info.params.iter().map(|p| subst.get(p).cloned().unwrap_or(Ty::Never)).collect();
+        Some(Ty::subset(crate::types::Ceiling::new(info, args), crate::types::ArmSet::of(vec![arm])))
+    }
+
     /// [union-tag-apply] The type of `tag` applied to a value of type
     /// `payload`: unknown when the payload is, and refused where it carries
     /// what a tag cannot hold yet [union-tag-payload].
-    fn tag_applied(&mut self, tag: &str, payload: Ty, one_arm: Option<(&'p ast::TypeDecl, String)>, span: Span) -> Ty {
+    fn tag_applied(&mut self, tag: &str, payload: Ty, one_arm: Option<(&'p ast::TypeDecl, String)>, open: Option<OpenTag<'p>>, span: Span) -> Ty {
         if payload.is_unknown() || matches!(payload, Ty::Never) {
             return payload;
         }
@@ -37009,9 +37077,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             return payload;
         }
-        let ty = Ty::tagged(tag.to_string(), payload);
+        let ty = Ty::tagged(tag.to_string(), payload.clone());
         if self.refuse_tag_problem(&ty, span) {
             return Ty::Unknown;
+        }
+        // [type-union-open-never] The one-arm subset of the generic union, `Never` for each
+        // argument the payload does not determine (`Err "x"` is `Result<Never, Str>.Err`).
+        if let Some(open) = open {
+            return self.open_tag_subset(&open, &payload).unwrap_or(ty);
         }
         // [union-nominal] `Count.Num 3` of a one-arm union is a `Count`: its tag is the union's
         // only arm, so the application names the union.
@@ -39341,6 +39414,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     // ================= expressions =================
     fn check_expr(&mut self, expr: &'p Expr, expected: Option<&Ty>) -> Ty {
+        self.ensure_joins();
         let ty = match expr {
             Expr::Call { .. } => self.with_untyped_lambdas_held(|c| c.check_union_operands(expr, expected)),
             Expr::Binary { .. } | Expr::Unary { op: UnaryOp::Neg, .. } | Expr::Field { .. } => self.check_union_operands(expr, expected),
@@ -42080,8 +42154,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         let entries: Vec<crate::resolve::FnEntry<'p>> = scope.fns.get("next").cloned().unwrap_or_default();
         let key = self.symbols.key_or(decl, &decl.name.name).to_string();
         let saved_scope = self.scope;
+        let saved_joins = crate::union_model::take_join_ceilings();
         let saved_errors = self.out.errors.len();
-        self.scope = scope;
+        self.set_scope(scope);
         let mut found = false;
         for e in entries {
             if self.resolution.decls.file(e.key) != file || (file == self.file_idx && self.renamed_away("next", e.key)) {
@@ -42099,6 +42174,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         self.scope = saved_scope;
+        crate::union_model::restore_join_ceilings(saved_joins);
         self.out.errors.truncate(saved_errors);
         found.then_some(file)
     }
@@ -42875,6 +42951,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let found = self.find_tag(&base.name.name, base.name.span, expected);
         let one_arm = self.one_arm_tag.take();
+        let open = self.open_tag.take();
         let tag_union = self.found_tag_union.take();
         self.found_tag_info.take();
         self.auto_arm_subset.take();
@@ -42926,7 +43003,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         let struct_ty = self.check_struct_lit_typed(Some(payload), fields, None, span);
-        let ty = self.tag_applied(&bare, struct_ty, one_arm, span);
+        let ty = self.tag_applied(&bare, struct_ty, one_arm, open, span);
         if let (Ty::Tagged { .. }, Some(key)) = (&ty, tag_union) {
             let at = self.key(span);
             self.tag_app_unions.insert(at, key);
@@ -43030,6 +43107,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .map(|g| (g.name.clone(), Ty::Var(g.name.clone())))
             .collect();
         let mut inferred: HashMap<String, Ty> = HashMap::new();
+        let mut joined_fields = false;
         let mut has_spread = false;
         let mut provided: HashSet<&str> = HashSet::new();
         // [struct-field-canbe-mut] A `Mut` literal gives its `canbe Mut` fields `Mut`
@@ -43157,7 +43235,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                             if !pattern_subst.is_empty() {
                                 let pattern =
                                     self.struct_field_ty(df, &pattern_subst, lit_mut);
+                                let before = crate::union_model::joins_made();
                                 unify(&pattern, &vty, &mut inferred);
+                                joined_fields |= crate::union_model::joins_made() > before;
                             }
                             // [linear-generics] A field whose declared type
                             // mentions an opted-in parameter (`canbe
@@ -43359,6 +43439,21 @@ impl<'p, 'r> Checker<'p, 'r> {
                     })
                     .collect();
                 if filled.iter().any(|t| !t.is_unknown()) {
+                    // [type-union-join] A type argument the fields bound to the join of their
+                    // values' types (`Pair { a: 1, b: "s" }` as `Pair<IntOrStr>`): each field's
+                    // value is converted into the field's type under it, as a call's argument is.
+                    if joined_fields {
+                        let bound: HashMap<String, Ty> = decl.generics.iter().map(|g| g.name.clone()).zip(filled.iter().cloned()).collect();
+                        for f in fields {
+                            let StructLitFieldKind::Named { name, value } = &f.kind else { continue };
+                            let Some(df) = decl.fields.iter().find(|df| df.name.name == name.name && df.ty.is_some()) else { continue };
+                            let fty = self.struct_field_ty(df, &bound, lit_mut);
+                            let Some(vty) = self.out.expr_ty.get(&self.key(value.span())).cloned() else { continue };
+                            let repr = self.repr_of(value, &vty);
+                            let site = self.site_at(value.span(), CoerceSite::Field);
+                            self.maybe_coerce(value.span(), &vty, &repr, &fty, site);
+                        }
+                    }
                     let rebuilt = Ty::Named {
                         name: name.clone(),
                         roots: roots.clone(),
@@ -47531,6 +47626,12 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// Records the representation change (if any) needed to use a value of
     /// (`logical`, `repr`) where `expected` is required.
     fn coerce_repr(&mut self, span: Span, logical: &Ty, repr: &Ty, expected: &Ty, site: CoerceSite) {
+        // [type-union-join] One arm of a union that is its payload at run time (`Result<Never,
+        // Empty>.Err`) into the same arm of another instance (`Result<Never, E>.Err`, as a join
+        // makes it) converts as its payload does (`Empty` into `E`).
+        if let Some((from, to)) = payload_held_pair(logical, expected) {
+            return self.coerce_repr(span, &from, &from, &to, site);
+        }
         // [option-arms] [union-arm-reading] A payload's optional (`Json?`) entering an optional of
         // one arm held as its union (`JsonOrInt.Json?`, a `JsonOrInt?`), or such an optional
         // entering a payload's optional, is rebuilt arm by arm.
@@ -49517,7 +49618,12 @@ fn has_unbound_ceiling_var(ty: &Ty, subst: &HashMap<String, Ty>, generics: &Hash
 }
 
 fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
-    crate::types::across_recursive_unions("unify", param, arg, false, || unify_inner(param, arg, subst))
+    let mark = crate::union_model::joins_made();
+    let ok = crate::types::across_recursive_unions("unify", param, arg, false, || unify_inner(param, arg, subst));
+    if !ok {
+        crate::union_model::forget_joins_since(mark);
+    }
+    ok
 }
 
 fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
@@ -49705,12 +49811,6 @@ fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                         // possibly-`None` result is plain `T`.
                         subst.insert(g.clone(), arg.clone());
                         true
-                    } else if let Some(joined) = bound.subset_join(arg) {
-                        // [union-generic] Two uses of `T` that neither fits the other: `T` is
-                        // the smallest subset of the ceiling both fit; a position that holds
-                        // `T` invariant, or sends it out, is checked against it after.
-                        subst.insert(g.clone(), joined);
-                        true
                     } else if crate::types::same_but_links(&bound, arg) {
                         // [proj-type] Two occurrences one type but for their
                         // links bind the join (design §3.4, §5.2: `pick(a, b)`
@@ -49727,6 +49827,13 @@ fn unify_inner(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                             subst.insert(g.clone(), joined);
                         }
                         ok
+                    } else if let Some(joined) = crate::types::join_types(&bound, arg, &mut crate::union_model::join_in_visible) {
+                        // [union-generic] [type-union-join] Two uses of `T` that neither fits the
+                        // other: `T` is their join, the smallest subset of the ceiling both fit; a
+                        // position that holds `T` invariant, or sends it out, is checked against it after.
+                        crate::union_model::note_join();
+                        subst.insert(g.clone(), joined);
+                        true
                     } else {
                         false
                     }
@@ -50546,6 +50653,19 @@ fn claims_inside_arm(ty: &Ty, quals: &[Qual]) -> Option<Ty> {
     Some(Ty::subset(ceiling, arms.clone()))
 }
 
+/// [type-union-join] The payloads of `from` and `to` where both are the same one arm of two
+/// instances of one union, each its payload at run time (no `tagged_arm`), and the payloads differ.
+fn payload_held_pair(from: &Ty, to: &Ty) -> Option<(Ty, Ty)> {
+    let (Ty::Subset { ceiling: a, arms: x, .. }, Ty::Subset { ceiling: b, arms: y, .. }) = (from.strip_quals(), to.strip_quals()) else { return None };
+    let held = |t: &Ty| t.is_one_arm_subset() && t.tagged_arm().is_none() && !t.is_option() && !t.is_lit_set();
+    if a.key != b.key || x != y || a == b || !held(from.strip_quals()) || !held(to.strip_quals()) || !from.quals().is_empty() || !to.quals().is_empty() {
+        return None;
+    }
+    let i = x.iter().next()?;
+    let (p, q) = (a.arm_payload(i), b.arm_payload(i));
+    (p != q && !p.is_unknown() && !q.is_unknown() && !crate::types::mentions_var(&p) && !crate::types::mentions_var(&q)).then_some((p, q))
+}
+
 /// [union-arm-reading] The payload a value typed `ty`, one arm of a named union, is read as
 /// (`Int` for `Number.Int`), its claims kept; `None` where the type is its own payload (a
 /// payload-less arm, a row arm, the whole of a one-arm union).
@@ -51291,6 +51411,35 @@ fn subset_spelling(info: &crate::types::UnionInfo, key: &str, known: &[Option<&T
         [one] => format!("{full}.{one}"),
         many => format!("{full}.({})", many.join(" | ")),
     }
+}
+
+/// [type-union-open-never] The whole union two one-arm subsets of one ceiling hold between them,
+/// written with the arguments either one fixes (`Result<Int, Str>` for `Result<Never, Str>.Err`
+/// and `Result<Int, Never>.Ok`); `None` unless both are one-arm subsets of one generic union.
+fn joined_open_arms(value: &Ty, target: &Ty) -> Option<String> {
+    let Ty::Subset { ceiling: tc, arms: ta, .. } = target.strip_quals() else { return None };
+    if ta.len() != 1 || tc.args.is_empty() {
+        return None;
+    }
+    // The value's own arguments: its ceiling's, or what a tag over a payload binds (the
+    // arm's declared payload against the payload's type) where it was typed against the target.
+    // The value is another arm: the same arm with another payload is a mismatch an annotation
+    // does not mend.
+    let held = ta.iter().next()?;
+    let from_value: Vec<Ty> = match value.strip_quals() {
+        Ty::Subset { ceiling: vc, arms: va, .. } if vc.key == tc.key && va.len() == 1 && vc.args.len() == tc.args.len() && va.iter().next() != Some(held) => vc.args.clone(),
+        Ty::Tagged { tag, payload } if *tag != tc.info.arms[held].tag => {
+            let arm = tc.info.arms.iter().find(|a| a.tag == *tag)?;
+            let mut subst = HashMap::new();
+            if !unify(&arm.payload, payload, &mut subst) {
+                return None;
+            }
+            tc.info.params.iter().map(|p| subst.get(p).cloned().unwrap_or(Ty::Never)).collect()
+        }
+        _ => return None,
+    };
+    let known: Vec<Option<&Ty>> = tc.args.iter().zip(&from_value).map(|(t, v)| [t, v].into_iter().find(|a| !matches!(a, Ty::Never | Ty::Unknown))).collect();
+    Some(filled_full_type(&tc.key, &tc.info.params, &known))
 }
 
 /// [union-set] The full type of a generic union as the cannot-infer message writes it:
@@ -52506,6 +52655,18 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     fn check_call(
+        &mut self,
+        callee: &'p Expr,
+        type_args: &'p [ast::Type],
+        args: &'p [Expr],
+        named: &'p [ast::NamedArg],
+        expected: Option<&Ty>,
+        span: Span,
+    ) -> Ty {
+        self.check_call_in(callee, type_args, args, named, expected, span)
+    }
+
+    fn check_call_in(
         &mut self,
         callee: &'p Expr,
         type_args: &'p [ast::Type],
@@ -55152,9 +55313,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // type when every candidate still in the running agrees on it (`take(Err "x")`
                 // into a `Result<Int, Str>`): a generic union's other arguments come from there.
                 Expr::Tag { .. } => {
+                    // [type-union-join] A bare type parameter an earlier argument bound to a subset of
+                    // a union is that argument's type, not a type this one is to have: the two join.
                     let at: Vec<Ty> = pool
                         .iter()
-                        .filter_map(|c| c.rank.patterns.get(i).map(|p| substitute_vars(p, &c.subst, &c.generics)))
+                        .filter_map(|c| c.rank.patterns.get(i).map(|p| (p, substitute_vars(p, &c.subst, &c.generics), c)))
+                        .map(|(p, t, c)| match (p.strip_quals(), t.strip_quals()) {
+                            (Ty::Var(g), Ty::Subset { ceiling, arms, .. }) if c.generics.contains(g) && arms.len() < ceiling.info.arms.len() => Ty::Unknown,
+                            (Ty::Var(g), Ty::Tagged { .. }) if c.generics.contains(g) => Ty::Unknown,
+                            _ => t,
+                        })
                         .collect();
                     let agreed = at.first().filter(|t| {
                         at.len() == pool.len() && at.iter().all(|u| u == *t) && !ty_mentions_unknown(t) && !crate::types::mentions_var(t)
@@ -55162,8 +55330,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // One mistake, one diagnostic: a payload the parameter's union refuses is
                     // reported there, and the call does not report it again [type-unknown-lenient].
                     // [call-expected-binds] Else what the call's own expected type binds.
+                    // [type-union-open-never] A call that returns a bare type parameter takes nothing
+                    // for the tag from its expected type (`T` is what the arguments make it), and the
+                    // tag with no type to take is the one-arm union over `Never`.
                     let hint = match agreed {
                         Some(_) => None,
+                        None if self.returns_a_bare_generic(candidates) => None,
                         None => self.expected_arg_hint(candidates, i, args.len(), type_args, expected).filter(|t| t.is_union_like() || t.strip_quals().is_one_arm_subset()),
                     };
                     let agreed = agreed.or(hint.as_ref());
@@ -55465,6 +55637,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             let seed = seed;
+            let joins_before = crate::union_model::joins_made();
             let mut subst = seed.clone();
             // [proj-generic-lend] A projection passed to a bare kept `x: T`
             // is lent for the call: `T` binds to the projected type, so a
@@ -55507,6 +55680,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 _ => Vec::new(),
             };
             if !group_only.is_empty() {
+                // A trial binding of the projected groups: its joins are not this candidate's.
+                let trial_joins = crate::union_model::joins_made();
                 let mut pre = subst.clone();
                 let fits = patterns.iter().zip(arg_tys).filter(|(p, _)| !matches!(p.strip_quals(), Ty::Fn { .. })).all(|(p, a)| unify(p, a, &mut pre));
                 if fits {
@@ -55527,6 +55702,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                 }
+                crate::union_model::forget_joins_since(trial_joins);
             }
             // [proj-generic-lend] [proj-type-var] Q-G1: the bare occurrences
             // of a `T` given a projection join, an owned place among them
@@ -55776,8 +55952,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             let collects_variadic = variadic.is_some() && args.len() >= fixed.len();
             let joined: Vec<usize> = at_places.iter().enumerate().filter(|(i, t)| t.is_some() && patterns.get(*i).is_some_and(|p| substitute_vars(p, &subst, &callee_generics).is_proj())).map(|(i, _)| i).collect();
             let rebuilds_row = pairings.iter().any(|(i, sp)| arg_tys.get(*i).is_some_and(|a| crate::union_convert::row_widening(a, sp)));
+            let joins_args = crate::union_model::joins_made() > joins_before;
             viable.push(Viable {
                 rebuilds_row,
+                joins_args,
                 key,
                 decl,
                 subst,
@@ -56129,6 +56307,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 } else if let Some(found) = self.find_tag(name, name_span, expected) {
                     let one_arm = self.one_arm_tag.take();
+                    let open = self.open_tag.take();
                     self.record_callee(self.key(span), Callee::Tag);
                     // [union-arm-reading] As `Ok r` reads `r`: its payload, where the tag's is wanted.
                     if let (Some((bare, want)), Some(a)) = (&found, args.first()) {
@@ -56136,7 +56315,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.note_tag_payload(a.span(), &arg_tys[0], &bare, want.as_ref());
                     }
                     return match found {
-                        Some((bare, _)) => self.tag_applied(&bare, Self::passed_straight_on(arg_tys[0].clone(), &bare, expected), one_arm, span),
+                        Some((bare, _)) => self.tag_applied(&bare, Self::passed_straight_on(arg_tys[0].clone(), &bare, expected), one_arm, open, span),
                         None => Ty::Unknown,
                     };
                 }
@@ -59877,6 +60056,17 @@ fn self_refs<'a>(ty: &'a ast::Type, name: &str, out: &mut Vec<&'a TypeRef>) {
 /// `Got Mut A`), and so does a claim that is no borrow or claim about a place
 /// under a written tag (`Full NonEmpty Str`) [union-claim]. Other arms keep the
 /// structural union until the packages that own them.
+/// [union-ceiling] [union-claim-arm] [`Checker::ceiling_arm_ok`] with `claimed` saying whether an
+/// arm's claims are provenance or label claims (and `Mut`).
+pub(crate) fn ceiling_arm_with(arm: &Ty, claimed: impl Fn(&Ty) -> bool) -> bool {
+    plain_union_arm(arm)
+        || (claimed(arm)
+            && matches!(arm, Ty::Qualified { quals, base }
+                if quals.iter().all(|q| q.links.is_empty() && q.args.is_empty() && !q.effect && q.drop_block().is_none())
+                    && plain(base)
+                    && !matches!(**base, Ty::Lit(_) | Ty::Var(_))))
+}
+
 fn plain_union_arm(arm: &Ty) -> bool {
     let kept = |q: &Qual, tagged: bool| q.links.is_empty() && q.args.is_empty() && !q.effect && (q.name == "Mut" || (tagged && q.drop_block().is_none()));
     let top = |t: &Ty, tagged: bool| match t {
@@ -61570,6 +61760,15 @@ fn ceiling_index(declared: &crate::types::UnionInfo, ceiling: &crate::types::Uni
     }
 }
 
+/// [type-union-open-never] A tag of a generic union applied with no expected type, whose
+/// arguments the payload leaves open.
+struct OpenTag<'p> {
+    decl: &'p ast::TypeDecl,
+    key: String,
+    arm: usize,
+    payload: Ty,
+}
+
 /// [union-row] The position of a declaration's row parameter among its type
 /// arguments (the last), when it has one.
 pub fn row_position(decl: &ast::TypeDecl) -> Option<usize> {
@@ -61709,7 +61908,7 @@ fn message_union(symbols: &Symbols, effect: &str, arms: &[&str]) -> Ty {
         })
         .collect();
     let n = decls.len();
-    let info = std::sync::Arc::new(crate::types::UnionInfo { key: message_union_key(effect), params: Vec::new(), arms: decls, none_arm: false });
+    let info = std::sync::Arc::new(crate::types::UnionInfo { key: message_union_key(effect), params: Vec::new(), arms: decls, none_arm: false, row: None });
     Ty::subset(crate::types::Ceiling::new(info, Vec::new()), crate::types::ArmSet::all(n))
 }
 

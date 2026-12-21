@@ -37,6 +37,8 @@ pub struct UnionInfo {
     pub arms: Vec<ArmDecl>,
     /// The declaration also has a `None` arm, which is not among `arms`: a use is the optional of the ceiling.
     pub none_arm: bool,
+    /// [union-row] The position of the row parameter (`...E`) among `params`, if there is one.
+    pub row: Option<usize>,
 }
 
 impl UnionInfo {
@@ -110,6 +112,7 @@ pub fn option_without_std() -> Arc<UnionInfo> {
                 ArmDecl { tag: "None".to_string(), payload: Ty::none(), marked: true, auto_tagged: true, home },
             ],
             none_arm: false,
+            row: None,
         })
     })
     .clone()
@@ -129,7 +132,7 @@ pub fn literal_info(key: String, n: usize) -> Arc<UnionInfo> {
                 .iter()
                 .map(|p| ArmDecl { tag: String::new(), payload: Ty::Var(p.clone()), marked: false, auto_tagged: true, home: String::new() })
                 .collect();
-            Arc::new(UnionInfo { key, params, arms, none_arm: false })
+            Arc::new(UnionInfo { key, params, arms, none_arm: false, row: None })
         })
         .clone()
 }
@@ -451,5 +454,212 @@ pub fn bind_params(template: &Ty, actual: &Ty, params: &[String], bound: &mut [O
         (Ty::Array(x), Ty::Array(y)) => bind_params(x, y, params, bound),
         (Ty::Fn { params: ps, ret: r, .. }, Ty::Fn { params: qs, ret: s, .. }) => each(ps, qs, bound) && bind_params(r, s, params, bound),
         _ => template == actual,
+    }
+}
+
+/// [union-join] A declared union visible where values are joined: its name there, its ceiling, and
+/// whether it has a row (found only by an expected type, which says what the row holds).
+#[derive(Debug, Clone)]
+pub struct JoinCeiling {
+    pub name: String,
+    pub info: Arc<UnionInfo>,
+    pub row: bool,
+}
+
+/// [union-join] The subsets of the declared unions among `ceilings` that hold every value of
+/// `arms`, one per union: each value takes one arm (an arm that is a bare type variable last), and
+/// every type parameter is bound. `expected` is the key of the union written for the value, the one
+/// a row union is found by, and the one where several values may enter one arm that is a named union
+/// (`Int` and `Long` into the `Number` of `Text Str | Number | Null`).
+pub fn ceilings_holding(arms: &[Ty], ceilings: &[JoinCeiling], expected: Option<&str>) -> Vec<(String, Ty)> {
+    let mut found: Vec<(String, Ty)> = Vec::new();
+    for c in ceilings {
+        let info = &c.info;
+        let expects_it = expected == Some(info.key.as_str());
+        if c.row && !expects_it {
+            continue;
+        }
+        let vars: Vec<Ty> = info.params.iter().map(|p| Ty::Var(p.clone())).collect();
+        let mut bound: Vec<Option<Ty>> = vec![None; info.params.len()];
+        let mut used: Vec<usize> = Vec::new();
+        let arm_ty = |i: usize| unfold_self(&info.arm_ty(i, &vars), info);
+        let mut order: Vec<usize> = (0..info.arms.len()).collect();
+        order.sort_by_key(|&i| matches!(info.arm_ty(i, &vars).untag(), Ty::Var(_)));
+        let holds = arms.iter().all(|a| {
+            order.iter().copied().any(|i| {
+                let mut trial = bound.clone();
+                let nested = |arm: &Ty| expects_it && arm.is_set() && !crate::types::mentions_var(arm) && crate::types::converts_into(a, arm);
+                let fits = (!used.contains(&i) || (expects_it && arm_ty(i).is_set())) && (bind_params(&arm_ty(i), a, &info.params, &mut trial) || nested(&arm_ty(i)));
+                if fits {
+                    bound = trial;
+                    if !used.contains(&i) {
+                        used.push(i);
+                    }
+                }
+                fits
+            })
+        });
+        if !holds || bound.iter().any(Option::is_none) {
+            continue;
+        }
+        let args: Vec<Ty> = bound.into_iter().flatten().collect();
+        found.push((c.name.clone(), Ty::subset(Ceiling::new(info.clone(), args), ArmSet::of(used))));
+    }
+    found
+}
+
+/// [type-union-join] What a type variable's arguments join in where the checker is: the declared
+/// unions visible there, and the claims (provenance and label claims) an arm of one of them carries,
+/// which a value joined into it may carry too.
+#[derive(Debug, Clone, Default)]
+pub struct JoinScope {
+    pub ceilings: std::rc::Rc<Vec<JoinCeiling>>,
+    pub claims: std::rc::Rc<std::collections::HashSet<String>>,
+}
+
+thread_local! {
+    /// [type-union-join] The [`JoinScope`] of the scope the checker is in, with the key of that scope
+    /// and writer, so a type variable bound by two values no union holds yet (`1` and `"s"`, `Good 1`
+    /// and `Bad "x"`) joins to the one that holds them, as an `if` there does. The checker sets it
+    /// for each expression it checks and takes it away while it reads another scope.
+    static JOIN_SCOPE: std::cell::RefCell<Option<((usize, usize), JoinScope)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// [type-union-join] Sets what [`join_in_visible`] looks in (`key` names the scope and writer).
+pub fn set_join_ceilings(key: (usize, usize), scope: JoinScope) {
+    JOIN_SCOPE.with(|c| *c.borrow_mut() = Some((key, scope)));
+}
+
+/// [type-union-join] No unions are visible until the checker sets them again.
+pub fn clear_join_ceilings() {
+    JOIN_SCOPE.with(|c| *c.borrow_mut() = None);
+}
+
+/// [type-union-join] Takes what is set, for a stretch that reads another scope; give it back with
+/// [`restore_join_ceilings`].
+pub fn take_join_ceilings() -> Option<((usize, usize), JoinScope)> {
+    JOIN_SCOPE.with(|c| c.borrow_mut().take())
+}
+
+/// [type-union-join] Gives back what [`take_join_ceilings`] took.
+pub fn restore_join_ceilings(saved: Option<((usize, usize), JoinScope)>) {
+    JOIN_SCOPE.with(|c| *c.borrow_mut() = saved);
+}
+
+/// [type-union-join] The key of the scope what is set is for, if anything is.
+pub fn join_ceilings_key() -> Option<(usize, usize)> {
+    JOIN_SCOPE.with(|c| c.borrow().as_ref().map(|(k, _)| *k))
+}
+
+thread_local! {
+    /// [type-union-join] How many type-variable bindings were joins, so a caller can tell a candidate
+    /// that fits only by joining from one that fits without.
+    static JOINS_MADE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// [type-union-join] Records that a type variable was bound to the join of two arguments.
+pub fn note_join() {
+    JOINS_MADE.with(|c| c.set(c.get() + 1));
+}
+
+/// [type-union-join] The number of joins recorded so far ([`note_join`]) and kept: a unify that fails
+/// gives back the ones it made ([`forget_joins_since`]).
+pub fn joins_made() -> u64 {
+    JOINS_MADE.with(std::cell::Cell::get)
+}
+
+/// [type-union-join] Forgets the joins recorded since `mark` (a [`joins_made`]): the unify that made
+/// them failed, so no binding keeps them.
+pub fn forget_joins_since(mark: u64) {
+    JOINS_MADE.with(|c| c.set(mark));
+}
+
+/// [type-union-join] What [`select_holding`] found for values that join in a declared union.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Held {
+    /// The values are told apart where they are converted (a tag over two payloads, an arm beside its
+    /// own payload, a type written that already holds them): no union is looked for.
+    Skip,
+    /// The subset of the one declared union that holds them.
+    Found(Ty),
+    /// No visible union holds them.
+    Missing,
+    /// Several do (their names).
+    Ambiguous(Vec<String>),
+}
+
+/// [union-join] The declared union among `ceilings` that holds `arms`, as an `if`'s branches, a type
+/// variable's arguments and every other join look it up: the one lookup. `expected` is the type
+/// written for the value, if any (it names the union a row is found by, and the one chosen
+/// where several hold the values).
+pub fn select_holding(arms: &[Ty], ceilings: &[JoinCeiling], expected: Option<&Ty>) -> Held {
+    // A tag over two payloads, or an arm beside its own payload (`Good Int` and `Int`), is
+    // told where the value is converted (`type-union:tag-payload-conflict`, the one-arm unwrap).
+    // Two tags over one payload type are no such conflict, so with no type written for the
+    // value they are looked for in a union as any arms are (`Many 1` and `Few 1`).
+    let tags: Vec<&Ty> = arms.iter().map(Ty::untag).collect();
+    let shared = tags.iter().enumerate().any(|(i, t)| tags[..i].contains(t));
+    if arms.iter().any(|a| matches!(a, Ty::Tagged { .. }) && arms.contains(a.untag())) || (shared && expected.is_some()) {
+        return Held::Skip;
+    }
+    let names: Vec<&String> = arms.iter().filter_map(|a| if let Ty::Tagged { tag, .. } = a { Some(tag) } else { None }).collect();
+    if names.iter().enumerate().any(|(i, t)| names[..i].contains(t)) {
+        return Held::Skip;
+    }
+    // A type written for the value that holds every arm and has no ceiling of its own
+    // (a set with `None` in it) is what the join is.
+    // An optional of a set (`StrOrInt?`) asks for the set: the join of its present values.
+    let expected_core: Option<Ty> = expected.map(|e| {
+        let e = e.strip_quals();
+        e.option_payload().map(Ty::strip_quals).filter(|p| p.is_set()).cloned().unwrap_or_else(|| e.clone())
+    });
+    if let Some(expected) = expected_core.as_ref() {
+        if expected.is_union_like() && !expected.is_set() && arms.iter().all(|a| expected.value_arms().contains(&a)) {
+            return Held::Skip;
+        }
+    }
+    let key = match expected_core.as_ref() {
+        Some(Ty::Subset { ceiling, .. }) => Some(ceiling.key.as_str()),
+        _ => None,
+    };
+    let mut found = ceilings_holding(arms, ceilings, key);
+    if let Some(Ty::Subset { ceiling, .. }) = expected_core.as_ref() {
+        if let Some((_, set)) = found.iter().find(|(_, t)| matches!(t, Ty::Subset { ceiling: c, .. } if c.key == ceiling.key && c.args == ceiling.args)) {
+            // [union-recursive] The expected type's own ceiling: the one looked up here may
+            // be another reading of a union that names itself.
+            if let Ty::Subset { arms, .. } = set {
+                return Held::Found(Ty::subset(ceiling.clone(), arms.clone()));
+            }
+            return Held::Found(set.clone());
+        }
+    }
+    match found.len() {
+        1 => Held::Found(found.remove(0).1),
+        0 => Held::Missing,
+        _ => Held::Ambiguous(found.into_iter().map(|(n, _)| n).collect()),
+    }
+}
+
+/// [type-union-join] Whether `arms` are values a join looks for a union for: two or more, none
+/// `None`, unknown, `Never`, a set or a `Mut` value, each one `ok` (the checker's test of what a
+/// union's arm may be).
+pub fn arms_joinable(arms: &[Ty], ok: impl Fn(&Ty) -> bool) -> bool {
+    arms.len() >= 2 && !arms.iter().any(|a| a.is_none_ty() || a.is_unknown() || a.is_set() || a.is_mut() || matches!(a, Ty::Never) || !ok(a))
+}
+
+/// [type-union-join] The one union of the visible ones ([`set_join_ceilings`]) that holds both
+/// values: what a type variable bound by both joins to, as [`select_holding`] finds it for the
+/// branches of an `if` (the same values, the same arm test). `None` when none, several, or nothing
+/// is set.
+pub fn join_in_visible(a: &Ty, b: &Ty) -> Option<Ty> {
+    let scope = JOIN_SCOPE.with(|c| c.borrow().as_ref().map(|(_, s)| s.clone()))?;
+    let arms = [a.clone(), b.clone()];
+    let claimed = |t: &Ty| matches!(t, Ty::Qualified { quals, .. } if quals.iter().any(|q| q.name != "Mut") && quals.iter().all(|q| q.name == "Mut" || scope.claims.contains(&q.name)));
+    if !arms_joinable(&arms, |t| crate::check::ceiling_arm_with(t, claimed)) {
+        return None;
+    }
+    match select_holding(&arms, &scope.ceilings, None) {
+        Held::Found(t) => Some(t),
+        _ => None,
     }
 }

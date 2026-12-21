@@ -69,6 +69,15 @@ A survey; its questions (Q1–Q8, with Q2 split into Q2a–Q2c) are open. Recomm
 `salvo test` reports, carried with the failure and kept in a caught `Err` (option C2), with a cause form of `throw` for a
 caught-and-replaced error.
 
+### Then: call ambiguity, call-argument lifting and `over` as sugar
+
+After naming and error traces; the user wants the three designed together (2026-12-17):
+
+- **Call arguments lift into a union**, as returns, annotated lets, fields and defaults already do ([union-lift]): with `type J = Number Int | Text Str` and `fn k(j: J)`, `k(5)` calls `k(Number 5)` (today `call-resolve:no-overload`). A lift ranks as conversions do, below an exact match ([fn-overload-rank]). User decision.
+- **`over` is only syntactic sugar**: each leaf is exactly the `when` a user could write, with no rule of its own. Today an `over` leaf's argument may be read as the arm's payload ([union-arm-reading]'s exception, `ConvertStep::UnwrapArm`, ranked by [union-rank-payload]: `over_part_as_payload` / `over_part_as_union` in check.rs), which a written `if x is Number { g(x) }` refuses. Direction: `desugar::over_when` builds leaves with binders (`x is #{over} x_p`, the call passing `x_p` where the chosen overload takes the payload and `x` where it takes the arm), and the exception goes. Revisit [call-over-leaf]'s strictness and [call-over-unit]'s tag answers in that light.
+- **Function-call ambiguity in general**: the user wants to rethink how ambiguity is handled (G5, the silent pick, is made an error in naming P2); the `over` change may be made with it.
+- **`pick(1, None, c)` and the unifier's two kinds of meeting** (left by NV3, 2026-12-17, [type-union-join]): `pick(1, None, c)` is refused though `if c { 1 } else { None }` is an `Int?`. A type variable met by several arguments should join (as branches do), but the unifier also meets `None` as an arm of an optional pattern (`flat<T>(t: T??)` over `get(xs, i)`'s `Int??`), where joining binds `T` to an optional and `flat(get(xs, i))` becomes `Int??` (std's doc example of `flat`). Fix: tell the join (several arguments, one variable) apart from the arm-wise match (one argument's arms against a union pattern, which stays exact) in `unify_inner`'s union forms. Written `pick<Int?>(1, None, c)` works.
+
 ### N — A nested-namespace import (left by namespaces, 2026-10-16)
 
 `namespace X { … }` is built (COMPLETED.md, "Namespaces"). A **nested-namespace
@@ -198,6 +207,14 @@ arm handled in another arm now passes the linear check and compiles on both back
   .Clear` and `is Shop.Add` are "matches no remaining union arm"): the `when` side's reach (`when_reach_in`) covers rows of free
   unions only. The same shape written as nested `if x is Shop.Add | Shop.Clear { … } else { if x is Shop.Report r { … } }` is
   "`x` still owns a linear value" at the end, since two `is` tests are no exhaustiveness proof.
+
+**Left by NV3 (2026-12-17, [type-union-join]):**
+- **A generic struct literal whose fields are tag applications infers no type argument** (pre-existing, found by NV3):
+  `struct Pair<T> { a: T, b: T }`, `let p = Pair { a: Ok 1, b: Ok 2 }` is a `Pair` with no argument, and the generated code is
+  refused by both toolchains (rustc E0107 "missing generics for struct `Pair`"; Kotlin "a value of type `Int | Str` reached
+  kotlin code generation" for `Pair { a: Ok 1, b: Err "x" }`). A field of a bare `T` gets no binding from a `Ty::Tagged`
+  value (`check_struct_lit_typed`, the `unify(&pattern, &vty, &mut inferred)` after each field); goes with the `Ty::Tagged`
+  removal below. Never-wrong-code: it should at least be refused by the checker.
 
 **Left by the bare-tag build (2027-02, COMPLETED.md):**
 - A tag *applied* with no expected type (`let x = Bad y`, `List(Bad y)`) is still typed as the tag over its payload

@@ -460,7 +460,10 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
 - **Joining.** The branches of an `if`, a `when` or a `?:` whose types no union holds yet join to the
   subset of the one union in scope that holds them all (`1` and `1L` to `Int | Long` of `Number`). With
   none, or with several and no written type to choose (`let x: Number = …` chooses), it is an error
-  asking for the type.
+  asking for the type. A generic's type parameter bound by such values, a list's elements and a generic
+  struct's fields join the same way, in the unions visible where the call or literal is written: with
+  `type IntOrStr = Int | Str`, `pick(1, "s", c)` for `fn pick<T>(a: T, b: T, c: Bool) -> T` is an
+  `IntOrStr`, as `if c { 1 } else { "s" }` is ([A generic binds the subset](Generics-and-Aliases.md#a-generic-binds-the-subset)).
 - **Joining places.** Branches that name places (a projection such as `Str in xs`, a `ref`, a `Mut`)
   and differ in type are a join only a union declared over the root holds, and with no type written
   for the value they are `union-join:none` otherwise. With `type Got(l) = Text (Str in l) | Num Int`,
@@ -476,6 +479,30 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   row holds both: with `parse` answering a `Result<Int, ParseError>` and `read` a `Result<Int, IoError>`,
   `if c { parse(n) } else { read(n) }` is a `Result<Int, IoError | ParseError>`, each value widened into it
   as a free union widens.
+- **Joining arms of one union.** Values that are arms of one union join to the smallest subset that
+  holds them, each type argument the join of theirs, `Never` below everything: `if c { Ok 1 } else { Err
+  "x" }` is a `Result<Int, Str>`, and with `g: V.Good`, `b: V.Bad` of `type V = Good Int | Bad Str | Ugly`,
+  `if c { g } else { b }` is a `V.(Good | Bad)`. Inside an arm, a payload joins to the larger of two where
+  one holds the other: with `type E = Empty | Bad { pos: Int }` and `res(s)` a `Result<Int, E>`, `if c {
+  Err(Empty) } else { res(s) }` is a `Result<Int, E>`. Two payloads that have no common type already
+  (`Ok 1` and `Ok "s"`) are refused; no union is made up for them. A generic's type parameter, a `?:` and
+  a list's elements join the same way ([A generic binds the subset](Generics-and-Aliases.md#a-generic-binds-the-subset)).
+  With a type written for the value, each branch is checked against that type, as a single value would be:
+
+  ```salvo
+  import std.throw
+
+  type ParseError = Empty | Bad { pos: Int }
+
+  fn inner(s: Str) [Throw<ParseError>] -> Int {
+      return s.size()
+  }
+
+  fn parse(s: Str) -> Result<Int, ParseError> {
+      let r = if s.size() == 0 { Err(Empty) } else { try { inner(s) } }   // Result<Int, ParseError>
+      return r
+  }
+  ```
 - **Arms with their own tag.** A narrowed arm whose tag the outer union also carries enters the arm its tag names:
   with `e: Result<Int, Str>.Err`, `return Ok e` for `-> Result<Result<Int, Str>, Int>` is that `Ok`, and `Err e` is
   refused. A tag belongs to its union and does not change meaning with the payload's type.
@@ -980,10 +1007,37 @@ one arm `Json.Bool`. A call after a tag takes its type arguments from the arm's 
 
 A tag is its own type. `Good (Good Int)` is a different type from `Good Int`, `Good (Bad Int)` from `Bad (Good Int)`,
 and a union holds one payload type per tag (`Good Int | Good Str` is refused; `Good (Int | Str)` is one arm). Two tags
-over one payload type, `Good Int | Bad Int`, are two arms. With nothing expected, `Good 3` needs a union whose arguments
-the payload fixes: for `type Outcome<T, E> = Fine T | Broke E` the value `Fine 3` leaves `E` open, and `let r:
-Outcome<Int, Str> = Fine 3` says it. So does a parameter: `take(Broke "x")` for `fn take(r: Outcome<Int, Str>)`, when
-every overload of `take` the call could still mean takes that one type there.
+over one payload type, `Good Int | Bad Int`, are two arms. With nothing expected, `Good 3` is a `Good Int`; a union
+whose arguments the payload does not fix is typed as the one arm, with `Never` for each argument left open. For `type
+Outcome<T, E> = Fine T | Broke E` the value `Fine 3` is `Outcome<Int, Never>.Fine`, and `Broke "x"` is `Outcome<Never,
+Str>.Broke`. For std's `Result`, `Err "hello"` is `Result<Never, Str>.Err` and `Ok 3` is `Result<Int>.Ok` (a row of
+`Never` is the empty row). `Never` is below every type, so the value widens to the union wherever one is written:
+
+```salvo
+fn parse(s: Str) -> Result<Int, Str> {
+    let bad = Err "empty"               // Result<Never, Str>.Err
+    if s.size() == 0 {
+        return bad                      // the Err arm of a Result<Int, Str>
+    }
+    return Ok 1
+}
+
+fn or_else<T>(r: Result<T, Str>, fallback: T) -> T => r, !fallback {
+    return when r {
+        is Ok v { v }
+        is Err _ { fallback }
+    }
+}
+
+fn demo() -> Int {
+    return or_else(Err "x", 3)         // T is Int: Never joins with Int
+}
+```
+
+A name holds one arm for its life: `let e = Err "a"` then `e = Ok 3` is refused, and the message writes the annotation that holds
+either arm, `let e: Result<Int, Str> = Err "a"`. A type written where the value goes (`let r: Outcome<Int, Str> = Fine 3`, a
+parameter: `take(Broke "x")` for `fn take(r: Outcome<Int, Str>)`, when every overload of `take` the call could still mean takes
+that one type there) still decides the arguments, and the value is then of that union.
 
 A tag is transparent where a plain payload is wanted: a `Good (Bad 3)` passes to `f(Int)`, `Good x + 1` is `(Good x) + 1`
 and an `Int`, and a field read, a dot call or a `for` over a tagged value is the payload's. That holds of a value *built

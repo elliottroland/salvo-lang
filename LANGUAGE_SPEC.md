@@ -707,15 +707,16 @@ Conventions:
     (`.Fine 3`) is the same application written to be read against the
     expected type. A name no union in scope declares is
     `union-tag-apply:not-a-tag`.
-  * **A generic union's other arguments** come from the expected type: `let r =
-    Fine 3` where `type Outcome<T, E> = Fine T | Broke E` leaves `E` open and
-    is `union-tag-apply:no-expected`, asking for the type; a union whose
-    arguments the arm's payload fixes (`type Verdict<T> = Good T | Bad T`) or
-    that has none needs no expected type. The payload is checked against the arm's declared payload type
+  * **A generic union's other arguments** come from the expected type: `let r: Outcome<Int, Str> =
+    Fine 3` where `type Outcome<T, E> = Fine T | Broke E`. A union whose arguments the arm's
+    payload fixes (`type Verdict<T> = Good T | Bad T`) or that has none needs no expected type; with
+    **no expected type at all** and arguments the payload leaves open, see [type-union-open-never].
+    The payload is checked against the arm's declared payload type
     where the union has no parameters. **At a call argument** the expected
     type is the parameter's when every candidate still in the running takes
     the same concrete type there (N8d): `take(Err "x")` into `fn take(r:
-    Result<Int, Str>)`; candidates that disagree give none (`union-tag-apply:no-expected`).
+    Result<Int, Str>)`; candidates that disagree give none, and the tag is typed alone
+    [type-union-open-never]; so does a call that returns a bare type parameter (`println(or_else(Ok 7, 3))`).
     Tests: `check/named_unions/union_and_option_unranked.sv`.
   * **Transitional**: the tag of an arm that is no tag of its own and not an
     auto-tagged arm (the arm of a provenance qualifier such as `Ok`), and every tag of
@@ -758,6 +759,32 @@ Conventions:
     a payload that no union in scope declares (`Mut x`) is
     `union-tag-apply:not-a-tag`.
   * A tag takes no type arguments (`Good<Int> Int` is `union-tag-apply:arguments`).
+* [type-union-open-never] **A tag applied with no expected type, whose generic union has arguments the
+  payload does not fix, is the one-arm subset of the union with `Never` for each of them** (user decision
+  2026-12-17; before it, `union-tag-apply:no-expected`): `let e = Err "hello"` is `Result<Never, Str>.Err`,
+  `let o = Ok 3` is `Result<Int, Never>.Ok` (a row argument of `Never` is the empty row, [union-row]: the
+  type `Result<Int>.Ok`), and for `type Either<A, B> = Left A | Right B` the value `Right "r"` is
+  `Either<Never, Str>.Right`. The payload binds what the arm's declared payload mentions
+  (`Checker::open_tag_subset`, unifying the declared payload with the payload's type; a tuple, struct or
+  nested-tag payload binds as it would anywhere); an argument it does not bind is `Never`. A payload whose own
+  type is undetermined (`Full List()`) is that payload's error, not this rule's. A union whose arguments the
+  payload fixes is unchanged (`Good 3` is a `Good Int`), as is any application with an expected type.
+  * **It widens through the union conversion** ([union-convert]): `Result<Never, Str>.Err` into a `Result<Int,
+    Str>` at a return, an argument, an annotated `let` or an `if` join is the arm entering the same arm of the
+    wider instance, and a whole `Result<Never, Str>` the user writes converts the same way; the `Never` arm has no
+    value, so Rust's rewrap leaves it unreachable (`convert_union_inner`) and Kotlin has no such arm to move.
+  * **A generic parameter takes `Never` as the bottom of a join**: `takes<T>(r: Result<T, Str>)` with
+    `takes(Err "x")` binds `T = Never`; `or_else<T>(r: Result<T, Str>, d: T) -> T` with `or_else(Err "x", 3)`
+    binds `T = Int`, in either argument order, and `unwrap(Err "x")` is `Never`. This is the subset-argument
+    binding of `unify` (an argument of `Never` binds only a generic nothing else binds), as for a written
+    `Result<Never, Str>.Err`. A call that returns a bare type parameter takes no hint for a tag
+    argument from its own expected type (`returns_a_bare_generic`). Two different arms in one generic's
+    parameter (`pick(Ok 1, Err "x", c)`) join [type-union-join].
+  * **A local's type never widens** [var-no-widen]: `let e = Err "a"` then `e = Ok 3` is
+    `var-no-widen:open-arm`, whose message writes the annotation that holds either arm
+    (`let e: Result<Int, Str> = ..`, `joined_open_arms`).
+  Checker: `find_tag` (`OpenTag`), `tag_applied`; Rust: `convert_union_inner`. Tests:
+  `check/named_unions/open_never.sv`, `run/named_unions/open_never.sv`.
   * [union-tag-auto-apply] **A qualified auto-tagged arm applies to a value** (the
     named-unions plan's N17d): `Json.Bool true` is `true` read as the one-arm subset
     `Json.Bool`, as `true :: Json.Bool` is, and `Count.Int 3` likewise. Only through its
@@ -839,7 +866,10 @@ Conventions:
   `List<Good Int>` is not a `List<Int>` (a type argument is invariant), and
   a union of tags fits a plain parameter only arm by arm, as any union does
   [type-union], and so does a tag over a union (`Good (Bad Int | Good Int)`
-  into `Int` is `type-union:no-whole`). The readers of a value's shape see
+  into `Int` is `type-union:no-whole`). A tag's payload read where a union is
+  wanted is the payload as it is, never a value entering one of that union's
+  arms: with `type A = A1 Int`, `type C = C1 Int`, `C1 Int` is no member of a
+  row `A | B` though its `Int` would wrap into `A1` (`types::without_entering_arms`). The readers of a value's shape see
   through its tags: a field read, a struct pattern, a dot call, an index
   (`g[i]`, `g[a..b]`) and a tuple index, a tuple pattern and a tuple
   assignment, a call of a tagged fn value (a local or a fn-typed field), a
@@ -1886,13 +1916,75 @@ Conventions:
   ranking. Checker: `takes_by_conversion`, in the overload pool before [fn-overload-return].
   Likewise a candidate that fits only by rebuilding a free union's row (`Outcome<Int, A>` at
   `Outcome<Int, A | B>`) yields to one that fits without (`Viable::rebuilds_row`), so a call
-  that resolved before the row widening became implicit resolves the same way.
+  that resolved before the row widening became implicit resolves the same way, and a candidate
+  that binds a type variable to the join of its arguments' types [type-union-join] yields to one
+  that binds every variable without a join (`Viable::joins_args`): with `which<T>(a: T, b: T)`
+  and `which<A, B>(a: A, b: B)`, `which(1, "s")` is the second, as a conversion ranks below an
+  exact match.
 * [option-level] **`Some x` and `None` take their level from the expected type** (user
   decision 2026-12, thirtieth batch, Q32): a `None` under `Some` is the `None` of the payload
   type the expected optional holds, so `let t: Int??? = Some None` is the outer `Some` around
   the `Int??`'s `None` (`t is Some None`, Rust's `Some(None)`) and `Some (Some None)` is one
   level deeper; with no expected type `Some None` is an `Option<None>` and lifts bottom-up.
 
+* [type-union-join] **Values that meet one type join by the subtype order** (user decisions 2026-12-17, NV2
+  and NV3):
+  wherever several values meet one type (a type variable bound by several arguments, the branches of an
+  `if` or a `when`, `?:` with a tag on the right, a list's elements, a generic struct literal's fields), they
+  join to the least type both fit, recursively, using a supertype only where one already exists:
+  * **arm subsets of one union** join to the smallest subset holding both, each type argument the join of
+    the two, `Never` the bottom: `Result<Int, Never>.Ok` with `Result<Never, Str>.Err` is `Result<Int, Str>`,
+    so `pick(Ok 1, Err "x", c)` for `fn pick<T>(a: T, b: T, c: Bool) -> T`, `if c { Ok 1 } else { Err "x" }`
+    and `List(Ok 1, Err "x")`'s element are all `Result<Int, Str>`; `V.Good` with `V.Bad` of `type V = Good
+    Int | Bad Str | Ugly` is `V.(Good | Bad)`; a subset with the whole union is the whole union. A tag
+    application beside a subset of its union adds its arm (`pick(Good 1, Bad "x", c)` is `V.(Good | Bad)`,
+    the union looked up as a join's is [union-join]);
+  * **inside one arm**, payloads join to the larger when one fits the other: `Empty` (a payload-less tag of
+    `type E = Empty | Bad { pos: Int }`) with `E` is `E`, so `if c { Err(Empty) } else { res(s) }` with
+    `res(s): Result<Int, E>` is `Result<Int, E>`; `Never` with `T` is `T`; two tags of one union are the
+    union that holds them (`Err(Empty)` with `Err(Bad { pos: 1 })` is `Result<Never, E>.Err`), applied
+    recursively; the declaration's row argument joins to the larger of two rows, arms of one union (two
+    subsets of it, or tag applications of it: `Err(Empty)` with `Err(Bad { pos: 1 })`) to their join, and
+    any other two to the free union of their members, never to a declared union that happens to hold two
+    declared types [union-join-rows];
+  * **the join is an upper bound**: both values convert into it (one arm that is its payload at run time by
+    its payload), so a union's variance [union-variance] refuses what reads as a join argument by argument;
+  * **values no union holds yet join in the declared union in scope that holds both**, the lookup of
+    [union-join], the same for a type variable as for an `if` (user decision 2026-12-17, "make pick agree
+    with if"): with `type IntOrStr = Int | Str`, `pick(1, "s", c)`, `if c { 1 } else { "s" }`, `List(1,
+    "s")`'s element and `Pair { a: 1, b: "s" }`'s `T` are all `IntOrStr`; with `type Three = Int | Str |
+    Bool` they are `Three.(Int | Str)`; claimed values join in a claimed union (`good(1)` with `bad("x")` in
+    `type Verdict = Good Int | Bad Str`). Two unions holding the values is `union-join:ambiguous` in an `if`
+    and `call-resolve:no-overload` through a generic, and a type written for the result names the union
+    (`let x: Second = pick(1, "s", c)`). The unions looked in are those visible where the expression is
+    checked: a stamped template's are its file's and the site's (its stamp scope), a callee's own unions
+    are not the caller's;
+  * **no common supertype stays refused**, and no free union is formed implicitly: `Ok 1` with `Ok "s"` is
+    `call-resolve:no-overload` through a generic and `type-union:tag-payload-conflict` in an `if`; subsets
+    of two different named unions are `union-join:none` (an `if`) or `call-resolve:no-overload` (a generic).
+  The result does not depend on argument order (`pick3(u, b, g, c)` and `pick3(g, u, b, c)` are both `V`).
+  **With an expected type each branch is checked against it**, as a direct initializer is: `let r:
+  Result<Int, E> = if s.size() == 0 { Err(Empty) } else { try { inner(s) } }` is accepted, the tag entering
+  the expected union (`lift_tails_into_expected`). A local still never widens: `e = Ok 3` after `let e = Err
+  "a"` is an assignment, `var-no-widen:open-arm` [type-union-open-never]. **A candidate that fits only by
+  joining yields to one that fits without** [fn-overload-exact]: beside `which<A, B>(a: A, b: B)`,
+  `which<T>(a: T, b: T)` does not take `which(1, "s")`. One difference from an `if` stays: `None` beside a
+  value is the value's optional in an `if` (`if c { 1 } else { None }` is `Int?`), while `pick(1, None, c)`
+  is `call-resolve:no-overload`, because the unifier meets `None` as an arm of an optional pattern (`flat<T>(t:
+  T??)`), where joining would bind `T` to an optional. A fn's return type and a block lambda's are written, never
+  joined from its `return`s; an expression lambda's is its expression's type, a join when that is an `if`.
+  At run time the joined type is an ordinary instance or subset: a value of one arm that is its payload at
+  run time (`Result<Never, Empty>.Err`) converts into another instance's same arm as its payload does
+  (`payload_held_pair`); a struct literal's field converts into its field's type under the joined argument,
+  as a call's argument does. Code: `types::join_types` (the one join; the row is the ceiling's
+  `UnionInfo::row`), `union_model::select_holding` (the lookup of the union holding the values, for
+  `join_arms_in_ceiling` and the unifier's `join_in_visible` alike), the unions visible at the expression
+  set for the unifier by `Checker::ensure_joins` in `check_expr` (a `union_model::JoinScope`: the unions and
+  the claims their arms carry), taken away while the checker reads another scope (`set_scope`,
+  `take_join_ceilings`), `Checker::join_rows`/`join_values`, `unify_inner`, `Viable::joins_args`. Tests:
+  `check/named_unions/join_by_subtype.sv`, `check/named_unions/join_type_variable.sv` (each case an `if`
+  beside a generic over the same values), `check/named_unions/open_never.sv#a_generic_that_returns_its_parameter`,
+  `run/named_unions/join_by_subtype.sv`, `run/named_unions/join_type_variable.sv`.
 * [union-join-rows] **Two instances of one union whose rows differ join to the instance whose row
   is the union of the rows** (the named-unions design record sixtieth batch (1); built by N17e): `if c { parse(1) } else {
   read(1) }` over `Result<Int, ParseError>` and `Result<Int, IoError>` is `Result<Int, IoError | ParseError>`,
@@ -4277,7 +4369,7 @@ Conventions:
   once and emitted once per ceiling.
   * **When the uses of `T` disagree**, `T` is the smallest subset of the ceiling that every value
     flowing into it fits (`two(a, b)` with `a: Int | Long` and `b: Double` binds `T = Int | Long |
-    Double`; `Ty::subset_join`), and it must fit every position `T` flows out to (the result, a
+    Double`; `types::join_types` [type-union-join]), and it must fit every position `T` flows out to (the result, a
     callback's parameter): `apply(x, f)` with `x: Int | Long` and `f: (Number) -> Number` binds `T =
     Number`, whose result then does not fit an `Int | Long` result. Where `T` is held invariant
     (`Mut List<T>`) the argument and the other uses must be the same subset: `grow(xs, 2.5)` with
@@ -7473,6 +7565,12 @@ Conventions:
   `check/named_unions/narrow_payload.sv#prefix_chain_narrows_to_the_outer_arm`, run data
   `run/named_unions/nested_option.sv#a_narrowed_optional_when_names_its_own_arms`,
   `run/named_unions/when_own_arms.sv#a_when_over_a_narrowed_arm_names_the_arm`.
+* [when-bind-one-arm] **A `when` over a one-arm subset binds its head's binder to the arm's payload** (written
+  `V.Good`, `Result<Never, Str>.Err`, or inferred `Err "a"`): the subject is one arm, so the head tests nothing, and its
+  binder is bound as the binder of a decided `is` test is [is-narrowing] (`is Err m` is `if e is Err m`). The IR builder
+  (`when_expr`) binds it with `bind_decided_arm` where the arm has no test; before, the binder was never bound and the
+  IR stopped with `unresolved identifier`. A one-arm subset of `Option`, and one whose payload is a union, keep their own-arm
+  reading [when-own-arm]: their heads still test the payload. Tests: `check/named_unions/when_one_arm.sv`, run data `run/named_unions/when_one_arm.sv`.
 * [when-chain] **A `when` head may reach into an arm's payload union** (N24c): a head no arm of the subject takes
   that names a chain through one arm (`is Some None`, `is Some Some n` on an `Int??`; `is Good Bad`,
   `is Good Int i`, `is Outer Wrapped Bad` on a named union) or a type that arm's payload holds (`is Int n`) is

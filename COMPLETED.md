@@ -168,6 +168,124 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-17 — A type variable joins its arguments as branches join (NV3) ([type-union-join])
+
+User decision 2026-12-17, "make pick agree with if": a type variable bound by several arguments joins them with the same
+`types::join_types` and the same lookup of the declared union as the branches of an `if` (`union_model::select_holding`), for every
+pair. With `type IntOrStr = Int | Str`, `pick(1, "s", c)`, `List(1, "s")` and `Pair { a: 1, b: "s" }` are `IntOrStr`, as `if c { 1 }
+else { "s" }` is; refused pairs stay refused (`call-resolve:no-overload` through a generic where an `if` says `union-join:none`).
+
+- **What it took.** `unify_inner` calls `join_types` for every pair that neither fits the other (`joins_as_arms` is gone); the row
+  position moved into `UnionInfo::row`, so the join takes no row argument. The unions visible where an expression is checked
+  are a `JoinScope` (the unions and the claims their arms carry) that `Checker::ensure_joins` sets in `check_expr`, keyed by scope
+  and writer; every change of scope (`set_scope`) drops it, and a stretch that reads another scope (a stamp's, a handler's, a
+  type lowered where its tag was written) takes it away and gives it back. NV2's `with_join_ceilings` per `check_call` is gone: a
+  unify outside a call (a struct literal, a return, a default argument) saw the enclosing call's set. A candidate that binds a
+  type variable by a join yields to one that does not (`Viable::joins_args`, counted by `note_join`/`joins_made`, forgotten by a
+  unify that fails). A generic struct literal's field is converted into its field's type under a joined argument.
+- **Sweep.** A temporary listing of every call with a joining candidate over check data, run data (all examples) and std: no
+  call changed which candidate it takes; every accept is new (`pick`, `pick3`, `List`, `two` and the ranked `which`/`eq`/`flat`
+  of the new tests only).
+- **The one-arm union into a row.** `type C = C1 Int` was accepted into a row `A | B` by `is_subtype` through the payload read of a
+  tag (`C1 Int`'s `Int` wrapping into `A1 Int`). A tag's payload read where a union is wanted no longer enters a union's arms
+  (`types::without_entering_arms`); check data pins the refusal through a let, an argument, a return, a field, a list element,
+  a tag's payload, `?:` and a generic's row.
+- **Left** (ROADMAP): `pick(1, None, c)` stays refused where `if c { 1 } else { None }` is `Int?` (the unifier meets `None` as an
+  arm of an optional pattern); a generic struct literal whose fields are tag applications infers no type argument.
+- **Tests.** Check data `named_unions/join_type_variable.sv` (each case an `if` beside a generic over the same values; the scope
+  of the join; stamped templates; the one-arm refusals; rows), run data `run/named_unions/join_type_variable.sv`; unit tests for
+  `UnionInfo::row`.
+- **Gates.** One warm `cargo nextest run --build-jobs 4 --test-threads 4`: 1068 tests, all passed, 422s (run data 134s);
+  `modules/aws/check.sh` all checks passed (116s), `salvo analyze` in `lib/` clean, std's 175 tests green. Two reviews: the first
+  found `UnionInfo::row` copied into a rewritten ceiling where it means nothing (`rebuild_set`), a struct literal's join flag
+  that counted nested calls' joins, and a trial unify's joins counted for the candidate; all fixed before the run.
+
+### 2026-12-17 — Arm subsets of one union join into their union (NV2) ([type-union-join])
+
+User decisions 2026-12-17: wherever values meet one type they join by the subtype order, recursively, using a supertype only where
+one exists. Arm subsets of one union join to the smallest subset holding both, each type argument the join of the arguments'
+(`Never` the bottom): `pick(Ok 1, Err "x", c)` is `Result<Int, Str>`, `V.Good` with `V.Bad` is `V.(Good | Bad)`. Inside one arm the
+larger payload wins (`Empty` with `E` is `E`). No common supertype stays refused, with no free union made up, and subsets of two
+named unions stay refused. The result does not depend on argument order. With an expected type each branch is checked against
+it. Locals never widen.
+
+- **The join sites and how each joined before.** A type variable bound twice (`unify_inner`) used `Ty::subset_join`: two subsets of
+  one *equal* ceiling, or a subset and an auto-tagged arm's payload, so `Result<Int, Never>.Ok` with `Result<Never, Str>.Err` (two
+  ceilings by their arguments) was `call-resolve:no-overload`, as was `pick(Good 1, Bad "x")` (two tags). `if`/`when`/`?:` joined in
+  `join_branches`: `join_rows` for instances that differ only in their row, else the tag merge and the lookup of the one declared
+  union holding the values (`join_union`, `join_arms_in_ceiling`), so `if c { Ok 1 } else { Err "x" }` was `union-join:none` and
+  `Err(Empty)` beside a `Result<Int, E>` was `type-union:tag-payload-conflict`. `List(...)` is a variadic call, so its elements
+  joined as a type variable does. A tag argument after an argument that bound `T` to one arm took that arm as its expected type
+  (`Err "x"` checked against `Result<Int, Never>.Ok`), which refused it.
+- **What it took.** One join, `types::join_types` (same type, `Never`, the larger of two that convert, subsets of one union by their
+  arguments recursively, a tag beside a subset of its union, a row's free union, else the caller's lookup), checked to be an upper
+  bound (both values convert into it), so variance refuses what reads as a join argument by argument. The unifier calls it
+  for sets and tag applications (`joins_as_arms`), with the lookup of the visible unions (`union_model::ceilings_holding`, now the
+  loop `join_arms_in_ceiling` runs too) set by `check_call` through a thread-local (`with_join_ceilings`); `join_rows` is the
+  general case for one union's instances (`Checker::join_values`, the lookup `join_arms_in_ceiling`'s). A tag argument no longer
+  takes a bare type parameter's earlier one-arm binding as its expected type. `lift_tails_into_expected` answers the expected
+  union when a tag application stands beside values of it (before, only when every branch was a tag). A value of one arm held
+  as its payload at run time (`Result<Never, Empty>.Err`) converting into the same arm of another instance (`Result<Never,
+  E>.Err`, what `if c { Err(Empty) } else { Err(Bad { pos: 1 }) }` is) converts as its payload does (`payload_held_pair` in
+  `coerce_repr`); before, no conversion was recorded, and rustc refused the result (`E_Empty_` where `E`) while Kotlin met an
+  unspellable `Empty | E.Bad`, also for a written `let b: Result<Never, E>.Err = a`.
+- **Sites with no join to make.** A fn's and a block lambda's return types are written, never inferred from their `return`s; an
+  expression lambda's is its expression's, a join when that is an `if`.
+- **Left, deliberately:** a type variable bound by two plain types (`pick(1, "s")`) was not joined in a declared union as an `if`
+  is; NV3 (above) joins it.
+- **demo/json.sv** (analyzed as a copy under `tmp/`): both TODOs at its `parse_json` go, `Err(Empty)` needs no `::` and the
+  `let result` no annotation; its tests pass.
+- **Tests.** Check data `named_unions/join_by_subtype.sv` (six cases: arm subsets through a generic, an `if`, `?:`, a `when`, a
+  list and three arguments in both orders; payload joins; an expected type into branches; the refusals; locals never widen;
+  three rows in two orders, a multi-arm payload widening, a concrete overload beside a generic one),
+  `named_unions/open_never.sv#a_generic_that_returns_its_parameter` (the `pick` it refused now joins); run data
+  `run/named_unions/join_by_subtype.sv` (three programs, both backends).
+- **Gates.** One warm `cargo nextest run --build-jobs 4 --test-threads 4`: 1068 tests, all passed, 452s (run data 127s);
+  `modules/aws/check.sh` all checks passed (135s), `salvo analyze` in `lib/` clean, std's 175 tests green. Two reviews: the
+  first found misplaced docs, joins that were no upper bound (variance, a wrap in a type argument), a row joined in a declared
+  union and missing tests; all fixed before the run.
+
+### 2026-12-17 — A `when` binds its head's binder over a one-arm subset (NV2) ([when-bind-one-arm])
+
+The defect NV found: `when e { is Err m { … } }` over a one-arm subset (written `Result<Never, Str>.Err`, `V.Good`, or inferred
+`Err "a"`) passed the checker and stopped in the IR with `unresolved identifier`.
+
+- **Cause.** `when_expr` bound an arm's binder only where the checker recorded a test for the head; a subject that is one arm has
+  none, so the binder was never bound. The fix binds it with `bind_decided_arm`, the path an `is` binder on a decided test takes.
+  Narrowed `Option` and the own-arm `when` [when-own-arm] keep their paths (`own_arm`).
+- **Tests.** `check/named_unions/when_one_arm.sv` (two cases: the binders, and a head of another arm as a dead branch), run data `run/named_unions/when_one_arm.sv` (four programs, both
+  backends: written and inferred result arms, a named-union and a struct-like arm, chain heads, a narrowed optional of an optional).
+
+### 2026-12-17 — A tag with open arguments and nothing expected is a one-arm union over `Never` (NV) ([type-union-open-never])
+
+User decision 2026-12-17: `let e = Err "hello"` is `Result<Never, Str>.Err`, `let o = Ok 3` is `Result<Int>.Ok`, `Right "r"` over
+`Either<A, B>` is `Either<Never, Str>.Right`; the generic case is included (`takes<T>(r: Result<T, Str>)` with `takes(Err "x")` binds
+`T = Never`, and `or_else(Err "x", 3)` binds `T = Int` in either argument order); a local's type never widens, so `e = Ok 3` after
+`let e = Err "a"` is refused, naming the annotation. It replaces `union-tag-apply:no-expected` (the id and its message are gone).
+
+- **What it took.** `find_tag` no longer reports: with no expected type at all it records an `OpenTag` (the declaration, the arm, the
+  arm's declared payload) and `tag_applied` builds the subset (`open_tag_subset`: unify the declared payload with the payload's type,
+  `Never` for each parameter left unbound; a row parameter bound to nothing is the empty row, as `Result<Int>` already was
+  [union-row]). Nothing in unification changed: `unify` already binds a subset-argument of `Never` only where no other argument binds
+  the generic, which is the "bottom of a join" the decision asks for (verified with a written `Result<Never, Str>.Err`).
+- **A call returning a bare type parameter gives a tag argument no hint** (`returns_a_bare_generic`): `println(or_else(Ok 7, 3))`
+  was handed `Str` as the call's expected type (through `println`'s overloads), which bound `T = Str` and refused `Ok 7`.
+- **Rust**: a rebuild of a union whose source arm is `Never` (`Result<Never, Str>` into `Result<Int, Str>`, written or inferred)
+  emitted `Ok(__v_) => Ok(__v_)` with `__v_: ()` (E0308); that arm is now `unreachable!` (`convert_union_inner`). Kotlin needed nothing.
+- **The refusal** `var-no-widen:open-arm` (`joined_open_arms`) names the annotation (`let e: Result<Int, Str> = ..`).
+- **Tests.** `check/named_unions/open_never.sv` (nine cases), the three older check files (`tag_application`, `tag_scope`,
+  `union_and_option_unranked`) rewritten from the error to the type, `run/named_unions/open_never.sv` (six programs, both backends).
+- **Sweep.** No annotation in std, examples, modules/aws or test data existed only for the old error (annotated `let r: Result<..> = Ok(..)`
+  sites type the local as the whole union, which a one-arm local does not). `demo/json.sv`'s `Err(Empty :: JsonParseError)` is another
+  matter: `Empty` is a payload-less tag of `JsonParseError` and the `if` joins two `Err` payloads, `a union holds one payload type per tag`.
+- **Gates.** One warm `cargo nextest run --build-jobs 4 --test-threads 4`: 1068 tests, all passed, 436s (the new cases sit in
+  existing data tests); `modules/aws/check.sh` all checks passed (123s), `salvo analyze` in `lib/` clean, std's 175 tests green.
+  A review found three things, fixed before the run: the annotation hint for a same-arm mismatch, a regression test for generics that
+  return their parameter, and a misattached doc comment. Two different open arms in one generic's parameter (`pick(Ok 1, Err "x", true)`)
+  are `call-resolve:no-overload` with or without this rule (written one-arm subsets have no join there either).
+- **Found, not fixed** (ROADMAP): a `when` with an arm binder over any one-arm subset (`when e { is Err m { … } }`, written or inferred)
+  stops in the IR with `unresolved identifier`; `if e is Err m` and `let Err m = e` work.
+
 ### 2027-03 — A `when` names a narrowed subject's own arms, and its heads reach as deep as they are written (N24c) ([when-own-arm], [when-chain])
 
 The user's decision (2026-12-17, after N24b): a `when` over a name narrowed to one arm names the arms of the subject's **own**
@@ -3954,7 +4072,7 @@ row-generic call** (ROADMAP 0cz): both need a conversion at the call boundary (t
 caller's flat union or payload); binding the row to no types was tried, the checker accepted it and rustc and kotlinc refused the
 call. (3) **Derived functions per instance are written, not automatic**: the named-unions design record 6.2's "stamped per `Result` instance" needs the
 checker to stamp at the instances its calls need; owner N9a. (4) Found, not fixed: a `when` whose branch values are tag applications
-gets no expected type (`union-tag-apply:no-expected`, any union; ROADMAP 0cz). **Gotcha:** a test recorded against a value's stored type
+gets no expected type (then `union-tag-apply:no-expected`, any union; since 2026-12-17 the tag is typed alone, [type-union-open-never]). **Gotcha:** a test recorded against a value's stored type
 is wrong once the IR has copied a payload out of it (a reach-through narrowing): the checker's `repr_of` and the IR's `expr_subject` must
 answer the stored type the same way, which is why the rule is one helper.
 
@@ -4727,7 +4845,7 @@ tag is an arm of a union: `type Verdict<T> = Good T | Bad T`, `type Stops = Time
 - **Application** (`check_tag_application`, `find_tag`, `tag_value`): the tag is looked up among the unions in scope (`UnionTable::declared_tag`); several
   unions declaring one name are told apart by the expected type, the one holding every tagged arm of it with the same payload (non-generic) or tag
   (generic), and otherwise `union-tag-scope:ambiguous`. A generic union whose arguments the arm's payload does not fix, with nothing expected, is
-  `union-tag-apply:no-expected` (`let r = Fine 3` for `Outcome<T, E> = Fine T | Broke E`); `Good 3` for `Verdict<T>` needs nothing. A non-generic union's
+  the one-arm subset over `Never` ([type-union-open-never]; it was `union-tag-apply:no-expected`) (`let r = Fine 3` for `Outcome<T, E> = Fine T | Broke E`); `Good 3` for `Verdict<T>` needs nothing. A non-generic union's
   arm payload is the payload's expected type. `.Ok 3` is the same application (`tag-leading-dot:not-yet` removed).
 - **Qualified application** (the N2b leftover): `Result.Ok 3` and `Number.Int 3` parse as `Expr::Tag` with the dotted name (`at_qualified_tag_application`:
   no space on either side of the dot, a payload on the line); `Good .Ok 3` (a space) is `Good` over the leading-dot tag, and a dot touching the name before

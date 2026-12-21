@@ -3,12 +3,13 @@
 // by the expected type. A generic union's other arguments come from the expected
 // type; with none, there is nothing to take them from.
 
-//--- a_bare_tag_of_a_generic_union_needs_a_type
+//--- a_bare_tag_of_a_generic_union_is_its_one_arm_over_never
+// [type-union-open-never] The arguments the payload does not fix are `Never`.
 type Outcome<T, E> = Fine T | Broke E
 
 fn main() -> None {
-    //~ error[union-tag-apply:no-expected]
     let _r = Fine 3
+    type!(_r: Outcome<Int, Never>.Fine)
 }
 
 //--- an_expected_type_fixes_a_generic_union
@@ -41,8 +42,8 @@ fn make() -> Outcome<Int, Str> {
 fn main() -> None {
     let _a: Outcome<Int, Str> = .Broke "no"
     let _s = make()
-    //~ error[union-tag-apply:no-expected]
     let _r = .Fine 3
+    type!(_r: Outcome<Int, Never>.Fine)
 }
 
 //--- a_qualified_tag_names_its_union

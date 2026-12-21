@@ -97,8 +97,9 @@ fn calls() [] -> Int {
     let b = take(Ok 1)
     // Both overloads take a `Result<Int, Str>` first.
     let c = two(Err "y", 1)
-    // These disagree: nothing says which `Result` the tag makes.
-    //~ error[union-tag-apply:no-expected]
-    let d = other(Err "z", 1)
-    return a + b + c + d
+    // These disagree on the parameter, so the tag is typed alone [type-union-open-never]
+    // and the argument's own type picks the overload.
+    let d = other(Err "z", "s")
+    let e = other(Err true, 1)
+    return a + b + c + d + e
 }
