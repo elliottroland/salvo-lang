@@ -170,6 +170,38 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-21 — A struct may refer to itself through an optional (error traces T2a) ([type-no-cycle-optional] [rs-recursive-struct])
+
+**Decision (user, 2026-12-21).** `struct ErrorTrace { …, cause: ErrorTrace?, … }` was refused (`type-no-cycle:contains-itself`),
+as was every struct that reaches itself through `T?` or an alias of it. The rule is now: a struct may refer to itself when every
+path from it back to itself goes through an optional of one payload; one direct, union-arm or tuple path still refuses it, with
+the message naming an optional or a container as the remedy. `List<T>` was already accepted and stays so.
+
+**What it took.** `check_struct_cycle`'s `type_reaches` stops at a `Nullable` (and at a written `T | None`) whose payload is
+one type (`single_payload`, through aliases); an optional of a multi-arm union stays an edge, because a backend spells it as one
+enum beside `None` with no pointer to put at the optional. Kotlin needed nothing (nullable references). Rust declares the struct
+as a record and an alias, `LinkRec_` and `type Link = Box<LinkRec_>`, chosen per struct (`Shared::boxed_struct`: a field `T?`
+whose payload lays the struct out inline again) so that `Option<Box<…>>` is spelled by the one alias everywhere (fields, `&Link`,
+clones, narrowed reads, lists) with no change to those sites. Changed: the literal (`Box::new(LinkRec_ { … })`), derives, `Debug`
+and the wire codec move to the record (`Box<T>` has the codec of `T`), an iterative `Drop` on the record (each field holding the
+struct again is taken and queued), and a consuming field read out of a boxed record copies (a spread, `{...l, value: 2}`, moves
+fields, which a record with a `Drop` cannot lose).
+
+**Options explored.** A wrapper type for the field only (`Option<Rec<Link>>`) needed a conversion at every read, borrow, narrow
+and assignment of the field. Boxing at the field with a plain `Option<Box<Link>>` has the same cost. The alias costs a heap
+allocation per node of a recursive struct, wherever it is used, and nothing else.
+
+**Gotchas.** A record with a `Drop` rejects any field move (E0509): the spread was the one site that moved. A cycle through two
+structs drops one level per struct, and the derived `Clone`, `PartialEq`, a stamped `Hashed<self> by auto/` and a user's own recursive
+function use one frame per node: a chain of 10^6 overflows an `==`, not its drop. `Ordered` and `ToStr` stamps refuse a `T?` field
+(`cmp(Link?, Link?)` and interpolating a `None`-able value are existing rules), so a recursive struct writes those by hand.
+`Mut` through an optional field's narrowing (`is Mut Cell n`) is not available, as before.
+
+**Tests.** Check data `deduce/structs.sv` (accepted through `?`, `| None`, an alias, two optionals, a mutual pair; refused direct,
+through a field, through a multi-arm optional, with one direct field beside an optional); run data
+`types/recursive_optional_structs.sv` (both backends: a chain built, read, compared, printed, a tree, a mutual pair, an alias, a
+mutation, a spread, and a chain of 10^5 dropped); Rust emit data `types/recursive_structs.sv`.
+
 ### 2027-03 — Error traces T1: the `cause` argument of `throw`, and the IR facts of where a failure is thrown and caught ([throw-cause] [error-trace-cause] [error-trace-continue] [error-trace-element] [error-trace-store])
 
 Second built package of the error-traces plan (ERROR_TRACES_PLAN.md, T1). Nothing a user can observe changed except that `throw(m, cause = r)` is now checked (it was silently ignored); no backend records a trace, and both ignore the new IR fields.

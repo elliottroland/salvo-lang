@@ -33643,7 +33643,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // state) names no written type to trace a cycle through — its
             // inferred type is concrete data, never a self-reference.
             let Some(written) = &field.ty else { continue };
-            if self.type_reaches(written, start, &mut seen, 0) {
+            if self.type_reaches(written, start, &mut seen, 0, true) {
                 culprit = Some((field, seen));
             }
         }
@@ -33660,7 +33660,10 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [type-no-cycle] Whether `ty` reaches the struct named `target` through
-    /// inline edges only. `seen` carries the path for the diagnostic and stops
+    /// inline edges only. `top` is whether `ty` is a field's own type (or the
+    /// expansion of an alias that is): only there does an optional indirect
+    /// [type-no-cycle-optional], because the backend boxes an optional *field*;
+    /// one inside a tuple, a union arm or a type argument sits inline. `seen` carries the path for the diagnostic and stops
     /// the walk from looping on an unrelated cycle; `depth` is a guard against
     /// a pathological alias chain.
     fn type_reaches(
@@ -33669,6 +33672,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         target: &str,
         seen: &mut Vec<String>,
         depth: usize,
+        top: bool,
     ) -> bool {
         if depth > 64 {
             return false;
@@ -33678,28 +33682,67 @@ impl<'p, 'r> Checker<'p, 'r> {
             // An array indirects (`Vec<T>`), so it is not a cycle edge.
             ast::Type::Array { .. } => false,
             ast::Type::Fn { .. } => false,
+            // [type-no-cycle-optional] An optional of one payload indirects: a backend holds
+            // the payload behind a pointer, so a chain may end in `None`.
+            ast::Type::Nullable { inner, .. } if top && self.single_payload(inner, 0) => false,
             ast::Type::Nullable { inner, .. } => {
-                self.type_reaches(inner, target, seen, depth + 1)
+                self.type_reaches(inner, target, seen, depth + 1, false)
             }
             ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => {
-                self.type_reaches(inner, target, seen, depth + 1)
+                self.type_reaches(inner, target, seen, depth + 1, false)
             }
+            ast::Type::Union { arms, .. } if top && self.union_is_optional(arms) => false,
             ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms
                 .iter()
-                .any(|arm| self.type_reaches(arm, target, seen, depth + 1)),
+                .any(|arm| self.type_reaches(arm, target, seen, depth + 1, false)),
             ast::Type::QualifiedGroup { qualifiers, base, .. } => {
                 // A `proj`/`ref` group is a borrow: it indirects.
                 if qualifiers.iter().any(|q| crate::types::is_proj_name(&q.name.name)) {
                     return false;
                 }
-                self.type_reaches(base, target, seen, depth + 1)
+                self.type_reaches(base, target, seen, depth + 1, top)
             }
             ast::Type::Named { qualifiers, base } => {
                 if qualifiers.iter().any(|q| crate::types::is_proj_name(&q.name.name)) {
                     return false;
                 }
-                self.named_reaches(base, target, seen, depth)
+                self.named_reaches(base, target, seen, depth, top)
             }
+        }
+    }
+
+    /// [type-no-cycle-optional] A written union that is an optional of one value arm
+    /// (`Node | None`), whose payload is a single type.
+    fn union_is_optional(&self, arms: &[ast::Type]) -> bool {
+        let is_none = |t: &ast::Type| {
+            matches!(t, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.name.name == "None" && base.args.is_empty())
+        };
+        let mut values = arms.iter().filter(|a| !is_none(a));
+        arms.iter().any(is_none)
+            && matches!((values.next(), values.next()), (Some(one), None) if self.single_payload(one, 0))
+    }
+
+    /// [type-no-cycle-optional] Whether an optional's payload is one type a backend can hold
+    /// behind a pointer: not a union with several value arms (written or through an alias),
+    /// which a backend spells as one enum beside `None` instead.
+    fn single_payload(&self, ty: &ast::Type, depth: usize) -> bool {
+        if depth > 16 {
+            return false;
+        }
+        match ty {
+            ast::Type::Union { arms, .. } => {
+                let mut values = arms.iter().filter(|a| {
+                    !matches!(a, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.name.name == "None" && base.args.is_empty())
+                });
+                matches!((values.next(), values.next()), (Some(one), None) if self.single_payload(one, depth + 1))
+            }
+            ast::Type::Marked { inner, .. } | ast::Type::Spread { inner, .. } => self.single_payload(inner, depth + 1),
+            ast::Type::QualifiedGroup { base, .. } => self.single_payload(base, depth + 1),
+            ast::Type::Named { base, .. } => match self.scope.type_aliases.get(base.name.name.as_str()).and_then(|t| t.alias.as_ref()) {
+                Some(body) => self.single_payload(body, depth + 1),
+                None => true,
+            },
+            _ => true,
         }
     }
 
@@ -33709,6 +33752,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         target: &str,
         seen: &mut Vec<String>,
         depth: usize,
+        top: bool,
     ) -> bool {
         let name = base.name.name.as_str();
         if name == target {
@@ -33724,7 +33768,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(d) = decl {
             for (i, arg) in base.args.iter().enumerate() {
                 if self.generic_stored_inline(d, i, 0)
-                    && self.type_reaches(arg, target, seen, depth + 1)
+                    && self.type_reaches(arg, target, seen, depth + 1, false)
                 {
                     return true;
                 }
@@ -33736,7 +33780,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             if let Some(body) = alias.alias.as_ref() {
                 for (i, arg) in base.args.iter().enumerate() {
                     let Some(param) = alias.generics.get(i) else { break };
-                    if self.type_stores_inline(body, &param.name, 0) && self.type_reaches(arg, target, seen, depth + 1) {
+                    if self.type_stores_inline(body, &param.name, 0) && self.type_reaches(arg, target, seen, depth + 1, false) {
                         return true;
                     }
                 }
@@ -33753,7 +33797,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .and_then(|t| t.alias.as_ref())
         {
             seen.push(name.to_string());
-            if self.type_reaches(alias, target, seen, depth + 1) {
+            if self.type_reaches(alias, target, seen, depth + 1, top) {
                 return true;
             }
             seen.pop();
@@ -33762,7 +33806,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         seen.push(name.to_string());
         for field in &next.fields {
             let Some(written) = &field.ty else { continue };
-            if self.type_reaches(written, target, seen, depth + 1) {
+            if self.type_reaches(written, target, seen, depth + 1, true) {
                 return true;
             }
         }

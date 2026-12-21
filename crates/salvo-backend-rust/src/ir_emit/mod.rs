@@ -189,6 +189,7 @@ fn run(
         plain_kept: HashSet::new(),
         struct_lent: HashMap::new(),
         lent_results: std::cell::RefCell::new(HashMap::new()),
+        boxed_structs: std::cell::RefCell::new(None),
         struct_lent_done: false,
         effect_lent: HashMap::new(),
         view_writes: HashSet::new(),
@@ -569,6 +570,11 @@ pub(crate) struct Shared<'p> {
     /// parameters it borrows (`ModuleEmitter::lent_result`), `None` for a fn
     /// answering no lent result (and while one is being decided).
     pub lent_results: std::cell::RefCell<HashMap<DeclId, Option<(String, Vec<String>)>>>,
+    /// [rs-recursive-struct] The keys of the structs that reach themselves through an
+    /// optional field, computed at the first question: each is declared as a
+    /// `Box` of its record (`Link = Box<LinkRec_>`), so every use of it, and
+    /// the optional that closes the cycle, is one pointer.
+    pub boxed_structs: std::cell::RefCell<Option<HashSet<String>>>,
     /// Whether `struct_lent` holds every struct's bounds yet.
     pub struct_lent_done: bool,
     /// [rs-lent] Per named type (by key): each type parameter of the effect
@@ -734,6 +740,56 @@ impl<'p> Shared<'p> {
             Decl::Union(u) if self.key_of(&u.id, &u.name) == key => Some(u),
             _ => None,
         })
+    }
+
+    /// [rs-recursive-struct] Whether the struct of `key` reaches itself through an optional field:
+    /// a field `T?` whose payload lays out a value of the struct inline again (through struct
+    /// fields, tuples, union arms and type arguments; a `List`, array or fn type indirects already).
+    pub fn boxed_struct(&self, key: &str) -> bool {
+        if self.boxed_structs.borrow().is_none() {
+            let structs: Vec<&StructDecl> = self.ir.modules.iter().flat_map(|m| &m.decls).filter_map(|d| match d { Decl::Struct(s) => Some(s), _ => None }).collect();
+            let by_key: HashMap<String, &StructDecl> = structs.iter().flat_map(|s| [(self.key_of(&s.id, &s.name), *s), (s.name.clone(), *s)]).collect();
+            fn reaches(by_key: &HashMap<String, &StructDecl>, t: &Ty, target: &str, seen: &mut Vec<String>, depth: usize) -> bool {
+                if depth > 48 {
+                    return false;
+                }
+                let t = t.strip_quals();
+                if let UnionForm::Arms(arms) = t.flat_union_form() {
+                    return arms.iter().any(|a| reaches(by_key, a, target, seen, depth + 1));
+                }
+                match t {
+                    Ty::Named { name, args, .. } => {
+                        if name == target {
+                            return true;
+                        }
+                        let Some(d) = by_key.get(name) else { return false };
+                        if args.iter().any(|a| reaches(by_key, a, target, seen, depth + 1)) {
+                            return true;
+                        }
+                        if seen.contains(name) {
+                            return false;
+                        }
+                        seen.push(name.clone());
+                        d.fields.iter().any(|f| reaches(by_key, &f.ty, target, seen, depth + 1))
+                    }
+                    Ty::Tuple(arms) => arms.iter().any(|a| reaches(by_key, a, target, seen, depth + 1)),
+                    _ => false,
+                }
+            }
+            let mut boxed = HashSet::new();
+            for s in &structs {
+                let key = self.key_of(&s.id, &s.name);
+                let closes = s.fields.iter().any(|f| {
+                    option_payload(&f.ty).is_some_and(|p| reaches(&by_key, p, &key, &mut Vec::new(), 0) || reaches(&by_key, p, &s.name, &mut Vec::new(), 0))
+                });
+                if closes {
+                    boxed.insert(key);
+                    boxed.insert(s.name.clone());
+                }
+            }
+            *self.boxed_structs.borrow_mut() = Some(boxed);
+        }
+        self.boxed_structs.borrow().as_ref().is_some_and(|b| b.contains(key))
     }
 
     pub fn struct_decl(&self, key: &str) -> Option<&'p StructDecl> {

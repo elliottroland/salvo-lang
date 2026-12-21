@@ -3384,6 +3384,30 @@ the blanket rule:
   (the struct is the ordinary `struct Tree_Node`), boxed like a recursive arm where the struct holds the union
   again (`struct_holds`, `enums.rs`): `Node(Box<Tree_Node>)`. A Rust struct variant is a later representation
   change; nothing depends on the spelling.
+* [rs-recursive-struct] **A struct that reaches itself through an optional is a boxed record**
+  (2026-12-21, [type-no-cycle-optional]): a struct with a field `T?` whose payload lays the struct
+  out inline again (`Shared::boxed_struct`: through struct fields, tuples, union arms and type
+  arguments; a `Vec` or fn type indirects already) is declared as a record and an alias:
+  ```rust
+  pub struct LinkRec_ { pub value: i32, pub next: Option<crate::Link> }
+  pub type Link = Box<LinkRec_>;
+  ```
+  Every use of the type names the alias, so a field, a parameter, an `Option<&Link>`, a clone, a
+  narrowed read and a list of them need no site of their own: `Option<Link>` is `Option<Box<LinkRec_>>`
+  everywhere, and a field read derefs through the box. Only the sites that name the record change: a
+  literal is `Box::new(LinkRec_ { … })` (`construct`), and the derived `Clone`, `Debug` and `PartialEq`,
+  `Debug` for opaque fields and the wire codec (`impl __Wire_ for LinkRec_`, and one for `Box<LinkRec_>` that
+  delegates to it) are on the record. A struct of a mutual pair is boxed when one of its own optional fields reaches
+  it, so `Dir { parent: File? }` over `File { dir: Dir }` boxes `Dir` only.
+  * The record's `Drop` is iterative: each field that holds the struct again (`next`, `left`, `right`) is
+    taken and queued, so a chain of 10^5 drops in a loop. A cycle through two structs drops one level
+    per struct (so does a field such as `next: (Link, Int)?` that holds the struct behind a tuple), and the
+    derived `Clone` and `PartialEq` recurse one frame per node, as does a generated
+    stamp such as `Hashed<self> by auto/`.
+  * A record with a `Drop` cannot have a field moved out of it, so a consuming read of a field of one (a
+    spread, `{...link, value: 2}`) copies it (`out_of_boxed_record`): the copy of a `next` is a deep clone, and
+    a field that cannot be cloned is a rustc error, not a move.
+  * A host file builds one with `Box::new(LinkRec_ { … })`.
 * [rs-union-recursive] **A recursive union's arms that hold it are boxed**
   (2026-12-31, N13c; [union-recursive]): a variant whose declared payload holds
   the union inline (directly, in a tuple, an optional or a struct's arguments;

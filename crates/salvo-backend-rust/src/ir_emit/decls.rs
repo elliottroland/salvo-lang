@@ -904,7 +904,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         } else {
             "#[derive(Clone)]\n"
         };
-        self.out.push_str(&format!("\n{derives}pub struct {name}{def_generics} {{\n{fields}}}\n"));
+        // [rs-recursive-struct] A struct that reaches itself through an optional field is a record
+        // behind a `Box`: the alias is the type every use names.
+        let boxed = self.s.boxed_struct(&key);
+        let rec = if boxed { format!("{name}Rec_") } else { name.clone() };
+        self.out.push_str(&format!("\n{derives}pub struct {rec}{def_generics} {{\n{fields}}}\n"));
+        if boxed {
+            self.out.push_str(&format!("pub type {name}{def_generics} = Box<{rec}{generics}>;\n"));
+            self.recursive_drop(&rec, &def_generics, &generics, &key, s);
+        }
         // [rs-lent] Lent as a borrow of the whole; owned by `clone` unless
         // it is linear or holds something that cannot be cloned.
         let by = if s.linear || no_clone { "lent_by_ref" } else { "lent_by_clone" };
@@ -912,7 +920,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if !opaque_fields.is_empty() {
             let bounded: Vec<String> = tps.iter().map(|t| if t.starts_with('\'') || t == "__R0_" { t.clone() } else { format!("{t}: std::fmt::Debug{}", bound_of(t).map(|b| format!(" + {b}")).unwrap_or_default()) }).collect();
             let g = if tps.is_empty() { String::new() } else { format!("<{}>", bounded.join(", ")) };
-            let mut body = format!("\nimpl{g} std::fmt::Debug for {name}{generics} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        f.debug_struct(\"{}\")\n", s.name);
+            let mut body = format!("\nimpl{g} std::fmt::Debug for {rec}{generics} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        f.debug_struct(\"{}\")\n", s.name);
             for f in &s.fields {
                 if opaque_fields.contains(&f.name) {
                     let shown = if matches!(f.ty.strip_quals(), Ty::Fn { .. }) { "<fn>" } else { "<opaque>" };
@@ -943,9 +951,38 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             let named = self.wire_name_expr(&key, &tp_names);
             self.out.push_str(&format!(
-                "\nimpl{g} crate::wire::__Wire_ for {name}{args} {{\n    fn __name_() -> String {{\n        {named}\n    }}\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n{enc}    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        Some(Self {{\n{dec}        }})\n    }}\n}}\n"
+                "\nimpl{g} crate::wire::__Wire_ for {rec}{args} {{\n    fn __name_() -> String {{\n        {named}\n    }}\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n{enc}    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        Some(Self {{\n{dec}        }})\n    }}\n}}\n"
             ));
+            // [rs-recursive-struct] The alias's codec is its record's.
+            if boxed {
+                self.out.push_str(&format!(
+                    "\nimpl{g} crate::wire::__Wire_ for Box<{rec}{args}> {{\n    fn __name_() -> String {{\n        <{rec}{args} as crate::wire::__Wire_>::__name_()\n    }}\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n        crate::wire::__Wire_::__enc_(&**self, out)\n    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        Some(Box::new(<{rec}{args} as crate::wire::__Wire_>::__dec_(r)?))\n    }}\n}}\n"
+                ));
+            }
         }
+    }
+
+    /// [rs-recursive-struct] An iterative `Drop` for a boxed record: each field that holds the
+    /// struct again (`next: Link?`, `left`, `right`) is taken out and its record queued, so a
+    /// chain of 10^5 (or a degenerate tree) drops in a loop and not one frame per node. A cycle
+    /// through two or more structs still drops recursively, one level per struct.
+    fn recursive_drop(&mut self, rec: &str, def_generics: &str, generics: &str, key: &str, s: &StructDecl) {
+        let own: Vec<String> = s
+            .fields
+            .iter()
+            .filter(|f| !f.ty.is_proj() && super::option_payload(&f.ty).is_some_and(|p| matches!(p.strip_quals(), Ty::Named { name, .. } if name == key || *name == s.name)))
+            .map(|f| rs_ident(&f.name))
+            .collect();
+        if own.is_empty() {
+            return;
+        }
+        let name = rec.trim_end_matches("Rec_");
+        let take = |v: &str| own.iter().map(|f| format!("if let Some(c) = {v}.{f}.take() {{ stack.push(c); }}")).collect::<Vec<_>>().join(" ");
+        self.out.push_str(&format!(
+            "\nimpl{def_generics} Drop for {rec}{generics} {{\n    fn drop(&mut self) {{\n        let mut stack: Vec<{name}{generics}> = Vec::new();\n        {}\n        while let Some(mut n) = stack.pop() {{\n            {}\n        }}\n    }}\n}}\n",
+            take("self"),
+            take("n")
+        ));
     }
 
     pub fn host_limits_pub(&self, t: &Ty) -> (bool, bool) {

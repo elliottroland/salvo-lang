@@ -15,13 +15,50 @@ fn fine(c: List<Mut Entity>, one: Mut Entity in c, other: Mut Entity in c) -> No
 // owed (defect closed 2026-09-25): a struct that contains itself without
 // indirecting is an infinitely large value. Kotlin never noticed (its fields
 // are references) and Rust failed downstream with a raw E0072, so this was a
-// [backend-never-wrong] hole. Through a nullable, through a union arm, and
-// through an alias.
+// [backend-never-wrong] hole. Directly, through a non-optional struct field,
+// through a union arm that is not an optional, and through an alias.
 //~ error[type-no-cycle:contains-itself]
-struct Node { value: Int, next: Node? }
+struct Direct { value: Int, next: Direct }
 
 //~ error[type-no-cycle:contains-itself]
+struct ViaField { value: Int, inner: Inner }
+//~ error[type-no-cycle:contains-itself]
+struct Inner { back: ViaField }
+
+// [type-no-cycle-optional] An optional of one payload indirects, so a chain
+// may end in `None`: `T?`, `T | None`, and an alias of either.
+struct Node { value: Int, next: Node? }
 struct UnionNode { value: Int, next: UnionNode | None }
+type MaybeAlias = AliasNode | None
+struct AliasNode { next: MaybeAlias }
+struct Pair { first: Pair?, second: Pair? }
+
+// Mutually recursive through an optional on one side.
+struct Dir2 { parent: File2? }
+struct File2 { dir: Dir2 }
+
+// An optional of several value arms is one enum a backend cannot box
+// at the optional, so it stays refused.
+type ManyOrInt = ManyArms | Int
+//~ error[type-no-cycle:contains-itself]
+struct ManyArms { next: ManyOrInt? }
+
+// An optional inside a tuple, a union arm or a type argument sits inline: only
+// a field's own type is an indirection.
+//~ error[type-no-cycle:contains-itself]
+struct InTuple { p: (InTuple?, Int) }
+
+type IntOrInTail = Int | InTail?
+//~ error[type-no-cycle:contains-itself]
+struct InTail { v: IntOrInTail }
+
+// A list of optionals indirects through the list.
+struct ListOfOpt { xs: List<ListOfOpt?> }
+
+// Every path back must go through an optional: one direct field is enough
+// to refuse the struct.
+//~ error[type-no-cycle:contains-itself]
+struct Mixed { opt: Mixed?, direct: Mixed }
 
 //~ error[type-no-cycle:contains-itself]
 struct Branch { left: Tree, right: Tree }

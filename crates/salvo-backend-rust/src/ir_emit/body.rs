@@ -3861,7 +3861,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     } else {
                         self.own_lent(&text, &lt, &place.root.0, false)
                     }
-                } else if (*consume || self.uncloneable(&e.ty)) && kind == Kind::Owned && !self.through_ref(place) {
+                } else if (*consume || self.uncloneable(&e.ty)) && kind == Kind::Owned && !self.through_ref(place) && !self.out_of_boxed_record(place) {
                     text
                 } else if *consume && kind == Kind::SelfField && bare {
                     // [state-take] a state field handed over, refilled before use.
@@ -4224,6 +4224,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         opaque_host || self.host_limits_pub(t).1
     }
 
+    /// [rs-recursive-struct] Whether a read of `p` would move a field out of a recursive
+    /// struct's record, which has a `Drop` and so cannot lose a field: the read copies instead
+    /// (a spread of one, `{...link, value: 2}`, is the case).
+    fn out_of_boxed_record(&self, p: &Place) -> bool {
+        (0..p.steps.len()).any(|n| {
+            let prefix = Place { root: p.root.clone(), steps: p.steps[..n].to_vec() };
+            matches!(self.place_ty_raw(&prefix).as_ref().map(|t| t.strip_quals().clone()), Some(Ty::Named { name, .. }) if self.s.boxed_struct(&name))
+        })
+    }
+
     /// Whether a place's path passes through a reference (so a move out of
     /// it is impossible).
     fn through_ref(&self, p: &Place) -> bool {
@@ -4451,11 +4461,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             fs.push(format!("{}: {code}", rs_ident(n)));
         }
         self.f.call_subst = saved_subst;
-        if fs.is_empty() {
+        let lit = if fs.is_empty() {
             format!("{path} {{}}")
         } else {
             format!("{path} {{ {} }}", fs.join(", "))
+        };
+        // [rs-recursive-struct] A recursive struct's record sits behind its `Box`.
+        if self.s.boxed_struct(&name) {
+            return format!("Box::new({})", lit.replacen(&path, &format!("{path}Rec_"), 1));
         }
+        lit
     }
 
     /// A value moved between two union representations.

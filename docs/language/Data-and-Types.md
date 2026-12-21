@@ -659,19 +659,50 @@ so `person` can no longer be used after building `person2`. Spread
 
 ### Recursive structs
 
-A struct may not **contain itself**, directly or through other structs: a value
-of it would be infinitely large, so the declaration is an error naming the
-field that closes the cycle.
+A struct may refer to itself when every path from it back to itself goes through
+an optional (`T?`): the chain can end in `None`, so a value is finite.
+
+```salvo
+struct Link {
+    value: Int,
+    next: Link?      // a chain ends in None
+}
+
+let chain = Link { value: 1, next: Link { value: 2, next: None } }
+```
+
+A binary tree is two optionals, and a pair of structs may refer to each other
+as long as one of the references on the way round is optional:
+
+```salvo
+struct Tree {
+    key: Int,
+    left: Tree?,
+    right: Tree?
+}
+
+struct Dir { name: Str, parent: File? }
+struct File { name: Str, dir: Dir }
+```
+
+An optional written as a union with `None` (`Link | None`), or through an alias
+of one (`type Rest = Link | None`), is the same optional. The payload must be
+one type: an optional of a union with several value arms
+(`type Tail = Link | Int`, then `next: Tail?`) is not an indirection.
+
+A struct may not **contain itself** any other way: directly, or through
+a non-optional field or a union arm, a value of it would be infinitely large, so
+the declaration is an error naming the field that closes the cycle. One
+non-optional path back is enough to refuse it, whatever other fields do.
 
 ```salvo
 struct Node {
     value: Int,
-    next: Node?      // error: `Node` contains itself through field `next`
+    next: Node       // error: `Node` contains itself through field `next`
 }
 ```
 
-Indirect through a container instead, which is how a tree or a linked structure
-is written. A `List` holds any number of them, including none:
+A container indirects too. A `List` holds any number of them, including none:
 
 ```salvo
 struct Tree {
@@ -681,12 +712,17 @@ struct Tree {
 ```
 
 Only edges that lay a value out *inline* count: a field of struct type, a
-tuple element, a union arm, a nullable's inner type, an alias expansion, and a
-type argument that a generic struct stores inline (`Wrapper<Looped>` where
-`Wrapper<T>` has a `value: T`). A `List`, `Set`, `Map`, array, function type
-or `proj` field already indirects, so recursion through one is legal,
-including a mutually recursive pair (`Dir` holding `List<File>` and `File`
-holding `List<Dir>`).
+tuple element, a union arm, an alias expansion, and a type argument that a
+generic struct stores inline (`Wrapper<Looped>` where `Wrapper<T>` has a
+`value: T`). An optional of one payload, a `List`, `Set`, `Map`, array,
+function type or `proj` field already indirects, so recursion through one is
+legal, including a mutually recursive pair (`Dir` holding `List<File>` and
+`File` holding `List<Dir>`).
+
+Equality, hashing and printing of a recursive struct visit one node per call,
+so a chain of 10^5 or more nodes needs a stack that deep in a function that
+walks it recursively. Dropping a chain on the Rust backend does not: it releases
+the nodes in a loop.
 
 ## Optional values: `T?`
 

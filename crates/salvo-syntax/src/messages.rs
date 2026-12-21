@@ -6734,9 +6734,9 @@ messages! {
     /// A struct that contains itself.
     type_no_cycle_contains_itself = "type-no-cycle:contains-itself" (start: &dyn std::fmt::Display, field: &dyn std::fmt::Display, via: &dyn std::fmt::Display) => format!(
         "`{start}` contains itself through field `{field}`{via}, so a value of it would \
-         be infinitely large. Indirect through a container — `List<{start}>` holds any \
-         number of them, including none, and is how a tree or a linked structure is \
-         written"
+         be infinitely large. Indirect through an optional (`{start}?` ends in `None`) or \
+         a container (`List<{start}>` holds any number of them, including none): that is \
+         how a tree or a linked structure is written"
     );
 
     // [type-union]

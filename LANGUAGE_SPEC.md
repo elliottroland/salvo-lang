@@ -5184,13 +5184,14 @@ Conventions:
   recursive-types plan owed, built 2026-09-25): a field whose type reaches the
   struct again *without indirecting* makes an infinitely large value. The error
   sits at the declaration, names the field that closes the cycle and the path it
-  took, and names the remedy — indirect through a container.
+  took, and names the remedy — indirect through an optional or a container.
   * Cycle edges are the ones that lay a value out **inline**: a field of struct
-    type, a tuple element, a union arm, a nullable's inner type, an alias
+    type, a tuple element, a union arm, an alias
     expansion, and a type argument a generic struct *stores* inline
     (`Wrapper<Looped>` where `Wrapper<T>` has `value: T`), or a generic union or alias
     stores in an arm (`Result<Seed, Outcome>` inside `Outcome`).
-  * Not edges, because each indirects already: `List`, `Set`, `Map`, an array,
+  * Not edges, because each indirects already: an optional of one payload
+    [type-no-cycle-optional], `List`, `Set`, `Map`, an array,
     a fn type, and a `proj` field. So `struct Tree { kids: List<Tree> }` is how
     a tree is written, a mutually recursive pair through containers is legal,
     and a generic whose parameter sits *inside* a container is too
@@ -5198,10 +5199,21 @@ Conventions:
     name-based container test got wrong on the first attempt.
   * Why it is owed: Kotlin compiled such a struct (its fields are references)
     while Rust failed downstream with a raw E0072 and no Salvo diagnostic —
-    a [backend-never-wrong] hole. The *feature* (a boxing rule that would make
-    recursive types work) is separate and unscheduled; the refusal is honest
-    either way. Two pre-existing tests used a recursive struct as an
-    incidental fixture, which is how casually the hole was being relied on.
+    a [backend-never-wrong] hole. Two pre-existing tests used a recursive struct
+    as an incidental fixture, which is how casually the hole was being relied on.
+* [type-no-cycle-optional] **A struct may reach itself through an optional**
+  (user decision 2026-12-21): the cycle check treats `T?`, a union of one value
+  arm and `None` (`T | None`), and an alias of either, as an indirection, so
+  `struct Link { value: Int, next: Link? }` and a mutually recursive pair with
+  one optional on the way round are accepted. Every path back to the struct must
+  go through an optional: one direct, union-arm or tuple path is still
+  [type-no-cycle]. The optional's payload must be one type: `T?` where `T` is
+  (or aliases) a union with several value arms stays refused, since a backend
+  spells that as one enum beside `None` and has no pointer to put at the
+  optional. A `List`, array or `Map` stays an indirection as before.
+  * Kotlin needs nothing: every field is a nullable reference. Rust holds the
+    struct behind a `Box` [rs-recursive-struct]. Equality, hashing and
+    printing recurse one level per node on both backends.
 * [struct-mut] `struct Name canbe Mut { ... }` opts a struct into the `Mut`
   auto-qualifier; only `Mut Name` values may have fields assigned.
   * `Mut` is the only auto-qualifier.
