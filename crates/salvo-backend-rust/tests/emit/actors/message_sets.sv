@@ -4,8 +4,8 @@
 // [rs-union-enum] The set is `Parcel__Message`, a variant per message holding its struct, apart
 // from the struct of a message named `message`.
 //~ emits: pub enum Parcel__Message {
-//~|     Message(crate::ParcelMessage),
-//~|     Other(crate::ParcelOther),
+//~|     Message(crate::Parcel_Message),
+//~|     Other(crate::Parcel_Other),
 //~|}
 //~ !emits: crate::unions::Union
 actor effect Parcel {

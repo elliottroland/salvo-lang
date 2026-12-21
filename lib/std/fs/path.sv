@@ -1,6 +1,6 @@
 // Filesystem paths: the `Path` type and the operations that take one
 // apart and put one together (parent directory, file name, extension,
-// joining). Import it with `import std.fs.path`.
+// joining). Import it with `import std/fs/path/`.
 //
 // A `Path` is a value of its own rather than a `Str`, so a path cannot be
 // passed where other text is meant, nor the other way round. Every
@@ -43,7 +43,7 @@
 // let other = path("a/b") == path("a/b/")                // false
 // ```
 // @compilerrules [fs-path-type]
-export struct Path : Hashed<self> by auto {
+export struct Path : Hashed<self> by auto/ {
     value: Str
 }
 
@@ -79,7 +79,7 @@ export fn is_absolute(p: Path) [] -> Bool => p {
 // let c = join(path("/var"), "/etc")                     // /etc
 // ```
 // @compilerrules [fs-path-type]
-export fn join(p: Path, child: Str) [] -> Path => p, child {
+export fn Path.join(p: Path, child: Str) [] -> Path => p, child {
     if starts_with(child, "/") || is_empty(p.value) {
         return path(child)
     }
@@ -92,7 +92,7 @@ export fn join(p: Path, child: Str) [] -> Path => p, child {
 // [join] with a `Path` as the child: [p] with [child]'s segments beneath
 // it, and an absolute [child] replacing [p].
 // @compilerrules [fs-path-type]
-export fn join(p: Path, child: Path) [] -> Path => p, child {
+export fn Path.join_path(p: Path, child: Path) [] -> Path => p, child {
     return join(p, child.value)
 }
 

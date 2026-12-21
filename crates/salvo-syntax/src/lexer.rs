@@ -213,7 +213,60 @@ impl<'s> Lexer<'s> {
             self.error(messages::name_reserved_trailing_underscore(&text), Span::new(start, self.offset()));
         }
         let kind = TokenKind::keyword(&text).unwrap_or(TokenKind::Ident(text));
+        if let TokenKind::Ident(head) = &kind {
+            if head.starts_with(|c: char| c.is_lowercase() || c == '_') && head != "_" && self.peek() == Some('/') {
+                let head = head.clone();
+                self.path(start, head);
+                return;
+            }
+        }
         self.push_here(kind, start);
+    }
+
+    /// [path-slash] The run `ident/ident…` after its first identifier: one
+    /// token, so spacing decides what a `/` is (`a/b` a name, `a / b` a
+    /// division). A segment that starts uppercase ends the run (`errors/
+    /// Cancelled`: a type), and a `/` that no identifier touches closes it
+    /// when what follows cannot start a division operand (`auto/ `).
+    fn path(&mut self, start: u32, head: String) {
+        let mut segments = vec![head];
+        let mut trailing = false;
+        while self.peek() == Some('/') {
+            let next = self.peek_at(1);
+            if next.is_some_and(|c| c.is_alphabetic() || c == '_') {
+                self.bump();
+                let seg_start = self.offset();
+                let mut seg = String::new();
+                while let Some(c) = self.peek() {
+                    if c.is_alphanumeric() || c == '_' {
+                        seg.push(c);
+                        self.bump();
+                    } else {
+                        break;
+                    }
+                }
+                // [name-reserved] A segment of a path is a name written too.
+                if !self.reserved_ok && crate::is_reserved_name(&seg) {
+                    self.error(messages::name_reserved_trailing_underscore(&seg), Span::new(seg_start, self.offset()));
+                }
+                let upper = seg.starts_with(|c: char| c.is_uppercase());
+                segments.push(seg);
+                if upper {
+                    break;
+                }
+            } else if next.is_none_or(|c| c.is_whitespace() || matches!(c, ')' | ',' | ']' | '}')) {
+                self.bump();
+                trailing = true;
+                break;
+            } else {
+                break;
+            }
+        }
+        if segments.len() == 1 && !trailing {
+            self.push_here(TokenKind::Ident(segments.pop().unwrap_or_default()), start);
+        } else {
+            self.push_here(TokenKind::Path { segments, trailing }, start);
+        }
     }
 
     /// Scans a numeric literal [type-lit-numeric]: `1` (`Int`), `1L` (`Long`),
@@ -647,7 +700,7 @@ impl<'s> Lexer<'s> {
             ('*', _) => TokenKind::Star,
             ('/', _) => TokenKind::Slash,
             ('%', _) => TokenKind::Percent,
-            // [fn-overload-at] `add@core.list(x)`: which module's overload.
+            // [at-selector] Salvo has no `@`: the token exists to be refused by name.
             ('@', _) => TokenKind::At,
             // [stmt-line] Salvo has no statement separator. The error names
             // the fix, and the `;` reads as a line break, so the statement
@@ -738,6 +791,79 @@ mod tests {
                 TokenKind::Int { value: 1, long: false },
                 TokenKind::Dot,
                 TokenKind::Ident("size".into()),
+            ]
+        );
+    }
+
+    // [path-slash] An identifier, `/`, an identifier with no space is one
+    // module path; a division has its spaces.
+    #[test]
+    fn a_slash_between_touching_names_is_a_module_path() {
+        let path = |segments: &[&str], trailing: bool| TokenKind::Path { segments: segments.iter().map(|s| s.to_string()).collect(), trailing };
+        let (got, diags) = kinds("seq/map std/core/list/size errors/Cancelled shop/Person.cmp");
+        assert!(diags.is_empty(), "{diags:?}");
+        assert_eq!(
+            got,
+            vec![
+                path(&["seq", "map"], false),
+                path(&["std", "core", "list", "size"], false),
+                path(&["errors", "Cancelled"], false),
+                path(&["shop", "Person"], false),
+                TokenKind::Dot,
+                TokenKind::Ident("cmp".into()),
+            ]
+        );
+        let (got, _) = kinds("a / b");
+        assert_eq!(got, vec![TokenKind::Ident("a".into()), TokenKind::Slash, TokenKind::Ident("b".into())]);
+    }
+
+    // [path-slash] A digit or a bracket after the `/`, a bracket or a number
+    // before it, an uppercase head and a comment are no module path.
+    #[test]
+    fn a_slash_that_is_no_path_stays_a_division_or_a_comment() {
+        let (got, _) = kinds("a/2 a/(b) (a)/b 2/b a // c");
+        assert_eq!(
+            got,
+            vec![
+                TokenKind::Ident("a".into()),
+                TokenKind::Slash,
+                TokenKind::Int { value: 2, long: false },
+                TokenKind::Ident("a".into()),
+                TokenKind::Slash,
+                TokenKind::LParen,
+                TokenKind::Ident("b".into()),
+                TokenKind::RParen,
+                TokenKind::LParen,
+                TokenKind::Ident("a".into()),
+                TokenKind::RParen,
+                TokenKind::Slash,
+                TokenKind::Ident("b".into()),
+                TokenKind::Int { value: 2, long: false },
+                TokenKind::Slash,
+                TokenKind::Ident("b".into()),
+                TokenKind::Ident("a".into()),
+            ]
+        );
+        let (got, _) = kinds("a/b/c//d");
+        assert_eq!(got, vec![TokenKind::Path { segments: vec!["a".into(), "b".into(), "c".into()], trailing: false }]);
+        let (got, _) = kinds("x/*");
+        assert_eq!(got, vec![TokenKind::Ident("x".into()), TokenKind::Slash, TokenKind::Star]);
+        let (got, _) = kinds("A/b");
+        assert_eq!(got, vec![TokenKind::Ident("A".into()), TokenKind::Slash, TokenKind::Ident("b".into())]);
+    }
+
+    // [path-slash] A `/` no identifier touches on the right closes the path
+    // where a module stands alone.
+    #[test]
+    fn a_trailing_slash_closes_the_path() {
+        let (got, _) = kinds("auto/ std/json/\nb/)");
+        assert_eq!(
+            got,
+            vec![
+                TokenKind::Path { segments: vec!["auto".into()], trailing: true },
+                TokenKind::Path { segments: vec!["std".into(), "json".into()], trailing: true },
+                TokenKind::Path { segments: vec!["b".into()], trailing: true },
+                TokenKind::RParen,
             ]
         );
     }

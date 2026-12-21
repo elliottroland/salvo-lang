@@ -156,14 +156,14 @@ handler Counting() [Log] for Counter {
         out.send(sum)
     }
 }
-handler Caching() [Counter] for Counter {
+handler Caching() [inner: Counter] for Counter {
     mailbox { capacity: 1 }
 
     send fn bump(n: Int) {
-        bump(n)
+        inner.bump(n)
     }
     send fn total(out: Reply<Int>) {
-        total(replyto! answered(out))
+        inner.total(replyto! answered(out))
     }
     send fn answered(out: Reply<Int>, n: Int) => !out {
         out.send(n)

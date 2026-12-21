@@ -91,10 +91,9 @@ fn spelled(name: &str) -> (&'static str, bool) {
 /// [op-unique-shape] Which unique shape `f` has, if any: a row's name, its
 /// explicit arity, and its return type where the row names one
 /// (`written_ret_is` says whether a written type is std's scalar of a name).
-/// A type-named fn (`fn Mut List<T>(…)`) is a constructor, never a shape.
 fn shape_of(f: &FnDecl, written_ret_is: &dyn Fn(&Type, &str) -> bool) -> Option<&'static str> {
-    let (name, arity, ret) = SHAPES.iter().find(|(n, _, _)| *n == f.name.name)?;
-    if f.type_name.is_some() || f.params.iter().filter(|p| !p.implicit).count() != *arity {
+    let (name, arity, ret) = SHAPES.iter().find(|(n, _, _)| *n == shape_name(f))?;
+    if f.params.iter().filter(|p| !p.implicit).count() != *arity {
         return None;
     }
     let fits = match ret {
@@ -103,6 +102,17 @@ fn shape_of(f: &FnDecl, written_ret_is: &dyn Fn(&Type, &str) -> bool) -> Option<
         Ret::Next => f.return_type.as_ref().is_some_and(is_next_return),
     };
     fits.then_some(*name)
+}
+
+/// [obligation-by] The name a shape is read from: a clause's stamp is written in
+/// its type's namespace (`Point.cmp`), and it is the shape `cmp`. A written
+/// dotted head (`fn Point.cmp`) is an ordinary function about the type and has
+/// no shape.
+fn shape_name(f: &FnDecl) -> &str {
+    match &f.stamped {
+        Some(st) if st.site == f.span => f.name.name.strip_prefix(st.at_type.as_str()).and_then(|r| r.strip_prefix('.')).unwrap_or(&f.name.name),
+        _ => &f.name.name,
+    }
 }
 
 /// `T?`, `T` anything.
@@ -704,7 +714,7 @@ impl Ctx<'_, '_> {
         generics.extend(f.generic_canbe.iter().map(|(g, _)| g.name.as_str()));
         let explicit: Vec<String> =
             f.params.iter().filter(|p| !p.implicit).map(|p| p.ty.to_string()).collect();
-        let sig = format!("{}({})", f.name.name, explicit.join(", "));
+        let sig = format!("{}({})", shape_name(f), explicit.join(", "));
         let (ops, plural) = spelled(shape);
         let message = match self.home(&first.ty, file, &generics, 0) {
             Home::Unknown => return,
@@ -825,7 +835,7 @@ pub fn check_program<'p>(
                 }
                 Item::Qualifier(q) => {
                     let outer: Vec<&str> = q.generics.iter().map(|g| g.name.as_str()).collect();
-                    for f in &q.fns {
+                    if let Some(f) = &q.qualifies {
                         ctx.check(file, f, &outer, errors, &mut refused);
                     }
                 }

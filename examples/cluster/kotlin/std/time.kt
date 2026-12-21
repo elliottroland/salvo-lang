@@ -11,6 +11,27 @@ object __Codec_Duration_ : salvo.WireCodec<Duration> {
     override fun dec(inp: salvo.WireIn): Duration = Duration(salvo.LongCodec.dec(inp))
 }
 
+fun Duration_cmp(a: Duration, b: Duration): Int {
+    val c: Int = (a.nanos).compareTo(b.nanos)
+    if ((c != 0)) {
+        return c
+    }
+    return 0
+}
+
+fun Duration_hash(value: Duration): Long {
+    var h: Long = 17L
+    h = salvo.std.core.compare.mixHash(h, (value.nanos).hashCode().toLong())
+    return h
+}
+
+fun Duration_eq(a: Duration, b: Duration): Boolean {
+    if (!(((a.nanos) == (b.nanos)))) {
+        return false
+    }
+    return true
+}
+
 data class Instant(
     val nanos: Long,
 )
@@ -22,6 +43,27 @@ object __Codec_Instant_ : salvo.WireCodec<Instant> {
     override fun dec(inp: salvo.WireIn): Instant = Instant(salvo.LongCodec.dec(inp))
 }
 
+fun Instant_cmp(a: Instant, b: Instant): Int {
+    val c: Int = (a.nanos).compareTo(b.nanos)
+    if ((c != 0)) {
+        return c
+    }
+    return 0
+}
+
+fun Instant_hash(value: Instant): Long {
+    var h: Long = 17L
+    h = salvo.std.core.compare.mixHash(h, (value.nanos).hashCode().toLong())
+    return h
+}
+
+fun Instant_eq(a: Instant, b: Instant): Boolean {
+    if (!(((a.nanos) == (b.nanos)))) {
+        return false
+    }
+    return true
+}
+
 data class Tick(
     val nanos: Long,
 )
@@ -31,6 +73,27 @@ object __Codec_Tick_ : salvo.WireCodec<Tick> {
         salvo.LongCodec.enc(v.nanos, out)
     }
     override fun dec(inp: salvo.WireIn): Tick = Tick(salvo.LongCodec.dec(inp))
+}
+
+fun Tick_cmp(a: Tick, b: Tick): Int {
+    val c: Int = (a.nanos).compareTo(b.nanos)
+    if ((c != 0)) {
+        return c
+    }
+    return 0
+}
+
+fun Tick_hash(value: Tick): Long {
+    var h: Long = 17L
+    h = salvo.std.core.compare.mixHash(h, (value.nanos).hashCode().toLong())
+    return h
+}
+
+fun Tick_eq(a: Tick, b: Tick): Boolean {
+    if (!(((a.nanos) == (b.nanos)))) {
+        return false
+    }
+    return true
 }
 
 fun nanos(n: Long): Duration {
@@ -73,11 +136,11 @@ fun toSeconds(d: Duration): Long {
     return (d.nanos / 1000000000L)
 }
 
-fun plus__Duration_Duration_(d1: Duration, d2: Duration): Duration {
+fun Duration_plus(d1: Duration, d2: Duration): Duration {
     return Duration(nanos = (d1.nanos + d2.nanos))
 }
 
-fun minus__Duration_Duration_(d1: Duration, d2: Duration): Duration {
+fun Duration_minus(d1: Duration, d2: Duration): Duration {
     return Duration(nanos = (d1.nanos - d2.nanos))
 }
 
@@ -136,27 +199,27 @@ fun toEpochSecond(at: Instant): Long {
     return (at.nanos / 1000000000L)
 }
 
-fun between__Instant_Instant_(start: Instant, end: Instant): Duration {
+fun Instant_between(start: Instant, end: Instant): Duration {
     return Duration(nanos = (end.nanos - start.nanos))
 }
 
-fun between__Tick_Tick_(start: Tick, end: Tick): Duration {
+fun Tick_between(start: Tick, end: Tick): Duration {
     return Duration(nanos = (end.nanos - start.nanos))
 }
 
-fun plus__Instant_Duration_(at: Instant, d: Duration): Instant {
+fun Instant_plus(at: Instant, d: Duration): Instant {
     return Instant(nanos = (at.nanos + d.nanos))
 }
 
-fun minus__Instant_Duration_(at: Instant, d: Duration): Instant {
+fun Instant_minus(at: Instant, d: Duration): Instant {
     return Instant(nanos = (at.nanos - d.nanos))
 }
 
-fun plus__Tick_Duration_(at: Tick, d: Duration): Tick {
+fun Tick_plus(at: Tick, d: Duration): Tick {
     return Tick(nanos = (at.nanos + d.nanos))
 }
 
-fun minus__Tick_Duration_(at: Tick, d: Duration): Tick {
+fun Tick_minus(at: Tick, d: Duration): Tick {
     return Tick(nanos = (at.nanos - d.nanos))
 }
 
@@ -203,7 +266,7 @@ class __Mon_Clock_(
 }
 
 fun elapsed(ticker_: Ticker, since: Tick): Duration {
-    return salvo.std.time.between__Tick_Tick_(since, ticker_.tick())
+    return salvo.std.time.Tick_between(since, ticker_.tick())
 }
 
 class DefaultTicker : Ticker {
@@ -363,14 +426,14 @@ class ManualTime : Timer, TimerCtl {
             }
             val at: Int = __subject__1_!!
             val deadline: Long = kotlin.run {
-                val __pick1_: Long? = salvo.std.core.list.getPlatform_(deadlines, at)
+                val __pick1_: Long? = salvo.std.core.list.List_get_platform_(deadlines, at)
                 when {
                     (__pick1_ != null) -> {
                         val __kept1_: Long = __pick1_!!
                         __kept1_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.time:694:55")
+                        throw AssertionError("salvo: unreachable at std/time:694:55")
                     }
                 }
             }
@@ -435,14 +498,14 @@ fun earliestDue(deadlines: List<Long>, target: Long): Int? {
             break
         }
         val at: Long = kotlin.run {
-            val __pick2_: Long? = salvo.std.core.list.getPlatform_(deadlines, i)
+            val __pick2_: Long? = salvo.std.core.list.List_get_platform_(deadlines, i)
             when {
                 (__pick2_ != null) -> {
                     val __kept2_: Long = __pick2_!!
                     __kept2_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.time:719:44")
+                    throw AssertionError("salvo: unreachable at std/time:719:44")
                 }
             }
         }
@@ -456,69 +519,6 @@ fun earliestDue(deadlines: List<Long>, target: Long): Int? {
         return null
     }
     return best
-}
-
-fun cmp__Duration_Duration_(a: Duration, b: Duration): Int {
-    val c: Int = (a.nanos).compareTo(b.nanos)
-    if ((c != 0)) {
-        return c
-    }
-    return 0
-}
-
-fun hash__Duration_(value: Duration): Long {
-    var h: Long = 17L
-    h = salvo.std.core.compare.mixHash(h, (value.nanos).hashCode().toLong())
-    return h
-}
-
-fun eq__Duration_Duration_(a: Duration, b: Duration): Boolean {
-    if (!(((a.nanos) == (b.nanos)))) {
-        return false
-    }
-    return true
-}
-
-fun cmp__Instant_Instant_(a: Instant, b: Instant): Int {
-    val c: Int = (a.nanos).compareTo(b.nanos)
-    if ((c != 0)) {
-        return c
-    }
-    return 0
-}
-
-fun hash__Instant_(value: Instant): Long {
-    var h: Long = 17L
-    h = salvo.std.core.compare.mixHash(h, (value.nanos).hashCode().toLong())
-    return h
-}
-
-fun eq__Instant_Instant_(a: Instant, b: Instant): Boolean {
-    if (!(((a.nanos) == (b.nanos)))) {
-        return false
-    }
-    return true
-}
-
-fun cmp__Tick_Tick_(a: Tick, b: Tick): Int {
-    val c: Int = (a.nanos).compareTo(b.nanos)
-    if ((c != 0)) {
-        return c
-    }
-    return 0
-}
-
-fun hash__Tick_(value: Tick): Long {
-    var h: Long = 17L
-    h = salvo.std.core.compare.mixHash(h, (value.nanos).hashCode().toLong())
-    return h
-}
-
-fun eq__Tick_Tick_(a: Tick, b: Tick): Boolean {
-    if (!(((a.nanos) == (b.nanos)))) {
-        return false
-    }
-    return true
 }
 
 

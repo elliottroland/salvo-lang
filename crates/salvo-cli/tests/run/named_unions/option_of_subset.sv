@@ -4,7 +4,7 @@
 // of the ceiling (it tested none, `matches!(value, )` on Rust).
 
 //--- a_pick_over_an_optional_of_a_written_subset
-import std.throw.Throw
+import std/throw/Throw
 
 struct Bad { message: Str }
 

@@ -6,339 +6,204 @@ module main
 
 struct Tool wire {
   verbose: Bool
-  command: (Serve@main | Fetch@main)?
+  command: (main/Serve | main/Fetch)?
 }
 
-struct Serve wire {
-  net: Net@main
-  port: Int = 8080
-  output: Str = "text"
-  tls: Tls@main?
-  files: List<Str>
-}
-
-struct Net wire {
-  host: Str = "127.0.0.1"
-  workers: Int?
-}
-
-struct Tls wire {
-  cert: Str
-  key: Str
-}
-
-struct Fetch wire {
-  source: FromUrl@main | FromFile@main | FromStdin@main
-  header: List<Str>
-}
-
-struct FromUrl wire {
-  url: Str
-  timeout: Int = 30
-}
-
-struct FromFile wire {
-  file: Str
-}
-
-struct FromStdin wire {
-}
-
-fn describe@main(lent t: Tool@main) -> Str {
-  bind#1 let c: (Serve@main | Fetch@main)? = read t.command
-  value switch#2 read c {
-    arm#0 (arm 0) {
-      narrow#3[switch#2.arm#0] c_serve: Serve@main in c = c
-      bind#4 let tls: (Tls@main in c)? = held(read c_serve.tls)
-      bind#8 let secure: Str = branch#5 cond#0 check#6 (read tls is arm 0) {
-        narrow#7[check#6] tls_some: Tls@main in c = tls
-        value concat("tls ", read tls_some.cert)
-      } else {
-        value "plain"
-      }
-      return concat("serve ", call join@std.core.string(read c_serve.files, ","), " on ", read c_serve.net.host, ":", call to_str(Int)@std.core.basic(read c_serve.port), " as ", read c_serve.output, ", ", read secure, ", ", call to_str(Int)@std.core.basic(switch#9 read c_serve.net.workers {
-        arm#0 (arm 0) {
-          narrow#10[switch#9.arm#0] __kept1_: Int = c_serve.net.workers
-          value read __kept1_
-        }
-        arm#1 (else) {
-          value 1
-        }
-      }), " worker(s)")
-    }
-    arm#1 (arm 1) {
-      narrow#11[switch#2.arm#1] c_fetch: Fetch@main in c = c
-      bind#12 let s: FromUrl@main | FromFile@main | FromStdin@main = read c_fetch.source
-      bind#17 let from: Str = switch#13 read s {
-        arm#0 (arm 0) {
-          narrow#14[switch#13.arm#0] s_fromurl: FromUrl@main in s = s
-          value concat(read s_fromurl.url, " (timeout ", call to_str(Int)@std.core.basic(read s_fromurl.timeout), "s)")
-        }
-        arm#1 (arm 1) {
-          narrow#15[switch#13.arm#1] s_fromfile: FromFile@main in s = s
-          value concat("file ", read s_fromfile.file)
-        }
-        arm#2 (arm 2) {
-          narrow#16[switch#13.arm#2] s~1: FromStdin@main = s
-          value "standard input"
-        }
-        arm#3 (else) {
-          unreachable("unhandled union arm") at main:108:24
-        }
-      }
-      return concat("fetch ", read from, " with ", call to_str(Int)@std.core.basic(call size@std.core.list<Str>(read c_fetch.header)), " header(s)")
-    }
-    arm#2 (none) {
-      return "nothing to do"
-    }
-    arm#3 (else) {
-      unreachable("unhandled union arm") at main:96:5
-    }
-  }
-}
-
-fn show@main(lent console_: Console; lent line: List<Str>) -> None {
-  call println(Str)@std.core.console(read console_, concat("$ tool ", call join@std.core.string(read line, " ")))
-  bind#1 let r: Tool@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call parse_args@std.args<Tool@main>(read line, fn arg_spec()@main, fn from_found(Found)@main)
-  switch#2 read r {
-    arm#0 (arm 0) {
-      narrow#3[switch#2.arm#0] r_ok: Tool@main = r
-      bind#5 let loud: Str = branch#4 cond#0 read r_ok.verbose {
-        value " (verbose)"
-      } else {
-        value ""
-      }
-      call println(Str)@std.core.console(read console_, concat("  ", call describe@main(read r_ok), read loud))
-    }
-    arm#1 (arm 1) {
-      narrow#6[switch#2.arm#1] r_err: List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = r
-      foreach#7 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in r_err) in read r_err {
-        bind#8 let one: UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested = call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e)
-        branch#9 cond#0 check#10 (read one is arm 10) {
-          narrow#11[check#10] one_helprequested: HelpRequested = one
-          member print@Console(read console_, read one_helprequested.text)
-        } else {
-          call println(Str)@std.core.console(read console_, concat("  error: ", call message@std.args(read one)))
-        }
-      }
-    }
-    arm#2 (else) {
-      unreachable("unhandled union arm") at main:132:5
-    }
-  }
-}
-
-fn main@main() -> None {
-  bind#1 let __use~1: StdConsole = construct StdConsole { }
-  bind#2 let __handle~2: Console = read __use~1
-  bind#3 let __use~3: HostArgs = construct HostArgs { }
-  bind#4 let __handle~4: Args = read __use~3
-  bind#5 let __use~5: HostProcess = construct HostProcess { }
-  bind#6 let __handle~6: Process = read __use~5
-  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("serve", array[Array<Str>]("-p", "80", "index.html", "app.js")))
-  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("-v", array[Array<Str>]("serve", "--host=0.0.0.0", "--workers", "4", "--cert", "c.pem", "--key", "k.pem", "--output", "json", "site")))
-  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("fetch", array[Array<Str>]("--url", "https://example.com", "--header", "Accept: text/html", "--header", "X-Id: 7")))
-  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("fetch", array[Array<Str>]("--from-stdin")))
-  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("serve", array[Array<Str>]("-p", "0", "--output", "xml", "--cert", "c.pem")))
-  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("fetch", array[Array<Str>]("--url", "u", "--file", "f")))
-  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("deploy", array[Array<Str>]()))
-  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("--help", array[Array<Str>]()))
-  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("serve", array[Array<Str>]("--help")))
-  bind#7 let tool: Tool@main = call args_or_exit@std.args<Tool@main>(read __handle~2, read __handle~6, member args@Args(read __handle~4), fn arg_spec()@main, fn from_found(Found)@main)
-  call println(Str)@std.core.console(read __handle~2, concat("argv: ", call describe@main(read tool)))
-}
-
-union ServeOrFetch = Serve@main | Fetch@main
-
-union InputSource = FromUrl@main | FromFile@main | FromStdin@main
-
-fn arg_spec()@main() -> Spec<Tool@main> {
-  bind#1 let opts: Mut List<OptSpec> = call Mut_List()@std.core.list<OptSpec>()
-  bind#2 let args: Mut List<ArgSpec> = call Mut_List()@std.core.list<ArgSpec>()
-  bind#3 let groups: Mut List<GroupSpec> = call Mut_List()@std.core.list<GroupSpec>()
-  bind#4 let commands: Mut List<CmdSpec> = call Mut_List()@std.core.list<CmdSpec>()
+fn main/Tool.arg_spec() -> Spec<main/Tool> {
+  bind#1 let opts: Mut List<OptSpec> = call std/core/list/List.Mut.new_empty<OptSpec>()
+  bind#2 let args: Mut List<ArgSpec> = call std/core/list/List.Mut.new_empty<ArgSpec>()
+  bind#3 let groups: Mut List<GroupSpec> = call std/core/list/List.Mut.new_empty<GroupSpec>()
+  bind#4 let commands: Mut List<CmdSpec> = call std/core/list/List.Mut.new_empty<CmdSpec>()
   bind#5 let command_required: Bool = false
   bind#6 let command_fields: Int = 0
   bind#7 let required: Bool = false
   bind#8 let many: Bool = false
   bind#9 let switch: Bool = false
   bind#10 let default_text: Str? = none[None]
-  bind#11 let choices: Mut List<Str> = call Mut_List()@std.core.list<Str>()
+  bind#11 let choices: Mut List<Str> = call std/core/list/List.Mut.new_empty<Str>()
   bind#12 let exclusive: Bool = false
   assign switch = true
   branch#13 cond#0 read exclusive {
-    call add_one@std.args(read groups, "verbose", read required, present("Print more."))
+    call std/args/add_one(read groups, "verbose", read required, present("Print more."))
   }
   bind#14 let short: Char? = none[None]
   assign short = present('v')
   narrow#15[after branch#13.cond#0] short~1: Char = short
   bind#16 let opt: OptSpec = construct OptSpec { field: "verbose", short: present(!read short~1), takes_value: !(read switch), repeats: read many, required: (read required && !(read exclusive)), help: present("Print more."), default_text: !read default_text, choices: drop_mut(!read choices), group: none[None] }
-  branch#17 cond#0 (!(read exclusive) || !(call is_empty@std.core.list<Str>(read opt.choices))) {
-    call add@std.core.list<OptSpec>(read opts, !read opt)
+  branch#17 cond#0 (!(read exclusive) || !(call std/core/list/is_empty<Str>(read opt.choices))) {
+    call std/core/list/add<OptSpec>(read opts, !read opt)
   }
   assign command_fields = (read command_fields + 1)
-  bind#18 let child: Spec<Serve@main> = call arg_spec()@main()
-  call add@std.core.list<CmdSpec>(read commands, construct CmdSpec { name: call copy@std.core.basic<Str>(read child.name), about: call copy@std.core.basic<Str?>(read child.about) })
-  bind#19 let child~2: Spec<Fetch@main> = call arg_spec()@main()
-  call add@std.core.list<CmdSpec>(read commands, construct CmdSpec { name: call copy@std.core.basic<Str>(read child~2.name), about: call copy@std.core.basic<Str?>(read child~2.about) })
-  bind#20 let name: Str = call command_name@std.args("Tool")
-  return construct Spec<Tool@main> { name: !read name, about: present("A toy file server."), opts: drop_mut(!read opts), args: drop_mut(!read args), groups: drop_mut(!read groups), commands: drop_mut(!read commands), command_required: read command_required, command_fields: read command_fields }
+  bind#18 let child: Spec<main/Serve> = call main/Serve.arg_spec()
+  call std/core/list/add<CmdSpec>(read commands, construct CmdSpec { name: call std/core/basic/copy<Str>(read child.name), about: call std/core/basic/copy<Str?>(read child.about) })
+  bind#19 let child~2: Spec<main/Fetch> = call main/Fetch.arg_spec()
+  call std/core/list/add<CmdSpec>(read commands, construct CmdSpec { name: call std/core/basic/copy<Str>(read child~2.name), about: call std/core/basic/copy<Str?>(read child~2.about) })
+  bind#20 let name: Str = call std/args/command_name("Tool")
+  return construct Spec<main/Tool> { name: !read name, about: present("A toy file server."), opts: drop_mut(!read opts), args: drop_mut(!read args), groups: drop_mut(!read groups), commands: drop_mut(!read commands), command_required: read command_required, command_fields: read command_fields }
 }
 
-fn from_found(Found)@main(lent found: Found) -> Tool@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
-  bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call Mut_List()@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
+fn main/Tool.from_found(lent found: Found) -> main/Tool | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
+  bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call std/core/list/List.Mut.new_empty<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
   foreach#2 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in found) in read found.errors {
-    call add@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
+    call std/core/list/add<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call std/core/basic/copy<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
   }
-  bind#3 let s: Spec<Serve@main> = call arg_spec()@main()
-  branch#4 cond#0 call is_command@std.args(read found, read s.name) {
-    bind#5 let r: Serve@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call parse_named@std.args<Serve@main>(read found.rest, present(call copy@std.core.basic<Str>(read found.path)), fn arg_spec()@main, fn from_found(Found)@main)
-    call group_errors@std.args<Serve@main>(read errors, !read r, 0)
+  bind#3 let s: Spec<main/Serve> = call main/Serve.arg_spec()
+  branch#4 cond#0 call std/args/is_command(read found, read s.name) {
+    bind#5 let r: main/Serve | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call std/args/parse_named<main/Serve>(read found.rest, present(call std/core/basic/copy<Str>(read found.path)), fn main/Serve.arg_spec, fn main/Serve.from_found)
+    call std/args/group_errors<main/Serve>(read errors, !read r, 0)
   }
-  bind#6 let s~1: Spec<Fetch@main> = call arg_spec()@main()
-  branch#7 cond#0 call is_command@std.args(read found, read s~1.name) {
-    bind#8 let r: Fetch@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call parse_named@std.args<Fetch@main>(read found.rest, present(call copy@std.core.basic<Str>(read found.path)), fn arg_spec()@main, fn from_found(Found)@main)
-    call group_errors@std.args<Fetch@main>(read errors, !read r, 0)
+  bind#6 let s~1: Spec<main/Fetch> = call main/Fetch.arg_spec()
+  branch#7 cond#0 call std/args/is_command(read found, read s~1.name) {
+    bind#8 let r: main/Fetch | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call std/args/parse_named<main/Fetch>(read found.rest, present(call std/core/basic/copy<Str>(read found.path)), fn main/Fetch.arg_spec, fn main/Fetch.from_found)
+    call std/args/group_errors<main/Fetch>(read errors, !read r, 0)
   }
-  branch#9 cond#0 call NonEmpty.qualifies@std.core.nonempty<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn size@std.core.list) {
-    return make_union[Tool@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<Tool, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
+  branch#9 cond#0 call std/core/nonempty/NonEmpty.qualifies<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn std/core/list/size) {
+    return make_union[main/Tool | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<Tool, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
   }
-  return make_union[Tool@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<Tool, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct Tool@main { verbose: call eval@std.args<Bool>(lambda() -> Bool captures [found] {
-    return call given@std.args(read found, "verbose")
-  }), command: call eval@std.args<(Serve@main | Fetch@main)?>(lambda() -> (Serve@main | Fetch@main)? captures [found] {
-    bind#10 let s: Spec<Serve@main> = call arg_spec()@main()
-    branch#11 cond#0 call is_command@std.args(read found, read s.name) {
-      return make_union[(Serve@main | Fetch@main)?]#0(call built@std.args<Serve@main>(call parse_named@std.args<Serve@main>(read found.rest, present(call copy@std.core.basic<Str>(read found.path)), fn arg_spec()@main, fn from_found(Found)@main)))
+  return make_union[main/Tool | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<Tool, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct main/Tool { verbose: call std/args/eval<Bool>(lambda() -> Bool captures [found] {
+    return call std/args/given(read found, "verbose")
+  }), command: call std/args/eval<(main/Serve | main/Fetch)?>(lambda() -> (main/Serve | main/Fetch)? captures [found] {
+    bind#10 let s: Spec<main/Serve> = call main/Serve.arg_spec()
+    branch#11 cond#0 call std/args/is_command(read found, read s.name) {
+      return make_union[(main/Serve | main/Fetch)?]#0(call std/args/built<main/Serve>(call std/args/parse_named<main/Serve>(read found.rest, present(call std/core/basic/copy<Str>(read found.path)), fn main/Serve.arg_spec, fn main/Serve.from_found)))
     }
-    bind#12 let s~2: Spec<Fetch@main> = call arg_spec()@main()
-    branch#13 cond#0 call is_command@std.args(read found, read s~2.name) {
-      return make_union[(Serve@main | Fetch@main)?]#1(call built@std.args<Fetch@main>(call parse_named@std.args<Fetch@main>(read found.rest, present(call copy@std.core.basic<Str>(read found.path)), fn arg_spec()@main, fn from_found(Found)@main)))
+    bind#12 let s~2: Spec<main/Fetch> = call main/Fetch.arg_spec()
+    branch#13 cond#0 call std/args/is_command(read found, read s~2.name) {
+      return make_union[(main/Serve | main/Fetch)?]#1(call std/args/built<main/Fetch>(call std/args/parse_named<main/Fetch>(read found.rest, present(call std/core/basic/copy<Str>(read found.path)), fn main/Fetch.arg_spec, fn main/Fetch.from_found)))
     }
     return none[None]
   }) })
 }
 
-fn arg_spec()@main() -> Spec<Serve@main> {
-  bind#1 let opts: Mut List<OptSpec> = call Mut_List()@std.core.list<OptSpec>()
-  bind#2 let args: Mut List<ArgSpec> = call Mut_List()@std.core.list<ArgSpec>()
-  bind#3 let groups: Mut List<GroupSpec> = call Mut_List()@std.core.list<GroupSpec>()
-  bind#4 let commands: Mut List<CmdSpec> = call Mut_List()@std.core.list<CmdSpec>()
+struct Serve wire {
+  net: main/Net
+  port: Int = 8080
+  output: Str = "text"
+  tls: main/Tls?
+  files: List<Str>
+}
+
+fn main/Serve.arg_spec() -> Spec<main/Serve> {
+  bind#1 let opts: Mut List<OptSpec> = call std/core/list/List.Mut.new_empty<OptSpec>()
+  bind#2 let args: Mut List<ArgSpec> = call std/core/list/List.Mut.new_empty<ArgSpec>()
+  bind#3 let groups: Mut List<GroupSpec> = call std/core/list/List.Mut.new_empty<GroupSpec>()
+  bind#4 let commands: Mut List<CmdSpec> = call std/core/list/List.Mut.new_empty<CmdSpec>()
   bind#5 let command_required: Bool = false
   bind#6 let command_fields: Int = 0
-  bind#7 let child: Spec<Net@main> = call arg_spec()@main()
-  call merge_group@std.args<Net@main>(read opts, read groups, read child, "net", "flat", none[None])
+  bind#7 let child: Spec<main/Net> = call main/Net.arg_spec()
+  call std/args/merge_group<main/Net>(read opts, read groups, read child, "net", "flat", none[None])
   bind#8 let required: Bool = false
   bind#9 let many: Bool = false
   bind#10 let switch: Bool = false
   bind#11 let default_text: Str? = none[None]
-  bind#12 let choices: Mut List<Str> = call Mut_List()@std.core.list<Str>()
+  bind#12 let choices: Mut List<Str> = call std/core/list/List.Mut.new_empty<Str>()
   bind#13 let exclusive: Bool = false
-  assign default_text = present(concat(call to_str(Int)@std.core.basic(branch#15 cond#0 true {
+  assign default_text = present(concat(call std/core/basic/Int.to_str(branch#15 cond#0 true {
     bind#14 let __default~1: Int = 8080
-    assert(call InRange.qualifies@std.core.range(read __default~1, 1, 65535), "the default for field `port` is not `InRange(1, 65535) Int`") at main:36:16
+    assert(call std/core/range/InRange.qualifies(read __default~1, 1, 65535), "the default for field `port` is not `InRange(1, 65535) Int`") at main:36:16
     value !read __default~1
   })))
   branch#16 cond#0 read exclusive {
-    call add_one@std.args(read groups, "port", read required, present("Port to listen on."))
+    call std/args/add_one(read groups, "port", read required, present("Port to listen on."))
   }
   bind#17 let short: Char? = none[None]
   assign short = present('p')
   narrow#18[after branch#16.cond#0] short~2: Char = short
   narrow#19[after branch#16.cond#0] default_text~3: Str = default_text
   bind#20 let opt: OptSpec = construct OptSpec { field: "port", short: present(!read short~2), takes_value: !(read switch), repeats: read many, required: (read required && !(read exclusive)), help: present("Port to listen on."), default_text: present(!read default_text~3), choices: drop_mut(!read choices), group: none[None] }
-  branch#21 cond#0 (!(read exclusive) || !(call is_empty@std.core.list<Str>(read opt.choices))) {
-    call add@std.core.list<OptSpec>(read opts, !read opt)
+  branch#21 cond#0 (!(read exclusive) || !(call std/core/list/is_empty<Str>(read opt.choices))) {
+    call std/core/list/add<OptSpec>(read opts, !read opt)
   }
   bind#22 let required~4: Bool = false
   bind#23 let many~5: Bool = false
   bind#24 let switch~6: Bool = false
   bind#25 let default_text~7: Str? = none[None]
-  bind#26 let choices~8: Mut List<Str> = call Mut_List()@std.core.list<Str>()
+  bind#26 let choices~8: Mut List<Str> = call std/core/list/List.Mut.new_empty<Str>()
   bind#27 let exclusive~9: Bool = false
   assign default_text~7 = present(concat("text"))
-  call add@std.core.list<Str>(read choices~8, call literal_text@std.args("\"json\""))
-  call add@std.core.list<Str>(read choices~8, call literal_text@std.args("\"text\""))
+  call std/core/list/add<Str>(read choices~8, call std/args/literal_text("\"json\""))
+  call std/core/list/add<Str>(read choices~8, call std/args/literal_text("\"text\""))
   branch#28 cond#0 read exclusive~9 {
-    call add_one@std.args(read groups, "output", read required~4, present("Output format."))
+    call std/args/add_one(read groups, "output", read required~4, present("Output format."))
   }
   bind#29 let short~10: Char? = none[None]
   narrow#30[after branch#28.cond#0] default_text~11: Str = default_text~7
   bind#31 let opt~12: OptSpec = construct OptSpec { field: "output", short: !read short~10, takes_value: !(read switch~6), repeats: read many~5, required: (read required~4 && !(read exclusive~9)), help: present("Output format."), default_text: present(!read default_text~11), choices: drop_mut(!read choices~8), group: none[None] }
-  branch#32 cond#0 (!(read exclusive~9) || !(call is_empty@std.core.list<Str>(read opt~12.choices))) {
-    call add@std.core.list<OptSpec>(read opts, !read opt~12)
+  branch#32 cond#0 (!(read exclusive~9) || !(call std/core/list/is_empty<Str>(read opt~12.choices))) {
+    call std/core/list/add<OptSpec>(read opts, !read opt~12)
   }
-  bind#33 let child~13: Spec<Tls@main> = call arg_spec()@main()
-  call merge_group@std.args<Tls@main>(read opts, read groups, read child~13, "tls", "together", present("TLS (give both or neither)."))
+  bind#33 let child~13: Spec<main/Tls> = call main/Tls.arg_spec()
+  call std/args/merge_group<main/Tls>(read opts, read groups, read child~13, "tls", "together", present("TLS (give both or neither)."))
   bind#34 let required~14: Bool = false
   bind#35 let many~15: Bool = false
   bind#36 let switch~16: Bool = false
   bind#37 let default_text~17: Str? = none[None]
-  bind#38 let choices~18: Mut List<Str> = call Mut_List()@std.core.list<Str>()
+  bind#38 let choices~18: Mut List<Str> = call std/core/list/List.Mut.new_empty<Str>()
   bind#39 let exclusive~19: Bool = false
   assign many~15 = true
   assign required~14 = true
   branch#40 cond#0 read exclusive~19 {
-    call add_one@std.args(read groups, "files", read required~14, present("Files to serve."))
+    call std/args/add_one(read groups, "files", read required~14, present("Files to serve."))
   }
   bind#41 let short~20: Char? = none[None]
   bind#42 let opt~21: OptSpec = construct OptSpec { field: "files", short: !read short~20, takes_value: !(read switch~16), repeats: read many~15, required: (read required~14 && !(read exclusive~19)), help: present("Files to serve."), default_text: !read default_text~17, choices: drop_mut(!read choices~18), group: none[None] }
   branch#43 cond#0 read exclusive~19 {
     unreachable("positional `files` is a choice of option groups") at main:49:16
   }
-  call add@std.core.list<ArgSpec>(read args, construct ArgSpec { field: call copy@std.core.basic<Str>(read opt~21.field), help: call copy@std.core.basic<Str?>(read opt~21.help), required: read opt~21.required, many: read opt~21.repeats })
-  bind#44 let name: Str = call command_name@std.args("Serve")
-  return construct Spec<Serve@main> { name: !read name, about: present("Serve files over HTTP."), opts: drop_mut(!read opts), args: drop_mut(!read args), groups: drop_mut(!read groups), commands: drop_mut(!read commands), command_required: read command_required, command_fields: read command_fields }
+  call std/core/list/add<ArgSpec>(read args, construct ArgSpec { field: call std/core/basic/copy<Str>(read opt~21.field), help: call std/core/basic/copy<Str?>(read opt~21.help), required: read opt~21.required, many: read opt~21.repeats })
+  bind#44 let name: Str = call std/args/command_name("Serve")
+  return construct Spec<main/Serve> { name: !read name, about: present("Serve files over HTTP."), opts: drop_mut(!read opts), args: drop_mut(!read args), groups: drop_mut(!read groups), commands: drop_mut(!read commands), command_required: read command_required, command_fields: read command_fields }
 }
 
-fn from_found(Found)@main(lent found: Found) -> Serve@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
-  bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call Mut_List()@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
+fn main/Serve.from_found(lent found: Found) -> main/Serve | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
+  bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call std/core/list/List.Mut.new_empty<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
   foreach#2 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in found) in read found.errors {
-    call add@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
+    call std/core/list/add<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call std/core/basic/copy<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
   }
-  bind#3 let r: Net@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call from_found(Found)@main(read found)
-  call group_errors@std.args<Net@main>(read errors, !read r, call size@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read found.errors))
+  bind#3 let r: main/Net | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call main/Net.from_found(read found)
+  call std/args/group_errors<main/Net>(read errors, !read r, call std/core/list/size<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read found.errors))
   bind#4 let positional: Bool = false
-  bind#5 let shown: Str = call shown_name@std.args("port", read positional)
+  bind#5 let shown: Str = call std/args/shown_name("port", read positional)
   bind#6 let what: Str = "a valid value"
   assign what = "an integer"
-  call check_value@std.args<Int>(read errors, read found, "port", read shown, read what, lambda(lent v: Int) -> Str? {
-    value branch#7 cond#0 !(call InRange.qualifies@std.core.range(read v, 1, 65535)) {
-      value present(concat(call to_str(Int)@std.core.basic(read v), " is not in 1..65535"))
+  call std/args/check_value<Int>(read errors, read found, "port", read shown, read what, lambda(lent v: Int) -> Str? {
+    value branch#7 cond#0 !(call std/core/range/InRange.qualifies(read v, 1, 65535)) {
+      value present(concat(call std/core/basic/Int.to_str(read v), " is not in 1..65535"))
     } else {
       value none[Str?]
     }
-  }, fn from_str(Str)@std.core.string)
-  bind#8 let s: Spec<Tls@main> = call arg_spec()@main()
-  branch#9 cond#0 call any_given@std.args<Tls@main>(read found, read s) {
-    bind#10 let r: Tls@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call from_found(Found)@main(read found)
-    call group_errors@std.args<Tls@main>(read errors, !read r, call size@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read found.errors))
+  }, fn std/core/string/Int.from_str)
+  bind#8 let s: Spec<main/Tls> = call main/Tls.arg_spec()
+  branch#9 cond#0 call std/args/any_given<main/Tls>(read found, read s) {
+    bind#10 let r: main/Tls | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call main/Tls.from_found(read found)
+    call std/args/group_errors<main/Tls>(read errors, !read r, call std/core/list/size<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read found.errors))
   }
   bind#11 let positional~1: Bool = false
   assign positional~1 = true
-  bind#12 let shown~2: Str = call shown_name@std.args("files", read positional~1)
+  bind#12 let shown~2: Str = call std/args/shown_name("files", read positional~1)
   bind#13 let what~3: Str = "a valid value"
-  call check_value@std.args<Str>(read errors, read found, "files", read shown~2, read what~3, lambda(lent _v: Str) -> Str? {
+  call std/args/check_value<Str>(read errors, read found, "files", read shown~2, read what~3, lambda(lent _v: Str) -> Str? {
     value none[None]
-  }, fn from_str(Str)@std.core.string)
-  branch#14 cond#0 call NonEmpty.qualifies@std.core.nonempty<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn size@std.core.list) {
-    return make_union[Serve@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<Serve, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
+  }, fn std/core/string/Str.from_str)
+  branch#14 cond#0 call std/core/nonempty/NonEmpty.qualifies<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn std/core/list/size) {
+    return make_union[main/Serve | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<Serve, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
   }
-  return make_union[Serve@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<Serve, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct Serve@main { net: call eval@std.args<Net@main>(lambda() -> Net@main captures [found] {
-    return call built@std.args<Net@main>(call from_found(Found)@main(read found))
-  }), port: call eval@std.args<Int>(lambda() -> Int captures [found] {
-    return call read_value@std.args<Int, Int>(read found, "port", present(branch#16 cond#0 true {
+  return make_union[main/Serve | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<Serve, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct main/Serve { net: call std/args/eval<main/Net>(lambda() -> main/Net captures [found] {
+    return call std/args/built<main/Net>(call main/Net.from_found(read found))
+  }), port: call std/args/eval<Int>(lambda() -> Int captures [found] {
+    return call std/args/read_value<Int, Int>(read found, "port", present(branch#16 cond#0 true {
       bind#15 let __default~4: Int = 8080
-      assert(call InRange.qualifies@std.core.range(read __default~4, 1, 65535), "the default for field `port` is not `InRange(1, 65535) Int`") at main:36:16
+      assert(call std/core/range/InRange.qualifies(read __default~4, 1, 65535), "the default for field `port` is not `InRange(1, 65535) Int`") at main:36:16
       value !read __default~4
     }), lambda(lent v: Int) -> Int? {
-      value branch#17 cond#0 call InRange.qualifies@std.core.range(read v, 1, 65535) {
+      value branch#17 cond#0 call std/core/range/InRange.qualifies(read v, 1, 65535) {
         value present(read v)
       } else {
         value none[None]
       }
-    }, fn from_str(Str)@std.core.string)
-  }), output: call eval@std.args<Str>(lambda() -> Str captures [found] {
-    bind#18 let v: Str? = call value_of@std.args(read found, "output")
+    }, fn std/core/string/Int.from_str)
+  }), output: call std/args/eval<Str>(lambda() -> Str captures [found] {
+    bind#18 let v: Str? = call std/args/value_of(read found, "output")
     branch#19 cond#0 !(check#20 (read v is none)) {
       branch#21 cond#0 check#22 (read v is lit 0 [Str("json")]) {
         narrow#23[check#22] v~5: Str = v
@@ -350,274 +215,289 @@ fn from_found(Found)@main(lent found: Found) -> Serve@main | List<UnknownOption 
       }
     }
     return "text"
-  }), tls: call eval@std.args<Tls@main?>(lambda() -> Tls@main? captures [found] {
-    bind#27 let s: Spec<Tls@main> = call arg_spec()@main()
-    branch#28 cond#0 call any_given@std.args<Tls@main>(read found, read s) {
-      return present(call built@std.args<Tls@main>(call from_found(Found)@main(read found)))
+  }), tls: call std/args/eval<main/Tls?>(lambda() -> main/Tls? captures [found] {
+    bind#27 let s: Spec<main/Tls> = call main/Tls.arg_spec()
+    branch#28 cond#0 call std/args/any_given<main/Tls>(read found, read s) {
+      return present(call std/args/built<main/Tls>(call main/Tls.from_found(read found)))
     }
     return none[None]
-  }), files: call eval@std.args<List<Str>>(lambda() -> List<Str> captures [found] {
-    bind#29 let all: List<Str> = call read_all@std.args<Str>(read found, "files", fn from_str(Str)@std.core.string)
-    branch#30 cond#0 call NonEmpty.qualifies@std.core.nonempty<List<Str>>(read all, fn size@std.core.list) {
+  }), files: call std/args/eval<List<Str>>(lambda() -> List<Str> captures [found] {
+    bind#29 let all: List<Str> = call std/args/read_all<Str>(read found, "files", fn std/core/string/Str.from_str)
+    branch#30 cond#0 call std/core/nonempty/NonEmpty.qualifies<List<Str>>(read all, fn std/core/list/size) {
       return !read all
     }
     value unreachable("`files` was checked as required") at main:49:16
   }) })
 }
 
-fn arg_spec()@main() -> Spec<Net@main> {
-  bind#1 let opts: Mut List<OptSpec> = call Mut_List()@std.core.list<OptSpec>()
-  bind#2 let args: Mut List<ArgSpec> = call Mut_List()@std.core.list<ArgSpec>()
-  bind#3 let groups: Mut List<GroupSpec> = call Mut_List()@std.core.list<GroupSpec>()
-  bind#4 let commands: Mut List<CmdSpec> = call Mut_List()@std.core.list<CmdSpec>()
+struct Net wire {
+  host: Str = "127.0.0.1"
+  workers: Int?
+}
+
+fn main/Net.arg_spec() -> Spec<main/Net> {
+  bind#1 let opts: Mut List<OptSpec> = call std/core/list/List.Mut.new_empty<OptSpec>()
+  bind#2 let args: Mut List<ArgSpec> = call std/core/list/List.Mut.new_empty<ArgSpec>()
+  bind#3 let groups: Mut List<GroupSpec> = call std/core/list/List.Mut.new_empty<GroupSpec>()
+  bind#4 let commands: Mut List<CmdSpec> = call std/core/list/List.Mut.new_empty<CmdSpec>()
   bind#5 let command_required: Bool = false
   bind#6 let command_fields: Int = 0
   bind#7 let required: Bool = false
   bind#8 let many: Bool = false
   bind#9 let switch: Bool = false
   bind#10 let default_text: Str? = none[None]
-  bind#11 let choices: Mut List<Str> = call Mut_List()@std.core.list<Str>()
+  bind#11 let choices: Mut List<Str> = call std/core/list/List.Mut.new_empty<Str>()
   bind#12 let exclusive: Bool = false
   assign default_text = present(concat("127.0.0.1"))
   branch#13 cond#0 read exclusive {
-    call add_one@std.args(read groups, "host", read required, present("Address to bind."))
+    call std/args/add_one(read groups, "host", read required, present("Address to bind."))
   }
   bind#14 let short: Char? = none[None]
   narrow#15[after branch#13.cond#0] default_text~1: Str = default_text
   bind#16 let opt: OptSpec = construct OptSpec { field: "host", short: !read short, takes_value: !(read switch), repeats: read many, required: (read required && !(read exclusive)), help: present("Address to bind."), default_text: present(!read default_text~1), choices: drop_mut(!read choices), group: none[None] }
-  branch#17 cond#0 (!(read exclusive) || !(call is_empty@std.core.list<Str>(read opt.choices))) {
-    call add@std.core.list<OptSpec>(read opts, !read opt)
+  branch#17 cond#0 (!(read exclusive) || !(call std/core/list/is_empty<Str>(read opt.choices))) {
+    call std/core/list/add<OptSpec>(read opts, !read opt)
   }
   bind#18 let required~2: Bool = false
   bind#19 let many~3: Bool = false
   bind#20 let switch~4: Bool = false
   bind#21 let default_text~5: Str? = none[None]
-  bind#22 let choices~6: Mut List<Str> = call Mut_List()@std.core.list<Str>()
+  bind#22 let choices~6: Mut List<Str> = call std/core/list/List.Mut.new_empty<Str>()
   bind#23 let exclusive~7: Bool = false
   branch#24 cond#0 read exclusive~7 {
-    call add_one@std.args(read groups, "workers", read required~2, present("Connections served at once."))
+    call std/args/add_one(read groups, "workers", read required~2, present("Connections served at once."))
   }
   bind#25 let short~8: Char? = none[None]
   bind#26 let opt~9: OptSpec = construct OptSpec { field: "workers", short: !read short~8, takes_value: !(read switch~4), repeats: read many~3, required: (read required~2 && !(read exclusive~7)), help: present("Connections served at once."), default_text: !read default_text~5, choices: drop_mut(!read choices~6), group: none[None] }
-  branch#27 cond#0 (!(read exclusive~7) || !(call is_empty@std.core.list<Str>(read opt~9.choices))) {
-    call add@std.core.list<OptSpec>(read opts, !read opt~9)
+  branch#27 cond#0 (!(read exclusive~7) || !(call std/core/list/is_empty<Str>(read opt~9.choices))) {
+    call std/core/list/add<OptSpec>(read opts, !read opt~9)
   }
-  bind#28 let name: Str = call command_name@std.args("Net")
-  return construct Spec<Net@main> { name: !read name, about: present("Network options."), opts: drop_mut(!read opts), args: drop_mut(!read args), groups: drop_mut(!read groups), commands: drop_mut(!read commands), command_required: read command_required, command_fields: read command_fields }
+  bind#28 let name: Str = call std/args/command_name("Net")
+  return construct Spec<main/Net> { name: !read name, about: present("Network options."), opts: drop_mut(!read opts), args: drop_mut(!read args), groups: drop_mut(!read groups), commands: drop_mut(!read commands), command_required: read command_required, command_fields: read command_fields }
 }
 
-fn from_found(Found)@main(lent found: Found) -> Net@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
-  bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call Mut_List()@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
+fn main/Net.from_found(lent found: Found) -> main/Net | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
+  bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call std/core/list/List.Mut.new_empty<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
   foreach#2 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in found) in read found.errors {
-    call add@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
+    call std/core/list/add<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call std/core/basic/copy<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
   }
   bind#3 let positional: Bool = false
-  bind#4 let shown: Str = call shown_name@std.args("host", read positional)
+  bind#4 let shown: Str = call std/args/shown_name("host", read positional)
   bind#5 let what: Str = "a valid value"
-  call check_value@std.args<Str>(read errors, read found, "host", read shown, read what, lambda(lent v: Str) -> Str? {
+  call std/args/check_value<Str>(read errors, read found, "host", read shown, read what, lambda(lent v: Str) -> Str? {
     value none[Str?]
-  }, fn from_str(Str)@std.core.string)
+  }, fn std/core/string/Str.from_str)
   bind#6 let positional~1: Bool = false
-  bind#7 let shown~2: Str = call shown_name@std.args("workers", read positional~1)
+  bind#7 let shown~2: Str = call std/args/shown_name("workers", read positional~1)
   bind#8 let what~3: Str = "a valid value"
   assign what~3 = "an integer"
-  call check_value@std.args<Int>(read errors, read found, "workers", read shown~2, read what~3, lambda(lent _v: Int) -> Str? {
+  call std/args/check_value<Int>(read errors, read found, "workers", read shown~2, read what~3, lambda(lent _v: Int) -> Str? {
     value none[None]
-  }, fn from_str(Str)@std.core.string)
-  branch#9 cond#0 call NonEmpty.qualifies@std.core.nonempty<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn size@std.core.list) {
-    return make_union[Net@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<Net, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
+  }, fn std/core/string/Int.from_str)
+  branch#9 cond#0 call std/core/nonempty/NonEmpty.qualifies<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn std/core/list/size) {
+    return make_union[main/Net | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<Net, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
   }
-  return make_union[Net@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<Net, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct Net@main { host: call eval@std.args<Str>(lambda() -> Str captures [found] {
-    return call read_value@std.args<Str, Str>(read found, "host", present("127.0.0.1"), lambda(lent v: Str) -> Str? {
+  return make_union[main/Net | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<Net, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct main/Net { host: call std/args/eval<Str>(lambda() -> Str captures [found] {
+    return call std/args/read_value<Str, Str>(read found, "host", present("127.0.0.1"), lambda(lent v: Str) -> Str? {
       value branch#10 cond#0 true {
         value present(read v)
       } else {
         value none[None]
       }
-    }, fn from_str(Str)@std.core.string)
-  }), workers: call eval@std.args<Int?>(lambda() -> Int? captures [found] {
-    return call read_optional@std.args<Int>(read found, "workers", fn from_str(Str)@std.core.string)
+    }, fn std/core/string/Str.from_str)
+  }), workers: call std/args/eval<Int?>(lambda() -> Int? captures [found] {
+    return call std/args/read_optional<Int>(read found, "workers", fn std/core/string/Int.from_str)
   }) })
 }
 
-fn arg_spec()@main() -> Spec<Tls@main> {
-  bind#1 let opts: Mut List<OptSpec> = call Mut_List()@std.core.list<OptSpec>()
-  bind#2 let args: Mut List<ArgSpec> = call Mut_List()@std.core.list<ArgSpec>()
-  bind#3 let groups: Mut List<GroupSpec> = call Mut_List()@std.core.list<GroupSpec>()
-  bind#4 let commands: Mut List<CmdSpec> = call Mut_List()@std.core.list<CmdSpec>()
+struct Tls wire {
+  cert: Str
+  key: Str
+}
+
+fn main/Tls.arg_spec() -> Spec<main/Tls> {
+  bind#1 let opts: Mut List<OptSpec> = call std/core/list/List.Mut.new_empty<OptSpec>()
+  bind#2 let args: Mut List<ArgSpec> = call std/core/list/List.Mut.new_empty<ArgSpec>()
+  bind#3 let groups: Mut List<GroupSpec> = call std/core/list/List.Mut.new_empty<GroupSpec>()
+  bind#4 let commands: Mut List<CmdSpec> = call std/core/list/List.Mut.new_empty<CmdSpec>()
   bind#5 let command_required: Bool = false
   bind#6 let command_fields: Int = 0
   bind#7 let required: Bool = false
   bind#8 let many: Bool = false
   bind#9 let switch: Bool = false
   bind#10 let default_text: Str? = none[None]
-  bind#11 let choices: Mut List<Str> = call Mut_List()@std.core.list<Str>()
+  bind#11 let choices: Mut List<Str> = call std/core/list/List.Mut.new_empty<Str>()
   bind#12 let exclusive: Bool = false
   assign required = true
   branch#13 cond#0 read exclusive {
-    call add_one@std.args(read groups, "cert", read required, present("Certificate file."))
+    call std/args/add_one(read groups, "cert", read required, present("Certificate file."))
   }
   bind#14 let short: Char? = none[None]
   bind#15 let opt: OptSpec = construct OptSpec { field: "cert", short: !read short, takes_value: !(read switch), repeats: read many, required: (read required && !(read exclusive)), help: present("Certificate file."), default_text: !read default_text, choices: drop_mut(!read choices), group: none[None] }
-  branch#16 cond#0 (!(read exclusive) || !(call is_empty@std.core.list<Str>(read opt.choices))) {
-    call add@std.core.list<OptSpec>(read opts, !read opt)
+  branch#16 cond#0 (!(read exclusive) || !(call std/core/list/is_empty<Str>(read opt.choices))) {
+    call std/core/list/add<OptSpec>(read opts, !read opt)
   }
   bind#17 let required~1: Bool = false
   bind#18 let many~2: Bool = false
   bind#19 let switch~3: Bool = false
   bind#20 let default_text~4: Str? = none[None]
-  bind#21 let choices~5: Mut List<Str> = call Mut_List()@std.core.list<Str>()
+  bind#21 let choices~5: Mut List<Str> = call std/core/list/List.Mut.new_empty<Str>()
   bind#22 let exclusive~6: Bool = false
   assign required~1 = true
   branch#23 cond#0 read exclusive~6 {
-    call add_one@std.args(read groups, "key", read required~1, present("Private key file."))
+    call std/args/add_one(read groups, "key", read required~1, present("Private key file."))
   }
   bind#24 let short~7: Char? = none[None]
   bind#25 let opt~8: OptSpec = construct OptSpec { field: "key", short: !read short~7, takes_value: !(read switch~3), repeats: read many~2, required: (read required~1 && !(read exclusive~6)), help: present("Private key file."), default_text: !read default_text~4, choices: drop_mut(!read choices~5), group: none[None] }
-  branch#26 cond#0 (!(read exclusive~6) || !(call is_empty@std.core.list<Str>(read opt~8.choices))) {
-    call add@std.core.list<OptSpec>(read opts, !read opt~8)
+  branch#26 cond#0 (!(read exclusive~6) || !(call std/core/list/is_empty<Str>(read opt~8.choices))) {
+    call std/core/list/add<OptSpec>(read opts, !read opt~8)
   }
-  bind#27 let name: Str = call command_name@std.args("Tls")
-  return construct Spec<Tls@main> { name: !read name, about: none[None], opts: drop_mut(!read opts), args: drop_mut(!read args), groups: drop_mut(!read groups), commands: drop_mut(!read commands), command_required: read command_required, command_fields: read command_fields }
+  bind#27 let name: Str = call std/args/command_name("Tls")
+  return construct Spec<main/Tls> { name: !read name, about: none[None], opts: drop_mut(!read opts), args: drop_mut(!read args), groups: drop_mut(!read groups), commands: drop_mut(!read commands), command_required: read command_required, command_fields: read command_fields }
 }
 
-fn from_found(Found)@main(lent found: Found) -> Tls@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
-  bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call Mut_List()@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
+fn main/Tls.from_found(lent found: Found) -> main/Tls | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
+  bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call std/core/list/List.Mut.new_empty<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
   foreach#2 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in found) in read found.errors {
-    call add@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
+    call std/core/list/add<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call std/core/basic/copy<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
   }
   bind#3 let positional: Bool = false
-  bind#4 let shown: Str = call shown_name@std.args("cert", read positional)
+  bind#4 let shown: Str = call std/args/shown_name("cert", read positional)
   bind#5 let what: Str = "a valid value"
-  call check_value@std.args<Str>(read errors, read found, "cert", read shown, read what, lambda(lent v: Str) -> Str? {
+  call std/args/check_value<Str>(read errors, read found, "cert", read shown, read what, lambda(lent v: Str) -> Str? {
     value none[Str?]
-  }, fn from_str(Str)@std.core.string)
+  }, fn std/core/string/Str.from_str)
   bind#6 let positional~1: Bool = false
-  bind#7 let shown~2: Str = call shown_name@std.args("key", read positional~1)
+  bind#7 let shown~2: Str = call std/args/shown_name("key", read positional~1)
   bind#8 let what~3: Str = "a valid value"
-  call check_value@std.args<Str>(read errors, read found, "key", read shown~2, read what~3, lambda(lent v: Str) -> Str? {
+  call std/args/check_value<Str>(read errors, read found, "key", read shown~2, read what~3, lambda(lent v: Str) -> Str? {
     value none[Str?]
-  }, fn from_str(Str)@std.core.string)
-  branch#9 cond#0 call NonEmpty.qualifies@std.core.nonempty<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn size@std.core.list) {
-    return make_union[Tls@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<Tls, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
+  }, fn std/core/string/Str.from_str)
+  branch#9 cond#0 call std/core/nonempty/NonEmpty.qualifies<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn std/core/list/size) {
+    return make_union[main/Tls | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<Tls, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
   }
-  return make_union[Tls@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<Tls, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct Tls@main { cert: call eval@std.args<Str>(lambda() -> Str captures [found] {
-    return call read_value@std.args<Str, Str>(read found, "cert", none[None], lambda(lent v: Str) -> Str? {
+  return make_union[main/Tls | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<Tls, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct main/Tls { cert: call std/args/eval<Str>(lambda() -> Str captures [found] {
+    return call std/args/read_value<Str, Str>(read found, "cert", none[None], lambda(lent v: Str) -> Str? {
       value branch#10 cond#0 true {
         value present(read v)
       } else {
         value none[None]
       }
-    }, fn from_str(Str)@std.core.string)
-  }), key: call eval@std.args<Str>(lambda() -> Str captures [found] {
-    return call read_value@std.args<Str, Str>(read found, "key", none[None], lambda(lent v: Str) -> Str? {
+    }, fn std/core/string/Str.from_str)
+  }), key: call std/args/eval<Str>(lambda() -> Str captures [found] {
+    return call std/args/read_value<Str, Str>(read found, "key", none[None], lambda(lent v: Str) -> Str? {
       value branch#11 cond#0 true {
         value present(read v)
       } else {
         value none[None]
       }
-    }, fn from_str(Str)@std.core.string)
+    }, fn std/core/string/Str.from_str)
   }) })
 }
 
-fn arg_spec()@main() -> Spec<Fetch@main> {
-  bind#1 let opts: Mut List<OptSpec> = call Mut_List()@std.core.list<OptSpec>()
-  bind#2 let args: Mut List<ArgSpec> = call Mut_List()@std.core.list<ArgSpec>()
-  bind#3 let groups: Mut List<GroupSpec> = call Mut_List()@std.core.list<GroupSpec>()
-  bind#4 let commands: Mut List<CmdSpec> = call Mut_List()@std.core.list<CmdSpec>()
+struct Fetch wire {
+  source: main/FromUrl | main/FromFile | main/FromStdin
+  header: List<Str>
+}
+
+fn main/Fetch.arg_spec() -> Spec<main/Fetch> {
+  bind#1 let opts: Mut List<OptSpec> = call std/core/list/List.Mut.new_empty<OptSpec>()
+  bind#2 let args: Mut List<ArgSpec> = call std/core/list/List.Mut.new_empty<ArgSpec>()
+  bind#3 let groups: Mut List<GroupSpec> = call std/core/list/List.Mut.new_empty<GroupSpec>()
+  bind#4 let commands: Mut List<CmdSpec> = call std/core/list/List.Mut.new_empty<CmdSpec>()
   bind#5 let command_required: Bool = false
   bind#6 let command_fields: Int = 0
   bind#7 let required: Bool = false
   bind#8 let many: Bool = false
   bind#9 let switch: Bool = false
   bind#10 let default_text: Str? = none[None]
-  bind#11 let choices: Mut List<Str> = call Mut_List()@std.core.list<Str>()
+  bind#11 let choices: Mut List<Str> = call std/core/list/List.Mut.new_empty<Str>()
   bind#12 let exclusive: Bool = false
   assign required = true
-  bind#13 let child: Spec<FromUrl@main> = call arg_spec()@main()
-  call merge_group@std.args<FromUrl@main>(read opts, read groups, read child, "source/FromUrl", "arm", none[None])
+  bind#13 let child: Spec<main/FromUrl> = call main/FromUrl.arg_spec()
+  call std/args/merge_group<main/FromUrl>(read opts, read groups, read child, "source/FromUrl", "arm", none[None])
   assign exclusive = true
-  bind#14 let child~1: Spec<FromFile@main> = call arg_spec()@main()
-  call merge_group@std.args<FromFile@main>(read opts, read groups, read child~1, "source/FromFile", "arm", none[None])
+  bind#14 let child~1: Spec<main/FromFile> = call main/FromFile.arg_spec()
+  call std/args/merge_group<main/FromFile>(read opts, read groups, read child~1, "source/FromFile", "arm", none[None])
   assign exclusive = true
-  bind#15 let child~2: Spec<FromStdin@main> = call arg_spec()@main()
-  call merge_group@std.args<FromStdin@main>(read opts, read groups, read child~2, "source/FromStdin", "arm", none[None])
+  bind#15 let child~2: Spec<main/FromStdin> = call main/FromStdin.arg_spec()
+  call std/args/merge_group<main/FromStdin>(read opts, read groups, read child~2, "source/FromStdin", "arm", none[None])
   assign exclusive = true
   branch#16 cond#0 read exclusive {
-    call add_one@std.args(read groups, "source", read required, present("Where to read."))
+    call std/args/add_one(read groups, "source", read required, present("Where to read."))
   }
   bind#17 let short: Char? = none[None]
   bind#18 let opt: OptSpec = construct OptSpec { field: "source", short: !read short, takes_value: !(read switch), repeats: read many, required: (read required && !(read exclusive)), help: present("Where to read."), default_text: !read default_text, choices: drop_mut(!read choices), group: none[None] }
-  branch#19 cond#0 (!(read exclusive) || !(call is_empty@std.core.list<Str>(read opt.choices))) {
-    call add@std.core.list<OptSpec>(read opts, !read opt)
+  branch#19 cond#0 (!(read exclusive) || !(call std/core/list/is_empty<Str>(read opt.choices))) {
+    call std/core/list/add<OptSpec>(read opts, !read opt)
   }
   bind#20 let required~3: Bool = false
   bind#21 let many~4: Bool = false
   bind#22 let switch~5: Bool = false
   bind#23 let default_text~6: Str? = none[None]
-  bind#24 let choices~7: Mut List<Str> = call Mut_List()@std.core.list<Str>()
+  bind#24 let choices~7: Mut List<Str> = call std/core/list/List.Mut.new_empty<Str>()
   bind#25 let exclusive~8: Bool = false
   assign many~4 = true
   branch#26 cond#0 read exclusive~8 {
-    call add_one@std.args(read groups, "header", read required~3, present("A header line to send; repeatable."))
+    call std/args/add_one(read groups, "header", read required~3, present("A header line to send; repeatable."))
   }
   bind#27 let short~9: Char? = none[None]
   bind#28 let opt~10: OptSpec = construct OptSpec { field: "header", short: !read short~9, takes_value: !(read switch~5), repeats: read many~4, required: (read required~3 && !(read exclusive~8)), help: present("A header line to send; repeatable."), default_text: !read default_text~6, choices: drop_mut(!read choices~7), group: none[None] }
-  branch#29 cond#0 (!(read exclusive~8) || !(call is_empty@std.core.list<Str>(read opt~10.choices))) {
-    call add@std.core.list<OptSpec>(read opts, !read opt~10)
+  branch#29 cond#0 (!(read exclusive~8) || !(call std/core/list/is_empty<Str>(read opt~10.choices))) {
+    call std/core/list/add<OptSpec>(read opts, !read opt~10)
   }
-  bind#30 let name: Str = call command_name@std.args("Fetch")
-  return construct Spec<Fetch@main> { name: !read name, about: present("Fetch a document."), opts: drop_mut(!read opts), args: drop_mut(!read args), groups: drop_mut(!read groups), commands: drop_mut(!read commands), command_required: read command_required, command_fields: read command_fields }
+  bind#30 let name: Str = call std/args/command_name("Fetch")
+  return construct Spec<main/Fetch> { name: !read name, about: present("Fetch a document."), opts: drop_mut(!read opts), args: drop_mut(!read args), groups: drop_mut(!read groups), commands: drop_mut(!read commands), command_required: read command_required, command_fields: read command_fields }
 }
 
-fn from_found(Found)@main(lent found: Found) -> Fetch@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
-  bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call Mut_List()@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
+fn main/Fetch.from_found(lent found: Found) -> main/Fetch | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
+  bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call std/core/list/List.Mut.new_empty<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
   foreach#2 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in found) in read found.errors {
-    call add@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
+    call std/core/list/add<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call std/core/basic/copy<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
   }
-  bind#3 let s: Spec<FromUrl@main> = call arg_spec()@main()
-  branch#4 cond#0 call any_given@std.args<FromUrl@main>(read found, read s) {
-    bind#5 let r: FromUrl@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call from_found(Found)@main(read found)
-    call group_errors@std.args<FromUrl@main>(read errors, !read r, call size@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read found.errors))
+  bind#3 let s: Spec<main/FromUrl> = call main/FromUrl.arg_spec()
+  branch#4 cond#0 call std/args/any_given<main/FromUrl>(read found, read s) {
+    bind#5 let r: main/FromUrl | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call main/FromUrl.from_found(read found)
+    call std/args/group_errors<main/FromUrl>(read errors, !read r, call std/core/list/size<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read found.errors))
   }
-  bind#6 let s~1: Spec<FromFile@main> = call arg_spec()@main()
-  branch#7 cond#0 call any_given@std.args<FromFile@main>(read found, read s~1) {
-    bind#8 let r: FromFile@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call from_found(Found)@main(read found)
-    call group_errors@std.args<FromFile@main>(read errors, !read r, call size@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read found.errors))
+  bind#6 let s~1: Spec<main/FromFile> = call main/FromFile.arg_spec()
+  branch#7 cond#0 call std/args/any_given<main/FromFile>(read found, read s~1) {
+    bind#8 let r: main/FromFile | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call main/FromFile.from_found(read found)
+    call std/args/group_errors<main/FromFile>(read errors, !read r, call std/core/list/size<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read found.errors))
   }
-  bind#9 let s~2: Spec<FromStdin@main> = call arg_spec()@main()
-  branch#10 cond#0 call any_given@std.args<FromStdin@main>(read found, read s~2) {
-    bind#11 let r: FromStdin@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call from_found(Found)@main(read found)
-    call group_errors@std.args<FromStdin@main>(read errors, !read r, call size@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read found.errors))
+  bind#9 let s~2: Spec<main/FromStdin> = call main/FromStdin.arg_spec()
+  branch#10 cond#0 call std/args/any_given<main/FromStdin>(read found, read s~2) {
+    bind#11 let r: main/FromStdin | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call main/FromStdin.from_found(read found)
+    call std/args/group_errors<main/FromStdin>(read errors, !read r, call std/core/list/size<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read found.errors))
   }
   bind#12 let positional: Bool = false
-  bind#13 let shown: Str = call shown_name@std.args("header", read positional)
+  bind#13 let shown: Str = call std/args/shown_name("header", read positional)
   bind#14 let what: Str = "a valid value"
-  call check_value@std.args<Str>(read errors, read found, "header", read shown, read what, lambda(lent _v: Str) -> Str? {
+  call std/args/check_value<Str>(read errors, read found, "header", read shown, read what, lambda(lent _v: Str) -> Str? {
     value none[None]
-  }, fn from_str(Str)@std.core.string)
-  branch#15 cond#0 call NonEmpty.qualifies@std.core.nonempty<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn size@std.core.list) {
-    return make_union[Fetch@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<Fetch, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
+  }, fn std/core/string/Str.from_str)
+  branch#15 cond#0 call std/core/nonempty/NonEmpty.qualifies<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn std/core/list/size) {
+    return make_union[main/Fetch | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<Fetch, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
   }
-  return make_union[Fetch@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<Fetch, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct Fetch@main { source: call eval@std.args<FromUrl@main | FromFile@main | FromStdin@main>(lambda() -> FromUrl@main | FromFile@main | FromStdin@main captures [found] {
-    bind#16 let s: Spec<FromUrl@main> = call arg_spec()@main()
-    branch#17 cond#0 call any_given@std.args<FromUrl@main>(read found, read s) {
-      return make_union[FromUrl@main | FromFile@main | FromStdin@main]#0=InputSource§main.FromUrl(call built@std.args<FromUrl@main>(call from_found(Found)@main(read found)))
+  return make_union[main/Fetch | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<Fetch, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct main/Fetch { source: call std/args/eval<main/FromUrl | main/FromFile | main/FromStdin>(lambda() -> main/FromUrl | main/FromFile | main/FromStdin captures [found] {
+    bind#16 let s: Spec<main/FromUrl> = call main/FromUrl.arg_spec()
+    branch#17 cond#0 call std/args/any_given<main/FromUrl>(read found, read s) {
+      return make_union[main/FromUrl | main/FromFile | main/FromStdin]#0=InputSource§main.FromUrl(call std/args/built<main/FromUrl>(call main/FromUrl.from_found(read found)))
     }
-    bind#18 let s~3: Spec<FromFile@main> = call arg_spec()@main()
-    branch#19 cond#0 call any_given@std.args<FromFile@main>(read found, read s~3) {
-      return make_union[FromUrl@main | FromFile@main | FromStdin@main]#1=InputSource§main.FromFile(call built@std.args<FromFile@main>(call from_found(Found)@main(read found)))
+    bind#18 let s~3: Spec<main/FromFile> = call main/FromFile.arg_spec()
+    branch#19 cond#0 call std/args/any_given<main/FromFile>(read found, read s~3) {
+      return make_union[main/FromUrl | main/FromFile | main/FromStdin]#1=InputSource§main.FromFile(call std/args/built<main/FromFile>(call main/FromFile.from_found(read found)))
     }
-    bind#20 let s~4: Spec<FromStdin@main> = call arg_spec()@main()
-    branch#21 cond#0 call any_given@std.args<FromStdin@main>(read found, read s~4) {
-      return make_union[FromUrl@main | FromFile@main | FromStdin@main]#2=InputSource§main.FromStdin(call built@std.args<FromStdin@main>(call from_found(Found)@main(read found)))
+    bind#20 let s~4: Spec<main/FromStdin> = call main/FromStdin.arg_spec()
+    branch#21 cond#0 call std/args/any_given<main/FromStdin>(read found, read s~4) {
+      return make_union[main/FromUrl | main/FromFile | main/FromStdin]#2=InputSource§main.FromStdin(call std/args/built<main/FromStdin>(call main/FromStdin.from_found(read found)))
     }
-    bind#22 let v: Str? = call value_of@std.args(read found, "source")
+    bind#22 let v: Str? = call std/args/value_of(read found, "source")
     branch#23 cond#0 !(check#24 (read v is none)) {
     }
     value unreachable("`source` was checked as required") at main:73:5
-  }), header: call eval@std.args<List<Str>>(lambda() -> List<Str> captures [found] {
-    bind#25 let all: List<Str> = call read_all@std.args<Str>(read found, "header", fn from_str(Str)@std.core.string)
+  }), header: call std/args/eval<List<Str>>(lambda() -> List<Str> captures [found] {
+    bind#25 let all: List<Str> = call std/args/read_all<Str>(read found, "header", fn std/core/string/Str.from_str)
     branch#26 cond#0 true {
       return !read all
     }
@@ -625,160 +505,280 @@ fn from_found(Found)@main(lent found: Found) -> Fetch@main | List<UnknownOption 
   }) })
 }
 
-fn arg_spec()@main() -> Spec<FromUrl@main> {
-  bind#1 let opts: Mut List<OptSpec> = call Mut_List()@std.core.list<OptSpec>()
-  bind#2 let args: Mut List<ArgSpec> = call Mut_List()@std.core.list<ArgSpec>()
-  bind#3 let groups: Mut List<GroupSpec> = call Mut_List()@std.core.list<GroupSpec>()
-  bind#4 let commands: Mut List<CmdSpec> = call Mut_List()@std.core.list<CmdSpec>()
+struct FromUrl wire {
+  url: Str
+  timeout: Int = 30
+}
+
+fn main/FromUrl.arg_spec() -> Spec<main/FromUrl> {
+  bind#1 let opts: Mut List<OptSpec> = call std/core/list/List.Mut.new_empty<OptSpec>()
+  bind#2 let args: Mut List<ArgSpec> = call std/core/list/List.Mut.new_empty<ArgSpec>()
+  bind#3 let groups: Mut List<GroupSpec> = call std/core/list/List.Mut.new_empty<GroupSpec>()
+  bind#4 let commands: Mut List<CmdSpec> = call std/core/list/List.Mut.new_empty<CmdSpec>()
   bind#5 let command_required: Bool = false
   bind#6 let command_fields: Int = 0
   bind#7 let required: Bool = false
   bind#8 let many: Bool = false
   bind#9 let switch: Bool = false
   bind#10 let default_text: Str? = none[None]
-  bind#11 let choices: Mut List<Str> = call Mut_List()@std.core.list<Str>()
+  bind#11 let choices: Mut List<Str> = call std/core/list/List.Mut.new_empty<Str>()
   bind#12 let exclusive: Bool = false
   assign required = true
   branch#13 cond#0 read exclusive {
-    call add_one@std.args(read groups, "url", read required, present("Where to fetch from."))
+    call std/args/add_one(read groups, "url", read required, present("Where to fetch from."))
   }
   bind#14 let short: Char? = none[None]
   bind#15 let opt: OptSpec = construct OptSpec { field: "url", short: !read short, takes_value: !(read switch), repeats: read many, required: (read required && !(read exclusive)), help: present("Where to fetch from."), default_text: !read default_text, choices: drop_mut(!read choices), group: none[None] }
-  branch#16 cond#0 (!(read exclusive) || !(call is_empty@std.core.list<Str>(read opt.choices))) {
-    call add@std.core.list<OptSpec>(read opts, !read opt)
+  branch#16 cond#0 (!(read exclusive) || !(call std/core/list/is_empty<Str>(read opt.choices))) {
+    call std/core/list/add<OptSpec>(read opts, !read opt)
   }
   bind#17 let required~1: Bool = false
   bind#18 let many~2: Bool = false
   bind#19 let switch~3: Bool = false
   bind#20 let default_text~4: Str? = none[None]
-  bind#21 let choices~5: Mut List<Str> = call Mut_List()@std.core.list<Str>()
+  bind#21 let choices~5: Mut List<Str> = call std/core/list/List.Mut.new_empty<Str>()
   bind#22 let exclusive~6: Bool = false
-  assign default_text~4 = present(concat(call to_str(Int)@std.core.basic(30)))
+  assign default_text~4 = present(concat(call std/core/basic/Int.to_str(30)))
   branch#23 cond#0 read exclusive~6 {
-    call add_one@std.args(read groups, "timeout", read required~1, present("Seconds to wait."))
+    call std/args/add_one(read groups, "timeout", read required~1, present("Seconds to wait."))
   }
   bind#24 let short~7: Char? = none[None]
   narrow#25[after branch#23.cond#0] default_text~8: Str = default_text~4
   bind#26 let opt~9: OptSpec = construct OptSpec { field: "timeout", short: !read short~7, takes_value: !(read switch~3), repeats: read many~2, required: (read required~1 && !(read exclusive~6)), help: present("Seconds to wait."), default_text: present(!read default_text~8), choices: drop_mut(!read choices~5), group: none[None] }
-  branch#27 cond#0 (!(read exclusive~6) || !(call is_empty@std.core.list<Str>(read opt~9.choices))) {
-    call add@std.core.list<OptSpec>(read opts, !read opt~9)
+  branch#27 cond#0 (!(read exclusive~6) || !(call std/core/list/is_empty<Str>(read opt~9.choices))) {
+    call std/core/list/add<OptSpec>(read opts, !read opt~9)
   }
-  bind#28 let name: Str = call command_name@std.args("FromUrl")
-  return construct Spec<FromUrl@main> { name: !read name, about: none[None], opts: drop_mut(!read opts), args: drop_mut(!read args), groups: drop_mut(!read groups), commands: drop_mut(!read commands), command_required: read command_required, command_fields: read command_fields }
+  bind#28 let name: Str = call std/args/command_name("FromUrl")
+  return construct Spec<main/FromUrl> { name: !read name, about: none[None], opts: drop_mut(!read opts), args: drop_mut(!read args), groups: drop_mut(!read groups), commands: drop_mut(!read commands), command_required: read command_required, command_fields: read command_fields }
 }
 
-fn from_found(Found)@main(lent found: Found) -> FromUrl@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
-  bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call Mut_List()@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
+fn main/FromUrl.from_found(lent found: Found) -> main/FromUrl | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
+  bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call std/core/list/List.Mut.new_empty<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
   foreach#2 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in found) in read found.errors {
-    call add@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
+    call std/core/list/add<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call std/core/basic/copy<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
   }
   bind#3 let positional: Bool = false
-  bind#4 let shown: Str = call shown_name@std.args("url", read positional)
+  bind#4 let shown: Str = call std/args/shown_name("url", read positional)
   bind#5 let what: Str = "a valid value"
-  call check_value@std.args<Str>(read errors, read found, "url", read shown, read what, lambda(lent v: Str) -> Str? {
+  call std/args/check_value<Str>(read errors, read found, "url", read shown, read what, lambda(lent v: Str) -> Str? {
     value none[Str?]
-  }, fn from_str(Str)@std.core.string)
+  }, fn std/core/string/Str.from_str)
   bind#6 let positional~1: Bool = false
-  bind#7 let shown~2: Str = call shown_name@std.args("timeout", read positional~1)
+  bind#7 let shown~2: Str = call std/args/shown_name("timeout", read positional~1)
   bind#8 let what~3: Str = "a valid value"
   assign what~3 = "an integer"
-  call check_value@std.args<Int>(read errors, read found, "timeout", read shown~2, read what~3, lambda(lent v: Int) -> Str? {
+  call std/args/check_value<Int>(read errors, read found, "timeout", read shown~2, read what~3, lambda(lent v: Int) -> Str? {
     value none[Str?]
-  }, fn from_str(Str)@std.core.string)
-  branch#9 cond#0 call NonEmpty.qualifies@std.core.nonempty<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn size@std.core.list) {
-    return make_union[FromUrl@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<FromUrl, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
+  }, fn std/core/string/Int.from_str)
+  branch#9 cond#0 call std/core/nonempty/NonEmpty.qualifies<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn std/core/list/size) {
+    return make_union[main/FromUrl | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<FromUrl, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
   }
-  return make_union[FromUrl@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<FromUrl, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct FromUrl@main { url: call eval@std.args<Str>(lambda() -> Str captures [found] {
-    return call read_value@std.args<Str, Str>(read found, "url", none[None], lambda(lent v: Str) -> Str? {
+  return make_union[main/FromUrl | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<FromUrl, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct main/FromUrl { url: call std/args/eval<Str>(lambda() -> Str captures [found] {
+    return call std/args/read_value<Str, Str>(read found, "url", none[None], lambda(lent v: Str) -> Str? {
       value branch#10 cond#0 true {
         value present(read v)
       } else {
         value none[None]
       }
-    }, fn from_str(Str)@std.core.string)
-  }), timeout: call eval@std.args<Int>(lambda() -> Int captures [found] {
-    return call read_value@std.args<Int, Int>(read found, "timeout", present(30), lambda(lent v: Int) -> Int? {
+    }, fn std/core/string/Str.from_str)
+  }), timeout: call std/args/eval<Int>(lambda() -> Int captures [found] {
+    return call std/args/read_value<Int, Int>(read found, "timeout", present(30), lambda(lent v: Int) -> Int? {
       value branch#11 cond#0 true {
         value present(read v)
       } else {
         value none[None]
       }
-    }, fn from_str(Str)@std.core.string)
+    }, fn std/core/string/Int.from_str)
   }) })
 }
 
-fn arg_spec()@main() -> Spec<FromFile@main> {
-  bind#1 let opts: Mut List<OptSpec> = call Mut_List()@std.core.list<OptSpec>()
-  bind#2 let args: Mut List<ArgSpec> = call Mut_List()@std.core.list<ArgSpec>()
-  bind#3 let groups: Mut List<GroupSpec> = call Mut_List()@std.core.list<GroupSpec>()
-  bind#4 let commands: Mut List<CmdSpec> = call Mut_List()@std.core.list<CmdSpec>()
+struct FromFile wire {
+  file: Str
+}
+
+fn main/FromFile.arg_spec() -> Spec<main/FromFile> {
+  bind#1 let opts: Mut List<OptSpec> = call std/core/list/List.Mut.new_empty<OptSpec>()
+  bind#2 let args: Mut List<ArgSpec> = call std/core/list/List.Mut.new_empty<ArgSpec>()
+  bind#3 let groups: Mut List<GroupSpec> = call std/core/list/List.Mut.new_empty<GroupSpec>()
+  bind#4 let commands: Mut List<CmdSpec> = call std/core/list/List.Mut.new_empty<CmdSpec>()
   bind#5 let command_required: Bool = false
   bind#6 let command_fields: Int = 0
   bind#7 let required: Bool = false
   bind#8 let many: Bool = false
   bind#9 let switch: Bool = false
   bind#10 let default_text: Str? = none[None]
-  bind#11 let choices: Mut List<Str> = call Mut_List()@std.core.list<Str>()
+  bind#11 let choices: Mut List<Str> = call std/core/list/List.Mut.new_empty<Str>()
   bind#12 let exclusive: Bool = false
   assign required = true
   branch#13 cond#0 read exclusive {
-    call add_one@std.args(read groups, "file", read required, present("A file to read instead."))
+    call std/args/add_one(read groups, "file", read required, present("A file to read instead."))
   }
   bind#14 let short: Char? = none[None]
   bind#15 let opt: OptSpec = construct OptSpec { field: "file", short: !read short, takes_value: !(read switch), repeats: read many, required: (read required && !(read exclusive)), help: present("A file to read instead."), default_text: !read default_text, choices: drop_mut(!read choices), group: none[None] }
-  branch#16 cond#0 (!(read exclusive) || !(call is_empty@std.core.list<Str>(read opt.choices))) {
-    call add@std.core.list<OptSpec>(read opts, !read opt)
+  branch#16 cond#0 (!(read exclusive) || !(call std/core/list/is_empty<Str>(read opt.choices))) {
+    call std/core/list/add<OptSpec>(read opts, !read opt)
   }
-  bind#17 let name: Str = call command_name@std.args("FromFile")
-  return construct Spec<FromFile@main> { name: !read name, about: none[None], opts: drop_mut(!read opts), args: drop_mut(!read args), groups: drop_mut(!read groups), commands: drop_mut(!read commands), command_required: read command_required, command_fields: read command_fields }
+  bind#17 let name: Str = call std/args/command_name("FromFile")
+  return construct Spec<main/FromFile> { name: !read name, about: none[None], opts: drop_mut(!read opts), args: drop_mut(!read args), groups: drop_mut(!read groups), commands: drop_mut(!read commands), command_required: read command_required, command_fields: read command_fields }
 }
 
-fn from_found(Found)@main(lent found: Found) -> FromFile@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
-  bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call Mut_List()@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
+fn main/FromFile.from_found(lent found: Found) -> main/FromFile | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
+  bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call std/core/list/List.Mut.new_empty<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
   foreach#2 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in found) in read found.errors {
-    call add@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
+    call std/core/list/add<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call std/core/basic/copy<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
   }
   bind#3 let positional: Bool = false
-  bind#4 let shown: Str = call shown_name@std.args("file", read positional)
+  bind#4 let shown: Str = call std/args/shown_name("file", read positional)
   bind#5 let what: Str = "a valid value"
-  call check_value@std.args<Str>(read errors, read found, "file", read shown, read what, lambda(lent v: Str) -> Str? {
+  call std/args/check_value<Str>(read errors, read found, "file", read shown, read what, lambda(lent v: Str) -> Str? {
     value none[Str?]
-  }, fn from_str(Str)@std.core.string)
-  branch#6 cond#0 call NonEmpty.qualifies@std.core.nonempty<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn size@std.core.list) {
-    return make_union[FromFile@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<FromFile, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
+  }, fn std/core/string/Str.from_str)
+  branch#6 cond#0 call std/core/nonempty/NonEmpty.qualifies<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn std/core/list/size) {
+    return make_union[main/FromFile | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<FromFile, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
   }
-  return make_union[FromFile@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<FromFile, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct FromFile@main { file: call eval@std.args<Str>(lambda() -> Str captures [found] {
-    return call read_value@std.args<Str, Str>(read found, "file", none[None], lambda(lent v: Str) -> Str? {
+  return make_union[main/FromFile | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<FromFile, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct main/FromFile { file: call std/args/eval<Str>(lambda() -> Str captures [found] {
+    return call std/args/read_value<Str, Str>(read found, "file", none[None], lambda(lent v: Str) -> Str? {
       value branch#7 cond#0 true {
         value present(read v)
       } else {
         value none[None]
       }
-    }, fn from_str(Str)@std.core.string)
+    }, fn std/core/string/Str.from_str)
   }) })
 }
 
-fn arg_spec()@main() -> Spec<FromStdin@main> {
-  bind#1 let opts: Mut List<OptSpec> = call Mut_List()@std.core.list<OptSpec>()
-  bind#2 let args: Mut List<ArgSpec> = call Mut_List()@std.core.list<ArgSpec>()
-  bind#3 let groups: Mut List<GroupSpec> = call Mut_List()@std.core.list<GroupSpec>()
-  bind#4 let commands: Mut List<CmdSpec> = call Mut_List()@std.core.list<CmdSpec>()
-  bind#5 let command_required: Bool = false
-  bind#6 let command_fields: Int = 0
-  bind#7 let name: Str = call command_name@std.args("FromStdin")
-  return construct Spec<FromStdin@main> { name: !read name, about: present("Read standard input."), opts: drop_mut(!read opts), args: drop_mut(!read args), groups: drop_mut(!read groups), commands: drop_mut(!read commands), command_required: read command_required, command_fields: read command_fields }
+struct FromStdin wire {
 }
 
-fn from_found(Found)@main(lent found: Found) -> FromStdin@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
-  bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call Mut_List()@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
-  foreach#2 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in found) in read found.errors {
-    call add@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
-  }
-  branch#3 cond#0 call NonEmpty.qualifies@std.core.nonempty<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn size@std.core.list) {
-    return make_union[FromStdin@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<FromStdin, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
-  }
-  return make_union[FromStdin@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<FromStdin, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct FromStdin@main { })
+fn main/FromStdin.arg_spec() -> Spec<main/FromStdin> {
+  bind#1 let opts: Mut List<OptSpec> = call std/core/list/List.Mut.new_empty<OptSpec>()
+  bind#2 let args: Mut List<ArgSpec> = call std/core/list/List.Mut.new_empty<ArgSpec>()
+  bind#3 let groups: Mut List<GroupSpec> = call std/core/list/List.Mut.new_empty<GroupSpec>()
+  bind#4 let commands: Mut List<CmdSpec> = call std/core/list/List.Mut.new_empty<CmdSpec>()
+  bind#5 let command_required: Bool = false
+  bind#6 let command_fields: Int = 0
+  bind#7 let name: Str = call std/args/command_name("FromStdin")
+  return construct Spec<main/FromStdin> { name: !read name, about: present("Read standard input."), opts: drop_mut(!read opts), args: drop_mut(!read args), groups: drop_mut(!read groups), commands: drop_mut(!read commands), command_required: read command_required, command_fields: read command_fields }
 }
+
+fn main/FromStdin.from_found(lent found: Found) -> main/FromStdin | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
+  bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call std/core/list/List.Mut.new_empty<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
+  foreach#2 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in found) in read found.errors {
+    call std/core/list/add<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call std/core/basic/copy<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
+  }
+  branch#3 cond#0 call std/core/nonempty/NonEmpty.qualifies<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn std/core/list/size) {
+    return make_union[main/FromStdin | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<FromStdin, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
+  }
+  return make_union[main/FromStdin | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<FromStdin, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct main/FromStdin { })
+}
+
+fn main/describe(lent t: main/Tool) -> Str {
+  bind#1 let c: (main/Serve | main/Fetch)? = read t.command
+  value switch#2 read c {
+    arm#0 (arm 0) {
+      narrow#3[switch#2.arm#0] c_serve: main/Serve in c = c
+      bind#4 let tls: (main/Tls in c)? = held(read c_serve.tls)
+      bind#8 let secure: Str = branch#5 cond#0 check#6 (read tls is arm 0) {
+        narrow#7[check#6] tls_some: main/Tls in c = tls
+        value concat("tls ", read tls_some.cert)
+      } else {
+        value "plain"
+      }
+      return concat("serve ", call std/core/string/join(read c_serve.files, ","), " on ", read c_serve.net.host, ":", call std/core/basic/Int.to_str(read c_serve.port), " as ", read c_serve.output, ", ", read secure, ", ", call std/core/basic/Int.to_str(switch#9 read c_serve.net.workers {
+        arm#0 (arm 0) {
+          narrow#10[switch#9.arm#0] __kept1_: Int = c_serve.net.workers
+          value read __kept1_
+        }
+        arm#1 (else) {
+          value 1
+        }
+      }), " worker(s)")
+    }
+    arm#1 (arm 1) {
+      narrow#11[switch#2.arm#1] c_fetch: main/Fetch in c = c
+      bind#12 let s: main/FromUrl | main/FromFile | main/FromStdin = read c_fetch.source
+      bind#17 let from: Str = switch#13 read s {
+        arm#0 (arm 0) {
+          narrow#14[switch#13.arm#0] s_fromurl: main/FromUrl in s = s
+          value concat(read s_fromurl.url, " (timeout ", call std/core/basic/Int.to_str(read s_fromurl.timeout), "s)")
+        }
+        arm#1 (arm 1) {
+          narrow#15[switch#13.arm#1] s_fromfile: main/FromFile in s = s
+          value concat("file ", read s_fromfile.file)
+        }
+        arm#2 (arm 2) {
+          narrow#16[switch#13.arm#2] s~1: main/FromStdin = s
+          value "standard input"
+        }
+        arm#3 (else) {
+          unreachable("unhandled union arm") at main:108:24
+        }
+      }
+      return concat("fetch ", read from, " with ", call std/core/basic/Int.to_str(call std/core/list/size<Str>(read c_fetch.header)), " header(s)")
+    }
+    arm#2 (none) {
+      return "nothing to do"
+    }
+    arm#3 (else) {
+      unreachable("unhandled union arm") at main:96:5
+    }
+  }
+}
+
+fn main/show(lent console_: Console; lent line: List<Str>) -> None {
+  call std/core/console/Str.println(read console_, concat("$ tool ", call std/core/string/join(read line, " ")))
+  bind#1 let r: main/Tool | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call std/args/parse_args<main/Tool>(read line, fn main/Tool.arg_spec, fn main/Tool.from_found)
+  switch#2 read r {
+    arm#0 (arm 0) {
+      narrow#3[switch#2.arm#0] r_ok: main/Tool = r
+      bind#5 let loud: Str = branch#4 cond#0 read r_ok.verbose {
+        value " (verbose)"
+      } else {
+        value ""
+      }
+      call std/core/console/Str.println(read console_, concat("  ", call main/describe(read r_ok), read loud))
+    }
+    arm#1 (arm 1) {
+      narrow#6[switch#2.arm#1] r_err: List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = r
+      foreach#7 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in r_err) in read r_err {
+        bind#8 let one: UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested = call std/core/basic/copy<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e)
+        branch#9 cond#0 check#10 (read one is arm 10) {
+          narrow#11[check#10] one_helprequested: HelpRequested = one
+          member Console.print(read console_, read one_helprequested.text)
+        } else {
+          call std/core/console/Str.println(read console_, concat("  error: ", call std/args/message(read one)))
+        }
+      }
+    }
+    arm#2 (else) {
+      unreachable("unhandled union arm") at main:132:5
+    }
+  }
+}
+
+fn main/main() -> None {
+  bind#1 let __use~1: StdConsole = construct StdConsole { }
+  bind#2 let __handle~2: Console = read __use~1
+  bind#3 let __use~3: HostArgs = construct HostArgs { }
+  bind#4 let __handle~4: Args = read __use~3
+  bind#5 let __use~5: HostProcess = construct HostProcess { }
+  bind#6 let __handle~6: Process = read __use~5
+  call main/show(read __handle~2, call std/core/list/List.new<Str>("serve", array[Array<Str>]("-p", "80", "index.html", "app.js")))
+  call main/show(read __handle~2, call std/core/list/List.new<Str>("-v", array[Array<Str>]("serve", "--host=0.0.0.0", "--workers", "4", "--cert", "c.pem", "--key", "k.pem", "--output", "json", "site")))
+  call main/show(read __handle~2, call std/core/list/List.new<Str>("fetch", array[Array<Str>]("--url", "https://example.com", "--header", "Accept: text/html", "--header", "X-Id: 7")))
+  call main/show(read __handle~2, call std/core/list/List.new<Str>("fetch", array[Array<Str>]("--from-stdin")))
+  call main/show(read __handle~2, call std/core/list/List.new<Str>("serve", array[Array<Str>]("-p", "0", "--output", "xml", "--cert", "c.pem")))
+  call main/show(read __handle~2, call std/core/list/List.new<Str>("fetch", array[Array<Str>]("--url", "u", "--file", "f")))
+  call main/show(read __handle~2, call std/core/list/List.new<Str>("deploy", array[Array<Str>]()))
+  call main/show(read __handle~2, call std/core/list/List.new<Str>("--help", array[Array<Str>]()))
+  call main/show(read __handle~2, call std/core/list/List.new<Str>("serve", array[Array<Str>]("--help")))
+  bind#7 let tool: main/Tool = call std/args/args_or_exit<main/Tool>(read __handle~2, read __handle~6, member Args.args(read __handle~4), fn main/Tool.arg_spec, fn main/Tool.from_found)
+  call std/core/console/Str.println(read __handle~2, concat("argv: ", call main/describe(read tool)))
+}
+
+union ServeOrFetch = main/Serve | main/Fetch
+
+union InputSource = main/FromUrl | main/FromFile | main/FromStdin
 
 union ArgError [positional-only]
   0 UnknownOption UnknownOption

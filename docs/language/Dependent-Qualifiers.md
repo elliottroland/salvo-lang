@@ -53,7 +53,7 @@ unprefixed entries in its block, and its `qualifies` takes them as parameters
 after the subject:
 
 ```salvo
-// std.core.map: the claim that a key is present in one particular map.
+// std/core/map: the claim that a key is present in one particular map.
 qualifier KeyOf<K, V>(map: Map<K, V>) for K {
     fn qualifies(key: K, map: Map<K, V>) -> Bool {
         return contains_key(map, key)
@@ -93,7 +93,7 @@ value the claim described is gone.
 ## Consuming one: total operations
 
 A signature can *demand* the claim, which is how an operation loses its
-"maybe". [`std.core.index`](../../lib/std/core/index.sv) declares an index
+"maybe". [`std/core/index`](../../lib/std/core/index.sv) declares an index
 claim, [`Idx`](../../lib/std/core/index.sv#qualifier-idx), and each container
 has a `get` that needs it:
 
@@ -121,8 +121,9 @@ One `Idx` serves every container with a `size`: a `List`, a `Deque`, an
 *tested*, at the container the test names, so nothing about it shows in the
 type. `Idx(xs) Int` reads the same whatever `xs` is.
 
-Both functions are called `get`. Which one a call gets is ordinary overload
-resolution, ranked by the qualifier ([Qualifiers](Qualifiers.md),
+Both functions are called `get`, one in `List`'s namespace and one in `Idx`'s
+([claim namespaces](Names-and-Modules.md#claim-namespaces)). Which one a call gets
+is ordinary ranking by the written name, decided by the qualifier ([Qualifiers](Qualifiers.md),
 [Functions](Functions.md)):
 
 ```salvo
@@ -155,7 +156,7 @@ function ([Qualifiers](Qualifiers.md#refinements)) or in a function's own
 deduction clause:
 
 ```salvo
-// std.core.map, inside the qualifier that owns the claim: writing under a key
+// std/core/map, inside the qualifier that owns the claim: writing under a key
 // never removes one.
 refn put(map: Mut Map<K, V>, key: K, value: V) => map: preserve KeyOf
 ```
@@ -178,8 +179,8 @@ let v = get(m, k)           // the total overload: an Int, not an Int?
 deque's `add_first`, `add_last` and `replace`, and a buffer's `replace` and
 `clear`, for the same reason: growth keeps every existing index valid, and an
 exchange or a write in place moves no boundary. All of those refinements live
-in `std.core.index`, beside the claim, since only the claim's owner may say
-that a call keeps it. `std.core.list`'s
+in `std/core/index`, beside the claim, since only the claim's owner may say
+that a call keeps it. `std/core/list`'s
 [`update`](../../lib/std/core/list.sv#fn-update) preserves it too, which is
 what makes a sequence of in-place writes stay total
 ([Projections](Projections.md#one-projection-at-a-time-wrapped-update)).
@@ -190,7 +191,7 @@ A slot does not have to hold a place. Three kinds exist:
 
 * **A place**: everything above.
 * **A constant**, known at compile time, so nothing can invalidate it.
-  [`std.core.range`](../../lib/std/core/range.sv#qualifier-inrange) declares
+  [`std/core/range`](../../lib/std/core/range.sv#qualifier-inrange) declares
   `qualifier InRange(lo: Int, hi: Int) for Int`, used as `InRange(0, 65535) Int`.
   A constant is an `Int`, a `Char` or a `Str` literal, of the slot's own type:
   `qualifier Prefix(p: Str) for Str` is written `Prefix("arn:") Str`, and

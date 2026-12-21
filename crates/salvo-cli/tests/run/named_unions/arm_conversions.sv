@@ -125,8 +125,8 @@ fn main() [use] {
 //--- an_arm_keeps_its_payload_claim_at_a_call
 type Verdict<T> = Good T | Bad T
 
-fn pick(xs: List<Int>, i: Idx(xs) Int) -> Int { return get(xs, i) }
-fn pick(xs: List<Int>, i: Int) -> Int { return 0 - 1 }
+fn Idx.pick(xs: List<Int>, i: Idx(xs) Int) -> Int { return get(xs, i) }
+fn List.pick(xs: List<Int>, i: Int) -> Int { return 0 - 1 }
 
 fn at(xs: List<Int>, g: Verdict<Idx(xs) Int>.Good) -> Int {
     let Good i = g

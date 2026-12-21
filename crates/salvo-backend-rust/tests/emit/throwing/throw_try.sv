@@ -22,7 +22,7 @@
 
 // [throw] The effect emits no trait: there are no handlers to implement.
 //~ !emits(std/throw.rs): trait Throw
-import std.throw
+import std/throw/
 
 linear struct FileHandle {
     fd: Int

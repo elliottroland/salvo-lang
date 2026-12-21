@@ -4,8 +4,8 @@
 
 //--- mangled_alias
 
-import lib.shout as holler
-import lib.loud
+import lib/shout as holler
+import lib/loud
 
 fn main() [use] -> None {
     use StdConsole
@@ -22,12 +22,12 @@ export fn loud(s: Str) -> +Loud Str
     return s
 }
 
-export fn shout(s: Str) -> Str
+export fn Str.shout(s: Str) -> Str
 => !s {
     return s
 }
 
-export fn shout(s: Loud Str) -> Str {
+export fn Loud.shout(s: Loud Str) -> Str {
     return "${s}!"
 }
 //= stdout

@@ -2,14 +2,14 @@
 // constant bounds.
 //
 // [range] answers an iterator over evenly spaced `Int`s. The end is
-// always **exclusive**, in either direction, and the step is taken from the
-// bounds unless it is given:
+// always **exclusive**, in either direction, and the step is `1` unless it
+// is given, so a range counts down only when it says so:
 //
 // ```
-// for i in range(3) {
+// for i in range(0, 3) {
 //     println("${i}")                                  // 0, 1, 2
 // }
-// for i in range(5, 0) {
+// for i in range(5, 0, -1) {
 //     println("${i}")                                  // 5, 4, 3, 2, 1
 // }
 // for i in range(0, 10, 4) {
@@ -19,7 +19,7 @@
 //
 // A range computes its values as it is driven and stores none of them, so a
 // long range costs no memory. To loop over the positions of a list, prefer
-// `indices(xs)` ([std.core.index]): its values carry the proof that they
+// `indices(xs)` ([std/core/index/]): its values carry the proof that they
 // are in range, so reading the list needs no check.
 //
 // **Constant bounds as a type.** [InRange] is a claim about an `Int`: that it
@@ -43,7 +43,7 @@
 
 // The iterator a [range] call answers: the bound, the step, and the value
 // the next turn emits. It is an ordinary struct with a `next`, like every
-// iterator, so `for` drives it and the functions of [std.core.seq] accept
+// iterator, so `for` drives it and the functions of [std/core/seq/] accept
 // it.
 // @compilerrules [iter-protocol]
 export struct RangeIter : Next<self, Int> canbe Mut {
@@ -56,19 +56,23 @@ export struct RangeIter : Next<self, Int> canbe Mut {
 }
 
 // The `Int`s from [start] (inclusive) towards [end] (exclusive), [step]
-// apart.
+// apart; the step is `1` when it is not given.
 //
 // A positive step counts up and stops before reaching [end]; a negative one
 // counts down and stops before reaching it from above. A step of zero, or a
-// step pointing away from [end], is the empty range.
+// step pointing away from [end], is the empty range, so `range(5, 0)` is
+// empty: counting down is written `range(5, 0, -1)`.
 //
 // ```
+// for i in range(0, 4) {
+//     println("${i}")                                  // 0, 1, 2, 3
+// }
 // for i in range(10, 0, -3) {
 //     println("${i}")                                  // 10, 7, 4, 1
 // }
 // let none = count(range(0, 10, -1))                   // 0: the step points away
 // ```
-export fn range(start: Int, end: Int, step: Int) [] -> Mut RangeIter {
+export fn range(start: Int, end: Int, step: Int = 1) [] -> Mut RangeIter {
     return Mut RangeIter { end: end, step: step, i: start }
 }
 
@@ -81,42 +85,6 @@ export fn next(p: Mut RangeIter) [] -> Int? => p: Mut {
     }
     p.i = p.i + p.step
     return value
-}
-
-// The `Int`s from [start] (inclusive) to [end] (exclusive), one apart:
-// counting up when `start < end`, down when `start > end`, and empty when
-// they are equal.
-//
-// ```
-// for i in range(4, 1) {
-//     println("${i}")                                  // 4, 3, 2
-// }
-// ```
-export fn range(start: Int, end: Int) -> Mut RangeIter {
-    let step = when {
-        start < end {
-            1
-        }
-        start > end {
-            -1
-        }
-        else {
-            0
-        }
-    }
-    return range(start, end, step)
-}
-
-// The `Int`s from `0` (inclusive) to [end] (exclusive), one apart: counting
-// up for a positive [end], down for a negative one, and empty for `0`.
-//
-// ```
-// for i in range(-3) {
-//     println("${i}")                                  // 0, -1, -2
-// }
-// ```
-export fn range(end: Int) -> Mut RangeIter {
-    return range(0, end)
 }
 
 // The claim that an `Int` lies between two constants, **both inclusive**:

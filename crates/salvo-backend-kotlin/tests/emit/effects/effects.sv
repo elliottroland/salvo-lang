@@ -46,9 +46,9 @@ fn main() [use] {
     // [effect-handler-generics] — the emitter does not reason about what
     // Kotlin could have inferred, and a stateless generic handler leaves it
     // nothing to infer from.
-    //~ emits: : CyclicRandom<Int> = CyclicRandom<Int>(values = salvo.std.core.list.List__T_TArray_(10, mutableListOf<Int>(20, 30)), copy = { __a0_ -> __a0_ })
+    //~ emits: : CyclicRandom<Int> = CyclicRandom<Int>(values = salvo.std.core.list.List_new(10, mutableListOf<Int>(20, 30)), copy = { __a0_ -> __a0_ })
     use CyclicRandom(List(10, 20, 30))
-    //~ emits: : CyclicRandom<String> = CyclicRandom<String>(values = salvo.std.core.list.List__T_TArray_("a", mutableListOf<String>("b")), copy = { __a0_ -> __a0_ })
+    //~ emits: : CyclicRandom<String> = CyclicRandom<String>(values = salvo.std.core.list.List_new("a", mutableListOf<String>("b")), copy = { __a0_ -> __a0_ })
     use CyclicRandom(List("a", "b"))
     // Each instance is bound behind the effect's handle [effect-handle].
     //~ emits: : Random<Int> = __Mon_Random_<Int>(__use_
@@ -91,9 +91,9 @@ handler MemStore<T> for Store<T> {
 }
 
 //~ emits: class Twice<T>(private val __dep0_: Store<T>) : Store<T>
-handler Twice<T> [Store<T>] for Store<T> {
+handler Twice<T> [inner: Store<T>] for Store<T> {
     fn keep(value: T) -> Str => value {
-        return "${keep(value)} twice"
+        return "${inner.keep(value)} twice"
     }
 }
 
@@ -111,7 +111,7 @@ fn main() [use] -> None {
 // names: the generated one is `console_`, a name no program writes.
 //~ emits: fun shadowed(console_: salvo.std.core.console.Console, console: String)
 export fn shadowed(console: Str) [Console] -> None => !console {
-    //~ emits: println__Str_(console_, "param: ${console}")
+    //~ emits: Str_println(console_, "param: ${console}")
     println("param: ${console}")
 }
 
@@ -177,7 +177,7 @@ fn main() [use] -> None {
     use StdConsole
     // The `use` registers `Random<Int>`; `roll`'s `Random<Count>`
     // parameter and its call site must agree with it.
-    //~ emits: : CyclicRandom<Int> = CyclicRandom<Int>(values = salvo.std.core.list.List__T_TArray_(7, mutableListOf<Int>(8)), copy = { __a0_ -> __a0_ })
+    //~ emits: : CyclicRandom<Int> = CyclicRandom<Int>(values = salvo.std.core.list.List_new(7, mutableListOf<Int>(8)), copy = { __a0_ -> __a0_ })
     //~ emits: : Random<Int> = __Mon_Random_<Int>(
     use CyclicRandom(List(7, 8))
     //~ emits: roll(__handle_
@@ -281,48 +281,3 @@ fn main() [use] {
     println(tagged(7))
 }
 
-//--- effect_member_overloads_get_distinct_names
-// [effect-member-overload] The interface declares the overloads under
-// distinct names (the first keeps the plain one), the handler overrides those
-// same names, and each call site emits the one the *checker* resolved.
-// [effect-member-overload] Verbatim the Rust backend's `MEMBER_OVERLOADS`:
-// one effect declaring `close` per token type, which is phase 4's `Fs`
-// (FILE_SYSTEM.md §5.10.2 sub-question A). Kotlin *could* overload here, and
-// that is the hazard — it would resolve by Kotlin's type lattice rather than
-// Salvo's [kt-fn-mangling] — so the names are made distinct by the same
-// `salvo_core` rule the Rust backend uses.
-struct InFile { id: Int }
-struct OutFile { id: Int }
-
-//~ emits: fun close__InFile_(f: InFile): String
-//~ emits: fun close__OutFile_(f: OutFile): String
-//~ emits: fun describe(f: InFile): String
-effect Vault {
-    fn close(f: InFile) -> Str => !f
-    fn close(f: OutFile) -> Str => !f
-    fn describe(f: InFile) -> Str => f
-}
-
-//~ emits: override fun close__InFile_(f: InFile): String {
-//~ emits: override fun close__OutFile_(f: OutFile): String {
-handler Files for Vault {
-    fn close(f: InFile) -> Str => !f {
-        return "closed in ${f.id}"
-    }
-    fn close(f: OutFile) -> Str => !f {
-        return "closed out ${f.id}"
-    }
-    fn describe(f: InFile) -> Str => f {
-        return "file ${f.id}"
-    }
-}
-
-fn main() [use] {
-    use StdConsole()
-    use Files()
-    println(describe(InFile { id: 3 }))
-    //~ emits: .close__InFile_(InFile(
-    println(close(InFile { id: 1 }))
-    //~ emits: .close__OutFile_(OutFile(
-    println(close@Vault(OutFile { id: 2 }))
-}

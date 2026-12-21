@@ -11,17 +11,18 @@ effect Store {
     fn put(value: Int) [] -> Int
 }
 
-// [effect-member-overload] The overload itself is legal: different parameter
-// types, one name.
+// [fn-unique] A member name is unique within its effect, whatever its
+// parameter types.
 effect Shelf {
     fn put(value: Int) [] -> None
+    //~ error[fn-unique:duplicate-name]
     fn put(value: Str) [] -> None => value
 }
 
 // [effect-member-overload] Two *different* effects may share a member
 // name (user decision 2026-09-14, lifting the 2026-09-05 program-wide
 // ban): a call disambiguates by which effect has a handler in scope, or
-// explicitly with `member@Effect(…)` [effect-at]. The declaration itself
+// explicitly with `Effect.member(…)` [effect-at]. The declaration itself
 // is legal.
 effect A {
     fn ping() [] -> None

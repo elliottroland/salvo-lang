@@ -113,7 +113,7 @@ fn non_native_field(o: Outer) -> None => o {
 // already was, since the text may be empty.
 fn a_character_makes_a_string_non_empty() -> None {
     let s = Mut Str()
-    append(s, 'x')
+    append_char(s, 'x')
     type!(s: NonEmpty Mut Str)
 }
 
@@ -138,4 +138,4 @@ fn the_total_read_needs_a_claim(s: Str, i: Int) -> None => s, i {
 type IntOrBare = Int | Bare
 type IntOrList = Int | List<Bare>
 type BareOrBare2 = Bare | Bare2
-type AnyIntShownStr = Int | Shown | Str : ToStr<self> by auto
+type AnyIntShownStr = Int | Shown | Str : ToStr<self> by auto/

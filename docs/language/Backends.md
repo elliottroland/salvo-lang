@@ -110,8 +110,8 @@ standard library's collections and strings (`List`, `Str`, `Bytes`, `Map`,
 `first`, `size`, and the string functions from `char_at` to `split`, `trim`,
 `join` and `parse_int`) are `platform fn`s, implemented in std's host files
 under `lib/platform/std/core/`: the same layer an application uses (see
-[Platform](#platform)). Because each overload is its own declaration, the
-three `size` overloads (on `Str`, on `List<T>`, and on an array) are three
+[Platform](#platform)). Because each function is its own declaration, the
+three `size` functions (`Str.size`, `List.size` and the array's) are three
 separate implementations rather than one template guessing from arity.
 
 Handlers reach the host the same way:

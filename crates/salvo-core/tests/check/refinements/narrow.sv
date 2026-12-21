@@ -26,13 +26,13 @@ export qualifier Stocked<T> for Store<T> {
     fn qualifies(s: Store<T>) -> Bool {
         return true
     }
-
-    // Pushing a value leaves the store non-empty.
-    refn push(s: Mut Store<T>, value: T) => s: +Stocked
-
-    // Touching an *already* non-empty store leaves it non-empty.
-    refn touch(s: Stocked Mut Store<T>) => s: +Stocked
 }
+
+// Pushing a value leaves the store non-empty.
+refn push<T>(s: Mut Store<T>, value: T) => s: +Stocked
+
+// Touching an *already* non-empty store leaves it non-empty.
+refn touch<T>(s: Stocked Mut Store<T>) => s: +Stocked
 
 // [qual-refn-narrow] The claim the caller already has survives the call.
 fn a_narrowed_refinement_keeps_a_claim_the_argument_has(s: Stocked Mut Store<Int>) -> None {
@@ -77,9 +77,9 @@ export qualifier Loose<T> for Store<T> {
     fn qualifies(s: Store<T>) -> Bool {
         return true
     }
-
-    refn touch(s: Loose Store<T>) => s: +Loose
 }
+
+refn touch<T>(s: Loose Store<T>) => s: +Loose
 
 // --- [deduce-gained] Reporting a claim the body established ---
 

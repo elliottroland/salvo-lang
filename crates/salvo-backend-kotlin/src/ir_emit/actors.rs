@@ -417,7 +417,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// [actor-private-send] The impl's `send fn`s no face declares.
     pub(super) fn private_sends<'h>(h: &'h ImplDecl, faces: &[&InterfaceDecl]) -> Vec<&'h FnDecl> {
-        h.members.iter().filter(|m| m.send && !faces.iter().any(|f| f.members.iter().any(|fm| fm.name == m.name))).collect()
+        h.members.iter().filter(|m| m.send && !faces.iter().any(|f| f.members.iter().any(|fm| serves(m, f, fm)))).collect()
     }
 
     /// Whether the impl needs a private message class: an `init` or a
@@ -461,8 +461,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // continuation — and a plain-named one would collide.
             let overloaded = |name: &str| face.members.iter().filter(|o| o.send && o.name == name).count() > 1;
             for fm in face.members.iter().filter(|m| m.send && !overloaded(&m.name)) {
-                if let Some(m) = h.members.iter().find(|m| m.name == fm.name) {
-                    if !Self::declared_params(m).is_empty() {
+                if let Some(m) = h.members.iter().find(|m| m.send && serves(m, face, fm)) {
+                    if !Self::declared_params(m).is_empty() && !parking.iter().any(|p| std::ptr::eq(*p, m)) {
                         parking.push(m);
                     }
                 }
@@ -504,8 +504,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut resume = String::new();
         let mut decode = String::new();
         for m in &parking {
-            let v = variant(&m.name);
-            let kt = self.impl_member_name_of(h, &m.name, Some(m));
+            let v = member_variant(&m.name);
+            // A method written in an effect's namespace is a member of that face's object.
+            let kt = match faces.iter().find_map(|f| f.members.iter().find(|fm| fm.send && serves(m, f, fm)).map(|fm| (f, fm))) {
+                Some((f, fm)) if self.face_field_of(h, &f.id).is_some() => format!("{}.{}", self.face_field_of(h, &f.id).unwrap_or_default(), kt_ident(&fm.emitted_name)),
+                _ => self.impl_member_name_of(h, &m.name, Some(m)),
+            };
             let declared = Self::declared_params(m);
             let mut res: Vec<String> = declared.iter().take(declared.len() - 1).map(|p| format!("c.{}", kt_local(&p.local))).collect();
             let last = declared[declared.len() - 1];
@@ -602,21 +606,62 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return "kotlin.TODO()".to_string();
         };
         let faces = self.actor_faces(h);
-        let kt = self.impl_member_name(h, member);
-        if let Some(face) = faces.iter().find(|f| f.members.iter().any(|m| m.name == member)) {
-            let fm = face.members.iter().find(|m| m.name == member).unwrap();
+        let mut kt = self.impl_member_name(h, member);
+        // Inside a face object `this` is the object, not the handler.
+        let this_ = if Self::is_split(h) { format!("this@{hname}") } else { "this".to_string() };
+        let served = |m: &salvo_core::ir::Member, f: &InterfaceDecl| salvo_core::handler_method_serves(member, &f.name, &m.name);
+        if let Some(face) = faces.iter().find(|f| f.members.iter().any(|m| served(m, f))) {
+            let fm = face.members.iter().find(|m| served(m, face)).unwrap();
+            if let Some(field) = self.face_field_of(h, &face.id) {
+                kt = format!("{field}.{}", kt_ident(&fm.emitted_name));
+            }
             let msg = self.msg_class(face);
             return format!(
-                "kotlin.run {{ val __a_ = __addr_; if (__a_ != null) salvo.SalvoSched.send(__a_, {msg}.{}({a})) else this.{kt}({a}) }}",
+                "kotlin.run {{ val __a_ = __addr_; if (__a_ != null) salvo.SalvoSched.send(__a_, {msg}.{}({a})) else {this_}.{kt}({a}) }}",
                 variant(&fm.emitted_name)
             );
         }
-        let built = if a.is_empty() { format!("__Priv_{hname}_.{}", variant(member)) } else { format!("__Priv_{hname}_.{}({a})", variant(member)) };
+        let built = if a.is_empty() { format!("__Priv_{hname}_.{}", member_variant(member)) } else { format!("__Priv_{hname}_.{}({a})", member_variant(member)) };
         if self.in_facade {
             // [kt-mixed] the façade's addr is the servant's, always set.
             return format!("salvo.SalvoSched.send(__addr_, {built})");
         }
-        format!("kotlin.run {{ val __a_ = __addr_; if (__a_ != null) salvo.SalvoSched.send(__a_, {built}) else this.{kt}({a}) }}")
+        format!("kotlin.run {{ val __a_ = __addr_; if (__a_ != null) salvo.SalvoSched.send(__a_, {built}) else {this_}.{kt}({a}) }}")
+    }
+
+    /// [handler-own-call] A call of one of the enclosing handler's own
+    /// members, run inline.
+    pub(super) fn own_call(&mut self, member: &str, args: &[Expr], indent: usize) -> String {
+        let a = self.exprs(args, indent).join(", ");
+        let Some(hname) = self.current_impl.clone() else {
+            self.error(messages::kt_actor_self_send_outside_actor());
+            return "kotlin.TODO()".to_string();
+        };
+        let Some(h) = self.s.ir.modules.iter().flat_map(|m| &m.decls).find_map(|d| match d {
+            Decl::Impl(h) if h.name == hname => Some(h),
+            _ => None,
+        }) else {
+            self.error(messages::kt_actor_self_send_no_impl(&hname));
+            return "kotlin.TODO()".to_string();
+        };
+        let faces: Vec<&InterfaceDecl> = h
+            .faces
+            .iter()
+            .filter_map(|f| match f.strip_quals() {
+                Ty::Named { name, .. } => self.interface_by_key(name),
+                _ => None,
+            })
+            .collect();
+        let mut kt = self.impl_member_name(h, member);
+        let this_ = if Self::is_split(h) { format!("this@{hname}") } else { "this".to_string() };
+        let served = |m: &salvo_core::ir::Member, f: &InterfaceDecl| salvo_core::handler_method_serves(member, &f.name, &m.name);
+        if let Some(face) = faces.iter().find(|f| f.members.iter().any(|m| served(m, f))) {
+            let fm = face.members.iter().find(|m| served(m, face)).unwrap();
+            if let Some(field) = self.face_field_of(h, &face.id) {
+                kt = format!("{field}.{}", kt_ident(&fm.emitted_name));
+            }
+        }
+        format!("{this_}.{kt}({a})")
     }
 
     /// [kt-actor] `spawn H(…) [on p] [in g]`: build the instance, spawn the
@@ -678,6 +723,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 return "kotlin.TODO()".to_string();
             }
             let h = self.expr(handler, indent);
+            let h = self.as_face(h, &handler.ty, &decl.faces[0]);
             let face = self.ty(&decl.faces[0]);
             return format!("{}({h})", self.monitor_for(&face));
         }
@@ -785,7 +831,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let mint = if gated { "mintGated" } else { "mint" };
                 format!(
                     "kotlin.run {{ val (__r_, __s_) = salvo.SalvoSched.{mint}(__addr_!!); __parked_[__s_] = __Cont_{h}_.{}({}); __r_ }}",
-                    variant(member),
+                    member_variant(member),
                     caps.join(", ")
                 )
             }
@@ -869,6 +915,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         format!("    salvo.SalvoSched.setProtocols(kotlin.collections.listOf({}))\n", pairs.join(", "))
     }
+}
+
+/// [handler-member-ns] The variant of a handler's own member (its continuation
+/// or private message), keyed by the written name: `Counter.bump` is not
+/// `Logger.bump`.
+pub(super) fn member_variant(written: &str) -> String {
+    variant(&salvo_core::naming::handler_member_key(written))
+}
+
+/// [handler-member-ns] Whether the handler member `m` answers the member `fm` of `face`.
+pub(super) fn serves(m: &FnDecl, face: &InterfaceDecl, fm: &salvo_core::ir::Member) -> bool {
+    salvo_core::handler_method_serves(&m.name, &face.name, &fm.name)
 }
 
 /// A message or continuation class: the member's name, capitalized.

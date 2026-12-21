@@ -9,10 +9,10 @@
 // explained with `whynot?(v is [field.type])`, positionals with `NonEmpty`,
 // every error at once, and help with a `Named` command's name.
 //--- a_derived_parser_reads_a_command_line
-import std.args
+import std/args/
 
 // Serve files.
-struct Serve : FromArgs<self> by args {
+struct Serve : FromArgs<self> by args/ {
     // Address to bind.
     host: Str = "127.0.0.1",
     Short('p') port: InRange(1, 65535) Int = 8080,
@@ -28,7 +28,7 @@ struct Serve : FromArgs<self> by args {
 
 // Remove a file.
 Named("rm")
-struct Remove : FromArgs<self> by args {
+struct Remove : FromArgs<self> by args/ {
     Short('f') force: Bool,
     // What to remove.
     Positional path: Str,
@@ -109,11 +109,11 @@ fn main() [use] -> None {
 // command lines over one program: a good one, `--help`, and a bad one.
 //--- args_or_exit_answers_a_good_line
 // ARGS: -f a b
-import std.args
-import std.process
+import std/args/
+import std/process/
 
 // Copy a file.
-struct Copy : FromArgs<self> by args {
+struct Copy : FromArgs<self> by args/ {
     // Overwrite what is there.
     Short('f') force: Bool,
     Positional from: Str,
@@ -133,11 +133,11 @@ fn main() [use] -> None {
 // [args-derive] `--help`: the help on standard output, status 0.
 //--- args_or_exit_prints_help
 // ARGS: --help
-import std.args
-import std.process
+import std/args/
+import std/process/
 
 // Copy a file.
-struct Copy : FromArgs<self> by args {
+struct Copy : FromArgs<self> by args/ {
     // Overwrite what is there.
     Short('f') force: Bool,
     Positional from: Str,
@@ -168,11 +168,11 @@ fn main() [use] -> None {
 // nothing on standard output, status 2.
 //--- args_or_exit_reports_errors
 // ARGS: -x a
-import std.args
-import std.process
+import std/args/
+import std/process/
 
 // Copy a file.
-struct Copy : FromArgs<self> by args {
+struct Copy : FromArgs<self> by args/ {
     // Overwrite what is there.
     Short('f') force: Bool,
     Positional from: Str,
@@ -201,17 +201,17 @@ fn main() [use] -> None {
 // (`source: FromUrl | FromFile | FromStdin`: chosen by which arm's options
 // appear, an empty arm by a switch named after it, one required).
 //--- derived_option_groups
-import std.args
+import std/args/
 
 // Network options.
-struct Net : FromArgs<self> by args {
+struct Net : FromArgs<self> by args/ {
     // Address to bind.
     host: Str = "127.0.0.1"
     Short('p') port: Int = 8080
 }
 
 // TLS. Give both or neither.
-struct Tls : FromArgs<self> by args {
+struct Tls : FromArgs<self> by args/ {
     // Certificate file.
     cert: Str
     // Private key file.
@@ -219,20 +219,20 @@ struct Tls : FromArgs<self> by args {
     ca: Str?
 }
 
-struct FromUrl : FromArgs<self> by args {
+struct FromUrl : FromArgs<self> by args/ {
     url: Str
     timeout: Int = 30
 }
 
-struct FromFile : FromArgs<self> by args {
+struct FromFile : FromArgs<self> by args/ {
     file: Str
 }
 
 // Read standard input.
-struct FromStdin : FromArgs<self> by args {}
+struct FromStdin : FromArgs<self> by args/ {}
 
 // Fetch something.
-struct Fetch : FromArgs<self> by args {
+struct Fetch : FromArgs<self> by args/ {
     net: Net
     tls: Tls?
     // Where to read.
@@ -312,13 +312,13 @@ type AnyFromUrlFromFileFromStdin = FromUrl | FromFile | FromStdin
 // [args-groups] A clash between a group's option and the command's is
 // refused as the parser starts.
 //--- a_clash_between_option_groups_traps
-import std.args
+import std/args/
 
-struct Net : FromArgs<self> by args {
+struct Net : FromArgs<self> by args/ {
     host: Str = "a"
 }
 
-struct Cli : FromArgs<self> by args {
+struct Cli : FromArgs<self> by args/ {
     net: Net
     host: Str = "b"
 }
@@ -337,10 +337,10 @@ fn main() [use] -> None {
 // or missing command an error, and help at each level naming the path
 // (`git remote add`).
 //--- derived_sub_commands
-import std.args
+import std/args/
 
 // Manage a repository.
-struct Git : FromArgs<self> by args {
+struct Git : FromArgs<self> by args/ {
     // Print more.
     Short('v') verbose: Bool
     Subcommand command: GitCommand
@@ -349,27 +349,27 @@ struct Git : FromArgs<self> by args {
 type GitCommand = Clone | Remote
 
 // Copy a repository.
-struct Clone : FromArgs<self> by args {
+struct Clone : FromArgs<self> by args/ {
     // Where from.
     Positional url: Str
     depth: Int?
 }
 
 // Manage remotes.
-struct Remote : FromArgs<self> by args {
-    Subcommand command: (Remote.Add | Remote.Remove)?
+struct Remote : FromArgs<self> by args/ {
+    Subcommand command: (Remotes.Add | Remotes.Remove)?
 }
 
-namespace Remote {
+namespace Remotes {
     // Add a remote.
-    struct Add : FromArgs<self> by args {
+    struct Add : FromArgs<self> by args/ {
         Positional name: Str
         Positional url: Str
     }
 
     // Remove a remote.
     Named("rm")
-    struct Remove : FromArgs<self> by args {
+    struct Remove : FromArgs<self> by args/ {
         Positional name: Str
     }
 }
@@ -381,8 +381,8 @@ fn describe(g: Git) [] -> Str => g {
         is Remote c_remote {
             let sub = c_remote.command
             when sub {
-                is Remote.Add sub_add { return "remote add ${sub_add.name} ${sub_add.url}" }
-                is Remote.Remove sub_remove { return "remote rm ${sub_remove.name}" }
+                is Remotes.Add sub_add { return "remote add ${sub_add.name} ${sub_add.url}" }
+                is Remotes.Remove sub_remove { return "remote rm ${sub_remove.name}" }
                 is None { return "remote" }
             }
         }
@@ -419,7 +419,7 @@ fn main() [use] -> None {
     show(List("remote", "add", "--help"))
 }
 
-type AddOrRemove = Remote.Add | Remote.Remove
+type AddOrRemove = Remotes.Add | Remotes.Remove
 //= stdout
 //= ok true clone URL 1
 //= ok false remote add origin u
@@ -459,11 +459,11 @@ type AddOrRemove = Remote.Add | Remote.Remove
 // invalid one.
 //--- the_validation_hook_accepts_a_valid_line
 // ARGS: --max 4
-import std.args
-import std.process
-import std.throw
+import std/args/
+import std/process/
+import std/throw/
 
-struct Range : FromArgs<self> by args {
+struct Range : FromArgs<self> by args/ {
     // Smallest.
     min: Int = 0
     // Largest.
@@ -516,11 +516,11 @@ fn main() [use] -> None {
 // `validate` threw on standard error and ends the process with status 2.
 //--- the_validation_hook_refuses_an_invalid_line
 // ARGS: --min 9 --max 4
-import std.args
-import std.process
-import std.throw
+import std/args/
+import std/process/
+import std/throw/
 
-struct Range : FromArgs<self> by args {
+struct Range : FromArgs<self> by args/ {
     // Smallest.
     min: Int = 0
     // Largest.

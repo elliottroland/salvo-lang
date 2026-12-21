@@ -11,7 +11,7 @@ fn count(n: Int) [Console] -> None => n {
     //~|         if ((i == 2)) {
     //~|             continue
     //~|         }
-    //~|         salvo.std.core.console.println__T_(console_, i, { __a0_ -> (__a0_).toString() })
+    //~|         salvo.std.core.console.println(console_, i, { __a0_ -> (__a0_).toString() })
     //~|     } while ((i < n))
     //~ !emits: __first
     do {

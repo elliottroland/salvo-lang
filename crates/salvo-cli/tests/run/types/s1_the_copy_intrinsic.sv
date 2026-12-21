@@ -155,11 +155,11 @@ fn main() [use] {
 // called through `crate::`.
 //--- generic_stamp
 
-struct Inner : Ordered<self> by auto, Hashed<self> by auto, ToStr<self> by auto {
+struct Inner : Ordered<self> by auto/, Hashed<self> by auto/, ToStr<self> by auto/ {
     k: Int
 }
 
-struct Wrapper<T> : Hashed<self> by auto, Ordered<self> by auto, ToStr<self> by auto {
+struct Wrapper<T> : Hashed<self> by auto/, Ordered<self> by auto/, ToStr<self> by auto/ {
     value: T,
     inner: Inner,
     n: Int
@@ -210,7 +210,7 @@ fn main() [use] {
 //= 2 -4 15 15
 //= 532
 
-// [cmp-carry] [fn-type-named] A collection constructor carries the identity
+// [cmp-carry] [ctor-sugar] A collection constructor carries the identity
 // it is given by `hash =`/`eq =`, empty or not (ROADMAP §0j step 1; a
 // literal took it from the position until [col-no-literal]).
 //--- literal_identity
@@ -244,7 +244,7 @@ fn main() [use] {
 // since its own implicit `to_str` shadows the name.
 //--- mixed_members
 
-struct Bag<T> : Eq<self>, ToStr<self> by auto {
+struct Bag<T> : Eq<self>, ToStr<self> by auto/ {
     items: List<T>,
     n: Int
 }
@@ -271,7 +271,7 @@ fn contains_eq<T>(xs: List<T> in ?root, x: T, ?Eq<T>) [] -> Bool => xs, x {
     return false
 }
 
-struct Point : Hashed<self> by auto, ToStr<self> {
+struct Point : Hashed<self> by auto/, ToStr<self> {
     x: Int,
     y: Int
 }
@@ -298,7 +298,7 @@ fn main() [use] -> None {
 //--- opaque_struct
 // FILE: bag.sv
 
-export opaque struct Bag : Eq<self> by auto, ToStr<self> by auto canbe Mut {
+export opaque struct Bag : Eq<self> by auto/, ToStr<self> by auto/ canbe Mut {
     items: List<Int> canbe Mut,
     total: Int
 }
@@ -317,12 +317,12 @@ export fn total(b: Bag) [] -> Int => b {
 }
 // FILE: main.sv
 
-import bag.Bag
-import bag.bag
-import bag.put
-import bag.total
+import bag/Bag
+import bag/bag
+import bag/put
+import bag/total
 
-struct Shelf : Eq<self> by auto, ToStr<self> by auto {
+struct Shelf : Eq<self> by auto/, ToStr<self> by auto/ {
     b: Bag
 }
 

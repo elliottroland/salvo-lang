@@ -181,7 +181,7 @@ fn main() [use] {
 
 //--- a_picked_element_with_a_throw_or_in_a_lambda
 // A `throw` is an escape too; inside a lambda, `return` leaves the lambda.
-import std.throw
+import std/throw/
 
 struct P canbe Mut { name: Str, hp: Int }
 

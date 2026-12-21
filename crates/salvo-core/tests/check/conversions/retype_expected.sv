@@ -66,10 +66,9 @@ struct A {}
 struct B {}
 struct C {}
 
-// One overload per union instance: `f(A | B)` beside `f(A | B | C)` would be two on `AnyABC`
-// [fn-overload-same-union], so the second takes the payload.
+// The union's own function, and one on a payload in another namespace [fn-unique].
 fn f(x: A | B) [] -> Int { return 1 }
-fn f(x: C) [] -> Str { return "c" }
+fn C.f(x: C) [] -> Str { return "c" }
 
 fn ab() [] -> A | B { return A {} }
 

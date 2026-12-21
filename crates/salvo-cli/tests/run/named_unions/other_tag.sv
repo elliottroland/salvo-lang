@@ -119,8 +119,8 @@ fn main() [use] -> None {
 // function that takes its own type, and `g` alone still classifies a `Str`.
 type Code = "A" | Other Str
 
-fn f(s: Str) -> Str { return "str ${s}" }
-fn f(c: Code) -> Str { return "code" }
+fn Str.f(s: Str) -> Str { return "str ${s}" }
+fn Code.f(c: Code) -> Str { return "code" }
 
 fn g(c: Code) -> Str {
     return when c {

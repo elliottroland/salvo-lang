@@ -54,13 +54,13 @@ export comptime fn tag6<T is Struct>(value: T) [] -> Int => value {
     return 0
 }
 // FILE: main.sv
-import tags
+import tags/
 
 struct P { x: Int, s: Str }
 
-fn tag1(value: P) [] -> Int => value by tags
-fn tag2(value: P) [] -> Int => value by tags
-fn tag3(value: P) [] -> Int => value by tags
-fn tag4(value: P) [] -> Int => value by tags
-fn tag5(value: P) [] -> Int => value by tags
-fn tag6(value: P) [] -> Int => value by tags
+fn tag1(value: P) [] -> Int => value by tags/
+fn tag2(value: P) [] -> Int => value by tags/
+fn tag3(value: P) [] -> Int => value by tags/
+fn tag4(value: P) [] -> Int => value by tags/
+fn tag5(value: P) [] -> Int => value by tags/
+fn tag6(value: P) [] -> Int => value by tags/

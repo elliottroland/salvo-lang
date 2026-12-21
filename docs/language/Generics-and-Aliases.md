@@ -335,13 +335,13 @@ written, not the callee's. With no union holding them, or two, the call is refus
 `None` is the one value an `if` joins and a generic does not: `if c { 1 } else { None }` is an
 `Int?`, but `pick(1, None, c)` is refused; write `pick<Int?>(1, None, c)`.
 
-An overload that needs no join wins over one that does. Beside `which<A, B>(a: A, b: B)`,
+A function that needs no join wins over one in another namespace that does. Beside `which<A, B>(a: A, b: B)`,
 `which<T>(a: T, b: T)` does not take `which(1, "s")`, just as an overload that takes every
 argument as its own type wins over one that converts it.
 
 A one-arm subset in a **parameter** names every argument of its union, written or
 declared: `fn spend<B>(l: Either<Lines, B>.Left)` takes the `Left` arm of any
-`Either<Lines, B>`, and each call infers `B` from its argument. Two overloads,
+`Either<Lines, B>`, and each call infers `B` from its argument. Two functions in different namespaces,
 `spend<B>(l: Either<Lines, B>.Left)` and `spend<A>(l: Either<A, Lines>.Right)`, are
 distinct, and a call picks one by the tag of its argument. Leaving the argument open
 (`Either.Left Lines`) is an error ([Writing a subset](Unions.md#writing-a-subset)). A function that takes the arm itself outranks one

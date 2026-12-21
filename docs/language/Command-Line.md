@@ -6,17 +6,17 @@ A command-line tool in Salvo describes its command line as a struct, much as
 Rust's clap (with `#[derive(Parser)]`) or Java's picocli do. One clause gives
 the struct a parser, and the parser's result is the struct itself, so the
 program reads its options as typed fields and the compiler checks every use.
-The parser is std's [`std.args`](../../lib/std/args.sv); the arguments, the
+The parser is std's [`std/args`](../../lib/std/args.sv); the arguments, the
 exit status and the environment are reached through effects, like every
 other capability (see [The raw arguments, exit and
 environment](#the-raw-arguments-exit-and-environment) below).
 
 ```salvo
-import std.args
-import std.process
+import std/args/
+import std/process/
 
 // Serve files over HTTP.
-struct Serve : FromArgs<self> by args {
+struct Serve : FromArgs<self> by args/ {
     // Address to bind.
     host: Str = "127.0.0.1"
     // Port to listen on.
@@ -105,34 +105,34 @@ Three comptime qualifiers say what the type cannot:
 ## Groups of options
 
 A field whose type is a struct is a group of that struct's options. The
-struct says `: FromArgs<self> by args` too, and its doc comment, or the
+struct says `: FromArgs<self> by args/` too, and its doc comment, or the
 field's, is the group's heading in help.
 
 ```salvo
 // Network options.
-struct Net : FromArgs<self> by args {
+struct Net : FromArgs<self> by args/ {
     host: Str = "127.0.0.1"
     Short('p') port: Int = 8080
 }
 
-struct Tls : FromArgs<self> by args {
+struct Tls : FromArgs<self> by args/ {
     cert: Str
     key: Str
 }
 
-struct FromUrl : FromArgs<self> by args {
+struct FromUrl : FromArgs<self> by args/ {
     url: Str
     timeout: Int = 30
 }
 
-struct FromFile : FromArgs<self> by args {
+struct FromFile : FromArgs<self> by args/ {
     file: Str
 }
 
 // Read standard input.
-struct FromStdin : FromArgs<self> by args {}
+struct FromStdin : FromArgs<self> by args/ {}
 
-struct Fetch : FromArgs<self> by args {
+struct Fetch : FromArgs<self> by args/ {
     net: Net
     // TLS. Give both or neither.
     tls: Tls?
@@ -163,32 +163,32 @@ does: the first word names it, and the rest of the line is its own.
 
 ```salvo
 // Manage a repository.
-struct Git : FromArgs<self> by args {
+struct Git : FromArgs<self> by args/ {
     Short('v') verbose: Bool
     Subcommand command: Clone | Remote
 }
 
 // Copy a repository.
-struct Clone : FromArgs<self> by args {
+struct Clone : FromArgs<self> by args/ {
     Positional url: Str
     depth: Int?
 }
 
 // Manage remotes.
-struct Remote : FromArgs<self> by args {
-    Subcommand command: (Remote.Add | Remote.Remove)?
+struct Remote : FromArgs<self> by args/ {
+    Subcommand command: (Remotes.Add | Remotes.Remove)?
 }
 
-namespace Remote {
+namespace Remotes {
     // Add a remote.
-    struct Add : FromArgs<self> by args {
+    struct Add : FromArgs<self> by args/ {
         Positional name: Str
         Positional url: Str
     }
 
     // Remove a remote.
     Named("rm")
-    struct Remove : FromArgs<self> by args {
+    struct Remove : FromArgs<self> by args/ {
         Positional name: Str
     }
 }
@@ -207,7 +207,7 @@ when c = git.command {
 ```
 
 - A command is named after its struct in kebab case, the last segment of a
-  namespaced name (`Remote.Add` is `add`), or by `Named`.
+  namespaced name (`Remotes.Add` is `add`), or by `Named`.
 - The parent's options come before the command's name: `git clone -v` is an
   error, since `-v` is `git`'s.
 - With `?` the command may be left out; otherwise `'<command>' is required`.
@@ -267,9 +267,9 @@ can demand, and throws an `ArgError` when the rule is broken
 ([Throwing](Throwing.md)):
 
 ```salvo
-import std.throw
+import std/throw/
 
-struct Range : FromArgs<self> by args {
+struct Range : FromArgs<self> by args/ {
     min: Int = 0
     max: Int = 10
 }
@@ -307,7 +307,7 @@ to validate does not compile.
 
 ## What is checked where
 
-A mistake the derive can see is reported where the struct says `by args`: a
+A mistake the derive can see is reported where the struct says `by args/`: a
 positional group, `Short` on a positional, a `Bool` positional.
 
 The rest is checked as the parser starts, so the first run of the program
@@ -329,12 +329,12 @@ global, and a test can bind a handler of its own instead of the host's (see
 
 ### `Args`
 
-[`std.args`](../../lib/std/args.sv) brings the effect
+[`std/args`](../../lib/std/args.sv) brings the effect
 [`Args`](../../lib/std/args.sv#effect-args), the function `args()`, and its
 host handler [`HostArgs`](../../lib/std/args.sv#handler-hostargs):
 
 ```salvo
-import std.args
+import std/args/
 
 fn main() [use] -> None {
     use StdConsole()
@@ -363,8 +363,8 @@ ends the program with an exit status, and
 [`Env`](../../lib/std/env.sv#effect-env) reads environment variables:
 
 ```salvo
-import std.process
-import std.env
+import std/process/
+import std/env/
 
 fn main() [use] -> None {
     use StdConsole()

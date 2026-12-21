@@ -5,7 +5,7 @@
 // named union.
 
 //--- a_row_covers_the_members_it_lists
-import std.throw
+import std/throw/
 
 struct ParseError { at: Int }
 struct HttpError { code: Int }
@@ -34,7 +34,7 @@ fn lifts_a_member(n: Int) [Throw<ParseError | HttpError>] -> Int {
 }
 
 //--- a_callee_throwing_a_member_the_row_lacks_is_refused
-import std.throw
+import std/throw/
 
 struct ParseError { at: Int }
 struct HttpError { code: Int }
@@ -64,7 +64,7 @@ fn other_type(n: Int) [Throw<HttpError>] -> Int {
 }
 
 //--- a_named_union_row_is_one_type
-import std.throw
+import std/throw/
 
 type Code = Bad Int | Worse Str
 struct Timeout { ms: Int }
@@ -92,7 +92,7 @@ fn the_wider_union_into_the_subset(n: Int) [Throw<Code.Bad>] -> Int {
 }
 
 //--- an_effect_list_declares_one_throw
-import std.throw
+import std/throw/
 
 struct ParseError { at: Int }
 struct HttpError { code: Int }
@@ -112,7 +112,7 @@ fn one(n: Int) [Throw<ParseError | HttpError>] -> Int {
 }
 
 //--- a_throw_of_no_types_is_an_error
-import std.throw
+import std/throw/
 
 //~ error[throw-row:empty]
 fn quiet(n: Int) [Throw<>] -> Int {
@@ -120,7 +120,7 @@ fn quiet(n: Int) [Throw<>] -> Int {
 }
 
 //--- thrown_types_that_form_no_free_union_ask_for_a_named_union
-import std.throw
+import std/throw/
 
 type Failure = Str | Int
 
@@ -137,7 +137,7 @@ fn mixed(text: Str) [Throw<Str | Int>] -> Int {
 }
 
 //--- a_payload_passed_straight_on_is_the_row_it_came_with
-import std.throw
+import std/throw/
 
 struct ParseError { at: Int }
 struct HttpError { code: Int }
@@ -178,7 +178,7 @@ fn into_a_narrower_row(r: Result<Int, ParseError | HttpError>) [Throw<ParseError
 }
 
 //--- a_try_collects_the_members_of_the_rows_it_catches
-import std.throw
+import std/throw/
 
 struct ParseError { at: Int }
 struct HttpError { code: Int }
@@ -202,7 +202,7 @@ fn catches(n: Int) [] -> Int => n {
 }
 
 //--- a_fn_value_that_throws_a_row_is_called_under_a_covering_row
-import std.throw
+import std/throw/
 
 struct ParseError { at: Int }
 struct HttpError { code: Int }
@@ -221,7 +221,7 @@ fn run_bad(f: (n: Int) [Throw<ParseError | HttpError>] -> Int) [Throw<ParseError
 }
 
 //--- a_throw_row_is_no_handler_target_and_main_declares_none
-import std.throw
+import std/throw/
 
 struct ParseError { at: Int }
 struct HttpError { code: Int }
@@ -231,7 +231,7 @@ fn main() [Throw<ParseError | HttpError>] -> None {
 }
 
 //--- an_alias_member_throw_counts_as_an_entry
-import std.throw
+import std/throw/
 
 struct ParseError { at: Int }
 struct HttpError { code: Int }
@@ -244,7 +244,7 @@ fn two(n: Int) [Fails, Throw<HttpError>] -> Int {
 }
 
 //--- a_lambda_with_a_declared_row_throws_into_it_not_into_an_enclosing_try
-import std.throw
+import std/throw/
 
 struct A { x: Int }
 struct B { y: Int }

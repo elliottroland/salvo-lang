@@ -8,10 +8,10 @@
 // a sorted list refuses it.
 struct P canbe Mut {
     hp: Int
+}
 
-    fn cmp(a: P, b: P) [] -> Int => a, b {
-        return a.hp - b.hp
-    }
+fn P.cmp(a: P, b: P) [] -> Int => a, b {
+    return a.hp - b.hp
 }
 
 fn search<T>(xs: Sorted<T>(?cmp) List<T>) [] -> Int => xs {
@@ -153,10 +153,10 @@ fn calls(squad: Fresh Mut List<Mut P>, i: Idx(squad) Int) -> None => squad: Mut 
 // is one, and keeps the `Idx` it preserves.
 struct P canbe Mut {
     hp: Int
+}
 
-    fn cmp(a: P, b: P) [] -> Int => a, b {
-        return a.hp - b.hp
-    }
+fn P.cmp(a: P, b: P) [] -> Int => a, b {
+    return a.hp - b.hp
 }
 
 fn poke(xs: List<Mut P>) -> None {

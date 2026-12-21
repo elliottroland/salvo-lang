@@ -163,14 +163,15 @@ impl Refinements {
 /// Whose body a refinement is written in [qual-refn-scope].
 #[derive(Clone, Copy)]
 enum Owner<'p> {
-    /// A top-level `refn` (refused by the parser, kept for its diagnostics).
+    /// A top-level `refn` in a file that declares nothing it could be about
+    /// (refused, kept for its diagnostics); a legal one is read as the type
+    /// or qualifier it is about [qual-refn-scope].
     Top,
-    /// A qualifier's body: the refinement states that qualifier's claim.
+    /// A qualifier's refinement: it states that qualifier's claim.
     Qualifier(&'p QualifierDecl),
-    /// [qual-refn-type] A type's body (a struct, or an opaque type's refns-only
-    /// body): the type's author stating what its own functions do to a
-    /// claim it may establish — a generic one (`for T`), or one declared in
-    /// the same file.
+    /// [qual-refn-type] A type's refinement: the type's author stating what
+    /// its own functions do to a claim it may establish — a generic one
+    /// (`for T`), or one declared in the same file.
     Type { name: &'p Ident, generics: &'p [Ident] },
 }
 
@@ -223,39 +224,14 @@ pub fn collect<'p>(program: &'p Program, resolution: &Resolution<'p>) -> Refinem
     let mut resolved: Vec<Resolved<'p>> = Vec::new();
 
     for (file_idx, ast) in program.modules.iter().enumerate() {
+        // [qual-refn-match] An owner declaring the same refinement twice.
+        let top: Vec<&RefnDecl> = ast.items.iter().filter_map(|i| if let Item::Refn(r) = i { Some(r) } else { None }).collect();
+        duplicate_refns(file_idx, top, &mut errors);
         for item in &ast.items {
             match item {
                 Item::Refn(r) => {
-                    if let Some(res) =
-                        resolve_refn(program, resolution, file_idx, r, Owner::Top, &mut errors)
-                    {
+                    if let Some(res) = resolve_top_level_refn(program, resolution, file_idx, ast, r, &mut errors) {
                         resolved.push(res);
-                    }
-                }
-                Item::Qualifier(q) => {
-                    for r in &q.refns {
-                        if let Some(res) =
-                            resolve_refn(program, resolution, file_idx, r, Owner::Qualifier(q), &mut errors)
-                        {
-                            resolved.push(res);
-                        }
-                    }
-                }
-                // [qual-refn-type] A type's own refinements.
-                Item::Struct(sd) => {
-                    let owner = Owner::Type { name: &sd.name, generics: &sd.generics };
-                    for r in &sd.refns {
-                        if let Some(res) = resolve_refn(program, resolution, file_idx, r, owner, &mut errors) {
-                            resolved.push(res);
-                        }
-                    }
-                }
-                Item::Type(td) => {
-                    let owner = Owner::Type { name: &td.name, generics: &td.generics };
-                    for r in &td.refns {
-                        if let Some(res) = resolve_refn(program, resolution, file_idx, r, owner, &mut errors) {
-                            resolved.push(res);
-                        }
                     }
                 }
                 _ => {}
@@ -386,6 +362,153 @@ pub fn collect<'p>(program: &'p Program, resolution: &Resolution<'p>) -> Refinem
     Refinements { groups, responses: response_index, errors }
 }
 
+/// [qual-refn-scope] [qual-refn-type] A top-level `refn` has no written
+/// owner; its owner is read from the file's declarations. It is legal when
+/// the file declares the type of the parameter it states something about, or
+/// the qualifier whose claim it states, and it then goes through the very
+/// predicates a refinement written in that declaration's body does, so a
+/// refinement keeps its meaning wherever it is written. Each type or
+/// qualifier the file declares is tried in turn and the first that accepts the
+/// refinement whole owns it; where none does, the first one's refusal is
+/// reported, and a file that declares neither reports
+/// `qual-refn-scope:top-level-refn`.
+fn resolve_top_level_refn<'p>(
+    program: &'p Program,
+    resolution: &Resolution<'p>,
+    file_idx: usize,
+    ast: &'p salvo_syntax::ast::Module,
+    decl: &'p RefnDecl,
+    errors: &mut Vec<FileDiagnostic>,
+) -> Option<Resolved<'p>> {
+    let mut candidates: Vec<Owner<'p>> = Vec::new();
+    for item in &ast.items {
+        match item {
+            Item::Struct(sd) => candidates.push(Owner::Type { name: &sd.name, generics: &sd.generics }),
+            Item::Type(td) if td.alias.is_none() || salvo_syntax::ast::TypeDecl::alias_is_union(td.alias.as_ref()) => {
+                candidates.push(Owner::Type { name: &td.name, generics: &td.generics })
+            }
+            _ => {}
+        }
+    }
+    for item in &ast.items {
+        if let Item::Qualifier(q) = item {
+            candidates.push(Owner::Qualifier(q));
+        }
+    }
+    let mut first_refusal: Option<Vec<FileDiagnostic>> = None;
+    for owner in candidates {
+        let mut tried = Vec::new();
+        let accepted = resolve_refn(program, resolution, file_idx, decl, owner, &mut tried);
+        if accepted.is_some() {
+            response_trust(program, resolution, file_idx, decl, owner, &mut tried);
+        }
+        match accepted {
+            Some(res) if tried.is_empty() => return Some(res),
+            _ => {
+                first_refusal.get_or_insert(tried);
+            }
+        }
+    }
+    match first_refusal {
+        Some(refusal) => {
+            errors.extend(refusal);
+            None
+        }
+        None => {
+            errors.push(FileDiagnostic::error(file_idx, decl.name.span, messages::qual_refn_scope_top_level_refn(&decl.name.name)));
+            resolve_refn(program, resolution, file_idx, decl, Owner::Top, errors)
+        }
+    }
+}
+
+/// [qual-refn-type] A refinement's response clause (`-> list is NonEmpty`)
+/// states a claim about a parameter as an entry does, so a top-level one goes
+/// through the same trust: its subject is of the owner's type, or the claim is
+/// the owner qualifier's own, and a type's author states only a claim that is
+/// generic or declared in the file.
+fn response_trust<'p>(
+    program: &'p Program,
+    resolution: &Resolution<'p>,
+    file_idx: usize,
+    decl: &'p RefnDecl,
+    owner: Owner<'p>,
+    errors: &mut Vec<FileDiagnostic>,
+) {
+    let scope = &resolution.scopes[file_idx];
+    for r in decl.response.iter().flatten() {
+        let Some(p) = decl.params.iter().find(|p| p.name.name == r.subject.name) else { continue };
+        let q = r.qual.name.name.as_str();
+        match owner {
+            Owner::Type { name, .. } => {
+                if param_base(strip_all_quals(&p.ty)).as_deref() != Some(name.name.as_str()) {
+                    errors.push(FileDiagnostic::error(
+                        file_idx,
+                        r.span,
+                        messages::qual_refn_type_other_subject(&name.name, &p.name.name, &p.ty),
+                    ));
+                    continue;
+                }
+                let declared_here = |d: &QualifierDecl| program.modules[file_idx].items.iter().any(|i| matches!(i, Item::Qualifier(x) if std::ptr::eq(x, d)));
+                let foreign = scope
+                    .qualifiers
+                    .get(q)
+                    .is_some_and(|ds| ds.iter().all(|d| !declared_here(d) && of_base(&d.of, &d.generics).is_some()));
+                if foreign {
+                    errors.push(FileDiagnostic::error(file_idx, r.span, messages::qual_refn_type_foreign_qualifier(&name.name, "state", q)));
+                }
+            }
+            Owner::Qualifier(owned) => {
+                if q != owned.name.name {
+                    errors.push(FileDiagnostic::error(file_idx, r.span, messages::qual_refn_foreign_qualifier(&owned.name.name, "state", q)));
+                }
+            }
+            Owner::Top => {}
+        }
+    }
+}
+
+/// [qual-refn-match] A refinement as its text says it: target (module
+/// selector and name), type parameters, parameters, wildcard, entries and
+/// response. Two refinements of one owner with the same text are one
+/// refinement written twice.
+fn refn_text(r: &RefnDecl) -> String {
+    let quals = |l: &[salvo_syntax::ast::TypeRef]| l.iter().map(|q| q.to_string()).collect::<Vec<_>>().join(" ");
+    let generics = r.generics.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(", ");
+    let params = r.params.iter().map(|p| format!("{}: {}", p.name.name, p.ty)).collect::<Vec<_>>().join(", ");
+    let entries = r
+        .deductions
+        .iter()
+        .map(|e| format!("{}: +[{}] -[{}] ~[{}]", e.param.name, quals(&e.add), quals(&e.remove), quals(&e.preserve)))
+        .collect::<Vec<_>>()
+        .join("; ");
+    let response = r
+        .response
+        .iter()
+        .flatten()
+        .map(|c| format!("{}{} is {}", c.subject.name, if c.negated { " !" } else { "" }, c.qual))
+        .collect::<Vec<_>>()
+        .join(" && ");
+    format!(
+        "{}/{}<{generics}>({params}{}) => {entries} -> {response}",
+        r.at.as_ref().map(|a| a.name.as_str()).unwrap_or(""),
+        r.name.name,
+        if r.wildcard { ", *" } else { "" },
+    )
+}
+
+/// [qual-refn-match] One owner's refinements: declaring the exact same one
+/// twice (same target, parameters and entries) is an error, reported at the
+/// second. Refinements are otherwise many-to-many matchers with no uniqueness
+/// rule.
+fn duplicate_refns(file_idx: usize, refns: Vec<&RefnDecl>, errors: &mut Vec<FileDiagnostic>) {
+    let mut seen: HashSet<String> = HashSet::new();
+    for r in refns {
+        if !seen.insert(refn_text(r)) {
+            errors.push(FileDiagnostic::error(file_idx, r.name.span, messages::qual_refn_duplicate(&r.name.name)));
+        }
+    }
+}
+
 /// Resolves one refinement to the overload it refines and validates it
 /// [qual-refn-match].
 fn resolve_refn<'p>(
@@ -451,7 +574,12 @@ fn resolve_refn<'p>(
         return None;
     }
 
-    let candidates = scope.fns.get(name).map(|v| v.as_slice()).unwrap_or(&[]);
+    // [qual-refn-match] [fn-reach] The target is written as a call writes a
+    // name: the fns declared under it, then the namespaced ones whose full
+    // name ends in it, so `refn replace` reaches `Idx.replace` and
+    // `refn Deque.replace` only the fns of that namespace.
+    let candidates = scope.reach(name);
+    let candidates = candidates.as_slice();
     if candidates.is_empty() {
         errors.push(FileDiagnostic::error(
             file_idx,
@@ -938,50 +1066,6 @@ fn written_shape(name: &str, decl: &salvo_syntax::ast::FnDecl) -> String {
     format!("`{name}{generics}({})`", ps.join(", "))
 }
 
-/// A parameter list rendered for overload matching [qual-refn-match]: each
-/// parameter's name, flags and type, with type parameters replaced by their
-/// *position*, so a refinement need not use the same names.
-/// [fn-rename] [qual-refn-match] Which visible overload a written parameter
-/// list names: same parameter names, same types, type parameters matched by
-/// position. The one matcher for both mechanisms that name an overload — a
-/// refinement and a rename — so the two cannot drift.
-///
-/// `Err` carries the visible candidates' shapes, for the diagnostic.
-pub(crate) fn match_overload<'p>(
-    scope: &crate::resolve::ModuleScope<'p>,
-    name: &str,
-    generics: &[salvo_syntax::ast::Ident],
-    params: &[Param],
-) -> Result<crate::resolve::FnEntry<'p>, Vec<String>> {
-    let gnames: Vec<&str> = generics.iter().map(|g| g.name.as_str()).collect();
-    let want = signature(params, &gnames);
-    let candidates = scope.fns.get(name).map(|v| v.as_slice()).unwrap_or(&[]);
-    // A declaration may be in scope twice — a module's annex sees its own
-    // module's fns, and the same fns again as the module it tests — so the
-    // match is by declaration, not by entry.
-    let mut matched: Vec<&crate::resolve::FnEntry<'p>> = candidates
-        .iter()
-        .filter(|c| {
-            let mut cg: Vec<&str> = c.decl.generics.iter().map(|g| g.name.as_str()).collect();
-            for (g, _) in &c.decl.generic_canbe {
-                if !cg.contains(&g.name.as_str()) {
-                    cg.push(g.name.as_str());
-                }
-            }
-            signature(&c.decl.params, &cg) == want
-        })
-        .collect();
-    let mut seen = std::collections::HashSet::new();
-    matched.retain(|c| seen.insert(c.key));
-    match matched.as_slice() {
-        [one] => Ok(**one),
-        _ => Err(candidates
-            .iter()
-            .map(|c| written_shape(name, c.decl))
-            .collect()),
-    }
-}
-
 /// [fn-overload-return] A return type as part of *overload identity*,
 /// spelled like a parameter type (`None` when none is written). Two
 /// declarations of one name with the same parameter types are an overload
@@ -1043,6 +1127,9 @@ fn qual_names(ty: &Type) -> Vec<String> {
     }
 }
 
+/// A parameter list rendered for overload matching [qual-refn-match]: each
+/// parameter's name, flags and type, with type parameters replaced by their
+/// *position*, so a refinement need not use the same names.
 fn signature(params: &[Param], generics: &[&str]) -> Vec<String> {
     params
         .iter()

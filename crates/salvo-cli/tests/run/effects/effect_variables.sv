@@ -83,7 +83,7 @@ fn main() [use] -> None {
 //--- polymorphic_functions
 // A function of one's own: the variable passed on, beside named effects the
 // callee supplies itself, through recursion, and as a handle.
-import std.throw
+import std/throw/
 
 effect Say {
     fn say(s: Str) -> None => s
@@ -388,7 +388,7 @@ fn main() [use, spawn] {
 // A parameter's `Throw<X>` with `X` generic: a lambda's throws bind `X`, and a
 // lambda that throws nothing binds it to the bottom type. Kotlin cannot infer
 // such an `X` from the arguments, so the call writes it.
-import std.throw
+import std/throw/
 
 fn guarded<[E], X>(f: () [E, Throw<X>] -> None) [E] -> Str => f {
     let r = try { f() }
@@ -520,7 +520,7 @@ struct Pure : Gen<self> {
     n: Int
 }
 
-fn gen(p: Pure) -> Int {
+fn Pure.gen(p: Pure) -> Int {
     return p.n
 }
 
@@ -528,7 +528,7 @@ struct Loud : Gen<self, [Console]> {
     n: Int
 }
 
-fn gen(l: Loud) [Console] -> Int {
+fn Loud.gen(l: Loud) [Console] -> Int {
     println("loud ${l.n}")
     return l.n
 }

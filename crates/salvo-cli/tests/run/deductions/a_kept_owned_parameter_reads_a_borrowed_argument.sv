@@ -53,7 +53,7 @@ fn main() [use] -> None {
     let k: (Str in ws) -> Bool = longer
     println("local ${k(get(vs, 1) ?: unreachable!())} ${count_views(vs, k)}")
     // Resolved implicits over the view type: `hash`, `eq`, `cmp`, `to_str`.
-    let m = to_map(vs, (v) -> (v, size(v)))
+    let m = to_map_by(vs, (v) -> (v, size(v)))
     let n = get(m, "def") ?: unreachable!()
     println("map ${n} ${size(m)} ${contains_key(m, "ab")}")
     let st = to_set(vs)

@@ -85,7 +85,7 @@ fn override_of_the_wrong_type() -> Int {
 }
 
 // It fits as it would by name: a fn reading a borrow of its parameter fits a
-// position passing that parameter, so `copy = copy@std.core.basic` is what
+// position passing that parameter, so `copy = std/core/basic/copy` is what
 // resolution would have filled (found by the round trip, PIPELINE B4: the
 // override was held to plain subtyping, and refused `(Str in _) -> Str`).
 fn duplicate<T>(v: T, ?copy: (v: T) -> T) -> T => v {
@@ -93,7 +93,7 @@ fn duplicate<T>(v: T, ?copy: (v: T) -> T) -> T => v {
 }
 
 fn override_reading_a_borrow() -> Str {
-    return duplicate("a", copy = copy@std.core.basic)
+    return duplicate("a", copy = std/core/basic/copy)
 }
 
 // ===== [implicit-forward] generic code passes its own implicits on =====
@@ -169,7 +169,7 @@ fns Bodied<T> {
 // ambiguous" — this was an ambiguity. (`order`, not `cmp`: a `cmp` on a type
 // parameter or on `Int` outside `Int`'s file is refused [op-unique-shape].)
 fn order<T>(a: T, b: T) -> Int { return 0 }
-fn order(a: Int, b: Int) -> Int { return 0 }
+fn Int.order(a: Int, b: Int) -> Int { return 0 }
 
 fn pick_order<T>(a: T, b: T, ?order: (T, T) -> Int) -> Int => !a, !b {
     return order(a, b)
@@ -180,16 +180,15 @@ fn more_specific_wins() -> Int {
 }
 
 // [implicit-resolve] [fn-overload-ambiguous] No single most specific
-// candidate is an ambiguity naming the candidates and the remedies an
-// implicit has — the override naming the place, or `rename fn` — rather than
-// a guess. (`tie` was a second `order`.)
+// candidate is an ambiguity naming the candidates and the remedy an
+// implicit has — the override naming the place — rather than a guess. (`tie` was a second `order`.)
 struct P { n: Int }
 struct Q { n: Int }
 struct R { n: Int }
 struct S { n: Int }
 type Wide = P | Q | R | S
-fn tie<T>(a: T, b: P | Q) -> Int => a, b { return 0 }
-fn tie<T>(a: P | Q, b: T) -> Int => a, b { return 0 }
+fn P.tie<T>(a: T, b: P | Q) -> Int => a, b { return 0 }
+fn Q.tie<T>(a: P | Q, b: T) -> Int => a, b { return 0 }
 
 fn pick_tie<T>(a: T, b: T, ?tie: (T, T) -> Int) -> Int => !a, !b {
     return tie(a, b)
@@ -207,7 +206,7 @@ fn ambiguous(u: P | Q) -> Int {
 // -> Str`, both fitting `?f: (x: Int) -> B`, the concrete one is more specific
 // and teaches `B = Str`. Before, the matcher wanted exactly one candidate to
 // fit, so an un-annotated `conv(1)` could not infer `B`.
-fn f(x: Int) [] -> Str => x { return "int" }
+fn Int.f(x: Int) [] -> Str => x { return "int" }
 fn f<T>(x: T) [] -> Str => x { return "any" }
 fn conv<B>(x: Int, ?f: (x: Int) -> B) [] -> B => x { return f(x) }
 fn takes(s: Str) [] -> Str => !s { return s }
@@ -220,8 +219,8 @@ fn infers_from_the_winner() [] -> Str {
 // [implicit-infer] Two candidates neither of which is more specific teach
 // nothing: the ambiguity is the fill's to report, as one diagnostic.
 // (`g` was a second `f`.)
-fn g<T>(x: T, y: P | Q) [] -> Str => x, y { return "a" }
-fn g<T>(x: P | Q, y: T) [] -> Int => x, y { return 1 }
+fn P.g<T>(x: T, y: P | Q) [] -> Str => x, y { return "a" }
+fn Q.g<T>(x: P | Q, y: T) [] -> Int => x, y { return 1 }
 fn conv_g<B>(x: P | Q, ?g: (x: P | Q, y: P | Q) -> B) [] -> B => x { return g(x, copy(x)) }
 
 fn infers_nothing_from_a_tie(u: P | Q) [] -> Str {

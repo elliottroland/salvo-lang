@@ -44,9 +44,9 @@ const STD_PRELUDE: &str = concat!(
     "export intrinsic type List<T> canbe Mut\n",
 ),
     // [op-equality] [op-order] What the comparison operators call.
-    "export intrinsic fn eq(a: Int, b: Int) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Str, b: Str) [] -> Bool => a, b\n",
+    "export intrinsic fn Int.eq(a: Int, b: Int) [] -> Bool => a, b\n",
+    "export intrinsic fn Bool.eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
+    "export intrinsic fn Str.eq(a: Str, b: Str) [] -> Bool => a, b\n",
     "export intrinsic fn cmp(a: Int, b: Int) [] -> Int => a, b\n",
     // [op-arith] [op-pow] What the arithmetic operators call.
     "export intrinsic fn plus(a: Int, b: Int) [] -> Int => a, b\n",
@@ -192,5 +192,5 @@ fn unresolved_call_suggests_imports() {
         .iter()
         .find(|d| d.id == Some("call-resolve:unknown-fn"))
         .unwrap_or_else(|| panic!("got {:?}", out.checked.errors));
-    assert_eq!(diag.suggested_imports, vec!["lib.helper".to_string()]);
+    assert_eq!(diag.suggested_imports, vec!["lib/helper".to_string()]);
 }

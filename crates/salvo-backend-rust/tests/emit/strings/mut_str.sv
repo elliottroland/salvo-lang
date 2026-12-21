@@ -53,7 +53,7 @@ fn main() [use] {
     let hay = "hello"
     let ll = "ll"
     let lo = "lo"
-    //~ emits: crate::std_core_string::index_of_platform_(&hay, &ll)
+    //~ emits: crate::std_core_string::Str_index_of_platform_(&hay, &ll)
     let at = index_of(hay, ll)
     let nowhere = index_of(hay, pa)
     println("${at ?: unreachable!()} ${nowhere is None}")
@@ -84,7 +84,7 @@ fn main() [use] {
     // The parts are borrowed, not moved: a variadic position is untracked by
     // the flow analysis, so an owned `vec![pa]` would move a variable the
     // checker still considers live.
-    //~ emits: let mut x: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![pa.clone()]));
+    //~ emits: let mut x: String = crate::std_core_string::Str_Mut_new(crate::lent::SalvoArray(vec![pa.clone()]));
     let x = Mut Str(pa)
     let y = Mut Str(pa)
     println("equal: ${x == y}")
@@ -99,13 +99,13 @@ fn main() [use] {
 export fn main() [use] {
     use StdConsole()
     let parts = array_of("a", "b")
-    //~ emits: let mut sb: String = crate::std_core_string::Mut_Str(parts.clone());
+    //~ emits: let mut sb: String = crate::std_core_string::Str_Mut_new(parts.clone());
     let sb = Mut Str(...parts)
     // [col-of-nonempty] `Set` rather than `List`: the list constructors
     // now have a *first* parameter, which a spread may not supply
     // [fn-variadic], so a lone spread reaches the purely variadic intrinsics —
     // which is where this lowering lives anyway.
-    //~ emits: Set_platform_::<String>(parts, 
+    //~ emits: Set_new_platform_::<String>(parts, 
     let xs = Set(...parts)
     println("${sb} ${size(xs)}")
 }

@@ -47,8 +47,8 @@ fn main() [use] {
     }
 }
 
-type StrOrInt = Str | Int : ToStr<self> by auto
-type POrInt = P | Int : ToStr<self> by auto
+type StrOrInt = Str | Int : ToStr<self> by auto/
+type POrInt = P | Int : ToStr<self> by auto/
 //= stdout
 //= s 3
 //= s
@@ -68,17 +68,17 @@ type POrInt = P | Int : ToStr<self> by auto
 struct Circle { r: Int }
 struct Square { side: Int }
 
-fn to_str(c: Circle) [] -> Str => c {
+fn Circle.to_str(c: Circle) [] -> Str => c {
     return "circle"
 }
 
-fn to_str(q: Square) [] -> Str => q {
+fn Square.to_str(q: Square) [] -> Str => q {
     return "square"
 }
 
 type Shape = Circle | Square
 
-fn to_str(s: Shape) [] -> Str => s {
+fn Shape.to_str(s: Shape) [] -> Str => s {
     return "shape"
 }
 
@@ -164,7 +164,7 @@ fn main() [use] {
     both(i)
 }
 
-type StrOrInt = Str | Int : ToStr<self> by auto
+type StrOrInt = Str | Int : ToStr<self> by auto/
 //= stdout
 //= 9 and 9
 //= 9
@@ -195,7 +195,7 @@ fn main() [use] {
     println("after")
 }
 
-type StrOrInt = Str | Int : ToStr<self> by auto
+type StrOrInt = Str | Int : ToStr<self> by auto/
 //= trap [s, 3] is not Short at main:
 //= stdout
 //= before

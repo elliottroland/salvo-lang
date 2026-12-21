@@ -144,7 +144,7 @@ fn widened_to_the_written_type() -> None {
     let _mixed = List<WAB>(WA { x: 1 }, WB {}, WA { x: 2 })
     let _opt = List<Int?>(1, None)
     let _one = one<WAB>(WB {})
-    //~ error[call-resolve:no-overload]
+    //~ error[ctor-sugar:no-fit]
     let _wrong = List<WA>(WA { x: 1 }, WB {})
 }
 
@@ -175,7 +175,7 @@ fn named_fn_instantiated_at_an_unsettled_type() -> None {
 // …and so does one named with `@`; after an argument already reported, an unsettled variable of the
 // value is that mistake's and is not reported again.
 fn named_fn_with_a_module_before_the_argument_that_binds_it() -> Int? {
-    return through(make@main, 1)
+    return through(main/make, 1)
 }
 
 fn one_mistake_one_diagnostic() -> None {
@@ -187,8 +187,8 @@ fn one_mistake_one_diagnostic() -> None {
 // after it is typed against.
 fn ints(x: Int) [] -> Int { return x }
 fn strs(x: Str) [] -> Str => !x { return x }
-fn then_int(f: (x: Int) -> Int, g: (x: Int) -> Int) [] -> Int { return g(f(1)) }
-fn then_int(f: (x: Str) -> Str, g: (x: Str) -> Str) [] -> Str { return g(f("a")) }
+fn Int.then_int(f: (x: Int) -> Int, g: (x: Int) -> Int) [] -> Int { return g(f(1)) }
+fn Str.then_int(f: (x: Str) -> Str, g: (x: Str) -> Str) [] -> Str { return g(f("a")) }
 
 fn overloaded_by_the_fn_named_first() -> Int {
     return then_int(ints, (x) -> x + 1)

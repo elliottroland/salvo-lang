@@ -147,7 +147,7 @@ type LinesOrInt = Lines | Int
 // [linear-composite] [actor-message] [decl-env] A field holding another file's message arm is
 // judged by the arm's own fields whatever the order the files are checked in: the arm's types
 // are the checker's, recorded before any header reads them.
-import z
+import z/
 
 export struct Holder {
     //~ error[linear-composite:field]

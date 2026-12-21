@@ -76,7 +76,7 @@ fn use_it() [Sink] -> Str {
 //--- a member and a fn tie
 // A genuine tie — same parameter type on both sides — is the ordinary
 // ambiguity, naming both remedies rather than a silent preference
-// ("ambiguous call to `close(Int)`", `close@Store(...)`, `close@main(...)`).
+// ("ambiguous call to `close(Int)`", `Store.close(...)`, `main/close(...)`).
 effect Store {
     fn close(handle: Int) -> Str
 }
@@ -100,8 +100,8 @@ fn work() [Store] -> Str {
 // member, `@module` the fn — and `@module` skips the member set whole, which
 // is what makes a shadowed fn callable at all.
 fn work_picked() [Store] -> Str {
-    let a = close@Store(1)
-    let b = close@main(1)
+    let a = Store.close(1)
+    let b = main/close(1)
     return "${a}${b}"
 }
 

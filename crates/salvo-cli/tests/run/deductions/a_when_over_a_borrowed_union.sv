@@ -65,17 +65,17 @@ fn main() [use] {
 //--- the_json_printer_in_the_alias_body
 // [type-union-body] The same printer with the union's `to_str` written in
 // its body: the entry's `Json in _` value and the whole `Json` reach the body
-// fn, by name, by `to_str@Json` and through interpolation.
-type Json = Object Map<Str, Json> | Array List<Json> | Str Str | Number Int | Bool Bool | Null {
-    fn to_str(json: Json in ?root) -> Str {
-        return when json {
-            is Object { object_text(json) }
-            is Array { array_text(json) }
-            is Json.Str { "\"${json}\"" }
-            is Number { "${json}" }
-            is Json.Bool { "${json}" }
-            is Null { "null" }
-        }
+// fn, by name, by `Json.to_str` and through interpolation.
+type Json = Object Map<Str, Json> | Array List<Json> | Str Str | Number Int | Bool Bool | Null
+
+fn Json.to_str(json: Json in ?root) -> Str {
+    return when json {
+        is Object { object_text(json) }
+        is Array { array_text(json) }
+        is Json.Str { "\"${json}\"" }
+        is Number { "${json}" }
+        is Json.Bool { "${json}" }
+        is Null { "null" }
     }
 }
 
@@ -119,8 +119,8 @@ fn main() [use] {
     let none = Map<Str, Json>()
     let empty: Json = Json.Object none
     println(to_str(empty))
-    println(to_str@Json(j))
-    let f = to_str@Json
+    println(Json.to_str(j))
+    let f = Json.to_str
     println(f(j))
     println("${j}")
 }

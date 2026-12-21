@@ -323,11 +323,11 @@ qualifier Positive for Int {
     }
 }
 
-fn full_name(person: Person) -> Str {
+fn Person.full_name(person: Person) -> Str {
     return person.name
 }
 
-fn full_name(person: Surname Person) -> Str {
+fn Surname.full_name(person: Surname Person) -> Str {
     return "${person.name} ${person.surname}"
 }
 
@@ -599,7 +599,7 @@ fn golden_loops_kotlin() {
 /// `unused`; `geometry` has a Kotlin companion file.
 fn build_multi_module() -> Program {
     let main = r#"
-import geometry.area
+import geometry/area
 
 fn main() [use] -> None {
     use StdConsole
@@ -784,7 +784,7 @@ fn companion_collision_with_generated_file_is_an_error() {
 /// the checker rejects holding it across the call), a may-throw call inside a loop, and a nested
 /// delimiter that must not swallow the outer throw.
 const THROW_DEMO: &str = r#"
-import std.throw
+import std/throw/
 
 linear struct FileHandle {
     fd: Int
@@ -1296,7 +1296,7 @@ fn a_threadsafe_platform_handler() {
 
 /// The Rust backend's `NET_MEM_TRANSPORT`, verbatim, with the same expected
 /// output — the parity assertion for the wire's double.
-const NET_MEM_TRANSPORT: &str = r#"import std.net
+const NET_MEM_TRANSPORT: &str = r#"import std/net/
 
 actor effect Counting {
     send fn total(out: Reply<Str>) => !out
@@ -1383,10 +1383,10 @@ qualifier NonEmpty<T> for List<T> {
     fn qualifies(list: List<T>) -> Bool {
         return size(list) > 0
     }
-
-    // Adding an element makes the list non-empty.
-    refn add(list: Mut List<T>, elem: T) => list: +NonEmpty
 }
+
+// Adding an element makes the list non-empty.
+refn add<T>(list: Mut List<T>, elem: T) => list: +NonEmpty
 
 // Only callable while the compiler still believes the list is non-empty.
 fn count<T canbe linear>(list: NonEmpty List<T>) -> Int => list {
@@ -1452,7 +1452,7 @@ fn main() [use] {
     // nothing refines it, so the selector is noise [fn-overload-at]. (`add`
     // was the example until `Idx` moved to `std.core.index`: refined in two
     // places, its selector chooses whose refinements apply.)
-    println("size: ${size@core.list(xs)}")
+    println("size: ${core/list/size(xs)}")
 }
 "#;
 
@@ -1464,7 +1464,7 @@ fn a_redundant_selector_warns_without_stopping_emission() {
     assert!(!files.is_empty(), "the program should still emit");
     assert_eq!(warnings.len(), 1, "warnings: {warnings:?}");
     assert!(
-        warnings[0].starts_with("warning: this `@core.list` is not needed")
+        warnings[0].starts_with("warning: the module `core/list` written before `size` is not needed")
             && warnings[0].contains("main.sv:"),
         "a rendered warning with its location: {}",
         warnings[0]
@@ -1643,6 +1643,37 @@ fn emit_example(example: &str) -> Vec<salvo_backend_kotlin::EmittedFile> {
 ///
 /// Added 2026-09-16, after `examples/effects/` was found broken since
 /// 2026-09-15 — nothing in the suite read the examples at all.
+/// [handler-member-ns] [kt-handler-faces] The names an actor program's codecs write
+/// (a codec object per message and per protocol, each member's name on the wire)
+/// do not depend on how a handler writes its `send fn`s: they come from the effect
+/// and the member. `examples/actors` pins them, in the order the emitter writes
+/// them; a change here is a wire change.
+#[test]
+fn an_actor_programs_codec_names_are_pinned() {
+    let files = emit_example("actors");
+    let main = files.iter().find(|f| f.rel_path == Path::new("main.kt")).expect("main.kt");
+    let mut found: Vec<String> = Vec::new();
+    for line in main.content.lines() {
+        if let Some(rest) = line.strip_prefix("object __Codec_") {
+            found.push(format!("__Codec_{}", rest.split(' ').next().unwrap_or_default()));
+        }
+        let mut rest = line;
+        while let Some(at) = rest.find("salvo.StrCodec.enc(\"") {
+            rest = &rest[at + "salvo.StrCodec.enc(\"".len()..];
+            if let Some(end) = rest.find("\", out)") {
+                found.push(rest[..end].to_string());
+            }
+        }
+    }
+    let pinned = [
+        "__Codec_Counter_Bump_", "__Codec_Counter_Total_", "__Codec_Ledger_Report_", "__Codec_Ledger_Reported_",
+        "__Codec_Desk_Ticket_", "__Codec_Desk_Serve_", "__Codec_Desk_CloseUp_", "__Codec_Fragile_Crash_",
+        "__Codec___Msg_Counter__", "bump", "total", "__Codec___Msg_Ledger__", "report", "reported", "__Codec___Msg_Desk__",
+        "ticket", "serve", "close_up", "__Codec___Msg_Fragile__", "crash",
+    ];
+    assert_eq!(found, pinned, "the codec names of `examples/actors` moved");
+}
+
 #[test]
 fn every_examples_checked_in_kotlin_is_current() {
     for_each_example(|example| {

@@ -69,7 +69,7 @@ pub fn record(program: &Program, symbols: &Symbols<'_>, checked: &mut Checked) {
                         out.push((id, each(&f.params, &|p| modes.fn_param(Some(id), p))));
                     }
                     Item::Qualifier(q) => {
-                        for (i, f) in q.fns.iter().enumerate() {
+                        for (i, f) in q.qualifies.iter().enumerate() {
                             let Some(id) = decls.member(file, item, i + 1) else { continue };
                             out.push((id, each(&f.params, &|p| modes.default_param(&p.ty, p.variadic))));
                         }

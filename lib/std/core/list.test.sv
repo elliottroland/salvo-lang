@@ -243,7 +243,7 @@ test "slice views a range of a list without copying it" {
     let tail = slice(xs, 2, 4)
     tail[0] = 9
     expect_eq(to_str(xs), "[1, 2, 9, 4]")
-    expect_eq(to_str(copy(slice(xs))), "[1, 2, 9, 4]")
+    expect_eq(to_str(copy(slice_all(xs))), "[1, 2, 9, 4]")
 }
 
 test "find_first and find_last answer indices" {

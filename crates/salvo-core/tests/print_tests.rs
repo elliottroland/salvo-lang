@@ -55,7 +55,7 @@ fn unstable_expanded(name: &str, module: &salvo_syntax::ast::Module) -> Option<S
     ))
 }
 
-/// [comptime-hygiene] `name@[site]` as the printer writes it, a bare name.
+/// [comptime-hygiene] `[site]/name` as the printer writes it, a bare name.
 fn site_selectors_to_names(module: &mut salvo_syntax::ast::Module) {
     use salvo_syntax::ast::Expr;
     struct V;

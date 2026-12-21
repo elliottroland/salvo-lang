@@ -9,7 +9,7 @@ library write those lines *once*, over the fields of any struct, as a
 one word, `by`:
 
 ```salvo
-struct Point : Ordered<self> by auto, Hashed<self> by auto, ToStr<self> by auto {
+struct Point : Ordered<self> by auto/, Hashed<self> by auto/, ToStr<self> by auto/ {
     x: Int,
     y: Int
 }
@@ -23,8 +23,8 @@ fn main() [use] -> None {
 }
 ```
 
-`: Ordered<self> by auto` says: `Point` promises a `cmp`, and its body comes
-from `auto`, the module [`std.core.auto`](../../lib/std/core/auto.sv). The
+`: Ordered<self> by auto/` says: `Point` promises a `cmp`, and its body comes
+from `auto`, the module [`std/core/auto`](../../lib/std/core/auto.sv). The
 compiler **stamps** that module's `cmp` at `Point`, and the result is an
 ordinary function declared on `Point`, exactly as if you had written it. If
 you know Rust, this is the job `#[derive(Ord, Hash, Debug)]` does, and in
@@ -42,9 +42,9 @@ comptime fn field_names<T is Struct>(value: T) [] -> Str => value {
     let out: Mut Str = Mut Str("")
     [for field in T.fields] {
         [if !field.first] {
-            append@string(out, ", ")
+            string/append(out, ", ")
         }
-        append@string(out, field.name)
+        string/append(out, field.name)
     }
     return out
 }
@@ -82,9 +82,11 @@ place](#a-comptime-fn-expanded-in-place)). What the standard groups mean is
 `by X` on an obligation clause says where the group's members come from. `X`
 is a module, and for each member the module's `comptime fn` of that name is
 **instantiated at this type** (stamped). The result is an ordinary function
-declared on the type, exactly as if you had written it inside the struct's
-body: it travels with the type, `cmp@Point` names it, an implicit `?cmp`
-resolves to it, and it carries the struct's own `export`.
+declared on the type, exactly as if you had written `fn Point.cmp` yourself: it
+is named in the type's namespace (`Point.cmp`, and `cmp(p, q)` reaches it bare),
+it travels with the type, an implicit `?cmp` resolves to it, and it carries the
+struct's own `export`. Writing `fn Point.cmp` with the same signature beside the
+clause is a duplicate.
 
 **A stamped function has the signature it is declared with.** For a clause
 that is the group's: `Ordered<self>` on `Point` declares `fn cmp(a: Point, b:
@@ -98,38 +100,37 @@ parameter the member keeps, is an error at the clause, in the terms of the
 stamp ("in `take` from `derive` for `P`: `v` is kept by default, but the
 body moves it …").
 
-**What `X` may be.** `auto` is `std.core.auto`, which holds `cmp`, `eq`,
+**What `X` may be.** `auto` is `std/core/auto`, which holds `cmp`, `eq`,
 `hash` and `to_str` for structs and for unions, named by its suffix, as any
-module may be (`size@list` is `size@core.list`). Being in `std.core` means it
+module may be (`list/size` is `core/list/size`). Being in `std/core` means it
 can be named without an import, and nothing more: **nothing is stamped unless
 you ask**. A struct with no clause has no `cmp` and cannot be compared, and
 one with no `to_str` does not interpolate. `X` may also be a comptime fn named
-directly (`fn cmp(a: P, b: P) -> Int by by_age`). A name that is both a
-module and a comptime fn is refused as ambiguous, and `by @tag` (the module:
-a module stands on the right of an `@`, as in `size@list`) or `by tag@mymod`
-(the function declared in `mymod`) says which. Hovering the `by` shows what
+directly (`fn cmp(a: P, b: P) -> Int by by_age`). A bare name is the comptime
+fn and a name with a trailing `/` is the module (`by tag` against `by tag/`);
+`by mymod/tag` is the function declared in `mymod`. Hovering the `by` shows what
 it stamps, from where.
 
 **`X` names only what the file can see**: its own module, the modules it
 imports (whole, or an item of them), and what is implicitly visible
-(`std.core`, and in a test file the module it tests). A derive module of your
-own is imported like any other, `import derive` beside `by derive`, and a
+(`std/core`, and in a test file the module it tests). A derive module of your
+own is imported like any other, `import derive/` beside `by derive/`, and a
 module you do not import is no reading of a `by` at all. So a project module
 that happens to be called `auto` does not touch the standard library's
-`by auto`, nor a file of yours that does not import it. A file that does
-import it has two `auto`s in sight and is told so; `by std.core.auto` settles
+`by auto/`, nor a file of yours that does not import it. A file that does
+import it has two `auto`s in sight and is told so; `by std/core/auto/` settles
 it.
 
 **Named unions.** The clause works on a named union too, written after the
 alias:
 
 ```salvo
-struct Manual : ToStr<self> by auto { note: Str }
-struct Imported : ToStr<self> by auto { feed: Str, n: Int }
-type Source = Manual | Imported : ToStr<self> by auto
+struct Manual : ToStr<self> by auto/ { note: Str }
+struct Imported : ToStr<self> by auto/ { feed: Str, n: Int }
+type Source = Manual | Imported : ToStr<self> by auto/
 ```
 
-Each arm needs the function itself, here also from `by auto`, since a value
+Each arm needs the function itself, here also from `by auto/`, since a value
 in an arm is handled by that arm's own one (see [Unions](#unions)). A free union, `Str | Int` or any
 `T?`, has no declaration to carry a clause, so it has no functions of its
 own; a comptime fn over a struct that holds one reaches its arms through the
@@ -139,36 +140,36 @@ What a stamp at a union sees ([Unions](Unions.md#stamping-at-a-union)):
 
 - **The order spelled at the stamp site.** A comptime fn sees the union's
   arms in the order they are spelled where it is stamped, for a named union
-  (`type Source = Manual | Imported : Ordered<self> by auto`) and for one
+  (`type Source = Manual | Imported : Ordered<self> by auto/`) and for one
   written out (`fn cmp(a: Manual | Imported, b: Manual | Imported) -> Int by
-  auto`) alike. A stamped declaration that spells one union more than once
+  auto/`) alike. A stamped declaration that spells one union more than once
   must spell it the same way each time, arms in the same order; otherwise
   the error names both spellings.
 - **Flattened arms.** A named union inside the union stamped at is spelled
   out in place, in its own order: `Json | Str` is stamped as `Num | Txt |
   Nul | Str`.
 - **A union written out** can be stamped at, with no alias (`fn key_eq(a:
-  Json | Str, b: Json | Str) -> Bool by eq@auto`, or `Point?`): `Union.name`
+  Json | Str, b: Json | Str) -> Bool by auto/eq`, or `Point?`): `Union.name`
   is a `Str?`, `None` for it. One that mentions the declaration's own type
   parameters (`fn f<V>(a: V | Int) … by …`) is refused: its arms are read
   where the function is declared, and a type parameter has none.
-- **Only your arms.** `by auto` on a union with an arm declared in another
+- **Only your arms.** `by auto/` on a union with an arm declared in another
   file is refused, as an operator over it would be.
 - **An arm with no function of its own is an error**: the template's call at
-  each arm is `eq@[site](a, b)`, and a `@[site]` call never resolves to the
+  each arm is `[site]/eq(a, b)`, and a `[site]/` call never resolves to the
   function being stamped, so an arm with no `eq` takes the next `eq` that
   fits it or none (``in `eq` from `auto` for …: no matching overload for
-  `eq(U.A, U.A)`: `eq@[site]` never calls the function being stamped, …``).
+  `eq(U.A, U.A)`: `[site]/eq` never calls the function being stamped, …``).
   Give the arm its function, or stamp it too:
 
   ```salvo
   struct A { v: Int }
-  struct B : Eq<self> by auto { w: Int }
-  type U = A | B : Eq<self> by auto     // an error at `A`, which has no `eq`
+  struct B : Eq<self> by auto/ { w: Int }
+  type U = A | B : Eq<self> by auto/     // an error at `A`, which has no `eq`
   ```
 
-  A recursive struct (`struct Tree : Eq<self> by auto { kids: List<Tree> }`)
-  still compares its children: `eq@[site](a.kids, b.kids)` picks `List`'s
+  A recursive struct (`struct Tree : Eq<self> by auto/ { kids: List<Tree> }`)
+  still compares its children: `[site]/eq(a.kids, b.kids)` picks `List`'s
   `eq`, and that one's `eq` for the elements, found as any implicit is, is
   the stamp.
 
@@ -181,15 +182,16 @@ agrees with that equality:
 struct Person : Hashed<self> {
     name: Str,
     age: Int
-
-    fn eq(a: Person, b: Person) -> Bool by auto
-    fn hash(value: Person) -> Long => value { return hash(value.name) }
 }
+
+fn Person.eq(a: Person, b: Person) -> Bool by auto/eq
+
+fn Person.hash(value: Person) -> Long => value { return hash(value.name) }
 ```
 
 The type stamped at is the one the comptime fn's type parameter stands for
 in its signature, read off the declaration's: `fn hash(value: Person) -> Long
-by auto` against `hash<T is Struct>(value: T)` stamps at `Person`, and `fn
+by auto/` against `hash<T is Struct>(value: T)` stamps at `Person`, and `fn
 describe() -> Shown<Point> by describe` against `describe<T is Struct>() ->
 Shown<T>` at `Point`, though it has no parameter. The written signature is
 the function's: its effect list and deduction clause, as written or
@@ -197,14 +199,14 @@ defaulted. It has to have the parameter types and return type the comptime fn
 has at that type (a mismatch names which), and a body beside `by` is an
 error, since the body is what `by` supplies. So a declaration may say more
 than the comptime fn does: `fn eq(a: Person, b: Person) -> Bool => !a by
-auto` consumes its first argument, and `fn loud(v: Person) [Console] -> Int by
-derive` grants a body that prints. A clause is exactly this, once per member,
+auto/` consumes its first argument, and `fn loud(v: Person) [Console] -> Int by
+derive/` grants a body that prints. A clause is exactly this, once per member,
 with the group's signature as the declaration.
 
 **Parameter names.** The parameter names are the comptime fn's: the body is
 its body as written, so the declaration spells its parameters the same way.
-`std.core.auto`'s `hash` names its parameter `value`, so `fn hash(h: Person)
--> Long by auto` is an error at `h`:
+`std/core/auto`'s `hash` names its parameter `value`, so `fn hash(h: Person)
+-> Long by auto/` is an error at `h`:
 
 ```text
 error: `fn hash`'s parameter `h` must be named `value`, as `auto`'s `hash`
@@ -214,7 +216,7 @@ error: `fn hash`'s parameter `h` must be named `value`, as `auto`'s `hash`
 Through a clause the declaration is the group's member, which you do not
 write, so a comptime fn meant for a group names its parameters as the group's
 member does; one that does not is refused once, at the clause.
-`std.core.auto`'s templates use the names of `Ordered`, `Eq`, `Hashed` and
+`std/core/auto`'s templates use the names of `Ordered`, `Eq`, `Hashed` and
 `ToStr`.
 
 **A member need not take the type.** A clause names its type itself, so its
@@ -222,23 +224,23 @@ members need not take one. A decoder returns the type and takes something
 else:
 
 ```salvo
-import decode
+import decode/
 
 fns FromStrs<T> {
     fn from_strs(args: List<Str>) -> T
 }
 
-struct Serve : FromStrs<self> by decode { port: Int, host: Str }
-struct Stop : FromStrs<self> by decode { force: Bool }
+struct Serve : FromStrs<self> by decode/ { port: Int, host: Str }
+struct Stop : FromStrs<self> by decode/ { force: Bool }
 
 let s: Serve = from_strs(List("80", "web"))
 ```
 
 Each struct gets its own `from_strs`, and since they differ only in what they
-return, the type the result goes to chooses ([Functions](Functions.md#overloading-by-return-type)).
+return, the type the result goes to chooses ([Functions](Functions.md#return-types-across-namespaces)).
 The standard library's command-line parser works this way:
-[`FromArgs<self> by args`](../../lib/std/args.sv#fns-fromargs) in
-[`std.args`](../../lib/std/args.sv).
+[`FromArgs<self> by args/`](../../lib/std/args.sv#fns-fromargs) in
+[`std/args`](../../lib/std/args.sv).
 
 ### Stamping for one call
 
@@ -247,15 +249,15 @@ function, and stamping happens where a function is declared. Declare the one
 you want under a name of your own, in your module, and pass that:
 
 ```salvo
-fn point_hash(value: Point) -> Long by hash@auto
-fn point_eq(a: Point, b: Point) -> Bool by eq@auto
+fn point_hash(value: Point) -> Long by auto/hash
+fn point_eq(a: Point, b: Point) -> Bool by auto/eq
 
 let seen: Mut Set<Point> = Mut Set(hash = point_hash, eq = point_eq)
 ```
 
-`by hash@auto` names the comptime fn, because a `by` path names one after the
+`by auto/hash` names the comptime fn, because a `by` path names one after the
 function it stamps, and `point_hash` is not its name; `fn hash(value: Point)
--> Long by auto` needs no more. The parameters still carry the template's
+-> Long by auto/` needs no more. The parameters still carry the template's
 names (`value`, and `a` and `b`).
 
 ### Whose names a stamped body sees
@@ -270,14 +272,14 @@ reach yours: the `cmp` of a field's type is declared beside that type, in
 your module, where the template's file cannot see it. So a function name in a
 template says which place it means:
 
-- **`name@module`**: the one the template's file sees in that module, as
+- **`module/name`**: the one the template's file sees in that module, as
   anywhere else ([Functions](Functions.md#saying-which-one-you-meant)):
-  `mix_hash@compare(h, x)`, `append@string(out, " ")`.
-- **`name@[site]`**: the one the code it is stamped into sees, as a bare
+  `compare/mix_hash(h, x)`, `string/append(out, " ")`.
+- **`[site]/name`**: the one the code it is stamped into sees, as a bare
   `name` written there would reach it, the stamped fn's own implicits
-  included and its declared parameters not: `cmp@[site](a.[field],
+  included and its declared parameters not: `[site]/cmp(a.[field],
   b.[field])`. It **never resolves to the function being stamped**; a
-  template that means to call itself writes **`name@[site canbe self]`**
+  template that means to call itself writes **`[site canbe self]/name`**
   (`self` names the stamp), and a call that then hands the stamp its own
   values gets the warning any such call gets
   ([Functions](Functions.md#calls-that-never-end)). Only the call's own
@@ -293,8 +295,8 @@ which it means:
 
 ```text
 error: `mix_hash` is visible where `hash` is written, so a template has to say
-       which `mix_hash` it means: `mix_hash@compare` for the one it sees, or
-       `mix_hash@[site]` for the one the stamping site sees
+       which `mix_hash` it means: `compare/mix_hash` for the one it sees, or
+       `[site]/mix_hash` for the one the stamping site sees
 ```
 
 Positions where the template writes no name (an interpolation's `to_str`,
@@ -302,7 +304,7 @@ an operator's `cmp` or `eq`, a `for`'s `next`) are the site's, as they would
 be in code written there. A type's name called as a constructor
 (`Mut Str("…")`) is the type's, so it needs no selector. A comptime fn
 expanded in place (below) is stamped nowhere: its names are ordinary, and
-`@[site]` is an error in it.
+`[site]/` is an error in it.
 
 ### Where the errors land
 
@@ -318,7 +320,7 @@ error: in `hash` from `auto` for `Reading.value: Double`: no matching overload
            ^^^^^^^^^^^^^
 ```
 
-A stamping can also be refused outright: `std.core.auto`'s `hash` refuses a
+A stamping can also be refused outright: `std/core/auto`'s `hash` refuses a
 `canbe Mut` struct, because a key that can change while a collection holds it
 corrupts the collection, and that refusal lands at the clause.
 
@@ -334,13 +336,13 @@ stamped and the comptime fn itself is gone. (A comptime fn *without* a bound
 is expanded in place and is callable; see [A comptime fn expanded in
 place](#a-comptime-fn-expanded-in-place).)
 
-Here is `std.core.auto`'s [`cmp`](../../lib/std/core/auto.sv#fn-cmp) for
+Here is `std/core/auto`'s [`cmp`](../../lib/std/core/auto.sv#fn-cmp) for
 structs, in full:
 
 ```salvo
 export comptime fn cmp<T is Struct>(a: T, b: T) [] -> Int => a, b {
     [for field in T.fields] {
-        let c = cmp@[site](a.[field], b.[field])
+        let c = [site]/cmp(a.[field], b.[field])
         if c != 0 {
             return c
         }
@@ -354,16 +356,24 @@ position: at `Point`, `(a: T, b: T) -> Int` has to be the declaration's
 `(Point, Point) -> Int`. Its names, its `[]` and its `=> a, b` describe this
 body only; the stamped function's are the declaration's.
 
+A `comptime fn` may be declared in a namespace with a dotted head, as any
+function may ([Names and modules](Names-and-Modules.md#namespaces)):
+`comptime fn Struct.cmp<T is Struct>` and `comptime fn Union.cmp<T is Union>` put
+the template for each kind under the namespace of that kind. A `by` clause and a
+comptime call name a template by its last segment, `by auto/` and `[cmp(…)]`, so
+a template in a namespace is found the way one at the top of a module is. A
+comptime function is not a constructor: `constructor comptime fn` is an error.
+
 ### Walking the fields: `[for …]`
 
 Three things in that body are compile-time:
 
 - **`T.fields`** is the struct's fields, in declaration order, and `[for …]`
   unrolls the loop: one copy of the body per field, each checked with that
-  field's type concrete. So `cmp@[site](a.[field], b.[field])` in the copy
+  field's type concrete. So `[site]/cmp(a.[field], b.[field])` in the copy
   for `x` is an ordinary call `cmp(a.x, b.x)` at your site, resolved like any
-  other, and a field with no `cmp` fails there. (`@[site]` says the `cmp`
-  meant is the one your code sees, not one `std.core.auto` sees; see
+  other, and a field with no `cmp` fails there. (`[site]/` says the `cmp`
+  meant is the one your code sees, not one `std/core/auto` sees; see
   [Whose names a stamped body sees](#whose-names-a-stamped-body-sees).)
 - **`a.[field]`** reads the field the enclosing `[for …]` is at. Inside a
   struct literal, `[field]: value` is the same entry.
@@ -383,13 +393,13 @@ export comptime fn to_str<T is Struct>(value: T) [] -> Str => value {
     let out: Mut Str = Mut Str("${T.name} {")
     [for field in T.fields] {
         [if field.first] {
-            append@string(out, " ")
+            string/append(out, " ")
         } else {
-            append@string(out, ", ")
+            string/append(out, ", ")
         }
-        append@string(out, "${field.name}: ${value.[field]}")
+        string/append(out, "${field.name}: ${value.[field]}")
     }
-    append@string(out, " }")
+    string/append(out, " }")
     return out
 }
 ```
@@ -417,7 +427,7 @@ one line:
 ```salvo
 [for field in T.fields] {
     [if field.name !is "id" | "created_at"] ...
-    let c = cmp@[site](a.[field], b.[field])
+    let c = [site]/cmp(a.[field], b.[field])
     if c != 0 { return c }
 }
 ```
@@ -443,13 +453,13 @@ comptime fn to_json<T is Struct>(t: T) -> Json {
     let value = Mut Map<Str, Json>()
     [for field in T.fields] {
         let json_value = [when field.type.kind] {
-            is Struct { to_json@[site](t.[field]) }
-            is Union { to_json@[site](t.[field]) }
+            is Struct { [site]/to_json(t.[field]) }
+            is Union { [site]/to_json(t.[field]) }
             is Tuple { [to_json(t.[field])] }
-            is Opaque { to_json@[site](t.[field]) }
+            is Opaque { [site]/to_json(t.[field]) }
             is FnType { refuse!("Cannot encode a function as JSON") }
         }
-        value.put@map(field.name, json_value)
+        value.(map/put)(field.name, json_value)
     }
     return Json.Object { value }
 }
@@ -486,7 +496,7 @@ narrowed to it:
 
 ```salvo
 [if field.type is Int] {
-    let v = parse_int@string(text) ?: unreachable!()
+    let v = string/parse_int(text) ?: unreachable!()
     if v is [field.type] {
         return v                    // an `InRange(1, 65535) Int`
     }
@@ -513,7 +523,7 @@ cases apart:
 ```salvo
 [for field in T.fields] {
     [if field.default is None] {
-        append@string(out, "${field.name} (required)\n")
+        string/append(out, "${field.name} (required)\n")
     } else {
         let d: [field.type]? = field.default
         …
@@ -533,7 +543,7 @@ with `?:`:
 ```salvo
 [for field in T.fields] {
     [if field.docs !is None] {
-        append@string(out, "  --${field.name}  ${field.docs}\n")
+        string/append(out, "  --${field.name}  ${field.docs}\n")
     }
 }
 ```
@@ -572,7 +582,7 @@ over `T`'s fields; see [Type patterns](#type-patterns).)
 ### Refusing an instantiation
 
 A comptime fn can **refuse** an instantiation, with a message in the caller's
-terms. `std.core.auto`'s [`hash`](../../lib/std/core/auto.sv#fn-hash):
+terms. `std/core/auto`'s [`hash`](../../lib/std/core/auto.sv#fn-hash):
 
 ```salvo
 export comptime fn hash<T is Struct>(value: T) [] -> Long => value {
@@ -581,7 +591,7 @@ export comptime fn hash<T is Struct>(value: T) [] -> Long => value {
     }
     let h = 17L
     [for field in T.fields] {
-        h = mix_hash@compare(h, hash@[site](value.[field]))
+        h = compare/mix_hash(h, [site]/hash(value.[field]))
     }
     return h
 }
@@ -602,7 +612,7 @@ export comptime fn to_str<T is Union>(value: T) [] -> Str => value {
             [if arm.type is None] {
                 return "None"
             } else {
-                return to_str@[site](value)
+                return [site]/to_str(value)
             }
         }
     }
@@ -663,12 +673,12 @@ second, as if you had written it:
 comptime fn to_json<T is Tuple>(t: T) -> Str {
     let json = Mut Str("[")
     [for index in T.indices] {
-        json.append@string(to_json@[site](t.[index]))
+        json.(string/append)([site]/to_json(t.[index]))
         [if !index.last] {
-            json.append@string(", ")
+            json.(string/append)(", ")
         }
     }
-    json.append@string("]")
+    json.(string/append)("]")
     return json
 }
 
@@ -680,7 +690,7 @@ declaration whose parameter is the tuple type, as above, or at a `type`
 naming one (`type Pair = (Int, Int)`). Of the comptime fns named `to_json`,
 the tuple picks the `<T is Tuple>` one, as a struct picks the `<T is Struct>`
 one, so one module can hold both: a struct's `to_json` reaches a tuple field
-through `to_json@[site](t.[field])`, which finds the declaration above, or,
+through `[site]/to_json(t.[field])`, which finds the declaration above, or,
 with no declaration per tuple type, through a
 [comptime call](#expanding-another-template-a-comptime-call)
 `[to_json(t.[field])]`.
@@ -705,7 +715,7 @@ fn to_json<A, B>(t: (A, B), ?to_json: (A) -> Str, ?to_json: (B) -> Str) -> Str b
 fn to_json<A, B, C>(t: (A, B, C), ?to_json: (A) -> Str, ?to_json: (B) -> Str, ?to_json: (C) -> Str) -> Str by to_json
 ```
 
-The template's `to_json@[site](t.[index])` for the element of type `A` then
+The template's `[site]/to_json(t.[index])` for the element of type `A` then
 calls the `?to_json: (A) -> Str` the declaration takes, and a call such as
 `to_json(("a", (1, "b")))` fills both implicits where it is made, the inner
 `(Int, Str)` through the same declaration (see
@@ -736,19 +746,19 @@ without a `fn … by` for each tuple type:
 comptime fn to_json<T is Struct>(t: T) -> Str {
     let json = Mut Str("{")
     [for field in T.fields] {
-        json.append@string("\"${field.name}\": ")
+        json.(string/append)("\"${field.name}\": ")
         [when field.type.kind] {
-            is Struct { json.append@string([to_json(t.[field])]) }
-            is Tuple { json.append@string([to_json(t.[field])]) }
-            is Opaque { json.append@string(to_json@[site](t.[field])) }
-            is Union { json.append@string("null") }
-            is FnType { json.append@string("null") }
+            is Struct { json.(string/append)([to_json(t.[field])]) }
+            is Tuple { json.(string/append)([to_json(t.[field])]) }
+            is Opaque { json.(string/append)([site]/to_json(t.[field])) }
+            is Union { json.(string/append)("null") }
+            is FnType { json.(string/append)("null") }
         }
         [if !field.last] {
-            json.append@string(", ")
+            json.(string/append)(", ")
         }
     }
-    json.append@string("}")
+    json.(string/append)("}")
     return json
 }
 
@@ -757,17 +767,17 @@ comptime fn to_json<T is Tuple>(t: T) -> Str {
     [for index in T.indices] {
         let x: [index.type] = t.[index]
         [when index.type.kind] {
-            is Tuple { json.append@string([to_json(x)]) }
-            is Struct { json.append@string([to_json(x)]) }
-            is Opaque { json.append@string(to_json@[site](x)) }
-            is Union { json.append@string("null") }
-            is FnType { json.append@string("null") }
+            is Tuple { json.(string/append)([to_json(x)]) }
+            is Struct { json.(string/append)([to_json(x)]) }
+            is Opaque { json.(string/append)([site]/to_json(x)) }
+            is Union { json.(string/append)("null") }
+            is FnType { json.(string/append)("null") }
         }
         [if !index.last] {
-            json.append@string(", ")
+            json.(string/append)(", ")
         }
     }
-    json.append@string("]")
+    json.(string/append)("]")
     return json
 }
 
@@ -781,9 +791,9 @@ fn to_json(t: Person) -> Str by to_json      // {"name": "Ann", "pair": ["a", [1
 
 Of the comptime fns of that name, the call picks the one whose bound kind is
 the argument's, as `by` does: a struct type stamps the `<T is Struct>` one, a
-named union the `<T is Union>` one, a tuple the `<T is Tuple>` one. An `@`
-narrows the choice to a module's, as `by name@module` does
-(`[to_json@json(t.[field])]`); without one, two visible templates of the kind
+named union the `<T is Union>` one, a tuple the `<T is Tuple>` one. A module path
+narrows the choice to a module's, as `by module/name` does
+(`[json/to_json(t.[field])]`); without one, two visible templates of the kind
 are an error that asks for it. The templates are the ones the file that
 writes the call can see.
 
@@ -803,21 +813,21 @@ t.[index]`). In the arm of a `[when value]`, `value` is the arm's payload type,
 as the generated binder of the `when` it unrolls into makes it; a parameter read
 anywhere else is its declared type. A type no template stamps (a basic, opaque or function type,
 an unnamed union such as `Str?`) is an error that says to write an ordinary
-call `to_json@[site](…)` for it, and so is a type that mentions a type
+call `[site]/to_json(…)` for it, and so is a type that mentions a type
 parameter: in a stamp at a generic tuple, an element of type `A` is the
 implicit's to print.
 
 The stamped template sees what a template stamped by that `by` would see:
-`to_json@[site]` in it is the site of the `by`, however deep the nesting, and
+`[site]/to_json` in it is the site of the `by`, however deep the nesting, and
 not the module the nested template is written in. Its errors are reported at
 that `by`, with the note naming the nested template's line. A plain
-`to_json(…)` or `to_json@[site](…)` is unchanged, an ordinary call resolved
+`to_json(…)` or `[site]/to_json(…)` is unchanged, an ordinary call resolved
 where it is stamped.
 
-### The model: `std.core.comptime`
+### The model: `std/core/comptime`
 
 Everything a comptime fn may know about a type is declared, as compile-time
-structs in [`std.core.comptime`](../../lib/std/core/comptime.sv) (abridged
+structs in [`std/core/comptime`](../../lib/std/core/comptime.sv) (abridged
 here; the module page documents each member):
 
 ```salvo
@@ -915,7 +925,7 @@ and a lowercase binder reads its constant:
 
 ```salvo
 [if field.type is <lo, hi> InRange(lo, hi) *] {
-    append@string(out, " (${lo}..${hi})")   // " (1..65535)" for `InRange(1, 65535) Int`
+    string/append(out, " (${lo}..${hi})")   // " (1..65535)" for `InRange(1, 65535) Int`
 }
 ```
 
@@ -970,12 +980,12 @@ struct Serve {
 }
 ```
 
-Its subject is `std.core.comptime`'s `Field` (written before a field's name)
+Its subject is `std/core/comptime`'s `Field` (written before a field's name)
 or `Struct` (written before a struct, ahead of `export`, on its line or the
 line above). It has no body and claims nothing about a value: `port` is an
 ordinary `InRange(1, 65535) Int`, and `Short` exists only where it is written
 and for the comptime code that reads it. Its slots hold constants: an `Int`,
-a `Char` or a `Str`. [`std.args`](../../lib/std/args.sv) declares these
+a `Char` or a `Str`. [`std/args`](../../lib/std/args.sv) declares these
 three, and `Subcommand`, for its command-line parser; see
 [`Short`](../../lib/std/args.sv#qualifier-short) and the others there.
 
@@ -985,10 +995,10 @@ lowercase binder declared before it:
 ```salvo
 [for field in T.fields] {
     [if field is <c> Short(c)] {
-        append@string(out, "-${c} ")    // "-p "
+        string/append(out, "-${c} ")    // "-p "
     }
     [if field !is Positional] {
-        append@string(out, "--${field.name}")
+        string/append(out, "--${field.name}")
     }
 }
 [if T is <n> Named(n)] { … }            // a struct's own
@@ -1000,7 +1010,7 @@ A head is a small expression language over the model, so a comptime fn can
 state a rule about a declaration as a whole: that a struct marks exactly one
 field as its key, say. `[let name = …]` holds a compile-time value for the
 rest of the block, and a head may call the functions
-[`std.core.comptime`](../../lib/std/core/comptime.sv) declares for it:
+[`std/core/comptime`](../../lib/std/core/comptime.sv) declares for it:
 [`size`](../../lib/std/core/comptime.sv#fn-size),
 [`get`](../../lib/std/core/comptime.sv#fn-get),
 [`filter`](../../lib/std/core/comptime.sv#fn-filter),
@@ -1050,19 +1060,19 @@ struct Reading : Ordered<self> {
     sensor: Str,
     unit: Str,
     value: Double
+}
 
-    comptime fn cmp(a: Reading, b: Reading) -> Int => a, b {
-        [for field in Reading.fields] {
-            [if field.name == "value"] {
-                let c = total_cmp(a.value, b.value)    // a total order of your own
-                if c != 0 { return c }
-            } else {
-                let c = cmp(a.[field], b.[field])
-                if c != 0 { return c }
-            }
+comptime fn Reading.cmp(a: Reading, b: Reading) -> Int => a, b {
+    [for field in Reading.fields] {
+        [if field.name == "value"] {
+            let c = total_cmp(a.value, b.value)    // a total order of your own
+            if c != 0 { return c }
+        } else {
+            let c = cmp(a.[field], b.[field])
+            if c != 0 { return c }
         }
-        return 0
     }
+    return 0
 }
 ```
 
@@ -1145,9 +1155,9 @@ with it.
 
 ### Your own module
 
-`std.core.auto` is not special. A module of your own holding
+`std/core/auto` is not special. A module of your own holding
 `comptime fn cmp<T is Struct>(…)`, `eq` and `hash`, comparing an `id` field
-only, say, is reached by `import ids` and `by ids`, for every entity in a
+only, say, is reached by `import ids/` and `by ids/`, for every entity in a
 program. A comptime fn is like an `intrinsic fn` in what it writes down (its
 effect list, deductions and return type), and one that a `fns` member is
 fulfilled by must be effect-free, since an implicit parameter may resolve to
@@ -1172,8 +1182,8 @@ error: `Person` refused: Cannot encode a function (from comptime fn `describe`, 
 
 ## Generic structs
 
-A `by auto` on a **generic struct** works: `struct Wrapper<T> : Ordered<self>
-by auto { value: T, n: Int }` stamps `fn cmp<T>(a: Wrapper<T>, b: Wrapper<T>,
+A `by auto/` on a **generic struct** works: `struct Wrapper<T> : Ordered<self>
+by auto/ { value: T, n: Int }` stamps `fn cmp<T>(a: Wrapper<T>, b: Wrapper<T>,
 ?Ordered<T>)`, since the copy for a field of type `T` has nothing to compare
 it by but what the caller hands in. Each type parameter a field mentions gets
 the group (`?Eq<T>` for `eq`, `?Hashed<T>` for `hash`, `?ToStr<T>` for
@@ -1184,7 +1194,7 @@ with `eq` stamped for `Wrapper<T>` is a function of two `Wrapper<Str>`s, its
 `?Eq<Str>` filled where it is passed, as a `Set<Wrapper<Str>>` needs for its
 `hash`.
 
-A clause can only add the groups `std.core.auto` knows. A written `fn … by`
+A clause can only add the groups `std/core/auto` knows. A written `fn … by`
 declaration at a generic struct works for any template, because it names the
 implicits itself, as a declaration at a generic tuple does:
 
@@ -1209,5 +1219,5 @@ hand.
 
 An ordinary call is never stamped: the comptime call above exists only inside
 a template, where the expansion knows the argument's type. Recorded rather
-than shipped: `eq by auto` at an ordinary **call**, supplying an implicit by
+than shipped: `eq by auto/` at an ordinary **call**, supplying an implicit by
 stamping, which is how a tuple would get an identity. It is in ROADMAP.md.

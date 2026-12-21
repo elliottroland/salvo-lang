@@ -29,10 +29,10 @@ fn main() -> None {
 //--- a_write_through_a_walked_element_drops_sorted
 struct P canbe Mut {
     hp: Int
+}
 
-    fn cmp(a: P, b: P) [] -> Int => a, b {
-        return a.hp - b.hp
-    }
+fn P.cmp(a: P, b: P) [] -> Int => a, b {
+    return a.hp - b.hp
 }
 
 fn main() -> None {
@@ -75,10 +75,10 @@ fn main() -> None {
 // projection of the list held across it.
 struct P canbe Mut {
     hp: Int
+}
 
-    fn cmp(a: P, b: P) [] -> Int => a, b {
-        return a.hp - b.hp
-    }
+fn P.cmp(a: P, b: P) [] -> Int => a, b {
+    return a.hp - b.hp
 }
 
 fn sorted_dropped() -> None {
@@ -223,10 +223,10 @@ fn main() -> None {
 // the `for` element is: a write through it is a write into the list.
 struct P canbe Mut {
     hp: Int
+}
 
-    fn cmp(a: P, b: P) [] -> Int => a, b {
-        return a.hp - b.hp
-    }
+fn P.cmp(a: P, b: P) [] -> Int => a, b {
+    return a.hp - b.hp
 }
 
 fn heal(p: Mut P) -> None { p.hp = p.hp + 1 }
@@ -381,10 +381,10 @@ fn main() -> None {
 // change to the source poisons it.
 struct P canbe Mut {
     hp: Int
+}
 
-    fn cmp(a: P, b: P) [] -> Int => a, b {
-        return a.hp - b.hp
-    }
+fn P.cmp(a: P, b: P) [] -> Int => a, b {
+    return a.hp - b.hp
 }
 
 struct Walk<T>(l) canbe Mut {
@@ -723,7 +723,7 @@ fn heal(squad: Mut List<Mut Player>) [Stepper] -> None => squad: Mut {
         type?(a)
         a_some.hp = 10
     }
-    let b = step@Stepper(it)
+    let b = Stepper.step(it)
     if b is Some b_some { b_some.hp = 20 }
     add(squad, Mut Player { hp: 3 })
     //~ error[fate-poison:shared-root]

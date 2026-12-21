@@ -10,9 +10,9 @@
 // its streams are then `MemFs`'s.
 //
 // ```
-// import std.fs
-// import std.fs.path
-// import std.fs.mem
+// import std/fs/
+// import std/fs/path/
+// import std/fs/mem/
 //
 // fn main() [use] -> None {
 //     use StdConsole()
@@ -58,9 +58,9 @@
 // own, so an actor test may use it.
 // @compilerrules [stream-provider]
 
-import std.fs
-import std.fs.path
-import std.stream
+import std/fs/
+import std/fs/path/
+import std/stream/
 
 // What an open read stream is: what it reads — a snapshot of the file's bytes
 // when it was opened, and a description for errors — how far the reader has
@@ -85,9 +85,9 @@ struct MemWrite {
 // module documentation above describes how it behaves.
 //
 // ```
-// import std.fs
-// import std.fs.path
-// import std.fs.mem
+// import std/fs/
+// import std/fs/path/
+// import std/fs/mem/
 //
 // fn roundtrip() [use] -> Bool {
 //     use MemFs()
@@ -273,7 +273,7 @@ export handler MemFs for Fs, Streams {
     // the destination handed in, so the fake has the same three shapes the
     // host does.
     // @compilerrules [fs-read-to]
-    fn read_to(s: InStream, buf: Mut Bytes, max: Int) -> Result<Int, Checked<StreamError>> => s, buf: Mut {
+    fn read_to_bytes(s: InStream, buf: Mut Bytes, max: Int) -> Result<Int, Checked<StreamError>> => s, buf: Mut {
         let got = mem_read_bytes(reads, s.handle, max)
         when got {
             is Err {
@@ -287,7 +287,7 @@ export handler MemFs for Fs, Streams {
         }
     }
 
-    fn read_to(s: InStream, buf: Mut Str) -> Result<Long, Checked<StreamError>> => s, buf: Mut {
+    fn read_to_str(s: InStream, buf: Mut Str) -> Result<Long, Checked<StreamError>> => s, buf: Mut {
         let got = mem_read_all(reads, s.handle)
         when got {
             is Err {
@@ -314,11 +314,11 @@ export handler MemFs for Fs, Streams {
         }
     }
 
-    fn position(s: InStream) -> Long => s {
+    fn in_position(s: InStream) -> Long => s {
         // The bytes consumed, and nothing to convert: the store *is* bytes.
         return to_long(mem_read_state(reads, s.handle).at)
     }
-    fn close(s: InStream) -> Result<None, Checked<StreamError>> => !s {
+    fn in_close(s: InStream) -> Result<None, Checked<StreamError>> => !s {
         let open = mem_read_state(reads, s.handle)
         let failed = copy(open.failed)
         let source = copy(open.source)
@@ -379,7 +379,7 @@ export handler MemFs for Fs, Streams {
         return mem_append(writes, s.handle, copy(data))
     }
 
-    fn position(s: OutStream) -> Long => s {
+    fn out_position(s: OutStream) -> Long => s {
         return to_long(size(mem_write_state(writes, s.handle).buffer))
     }
 
@@ -389,7 +389,7 @@ export handler MemFs for Fs, Streams {
         return Ok(None)
     }
 
-    fn close(s: OutStream) -> Result<None, Checked<StreamError>> => !s {
+    fn out_close(s: OutStream) -> Result<None, Checked<StreamError>> => !s {
         let open = mem_write_state(writes, s.handle)
         put(files, copy(open.path), copy(open.buffer))
         remove(writes, s.handle)

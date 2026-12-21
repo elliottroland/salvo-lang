@@ -19,11 +19,11 @@ cargo run -- run --backend kotlin --src examples/qualifiers/salvo
    which is the body an `is` check runs. `head(list: NonEmpty List<Int>)` needs
    the claim, so it can return an `Int` rather than an `Int?` and has nothing to
    check.
-2. **Where a claim comes from — three ways.** A **refinement** (`refn add(list:
-   Mut List<T>, elem: T) -> [list: +NonEmpty]`) is the qualifier saying what
-   someone else's function does to its claim: `add` has never heard of
-   `NonEmpty`, but appending cannot leave a list empty, and the qualifier is the
-   party that knows it. An **`is` check** establishes the claim at run time,
+2. **Where a claim comes from — three ways.** A **refinement** (`refn add<T>(list:
+   Mut List<T>, elem: T) => list: +NonEmpty`, written beside the qualifier)
+   says what someone else's function does to its claim: `add` has never heard
+   of `NonEmpty`, but appending cannot leave a list empty, and the file that
+   declares the qualifier is the party that knows it. An **`is` check** establishes the claim at run time,
    which is how a list from elsewhere earns it. A **constructor function**
    (`fn celsius(degrees: Int) -> [] Int as Celsius`) asserts one outright, which
    is the only way to get a constructive qualifier — one with no predicate to
@@ -46,14 +46,15 @@ cargo run -- run --backend kotlin --src examples/qualifiers/salvo
 ## What to look for in the generated code
 
 - **The claims are gone.** `rust/main.rs` has no `NonEmpty`, `Celsius`,
-  `Authenticated` or `Fresh` anywhere except in *mangled function names* —
-  `describe__Celsius`, `handle__Authenticated`, `handle__Fresh` — which exist
-  because two Salvo overloads that differ only by a qualifier are identical
-  after erasure and need distinct target names.
+  `Authenticated` or `Fresh` anywhere except in function names —
+  `Celsius_describe`, `Authenticated_handle`, `Fresh_handle` — which are the
+  functions of the claims' namespaces (`fn Celsius.describe`,
+  `fn Authenticated.handle`), kept apart from `Int_describe` and
+  `Request_handle` by their full names.
 - **The selection is baked in at compile time.** The two `println` calls in
-  section 4 differ: the first is `handle__Authenticated(&session)` /
-  `handle__Fresh(&fresh)`, the second `handle__Authenticated(&session)` /
-  `handle(&fresh)`. The mutating call in between changed *which function is
+  section 4 differ: the first is `Authenticated_handle(&session)` /
+  `Fresh_handle(&fresh)`, the second `Authenticated_handle(&session)` /
+  `Request_handle(&fresh)`. The mutating call in between changed *which function is
   called*, with no runtime test anywhere.
 - **A predicate is emitted, a refinement is not.** `NonEmpty_qualifies` exists
   and is called exactly once, at the `is` check. The refinement that let `add`

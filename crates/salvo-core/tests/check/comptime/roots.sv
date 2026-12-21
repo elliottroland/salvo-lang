@@ -27,7 +27,7 @@ export struct Pt {
     y: Int
 }
 // FILE: main.sv
-import geo
+import geo/
 
 comptime fn count() [] -> Int {
     let n = 0
@@ -51,7 +51,7 @@ export struct Pt {
     z: Int
 }
 // FILE: main.sv
-import b
+import b/
 
 comptime fn count() [] -> Int {
     let n = 0

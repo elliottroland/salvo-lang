@@ -120,7 +120,7 @@ fn generic_handoff() [Console] -> None {
 fn scrap(ticket: Ticket) [] -> None => !ticket {}
 
 fn a_queue_of_tickets() [Console] -> None {
-    let queue: Mut Deque<Ticket> = mut_deque_of()
+    let queue: Mut Deque<Ticket> = Mut Deque()
     add_last(queue, issue(5, "2B"))
     add_last(queue, issue(6, "2C"))
     println("6. queued ${size(queue)}")

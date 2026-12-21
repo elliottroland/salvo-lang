@@ -131,7 +131,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let tps = self.type_params(&f.type_params);
                     let ps = self.params(&f.params);
                     let ret = self.ret_ty(&f.ret);
-                    self.out.push_str(&format!("fun{tps} {}({ps}){ret} {{\n    TODO(\"implement {}\")\n}}\n", kt_ident(&f.name), f.name));
+                    self.out.push_str(&format!("fun{tps} {}({ps}){ret} {{\n    TODO(\"implement {}\")\n}}\n", kt_ident(&f.name.replace('.', "_")), f.name));
                 }
             }
         }

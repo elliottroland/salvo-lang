@@ -93,14 +93,14 @@ class Deadlines : DeadlineTable {
                 break
             }
             if ((kotlin.run {
-                val __pick1_: Long? = salvo.std.core.list.getPlatform_(ats, i)
+                val __pick1_: Long? = salvo.std.core.list.List_get_platform_(ats, i)
                 when {
                     (__pick1_ != null) -> {
                         val __kept1_: Long = __pick1_!!
                         __kept1_
                     }
                     else -> {
-                        throw AssertionError("salvo: unreachable at std.runtime.timers:120:32")
+                        throw AssertionError("salvo: unreachable at std/runtime/timers:120:32")
                     }
                 }
             } <= now)) {
@@ -201,7 +201,7 @@ class Wheeling : Wheel {
                 salvo.std.runtime.parkNanosPlatform_(salvo.std.runtime.thisParkerPlatform_(), wait)
             }
         }
-        throw AssertionError("salvo: unreachable at std.runtime.timers:172:9")
+        throw AssertionError("salvo: unreachable at std/runtime/timers:172:9")
     }
 }
 

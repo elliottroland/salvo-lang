@@ -27,12 +27,12 @@ fn main() [use, spawn] {
     use StdConsole()
     let b = spawn Binning() on pool(1)
     use b
-    drop@Bin(1)
-    clone@Bin(1)
-    fmt@Bin(1)
-    eq@Bin(1)
-    hash@Bin(1)
-    cmp@Bin(1)
+    Bin.drop(1)
+    Bin.clone(1)
+    Bin.fmt(1)
+    Bin.eq(1)
+    Bin.hash(1)
+    Bin.cmp(1)
     let n = waitfor out: Reply<Int> { count(out) }
     println(n)
 }
@@ -61,7 +61,7 @@ handler Counting() for Conv {
 }
 
 fn run() [Conv] -> Int {
-    return into@Conv(1) + to_owned@Conv(1) + clone@Conv(1)
+    return Conv.into(1) + Conv.to_owned(1) + Conv.clone(1)
 }
 
 fn main() [use] {

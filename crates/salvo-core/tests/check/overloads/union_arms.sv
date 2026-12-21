@@ -12,35 +12,35 @@ struct B { x: Str }
 struct C { y: Int }
 struct D { y: Str }
 
-fn f(a: A) [] -> Int {
+fn A.f(a: A) [] -> Int {
     return a.x
 }
 
-fn f(b: B) [] -> Str {
+fn B.f(b: B) [] -> Str {
     return b.x.copy()
 }
 
-fn same(a: A) [] -> Int {
+fn A.same(a: A) [] -> Int {
     return 1
 }
 
-fn same(b: B) [] -> Int {
+fn B.same(b: B) [] -> Int {
     return 2
 }
 
-fn add(n: Int, a: A) [] -> Int {
+fn A.add(n: Int, a: A) [] -> Int {
     return n + a.x
 }
 
-fn add(n: Int, b: B) [] -> Str {
+fn B.add(n: Int, b: B) [] -> Str {
     return "${n}${b.x}"
 }
 
-fn twice(n: Int) [] -> Int {
+fn Int.twice(n: Int) [] -> Int {
     return n * 2
 }
 
-fn twice(s: Str) [] -> Str {
+fn Str.twice(s: Str) [] -> Str {
     return "${s}${s}"
 }
 
@@ -49,11 +49,11 @@ fn size(v: A | B) [] -> Bool {
     return true
 }
 
-fn size(a: A) [] -> Int {
+fn A.size(a: A) [] -> Int {
     return 1
 }
 
-fn size(b: B) [] -> Int {
+fn B.size(b: B) [] -> Int {
     return 2
 }
 
@@ -130,19 +130,20 @@ fn accepted(u: A | B, named: AB, l: Int | Long) [] -> None {
     type?(_p)
 }
 
-fn two(a: A, c: C) [] -> Int {
+// The namespaces only keep the four full names apart.
+fn A.two(a: A, c: C) [] -> Int {
     return 1
 }
 
-fn two(a: A, d: D) [] -> Int {
+fn Int.two(a: A, d: D) [] -> Int {
     return 2
 }
 
-fn two(b: B, c: C) [] -> Int {
+fn B.two(b: B, c: C) [] -> Int {
     return 3
 }
 
-fn two(b: B, d: D) [] -> Int {
+fn Str.two(b: B, d: D) [] -> Int {
     return 4
 }
 
@@ -154,11 +155,11 @@ fn side() [] -> Int {
     return 1
 }
 
-fn show(a: A) [] -> Str {
+fn A.show(a: A) [] -> Str {
     return "a"
 }
 
-fn show(b: B) [] -> Str {
+fn B.show(b: B) [] -> Str {
     return "b"
 }
 
@@ -237,19 +238,19 @@ struct Num { n: Int }
 struct Txt { t: Str }
 type Json = Num | Txt
 
-fn seen(j: Json) [] -> Int {
+fn Json.seen(j: Json) [] -> Int {
     return 1
 }
 
-fn seen(s: Str) [] -> Str {
+fn Str.seen(s: Str) [] -> Str {
     return s.copy()
 }
 
-fn seen_any(j: Json) [] -> Int {
+fn Json.seen_any(j: Json) [] -> Int {
     return 1
 }
 
-fn seen_any(s: Str) [] -> Str {
+fn Str.seen_any(s: Str) [] -> Str {
     return s.copy()
 }
 

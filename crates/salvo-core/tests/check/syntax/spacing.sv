@@ -12,7 +12,7 @@
 // are counted in a type as an `is` test counts them.
 
 //--- the_accepted_forms
-import std.heap.Heap
+import std/heap/Heap
 
 struct Point { x: Int, y: Int }
 
@@ -147,10 +147,10 @@ handler Prefixed (prefix: Str) for Log {
 //~ error[syntax-space:before-args]
 qualifier Between (lo: Int, hi: Int) for Int
 
-qualifier Tagged<T> for List<T> {
-    //~ error[syntax-space:before-args]
-    refn add (list: Mut List<T>, elem: T) => list: +Tagged
-}
+qualifier Tagged<T> for List<T>
+
+//~ error[syntax-space:before-args]
+refn add<T> (list: Mut List<T>, elem: T) => list: +Tagged
 
 //--- a_space_before_a_comptime_form_s_arguments_is_refused
 struct P { a: Int }
@@ -223,7 +223,7 @@ fn once_given(f: once(1) () -> Int) -> None => !f {
 // The `<` of type arguments and type parameters follows the `(` rule: it
 // touches the name. A `<` the parser does not read as type arguments is a
 // comparison, spaced or not.
-import std.heap.Heap
+import std/heap/Heap
 
 struct Box<T> { value: T }
 
@@ -253,7 +253,7 @@ fn uses(a: Int, b: Int, xs: List<Int>) -> Bool {
 
 //--- a_space_before_type_arguments_is_refused
 // Refused and read as the type arguments all the same.
-import std.heap.Heap
+import std/heap/Heap
 
 //~ error[syntax-space:before-type-args]
 struct Box <T> { value: T }
@@ -342,7 +342,7 @@ comptime fn f(p: P) [] -> Int => p {
 //--- a_qualifier_s_arguments_are_counted_in_a_type
 // As an `is` test counts them: every value slot filled, and type arguments
 // all or none.
-import std.heap.Heap
+import std/heap/Heap
 
 //~ error[qual-depend:unfilled]
 fn short(n: InRange(1) Int) -> None {
@@ -428,9 +428,9 @@ fn empty<T>(list: List<T>) -> list !is NonEmpty => list {
     return list !is NonEmpty
 }
 
-qualifier Bare<T> for List<T> {
-    refn is_empty<T>(list: List<T>) -> list !is Bare
-}
+qualifier Bare<T> for List<T>
+
+refn is_empty<T>(list: List<T>) -> list !is Bare
 
 comptime fn kinds(p: P) [] -> Int => p {
     [for f in P.fields] {
@@ -486,10 +486,10 @@ fn empty<T>(list: List<T>) -> list ! is NonEmpty => list {
     return list !is NonEmpty
 }
 
-qualifier Full<T> for List<T> {
-    //~ error[syntax-space:inside-operator]
-    refn is_empty<T>(list: List<T>) -> list ! is Full
-}
+qualifier Full<T> for List<T>
+
+//~ error[syntax-space:inside-operator]
+refn is_empty<T>(list: List<T>) -> list ! is Full
 
 comptime fn kinds(p: P) [] -> Int => p {
     [for f in P.fields] {

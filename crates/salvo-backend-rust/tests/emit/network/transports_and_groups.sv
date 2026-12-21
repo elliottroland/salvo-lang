@@ -9,8 +9,8 @@
 // through `__Stub_Inbound`. One smoke test per backend; everything else about
 // the network runs on `MemTransport`. The port is this backend's own so the
 // two suites can run at once.
-import std.net
-import std.time
+import std/net/
+import std/time/
 
 actor effect Seen {
     send fn wait_one(out: Reply<Str>) => !out
@@ -75,8 +75,8 @@ fn main() [use, spawn] {
 // departure. Then three fresh nodes on a second network, each seeded with
 // the first only, converge on a full mesh through `GossipNodeGroup`'s
 // introductions. Byte-identical on both backends.
-import std.net
-import std.time
+import std/net/
+import std/time/
 
 handler Announcing(label: Str) [Console] for NodeGroupWatcher {
     mailbox { capacity: 32 }
@@ -116,7 +116,7 @@ fn main() [use, spawn] {
     // Node A: this one.
     use MemTransport(copy(a), copy(net))
     let pa = pool(1)
-    let _connected = connect(copy(a), copy(pa))
+    let _connected = connect_on(copy(a), copy(pa))
     let group_a = spawn StaticNodeGroup("demo", copy(all)) on pa
     group_a.subscribe(spawn Announcing("a") on pa)
 

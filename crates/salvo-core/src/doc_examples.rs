@@ -59,7 +59,7 @@ pub const SEGMENT_MARK: char = '#';
 const DECLARATION_WORDS: &[&str] = &[
     "fn", "struct", "linear", "effect", "actor", "handler", "type", "qualifier", "provenance", "fns", "iter",
     "namespace", "platform", "intrinsic", "send", "comptime", "threadsafe", "iterable", "opaque", "export",
-    "effects", "refn", "rename", "noremote", "mixed",
+    "effects", "refn", "noremote", "mixed",
 ];
 
 impl DocExample {
@@ -157,15 +157,13 @@ pub fn extract(file: &SourceFile, host: usize, module: &Module) -> Vec<SourceFil
                     for field in &s.fields {
                         add(field.name.span, format!("{}.{}", s.name.name, field.name.name), s.exported);
                     }
-                    fns(&s.name.name, &s.fns, s.exported, &mut add);
                 }
                 Item::Type(t) => {
                     add(t.name.span, t.name.name.clone(), t.exported);
-                    fns(&t.name.name, &t.fns, t.exported, &mut add);
                 }
                 Item::Qualifier(q) => {
                     add(q.name.span, q.name.name.clone(), q.exported);
-                    fns(&q.name.name, &q.fns, q.exported, &mut add);
+                    fns(&q.name.name, q.qualifies.as_slice(), q.exported, &mut add);
                 }
                 Item::Effect(e) => {
                     add(e.name.span, e.name.name.clone(), e.exported);
@@ -360,13 +358,13 @@ mod tests {
     /// the wrapper, and maps every code line to its comment line.
     #[test]
     fn a_statement_fence_is_wrapped_and_mapped() {
-        let src = "// Doubles.\n//\n// ```\n// import std.heap\n// let x = double(2)  // 4\n// ```\nexport fn double(n: Int) -> Int {\n    return n * 2\n}\n";
+        let src = "// Doubles.\n//\n// ```\n// import std/heap/\n// let x = double(2)  // 4\n// ```\nexport fn double(n: Int) -> Int {\n    return n * 2\n}\n";
         let (f, m) = file(src);
         let ex = extract(&f, 7, &m);
         assert_eq!(ex.len(), 1);
         let e = &ex[0];
         assert_eq!(e.module.to_string(), "shapes.#double.0");
-        assert_eq!(e.content, "import std.heap\nfn example() [use, Console] {\nlet x = double(2)  // 4\n}\n");
+        assert_eq!(e.content, "import std/heap/\nfn example() [use, Console] {\nlet x = double(2)  // 4\n}\n");
         let d = e.doc_example.as_ref().unwrap();
         assert!(!d.own && d.host == 7);
         let at = e.content.find("double(2)").unwrap() as u32;

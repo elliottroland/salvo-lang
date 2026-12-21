@@ -2,18 +2,18 @@
 // against the generated `Ddb` effect, and two handlers that need no SDK stand
 // in for the service.
 //
-// `aws.ddb` is generated from the service's Smithy model
+// `aws/ddb` is generated from the service's Smithy model
 // (`modules/aws/codegen`). Its central type, `AttributeValue`, is a Smithy
 // union — a value is one of ten wire types — so the generator emits it as a
 // **tagged union**: `type AttributeValue = S Str | N Str | … | M Map<Str,
 // AttributeValue> | …`, one tag per wire type. An item is a
 // `Map<Str, AttributeValue>`.
 //
-// Nothing here imports `aws.ddb.host`, so the build reaches no host glue and
+// Nothing here imports `aws/ddb/host`, so the build reaches no host glue and
 // needs no SDK.
 
-import aws
-import aws.ddb
+import aws/
+import aws/ddb/
 
 // Render one attribute value, in a line. Inside an arm, `v` is that arm's
 // payload: a `Str` under `S`, a `List<Str>` under `Ss`.

@@ -76,10 +76,10 @@ The pieces:
   reply, runs the block, and yields the answer. It needs no capability and no
   declaration.
 
-The module [`std.core.actor`](../../lib/std/core/actor.sv) documents the
+The module [`std/core/actor`](../../lib/std/core/actor.sv) documents the
 types and their guarantees (arrival order, when a send blocks, what happens
 on failure and at shutdown, what things cost), with a supervisor as a worked
-example. The scheduler underneath is [`std.runtime`](../../lib/std/runtime.sv),
+example. The scheduler underneath is [`std/runtime`](../../lib/std/runtime.sv),
 written in Salvo. This page explains the model: what work there is, where it
 runs, and how the same actors run across machines.
 
@@ -130,13 +130,45 @@ fn fetch(id: Int, out: Reply<Str>) [Db] -> None => !out {
 **Choosing the target.** Where several `send fn`s of the name are visible,
 the mint picks among them as a call picks among overloads: by the captures it
 is given, and by the answer the position wants. When two fit equally it is an
-error, and `replyto finish@reports("row", out)` names the module whose
+error, and `replyto reports/finish("row", out)` names the module whose
 `send fn` is meant.
+
+**Members in an effect's namespace.** A handler of several actor effects that
+share a member name writes each method in its effect's namespace, as a handler
+of plain effects does: `send fn Counter.bump(n: Int)` and `send fn
+Logger.bump(msg: Str)` are the methods for `Counter`'s and `Logger`'s `bump`
+([Effects and handlers](Effects-and-Handlers.md#two-effects-one-member-name)).
+A continuation minted with `replyto k(…)` or a sibling send `self.k(…)` names
+the member by its base name while that name is one method of the handler. A
+bare call of an own `send fn` is the same sibling send as `self.k(…)`: it
+enqueues when the handler is spawned and runs inline when it is `use`-bound. When
+two methods share a base name, the effect is named as a call names it,
+`replyto Ask.arrived(out)` and `self.(Ask.arrived)(out, "x")`; the bare
+`arrived` is then ambiguous and refused, with the qualified forms named in the
+message. The same holds when the two methods are written flat and tell the
+members apart by their parameters, `send fn put(n: Int)` for `A`'s `put` and
+`send fn put(s: Str)` for `B`'s: `self.(A.put)(3)` and `replyto A.put(…)` name
+the method that serves `A`'s member, and a bare `put` is refused. A flat method
+that serves the member of two effects beside another method of its name has no
+qualified form of its own, so a self-send or `replyto` cannot name it; write it
+in one effect's namespace, or give each effect its own method.
+
+```salvo
+actor effect Ask  { send fn arrived(out: Reply<Str>, text: Str) => !out, !text }
+actor effect Peek { send fn arrived(out: Reply<Str>, text: Str) => !out, !text }
+
+handler Fetching() [Db] for Ordered Ask, Peek {
+    mailbox { capacity: 8 }
+    send fn fetch(id: Int, out: Reply<Str>) { lookup(id, replyto Ask.arrived(out)) }
+    send fn Ask.arrived(out: Reply<Str>, text: Str) { out.send("ask ${text}") }
+    send fn Peek.arrived(out: Reply<Str>, text: Str) { out.send("peek ${text}") }
+}
+```
 
 **Private members.** Inside an actor, `replyto` more often targets one of the
 actor's **own** members, usually a private one. A `send fn` that no face
 declares is a private member: nothing outside the handler can send to it,
-and the only ways in are `k@self(…)` from a sibling member and
+and the only ways in are `self.k(…)` from a sibling member and
 `replyto k(…)`. Its parameters are consumed like any message's, so its
 clause is written out, and its trailing parameter is the answer the
 continuation carries:
@@ -158,7 +190,7 @@ handler Gathering() for Gather {
 An answer to an actor's continuation joins the actor's queue like any
 message. A **gated** mint, `replyto! k(…)`, closes the actor's queue to
 everything but that answer until it arrives (see
-[`std.core.actor`](../../lib/std/core/actor.sv)).
+[`std/core/actor`](../../lib/std/core/actor.sv)).
 
 **A mint schedules nothing.** `replyto finish(…)` allocates a token and
 decides *where* the continuation will run; the body runs only when someone
@@ -224,7 +256,7 @@ subsequent wait, so "wire it and forget it" is the one shape that quietly
 does nothing. Place the work `on` a pool with workers of its own if it must
 proceed regardless of what `main` does next. (The program ends when `main`
 returns, whatever else is still running; see Shutdown in
-[`std.core.actor`](../../lib/std/core/actor.sv).)
+[`std/core/actor`](../../lib/std/core/actor.sv).)
 
 **What a wait serves** is worth being precise about, because it is
 asymmetric:
@@ -250,7 +282,7 @@ asymmetric:
 * **A task that faults.** It has no identity, so there is nothing to
   [`watch`](../../lib/std/core/actor.sv#fn-watch). The fault goes to its
   pool's **fault sink** if the pool was given one
-  ([`pool(4, sink)`](../../lib/std/core/actor.sv#fn-pool), where `sink` is
+  ([`pool_with_sink(4, sink)`](../../lib/std/core/actor.sv#fn-pool_with_sink), where `sink` is
   the addr of an actor serving
   [`Faults`](../../lib/std/core/actor.sv#effect-faults)), and otherwise is
   named on stderr. Either way the program carries on: a task's death is not
@@ -259,7 +291,7 @@ asymmetric:
 An actor that faults dies, and whoever watches it is sent an
 [`Exit`](../../lib/std/core/actor.sv#struct-exit); supervision is written in
 Salvo on top of `watch` (the Failure section of
-[`std.core.actor`](../../lib/std/core/actor.sv) has an example).
+[`std/core/actor`](../../lib/std/core/actor.sv) has an example).
 
 ## Knowing when the work is done: `on_idle`
 
@@ -325,7 +357,7 @@ The layers, bottom up:
 5. a group of actors across those nodes;
 6. a way to bind such a group where a program expects one effect.
 
-Each layer is ordinary Salvo in module [`std.net`](../../lib/std/net.sv),
+Each layer is ordinary Salvo in module [`std/net`](../../lib/std/net.sv),
 whose docs have a complete server and client, and each runs unchanged over
 an in-memory transport, which is how a two-node program runs in one process
 and prints the same thing on both backends.
@@ -336,7 +368,7 @@ At the bottom is module `net`'s transport: bytes between two **endpoints**
 ([`NodeEndpoint`](../../lib/std/net.sv#struct-nodeendpoint)).
 
 ```salvo
-import std.net
+import std/net/
 
 handler Receiving() [Console] for Ordered Inbound {           // frames arrive as messages
     mailbox { capacity: 16 }
@@ -400,7 +432,7 @@ struct Frame { title: Str, canvas: Canvas }       // therefore none either, tran
 
 - [`encode(value)`](../../lib/std/codec.sv#fn-encode) answers the bytes and
   [`decode<Point>(data)`](../../lib/std/codec.sv#fn-decode) reads them back
-  (both from `import std.codec`), `None` when the bytes are not a well-formed
+  (both from `import std/codec/`), `None` when the bytes are not a well-formed
   `Point`. Both are refused at the call for a type with no wire form, naming
   the field or declaration that stops it.
 - std's process-local handles, `Pool` and the file streams, are `noremote` by
@@ -484,12 +516,12 @@ table, which is what lets a node refuse to talk to a peer whose version of a
 protocol differs before a single message is decoded. The runtime only
 carries it, as control frames that arrive at the mechanism as a private
 member of its own, registered in its `init` with
-`watch_control("", self@NodeGroup)`.
+`watch_control("", self)`.
 
 A watcher that subscribes to a node group hears first of every node already
 known, then of every arrival and departure. A node that calls `leave()` on
 its node group tells every peer; a node that stops without leaving is not
-noticed yet (see Nodes leaving in [`std.net`](../../lib/std/net.sv)).
+noticed yet (see Nodes leaving in [`std/net`](../../lib/std/net.sv)).
 
 ### Actor groups
 
@@ -563,7 +595,7 @@ send member is its struct itself), tagged by the member's name and sent by that
 name on the wire. The union needs no declaration: its arms are named types. The arms live in a namespace named after the
 effect, one per member, named after it in CamelCase, so they are reached as
 any namespace's types are: `Inventory.Reserve`, `.Reserve` where the type is
-known, and `import shop.Inventory` brings them with the effect. Because each
+known, and `import shop/Inventory` brings them with the effect. Because each
 send member is one arm, an actor effect's send members are not overloaded,
 and two that would CamelCase alike (`get_all`, `getAll`) are refused.
 
@@ -601,7 +633,7 @@ handler Front(back: eff[Inventory]) for Inventory {
   message[E])` for one of the handler's faces `E`. A member called `sent` of
   any other shape is an ordinary member. `sent` is how the handler is
   written, not a member a send can reach: to send the handler itself a
-  message, write `send(self@Inventory, m)`.
+  message, write `send(self, m)`.
 - **`sent` is all or nothing**: a handler with it writes none of the
   effect's send members (the effect's ordinary members it still writes). It
   behaves as those members would: bound by `use`, it runs on the sender's
@@ -677,7 +709,7 @@ std has three, each generic over the protocol it routes, so the group is all
 it is told:
 
 ```salvo
-import std.net.shard
+import std/net/shard/
 
 actor effect Inventory {
     send fn reserve(ShardKey sku: Str, qty: Int, out: Reply<Str>) => !sku, !out
@@ -697,7 +729,7 @@ checkout(List("apple", "pear", "apple"))   // "apple" lands on the same shard bo
   takes the lightest queue, local members first when asked.
 - **[`Sharded(group)`](../../lib/std/net.sv#handler-sharded)** takes the
   member that owns the message's key: the `key` fn in scope, which
-  [`std.net.shard`](../../lib/std/net/shard.sv) stamps from a
+  [`std/net/shard`](../../lib/std/net/shard.sv) stamps from a
   [`ShardKey`](../../lib/std/net/shard.sv#qualifier-shardkey) mark before a
   send fn's parameter (a message whose member marks none goes to the first
   member; a member may mark one). Two sends for the same key land on the same

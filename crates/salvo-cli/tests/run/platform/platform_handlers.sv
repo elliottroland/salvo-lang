@@ -171,8 +171,8 @@ export effect Telemetry {
 
 export platform handler HostTelemetry for Telemetry
 // FILE: main.sv
-import obs.telemetry.Telemetry
-import obs.telemetry.HostTelemetry
+import obs/telemetry/Telemetry
+import obs/telemetry/HostTelemetry
 
 fn main() [use] {
     use HostTelemetry()

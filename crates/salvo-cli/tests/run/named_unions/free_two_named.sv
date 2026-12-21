@@ -4,7 +4,7 @@
 //--- two_named_unions_with_the_free_sets_arms
 // [rs-wire] Two named unions with the free set's arms are neither what the set is spelled as: it is its
 // own enum, whose codec names `Count` and `Other` by their declarations, not by their payload `Int`.
-import std.codec
+import std/codec/
 
 type Count = Num Int
 type Other = Num Int

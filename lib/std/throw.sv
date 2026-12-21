@@ -43,8 +43,8 @@
 // Release it before the call, or move it into the call.
 //
 // For failures a caller should handle at the call, return an
-// `Result<T, E>` instead ([std.core.result]). Not part of
-// `std.core`, so it is imported: `import std.throw`.
+// `Result<T, E>` instead ([std/core/result/]). Not part of
+// `std.core`, so it is imported: `import std/throw/`.
 // @compilerrules [throw, throw-try, mod-import-module]
 //
 // @compilerknown

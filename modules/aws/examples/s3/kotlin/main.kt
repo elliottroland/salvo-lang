@@ -45,7 +45,7 @@ fun upload(s3_: salvo.aws.s3.S3, fs_: salvo.std.fs.Fs, console_: salvo.std.core.
     when {
         (opened is salvo.std.core.result.Result.Err<*, *>) -> {
             val openedErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-            salvo.std.core.console.println__Str_(console_, "open ${salvo.std.fs.path.toStr(path)}: ${salvo.std.fs.toStr(salvo.std.core.checked.detach(openedErr))}")
+            salvo.std.core.console.Str_println(console_, "open ${salvo.std.fs.path.toStr(path)}: ${salvo.std.fs.toStr(salvo.std.core.checked.detach(openedErr))}")
             null
             return
         }
@@ -60,7 +60,7 @@ fun upload(s3_: salvo.aws.s3.S3, fs_: salvo.std.fs.Fs, console_: salvo.std.core.
             when {
                 (put is salvo.std.core.result.Result.Ok<*, *>) -> {
                     val putOk: salvo.aws.s3.PutObjectOutput = ((put as salvo.std.core.result.Result.Ok<*, *>).value as salvo.aws.s3.PutObjectOutput)
-                    salvo.std.core.console.println__Str_(console_, "put ${key}: etag ${when {
+                    salvo.std.core.console.Str_println(console_, "put ${key}: etag ${when {
                         (putOk.eTag != null) -> {
                             val __kept1_: String = putOk.eTag!!
                             __kept1_
@@ -72,7 +72,7 @@ fun upload(s3_: salvo.aws.s3.S3, fs_: salvo.std.fs.Fs, console_: salvo.std.core.
                 }
                 (put is salvo.std.core.result.Result.Err<*, *>) -> {
                     val putErr: salvo.std.core.checked.Checked<salvo.aws.s3.S3Failure> = ((put as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.s3.S3Failure>)
-                    salvo.std.core.console.println__Str_(console_, "put ${key}: ${salvo.main.describe(salvo.std.core.checked.detach(putErr))}")
+                    salvo.std.core.console.Str_println(console_, "put ${key}: ${salvo.main.describe(salvo.std.core.checked.detach(putErr))}")
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:69:13"))
@@ -96,7 +96,7 @@ fun download(s3_: salvo.aws.s3.S3, fs_: salvo.std.fs.Fs, console_: salvo.std.cor
     when {
         (got is salvo.std.core.result.Result.Err<*, *>) -> {
             val gotErr: salvo.std.core.checked.Checked<salvo.aws.s3.S3Failure> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.aws.s3.S3Failure>)
-            salvo.std.core.console.println__Str_(console_, "get ${key}: ${salvo.main.describe(salvo.std.core.checked.detach(gotErr))}")
+            salvo.std.core.console.Str_println(console_, "get ${key}: ${salvo.main.describe(salvo.std.core.checked.detach(gotErr))}")
             null
             return
         }
@@ -105,7 +105,7 @@ fun download(s3_: salvo.aws.s3.S3, fs_: salvo.std.fs.Fs, console_: salvo.std.cor
             val __destructured__1_: salvo.aws.s3.GetObjectOutput = gotOk
             val body: salvo.std.stream.InStream = __destructured__1_.body
             val contentLength: Long? = __destructured__1_.contentLength
-            salvo.std.core.console.println__Str_(console_, "get ${key}: ${when {
+            salvo.std.core.console.Str_println(console_, "get ${key}: ${when {
                 (contentLength != null) -> {
                     val __kept2_: Long = contentLength!!
                     __kept2_
@@ -118,8 +118,8 @@ fun download(s3_: salvo.aws.s3.S3, fs_: salvo.std.fs.Fs, console_: salvo.std.cor
             when {
                 (target is salvo.std.core.result.Result.Err<*, *>) -> {
                     val targetErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((target as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-                    salvo.std.core.console.println__Str_(console_, "open ${salvo.std.fs.path.toStr(path)}: ${salvo.std.fs.toStr(salvo.std.core.checked.detach(targetErr))}")
-                    val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.close__InStream_(body)
+                    salvo.std.core.console.Str_println(console_, "open ${salvo.std.fs.path.toStr(path)}: ${salvo.std.fs.toStr(salvo.std.core.checked.detach(targetErr))}")
+                    val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.inClose(body)
                     if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
                         val closedErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
                         salvo.std.core.checked.ignore(closedErr)
@@ -138,11 +138,11 @@ fun download(s3_: salvo.aws.s3.S3, fs_: salvo.std.fs.Fs, console_: salvo.std.cor
                     when {
                         (copied is salvo.std.core.result.Result.Ok<*, *>) -> {
                             val copiedOk: Long = ((copied as salvo.std.core.result.Result.Ok<*, *>).value as Long)
-                            salvo.std.core.console.println__Str_(console_, "piped ${copiedOk} bytes into ${salvo.std.fs.path.toStr(path)}")
+                            salvo.std.core.console.Str_println(console_, "piped ${copiedOk} bytes into ${salvo.std.fs.path.toStr(path)}")
                         }
                         (copied is salvo.std.core.result.Result.Err<*, *>) -> {
                             val copiedErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((copied as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                            salvo.std.core.console.println__Str_(console_, "pipe: ${salvo.std.stream.toStr(salvo.std.core.checked.detach(copiedErr))}")
+                            salvo.std.core.console.Str_println(console_, "pipe: ${salvo.std.stream.toStr(salvo.std.core.checked.detach(copiedErr))}")
                         }
                         else -> {
                             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:109:21"))
@@ -168,12 +168,12 @@ fun roundTrip(s3_: salvo.aws.s3.S3, fs_: salvo.std.fs.Fs, console_: salvo.std.co
     when {
         (back is salvo.std.core.result.Result.Ok<*, *>) -> {
             val backOk: String = ((back as salvo.std.core.result.Result.Ok<*, *>).value as String)
-            salvo.std.core.console.println__Str_(console_, "back.txt: ${salvo.std.core.string.sizePlatform_(backOk)} bytes")
+            salvo.std.core.console.Str_println(console_, "back.txt: ${salvo.std.core.string.sizePlatform_(backOk)} bytes")
             console_.print(backOk)
         }
         (back is salvo.std.core.result.Result.Err<*, *>) -> {
             val backErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((back as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-            salvo.std.core.console.println__Str_(console_, "back.txt: ${salvo.std.fs.toStr(salvo.std.core.checked.detach(backErr))}")
+            salvo.std.core.console.Str_println(console_, "back.txt: ${salvo.std.fs.toStr(salvo.std.core.checked.detach(backErr))}")
         }
         else -> {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:128:5"))
@@ -182,7 +182,7 @@ fun roundTrip(s3_: salvo.aws.s3.S3, fs_: salvo.std.fs.Fs, console_: salvo.std.co
 }
 
 class MemS3(private val __dep0_: salvo.std.stream.Streams) : salvo.aws.s3.S3 {
-    var objects: salvo.platform.std.core.map.MutMap<String, salvo.platform.std.core.bytes.Bytes> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<String, salvo.platform.std.core.bytes.Bytes>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var objects: salvo.platform.std.core.map.MutMap<String, salvo.platform.std.core.bytes.Bytes> = salvo.std.core.map.Map_Mut_new_platform_(mutableListOf<kotlin.Pair<String, salvo.platform.std.core.bytes.Bytes>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
     override fun putObject(input: salvo.aws.s3.PutObjectInput, reply: salvo.SalvoReply) {
         val __destructured__1_: salvo.aws.s3.PutObjectInput = input
@@ -191,7 +191,7 @@ class MemS3(private val __dep0_: salvo.std.stream.Streams) : salvo.aws.s3.S3 {
         val body: salvo.std.stream.InStream = __destructured__1_.body
         val buf: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(mutableListOf<salvo.platform.std.core.bytes.Bytes>())
         val filled: salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.stream.fillFrom(__dep0_, body, buf)
-        val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = __dep0_.close__InStream_(body)
+        val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = __dep0_.inClose(body)
         if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
             val closedErr2: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
             salvo.std.core.checked.ignore(closedErr2)
@@ -208,7 +208,7 @@ class MemS3(private val __dep0_: salvo.std.stream.Streams) : salvo.aws.s3.S3 {
         salvo.SalvoSched.replyWire(reply, salvo.std.core.result.Result.Ok<salvo.aws.s3.PutObjectOutput, salvo.std.core.checked.Checked<salvo.aws.s3.S3Failure>>(salvo.aws.s3.PutObjectOutput(expiration = null, eTag = tag, checksumCrc32 = null, checksumCrc32C = null, checksumCrc64Nvme = null, checksumSha1 = null, checksumSha256 = null, checksumSha512 = null, checksumMd5 = null, checksumXxhash64 = null, checksumXxhash3 = null, checksumXxhash128 = null, checksumType = null, serverSideEncryption = null, versionId = null, sseCustomerAlgorithm = null, sseCustomerKeyMd5 = null, ssekmsKeyId = null, ssekmsEncryptionContext = null, bucketKeyEnabled = null, size = null, requestCharged = null)), salvo.unions.salvo_std_core_result_ResultCodec(salvo.aws.s3.__Codec_PutObjectOutput_, salvo.std.core.checked.__Codec_Checked_(salvo.unions.salvo_aws_s3_S3FailureCodec())))
     }
     override fun getObject(input: salvo.aws.s3.GetObjectInput, reply: salvo.SalvoReply) {
-        val found: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.map.getPlatform_(objects, "${input.bucket}/${input.key}", { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+        val found: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.map.Map_get_platform_(objects, "${input.bucket}/${input.key}", { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         if ((found == null)) {
             reply.send(salvo.std.core.result.Result.Err<salvo.aws.s3.GetObjectOutput, salvo.std.core.checked.Checked<salvo.aws.s3.S3Failure>>(salvo.std.core.checked.checked(salvo.aws.s3.S3Failure.S3Error(salvo.aws.s3.S3Error(code = "NoSuchKey", message = "The specified key does not exist.", status = 404, requestId = null, storageClass = null, accessTier = null)))))
             null
@@ -233,11 +233,11 @@ fun main() {
     val written: salvo.std.core.result.Result<Long, salvo.std.core.checked.Checked<salvo.std.fs.FsError>> = salvo.std.fs.writeStr(__handle__4_, __handle__5_, salvo.std.fs.path.path("notes.txt"), "hello from Salvo\nsecond line\n")
     if ((written is salvo.std.core.result.Result.Err<*, *>)) {
         val writtenErr: salvo.std.core.checked.Checked<salvo.std.fs.FsError> = ((written as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.fs.FsError>)
-        salvo.std.core.console.println__Str_(__handle__2_, "write: ${salvo.std.fs.toStr(salvo.std.core.checked.detach(writtenErr))}")
+        salvo.std.core.console.Str_println(__handle__2_, "write: ${salvo.std.fs.toStr(salvo.std.core.checked.detach(writtenErr))}")
         null
         return
     }
-    salvo.std.core.console.println__Str_(__handle__2_, "-- FakeS3 --")
+    salvo.std.core.console.Str_println(__handle__2_, "-- FakeS3 --")
     kotlin.run {
         val __use__6_: salvo.aws.s3.FakeS3 = salvo.aws.s3.FakeS3(__handle__5_)
         val __lock___use__6__ = java.util.concurrent.locks.ReentrantLock()
@@ -245,9 +245,9 @@ fun main() {
         val __handle__8_: salvo.aws.s3.S3Calls = salvo.aws.s3.__Mon_S3Calls_(__use__6_, __lock___use__6__)
         salvo.main.roundTrip(__handle__7_, __handle__4_, __handle__2_, __handle__5_, "greeting.txt")
         salvo.main.upload(__handle__7_, __handle__4_, __handle__2_, __handle__5_, "notes", "unsized.txt", salvo.std.fs.path.path("notes.txt"), null)
-        salvo.std.core.console.println__Str_(__handle__2_, "calls: ${salvo.std.core.list.toStr(__handle__8_.calls(), { __a0_ -> __a0_ })}")
+        salvo.std.core.console.Str_println(__handle__2_, "calls: ${salvo.std.core.list.toStr(__handle__8_.calls(), { __a0_ -> __a0_ })}")
     }
-    salvo.std.core.console.println__Str_(__handle__2_, "-- MemS3 --")
+    salvo.std.core.console.Str_println(__handle__2_, "-- MemS3 --")
     kotlin.run {
         val __use__9_: MemS3 = MemS3(__handle__5_)
         val __lock___use__9__ = java.util.concurrent.locks.ReentrantLock()

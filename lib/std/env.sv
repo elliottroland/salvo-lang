@@ -5,7 +5,7 @@
 // says `[Env]`, `main` provides the host's variables with `use HostEnv()`,
 // and a test provides a handler holding the variables it wants.
 //
-// Not part of `std.core`, so it is imported: `import std.env`.
+// Not part of `std.core`, so it is imported: `import std/env/`.
 //
 // ```
 // fn home() [Env] -> Str {
@@ -19,7 +19,7 @@
 // }
 // ```
 //
-// The command line's arguments are a separate effect, `Args`, in [std.args].
+// The command line's arguments are a separate effect, `Args`, in [std/args/].
 // @compilerrules [cli-env, mod-import-module, cli-args]
 
 // Reading environment variables.

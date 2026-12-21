@@ -2,7 +2,7 @@
 // sees it — step ② of the network sequence (user decisions 2026-09-26).
 // Every type is serializable unless it is, or holds, something `noremote`;
 // `encode`/`decode` are refused at the call, naming what stops them.
-import std.codec
+import std/codec/
 
 // [net-wire-format] The default: a struct of scalars, strings, lists, options
 // and unions has a wire form, and so do `encode` and `decode` of it.

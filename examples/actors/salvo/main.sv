@@ -103,7 +103,7 @@ handler Desking(room: Int) for Ordered Desk {
     mailbox { capacity: room }
 
     state {
-        waiting: Mut Deque<Reply<Str>> = mut_deque_of()
+        waiting: Mut Deque<Reply<Str>> = Mut Deque()
     }
 
     send fn ticket(out: Reply<Str>) {
@@ -128,7 +128,7 @@ handler Desking(room: Int) for Ordered Desk {
     // in it — the actor owns those obligations until it ends.
     send fn close_up(reason: Str) {
         drain(waiting, (r) -> send(r, "closed: ${reason}"))
-        waiting = mut_deque_of()
+        waiting = Mut Deque()
     }
 }
 

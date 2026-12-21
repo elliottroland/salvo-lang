@@ -39,7 +39,7 @@ fn describe<T>(value: T) -> Str {
     return "generic"
 }
 
-fn describe(value: Int) -> Str {
+fn Int.describe(value: Int) -> Str {
     return "concrete"
 }
 

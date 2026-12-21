@@ -125,7 +125,7 @@ struct Person {
     age: Int
 }
 
-fn cmp(a: Person, b: Person) [] -> Int => a, b {
+fn Person.cmp(a: Person, b: Person) [] -> Int => a, b {
     return cmp(a.age, b.age)
 }
 
@@ -151,7 +151,7 @@ struct Point : Ordered<self>, Eq<self> {
     y: Int
 }
 
-fn cmp(a: Point, b: Point) [] -> Int => a, b {
+fn Point.cmp(a: Point, b: Point) [] -> Int => a, b {
     return cmp(a.x, b.x)
 }
 
@@ -165,9 +165,9 @@ fn eq(a: Point, b: Point) [] -> Bool => a, b {
 // the members written individually.
 struct Key {
     x: Int
-
-    fn hash(value: Key) [] -> Long => value by auto
 }
+
+fn Key.hash(value: Key) [] -> Long => value by auto/hash
 
 fn bucket_all<T>(v: T, ?Hashed<T>) [] -> Long => v {
     return hash(v)

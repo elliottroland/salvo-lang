@@ -167,7 +167,7 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
                 return salvo.std.core.result.Result.Err<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(rErr))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.host:105:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs/host:105:9"))
             }
         }
     }
@@ -185,7 +185,7 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
                 return salvo.std.core.result.Result.Err<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(rErr2))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.host:118:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs/host:118:9"))
             }
         }
     }
@@ -203,7 +203,7 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
                 return salvo.std.core.result.Result.Err<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(rErr3))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.host:131:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs/host:131:9"))
             }
         }
     }
@@ -221,7 +221,7 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
                 return salvo.std.core.result.Result.Err<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(rErr4))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.host:144:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs/host:144:9"))
             }
         }
     }
@@ -243,7 +243,7 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
                 return salvo.std.core.result.Result.Err<salvo.std.fs.FileInfo, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(rErr5))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.host:162:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs/host:162:9"))
             }
         }
     }
@@ -261,7 +261,7 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
                 return salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(rErr6))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.host:175:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs/host:175:9"))
             }
         }
     }
@@ -279,7 +279,7 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
                 return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(rErr7))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.host:188:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs/host:188:9"))
             }
         }
     }
@@ -297,7 +297,7 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
                 return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(rErr8))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.host:201:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs/host:201:9"))
             }
         }
     }
@@ -316,7 +316,7 @@ class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.strea
                 return salvo.std.core.result.Result.Err<Unit, salvo.std.core.checked.Checked<salvo.std.fs.FsError>>(salvo.std.core.checked.checked(rErr9))
             }
             else -> {
-                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.fs.host:215:9"))
+                throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/fs/host:215:9"))
             }
         }
     }

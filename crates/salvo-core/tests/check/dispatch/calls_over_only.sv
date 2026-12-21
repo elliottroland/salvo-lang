@@ -9,11 +9,11 @@ struct B { x: Str }
 struct C { y: Int }
 struct D { y: Str }
 
-fn f(a: A) [] -> Int {
+fn A.f(a: A) [] -> Int {
     return a.x
 }
 
-fn f(b: B) [] -> Str {
+fn B.f(b: B) [] -> Str {
     return b.x.copy()
 }
 
@@ -21,11 +21,11 @@ fn whole(v: A | B) [] -> Int {
     return 0
 }
 
-fn two(a: A, c: C) [] -> Int {
+fn A.two(a: A, c: C) [] -> Int {
     return 1
 }
 
-fn two(b: B, c: C) [] -> Int {
+fn B.two(b: B, c: C) [] -> Int {
     return 2
 }
 
@@ -37,11 +37,11 @@ fn next() [] -> Int {
     return 1
 }
 
-fn add(n: Int, a: A) [] -> Int {
+fn A.add(n: Int, a: A) [] -> Int {
     return n + a.x
 }
 
-fn add(n: Int, b: B) [] -> Str {
+fn B.add(n: Int, b: B) [] -> Str {
     return "${n}${b.x}"
 }
 
@@ -115,12 +115,15 @@ type COrD = C | D
 struct A { x: Int }
 struct B { x: Str }
 
-effect Show {
+effect ShowA {
     fn show(a: A) -> Int => a
+}
+
+effect ShowB {
     fn show(b: B) -> Int => b
 }
 
-fn uses(u: A | B) [Show] -> None {
+fn uses(u: A | B) [ShowA, ShowB] -> None {
     //~ error[call-resolve:no-overload]
     let _a = show(u)
     let _b = show(u) over *

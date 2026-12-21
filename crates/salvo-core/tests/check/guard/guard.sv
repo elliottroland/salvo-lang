@@ -163,11 +163,11 @@ qualifier Filled for Str {
     }
 }
 
-fn taste(s: Str) -> Int => s {
+fn Str.taste(s: Str) -> Int => s {
     return 0
 }
 
-fn taste(s: Filled Str) -> Str => s {
+fn Filled.taste(s: Filled Str) -> Str => s {
     return "nonempty"
 }
 

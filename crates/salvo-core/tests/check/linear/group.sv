@@ -12,7 +12,7 @@ linear struct Lines {
     name: Str
 }
 
-fn close(l: Lines) -> None => !l {}
+fn Lines.close(l: Lines) -> None => !l {}
 
 fn open_lines(n: Str) -> Lines => !n {
     return Lines { name: n }
@@ -48,7 +48,7 @@ struct Plain {
     fd: Int
 }
 
-fn close(p: Plain) -> None => !p {}
+fn Plain.close(p: Plain) -> None => !p {}
 
 fn make_plain() -> Plain {
     return Plain { fd: 1 }

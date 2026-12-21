@@ -50,25 +50,25 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn countdown(from: Int) -> Mut Countdown@main {
-    return Mut Countdown@main { at: from#{48:14} }
+fn countdown(from: Int) -> Mut main/Countdown {
+    return Mut main/Countdown { at: from#{48:14} }
 }
 
 // Advancing is a mutation of the position, which is why the parameter is
 // `Mut` and is handed back with `=> p: Mut`.
-fn next(p: Mut Countdown@main) -> Int? => p: Mut {
-    if p#{54:9}.at <= 0 {
+fn Countdown.next(p: Mut main/Countdown) -> Int? => p: Mut {
+    if p#{54:19}.at <= 0 {
         return None
     }
-    let now = copy(p#{54:9}.at)
-    p#{54:9}.at = p#{54:9}.at - 1
+    let now = copy(p#{54:19}.at)
+    p#{54:19}.at = p#{54:19}.at - 1
     return now#{58:9}
 }
 
 // A second step over the same struct, under another name. Only `next` is the
 // canonical one `for p in …` drives; this one is driven by naming the call:
 // `for n in skip(p)`.
-fn skip(p: Mut Countdown@main) -> Int? => p: Mut {
+fn skip(p: Mut main/Countdown) -> Int? => p: Mut {
     if p#{66:9}.at <= 1 {
         return None
     }
@@ -79,7 +79,7 @@ fn skip(p: Mut Countdown@main) -> Int? => p: Mut {
 
 // An iterator is a value, so it can be driven in stages: this loop leaves the
 // iterator where the `break` found it, and the caller carries on from there.
-fn take(p: Mut Countdown@main, count: Int) [Console] -> None => p: Mut {
+fn take(p: Mut main/Countdown, count: Int) [Console] -> None => p: Mut {
     let seen = 0
     for n in p#{77:9} {
         println("2. got ${n#{79:9}}")
@@ -110,23 +110,23 @@ struct Halving : Next<self, Int> canbe Mut {
 // Nothing suspends, so there is no state machine: the body *is* the `next`.
 //
 // Mints a fresh `Halving` — generated from `iter fn halving` [iter-fn].
-fn halving(start: Int) [] -> Mut Halving@main {
-    return Mut Halving@main { start: start#{108:12}, at: start#{108:12} }
+fn halving(start: Int) [] -> Mut main/Halving {
+    return Mut main/Halving { start: start#{108:12}, at: start#{108:12} }
 }
 
 // The step of `iter fn halving`, generated from its body [iter-fn].
-fn next(__p_: Mut Halving@main) -> Int? => __p_: Mut {
-    if __p_#{113:9}.at <= 0 {
+fn Halving.next(__p_: Mut main/Halving) -> Int? => __p_: Mut {
+    if __p_#{113:17}.at <= 0 {
         return None
     }
-    let now = copy(__p_#{113:9}.at)
-    __p_#{113:9}.at = __p_#{113:9}.at / 2
+    let now = copy(__p_#{113:17}.at)
+    __p_#{113:17}.at = __p_#{113:17}.at / 2
     return now#{117:9}
 }
 
 // The struct is an ordinary type, so a fn handing one out names it.
-fn halving_from_ten() -> Mut Halving@main {
-    return halving@main(10)
+fn halving_from_ten() -> Mut main/Halving {
+    return main/halving(10)
 }
 
 // ===== 2c. a source: `Iter` =====
@@ -135,30 +135,30 @@ fn halving_from_ten() -> Mut Halving@main {
 // declaring `: Iter<self, It, T>`, naming its iterator struct, and an `iter`
 // over it. The `iter fn` named `iter` is the canonical minter the obligation
 // asks for, and its `state` names the struct.
-struct Bag : Iter<self, BagIter@main, Int> {
+struct Bag : Iter<self, main/BagIter, Int> {
     items: List<Int>
 }
 
 // The iterator struct of `iter fn iter`, generated from it [iter-fn].
 struct BagIter(bag) : Next<self, Int> canbe Mut {
     // The `bag` being iterated — borrowed, so the iterator is a view of it [proj-field]: nothing is copied at the mint, and the value cannot be moved or mutated while the iterator lives [iter-fn].
-    bag: Bag@main in bag
+    bag: main/Bag in bag
     at: Int
 }
 
 //
 // Mints a fresh `BagIter` — generated from `iter fn iter` [iter-fn].
-fn iter(bag: Bag@main) [] -> Mut BagIter@main(bag#{146:9}) => bag {
-    return Mut BagIter@main { bag: bag#{146:9}, at: 0 }
+fn Bag.iter(bag: main/Bag) [] -> Mut main/BagIter(bag#{146:13}) => bag {
+    return Mut main/BagIter { bag: bag#{146:13}, at: 0 }
 }
 
 // The step of `iter fn iter`, generated from its body [iter-fn].
-fn next(__p_: Mut BagIter@main(?bag#{???})) -> Int? => __p_: Mut {
-    let e = get(__p_#{151:9}.bag.items, __p_#{151:9}.at)
+fn BagIter.next(__p_: Mut main/BagIter(?bag#{???})) -> Int? => __p_: Mut {
+    let e = get(__p_#{151:17}.bag.items, __p_#{151:17}.at)
     if e#{152:9} is None {
         return None
     }
-    __p_#{151:9}.at = __p_#{151:9}.at + 1
+    __p_#{151:17}.at = __p_#{151:17}.at + 1
     let Some e_some = e#{152:9}
     return copy(e_some#{157:14})
 }
@@ -178,21 +178,21 @@ struct Fibs : Next<self, Int, [Console]> canbe Mut {
 // them and the `for` that drives supplies the handler, once per turn.
 //
 // Mints a fresh `Fibs` — generated from `iter fn fibs` [iter-fn].
-fn fibs(count: Int) [] -> Mut Fibs@main {
-    return Mut Fibs@main { count: count#{176:9}, a: 0, b: 1, made: 0 }
+fn fibs(count: Int) [] -> Mut main/Fibs {
+    return Mut main/Fibs { count: count#{176:9}, a: 0, b: 1, made: 0 }
 }
 
 // The step of `iter fn fibs`, generated from its body [iter-fn].
-fn next(__p_: Mut Fibs@main) [Console] -> Int? => __p_: Mut {
-    if __p_#{181:9}.made >= __p_#{181:9}.count {
+fn Fibs.next(__p_: Mut main/Fibs) [Console] -> Int? => __p_: Mut {
+    if __p_#{181:14}.made >= __p_#{181:14}.count {
         println("3. finished")
         return None
     }
-    let now = copy(__p_#{181:9}.a)
-    let sum = __p_#{181:9}.a + __p_#{181:9}.b
-    __p_#{181:9}.a = copy(__p_#{181:9}.b)
-    __p_#{181:9}.b = copy(sum#{187:9})
-    __p_#{181:9}.made = __p_#{181:9}.made + 1
+    let now = copy(__p_#{181:14}.a)
+    let sum = __p_#{181:14}.a + __p_#{181:14}.b
+    __p_#{181:14}.a = copy(__p_#{181:14}.b)
+    __p_#{181:14}.b = copy(sum#{187:9})
+    __p_#{181:14}.made = __p_#{181:14}.made + 1
     return now#{186:9}
 }
 
@@ -207,14 +207,14 @@ struct Naturals : Next<self, Int> canbe Mut {
 // thing to write: the `break` below is what ends it.
 //
 // Mints a fresh `Naturals` — generated from `iter fn naturals` [iter-fn].
-fn naturals(from: Int) [] -> Mut Naturals@main {
-    return Mut Naturals@main { from: from#{205:13}, at: from#{205:13} }
+fn naturals(from: Int) [] -> Mut main/Naturals {
+    return Mut main/Naturals { from: from#{205:13}, at: from#{205:13} }
 }
 
 // The step of `iter fn naturals`, generated from its body [iter-fn].
-fn next(__p_: Mut Naturals@main) -> Int? => __p_: Mut {
-    let now = copy(__p_#{210:9}.at)
-    __p_#{210:9}.at = __p_#{210:9}.at + 1
+fn Naturals.next(__p_: Mut main/Naturals) -> Int? => __p_: Mut {
+    let now = copy(__p_#{210:18}.at)
+    __p_#{210:18}.at = __p_#{210:18}.at + 1
     return now#{211:9}
 }
 
@@ -256,44 +256,44 @@ fn main() [use] {
     use StdConsole()
 
     let xs = List(1, 2, 3, 4)
-    describe_container@main(xs#{253:9})
+    main/describe_container(xs#{253:9})
 
     // 2. a hand-written iterator, driven in two stages, then through a step
     // under another name: `for n in skip(p)` re-invokes the call each turn.
-    let p = countdown@main(5)
-    take@main(p#{258:9}, 2)
-    println("2. rest sums to ${sum_of@main(p#{258:9})}")
-    let q = countdown@main(6)
-    for n in skip@main(q#{261:9}) {
+    let p = main/countdown(5)
+    main/take(p#{258:9}, 2)
+    println("2. rest sums to ${main/sum_of(p#{258:9})}")
+    let q = main/countdown(6)
+    for n in main/skip(q#{261:9}) {
         println("2. skip ${n#{262:9}}")
     }
 
     // 2b. the generated iterator: one declaration, and `halving(20)` mints one
     // — driven straight away, or held and driven by anything that takes one.
-    for n in halving@main(20) {
+    for n in main/halving(20) {
         println("2b. halving ${n#{268:9}}")
     }
-    let hp = halving@main(20)
-    println("2b. summed from a held iterator: ${sum_of@main(hp#{271:9})}")
-    println("2b. first from a fn returning one: ${first#{@main, @std.core.array, @std.core.deque, … 1 more}(halving_from_ten@main())}")
+    let hp = main/halving(20)
+    println("2b. summed from a held iterator: ${main/sum_of(hp#{271:9})}")
+    println("2b. first from a fn returning one: ${first#{main/first, std/core/array/first, std/core/deque/first, … 2 more}(main/halving_from_ten())}")
 
     // 2c. a source: `for` over it mints with its `iter`, and so does a
     // combinator over any source.
-    let bag = Bag@main { items: List(7, 8) }
+    let bag = main/Bag { items: List(7, 8) }
     for n in bag#{277:9} {
         println("2c. bag ${n#{278:9}}")
     }
-    println("2c. total of a bag ${total@main(bag#{277:9})}, of a list ${total@main(xs#{253:9})}")
+    println("2c. total of a bag ${main/total(bag#{277:9})}, of a list ${main/total(xs#{253:9})}")
 
     // 3. an effectful iterator: `for` supplies the handler per turn. It cannot
     // fill a *pure* `?Next` position, so a combinator over it would have to
     // declare `[Console]` too — the ordinary effect rule.
-    for n in fibs@main(6) {
+    for n in main/fibs(6) {
         println("3. fib ${n#{286:9}}")
     }
 
     // An unbounded one, stopped by the consumer.
-    for n in naturals@main(10) {
+    for n in main/naturals(10) {
         if n#{291:9} > 12 {
             break
         }
@@ -311,24 +311,24 @@ fn main() [use] {
     println("5. list: ${size(doubled#{303:9})} doubled, ${size(odd#{304:9})} odd, total ${total#{305:9}}")
 
     let words = List("ann", "bo", "carol")
-    let lengths = map(iter#{@main, @std.core.array, @std.core.buffer, … 7 more}(words#{308:9}), (w) -> size(w#{309:37}))
-    println("5. lengths: ${reduce(iter#{@main, @std.core.array, @std.core.buffer, … 7 more}(lengths#{309:9}), 0, (acc, n) -> acc#{310:54} + n#{310:59})}")
+    let lengths = map(iter#{main/Bag.iter, std/core/array/iter, std/core/bytes/iter, … 9 more}(words#{308:9}), (w) -> size(w#{309:37}))
+    println("5. lengths: ${reduce(iter#{main/Bag.iter, std/core/array/iter, std/core/bytes/iter, … 9 more}(lengths#{309:9}), 0, (acc, n) -> acc#{310:54} + n#{310:59})}")
 
     // `filter` returns a *view* of the elements it keeps, so what it walks
     // has to outlive the result: a literal would die at the end of the line.
     let word = "iteration"
-    let vowels = filter(iter#{@main, @std.core.array, @std.core.buffer, … 7 more}(word#{314:9}), (c) -> c#{315:38} == 'i' || c#{315:38} == 'o')
+    let vowels = filter(iter#{main/Bag.iter, std/core/array/iter, std/core/bytes/iter, … 9 more}(word#{314:9}), (c) -> c#{315:38} == 'i' || c#{315:38} == 'o')
     println("5. vowels: ${size(vowels#{315:9})}")
 
     // An `iter fn`'s iterator composes with them exactly like a container's.
-    println("5. halving total ${reduce(halving@main(20), 0, (acc, n) -> acc#{319:57} + n#{319:62})}")
+    println("5. halving total ${reduce(main/halving(20), 0, (acc, n) -> acc#{319:57} + n#{319:62})}")
 
     // ===== 6. mapping into a collection you provide =====
     //
     // `map_to` maps into a collection you provide and hands it back, reached
     // through an `add` the call site resolves — so the destination need not be
     // a `List`.
-    let collected = map_to(Mut List<Int>(), countdown@main(3), (n: Int) -> n#{326:60} * 10)
+    let collected = map_to(Mut List<Int>(), main/countdown(3), (n: Int) -> n#{326:60} * 10)
     println("6. collected ${size(collected#{326:9})}")
 
     // ===== 7. ranges =====

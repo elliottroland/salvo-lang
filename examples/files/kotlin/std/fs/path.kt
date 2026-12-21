@@ -11,6 +11,19 @@ object __Codec_Path_ : salvo.WireCodec<Path> {
     override fun dec(inp: salvo.WireIn): Path = Path(salvo.StrCodec.dec(inp))
 }
 
+fun Path_hash(value: Path): Long {
+    var h: Long = 17L
+    h = salvo.std.core.compare.mixHash(h, (value.value).hashCode().toLong())
+    return h
+}
+
+fun Path_eq(a: Path, b: Path): Boolean {
+    if (!(((a.value) == (b.value)))) {
+        return false
+    }
+    return true
+}
+
 fun path(text: String): Path {
     return Path(value = text)
 }
@@ -23,7 +36,7 @@ fun isAbsolute(p: Path): Boolean {
     return salvo.std.core.string.startsWithPlatform_(p.value, "/")
 }
 
-fun join__Path_Str_(p: Path, child: String): Path {
+fun Path_join(p: Path, child: String): Path {
     if ((salvo.std.core.string.startsWithPlatform_(child, "/") || salvo.std.core.string.isEmpty(p.value))) {
         return salvo.std.fs.path.path(child)
     }
@@ -33,8 +46,8 @@ fun join__Path_Str_(p: Path, child: String): Path {
     return salvo.std.fs.path.path("${p.value}/${child}")
 }
 
-fun join__Path_Path_(p: Path, child: Path): Path {
-    return salvo.std.fs.path.join__Path_Str_(p, child.value)
+fun Path_join_path(p: Path, child: Path): Path {
+    return salvo.std.fs.path.Path_join(p, child.value)
 }
 
 fun parent(p: Path): Path? {
@@ -127,7 +140,7 @@ fun withExtension(p: Path, ext: String): Path {
         val up: Path? = salvo.std.fs.path.parent(p)
         if ((up != null)) {
             val dir: Path = up!!
-            return salvo.std.fs.path.join__Path_Str_(dir, name)
+            return salvo.std.fs.path.Path_join(dir, name)
         }
         return salvo.std.fs.path.path(name)
     }
@@ -153,18 +166,5 @@ fun trimTrailingSlashes(text: String): String {
         t = salvo.std.core.string.trimSuffixPlatform_(t, "/")
     }
     return t
-}
-
-fun hash(value: Path): Long {
-    var h: Long = 17L
-    h = salvo.std.core.compare.mixHash(h, (value.value).hashCode().toLong())
-    return h
-}
-
-fun eq(a: Path, b: Path): Boolean {
-    if (!(((a.value) == (b.value)))) {
-        return false
-    }
-    return true
 }
 

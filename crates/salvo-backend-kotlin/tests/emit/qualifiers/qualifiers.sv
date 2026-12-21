@@ -30,14 +30,14 @@ qualifier Positive for Int {
     }
 }
 
-fn full_name(person: Person) -> Str {
+fn Person.full_name(person: Person) -> Str {
     return person.name
 }
 
 // The qualified overload is mangled; the checker routes the narrowed call to
 // it and the unqualified call to the base name.
-//~ emits: fun fullName__SurnamePerson_(person: Person): String
-fn full_name(person: Surname Person) -> Str {
+//~ emits: fun Surname_full_name(person: Person): String
+fn Surname.full_name(person: Surname Person) -> Str {
     // Field overrides read through a narrowing binding justified by the
     // claim [qual-field-override].
     //~ emits: : String = person.surname!!
@@ -48,10 +48,10 @@ fn describe(person: Person) [Console] {
     // `is` predicate checks call them.
     //~ emits: if (salvo.main.Surname_qualifies_(person))
     if person is Surname {
-        //~ emits: println__Str_(console_, salvo.main.fullName__SurnamePerson_(person))
+        //~ emits: Str_println(console_, salvo.main.Surname_full_name(person))
         println(full_name(person))
     } else {
-        //~ emits: println__Str_(console_, salvo.main.fullName__Person_(person))
+        //~ emits: Str_println(console_, salvo.main.Person_full_name(person))
         println(full_name(person))
     }
 }
@@ -106,23 +106,23 @@ export qualifier Positive for Int {
 }
 
 // The constructor is a plain fn after erasure; the call site resolves to the
-// Positive overload (mangled name).
+// Positive function (its namespaced name).
 //~ emits: fun make(): Int
 export fn make() -> +Positive Int {
     return 1
 }
 
-export fn describe(x: Positive Int) -> Str {
+export fn Positive.describe(x: Positive Int) -> Str {
     return "positive"
 }
 
-export fn describe(x: Int) -> Str {
+export fn Int.describe(x: Int) -> Str {
     return "unknown"
 }
 
 export fn main() [use] -> None {
     use StdConsole
-    //~ emits: salvo.main.describe__PositiveInt_(salvo.main.make())
+    //~ emits: salvo.main.Positive_describe(salvo.main.make())
     println(describe(make()))
 }
 
@@ -133,7 +133,7 @@ export fn main() [use] -> None {
 // `when` the union inside the outcome; the members of a free-union row are
 // `when` heads beside `Ok`.
 // (`WIDEN_DEMO` in codegen_tests.rs.)
-import std.throw
+import std/throw/
 
 fn wrapped(n: Int) [Throw<Str>] -> Result<Int, Str> {
     if n < 0 {

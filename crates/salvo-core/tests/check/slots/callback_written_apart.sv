@@ -156,8 +156,8 @@ fn main() -> None {
     let _v6 = lmap(hurt, (p) -> pass(k, p) over Int | Str else { copy(p) })
 }
 
-fn pass(k: Int, p: Player) -> Int { return p.hp }
-fn pass(k: Str, p: Player) -> Int { return 0 }
+fn Int.pass(k: Int, p: Player) -> Int { return p.hp }
+fn Str.pass(k: Str, p: Player) -> Int { return 0 }
 
 type IntOrStr = Int | Str
 

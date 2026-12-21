@@ -728,13 +728,13 @@ impl CheckCache {
                         s.written.iter().any(|(_, owner, _, _)| reshaped.contains(owner))
                             || s.errors.iter().any(|d| d.is_error() || !d.suggested_imports.is_empty())
                     })
-                    && !e.rows.refs.values().filter_map(Ref::site).any(|site| reshaped.contains(&site.file))
+                    && !e.rows.refs.values().flat_map(Ref::sites).any(|site| reshaped.contains(&site.file))
             });
         }
         let mut sound = true;
         for e in self.entries.values_mut() {
             let touches = e.steps.iter().any(|s| s.written.iter().any(|(_, owner, _, _)| moved.contains_key(owner)))
-                || (!changed.is_empty() && e.rows.refs.values().filter_map(Ref::site).any(|site| changed.contains_key(&site.file)));
+                || (!changed.is_empty() && e.rows.refs.values().flat_map(Ref::sites).any(|site| changed.contains_key(&site.file)));
             if !touches {
                 continue;
             }
@@ -915,7 +915,7 @@ impl CheckCache {
 /// sites, the files whose nodes its `written_types` rows are for, its
 /// diagnostics) is in a file `still` says has not moved.
 fn rows_place_only(e: &FileRows, still: &dyn Fn(usize) -> bool) -> bool {
-    e.rows.refs.values().filter_map(Ref::site).all(|site| still(site.file))
+    e.rows.refs.values().flat_map(Ref::sites).all(|site| still(site.file))
         && e.steps.iter().all(|s| s.written.iter().all(|(_, owner, _, _)| still(*owner)) && s.errors.iter().all(|d| still(d.file)))
 }
 
@@ -1004,10 +1004,8 @@ pub(crate) fn interface_of(content: &str, module: &Module) -> (Vec<(u32, u32)>, 
     for item in &module.items {
         match item {
             Item::Fn(f) => push(f),
-            Item::Struct(s) => s.fns.iter().for_each(&mut push),
-            Item::Type(t) => t.fns.iter().for_each(&mut push),
             Item::Handler(h) => h.fns.iter().for_each(&mut push),
-            Item::Qualifier(q) => q.fns.iter().for_each(&mut push),
+            Item::Qualifier(q) => q.qualifies.iter().for_each(&mut push),
             _ => {}
         }
     }
@@ -1183,7 +1181,7 @@ fn node_map(old: &Module, old_bodies: &[(u32, u32)], new: &Module, new_bodies: &
 /// files (`refs`). False when one cannot be moved.
 fn remap_sites(rows: &mut Checked, changed: &HashMap<usize, (Vec<(u32, u32)>, Vec<(u32, u32)>)>) -> bool {
     let mut ok = true;
-    for site in rows.refs.values_mut().filter_map(Ref::site_mut) {
+    for site in rows.refs.values_mut().flat_map(Ref::sites_mut) {
         let Some((old, new)) = changed.get(&site.file) else { continue };
         // [node-origin] A copied node's range is its template's: it does not move.
         if site.span.is_expanded() {
@@ -1245,9 +1243,9 @@ fn func<V: Visitor>(c: &mut V, f: &ast::FnDecl) {
         iter_state: _,
         iter_state_name: _,
         is_send: _,
+        is_constructor: _,
+        block: _,
         name: _,
-        type_name,
-        scoped_to: _,
         compfn: _,
         by: _,
         stamped: _,
@@ -1271,9 +1269,6 @@ fn func<V: Visitor>(c: &mut V, f: &ast::FnDecl) {
     // [effect-var] Which of them are effect variables.
     c.enter_effect_generics(effect_generics);
     v::walk_fn(c, f);
-    if let Some(t) = type_name {
-        v::walk_type(c, t);
-    }
     for r in response.iter().flatten() {
         v::walk_type_ref(c, &r.qual);
     }
@@ -1333,7 +1328,6 @@ pub(crate) fn walk_item<V: Visitor>(c: &mut V, it: &Item) {
         Item::Effect(d) => (&d.generics, &[]),
         Item::Handler(d) => (&d.generics, &[]),
         Item::Fns(d) => (&d.generics, &[]),
-        Item::Rename(d) => (&d.generics, &[]),
         _ => (&[], &[]),
     };
     c.enter_generics(generics, canbe_list);
@@ -1369,8 +1363,6 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             auto_qualifiers,
             alias,
             obligations: obs,
-            fns,
-            refns,
             span: _,
         }) => {
             canbe(c, generic_canbe);
@@ -1383,13 +1375,6 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
                 v::walk_type(c, a);
             }
             obligations(c, obs);
-            for r in refns {
-                refn(c, r);
-            }
-            // [type-union-body] Empty once hoisted, as a struct's are.
-            for f in fns {
-                func(c, f);
-            }
         }
         Item::Struct(ast::StructDecl {
             docs: _,
@@ -1404,8 +1389,6 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             obligations: obs,
             auto_qualifiers,
             fields,
-            fns,
-            refns,
             linear: _,
             opaque: _,
             noremote: _,
@@ -1414,9 +1397,6 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             union_arm: _,
             span: _,
         }) => {
-            for r in refns {
-                refn(c, r);
-            }
             for a in annotations.iter().chain(auto_qualifiers) {
                 v::walk_type_ref(c, a);
             }
@@ -1426,9 +1406,6 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             obligations(c, obs);
             for f in fields {
                 field(c, f);
-            }
-            for f in fns {
-                func(c, f);
             }
         }
         Item::Qualifier(ast::QualifierDecl {
@@ -1444,8 +1421,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             value_slots,
             of,
             field_overrides,
-            fns,
-            refns,
+            qualifies,
             has_body: _,
             comptime: _,
             span: _,
@@ -1460,11 +1436,8 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             for f in field_overrides {
                 field(c, f);
             }
-            for f in fns {
+            if let Some(f) = qualifies {
                 func(c, f);
-            }
-            for r in refns {
-                refn(c, r);
             }
         }
         Item::Effect(ast::EffectDecl { docs: _, exported: _, is_actor: _, name: _, generics: _, row: _, generic_not_canbe, prereqs, fns, span: _ }) => {
@@ -1487,6 +1460,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             generic_not_canbe,
             params: ps,
             effects,
+            effect_names: _,
             of,
             of_claims: _,
             init,
@@ -1542,7 +1516,6 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             }
         }
         Item::Refn(r) => refn(c, r),
-        Item::Rename(ast::RenameDecl { docs: _, name: _, target: _, generics: _, params: ps, span: _ }) => params(c, ps),
         Item::Test(ast::TestDecl { docs: _, name: _, name_span: _, kind: _, args, params: ps, body, span: _ }) => {
             for (_, value) in args {
                 v::walk_expr(c, value);

@@ -48,12 +48,12 @@ fn main() [use] {
     // std's own `add`, reached by hand — and std's internals, which call
     // `add(out, x)` inside `map`, reached without the program saying anything.
     let xs: Mut List<Int> = Mut List()
-    add@core.list(xs, 7)
+    core/list/add(xs, 7)
     let mapped = map(iter(List(1, 2, 3)), double)
     println("list ${size(xs)} mapped ${size(mapped)}")
     // Both spellings of a name owned by an effect *and* by std.
-    let mine = to_upper@Shout("hi")
-    let theirs = to_upper@core.string("hi")
+    let mine = Shout.to_upper("hi")
+    let theirs = core/string/to_upper("hi")
     println("member ${mine} std ${theirs}")
 }
 //= stdout
@@ -104,11 +104,11 @@ fn main() [use] {
     add(5)
     println("tally ${read()}")
     let xs: Mut List<Int> = Mut List()
-    add@core.list(xs, 7)
+    core/list/add(xs, 7)
     let mapped = map(iter(List(1, 2, 3)), double)
     println("list ${size(xs)} mapped ${size(mapped)}")
-    let mine = to_upper@Shout("hi")
-    let theirs = to_upper@core.string("hi")
+    let mine = Shout.to_upper("hi")
+    let theirs = core/string/to_upper("hi")
     println("member ${mine} std ${theirs}")
 }
 //= stdout

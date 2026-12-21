@@ -9,10 +9,10 @@ struct HttpError { code: Int }
 struct Timeout { ms: Int }
 type Outcome<T, ...E> = Done T ?| Fail ...E
 
-fn show(e: ParseError) -> Str => e { return "parse" }
-fn show(e: HttpError) -> Str => e { return "http ${e.code}" }
-fn show(e: Timeout) -> Str => e { return "timeout ${e.ms}" }
-fn show(n: Int) -> Str { return "done ${n}" }
+fn ParseError.show(e: ParseError) -> Str => e { return "parse" }
+fn HttpError.show(e: HttpError) -> Str => e { return "http ${e.code}" }
+fn Timeout.show(e: Timeout) -> Str => e { return "timeout ${e.ms}" }
+fn Int.show(n: Int) -> Str { return "done ${n}" }
 
 fn all(r: Outcome<Int, ParseError | HttpError | Timeout>) -> Str => r {
     return show(r) over *
@@ -51,9 +51,9 @@ struct Apple { a: Int }
 struct Pear { p: Int }
 type Bag<...E> = Item ...E | Empty
 
-fn bag_name(a: Apple) -> Str => a { return "apple ${a.a}" }
-fn bag_name(p: Pear) -> Str => p { return "pear ${p.p}" }
-fn bag_name(e: Bag.Empty) -> Str { return "empty" }
+fn Apple.bag_name(a: Apple) -> Str => a { return "apple ${a.a}" }
+fn Pear.bag_name(p: Pear) -> Str => p { return "pear ${p.p}" }
+fn Bag.Empty.bag_name(e: Bag.Empty) -> Str { return "empty" }
 
 fn name(b: Bag<Apple | Pear>) -> Str => b {
     return bag_name(b) over *
@@ -281,8 +281,8 @@ struct ParseError { at: Int }
 struct HttpError { code: Int }
 type Outcome<T, ...E> = Done T ?| Fail ...E
 
-fn show(e: ParseError) -> Str => e { return "parse ${e.at}" }
-fn show(e: HttpError) -> Str => e { return "http ${e.code}" }
+fn ParseError.show(e: ParseError) -> Str => e { return "parse ${e.at}" }
+fn HttpError.show(e: HttpError) -> Str => e { return "http ${e.code}" }
 
 fn errs(r: Outcome<Int, ParseError | HttpError>) -> Str => r {
     if r is Fail r_fail {

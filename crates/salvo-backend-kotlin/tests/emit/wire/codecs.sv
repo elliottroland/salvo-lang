@@ -3,8 +3,8 @@
 //--- a_protocol_with_a_wire_form_gets_a_codec_and_a_hash
 // The Rust backend's `WIRE_DEMO`, verbatim, with the same expected hex — the
 // byte-for-byte parity assertion for the wire [net-wire-format] [kt-wire].
-import std.net
-import std.codec
+import std/net/
+import std/codec/
 
 struct Point { x: Int, y: Long }
 struct Tag { name: Str }
@@ -59,7 +59,7 @@ type CircleOrSquare = Circle | Square
 //--- a_subset_no_decoder_can_check_fails_closed
 // [union-wire] A struct that holds a subset the checker did not place a check on still gets a
 // codec, and that codec never admits a value for the field.
-import std.codec
+import std/codec/
 
 struct Ping { n: Int }
 struct Pong { n: Int }

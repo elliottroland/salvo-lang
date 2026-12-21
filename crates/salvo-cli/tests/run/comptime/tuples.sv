@@ -1,26 +1,26 @@
 // [comptime-tuple] A comptime fn over a tuple type: `<T is Tuple>` stamped
 // at written tuple types and at a `type` naming one, walking the elements
 // with `[for index in T.indices]` and reading each with `t.[index]`; a
-// struct template reaches it for a tuple field through `@[site]`.
+// struct template reaches it for a tuple field through `[site]/`.
 
 //--- comptime_over_a_tuple
 struct Person {
     name: Str,
     pair: (Str, Int)
-
-    fn to_json(t: Person) -> Str by to_json
 }
+
+fn Person.to_json(t: Person) -> Str by to_json
 
 comptime fn to_json<T is Struct>(t: T) -> Str {
     let json = Mut Str("{")
     [for field in T.fields] {
-        json.append@string("\"${field.name}\": ")
-        json.append@string(to_json@[site](t.[field]))
+        json.(string/append)("\"${field.name}\": ")
+        json.(string/append)([site]/to_json(t.[field]))
         [if !field.last] {
-            json.append@string(", ")
+            json.(string/append)(", ")
         }
     }
-    json.append@string("}")
+    json.(string/append)("}")
     return json
 }
 
@@ -28,20 +28,20 @@ comptime fn to_json<T is Tuple>(t: T) -> Str {
     let json = Mut Str("[")
     [for index in T.indices] {
         let x: [index.type] = t.[index]
-        json.append@string(to_json@[site](x))
+        json.(string/append)([site]/to_json(x))
         [if !index.last] {
-            json.append@string(", ")
+            json.(string/append)(", ")
         }
     }
-    json.append@string("]")
+    json.(string/append)("]")
     return json
 }
 
-fn to_json(str: Str) -> Str {
+fn Str.to_json(str: Str) -> Str {
     return "\"${str}\""
 }
 
-fn to_json(num: Int) -> Str {
+fn Int.to_json(num: Int) -> Str {
     return num.to_str()
 }
 
@@ -76,13 +76,13 @@ fn main() [use] -> None {
 comptime fn to_json<T is Struct>(t: T) -> Str {
     let json = Mut Str("{")
     [for field in T.fields] {
-        json.append@string("\"${field.name}\": ")
-        json.append@string(to_json@[site](t.[field]))
+        json.(string/append)("\"${field.name}\": ")
+        json.(string/append)([site]/to_json(t.[field]))
         [if !field.last] {
-            json.append@string(", ")
+            json.(string/append)(", ")
         }
     }
-    json.append@string("}")
+    json.(string/append)("}")
     return json
 }
 
@@ -94,33 +94,33 @@ comptime fn to_json<T is Tuple>(t: T) -> Str {
         [when index.type.kind] {
             is Opaque {
                 [if index.type is Str] {
-                    json.append@string("'${t.[index]}'")
+                    json.(string/append)("'${t.[index]}'")
                 } else {
-                    json.append@string(to_json@[site](t.[index]))
+                    json.(string/append)([site]/to_json(t.[index]))
                 }
             }
-            is Struct { json.append@string(to_json@[site](t.[index])) }
-            is Union { json.append@string("?") }
-            is Tuple { json.append@string(to_json@[site](t.[index])) }
-            is FnType { json.append@string("?") }
+            is Struct { json.(string/append)([site]/to_json(t.[index])) }
+            is Union { json.(string/append)("?") }
+            is Tuple { json.(string/append)([site]/to_json(t.[index])) }
+            is FnType { json.(string/append)("?") }
         }
         [if !index.last] {
-            json.append@string(", ")
+            json.(string/append)(", ")
         }
     }
-    json.append@string("]")
+    json.(string/append)("]")
     return json
 }
 
-fn to_json(str: Str) -> Str {
+fn Str.to_json(str: Str) -> Str {
     return "\"${str}\""
 }
 
-fn to_json(num: Int) -> Str {
+fn Int.to_json(num: Int) -> Str {
     return num.to_str()
 }
 
-fn to_json<T>(list: List<T>, ?to_json: (T) -> Str) -> Str {
+fn List.to_json<T>(list: List<T>, ?to_json: (T) -> Str) -> Str {
     let out = Mut Str("<")
     for x in list {
         out.append(to_json(x))
@@ -184,13 +184,13 @@ comptime fn kinds<T is Tuple>(t: T) -> Str {
     let out = Mut Str("")
     [for index in T.indices] {
         [if index.type.kind is Generic] {
-            out.append@string("g")
+            out.(string/append)("g")
         }
         [if index.type.kind is Basic] {
-            out.append@string("b")
+            out.(string/append)("b")
         }
         [if index.type.kind is Tuple] {
-            out.append@string("t")
+            out.(string/append)("t")
         }
     }
     return out

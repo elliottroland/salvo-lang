@@ -2,7 +2,7 @@
 // held by a free union, carried by an actor message and written on the wire.
 
 //--- a_union_in_a_namespace
-import std.codec
+import std/codec/
 
 namespace Shapes {
     struct Sq { side: Int }
@@ -209,40 +209,3 @@ fn main() [use] {
 }
 //= stdout
 //= A other zz valid v
-
-//--- a_union_in_the_namespace_beside_an_effect
-actor effect Inv {
-    send fn put(n: Int, out: Reply<Str>) => !out
-}
-
-namespace Inv {
-    struct A { n: Int }
-    struct B { n: Int }
-    type U = Inv.A | Inv.B
-}
-
-handler Store() for Ordered Inv {
-    mailbox { capacity: 4 }
-    send fn put(n: Int, out: Reply<Str>) => !out {
-        send(out, "put ${n}")
-    }
-}
-
-fn pick(u: Inv.U) -> Str {
-    return when u {
-        is .A u_a { "a ${u_a.n}" }
-        is .B u_b { "b ${u_b.n}" }
-    }
-}
-
-fn main() [use, spawn] -> None {
-    use StdConsole()
-    let u: Inv.U = Inv.B { n: 2 }
-    println(pick(u))
-    let p = pool(1)
-    let s = spawn Store() on p
-    println(waitfor out: Reply<Str> { s.put(1, out) })
-}
-//= stdout
-//= b 2
-//= put 1

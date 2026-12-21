@@ -1,11 +1,24 @@
 # Error traces: where did this failure come from?
 
-Status: design-space document. Nothing here is decided or built, and every
+Status: decided in section 0 (user, 2026-12-17); not built. Before that it was a design-space document, and every
 language-surface question is the user's call (AGENTS.md, "Language-design
 decisions belong to the user"). Written 2026-12-17 against the working tree
 at that date. Output marked **mock-up** is not produced by the compiler;
 output marked **verified** was produced by `target/debug/salvo` on a scratch
 program during this work.
+
+## 0. Decisions (user, 2026-12-17)
+
+- **Q1 (b):** record the error trace and make it available whenever Salvo runs, in tests and in production, not only in `salvo test` reports.
+- **Q2a C2:** the trace travels with the failure (Rust's `Break` payload, Kotlin's carrier) and stays in the caught `Err` as a hidden field; nothing is cleared; a stored `Result` keeps its origin.
+- **Q2b (a), spelled `cause`:** `throw(pretty_err(str, err), cause = result)` starts a new trace with the caught failure's trace below it as its cause; `throw(m)` starts a trace; `?: throw(_)` continues one.
+- **Q2c (a):** a `Result` sent in an actor message drops its trace at the wire.
+- **Q3, revised:** Kotlin stops relying on exceptions for throws. Generated Kotlin uses a Salvo-specific sealed `ControlFlow`/`Result` interface, as Rust returns `ControlFlow`, so both backends propagate the same way, the hops are recorded at the same call sites, and the behaviour is visible in platform functions too. (Replaces option (a); option (d) of section 5.3b, chosen.)
+- **Q4 (b):** programs read the trace with `error_trace(r)`, returning an `ErrorTrace`, a type of its own with a readable `to_str`; this is also how the behaviour is tested.
+- **Q5 (a):** no caller-location implicit now.
+- **Q6:** actor faults (naming the actor and member in a fault line) are scheduled after the item that follows error traces in ROADMAP (call ambiguity, lifting and `over` as sugar).
+- **Q7 (a):** recording is emitted in every program (follows from Q1 (b)).
+- **Q8 (a):** Throwing.md gets a short section on the context pattern.
 
 ## 1. Summary
 

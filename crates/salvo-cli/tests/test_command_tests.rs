@@ -442,7 +442,7 @@ fn a_trapping_test_fails_and_the_run_continues() {
         stdout,
         "test calc :: before ... ok (N ms)\n\
          test calc :: traps ... FAILED\n\
-         \x20   salvo: n should exceed 100, was 6 at calc.test:7:5\n\
+         \x20   salvo: n should exceed 100, was 6 at calc/test:7:5\n\
          test calc :: after ... ok (N ms)\n\
          \n\
          3 tests: 2 passed, 1 failed\n",
@@ -544,7 +544,7 @@ fn a_test_body_may_throw_any_error() {
     let Some(stamp) = e2e_stamp("test_body_throw", &["rustc", "kotlinc"]) else {
         return;
     };
-    let source = r#"import std.throw.Throw
+    let source = r#"import std/throw/Throw
 
 export struct Boom {
     code: Int
@@ -599,7 +599,7 @@ export fn maybe(n: Int) -> Int? {
     return None
 }
 "#;
-    let tests = r#"import std.throw.Throw
+    let tests = r#"import std/throw/Throw
 
 test "to_str is the message" {
     boom()
@@ -759,7 +759,7 @@ fn actor_tests_run_on_the_virtual_runtime() {
     fs::write(dir.join("calc.sv"), CALC).unwrap();
     fs::write(
         dir.join("calc.test.sv"),
-        r#"import std.time
+        r#"import std/time/
 
 actor effect Hoard {
     send fn ask(out: Reply<Int>) => !out
@@ -838,7 +838,7 @@ fn property_tests_shrink_and_report_their_counterexample() {
     let dir = work_dir("property_tests");
     fs::write(
         dir.join("sums.sv"),
-        r#"export struct Pair : ToStr<self> by auto {
+        r#"export struct Pair : ToStr<self> by auto/ {
     a: Int,
     b: Int
 }
@@ -858,7 +858,7 @@ export fn short_sum(xs: List<Int>) -> Int {
     .unwrap();
     fs::write(
         dir.join("sums.test.sv"),
-        r#"fn gen() -> Gen<Pair> by random
+        r#"fn gen() -> Gen<Pair> by random/
 
 test property(runs=3) "the sum adds everything"(xs: List<Int>) {
     let s = 0
@@ -925,7 +925,7 @@ fn a_user_written_test_kind_runs_and_takes_arguments() {
 comptime fn repeated(test: Test, times: Int = 2, runtime: Str = "threaded") [use] -> Verdict {
     let i = 0
     while i < times {
-        let failure = trapped_by@std.test(() -> {
+        let failure = std/test/trapped_by(() -> {
             let outcome = try {
                 [test.body]()
             }
@@ -934,7 +934,7 @@ comptime fn repeated(test: Test, times: Int = 2, runtime: Str = "threaded") [use
                     None
                 }
                 is Err why {
-                    copy@basic(why.message)
+                    basic/copy(why.message)
                 }
             }
         })

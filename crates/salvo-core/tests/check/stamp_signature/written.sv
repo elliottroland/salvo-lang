@@ -5,10 +5,11 @@
 struct P : Hashed<self> {
     x: Int,
     y: Str
-
-    fn hash(value: P) -> Long by auto
-    fn eq(a: P, b: P) -> Bool => a, b by auto
 }
+
+fn P.hash(value: P) -> Long by auto/hash
+
+fn P.eq(a: P, b: P) -> Bool => a, b by auto/eq
 
 fn probe(p: P, q: P) [] -> Long {
     if eq(p, q) {
@@ -24,9 +25,9 @@ fn probe(p: P, q: P) [] -> Long {
 struct Q : Eq<self> {
     x: Int,
     y: Str
-
-    fn eq(a: Q, b: Q) -> Bool => !a by auto
 }
+
+fn Q.eq(a: Q, b: Q) -> Bool => !a by auto/eq
 
 fn consumed(p: Q, q: Q) [] -> Bool => !p {
     let _same = eq(p, q)
@@ -38,9 +39,9 @@ fn consumed(p: Q, q: Q) [] -> Bool => !p {
 struct R : Eq<self> {
     x: Int,
     y: Str
-
-    fn eq(a: R, b: R) -> Bool by auto
 }
+
+fn R.eq(a: R, b: R) -> Bool by auto/eq
 
 fn kept(p: R, q: R) [] -> Bool => !p {
     let _same = eq(p, q)

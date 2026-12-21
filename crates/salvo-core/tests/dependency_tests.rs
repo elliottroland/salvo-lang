@@ -189,10 +189,10 @@ fn a_dependency_declares_std_modules_only_when_its_manifest_says_std() {
 #[test]
 fn module_selectors_are_recorded_with_their_resolved_module() {
     let shapes = "export fn label(n: Int) -> Str { return \"s\" }\n";
-    let main = "import shop.shapes.label\n\
+    let main = "import shop/shapes/label\n\
                 fn label(n: Int) -> Str { return \"m\" }\n\
                 fn apply(f: (Int) -> Str, n: Int) -> Str { return f(n) }\n\
-                fn main() -> Str {\n    let _a = label@shapes(1)\n    return apply(label@shop.shapes, 2)\n}\n";
+                fn main() -> Str {\n    let _a = shapes/label(1)\n    return apply(shop/shapes/label, 2)\n}\n";
     let out = salvo_testkit::front::check(&[("shop/shapes.sv", shapes), ("main.sv", main)]);
     let errors = out.errors();
     assert!(errors.is_empty(), "{errors:?}");
@@ -211,7 +211,7 @@ fn module_selectors_are_recorded_with_their_resolved_module() {
         refs,
         [
             ("shapes".to_string(), "shop.shapes".to_string()),
-            ("shop.shapes".to_string(), "shop.shapes".to_string()),
+            ("shop/shapes".to_string(), "shop.shapes".to_string()),
         ]
     );
 }

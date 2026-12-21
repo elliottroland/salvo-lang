@@ -14,116 +14,8 @@ sealed interface Number {
     data class Float(override val value: kotlin.Float) : Number
 }
 
-fun<A, B> toStr__TupleAB_(value: kotlin.Pair<A, B>, toStr: (A) -> String, toStr__1: (B) -> String): String {
-    return "(${toStr(value.first)}, ${toStr__1(value.second)})"
-}
-
-fun<A, B, C> toStr__TupleABC_(value: kotlin.Triple<A, B, C>, toStr: (A) -> String, toStr__1: (B) -> String, toStr__2: (C) -> String): String {
-    return "(${toStr(value.first)}, ${toStr__1(value.second)}, ${toStr__2(value.third)})"
-}
-
-fun<A, B> eq__TupleAB_TupleAB_(a: kotlin.Pair<A, B>, b: kotlin.Pair<A, B>, eq: (A, A) -> Boolean, eq__1: (B, B) -> Boolean): Boolean {
-    return (eq(a.first, b.first) && eq__1(a.second, b.second))
-}
-
-fun<A, B> cmp__TupleAB_TupleAB_(a: kotlin.Pair<A, B>, b: kotlin.Pair<A, B>, cmp: (A, A) -> Int, cmp__1: (B, B) -> Int): Int {
-    val c: Int = cmp(a.first, b.first)
-    if ((c != 0)) {
-        return c
-    }
-    return cmp__1(a.second, b.second)
-}
-
-fun<A, B, C> eq__TupleABC_TupleABC_(a: kotlin.Triple<A, B, C>, b: kotlin.Triple<A, B, C>, eq: (A, A) -> Boolean, eq__1: (B, B) -> Boolean, eq__2: (C, C) -> Boolean): Boolean {
-    return ((eq(a.first, b.first) && eq__1(a.second, b.second)) && eq__2(a.third, b.third))
-}
-
-fun<A, B, C> cmp__TupleABC_TupleABC_(a: kotlin.Triple<A, B, C>, b: kotlin.Triple<A, B, C>, cmp: (A, A) -> Int, cmp__1: (B, B) -> Int, cmp__2: (C, C) -> Int): Int {
-    val c: Int = cmp(a.first, b.first)
-    if ((c != 0)) {
-        return c
-    }
-    val d: Int = cmp__1(a.second, b.second)
-    if ((d != 0)) {
-        return d
-    }
-    return cmp__2(a.third, b.third)
-}
-
-fun<A, B, C, D> eq__TupleABCD_TupleABCD_(a: salvo.Tuple4<A, B, C, D>, b: salvo.Tuple4<A, B, C, D>, eq: (A, A) -> Boolean, eq__1: (B, B) -> Boolean, eq__2: (C, C) -> Boolean, eq__3: (D, D) -> Boolean): Boolean {
-    return (((eq(a.first, b.first) && eq__1(a.second, b.second)) && eq__2(a.third, b.third)) && eq__3(a.v3, b.v3))
-}
-
-fun<A, B, C, D> cmp__TupleABCD_TupleABCD_(a: salvo.Tuple4<A, B, C, D>, b: salvo.Tuple4<A, B, C, D>, cmp: (A, A) -> Int, cmp__1: (B, B) -> Int, cmp__2: (C, C) -> Int, cmp__3: (D, D) -> Int): Int {
-    val c0: Int = cmp(a.first, b.first)
-    if ((c0 != 0)) {
-        return c0
-    }
-    val c1: Int = cmp__1(a.second, b.second)
-    if ((c1 != 0)) {
-        return c1
-    }
-    val c2: Int = cmp__2(a.third, b.third)
-    if ((c2 != 0)) {
-        return c2
-    }
-    return cmp__3(a.v3, b.v3)
-}
-
-fun<A, B, C, D, E> eq__TupleABCDE_TupleABCDE_(a: salvo.Tuple5<A, B, C, D, E>, b: salvo.Tuple5<A, B, C, D, E>, eq: (A, A) -> Boolean, eq__1: (B, B) -> Boolean, eq__2: (C, C) -> Boolean, eq__3: (D, D) -> Boolean, eq__4: (E, E) -> Boolean): Boolean {
-    return ((((eq(a.first, b.first) && eq__1(a.second, b.second)) && eq__2(a.third, b.third)) && eq__3(a.v3, b.v3)) && eq__4(a.v4, b.v4))
-}
-
-fun<A, B, C, D, E> cmp__TupleABCDE_TupleABCDE_(a: salvo.Tuple5<A, B, C, D, E>, b: salvo.Tuple5<A, B, C, D, E>, cmp: (A, A) -> Int, cmp__1: (B, B) -> Int, cmp__2: (C, C) -> Int, cmp__3: (D, D) -> Int, cmp__4: (E, E) -> Int): Int {
-    val c0: Int = cmp(a.first, b.first)
-    if ((c0 != 0)) {
-        return c0
-    }
-    val c1: Int = cmp__1(a.second, b.second)
-    if ((c1 != 0)) {
-        return c1
-    }
-    val c2: Int = cmp__2(a.third, b.third)
-    if ((c2 != 0)) {
-        return c2
-    }
-    val c3: Int = cmp__3(a.v3, b.v3)
-    if ((c3 != 0)) {
-        return c3
-    }
-    return cmp__4(a.v4, b.v4)
-}
-
-fun<A, B, C, D, E, F> eq__TupleABCDEF_TupleABCDEF_(a: salvo.Tuple6<A, B, C, D, E, F>, b: salvo.Tuple6<A, B, C, D, E, F>, eq: (A, A) -> Boolean, eq__1: (B, B) -> Boolean, eq__2: (C, C) -> Boolean, eq__3: (D, D) -> Boolean, eq__4: (E, E) -> Boolean, eq__5: (F, F) -> Boolean): Boolean {
-    return (((((eq(a.first, b.first) && eq__1(a.second, b.second)) && eq__2(a.third, b.third)) && eq__3(a.v3, b.v3)) && eq__4(a.v4, b.v4)) && eq__5(a.v5, b.v5))
-}
-
-fun<A, B, C, D, E, F> cmp__TupleABCDEF_TupleABCDEF_(a: salvo.Tuple6<A, B, C, D, E, F>, b: salvo.Tuple6<A, B, C, D, E, F>, cmp: (A, A) -> Int, cmp__1: (B, B) -> Int, cmp__2: (C, C) -> Int, cmp__3: (D, D) -> Int, cmp__4: (E, E) -> Int, cmp__5: (F, F) -> Int): Int {
-    val c0: Int = cmp(a.first, b.first)
-    if ((c0 != 0)) {
-        return c0
-    }
-    val c1: Int = cmp__1(a.second, b.second)
-    if ((c1 != 0)) {
-        return c1
-    }
-    val c2: Int = cmp__2(a.third, b.third)
-    if ((c2 != 0)) {
-        return c2
-    }
-    val c3: Int = cmp__3(a.v3, b.v3)
-    if ((c3 != 0)) {
-        return c3
-    }
-    val c4: Int = cmp__4(a.v4, b.v4)
-    if ((c4 != 0)) {
-        return c4
-    }
-    return cmp__5(a.v5, b.v5)
-}
-
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun toStr__Number_(value: Number): String {
+fun Number_to_str(value: Number): String {
     return (if ((value is Number.Int)) {
         val value__1_: Int = ((value as Number.Int).value as Int)
         (value__1_).toString()
@@ -137,12 +29,12 @@ fun toStr__Number_(value: Number): String {
         val value__4_: Float = ((value as Number.Float).value as Float)
         (value__4_).toString()
     } else {
-        throw AssertionError("salvo: unreachable at std.core.basic:74:16")
+        throw AssertionError("salvo: unreachable at std/core/basic:75:12")
     })
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun eq__Number_Number_(a: Number, b: Number): Boolean {
+fun Number_eq(a: Number, b: Number): Boolean {
     val eqDiag: Boolean? = (if (((a is Number.Int) && (b is Number.Int))) {
         val a__1_: Int = ((a as Number.Int).value as Int)
         val b__2_: Int = ((b as Number.Int).value as Int)
@@ -187,8 +79,116 @@ fun eq__Number_Number_(a: Number, b: Number): Boolean {
         val bLong: Long = ((b as Number.Long).value as Long)
         return ((aInt).toLong() == bLong)
     } else {
-        return salvo.std.core.basic.eq__Number_Number_(b, a)
+        return salvo.std.core.basic.Number_eq(b, a)
     }
+}
+
+fun<A, B> Tuple2_to_str(value: kotlin.Pair<A, B>, toStr: (A) -> String, toStr__1: (B) -> String): String {
+    return "(${toStr(value.first)}, ${toStr__1(value.second)})"
+}
+
+fun<A, B, C> Tuple3_to_str(value: kotlin.Triple<A, B, C>, toStr: (A) -> String, toStr__1: (B) -> String, toStr__2: (C) -> String): String {
+    return "(${toStr(value.first)}, ${toStr__1(value.second)}, ${toStr__2(value.third)})"
+}
+
+fun<A, B> Tuple2_eq(a: kotlin.Pair<A, B>, b: kotlin.Pair<A, B>, eq: (A, A) -> Boolean, eq__1: (B, B) -> Boolean): Boolean {
+    return (eq(a.first, b.first) && eq__1(a.second, b.second))
+}
+
+fun<A, B> Tuple2_cmp(a: kotlin.Pair<A, B>, b: kotlin.Pair<A, B>, cmp: (A, A) -> Int, cmp__1: (B, B) -> Int): Int {
+    val c: Int = cmp(a.first, b.first)
+    if ((c != 0)) {
+        return c
+    }
+    return cmp__1(a.second, b.second)
+}
+
+fun<A, B, C> Tuple3_eq(a: kotlin.Triple<A, B, C>, b: kotlin.Triple<A, B, C>, eq: (A, A) -> Boolean, eq__1: (B, B) -> Boolean, eq__2: (C, C) -> Boolean): Boolean {
+    return ((eq(a.first, b.first) && eq__1(a.second, b.second)) && eq__2(a.third, b.third))
+}
+
+fun<A, B, C> Tuple3_cmp(a: kotlin.Triple<A, B, C>, b: kotlin.Triple<A, B, C>, cmp: (A, A) -> Int, cmp__1: (B, B) -> Int, cmp__2: (C, C) -> Int): Int {
+    val c: Int = cmp(a.first, b.first)
+    if ((c != 0)) {
+        return c
+    }
+    val d: Int = cmp__1(a.second, b.second)
+    if ((d != 0)) {
+        return d
+    }
+    return cmp__2(a.third, b.third)
+}
+
+fun<A, B, C, D> Tuple4_eq(a: salvo.Tuple4<A, B, C, D>, b: salvo.Tuple4<A, B, C, D>, eq: (A, A) -> Boolean, eq__1: (B, B) -> Boolean, eq__2: (C, C) -> Boolean, eq__3: (D, D) -> Boolean): Boolean {
+    return (((eq(a.first, b.first) && eq__1(a.second, b.second)) && eq__2(a.third, b.third)) && eq__3(a.v3, b.v3))
+}
+
+fun<A, B, C, D> Tuple4_cmp(a: salvo.Tuple4<A, B, C, D>, b: salvo.Tuple4<A, B, C, D>, cmp: (A, A) -> Int, cmp__1: (B, B) -> Int, cmp__2: (C, C) -> Int, cmp__3: (D, D) -> Int): Int {
+    val c0: Int = cmp(a.first, b.first)
+    if ((c0 != 0)) {
+        return c0
+    }
+    val c1: Int = cmp__1(a.second, b.second)
+    if ((c1 != 0)) {
+        return c1
+    }
+    val c2: Int = cmp__2(a.third, b.third)
+    if ((c2 != 0)) {
+        return c2
+    }
+    return cmp__3(a.v3, b.v3)
+}
+
+fun<A, B, C, D, E> Tuple5_eq(a: salvo.Tuple5<A, B, C, D, E>, b: salvo.Tuple5<A, B, C, D, E>, eq: (A, A) -> Boolean, eq__1: (B, B) -> Boolean, eq__2: (C, C) -> Boolean, eq__3: (D, D) -> Boolean, eq__4: (E, E) -> Boolean): Boolean {
+    return ((((eq(a.first, b.first) && eq__1(a.second, b.second)) && eq__2(a.third, b.third)) && eq__3(a.v3, b.v3)) && eq__4(a.v4, b.v4))
+}
+
+fun<A, B, C, D, E> Tuple5_cmp(a: salvo.Tuple5<A, B, C, D, E>, b: salvo.Tuple5<A, B, C, D, E>, cmp: (A, A) -> Int, cmp__1: (B, B) -> Int, cmp__2: (C, C) -> Int, cmp__3: (D, D) -> Int, cmp__4: (E, E) -> Int): Int {
+    val c0: Int = cmp(a.first, b.first)
+    if ((c0 != 0)) {
+        return c0
+    }
+    val c1: Int = cmp__1(a.second, b.second)
+    if ((c1 != 0)) {
+        return c1
+    }
+    val c2: Int = cmp__2(a.third, b.third)
+    if ((c2 != 0)) {
+        return c2
+    }
+    val c3: Int = cmp__3(a.v3, b.v3)
+    if ((c3 != 0)) {
+        return c3
+    }
+    return cmp__4(a.v4, b.v4)
+}
+
+fun<A, B, C, D, E, F> Tuple6_eq(a: salvo.Tuple6<A, B, C, D, E, F>, b: salvo.Tuple6<A, B, C, D, E, F>, eq: (A, A) -> Boolean, eq__1: (B, B) -> Boolean, eq__2: (C, C) -> Boolean, eq__3: (D, D) -> Boolean, eq__4: (E, E) -> Boolean, eq__5: (F, F) -> Boolean): Boolean {
+    return (((((eq(a.first, b.first) && eq__1(a.second, b.second)) && eq__2(a.third, b.third)) && eq__3(a.v3, b.v3)) && eq__4(a.v4, b.v4)) && eq__5(a.v5, b.v5))
+}
+
+fun<A, B, C, D, E, F> Tuple6_cmp(a: salvo.Tuple6<A, B, C, D, E, F>, b: salvo.Tuple6<A, B, C, D, E, F>, cmp: (A, A) -> Int, cmp__1: (B, B) -> Int, cmp__2: (C, C) -> Int, cmp__3: (D, D) -> Int, cmp__4: (E, E) -> Int, cmp__5: (F, F) -> Int): Int {
+    val c0: Int = cmp(a.first, b.first)
+    if ((c0 != 0)) {
+        return c0
+    }
+    val c1: Int = cmp__1(a.second, b.second)
+    if ((c1 != 0)) {
+        return c1
+    }
+    val c2: Int = cmp__2(a.third, b.third)
+    if ((c2 != 0)) {
+        return c2
+    }
+    val c3: Int = cmp__3(a.v3, b.v3)
+    if ((c3 != 0)) {
+        return c3
+    }
+    val c4: Int = cmp__4(a.v4, b.v4)
+    if ((c4 != 0)) {
+        return c4
+    }
+    return cmp__5(a.v5, b.v5)
 }
 
 
@@ -225,7 +225,7 @@ fun<T> toStr(checked: Checked<T>, toStr: (T) -> String): String {
 // ===== std/core/compare.kt =====
 package salvo.std.core.compare
 
-fun<T> hash__List_(value: List<T>, hash: (T) -> Long): Long {
+fun<T> List_hash(value: List<T>, hash: (T) -> Long): Long {
     var h: Long = 7L
     for (x in salvo.platform.std.core.list.each(value)) {
         h = salvo.std.core.compare.mixHash(h, hash(x))
@@ -233,15 +233,15 @@ fun<T> hash__List_(value: List<T>, hash: (T) -> Long): Long {
     return h
 }
 
-fun<A, B> hash__TupleAB_(value: kotlin.Pair<A, B>, hash: (A) -> Long, hash__1: (B) -> Long): Long {
+fun<A, B> Tuple2_hash(value: kotlin.Pair<A, B>, hash: (A) -> Long, hash__1: (B) -> Long): Long {
     return salvo.std.core.compare.mixHash(salvo.std.core.compare.mixHash(7L, hash(value.first)), hash__1(value.second))
 }
 
-fun<A, B, C> hash__TupleABC_(value: kotlin.Triple<A, B, C>, hash: (A) -> Long, hash__1: (B) -> Long, hash__2: (C) -> Long): Long {
+fun<A, B, C> Tuple3_hash(value: kotlin.Triple<A, B, C>, hash: (A) -> Long, hash__1: (B) -> Long, hash__2: (C) -> Long): Long {
     return salvo.std.core.compare.mixHash(salvo.std.core.compare.mixHash(salvo.std.core.compare.mixHash(7L, hash(value.first)), hash__1(value.second)), hash__2(value.third))
 }
 
-fun<A, B, C, D> hash__TupleABCD_(value: salvo.Tuple4<A, B, C, D>, hash: (A) -> Long, hash__1: (B) -> Long, hash__2: (C) -> Long, hash__3: (D) -> Long): Long {
+fun<A, B, C, D> Tuple4_hash(value: salvo.Tuple4<A, B, C, D>, hash: (A) -> Long, hash__1: (B) -> Long, hash__2: (C) -> Long, hash__3: (D) -> Long): Long {
     var h: Long = 7L
     h = salvo.std.core.compare.mixHash(h, hash(value.first))
     h = salvo.std.core.compare.mixHash(h, hash__1(value.second))
@@ -250,7 +250,7 @@ fun<A, B, C, D> hash__TupleABCD_(value: salvo.Tuple4<A, B, C, D>, hash: (A) -> L
     return h
 }
 
-fun<A, B, C, D, E> hash__TupleABCDE_(value: salvo.Tuple5<A, B, C, D, E>, hash: (A) -> Long, hash__1: (B) -> Long, hash__2: (C) -> Long, hash__3: (D) -> Long, hash__4: (E) -> Long): Long {
+fun<A, B, C, D, E> Tuple5_hash(value: salvo.Tuple5<A, B, C, D, E>, hash: (A) -> Long, hash__1: (B) -> Long, hash__2: (C) -> Long, hash__3: (D) -> Long, hash__4: (E) -> Long): Long {
     var h: Long = 7L
     h = salvo.std.core.compare.mixHash(h, hash(value.first))
     h = salvo.std.core.compare.mixHash(h, hash__1(value.second))
@@ -260,7 +260,7 @@ fun<A, B, C, D, E> hash__TupleABCDE_(value: salvo.Tuple5<A, B, C, D, E>, hash: (
     return h
 }
 
-fun<A, B, C, D, E, F> hash__TupleABCDEF_(value: salvo.Tuple6<A, B, C, D, E, F>, hash: (A) -> Long, hash__1: (B) -> Long, hash__2: (C) -> Long, hash__3: (D) -> Long, hash__4: (E) -> Long, hash__5: (F) -> Long): Long {
+fun<A, B, C, D, E, F> Tuple6_hash(value: salvo.Tuple6<A, B, C, D, E, F>, hash: (A) -> Long, hash__1: (B) -> Long, hash__2: (C) -> Long, hash__3: (D) -> Long, hash__4: (E) -> Long, hash__5: (F) -> Long): Long {
     var h: Long = 7L
     h = salvo.std.core.compare.mixHash(h, hash(value.first))
     h = salvo.std.core.compare.mixHash(h, hash__1(value.second))
@@ -321,13 +321,13 @@ open class __Platform_Console_(private val impl: ConsolePlatform) : Console {
 
 class __Platform_StdConsole_() : __Platform_Console_(salvo.platform.std.core.console.StdConsole())
 
-fun println__Str_(console_: Console, message: String) {
+fun Str_println(console_: Console, message: String) {
     console_.print(message)
     console_.print("\n")
 }
 
-fun<T> println__T_(console_: Console, value: T, toStr: (T) -> String) {
-    salvo.std.core.console.println__Str_(console_, toStr(value))
+fun<T> println(console_: Console, value: T, toStr: (T) -> String) {
+    salvo.std.core.console.Str_println(console_, toStr(value))
 }
 
 
@@ -365,15 +365,15 @@ fun<T> revIndices(list: List<T>): IndicesIter<T> {
 // ===== std/core/list.kt =====
 package salvo.std.core.list
 
-fun<T> List(): List<T> {
+fun<T> List_new_empty(): List<T> {
     return mutableListOf<T>()
 }
 
-fun<T> List__T_TArray_(first: T, rest: MutableList<T>): List<T> {
-    return salvo.std.core.list.Mut_List(first, rest)
+fun<T> List_new(first: T, rest: MutableList<T>): List<T> {
+    return salvo.std.core.list.List_Mut_new(first, rest)
 }
 
-fun<T> Mut_List(first: T, rest: MutableList<T>): salvo.platform.std.core.list.MutList<T> {
+fun<T> List_Mut_new(first: T, rest: MutableList<T>): salvo.platform.std.core.list.MutList<T> {
     val list: salvo.platform.std.core.list.MutList<T> = mutableListOf<T>()
     salvo.std.core.list.addPlatform_(list, first)
     salvo.std.core.list.appendPlatform_(list, rest)
@@ -399,16 +399,16 @@ fun<T, E> mutListBy(e_: E, size: Int, init: (E, Int) -> T): salvo.platform.std.c
     return out
 }
 
-fun<T> getPlatform_(list: List<T>, index: Int): T? = salvo.platform.std.core.list.get(list, index)
+fun<T> List_get_platform_(list: List<T>, index: Int): T? = salvo.platform.std.core.list.List_get(list, index)
 
-fun<T> get(list: List<T>, index: Int): T {
+fun<T> Idx_get(list: List<T>, index: Int): T {
     return salvo.std.core.list.getAtPlatform_(list, (index + 0))
 }
 
 fun<T> getAtPlatform_(list: List<T>, index: Int): T = salvo.platform.std.core.list.getAt(list, index)
 
-fun<T> swap__MutList_IdxInt_IdxInt_(list: salvo.platform.std.core.list.MutList<T>, i: Int, j: Int) {
-    salvo.std.core.checked.ignore(salvo.std.core.list.swap__MutList_Int_Int_(list, (i + 0), (j + 0)))
+fun<T> Idx_swap(list: salvo.platform.std.core.list.MutList<T>, i: Int, j: Int) {
+    salvo.std.core.checked.ignore(salvo.std.core.list.List_swap(list, (i + 0), (j + 0)))
     null
     return
 }
@@ -416,7 +416,7 @@ fun<T> swap__MutList_IdxInt_IdxInt_(list: salvo.platform.std.core.list.MutList<T
 fun<T> replacePlatform_(list: salvo.platform.std.core.list.MutList<T>, index: Int, value: T): T = salvo.platform.std.core.list.replace(list, index, value)
 
 fun<T, E> update(e_: E, list: List<T>, index: Int, f: (E, T) -> Unit) {
-    f(e_, salvo.std.core.list.get(list, index))
+    f(e_, salvo.std.core.list.Idx_get(list, index))
     null
     return
 }
@@ -431,7 +431,7 @@ fun<T> insertAtPlatform_(list: salvo.platform.std.core.list.MutList<T>, index: I
 
 fun<T> removeRangePlatform_(list: salvo.platform.std.core.list.MutList<T>, from: Int, to: Int): salvo.platform.std.core.list.MutList<T> = salvo.platform.std.core.list.removeRange(list, from, to)
 
-fun<T> swap__MutList_Int_Int_(list: salvo.platform.std.core.list.MutList<T>, i: Int, j: Int): salvo.std.core.checked.Checked<Boolean> {
+fun<T> List_swap(list: salvo.platform.std.core.list.MutList<T>, i: Int, j: Int): salvo.std.core.checked.Checked<Boolean> {
     return salvo.std.core.checked.checked(salvo.std.core.list.swapAtPlatform_(list, i, j))
 }
 
@@ -453,7 +453,7 @@ fun<T, E> drain(e_: E, list: List<T>, each: (E, T) -> Unit) {
                     __kept1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:599:32")
+                    throw AssertionError("salvo: unreachable at std/core/list:611:32")
                 }
             }
         })
@@ -467,21 +467,21 @@ fun<T> endEmptyPlatform_(list: salvo.platform.std.core.list.MutList<T>) = salvo.
 
 fun<T> removeLastPlatform_(list: salvo.platform.std.core.list.MutList<T>): T? = salvo.platform.std.core.list.removeLast(list)
 
-fun<T> first__List_(list: List<T>): T? {
-    return salvo.std.core.list.getPlatform_(list, 0)
+fun<T> List_first(list: List<T>): T? {
+    return salvo.std.core.list.List_get_platform_(list, 0)
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> first__NonEmptyList_(list: List<T>): T {
+fun<T> NonEmpty_first(list: List<T>): T {
     return kotlin.run {
-        val __pick2_: T? = salvo.std.core.list.getPlatform_(list, 0)
+        val __pick2_: T? = salvo.std.core.list.List_get_platform_(list, 0)
         when {
             (__pick2_ != null) -> {
                 val __kept2_: T = (salvo.unsome((__pick2_ as Any?)!!) as T)
                 __kept2_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.list:644:28")
+                throw AssertionError("salvo: unreachable at std/core/list:656:28")
             }
         }
     }
@@ -490,7 +490,7 @@ fun<T> first__NonEmptyList_(list: List<T>): T {
 fun<T> sizePlatform_(list: List<T>): Int = salvo.platform.std.core.list.size(list)
 
 fun<T> last(list: List<T>): T? {
-    return salvo.std.core.list.getPlatform_(list, (salvo.std.core.list.sizePlatform_(list) - 1))
+    return salvo.std.core.list.List_get_platform_(list, (salvo.std.core.list.sizePlatform_(list) - 1))
 }
 
 fun<T> isEmpty(list: List<T>): Boolean {
@@ -514,14 +514,14 @@ fun<T, E> removeFrontWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>,
     var n: Int = 0
     while (true) {
         if (!(((n < salvo.std.core.list.sizePlatform_(list)) && keep(e_, kotlin.run {
-            val __pick3_: T? = salvo.std.core.list.getPlatform_(list, n)
+            val __pick3_: T? = salvo.std.core.list.List_get_platform_(list, n)
             when {
                 (__pick3_ != null) -> {
                     val __kept3_: T = (salvo.unsome((__pick3_ as Any?)!!) as T)
                     __kept3_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:714:50")
+                    throw AssertionError("salvo: unreachable at std/core/list:726:50")
                 }
             }
         })))) {
@@ -537,14 +537,14 @@ fun<T, E> removeBackWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>, 
     var at: Int = salvo.std.core.list.sizePlatform_(list)
     while (true) {
         if (!(((at > 0) && keep(e_, kotlin.run {
-            val __pick4_: T? = salvo.std.core.list.getPlatform_(list, (at - 1))
+            val __pick4_: T? = salvo.std.core.list.List_get_platform_(list, (at - 1))
             when {
                 (__pick4_ != null) -> {
                     val __kept4_: T = (salvo.unsome((__pick4_ as Any?)!!) as T)
                     __kept4_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:733:47")
+                    throw AssertionError("salvo: unreachable at std/core/list:745:47")
                 }
             }
         })))) {
@@ -555,12 +555,12 @@ fun<T, E> removeBackWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>, 
     return salvo.std.core.list.removeRangePlatform_(list, at, salvo.std.core.list.sizePlatform_(list))
 }
 
-fun<T> slice__List_(list: List<T>): MutableList<T> {
-    return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std.core.list:776:12")
+fun<T> List_slice_all(list: List<T>): MutableList<T> {
+    return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std/core/list:788:12")
 }
 
-fun<T> slice__MutList_(list: salvo.platform.std.core.list.MutList<T>): MutableList<T> {
-    return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std.core.list:781:12")
+fun<T> Mut_slice_all(list: salvo.platform.std.core.list.MutList<T>): MutableList<T> {
+    return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std/core/list:793:12")
 }
 
 fun<T, E> findFirst(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
@@ -571,7 +571,7 @@ fun<T, E> findFirst(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
             (__step__2_ != null) -> {
                 val __emitted__3_: Int = __step__2_!!
                 val i: Int = __emitted__3_
-                if (pick(e_, salvo.std.core.list.get(list, i))) {
+                if (pick(e_, salvo.std.core.list.Idx_get(list, i))) {
                     return i
                 }
             }
@@ -591,7 +591,7 @@ fun<T, E> findLast(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
             (__step__2_ != null) -> {
                 val __emitted__3_: Int = __step__2_!!
                 val i: Int = __emitted__3_
-                if (pick(e_, salvo.std.core.list.get(list, i))) {
+                if (pick(e_, salvo.std.core.list.Idx_get(list, i))) {
                     return i
                 }
             }
@@ -611,7 +611,7 @@ fun<T> indexOf(list: List<T>, elem: T, eq: (T, T) -> Boolean): Int? {
             (__step__2_ != null) -> {
                 val __emitted__3_: Int = __step__2_!!
                 val i: Int = __emitted__3_
-                if (eq(salvo.std.core.list.get(list, i), elem)) {
+                if (eq(salvo.std.core.list.Idx_get(list, i), elem)) {
                     return i
                 }
             }
@@ -631,7 +631,7 @@ fun<T> lastIndexOf(list: List<T>, elem: T, eq: (T, T) -> Boolean): Int? {
             (__step__2_ != null) -> {
                 val __emitted__3_: Int = __step__2_!!
                 val i: Int = __emitted__3_
-                if (eq(salvo.std.core.list.get(list, i), elem)) {
+                if (eq(salvo.std.core.list.Idx_get(list, i), elem)) {
                     return i
                 }
             }
@@ -651,14 +651,14 @@ fun<T> contains(list: List<T>, elem: T, eq: (T, T) -> Boolean): Boolean {
             break
         }
         if (eq(kotlin.run {
-            val __pick5_: T? = salvo.std.core.list.getPlatform_(list, i)
+            val __pick5_: T? = salvo.std.core.list.List_get_platform_(list, i)
             when {
                 (__pick5_ != null) -> {
                     val __kept5_: T = (salvo.unsome((__pick5_ as Any?)!!) as T)
                     __kept5_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:863:31")
+                    throw AssertionError("salvo: unreachable at std/core/list:875:31")
                 }
             }
         }, elem)) {
@@ -681,14 +681,14 @@ fun<T, E> all(e_: E, list: List<T>, pick: (E, T) -> Boolean): Boolean {
             break
         }
         if (!(pick(e_, kotlin.run {
-            val __pick6_: T? = salvo.std.core.list.getPlatform_(list, i)
+            val __pick6_: T? = salvo.std.core.list.List_get_platform_(list, i)
             when {
                 (__pick6_ != null) -> {
                     val __kept6_: T = (salvo.unsome((__pick6_ as Any?)!!) as T)
                     __kept6_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:891:34")
+                    throw AssertionError("salvo: unreachable at std/core/list:903:34")
                 }
             }
         }))) {
@@ -708,14 +708,14 @@ fun<T, E> count(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int {
             break
         }
         if (pick(e_, kotlin.run {
-            val __pick7_: T? = salvo.std.core.list.getPlatform_(list, i)
+            val __pick7_: T? = salvo.std.core.list.List_get_platform_(list, i)
             when {
                 (__pick7_ != null) -> {
                     val __kept7_: T = (salvo.unsome((__pick7_ as Any?)!!) as T)
                     __kept7_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:910:33")
+                    throw AssertionError("salvo: unreachable at std/core/list:922:33")
                 }
             }
         })) {
@@ -736,14 +736,14 @@ fun<T, E> partition(e_: E, list: List<T>, pick: (E, T) -> Boolean, copy: (T) -> 
             break
         }
         val x: T = kotlin.run {
-            val __pick8_: T? = salvo.std.core.list.getPlatform_(list, i)
+            val __pick8_: T? = salvo.std.core.list.List_get_platform_(list, i)
             when {
                 (__pick8_ != null) -> {
                     val __kept8_: T = (salvo.unsome((__pick8_ as Any?)!!) as T)
                     __kept8_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:935:33")
+                    throw AssertionError("salvo: unreachable at std/core/list:947:33")
                 }
             }
         }
@@ -764,7 +764,7 @@ fun<T> reverse(list: salvo.platform.std.core.list.MutList<T>) {
         if (!((i < j))) {
             break
         }
-        salvo.std.core.checked.ignore(salvo.std.core.list.swap__MutList_Int_Int_(list, i, j))
+        salvo.std.core.checked.ignore(salvo.std.core.list.List_swap(list, i, j))
         i = (i + 1)
         j = (j - 1)
     }
@@ -780,8 +780,8 @@ data class ListIter<T>(
 )
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> next__ListIter_(p: ListIter<T>): T? {
-    val elem: T? = salvo.std.core.list.getPlatform_(p.items, p.at)
+fun<T> ListIter_next(p: ListIter<T>): T? {
+    val elem: T? = salvo.std.core.list.List_get_platform_(p.items, p.at)
     if ((elem == null)) {
         return null
     }
@@ -800,8 +800,8 @@ data class ListReversedIter<T>(
 )
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> next__ListReversedIter_(p: ListReversedIter<T>): T? {
-    val elem: T? = salvo.std.core.list.getPlatform_(p.items, p.at)
+fun<T> ListReversedIter_next(p: ListReversedIter<T>): T? {
+    val elem: T? = salvo.std.core.list.List_get_platform_(p.items, p.at)
     if ((elem == null)) {
         return null
     }
@@ -830,8 +830,8 @@ data class ListEnumerateIter<T>(
 )
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> next__ListEnumerateIter_(p: ListEnumerateIter<T>): Enumerated<T>? {
-    val elem: T? = salvo.std.core.list.getPlatform_(p.items, p.at)
+fun<T> ListEnumerateIter_next(p: ListEnumerateIter<T>): Enumerated<T>? {
+    val elem: T? = salvo.std.core.list.List_get_platform_(p.items, p.at)
     if ((elem == null)) {
         return null
     }
@@ -842,16 +842,16 @@ fun<T> next__ListEnumerateIter_(p: ListEnumerateIter<T>): Enumerated<T>? {
 }
 
 fun<T> toStr(list: List<T>, toStr: (T) -> String): String {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>("["))
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Str_Mut_new(mutableListOf<String>("["))
     var i: Int = 0
     for (x in salvo.platform.std.core.list.each(list)) {
         if ((i > 0)) {
-            salvo.std.core.string.appendPlatform_(out, ", ")
+            salvo.std.core.string.Str_append_platform_(out, ", ")
         }
-        salvo.std.core.string.appendPlatform_(out, toStr(x))
+        salvo.std.core.string.Str_append_platform_(out, toStr(x))
         i = (i + 1)
     }
-    salvo.std.core.string.appendPlatform_(out, "]")
+    salvo.std.core.string.Str_append_platform_(out, "]")
     return out.toString()
 }
 
@@ -898,14 +898,14 @@ fun<T> eq(a: List<T>, b: List<T>, eq: (T, T) -> Boolean): Boolean {
     }
     val __pass__1_: ListEnumerateIter<T> = salvo.std.core.list.enumerate(a)
     while (true) {
-        val __step__2_: Enumerated<T>? = salvo.std.core.list.next__ListEnumerateIter_(__pass__1_)
+        val __step__2_: Enumerated<T>? = salvo.std.core.list.ListEnumerateIter_next(__pass__1_)
         when {
             (__step__2_ != null) -> {
                 val __emitted__3_: Enumerated<T> = __step__2_!!
                 val p: Enumerated<T> = __emitted__3_
                 val j: Int = p.index
                 if (salvo.std.core.index.Idx_qualifies_(j, b, ::sizePlatform_)) {
-                    if (!(eq(p.elem, salvo.std.core.list.get(b, j)))) {
+                    if (!(eq(p.elem, salvo.std.core.list.Idx_get(b, j)))) {
                         return false
                     }
                 }
@@ -921,14 +921,14 @@ fun<T> eq(a: List<T>, b: List<T>, eq: (T, T) -> Boolean): Boolean {
 fun<T> cmp(a: List<T>, b: List<T>, cmp: (T, T) -> Int): Int {
     val __pass__1_: ListEnumerateIter<T> = salvo.std.core.list.enumerate(a)
     while (true) {
-        val __step__2_: Enumerated<T>? = salvo.std.core.list.next__ListEnumerateIter_(__pass__1_)
+        val __step__2_: Enumerated<T>? = salvo.std.core.list.ListEnumerateIter_next(__pass__1_)
         when {
             (__step__2_ != null) -> {
                 val __emitted__3_: Enumerated<T> = __step__2_!!
                 val p: Enumerated<T> = __emitted__3_
                 val j: Int = p.index
                 if (salvo.std.core.index.Idx_qualifies_(j, b, ::sizePlatform_)) {
-                    val c: Int = cmp(p.elem, salvo.std.core.list.get(b, j))
+                    val c: Int = cmp(p.elem, salvo.std.core.list.Idx_get(b, j))
                     if ((c != 0)) {
                         return c
                     }
@@ -993,7 +993,7 @@ fun<T, E> toStr(r: Result<T, E>, toStr: (T) -> String, toStr__1: (E) -> String):
             toStr__1(rErr)
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:151:12"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:151:12"))
         }
     }
 }
@@ -1015,7 +1015,7 @@ fun<A, B, E> both(a: Result<A, List<E>>, b: Result<B, List<E>>, copy: (E) -> E):
                     return Result.Err<kotlin.Pair<A, B>, List<E>>(bErr)
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:184:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:184:13"))
                 }
             }
         }
@@ -1031,12 +1031,12 @@ fun<A, B, E> both(a: Result<A, List<E>>, b: Result<B, List<E>>, copy: (E) -> E):
                     return Result.Err<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.joined(aErr, bErr2, copy))
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:196:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:196:13"))
                 }
             }
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:182:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:182:5"))
         }
     }
 }
@@ -1058,7 +1058,7 @@ fun<A, B, C, E, Fx> map2(fx_: Fx, a: Result<A, List<E>>, b: Result<B, List<E>>, 
                     return Result.Err<C, List<E>>(bErr3)
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:227:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:227:13"))
                 }
             }
         }
@@ -1074,12 +1074,12 @@ fun<A, B, C, E, Fx> map2(fx_: Fx, a: Result<A, List<E>>, b: Result<B, List<E>>, 
                     return Result.Err<C, List<E>>(salvo.std.core.result.joined(aErr2, bErr4, copy))
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:239:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:239:13"))
                 }
             }
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:225:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/core/result:225:5"))
         }
     }
 }
@@ -1095,17 +1095,17 @@ fun<X> joined(a: List<X>, b: List<X>, copy: (X) -> X): List<X> {
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
         return errors
     }
-    return throw AssertionError(("salvo: " + ("two non-empty lists joined are not empty") + " at std.core.result:266:5"))
+    return throw AssertionError(("salvo: " + ("two non-empty lists joined are not empty") + " at std/core/result:266:5"))
 }
 
 
 // ===== std/core/string.kt =====
 package salvo.std.core.string
 
-fun Mut_Str(parts: MutableList<String>): salvo.platform.std.core.string.MutStr {
+fun Str_Mut_new(parts: MutableList<String>): salvo.platform.std.core.string.MutStr {
     val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.emptyStrPlatform_()
     for (part in parts) {
-        salvo.std.core.string.appendPlatform_(out, part)
+        salvo.std.core.string.Str_append_platform_(out, part)
     }
     return out
 }
@@ -1116,11 +1116,11 @@ fun sizePlatform_(str: String): Int = salvo.platform.std.core.string.size(str)
 
 fun byteSizePlatform_(str: String): Long = salvo.platform.std.core.string.byteSize(str)
 
-fun charAtPlatform_(str: String, index: Int): Char? = salvo.platform.std.core.string.charAt(str, index)
+fun Str_char_at_platform_(str: String, index: Int): Char? = salvo.platform.std.core.string.Str_char_at(str, index)
 
-fun charAt(str: String, index: Int): Char {
-    val char: Char? = salvo.std.core.string.charAtPlatform_(str, index)
-    (if (!((char != null))) throw AssertionError("salvo: assertion failed at std.core.string:167:5") else Unit)
+fun Idx_char_at(str: String, index: Int): Char {
+    val char: Char? = salvo.std.core.string.Str_char_at_platform_(str, index)
+    (if (!((char != null))) throw AssertionError("salvo: assertion failed at std/core/string:170:5") else Unit)
     val charSome: Char = char!!
     return charSome
 }
@@ -1135,7 +1135,7 @@ data class StrIter(
 )
 
 fun next(p: StrIter): Char? {
-    val chr: Char? = salvo.std.core.string.charAtPlatform_(p.text, p.at)
+    val chr: Char? = salvo.std.core.string.Str_char_at_platform_(p.text, p.at)
     if ((chr == null)) {
         return null
     }
@@ -1146,13 +1146,9 @@ fun next(p: StrIter): Char? {
 
 fun splitPlatform_(str: String, sep: String): salvo.platform.std.core.list.MutList<String> = salvo.platform.std.core.string.split(str, sep)
 
-fun indexOfPlatform_(str: String, needle: String): Int? = salvo.platform.std.core.string.indexOf(str, needle)
+fun Str_index_of_platform_(str: String, needle: String): Int? = salvo.platform.std.core.string.Str_index_of(str, needle)
 
-fun indexOf(str: String, needle: String, from: Int): Int? {
-    return salvo.std.core.string.indexOfFromPlatform_(str, needle, from)
-}
-
-fun indexOfFromPlatform_(str: String, needle: String, from: Int): Int? = salvo.platform.std.core.string.indexOfFrom(str, needle, from)
+fun Str_index_of_from_platform_(str: String, needle: String, from: Int): Int? = salvo.platform.std.core.string.Str_index_of_from(str, needle, from)
 
 fun lastIndexOfPlatform_(str: String, needle: String): Int? = salvo.platform.std.core.string.lastIndexOf(str, needle)
 
@@ -1174,7 +1170,7 @@ fun trimPrefixPlatform_(str: String, prefix: String): String = salvo.platform.st
 
 fun trimSuffixPlatform_(str: String, suffix: String): String = salvo.platform.std.core.string.trimSuffix(str, suffix)
 
-fun substrPlatform_(str: String, start: Int, end: Int): String? = salvo.platform.std.core.string.substr(str, start, end)
+fun Str_substr_platform_(str: String, start: Int, end: Int): String? = salvo.platform.std.core.string.Str_substr(str, start, end)
 
 data class Span(
     val start: Int,
@@ -1193,16 +1189,16 @@ fun SpanOf_qualifies_(span: Span, str: String): Boolean {
     return (((span.start >= 0) && (span.start <= span.end)) && (span.end <= salvo.std.core.string.sizePlatform_(str)))
 }
 
-fun substr(str: String, at: Span): String {
+fun SpanOf_substr(str: String, at: Span): String {
     return kotlin.run {
-        val __pick1_: String? = salvo.std.core.string.substrPlatform_(str, at.start, at.end)
+        val __pick1_: String? = salvo.std.core.string.Str_substr_platform_(str, at.start, at.end)
         when {
             (__pick1_ != null) -> {
                 val __kept1_: String = __pick1_!!
                 __kept1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.string:363:45")
+                throw AssertionError("salvo: unreachable at std/core/string:362:45")
             }
         }
     }
@@ -1230,33 +1226,29 @@ fun parseBool(str: String): Boolean? {
     return null
 }
 
-fun fromStr__Str_StrOpt_(s: String): String? {
+fun Str_from_str(s: String): String? {
     return s
 }
 
-fun fromStr__Str_IntOpt_(s: String): Int? {
+fun Int_from_str(s: String): Int? {
     return salvo.std.core.string.parseIntPlatform_(s)
 }
 
-fun fromStr__Str_LongOpt_(s: String): Long? {
+fun Long_from_str(s: String): Long? {
     return salvo.std.core.string.parseLongPlatform_(s)
 }
 
-fun fromStr__Str_DoubleOpt_(s: String): Double? {
+fun Double_from_str(s: String): Double? {
     return salvo.std.core.string.parseDoublePlatform_(s)
 }
 
-fun fromStr__Str_BoolOpt_(s: String): Boolean? {
+fun Bool_from_str(s: String): Boolean? {
     return salvo.std.core.string.parseBool(s)
 }
 
-fun appendPlatform_(str: salvo.platform.std.core.string.MutStr, text: String) = salvo.platform.std.core.string.append(str, text)
+fun Str_append_platform_(str: salvo.platform.std.core.string.MutStr, text: String) = salvo.platform.std.core.string.Str_append(str, text)
 
-fun append(str: salvo.platform.std.core.string.MutStr, char: Char) {
-    salvo.std.core.string.appendCharPlatform_(str, char)
-}
-
-fun appendCharPlatform_(str: salvo.platform.std.core.string.MutStr, char: Char) = salvo.platform.std.core.string.appendChar(str, char)
+fun Str_append_char_platform_(str: salvo.platform.std.core.string.MutStr, char: Char) = salvo.platform.std.core.string.Str_append_char(str, char)
 
 fun setPlatform_(str: salvo.platform.std.core.string.MutStr, index: Int, chr: Char): Boolean = salvo.platform.std.core.string.set(str, index, chr)
 
@@ -1267,13 +1259,13 @@ fun isEmpty(str: String): Boolean {
 }
 
 fun repeat(str: String, n: Int): String {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>())
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Str_Mut_new(mutableListOf<String>())
     var i: Int = 0
     while (true) {
         if (!((i < n))) {
             break
         }
-        salvo.std.core.string.appendPlatform_(out, str)
+        salvo.std.core.string.Str_append_platform_(out, str)
         i = (i + 1)
     }
     return out.toString()
@@ -1292,11 +1284,11 @@ fun lines(str: String): salvo.platform.std.core.list.MutList<String> {
 }
 
 fun splitOnce(str: String, sep: String): kotlin.Pair<String, String>? {
-    val at: Int? = salvo.std.core.string.indexOfPlatform_(str, sep)
+    val at: Int? = salvo.std.core.string.Str_index_of_platform_(str, sep)
     if ((at != null)) {
         val i: Int = at!!
         val before: String = kotlin.run {
-            val __pick2_: String? = salvo.std.core.string.substrPlatform_(str, 0, i)
+            val __pick2_: String? = salvo.std.core.string.Str_substr_platform_(str, 0, i)
             when {
                 (__pick2_ != null) -> {
                     val __kept2_: String = __pick2_!!
@@ -1308,7 +1300,7 @@ fun splitOnce(str: String, sep: String): kotlin.Pair<String, String>? {
             }
         }
         val after: String = kotlin.run {
-            val __pick3_: String? = salvo.std.core.string.substrPlatform_(str, (i + salvo.std.core.string.sizePlatform_(sep)), salvo.std.core.string.sizePlatform_(str))
+            val __pick3_: String? = salvo.std.core.string.Str_substr_platform_(str, (i + salvo.std.core.string.sizePlatform_(sep)), salvo.std.core.string.sizePlatform_(str))
             when {
                 (__pick3_ != null) -> {
                     val __kept3_: String = __pick3_!!
@@ -1329,7 +1321,7 @@ fun splitLast(str: String, sep: String): kotlin.Pair<String, String>? {
     if ((at != null)) {
         val i: Int = at!!
         val before: String = kotlin.run {
-            val __pick4_: String? = salvo.std.core.string.substrPlatform_(str, 0, i)
+            val __pick4_: String? = salvo.std.core.string.Str_substr_platform_(str, 0, i)
             when {
                 (__pick4_ != null) -> {
                     val __kept4_: String = __pick4_!!
@@ -1341,7 +1333,7 @@ fun splitLast(str: String, sep: String): kotlin.Pair<String, String>? {
             }
         }
         val after: String = kotlin.run {
-            val __pick5_: String? = salvo.std.core.string.substrPlatform_(str, (i + salvo.std.core.string.sizePlatform_(sep)), salvo.std.core.string.sizePlatform_(str))
+            val __pick5_: String? = salvo.std.core.string.Str_substr_platform_(str, (i + salvo.std.core.string.sizePlatform_(sep)), salvo.std.core.string.sizePlatform_(str))
             when {
                 (__pick5_ != null) -> {
                     val __kept5_: String = __pick5_!!
@@ -1399,19 +1391,19 @@ fun main() {
     val __use__1_: salvo.std.core.console.__Platform_StdConsole_ = salvo.std.core.console.__Platform_StdConsole_()
     val __handle__2_: salvo.std.core.console.Console = __use__1_
     val good: salvo.std.core.result.Result<Int, String> = salvo.main.parseAge(36)
-    salvo.std.core.console.println__Str_(__handle__2_, salvo.main.describe(good))
+    salvo.std.core.console.Str_println(__handle__2_, salvo.main.describe(good))
     val bad: salvo.std.core.result.Result<Int, String> = salvo.main.parseAge((-1))
-    salvo.std.core.console.println__Str_(__handle__2_, salvo.main.describe(bad))
+    salvo.std.core.console.Str_println(__handle__2_, salvo.main.describe(bad))
     val precise: Precise = Precise.Yes("yes")
     if ((precise is Precise.NoStr)) {
         val preciseNostr: String = ((precise as Precise.NoStr).value as String)
-        salvo.std.core.console.println__Str_(__handle__2_, "err str: ${preciseNostr}")
+        salvo.std.core.console.Str_println(__handle__2_, "err str: ${preciseNostr}")
     } else if ((precise is Precise.Yes)) {
         val preciseYes: String = ((precise as Precise.Yes).value as String)
-        salvo.std.core.console.println__Str_(__handle__2_, "ok: ${preciseYes}")
+        salvo.std.core.console.Str_println(__handle__2_, "ok: ${preciseYes}")
     } else if ((precise is Precise.NoBool)) {
         val preciseNobool: Boolean = ((precise as Precise.NoBool).value as Boolean)
-        salvo.std.core.console.println__Str_(__handle__2_, "err bool: ${preciseNobool}")
+        salvo.std.core.console.Str_println(__handle__2_, "err bool: ${preciseNobool}")
     }
     val value: Int = when {
         (good is salvo.std.core.result.Result.Ok<*, *>) -> {
@@ -1426,7 +1418,7 @@ fun main() {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:39:17"))
         }
     }
-    salvo.std.core.console.println__Str_(__handle__2_, "value plus one is ${(value + 1)}")
+    salvo.std.core.console.Str_println(__handle__2_, "value plus one is ${(value + 1)}")
 }
 
 
@@ -2126,7 +2118,7 @@ fun <T> each(list: List<T>): Iterable<T> = list
 // [kt-option-box] A generic `T?` is built with `salvo.some`: an element that is itself `None`
 // (a `List<Int?>`'s) is a box, so it stays apart from the absent element.
 @Suppress("UNCHECKED_CAST")
-fun <T> get(list: List<T>, index: Int): T? = if (index >= 0 && index < list.size) salvo.some(list[index]) as T? else null
+fun <T> List_get(list: List<T>, index: Int): T? = if (index >= 0 && index < list.size) salvo.some(list[index]) as T? else null
 
 // [col-idx] The total read: the index was proven in range, and the element is
 // answered as it is, so a stored `null` stays a value.
@@ -2271,13 +2263,13 @@ fun size(str: String): Int = str.length
 // The UTF-8 byte count [fs-token].
 fun byteSize(str: String): Long = str.toByteArray(Charsets.UTF_8).size.toLong()
 
-fun charAt(str: String, index: Int): Char? = str.getOrNull(index)
+fun Str_char_at(str: String, index: Int): Char? = str.getOrNull(index)
 
 fun split(str: String, sep: String): MutableList<String> = str.split(sep).toMutableList()
 
-fun indexOf(str: String, needle: String): Int? = str.indexOf(needle).takeIf { it >= 0 }
+fun Str_index_of(str: String, needle: String): Int? = str.indexOf(needle).takeIf { it >= 0 }
 
-fun indexOfFrom(str: String, needle: String, from: Int): Int? =
+fun Str_index_of_from(str: String, needle: String, from: Int): Int? =
     str.indexOf(needle, from.coerceAtLeast(0)).takeIf { it >= 0 }
 
 fun lastIndexOf(str: String, needle: String): Int? = str.lastIndexOf(needle).takeIf { it >= 0 }
@@ -2300,7 +2292,7 @@ fun trimPrefix(str: String, prefix: String): String = str.removePrefix(prefix)
 
 fun trimSuffix(str: String, suffix: String): String = str.removeSuffix(suffix)
 
-fun substr(str: String, start: Int, end: Int): String? =
+fun Str_substr(str: String, start: Int, end: Int): String? =
     if (start >= 0 && end >= start && end <= str.length) str.substring(start, end) else null
 
 fun toUpper(str: String): String = str.uppercase()
@@ -2322,12 +2314,12 @@ private val decimal = Regex("[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([eE][+-]?[0-9]+
 
 fun parseDouble(str: String): Double? = if (decimal.matches(str)) str.toDoubleOrNull() else null
 
-fun append(str: MutStr, text: String) {
+fun Str_append(str: MutStr, text: String) {
     str.append(text)
 }
 
 // [str-char] One character, without making a string of it first.
-fun appendChar(str: MutStr, char: Char) {
+fun Str_append_char(str: MutStr, char: Char) {
     str.append(char)
 }
 

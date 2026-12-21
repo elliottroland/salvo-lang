@@ -3,18 +3,18 @@
 ## Overview
 
 The standard library has a small set of collections, all generic over their
-element type and all part of `std.core`, so every file sees them without an
+element type and all part of `std/core`, so every file sees them without an
 import:
 
 | Type | What it is | Module |
 |---|---|---|
-| `List<T>` | an ordered sequence, read by index and grown at the end | [std.core.list](../../lib/std/core/list.sv) |
-| `Set<T>` | distinct elements, in insertion order | [std.core.set](../../lib/std/core/set.sv) |
-| `Map<K, V>` | values by key, in insertion order | [std.core.map](../../lib/std/core/map.sv) |
-| `SortedSet<T>`, `SortedMap<K, V>` | a set and a map kept in order | [std.core.sorted](../../lib/std/core/sorted.sv) |
-| `Deque<T>` | a queue with two ends | [std.core.deque](../../lib/std/core/deque.sv) |
-| `IntBuffer`, `LongBuffer` | fixed-length runs of numbers | [std.core.buffer](../../lib/std/core/buffer.sv) |
-| `Array<T>` | an array, the fixed-size sequence a variadic parameter receives | [std.core.array](../../lib/std/core/array.sv) |
+| `List<T>` | an ordered sequence, read by index and grown at the end | [std/core/list](../../lib/std/core/list.sv) |
+| `Set<T>` | distinct elements, in insertion order | [std/core/set](../../lib/std/core/set.sv) |
+| `Map<K, V>` | values by key, in insertion order | [std/core/map](../../lib/std/core/map.sv) |
+| `SortedSet<T>`, `SortedMap<K, V>` | a set and a map kept in order | [std/core/sorted](../../lib/std/core/sorted.sv) |
+| `Deque<T>` | a queue with two ends | [std/core/deque](../../lib/std/core/deque.sv) |
+| `IntBuffer`, `LongBuffer` | fixed-length runs of numbers | [std/core/buffer](../../lib/std/core/buffer.sv) |
+| `Array<T>` | an array, the fixed-size sequence a variadic parameter receives | [std/core/array](../../lib/std/core/array.sv) |
 
 `List`, `Set` and `Map` are the everyday ones. Each is built by a constructor
 named after its type, is immutable unless it is asked for as `Mut`, and is
@@ -72,10 +72,49 @@ let seen: Mut Set<Str> = Mut Set<Str>()
 add(seen, "ada")
 ```
 
-Each of these constructors **is** a type-named function (`List`, `Set`, `Map`,
-with `Mut List`, `Mut Set` and `Mut Map` for the mutable forms):
-`List(1, 2, 3)` resolves directly to the `fn List<T>(...)` declaration in std,
-which is the one and only constructor. There is no separate lowercase builder.
+Each of these is a **type-call**: the qualifiers written before the type name a
+set, in either order, and the arguments choose among the functions that
+construct that type with those qualifiers
+([Names and modules](Names-and-Modules.md#constructors)).
+A program's own collections declare theirs as constructors, below.
+std's own are `constructor fn`s in their type's namespace, named `new` and
+`new_empty`, with a `Mut` in the path for the mutable ones: `List(1, 2, 3)` calls
+`List.new`, `List<Int>()` calls `List.new_empty`, `Mut List(1, 2)` calls
+`List.Mut.new` (which returns a `NonEmpty Mut List`, so the claim is kept) and
+`Mut List<Int>()` calls `List.Mut.new_empty`. `Map`, `Set`, `SortedSet`,
+`SortedMap` and `Mut Str` have one `new` each (its variadic tail may be empty),
+`Deque` the four of `List`, and `Heap(3, 1)` calls `Heap.new` in the
+qualifier's own namespace. The full names are ordinary functions
+(`List.Mut.new_empty<Int>()`); no caller has to write them.
+
+### Writing a constructor for a collection
+
+A collection a program declares has constructors of the same kind, so
+`Bag(1, 2, 3)` and `Mut Bag<Int>()` read as `List(1, 2, 3)` and `Mut List<Int>()`
+do:
+
+```salvo
+struct Bag<T> canbe Mut {
+    items: List<T>
+}
+
+constructor fn Bag.new<T>(first: T, ...rest: Array<T>) [] -> NonEmpty Bag<T> => !first, !rest { … }
+constructor fn Bag.new_empty<T>() [] -> Bag<T> { … }
+constructor fn Bag.Mut.new<T>(...items: Array<T>) [] -> Mut Bag<T> => !items { … }
+constructor fn Bag.from_list<T>(items: List<T>) [] -> Bag<T> => !items { … }
+
+let a = Bag(1, 2, 3)        // Bag.new
+let b = Bag<Int>()          // Bag.new_empty
+let c = Mut Bag(4)          // Bag.Mut.new
+let d = Bag(some_list)      // Bag.from_list: the more specific form wins over new
+```
+
+`Bag.new` takes a first element and the rest, so it is the non-empty form, and
+it returns a `NonEmpty` bag, which is the type of `Bag(1, 2, 3)`. A constructor
+returns the type with every qualifier of its path and may carry more. The
+forms of one path are told apart by their arguments, as overloads are, and two
+that some call fits with neither more specific are refused where they are
+declared.
 
 A map's entries are written as `key: value` *arguments*: the same `k: v` pair
 sugar any `Array<(K, V)>` variadic accepts. A `key: value` with an *identifier* key
@@ -116,11 +155,11 @@ a rule, or **converted** from another:
 ```salvo
 let squares = list_by(4, (i) -> i * i)        // [0, 1, 4, 9]
 let unique = to_set(xs)                       // duplicates collapse
-let lengths = to_map(List("ada", "grace"), (n) -> (n, size(n)))   // {ada: 3, grace: 5}
+let lengths = to_map_by(List("ada", "grace"), (n) -> (n, size(n)))   // {ada: 3, grace: 5}
 ```
 
-There are two [`to_map`](../../lib/std/core/map.sv#fn-to_map) forms: one from a
-list of pairs, and one from a list of anything plus a rule saying what key and
+There are two forms: [`to_map`](../../lib/std/core/map.sv#fn-to_map), from a
+list of pairs, and [`to_map_by`](../../lib/std/core/map.sv#fn-to_map_by), from a list of anything plus a rule saying what key and
 value each element becomes. Duplicate keys are last-wins everywhere.
 
 ## Lists
@@ -128,7 +167,7 @@ value each element becomes. Duplicate keys are last-wins everywhere.
 A [`List`](../../lib/std/core/list.sv#type-list) is read by index with `get`
 and grown at the end with `add` (on a `Mut List`). `for x in xs` walks it in
 order. The whole surface is on the
-[std.core.list](../../lib/std/core/list.sv) page; what follows is how its
+[std/core/list](../../lib/std/core/list.sv) page; what follows is how its
 operations behave.
 
 ### Taking elements out
@@ -246,15 +285,15 @@ over its own `T` writes `T !canbe Mut` too.
 A struct or a named union joins in by *having the functions*:
 
 ```salvo
-struct Point : Ordered<self> by auto, Hashed<self> by auto {
+struct Point : Ordered<self> by auto/, Hashed<self> by auto/ {
     x: Int,
     y: Int
 }
 ```
 
-[`Hashed<self> by auto`](../../lib/std/core/compare.sv#fns-hashed) writes the
+[`Hashed<self> by auto/`](../../lib/std/core/compare.sv#fns-hashed) writes the
 `hash` and `eq` that make it a `Set` element and a `Map` key;
-[`Ordered<self> by auto`](../../lib/std/core/compare.sv#fns-ordered) writes the
+[`Ordered<self> by auto/`](../../lib/std/core/compare.sv#fns-ordered) writes the
 `cmp` that gives it `<`, `<=`, `>` and `>=` and makes it a key of the sorted
 collections. Both are checked where they are written: a `canbe Mut` struct is
 refused (a value that changed while a collection held it would corrupt that
@@ -262,7 +301,7 @@ collection), and every field has to have the capability too, reported at the
 field. A `List` or a tuple compares lexicographically. See
 [Comparison, equality and hashing](Comparison-and-Hashing.md) for the whole
 story, including hand-written implementations, and
-[Compile-time functions](Compile-Time-Functions.md) for what `by auto` writes.
+[Compile-time functions](Compile-Time-Functions.md) for what `by auto/` writes.
 
 ### The identity a container is keyed by
 
@@ -364,7 +403,7 @@ says it on `add`'s behalf, in its own body (see
 
 `NonEmpty` is not only about lists. It is about anything with a `size`
 (`List`, `Set`, `Map`, `SortedSet`, `SortedMap`, `Deque`, `Str`), because it is
-**one generic qualifier**, in `std.core.nonempty`:
+**one generic qualifier**, in `std/core/nonempty`:
 
 ```salvo
 export qualifier NonEmpty<T canbe linear> for T {
@@ -454,7 +493,7 @@ is, where a `List`'s `remove_first` shifts every element after it. It is the
 collection for a mailbox, a work queue or requests waiting to be answered.
 
 ```salvo
-let jobs: Mut Deque<Str> = mut_deque_of("b")
+let jobs: Mut Deque<Str> = Mut Deque("b")
 add_last(jobs, "c")
 add_first(jobs, "a")
 let next = remove_first(jobs)      // "a", as a Str?
@@ -469,14 +508,13 @@ element itself and `replace(d, i, x)` writes in place. `for x in d` and
 `to_deque` convert. Like a list it may hold linear values: a
 `Mut Deque<Reply<Str>>` owes, and `drain` is how it ends.
 
-A deque has no type-named constructor (it is built by `deque_of` and
-`mut_deque_of`) and no `==`, hash or ordering: it is a queue to work through,
+A deque is built by `Deque(...)` and `Mut Deque(...)`, and has no `==`, hash or ordering: it is a queue to work through,
 not a value to compare or use as a key. It also has no wire form yet, so a
 message that would carry one to another node is refused.
 
 ## Buffers
 
-[std.core.buffer](../../lib/std/core/buffer.sv) has two fixed-length runs of
+[std/core/buffer](../../lib/std/core/buffer.sv) has two fixed-length runs of
 numbers, [`IntBuffer`](../../lib/std/core/buffer.sv#type-intbuffer) and
 [`LongBuffer`](../../lib/std/core/buffer.sv#type-longbuffer): the index tables
 a hash structure probes, where a `List<Int>` would box every slot on the JVM.
@@ -505,7 +543,7 @@ An array (`Array<T>`) is a fixed-size sequence, and it exists mostly for the
 *variadic* boundary: `...elems: Array<T>` is what a variadic parameter receives
 ([Lambdas and variadics](Lambdas-and-Variadics.md)). Arrays have no literal
 syntax, and `List(1, 2)` builds a list, not an array, so arrays are constructed
-by function ([std.core.array](../../lib/std/core/array.sv)). The type is
+by function ([std/core/array](../../lib/std/core/array.sv)). The type is
 written like any other container's: `Array<Mut Player>` is an array of
 mutable players, and `Array<Int>?` an optional array.
 

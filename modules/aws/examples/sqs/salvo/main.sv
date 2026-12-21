@@ -2,18 +2,18 @@
 // the generated `Sqs` effect, and two handlers that need no SDK stand in for
 // the service.
 //
-// `aws.sqs` is generated from the service's Smithy model
+// `aws/sqs` is generated from the service's Smithy model
 // (`modules/aws/codegen`). Every operation takes a `Reply` and returns at once
-// — the host implementation, `aws.sqs.host`'s `HostSqs`, answers from the
+// — the host implementation, `aws/sqs/host`'s `HostSqs`, answers from the
 // SDK's own async machinery — so a caller either parks a continuation
 // (`replyto`) or waits for the answer (`waitfor`), as it would for any actor.
 //
-// Nothing here imports `aws.sqs.host`, so the build reaches no host glue and
+// Nothing here imports `aws/sqs/host`, so the build reaches no host glue and
 // needs neither SDK: a dependency's host libraries join a build only when its
 // platform code is reached.
 
-import aws
-import aws.sqs
+import aws/
+import aws/sqs/
 
 // What a failure says, in a line.
 fn describe(e: SqsFailure) [] -> Str => e {

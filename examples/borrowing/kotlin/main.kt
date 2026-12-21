@@ -34,7 +34,7 @@ fun window(roster: List<Fighter>): Window {
 }
 
 fun peek(w: Window): Fighter? {
-    return salvo.std.core.list.getPlatform_(w.roster, w.at)
+    return salvo.std.core.list.List_get_platform_(w.roster, w.at)
 }
 
 fun heal(f: Fighter) {
@@ -133,7 +133,7 @@ fun hoist(camp: Camp, banner: String) {
 fun main() {
     val __use__1_: salvo.std.core.console.__Platform_StdConsole_ = salvo.std.core.console.__Platform_StdConsole_()
     val __handle__2_: salvo.std.core.console.Console = __use__1_
-    val roster: List<Fighter> = salvo.std.core.list.List__T_TArray_(Fighter(name = "Ada", hp = 30, energy = 4), mutableListOf<Fighter>(Fighter(name = "Bo", hp = 8, energy = 9)))
+    val roster: List<Fighter> = salvo.std.core.list.List_new(Fighter(name = "Ada", hp = 30, energy = 4), mutableListOf<Fighter>(Fighter(name = "Bo", hp = 8, energy = 9)))
     val ada: Fighter = kotlin.run {
         val __pick2_: Fighter? = salvo.main.named(roster, "Ada")
         when {
@@ -146,13 +146,13 @@ fun main() {
             }
         }
     }
-    salvo.std.core.console.println__Str_(__handle__2_, "1. found ${ada.name}, hp ${ada.hp}")
+    salvo.std.core.console.Str_println(__handle__2_, "1. found ${ada.name}, hp ${ada.hp}")
     val names: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
     salvo.std.core.list.addPlatform_(names, ada.name)
-    salvo.std.core.console.println__Str_(__handle__2_, "1. copied out ${salvo.std.core.list.toStr(names, { __a0_ -> __a0_ })}")
+    salvo.std.core.console.Str_println(__handle__2_, "1. copied out ${salvo.std.core.list.toStr(names, { __a0_ -> __a0_ })}")
     var w: Window = salvo.main.window(roster)
     w.at = 1
-    salvo.std.core.console.println__Str_(__handle__2_, "1. window at ${w.at}: ${kotlin.run {
+    salvo.std.core.console.Str_println(__handle__2_, "1. window at ${w.at}: ${kotlin.run {
         val __proj__3_: Fighter = kotlin.run {
             val __pick3_: Fighter? = salvo.main.peek(w)
             when {
@@ -168,17 +168,17 @@ fun main() {
         __proj__3_.name
     }}")
     val pass: salvo.std.core.list.ListIter<Fighter> = salvo.std.core.list.iter(roster)
-    val standing: salvo.platform.std.core.list.MutList<Fighter> = salvo.std.core.seq.filter__It_Fn_(Unit, pass, fun(__leff0_: Unit, f: Fighter): Boolean {
+    val standing: salvo.platform.std.core.list.MutList<Fighter> = salvo.std.core.seq.filter(Unit, pass, fun(__leff0_: Unit, f: Fighter): Boolean {
         return (f.hp > 10)
     }, fun(__fx0_: Unit, __a0_: salvo.std.core.list.ListIter<Fighter>): Fighter? {
-        return salvo.std.core.list.next__ListIter_(__a0_)
+        return salvo.std.core.list.ListIter_next(__a0_)
     })
-    salvo.std.core.console.println__Str_(__handle__2_, "1. ${salvo.std.core.list.sizePlatform_(standing)} of ${salvo.std.core.list.sizePlatform_(roster)} still standing")
-    val bench: salvo.platform.std.core.list.MutList<Fighter> = salvo.std.core.list.Mut_List(Fighter(name = "Cy", hp = 12, energy = 2), mutableListOf<Fighter>())
+    salvo.std.core.console.Str_println(__handle__2_, "1. ${salvo.std.core.list.sizePlatform_(standing)} of ${salvo.std.core.list.sizePlatform_(roster)} still standing")
+    val bench: salvo.platform.std.core.list.MutList<Fighter> = salvo.std.core.list.List_Mut_new(Fighter(name = "Cy", hp = 12, energy = 2), mutableListOf<Fighter>())
     salvo.std.core.list.addPlatform_(bench, Fighter(name = "Dee", hp = 6, energy = 7))
-    salvo.std.core.console.println__Str_(__handle__2_, "2. bench ${salvo.std.core.list.sizePlatform_(bench)}, front ${kotlin.run {
+    salvo.std.core.console.Str_println(__handle__2_, "2. bench ${salvo.std.core.list.sizePlatform_(bench)}, front ${kotlin.run {
         val __proj__4_: Fighter = kotlin.run {
-            val __pick4_: Fighter? = salvo.std.core.list.getPlatform_(bench, 0)
+            val __pick4_: Fighter? = salvo.std.core.list.List_get_platform_(bench, 0)
             when {
                 (__pick4_ != null) -> {
                     val __kept4_: Fighter = __pick4_!!
@@ -191,9 +191,9 @@ fun main() {
         }
         __proj__4_.name
     }} (a reading, not a handle)")
-    val squad: List<Fighter> = salvo.std.core.list.List__T_TArray_(Fighter(name = "Ada", hp = 30, energy = 4), mutableListOf<Fighter>(Fighter(name = "Bo", hp = 8, energy = 9)))
+    val squad: List<Fighter> = salvo.std.core.list.List_new(Fighter(name = "Ada", hp = 30, energy = 4), mutableListOf<Fighter>(Fighter(name = "Bo", hp = 8, energy = 9)))
     var boss: Fighter = kotlin.run {
-        val __pick5_: Fighter? = salvo.std.core.list.getPlatform_(squad, 0)
+        val __pick5_: Fighter? = salvo.std.core.list.List_get_platform_(squad, 0)
         when {
             (__pick5_ != null) -> {
                 val __kept5_: Fighter = __pick5_!!
@@ -207,9 +207,9 @@ fun main() {
     boss.hp = (boss.hp + 1)
     val n: Int = salvo.std.core.list.sizePlatform_(squad)
     boss.hp = (boss.hp + n)
-    salvo.std.core.console.println__Str_(__handle__2_, "2. ${kotlin.run {
+    salvo.std.core.console.Str_println(__handle__2_, "2. ${kotlin.run {
         val __proj__5_: Fighter = kotlin.run {
-            val __pick6_: Fighter? = salvo.std.core.list.getPlatform_(squad, 0)
+            val __pick6_: Fighter? = salvo.std.core.list.List_get_platform_(squad, 0)
             when {
                 (__pick6_ != null) -> {
                     val __kept6_: Fighter = __pick6_!!
@@ -223,7 +223,7 @@ fun main() {
         __proj__5_.name
     }} at ${kotlin.run {
         val __proj__6_: Fighter = kotlin.run {
-            val __pick7_: Fighter? = salvo.std.core.list.getPlatform_(squad, 0)
+            val __pick7_: Fighter? = salvo.std.core.list.List_get_platform_(squad, 0)
             when {
                 (__pick7_ != null) -> {
                     val __kept7_: Fighter = __pick7_!!
@@ -248,10 +248,10 @@ fun main() {
             }
         }
     })
-    salvo.main.rallyAt(squad, 1, { __a0_, __a1_ -> salvo.std.core.list.getPlatform_(__a0_, __a1_) })
-    salvo.std.core.console.println__Str_(__handle__2_, "2. after the searches: ${kotlin.run {
+    salvo.main.rallyAt(squad, 1, { __a0_, __a1_ -> salvo.std.core.list.List_get_platform_(__a0_, __a1_) })
+    salvo.std.core.console.Str_println(__handle__2_, "2. after the searches: ${kotlin.run {
         val __proj__7_: Fighter = kotlin.run {
-            val __pick9_: Fighter? = salvo.std.core.list.getPlatform_(squad, 0)
+            val __pick9_: Fighter? = salvo.std.core.list.List_get_platform_(squad, 0)
             when {
                 (__pick9_ != null) -> {
                     val __kept9_: Fighter = __pick9_!!
@@ -265,7 +265,7 @@ fun main() {
         __proj__7_.hp
     }} ${kotlin.run {
         val __proj__8_: Fighter = kotlin.run {
-            val __pick10_: Fighter? = salvo.std.core.list.getPlatform_(squad, 1)
+            val __pick10_: Fighter? = salvo.std.core.list.List_get_platform_(squad, 1)
             when {
                 (__pick10_ != null) -> {
                     val __kept10_: Fighter = __pick10_!!
@@ -281,7 +281,7 @@ fun main() {
     val i: Int = 0
     val j: Int = 1
     var a: Fighter = kotlin.run {
-        val __pick11_: Fighter? = salvo.std.core.list.getPlatform_(squad, i)
+        val __pick11_: Fighter? = salvo.std.core.list.List_get_platform_(squad, i)
         when {
             (__pick11_ != null) -> {
                 val __kept11_: Fighter = __pick11_!!
@@ -293,7 +293,7 @@ fun main() {
         }
     }
     var d: Fighter = kotlin.run {
-        val __pick12_: Fighter? = salvo.std.core.list.getPlatform_(squad, j)
+        val __pick12_: Fighter? = salvo.std.core.list.List_get_platform_(squad, j)
         when {
             (__pick12_ != null) -> {
                 val __kept12_: Fighter = __pick12_!!
@@ -316,17 +316,17 @@ fun main() {
             salvo.std.core.list.update(Unit, squad, i, fun(__leff0_: Unit, f: Fighter) {
                 f.energy = (f.energy + 1)
             })
-            salvo.std.core.console.println__Str_(__handle__2_, "3. ${kotlin.run {
-                val __proj__9_: Fighter = salvo.std.core.list.get(squad, i)
+            salvo.std.core.console.Str_println(__handle__2_, "3. ${kotlin.run {
+                val __proj__9_: Fighter = salvo.std.core.list.Idx_get(squad, i)
                 __proj__9_.energy
             }} ${kotlin.run {
-                val __proj__10_: Fighter = salvo.std.core.list.get(squad, j)
+                val __proj__10_: Fighter = salvo.std.core.list.Idx_get(squad, j)
                 __proj__10_.energy
             }} (total reads: `Idx` survived)")
         }
     }
     salvo.main.strike(squad, kotlin.run {
-        val __pick13_: Fighter? = salvo.std.core.list.getPlatform_(squad, i)
+        val __pick13_: Fighter? = salvo.std.core.list.List_get_platform_(squad, i)
         when {
             (__pick13_ != null) -> {
                 val __kept13_: Fighter = __pick13_!!
@@ -337,7 +337,7 @@ fun main() {
             }
         }
     }, kotlin.run {
-        val __pick14_: Fighter? = salvo.std.core.list.getPlatform_(squad, j)
+        val __pick14_: Fighter? = salvo.std.core.list.List_get_platform_(squad, j)
         when {
             (__pick14_ != null) -> {
                 val __kept14_: Fighter = __pick14_!!
@@ -349,7 +349,7 @@ fun main() {
         }
     })
     salvo.main.strike(squad, kotlin.run {
-        val __pick15_: Fighter? = salvo.std.core.list.getPlatform_(squad, i)
+        val __pick15_: Fighter? = salvo.std.core.list.List_get_platform_(squad, i)
         when {
             (__pick15_ != null) -> {
                 val __kept15_: Fighter = __pick15_!!
@@ -360,7 +360,7 @@ fun main() {
             }
         }
     }, kotlin.run {
-        val __pick16_: Fighter? = salvo.std.core.list.getPlatform_(squad, i)
+        val __pick16_: Fighter? = salvo.std.core.list.List_get_platform_(squad, i)
         when {
             (__pick16_ != null) -> {
                 val __kept16_: Fighter = __pick16_!!
@@ -371,9 +371,9 @@ fun main() {
             }
         }
     })
-    salvo.std.core.console.println__Str_(__handle__2_, "4. ${kotlin.run {
+    salvo.std.core.console.Str_println(__handle__2_, "4. ${kotlin.run {
         val __proj__11_: Fighter = kotlin.run {
-            val __pick17_: Fighter? = salvo.std.core.list.getPlatform_(squad, 0)
+            val __pick17_: Fighter? = salvo.std.core.list.List_get_platform_(squad, 0)
             when {
                 (__pick17_ != null) -> {
                     val __kept17_: Fighter = __pick17_!!
@@ -387,7 +387,7 @@ fun main() {
         __proj__11_.hp
     }} hp / ${kotlin.run {
         val __proj__12_: Fighter = kotlin.run {
-            val __pick18_: Fighter? = salvo.std.core.list.getPlatform_(squad, 0)
+            val __pick18_: Fighter? = salvo.std.core.list.List_get_platform_(squad, 0)
             when {
                 (__pick18_ != null) -> {
                     val __kept18_: Fighter = __pick18_!!
@@ -400,9 +400,9 @@ fun main() {
         }
         __proj__12_.energy
     }} energy after striking itself")
-    val team: Squad = Squad(banner = "Red", members = salvo.std.core.list.List__T_TArray_(Fighter(name = "Cy", hp = 12, energy = 2), mutableListOf<Fighter>(Fighter(name = "Dee", hp = 6, energy = 7))))
+    val team: Squad = Squad(banner = "Red", members = salvo.std.core.list.List_new(Fighter(name = "Cy", hp = 12, energy = 2), mutableListOf<Fighter>(Fighter(name = "Dee", hp = 6, energy = 7))))
     salvo.main.rotate(team.members, kotlin.run {
-        val __pick19_: Fighter? = salvo.std.core.list.getPlatform_(team.members, i)
+        val __pick19_: Fighter? = salvo.std.core.list.List_get_platform_(team.members, i)
         when {
             (__pick19_ != null) -> {
                 val __kept19_: Fighter = __pick19_!!
@@ -413,7 +413,7 @@ fun main() {
             }
         }
     }, kotlin.run {
-        val __pick20_: Fighter? = salvo.std.core.list.getPlatform_(team.members, j)
+        val __pick20_: Fighter? = salvo.std.core.list.List_get_platform_(team.members, j)
         when {
             (__pick20_ != null) -> {
                 val __kept20_: Fighter = __pick20_!!
@@ -424,9 +424,9 @@ fun main() {
             }
         }
     })
-    salvo.std.core.console.println__Str_(__handle__2_, "4. ${team.banner}: ${kotlin.run {
+    salvo.std.core.console.Str_println(__handle__2_, "4. ${team.banner}: ${kotlin.run {
         val __proj__13_: Fighter = kotlin.run {
-            val __pick21_: Fighter? = salvo.std.core.list.getPlatform_(team.members, 0)
+            val __pick21_: Fighter? = salvo.std.core.list.List_get_platform_(team.members, 0)
             when {
                 (__pick21_ != null) -> {
                     val __kept21_: Fighter = __pick21_!!
@@ -440,7 +440,7 @@ fun main() {
         __proj__13_.energy
     }} ${kotlin.run {
         val __proj__14_: Fighter = kotlin.run {
-            val __pick22_: Fighter? = salvo.std.core.list.getPlatform_(team.members, 1)
+            val __pick22_: Fighter? = salvo.std.core.list.List_get_platform_(team.members, 1)
             when {
                 (__pick22_ != null) -> {
                     val __kept22_: Fighter = __pick22_!!
@@ -453,11 +453,11 @@ fun main() {
         }
         __proj__14_.energy
     }}")
-    val camp: Camp = Camp(supplies = 10, banners = salvo.std.core.list.Mut_List("red", mutableListOf<String>()))
+    val camp: Camp = Camp(supplies = 10, banners = salvo.std.core.list.List_Mut_new("red", mutableListOf<String>()))
     val banners: salvo.platform.std.core.list.MutList<String> = camp.banners
     salvo.main.spend(camp, 3)
-    salvo.std.core.console.println__Str_(__handle__2_, "5. supplies ${camp.supplies}, banners ${salvo.std.core.list.toStr(banners, { __a0_ -> __a0_ })}")
+    salvo.std.core.console.Str_println(__handle__2_, "5. supplies ${camp.supplies}, banners ${salvo.std.core.list.toStr(banners, { __a0_ -> __a0_ })}")
     salvo.main.hoist(camp, "blue")
-    salvo.std.core.console.println__Str_(__handle__2_, "5. banners ${salvo.std.core.list.toStr((camp.banners as salvo.platform.std.core.list.MutList<String>), { __a0_ -> __a0_ })}")
+    salvo.std.core.console.Str_println(__handle__2_, "5. banners ${salvo.std.core.list.toStr((camp.banners as salvo.platform.std.core.list.MutList<String>), { __a0_ -> __a0_ })}")
 }
 

@@ -134,7 +134,7 @@ fn main() -> None {
     let _m = size(by_player)
     let hurt = filter(squad, (p) -> p.hp < 5)
     //~ error[generic-canbe-mut:binds-mut]
-    let _k = to_map(hurt, (p) -> (p, 1))
+    let _k = to_map_by(hurt, (p) -> (p, 1))
 }
 
 //--- not_canbe_takes_only_mut
@@ -165,7 +165,7 @@ qualifier Member<T !canbe Mut>(set: Set<T>) for T {
 struct Bag<T !canbe Mut> { items: Set<T> }
 
 //~ error[generic-canbe-mut:not-declared]
-fn Bag<T>() -> Bag<T> {
+constructor fn Bag.new_empty<T>() -> Bag<T> {
     //~ warning[assert-fn:todo]
     return todo!()
 }
@@ -663,22 +663,22 @@ fn squads(s: Set<Squad>) -> Int => s { return size(s) }
 
 fn plain_boxes(s: Set<Box<Player>>) -> Int => s { return size(s) }
 
-fn hash(t: Team) [] -> Long {
+fn Team.hash(t: Team) [] -> Long {
     return hash(t.captain.hp)
 }
 
-fn eq(a: Team, b: Team) [] -> Bool {
+fn Team.eq(a: Team, b: Team) [] -> Bool {
     return a.captain.hp == b.captain.hp
 }
 
-fn hash(l: League) [] -> Long { return 1 }
-fn eq(a: League, b: League) [] -> Bool { return true }
-fn hash(r: Roster) [] -> Long { return 1 }
-fn eq(a: Roster, b: Roster) [] -> Bool { return true }
-fn hash(s: Squad) [] -> Long { return 1 }
-fn eq(a: Squad, b: Squad) [] -> Bool { return true }
-fn hash<T>(b: Box<T>) [] -> Long => b { return 1 }
-fn eq<T>(a: Box<T>, b: Box<T>) [] -> Bool => a, b { return true }
+fn League.hash(l: League) [] -> Long { return 1 }
+fn League.eq(a: League, b: League) [] -> Bool { return true }
+fn Roster.hash(r: Roster) [] -> Long { return 1 }
+fn Roster.eq(a: Roster, b: Roster) [] -> Bool { return true }
+fn Squad.hash(s: Squad) [] -> Long { return 1 }
+fn Squad.eq(a: Squad, b: Squad) [] -> Bool { return true }
+fn Box.hash<T>(b: Box<T>) [] -> Long => b { return 1 }
+fn Box.eq<T>(a: Box<T>, b: Box<T>) [] -> Bool => a, b { return true }
 
 // The program that would corrupt the set: the write through the key's
 // field is accepted, so the set is refused where it is made.

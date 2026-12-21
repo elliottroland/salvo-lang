@@ -48,6 +48,8 @@ pub fn is_projection(name: &str) -> bool {
 /// step, a run of the root's elements that each backend writes as its own
 /// range, so their results are positions though no Salvo body answers them.
 pub fn is_intrinsic_locator(module: &str, name: &str) -> bool {
+    // A namespaced locator (`Mut.range_step`) is read by its last segment.
+    let name = name.rsplit('.').next().unwrap_or(name);
     match module {
         "std.core.list" => name == crate::known::SLICE_FN,
         "std.core.array" => name == crate::known::RANGE_STEP_FN,
@@ -59,24 +61,10 @@ pub fn is_intrinsic_locator(module: &str, name: &str) -> bool {
 /// in the roots its results leave unwritten.
 pub fn lower(module: &mut Module, path: &str) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
-    let struct_generics: Vec<(String, Vec<String>)> = module
-        .items
-        .iter()
-        .filter_map(|it| match it {
-            Item::Struct(s) => Some((s.name.name.clone(), names(&s.generics))),
-            Item::Type(t) => Some((t.name.name.clone(), Vec::new())),
-            _ => None,
-        })
-        .collect();
     for item in &mut module.items {
         match item {
             Item::Fn(f) => {
-                let mut generics = names(&f.generics);
-                if let Some(owner) = &f.scoped_to {
-                    if let Some((_, gs)) = struct_generics.iter().find(|(n, _)| *n == owner.name) {
-                        generics.extend(gs.iter().cloned());
-                    }
-                }
+                let generics = names(&f.generics);
                 // [platform-proj] A host, std's or a program's, answers
                 // positions as a Salvo fn's body does; an intrinsic is a
                 // reader but for the intrinsic locators.
@@ -109,7 +97,7 @@ pub fn lower(module: &mut Module, path: &str) -> Vec<Diagnostic> {
             }
             Item::Qualifier(q) => {
                 let outer = names(&q.generics);
-                for m in &mut q.fns {
+                if let Some(m) = &mut q.qualifies {
                     let mut generics = outer.clone();
                     generics.extend(names(&m.generics));
                     lower_fn(m, &generics, false, &mut diags);

@@ -6,9 +6,9 @@
 //--- an_over_branch_takes_the_arm_overload
 type Verdict = Good Int | Bad Str
 
-fn f(x: Verdict.Good) [] -> Int { return 1 }
-fn f(x: Int) [] -> Str { return "int" }
-fn f(x: Str) [] -> Int { return 2 }
+fn Verdict.Good.f(x: Verdict.Good) [] -> Int { return 1 }
+fn Int.f(x: Int) [] -> Str { return "int" }
+fn Str.f(x: Str) [] -> Int { return 2 }
 
 fn calls(v: Verdict) [] -> Int => !v {
     let n = f(v) over *
@@ -20,8 +20,8 @@ fn calls(v: Verdict) [] -> Int => !v {
 //--- a_binding_is_the_payload_and_the_narrowed_name_the_arm
 type Verdict = Good Int | Bad Str
 
-fn f(x: Verdict.Good) [] -> Int { return 1 }
-fn f(x: Int) [] -> Str { return "int" }
+fn Verdict.Good.f(x: Verdict.Good) [] -> Int { return 1 }
+fn Int.f(x: Int) [] -> Str { return "int" }
 
 fn calls(v: Verdict) [] -> Str => !v {
     return when v {
@@ -49,8 +49,8 @@ fn dots(v: Verdict) [] -> Int => !v {
 //--- a_plain_value_takes_the_overload_that_needs_no_lift
 type Verdict = Good Int | Bad Str
 
-fn f(x: Verdict.Good) [] -> Int { return 1 }
-fn f(x: Int) [] -> Str { return "int" }
+fn Verdict.Good.f(x: Verdict.Good) [] -> Int { return 1 }
+fn Int.f(x: Int) [] -> Str { return "int" }
 
 fn calls(n: Int) [] -> Str {
     return f(n)

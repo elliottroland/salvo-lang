@@ -428,7 +428,7 @@ class Gathering : Gather {
     val __mailboxCapacity_: Int = 16
     var __addr_: Int? = null
     val __parked_: MutableMap<Long, __Cont_Gathering_> = kotlin.collections.mutableMapOf()
-    var pending: salvo.platform.std.core.deque.MutDeque<salvo.SalvoReply> = salvo.std.core.deque.mutDequeOf()
+    var pending: salvo.platform.std.core.deque.MutDeque<salvo.SalvoReply> = salvo.std.core.deque.Deque_Mut_new_empty()
     var left: Int = 0
     var total: Int = 0
     override fun scatter(word: String, members: List<Int>, out: salvo.SalvoReply) {
@@ -581,7 +581,7 @@ class Racing : Race {
     val __mailboxCapacity_: Int = 16
     var __addr_: Int? = null
     val __parked_: MutableMap<Long, __Cont_Racing_> = kotlin.collections.mutableMapOf()
-    var pending: salvo.platform.std.core.deque.MutDeque<salvo.SalvoReply> = salvo.std.core.deque.mutDequeOf()
+    var pending: salvo.platform.std.core.deque.MutDeque<salvo.SalvoReply> = salvo.std.core.deque.Deque_Mut_new_empty()
     override fun race(key: String, members: List<Int>, out: salvo.SalvoReply) {
         salvo.std.core.deque.addLastPlatform_(pending, out)
         for (m in salvo.platform.std.core.list.each(members)) {
@@ -686,7 +686,7 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
         }
         val parts: salvo.platform.std.core.list.MutList<String> = salvo.std.core.string.splitPlatform_(answer, ":")
         salvo.std.core.list.addPlatform_(shards, kotlin.run {
-            val __pick1_: String? = salvo.std.core.list.getPlatform_(parts, 0)
+            val __pick1_: String? = salvo.std.core.list.List_get_platform_(parts, 0)
             when {
                 (__pick1_ != null) -> {
                     val __kept1_: String = __pick1_!!
@@ -697,8 +697,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
                 }
             }
         })
-        salvo.std.core.console.println__Str_(console_, "  ${sku}: ${kotlin.run {
-            val __pick2_: String? = salvo.std.core.list.getPlatform_(parts, 1)
+        salvo.std.core.console.Str_println(console_, "  ${sku}: ${kotlin.run {
+            val __pick2_: String? = salvo.std.core.list.List_get_platform_(parts, 1)
             when {
                 (__pick2_ != null) -> {
                     val __kept2_: String = __pick2_!!
@@ -710,8 +710,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
             }
         }} reserved on its shard so far")
     }
-    salvo.std.core.console.println__Str_(console_, "  apple and apple on one shard: ${((kotlin.run {
-        val __pick3_: String? = salvo.std.core.list.getPlatform_(shards, 0)
+    salvo.std.core.console.Str_println(console_, "  apple and apple on one shard: ${((kotlin.run {
+        val __pick3_: String? = salvo.std.core.list.List_get_platform_(shards, 0)
         when {
             (__pick3_ != null) -> {
                 val __kept3_: String = __pick3_!!
@@ -722,7 +722,7 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
             }
         }
     }) == (kotlin.run {
-        val __pick4_: String? = salvo.std.core.list.getPlatform_(shards, 2)
+        val __pick4_: String? = salvo.std.core.list.List_get_platform_(shards, 2)
         when {
             (__pick4_ != null) -> {
                 val __kept4_: String = __pick4_!!
@@ -733,8 +733,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
             }
         }
     }))}")
-    salvo.std.core.console.println__Str_(console_, "  apple and fig on one shard: ${((kotlin.run {
-        val __pick5_: String? = salvo.std.core.list.getPlatform_(shards, 0)
+    salvo.std.core.console.Str_println(console_, "  apple and fig on one shard: ${((kotlin.run {
+        val __pick5_: String? = salvo.std.core.list.List_get_platform_(shards, 0)
         when {
             (__pick5_ != null) -> {
                 val __kept5_: String = __pick5_!!
@@ -745,7 +745,7 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
             }
         }
     }) == (kotlin.run {
-        val __pick6_: String? = salvo.std.core.list.getPlatform_(shards, 3)
+        val __pick6_: String? = salvo.std.core.list.List_get_platform_(shards, 3)
         when {
             (__pick6_ != null) -> {
                 val __kept6_: String = __pick6_!!
@@ -756,8 +756,8 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
             }
         }
     }))}")
-    salvo.std.core.console.println__Str_(console_, "  apple and pear on one shard: ${((kotlin.run {
-        val __pick7_: String? = salvo.std.core.list.getPlatform_(shards, 0)
+    salvo.std.core.console.Str_println(console_, "  apple and pear on one shard: ${((kotlin.run {
+        val __pick7_: String? = salvo.std.core.list.List_get_platform_(shards, 0)
         when {
             (__pick7_ != null) -> {
                 val __kept7_: String = __pick7_!!
@@ -768,7 +768,7 @@ fun checkout(inventory_: Inventory, console_: salvo.std.core.console.Console, sk
             }
         }
     }) == (kotlin.run {
-        val __pick8_: String? = salvo.std.core.list.getPlatform_(shards, 1)
+        val __pick8_: String? = salvo.std.core.list.List_get_platform_(shards, 1)
         when {
             (__pick8_ != null) -> {
                 val __kept8_: String = __pick8_!!
@@ -805,14 +805,14 @@ fun twoIds(leader_: salvo.std.net.Leader, console_: salvo.std.core.console.Conso
     val __use__1_: Elected__Sequencer_ = Elected__Sequencer_(group = seq, config = salvo.std.net.defaultRouteConfig(), leader_)
     val __lock___use__1__ = java.util.concurrent.locks.ReentrantLock()
     val __handle__2_: Sequencer = __Mon_Sequencer_(__use__1_, __lock___use__1__)
-    salvo.std.core.console.println__Str_(console_, "  ${salvo.main.freshId(__handle__2_)} ${salvo.main.freshId(__handle__2_)}")
+    salvo.std.core.console.Str_println(console_, "  ${salvo.main.freshId(__handle__2_)} ${salvo.main.freshId(__handle__2_)}")
 }
 
 fun shop(console_: salvo.std.core.console.Console, stock: Int) {
     val __use__1_: Sharded__Inventory_ = Sharded__Inventory_(group = stock, config = salvo.std.net.defaultRouteConfig(), key = ::key)
     val __lock___use__1__ = java.util.concurrent.locks.ReentrantLock()
     val __handle__2_: Inventory = __Mon_Inventory_(__use__1_, __lock___use__1__)
-    salvo.main.checkout(__handle__2_, console_, salvo.std.core.list.List__T_TArray_("apple", mutableListOf<String>("pear", "apple", "fig", "pear")))
+    salvo.main.checkout(__handle__2_, console_, salvo.std.core.list.List_new("apple", mutableListOf<String>("pear", "apple", "fig", "pear")))
 }
 
 interface Boot {
@@ -866,13 +866,13 @@ class Booting(private val at: salvo.std.net.NodeEndpoint, private val all: List<
         val p: Int = salvo.std.core.actor.pool(1)
         val group: Int = kotlin.run { val __h_ = salvo.std.net.StaticNodeGroup(name = "cluster", all = all, __dep0_); val __a_ = salvo.SalvoSched.spawn(p, __h_.__mailboxCapacity_, salvo.std.net.__Actor_StaticNodeGroup_(__h_), salvo.std.net.__Actor_StaticNodeGroup_.__DECODE_); salvo.SalvoSched.send(__a_, salvo.std.net.__Priv_StaticNodeGroup_.Init); __a_ }
         nodes = group
-        val seq: Int = salvo.std.net.actorGroup__Eff_(group, {  -> salvo.std.net.Protocol("Sequencer", __PROTO_Sequencer_) })
+        val seq: Int = salvo.std.net.actorGroup(group, {  -> salvo.std.net.Protocol("Sequencer", __PROTO_Sequencer_) })
         val mine: Int = kotlin.run { val __h_ = Sequencing(who = "b"); val __a_ = salvo.SalvoSched.spawn(p, __h_.__mailboxCapacity_, __Actor_Sequencing_(__h_), __Actor_Sequencing_.__DECODE_); salvo.SalvoSched.sendWire(seq, salvo.std.net.__Msg_ActorGroup_.Join(__a_), salvo.std.net.__PROTO_ActorGroup_, salvo.std.net.__Codec___Msg_ActorGroup__); __a_ }
-        val stock: Int = salvo.std.net.actorGroup__Eff_(group, {  -> salvo.std.net.Protocol("Inventory", __PROTO_Inventory_) })
+        val stock: Int = salvo.std.net.actorGroup(group, {  -> salvo.std.net.Protocol("Inventory", __PROTO_Inventory_) })
         kotlin.run { val __h_ = Stocking(shard = "shard-b"); val __a_ = salvo.SalvoSched.spawn(p, __h_.__mailboxCapacity_, __Actor_Stocking_(__h_), __Actor_Stocking_.__DECODE_); salvo.SalvoSched.sendWire(stock, salvo.std.net.__Msg_ActorGroup_.Join(__a_), salvo.std.net.__PROTO_ActorGroup_, salvo.std.net.__Codec___Msg_ActorGroup__); __a_ }
-        val index: Int = salvo.std.net.actorGroup__Eff_(group, {  -> salvo.std.net.Protocol("Search", __PROTO_Search_) })
-        kotlin.run { val __h_ = Indexing(words = salvo.std.core.list.List__T_TArray_("salvo", mutableListOf<String>("actors", "salvo", "nodes"))); val __a_ = salvo.SalvoSched.spawn(p, __h_.__mailboxCapacity_, __Actor_Indexing_(__h_), __Actor_Indexing_.__DECODE_); salvo.SalvoSched.sendWire(index, salvo.std.net.__Msg_ActorGroup_.Join(__a_), salvo.std.net.__PROTO_ActorGroup_, salvo.std.net.__Codec___Msg_ActorGroup__); __a_ }
-        val looks: Int = salvo.std.net.actorGroup__Eff_(group, {  -> salvo.std.net.Protocol("Lookup", __PROTO_Lookup_) })
+        val index: Int = salvo.std.net.actorGroup(group, {  -> salvo.std.net.Protocol("Search", __PROTO_Search_) })
+        kotlin.run { val __h_ = Indexing(words = salvo.std.core.list.List_new("salvo", mutableListOf<String>("actors", "salvo", "nodes"))); val __a_ = salvo.SalvoSched.spawn(p, __h_.__mailboxCapacity_, __Actor_Indexing_(__h_), __Actor_Indexing_.__DECODE_); salvo.SalvoSched.sendWire(index, salvo.std.net.__Msg_ActorGroup_.Join(__a_), salvo.std.net.__PROTO_ActorGroup_, salvo.std.net.__Codec___Msg_ActorGroup__); __a_ }
+        val looks: Int = salvo.std.net.actorGroup(group, {  -> salvo.std.net.Protocol("Lookup", __PROTO_Lookup_) })
         val timer: Int = kotlin.run { val __h_ = salvo.std.time.DefaultTimer(); val __a_ = salvo.SalvoSched.spawn(p, __h_.__mailboxCapacity_, salvo.std.time.__Actor_DefaultTimer_(__h_), salvo.std.time.__Actor_DefaultTimer_.__DECODE_); __a_ }
         kotlin.run { val __h_ = SlowLooking(who = "b (slow)", timer = timer); val __a_ = salvo.SalvoSched.spawn(p, __h_.__mailboxCapacity_, __Actor_SlowLooking_(__h_), __Actor_SlowLooking_.__DECODE_); salvo.SalvoSched.sendWire(looks, salvo.std.net.__Msg_ActorGroup_.Join(__a_), salvo.std.net.__PROTO_ActorGroup_, salvo.std.net.__Codec___Msg_ActorGroup__); __a_ }
         salvo.SalvoSched.replyWire(done, mine, salvo.EffCodec)
@@ -939,20 +939,20 @@ fun main() {
     val __handle__2_: salvo.std.core.console.Console = __use__1_
     val a: salvo.std.net.NodeEndpoint = salvo.std.net.NodeEndpoint(host = "a", port = 1)
     val b: salvo.std.net.NodeEndpoint = salvo.std.net.NodeEndpoint(host = "b", port = 1)
-    val all: List<salvo.std.net.NodeEndpoint> = salvo.std.core.list.List__T_TArray_(a, mutableListOf<salvo.std.net.NodeEndpoint>(b))
+    val all: List<salvo.std.net.NodeEndpoint> = salvo.std.core.list.List_new(a, mutableListOf<salvo.std.net.NodeEndpoint>(b))
     val network: Int = kotlin.run { val __h_ = salvo.std.net.MemNetwork(); val __a_ = salvo.SalvoSched.spawn(salvo.std.core.actor.pool(1), __h_.__mailboxCapacity_, salvo.std.net.__Actor_MemNetwork_(__h_), salvo.std.net.__Actor_MemNetwork_.__DECODE_); __a_ }
     val __use__3_: salvo.std.net.MemTransport = salvo.std.net.MemTransport(me = a, net = network)
     val __lock___use__3__ = java.util.concurrent.locks.ReentrantLock()
     val __handle__4_: salvo.std.net.Transport = salvo.std.net.__Mon_Transport_(__use__3_, __lock___use__3__)
     val p: Int = salvo.std.core.actor.pool(2)
     val nodes: Int = kotlin.run { val __h_ = salvo.std.net.StaticNodeGroup(name = "cluster", all = all, __handle__4_); val __a_ = salvo.SalvoSched.spawn(p, __h_.__mailboxCapacity_, salvo.std.net.__Actor_StaticNodeGroup_(__h_), salvo.std.net.__Actor_StaticNodeGroup_.__DECODE_); salvo.SalvoSched.send(__a_, salvo.std.net.__Priv_StaticNodeGroup_.Init); __a_ }
-    val seq: Int = salvo.std.net.actorGroup__Eff_(nodes, {  -> salvo.std.net.Protocol("Sequencer", __PROTO_Sequencer_) })
+    val seq: Int = salvo.std.net.actorGroup(nodes, {  -> salvo.std.net.Protocol("Sequencer", __PROTO_Sequencer_) })
     kotlin.run { val __h_ = Sequencing(who = "a"); val __a_ = salvo.SalvoSched.spawn(p, __h_.__mailboxCapacity_, __Actor_Sequencing_(__h_), __Actor_Sequencing_.__DECODE_); salvo.SalvoSched.sendWire(seq, salvo.std.net.__Msg_ActorGroup_.Join(__a_), salvo.std.net.__PROTO_ActorGroup_, salvo.std.net.__Codec___Msg_ActorGroup__); __a_ }
-    val stock: Int = salvo.std.net.actorGroup__Eff_(nodes, {  -> salvo.std.net.Protocol("Inventory", __PROTO_Inventory_) })
+    val stock: Int = salvo.std.net.actorGroup(nodes, {  -> salvo.std.net.Protocol("Inventory", __PROTO_Inventory_) })
     kotlin.run { val __h_ = Stocking(shard = "shard-a"); val __a_ = salvo.SalvoSched.spawn(p, __h_.__mailboxCapacity_, __Actor_Stocking_(__h_), __Actor_Stocking_.__DECODE_); salvo.SalvoSched.sendWire(stock, salvo.std.net.__Msg_ActorGroup_.Join(__a_), salvo.std.net.__PROTO_ActorGroup_, salvo.std.net.__Codec___Msg_ActorGroup__); __a_ }
-    val index: Int = salvo.std.net.actorGroup__Eff_(nodes, {  -> salvo.std.net.Protocol("Search", __PROTO_Search_) })
-    kotlin.run { val __h_ = Indexing(words = salvo.std.core.list.List__T_TArray_("salvo", mutableListOf<String>("is", "salvo"))); val __a_ = salvo.SalvoSched.spawn(p, __h_.__mailboxCapacity_, __Actor_Indexing_(__h_), __Actor_Indexing_.__DECODE_); salvo.SalvoSched.sendWire(index, salvo.std.net.__Msg_ActorGroup_.Join(__a_), salvo.std.net.__PROTO_ActorGroup_, salvo.std.net.__Codec___Msg_ActorGroup__); __a_ }
-    val looks: Int = salvo.std.net.actorGroup__Eff_(nodes, {  -> salvo.std.net.Protocol("Lookup", __PROTO_Lookup_) })
+    val index: Int = salvo.std.net.actorGroup(nodes, {  -> salvo.std.net.Protocol("Search", __PROTO_Search_) })
+    kotlin.run { val __h_ = Indexing(words = salvo.std.core.list.List_new("salvo", mutableListOf<String>("is", "salvo"))); val __a_ = salvo.SalvoSched.spawn(p, __h_.__mailboxCapacity_, __Actor_Indexing_(__h_), __Actor_Indexing_.__DECODE_); salvo.SalvoSched.sendWire(index, salvo.std.net.__Msg_ActorGroup_.Join(__a_), salvo.std.net.__PROTO_ActorGroup_, salvo.std.net.__Codec___Msg_ActorGroup__); __a_ }
+    val looks: Int = salvo.std.net.actorGroup(nodes, {  -> salvo.std.net.Protocol("Lookup", __PROTO_Lookup_) })
     kotlin.run { val __h_ = Looking(who = "a"); val __a_ = salvo.SalvoSched.spawn(p, __h_.__mailboxCapacity_, __Actor_Looking_(__h_), __Actor_Looking_.__DECODE_); salvo.SalvoSched.sendWire(looks, salvo.std.net.__Msg_ActorGroup_.Join(__a_), salvo.std.net.__PROTO_ActorGroup_, salvo.std.net.__Codec___Msg_ActorGroup__); __a_ }
     val pb: Int = salvo.std.net.poolAt(salvo.std.net.newNode(), 1)
     val booter: Int = kotlin.run { val __h_ = Booting(at = b, all = all, net = network, salvo.std.net.__Mon_Transport_(salvo.std.net.MemTransport(me = b, net = network))); val __a_ = salvo.SalvoSched.spawn(pb, __h_.__mailboxCapacity_, __Actor_Booting_(__h_), __Actor_Booting_.__DECODE_); __a_ }
@@ -970,29 +970,29 @@ fun main() {
         salvo.SalvoSched.sendWire(nodes, salvo.std.net.__Msg_NodeGroup_.Members(out), salvo.std.net.__PROTO_NodeGroup_, salvo.std.net.__Codec___Msg_NodeGroup__)
         salvo.SalvoSched.awaitReply(__wid_) as List<salvo.std.net.Node>
     }
-    salvo.std.core.console.println__Str_(__handle__2_, "nodes: ${(salvo.std.core.list.sizePlatform_(members) + 1)}, sequencers: ${salvo.std.core.list.sizePlatform_(kotlin.run {
+    salvo.std.core.console.Str_println(__handle__2_, "nodes: ${(salvo.std.core.list.sizePlatform_(members) + 1)}, sequencers: ${salvo.std.core.list.sizePlatform_(kotlin.run {
         val (out, __wid_) = salvo.SalvoSched.waiter()
         salvo.SalvoSched.waiterDecoder(__wid_, { __b_: ByteArray -> salvo.salvoDecodeChecked(salvo.SalvoBytes(__b_), salvo.ListCodec(salvo.EffCodec)) })
         salvo.SalvoSched.sendWire(seq, salvo.std.net.__Msg_ActorGroup_.Members(out), salvo.std.net.__PROTO_ActorGroup_, salvo.std.net.__Codec___Msg_ActorGroup__)
         salvo.SalvoSched.awaitReply(__wid_) as List<Int>
     })}")
-    salvo.std.core.console.println__Str_(__handle__2_, "singleton (b's sequencer is remote: ${!(salvo.std.net.eq__NodeId_NodeId_(salvo.std.net.nodeOf(remoteSeq), salvo.std.net.thisNode()))}):")
+    salvo.std.core.console.Str_println(__handle__2_, "singleton (b's sequencer is remote: ${!(salvo.std.net.NodeId_eq(salvo.std.net.nodeOf(remoteSeq), salvo.std.net.thisNode()))}):")
     val __use__5_: LastHost = LastHost(nodes = nodes, me = a)
     val __lock___use__5__ = java.util.concurrent.locks.ReentrantLock()
     val __handle__6_: salvo.std.net.Leader = salvo.std.net.__Mon_Leader_(__use__5_, __lock___use__5__)
     salvo.main.twoIds(__handle__6_, __handle__2_, seq)
-    salvo.std.core.console.println__Str_(__handle__2_, "sharded:")
+    salvo.std.core.console.Str_println(__handle__2_, "sharded:")
     salvo.main.shop(__handle__2_, stock)
-    salvo.std.core.console.println__Str_(__handle__2_, "scatter:")
+    salvo.std.core.console.Str_println(__handle__2_, "scatter:")
     val __use__7_: Scattering = Scattering(group = index, gather = kotlin.run { val __h_ = Gathering(); val __a_ = salvo.SalvoSched.spawn(p, __h_.__mailboxCapacity_, __Actor_Gathering_(__h_), __Actor_Gathering_.__DECODE_); __a_ })
     val __lock___use__7__ = java.util.concurrent.locks.ReentrantLock()
     val __handle__8_: Search = __Mon_Search_(__use__7_, __lock___use__7__)
-    salvo.std.core.console.println__Str_(__handle__2_, "  salvo: ${salvo.main.count(__handle__8_, "salvo")}, actors: ${salvo.main.count(__handle__8_, "actors")}, none: ${salvo.main.count(__handle__8_, "none")}")
-    salvo.std.core.console.println__Str_(__handle__2_, "hedge:")
+    salvo.std.core.console.Str_println(__handle__2_, "  salvo: ${salvo.main.count(__handle__8_, "salvo")}, actors: ${salvo.main.count(__handle__8_, "actors")}, none: ${salvo.main.count(__handle__8_, "none")}")
+    salvo.std.core.console.Str_println(__handle__2_, "hedge:")
     val __use__9_: Hedging = Hedging(group = looks, racer = kotlin.run { val __h_ = Racing(); val __a_ = salvo.SalvoSched.spawn(p, __h_.__mailboxCapacity_, __Actor_Racing_(__h_), __Actor_Racing_.__DECODE_); __a_ })
     val __lock___use__9__ = java.util.concurrent.locks.ReentrantLock()
     val __handle__10_: Lookup = __Mon_Lookup_(__use__9_, __lock___use__9__)
-    salvo.std.core.console.println__Str_(__handle__2_, "  ${salvo.main.find(__handle__10_, "k1")}")
+    salvo.std.core.console.Str_println(__handle__2_, "  ${salvo.main.find(__handle__10_, "k1")}")
     val _stopped: Boolean = kotlin.run {
         val (done, __wid_) = salvo.SalvoSched.waiter()
         salvo.SalvoSched.waiterDecoder(__wid_, { __b_: ByteArray -> salvo.salvoDecodeChecked(salvo.SalvoBytes(__b_), salvo.BoolCodec) })
@@ -1000,8 +1000,8 @@ fun main() {
         salvo.SalvoSched.awaitReply(__wid_) as Boolean
     }
     salvo.main.settle(timer)
-    salvo.std.core.console.println__Str_(__handle__2_, "after b left:")
-    salvo.std.core.console.println__Str_(__handle__2_, "  sequencers: ${salvo.std.core.list.sizePlatform_(kotlin.run {
+    salvo.std.core.console.Str_println(__handle__2_, "after b left:")
+    salvo.std.core.console.Str_println(__handle__2_, "  sequencers: ${salvo.std.core.list.sizePlatform_(kotlin.run {
         val (out, __wid_) = salvo.SalvoSched.waiter()
         salvo.SalvoSched.waiterDecoder(__wid_, { __b_: ByteArray -> salvo.salvoDecodeChecked(salvo.SalvoBytes(__b_), salvo.ListCodec(salvo.EffCodec)) })
         salvo.SalvoSched.sendWire(seq, salvo.std.net.__Msg_ActorGroup_.Members(out), salvo.std.net.__PROTO_ActorGroup_, salvo.std.net.__Codec___Msg_ActorGroup__)
@@ -1035,7 +1035,7 @@ class Elected__Sequencer_(private val group: Int, private val config: salvo.std.
             }
             wait = salvo.std.net.routeWait(group, view, wait, config)
         }
-        throw AssertionError("salvo: unreachable at std.net:1906:9")
+        throw AssertionError("salvo: unreachable at std/net:1906:9")
     }
 }
 
@@ -1101,14 +1101,14 @@ class Sharded__Inventory_(private val group: Int, private val config: salvo.std.
             val n: Int = salvo.std.core.list.sizePlatform_(view.members)
             if ((n > 0)) {
                 val picked: salvo.std.net.RouteMember = kotlin.run {
-                    val __pick2_: salvo.std.net.RouteMember? = salvo.std.core.list.getPlatform_(view.members, ((magnitude % (n).toLong())).toInt())
+                    val __pick2_: salvo.std.net.RouteMember? = salvo.std.core.list.List_get_platform_(view.members, ((magnitude % (n).toLong())).toInt())
                     when {
                         (__pick2_ != null) -> {
                             val __kept3_: salvo.std.net.RouteMember = __pick2_!!
                             __kept3_
                         }
                         else -> {
-                            throw AssertionError("salvo: unreachable at std.net:1806:83")
+                            throw AssertionError("salvo: unreachable at std/net:1806:83")
                         }
                     }
                 }
@@ -1119,7 +1119,7 @@ class Sharded__Inventory_(private val group: Int, private val config: salvo.std.
             }
             wait = salvo.std.net.routeWait(group, view, wait, config)
         }
-        throw AssertionError("salvo: unreachable at std.net:1802:9")
+        throw AssertionError("salvo: unreachable at std/net:1802:9")
     }
 }
 

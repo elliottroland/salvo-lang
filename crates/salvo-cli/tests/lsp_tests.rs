@@ -225,10 +225,10 @@ fn initialize(mut lsp: Lsp, root: &PathBuf, capabilities: serde_json::Value) -> 
     // [lsp-completion] `.` opens dot completion, `[` opens the doc-reference
     // list inside a comment, and `,` opens a struct literal's remaining
     // fields right after a field separator — all three auto-trigger as
-    // typed.
+    // typed; `/` continues a module path.
     let triggers = &response["result"]["capabilities"]["completionProvider"]["triggerCharacters"];
     assert!(
-        triggers == &json!([".", "[", ","]),
+        triggers == &json!([".", "[", ",", "/"]),
         "completion trigger characters: {response}"
     );
     // [lsp-format] The whole document; no range formatting.
@@ -541,7 +541,7 @@ fn diagnostics_hover_and_shutdown() {
                         n = n + field.index\n    \
                         }\n    \
                         return n + size(\"ab\")\n}\n\
-                        struct Point : Ordered<self> by auto {\n    x: Int\n}\n";
+                        struct Point : Ordered<self> by auto/ {\n    x: Int\n}\n";
     send(
         &mut lsp.stdin,
         json!({
@@ -565,7 +565,7 @@ fn diagnostics_hover_and_shutdown() {
         (0, 29, 20, "v: T"),
         (5, 11, 21, "let n = 0"),
         // The `by auto` site: what it stamps, from where.
-        (7, 33, 14, "comptime fn cmp<T is Struct>(a: T, b: T) -> Int"),
+        (7, 33, 14, "comptime fn Struct.cmp<T is Struct>(a: T, b: T) -> Int"),
     ] {
         send(
             &mut lsp.stdin,
@@ -725,7 +725,7 @@ fn code_actions_offer_import_quickfix() {
         .contains("unknown handler `DefaultRandom`"));
     assert_eq!(
         diags[0]["data"]["imports"],
-        json!(["std.random.DefaultRandom"]),
+        json!(["std/random/DefaultRandom"]),
         "diagnostic: {:?}",
         diags[0]
     );
@@ -748,11 +748,11 @@ fn code_actions_offer_import_quickfix() {
     let action = &actions[0];
     assert_eq!(
         action["title"].as_str(),
-        Some("Add `import std.random.DefaultRandom`")
+        Some("Add `import std/random/DefaultRandom`")
     );
     assert_eq!(action["kind"].as_str(), Some("quickfix"));
     let edit = &action["edit"]["changes"][&uri][0];
-    assert_eq!(edit["newText"].as_str(), Some("import std.random.DefaultRandom\n"));
+    assert_eq!(edit["newText"].as_str(), Some("import std/random/DefaultRandom\n"));
     // No existing imports: inserted at the top of the file.
     assert_eq!(edit["range"]["start"], json!({"line": 0, "character": 0}));
 
@@ -786,7 +786,7 @@ fn goto_definition_resolves_names() {
     let uri = format!("file://{}", root.join("main.sv").display());
     let shapes_uri = format!("file://{}", root.join("shapes.sv").display());
     // Lines (0-based):
-    // 0 import shapes.Point
+    // 0 import shapes/Point
     // 1
     // 2 effect Beeper {
     // 3     fn beep() -> Int
@@ -808,7 +808,7 @@ fn goto_definition_resolves_names() {
     // 19     let d = double(beep())
     // 20     let _used = d + p.x + size("ab")
     // 21 }
-    let text = "import shapes.Point\n\
+    let text = "import shapes/Point\n\
                 \n\
                 effect Beeper {\n\
                 \x20   fn beep() -> Int\n\
@@ -1423,10 +1423,10 @@ qualifier NonEmpty<T> for List<T> {
     fn qualifies(list: List<T>) -> Bool {
         return list.size() > 0
     }
-
-    // Adding an element leaves the list non-empty.
-    refn add(list: Mut List<T>, elem: T) => list: +NonEmpty
 }
+
+// Adding an element leaves the list non-empty.
+refn add<T>(list: Mut List<T>, elem: T) => list: +NonEmpty
 
 fn main() [use] {
     let xs: Mut List<Int> = Mut List()
@@ -1703,20 +1703,20 @@ fn hold<T canbe linear>(value: T) -> T => !value {
     return value
 }
 
-fn describe(n: Int) -> Str {
+fn Int.describe(n: Int) -> Str {
     return \"int\"
 }
 
-fn describe(s: Str) -> Str => !s {
+fn Str.describe(s: Str) -> Str => !s {
     return s
 }
 
-// Two members of one effect sharing a name, which is the shape `read_to` has
-// in `fs` [effect-member-overload].
+// Two effects sharing a member name, which is the shape `close` has in
+// `fs` [effect-member-overload].
 effect Store {
     fn keep(n: Int) -> Bool => n
-    fn keep(s: Str) -> Bool => s
 }
+effect Shelf { fn keep(s: Str) -> Bool => s }
 
 fn main() [use] -> None {
     use StdConsole()
@@ -1771,16 +1771,16 @@ fn main() [use] -> None {
     // module they come from — and does not list itself.
     let value = hover(&mut lsp, 43, &uri, 32, 29);
     assert!(
-        value.starts_with("```salvo\nfn describe(n: Int) -> Str"),
+        value.starts_with("```salvo\nfn Int.describe(n: Int) -> Str"),
         "expected the resolved overload first: {value}"
     );
     assert!(
         value.contains("Also visible under this name:")
-            && value.contains("fn describe(s: Str) -> Str"),
+            && value.contains("fn Str.describe(s: Str) -> Str"),
         "expected the other overload listed: {value}"
     );
     assert!(
-        value.matches("fn describe(n: Int)").count() == 1,
+        value.matches("fn Int.describe(n: Int)").count() == 1,
         "the resolved overload must not repeat in the list: {value}"
     );
 
@@ -1794,7 +1794,7 @@ fn main() [use] -> None {
     );
     assert!(
         value.contains("Also visible under this name:")
-            && value.contains("`fn keep(s: Str) -> Bool` — of effect `Store`"),
+            && value.contains("`fn keep(s: Str) -> Bool` — of effect `Shelf`"),
         "expected the sibling member listed: {value}"
     );
 
@@ -1819,12 +1819,12 @@ fn hover_shows_doc_comments_of_sibling_overloads() {
     // Line numbers matter below; keep this source in sync with them.
     let source = "\
 // Describes an amount as a count.
-fn describe(n: Int) -> Str {
+fn Int.describe(n: Int) -> Str {
     return \"int\"
 }
 
 // Describes an amount as free text.
-fn describe(s: Str) -> Str => !s {
+fn Str.describe(s: Str) -> Str => !s {
     return s
 }
 
@@ -1855,7 +1855,7 @@ fn main() [use] -> None {
     // Hovering the resolved `Int` overload at the call site in `main`.
     let value = hover(&mut lsp, 50, &uri, 12, 13);
     assert!(
-        value.starts_with("```salvo\nfn describe(n: Int) -> Str"),
+        value.starts_with("```salvo\nfn Int.describe(n: Int) -> Str"),
         "expected the resolved overload first: {value}"
     );
     assert!(
@@ -1864,7 +1864,7 @@ fn main() [use] -> None {
     );
     assert!(
         value.contains("Also visible under this name:")
-            && value.contains("fn describe(s: Str) -> Str")
+            && value.contains("fn Str.describe(s: Str) -> Str")
             && value.contains("Describes an amount as free text."),
         "expected the sibling's doc comment inside the overload list: {value}"
     );
@@ -1893,10 +1893,10 @@ qualifier Inside(box: Box) for Key {
     fn qualifies(key: Key, box: Box) -> Bool {
         return box.n > 0
     }
-
-    // Bumping never empties the box.
-    refn bump(box: Mut Box) => box: preserve Inside
 }
+// Bumping never empties the box.
+refn bump(box: Mut Box) => box: preserve Inside
+
 
 fn bump(box: Mut Box) [] -> None => box: Mut {
     box.n = box.n + 1
@@ -1934,7 +1934,7 @@ fn wrap(box: Mut Box) [] -> None
         "unexpected hover: {value}"
     );
     assert!(
-        value.contains("- `[box: preserve Inside]` — from `Inside`"),
+        value.contains("- `[box: preserve Inside]` — from `Box`"),
         "expected the preserve entry: {value}"
     );
     assert!(
@@ -2196,7 +2196,7 @@ fn hover_shows_module_docs_where_a_module_is_named() {
         "// AWS services, modelled as actors.\n\
          //\n\
          // Start with [ProfileCredentials].\n\
-         import std.time.Duration\n\
+         import std/time/Duration\n\
          \n\
          // Where a profile's credentials are read from.\n\
          export struct ProfileCredentials {\n    profile: Str = \"default\",\n    path: Str\n}\n",
@@ -2214,9 +2214,9 @@ fn hover_shows_module_docs_where_a_module_is_named() {
     .unwrap();
     // Line numbers matter below; keep this source in sync with them.
     let source = "\
-import aws.ProfileCredentials
-import shop.shapes.label
-import std.time
+import aws/ProfileCredentials
+import shop/shapes/label
+import std/time/
 
 fn label(n: Int) -> Str {
     return \"own ${n}\"
@@ -2225,8 +2225,8 @@ fn label(n: Int) -> Str {
 fn show() [Console] {
     let creds = ProfileCredentials {path: \"~/.aws/credentials\"}
     println(creds.path)
-    println(label@shapes(1))
-    println(label@main(2))
+    println(shapes/label(1))
+    println(main/label(2))
 }
 ";
     std::fs::write(root.join("salvo/main.sv"), source).unwrap();
@@ -2262,7 +2262,7 @@ fn show() [Console] {
     // `shop.shapes`, and the header before the blank line is the module's
     // (not `label`'s).
     let value = hover(&mut lsp, 31, &uri, 1, 8);
-    assert!(value.starts_with("```salvo\nmodule shop.shapes\n```"), "{value}");
+    assert!(value.starts_with("```salvo\nmodule shop/shapes\n```"), "{value}");
     assert!(value.contains("Shapes for the shop."), "{value}");
     assert!(!value.contains("Labels"), "the fn's docs are not the module's: {value}");
     assert!(value.contains("In `shop/shapes.sv`."), "{value}");
@@ -2270,12 +2270,12 @@ fn show() [Console] {
     assert!(value.contains("**Functions**"), "{value}");
     assert!(value.contains("fn label(n: Int)"), "{value}");
     let value = hover(&mut lsp, 32, &uri, 1, 13);
-    assert!(value.starts_with("```salvo\nmodule shop.shapes\n```"), "{value}");
+    assert!(value.starts_with("```salvo\nmodule shop/shapes\n```"), "{value}");
 
     // A whole-module import of a std module: std's own header comment, and
     // the standard library named.
     let value = hover(&mut lsp, 33, &uri, 2, 8);
-    assert!(value.starts_with("```salvo\nmodule std.time\n```"), "{value}");
+    assert!(value.starts_with("```salvo\nmodule std/time\n```"), "{value}");
     assert!(value.contains("The standard library."), "{value}");
     // [doc-module] The first functions, then a count of the rest.
     assert!(value.contains("fn seconds("), "{value}");
@@ -2288,9 +2288,9 @@ fn show() [Console] {
     let std_path = std_uri.trim_start_matches("file://");
     assert!(std::fs::read_to_string(std_path).unwrap().contains("struct Duration"), "{std_path}");
 
-    // An `@module` selector, written as a suffix [mod-suffix]: the full path.
-    let value = hover(&mut lsp, 34, &uri, 11, 20);
-    assert!(value.starts_with("```salvo\nmodule shop.shapes\n```"), "{value}");
+    // A `module/name` selector, written as a suffix [mod-suffix]: the full path.
+    let value = hover(&mut lsp, 34, &uri, 11, 14);
+    assert!(value.starts_with("```salvo\nmodule shop/shapes\n```"), "{value}");
     assert!(value.contains("Shapes for the shop."), "{value}");
 
     // The item imported from the dependency hovers as usual, and its origin
@@ -2299,11 +2299,11 @@ fn show() [Console] {
     assert!(value.contains("struct ProfileCredentials"), "{value}");
     assert!(value.contains("Where a profile's credentials are read from."), "{value}");
 
-    // The fn at `label@shapes(1)` is the other module's — the origin line
-    // says so — and `@main` hovers as this file.
-    let value = hover(&mut lsp, 36, &uri, 11, 14);
-    assert!(value.contains("From `shop.shapes`."), "{value}");
-    let value = hover(&mut lsp, 38, &uri, 12, 19);
+    // The fn at `shapes/label(1)` is the other module's — the origin line
+    // says so — and `main/` hovers as this file.
+    let value = hover(&mut lsp, 36, &uri, 11, 21);
+    assert!(value.contains("From `shop/shapes`."), "{value}");
+    let value = hover(&mut lsp, 38, &uri, 12, 14);
     assert!(value.starts_with("```salvo\nmodule main\n```"), "{value}");
     assert!(value.contains("This file."), "{value}");
 
@@ -2319,6 +2319,71 @@ fn show() [Console] {
         &mut lsp.stdin,
         json!({"jsonrpc": "2.0", "id": 99, "method": "shutdown", "params": null}),
     );
+    expect_response(&lsp.rx, 99);
+    send(&mut lsp.stdin, json!({"jsonrpc": "2.0", "method": "exit", "params": null}));
+    lsp.child.wait().expect("failed to wait for salvo lsp");
+}
+
+/// [path-slash] A module named with `/` hovers as one named with `.` or
+/// `@`: the module part of an import, the module before a name in a call, a
+/// leading-`/` name, and the function after the module.
+#[test]
+fn hover_reaches_module_paths_written_with_a_slash() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_slash_paths");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("salvo/shop")).unwrap();
+    std::fs::write(root.join("salvo.toml"), "[project]\nname = \"app\"\nversion = \"0.1.0\"\n\n[build]\nsrc = \"salvo\"\n").unwrap();
+    std::fs::write(
+        root.join("salvo/shop/shapes.sv"),
+        "// Shapes for the shop.\n\n// Labels [n].\nexport fn label(n: Int) -> Str {\n    return \"shape ${n}\"\n}\n",
+    )
+    .unwrap();
+    // Line numbers matter below; keep this source in sync with them.
+    let source = "\
+import shop/shapes/label
+import std/time/
+
+fn label(n: Int) -> Str {
+    return \"own ${n}\"
+}
+
+fn show() [Console] {
+    println(shapes/label(1))
+    println(/label(2))
+    println(main/label(3))
+}
+";
+    std::fs::write(root.join("salvo/main.sv"), source).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("salvo/main.sv").display());
+    send(
+        &mut lsp.stdin,
+        json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": {"textDocument": {"uri": uri, "languageId": "salvo", "version": 1, "text": source}}
+        }),
+    );
+    let params = expect_diagnostics(&lsp.rx);
+    assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "diagnostics: {params}");
+
+    // The module part of an import written with `/`.
+    let value = hover(&mut lsp, 30, &uri, 0, 8);
+    assert!(value.starts_with("```salvo\nmodule shop/shapes\n```"), "{value}");
+    assert!(value.contains("Shapes for the shop."), "{value}");
+    let value = hover(&mut lsp, 31, &uri, 1, 9);
+    assert!(value.starts_with("```salvo\nmodule std/time\n```"), "{value}");
+    // The module before a name, and the name after it.
+    let value = hover(&mut lsp, 32, &uri, 8, 13);
+    assert!(value.starts_with("```salvo\nmodule shop/shapes\n```"), "{value}");
+    let value = hover(&mut lsp, 33, &uri, 8, 20);
+    assert!(value.contains("From `shop/shapes`."), "{value}");
+    // A leading `/` names this module's own `label`; `main/label` hovers as this file.
+    let value = hover(&mut lsp, 34, &uri, 9, 14);
+    assert!(value.contains("label(n: Int)"), "{value}");
+    let value = hover(&mut lsp, 35, &uri, 10, 14);
+    assert!(value.starts_with("```salvo\nmodule main\n```"), "{value}");
+
+    send(&mut lsp.stdin, json!({"jsonrpc": "2.0", "id": 99, "method": "shutdown", "params": null}));
     expect_response(&lsp.rx, 99);
     send(&mut lsp.stdin, json!({"jsonrpc": "2.0", "method": "exit", "params": null}));
     lsp.child.wait().expect("failed to wait for salvo lsp");
@@ -2560,7 +2625,7 @@ export effect Pong {
 export effects Both = [Ping, Pong]
 ";
     let source = "\
-import caps.Both
+import caps/Both
 
 fn run() [Both] -> Int {
     return pi
@@ -2728,6 +2793,7 @@ fn take(p: Po) -> Int {
 fn show() [Console] {
     
 }
+import std/ti
 ";
     std::fs::write(root.join("main.sv"), source).unwrap();
     let mut lsp = start(&root);
@@ -2765,9 +2831,13 @@ fn show() [Console] {
     let items = complete(&mut lsp, 2, 0, 14);
     rank(&items, "mem");
     rank(&items, "read_to_str");
-    // `import std.ti`: the modules under `std`.
+    // `import std.ti`: the modules under `std`, as the dotted spelling writes them.
     let items = complete(&mut lsp, 3, 1, 13);
     rank(&items, "time");
+    // [path-slash] `import std/ti`: the modules under `std`, each offered with
+    // the `/` a module on its own ends with.
+    let items = complete(&mut lsp, 7, 19, 13);
+    rank(&items, "time/");
     // `p.`: the fields first.
     let items = complete(&mut lsp, 4, 9, 13);
     assert!(rank(&items, "x") < rank(&items, "copy"), "{items:?}");
@@ -3466,7 +3536,7 @@ fn inside(b: Bag) -> Int {
 }
 ";
     let main = "\
-import bag.Bag
+import bag/Bag
 
 fn outside(b: Bag) -> Int {
     return b.
@@ -3755,10 +3825,8 @@ fn a_slow_pass_dumps_the_analysed_buffer() {
     lsp.child.wait().expect("failed to wait for salvo lsp");
 }
 
-/// [fn-type-named] A type-named constructor hovers as its **readable** type
-/// (`fn Mut Map<K, V canbe linear>…`), not its canonical key (`Mut_Map`).
-/// Regression for the hover showing the mangled backend identifier after
-/// collection constructors became type-named functions.
+/// [ctor-sugar] A type-named call hovers as the constructor it calls, by its
+/// full name (`fn Map.Mut.new<K, V canbe linear>…`), not a backend identifier.
 #[test]
 fn hovering_a_type_named_constructor_shows_the_readable_name() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_type_named_hover");
@@ -3782,8 +3850,8 @@ fn hovering_a_type_named_constructor_shows_the_readable_name() {
     let r = expect_response(&lsp.rx, 2);
     let hover = r["result"]["contents"]["value"].as_str().unwrap_or("");
     assert!(
-        hover.contains("fn Mut Map<"),
-        "constructor hover should read `fn Mut Map<…>`, got: {hover}"
+        hover.contains("fn Map.Mut.new<"),
+        "constructor hover should read `fn Map.Mut.new<…>`, got: {hover}"
     );
     // [generic-canbe-mut] The key's `!canbe Mut` is part of the signature.
     assert!(hover.contains("K !canbe Mut"), "expected the key's `!canbe Mut`: {hover}");
@@ -3954,7 +4022,7 @@ fn goto_definition_works_inside_std() {
 // to skip `lower_base_ref` (and so never recorded a `refs` entry) for an
 // unqualified reference — only a qualified one (`Mut Option.Int`) reached
 // it. Regression for the gap found 2026-10-19 via `namespace Option { ... }`
-// sharing its name with a struct of the same name [mod-namespace].
+// beside a struct that holds its types [mod-namespace].
 #[test]
 fn hover_resolves_a_namespace_members_type_reference() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_namespace_hover");
@@ -3971,7 +4039,7 @@ fn hover_resolves_a_namespace_members_type_reference() {
     // 4     type Type = Option.Int | Option.Str | Option.Bool
     // 5 }
     // 6
-    // 7 struct Option {
+    // 7 struct Setting {
     // 8     short_name: Str?
     // 9     long_name: Str?
     // 10     description: Str
@@ -3984,7 +4052,7 @@ fn hover_resolves_a_namespace_members_type_reference() {
                 \x20   type Type = Option.Int | Option.Str | Option.Bool\n\
                 }\n\
                 \n\
-                struct Option {\n\
+                struct Setting {\n\
                 \x20   short_name: Str?\n\
                 \x20   long_name: Str?\n\
                 \x20   description: Str\n\
@@ -4003,15 +4071,15 @@ fn hover_resolves_a_namespace_members_type_reference() {
     assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "unexpected diagnostics: {params}");
 
     // The bare union arms on line 4, never reached by a struct literal.
-    let at_int_arm = hover(&mut lsp, 10, &uri, 4, 17);
+    let at_int_arm = hover(&mut lsp, 10, &uri, 4, 24);
     assert!(at_int_arm.contains("Int"), "expected Option.Int's hover, got: {at_int_arm}");
-    let at_str_arm = hover(&mut lsp, 11, &uri, 4, 30);
+    let at_str_arm = hover(&mut lsp, 11, &uri, 4, 37);
     assert!(at_str_arm.contains("Str"), "expected Option.Str's hover, got: {at_str_arm}");
-    let at_bool_arm = hover(&mut lsp, 12, &uri, 4, 43);
+    let at_bool_arm = hover(&mut lsp, 12, &uri, 4, 50);
     assert!(at_bool_arm.contains("Bool"), "expected Option.Bool's hover, got: {at_bool_arm}");
 
     // The never-instantiated struct's field type on line 11.
-    let at_field_ty = hover(&mut lsp, 13, &uri, 11, 11);
+    let at_field_ty = hover(&mut lsp, 13, &uri, 11, 18);
     assert!(at_field_ty.contains("Type"), "expected Option.Type's hover, got: {at_field_ty}");
 
     send(&mut lsp.stdin, json!({"jsonrpc": "2.0", "id": 99, "method": "shutdown", "params": null}));
@@ -4161,7 +4229,7 @@ fn hover_on_an_imported_fn_name() {
     .unwrap();
     let mut lsp = start(&root);
     let uri = format!("file://{}", root.join("main.sv").display());
-    let text = "import shapes.area\n\nfn main() -> Int {\n    return area(3)\n}\n";
+    let text = "import shapes/area\n\nfn main() -> Int {\n    return area(3)\n}\n";
     send(
         &mut lsp.stdin,
         json!({
@@ -4243,7 +4311,7 @@ fn quickfixes_answer_the_diagnostics_they_are_keyed_on() {
         ("non-exhaustive `when`", "Add the 2 missing arms", "is \"b\" {\n            todo!()"),
         ("does not implement `Beeper.boop()`", "Implement the 1 missing member of `Loud`", "    }\n\n    fn boop() -> Str {\n        todo!()"),
         ("`xs` is kept by default", "Declare the move", "-> List<Int> => !xs {"),
-        ("no matching overload for `to_str(Point)`", "Add `: ToStr<self> by auto`", "struct Point : ToStr<self> by auto {"),
+        ("no matching overload for `to_str(Point)`", "Add `: ToStr<self> by auto/`", "struct Point : ToStr<self> by auto/ {"),
         ("this `::` converts nothing", "Remove the `::`", "let _w = num(3)\n"),
     ] {
         let diag = diags
@@ -4285,7 +4353,7 @@ fn references_and_highlights_find_every_use() {
     let mut lsp = start(&root);
     let uri = format!("file://{}", root.join("main.sv").display());
     let shapes = format!("file://{}", root.join("shapes.sv").display());
-    let text = "import shapes.area\n\nfn twice() -> Int {\n    return area(2) + area(3)\n}\n";
+    let text = "import shapes/area\n\nfn twice() -> Int {\n    return area(2) + area(3)\n}\n";
     set_text(&mut lsp, &uri, 1, text);
     let refs = |lsp: &mut Lsp, id: i64, declaration: bool| -> Vec<Value> {
         send(
@@ -4350,7 +4418,7 @@ fn organize_imports_removes_the_unused_and_sorts() {
     std::fs::write(root.join("extras.sv"), "export fn unit() -> Int {\n    return 1\n}\n").unwrap();
     let mut lsp = start(&root);
     let uri = format!("file://{}", root.join("main.sv").display());
-    let text = "import shapes.area\nimport extras.unit\nimport shapes.area\nimport std.random.DefaultRandom\n\nfn main() -> Int {\n    return area(2)\n}\n";
+    let text = "import shapes/area\nimport extras/unit\nimport shapes/area\nimport std/random/DefaultRandom\n\nfn main() -> Int {\n    return area(2)\n}\n";
     let diags = set_text(&mut lsp, &uri, 1, text);
     assert!(diags.iter().all(|d| d["severity"] != json!(1)), "{diags:?}");
     // Not offered unless asked for by kind.
@@ -4358,7 +4426,7 @@ fn organize_imports_removes_the_unused_and_sorts() {
     let actions = code_actions(&mut lsp, 3, &uri, &[], Some(json!(["source.organizeImports"])));
     let action = actions.iter().find(|a| a["title"] == json!("Organize imports")).unwrap_or_else(|| panic!("{actions:?}"));
     let fixed = apply_edits(text, action["edit"]["changes"][&uri].as_array().unwrap());
-    assert_eq!(fixed, "import shapes.area\n\nfn main() -> Int {\n    return area(2)\n}\n".replace("import shapes.area\n\n", "import shapes.area\n\n"));
+    assert_eq!(fixed, "import shapes/area\n\nfn main() -> Int {\n    return area(2)\n}\n".replace("import shapes/area\n\n", "import shapes/area\n\n"));
 }
 
 // [lsp-organize-imports] Imports the program needs are kept, sorted.
@@ -4371,12 +4439,12 @@ fn organize_imports_sorts_the_imports_it_keeps() {
     std::fs::write(root.join("extras.sv"), "export fn unit() -> Int {\n    return 1\n}\n").unwrap();
     let mut lsp = start(&root);
     let uri = format!("file://{}", root.join("main.sv").display());
-    let text = "import shapes.area\nimport extras.unit\n\nfn main() -> Int {\n    return area(unit())\n}\n";
+    let text = "import shapes/area\nimport extras/unit\n\nfn main() -> Int {\n    return area(unit())\n}\n";
     set_text(&mut lsp, &uri, 1, text);
     let actions = code_actions(&mut lsp, 2, &uri, &[], Some(json!(["source.organizeImports"])));
     let action = actions.iter().find(|a| a["title"] == json!("Organize imports")).unwrap_or_else(|| panic!("{actions:?}"));
     let fixed = apply_edits(text, action["edit"]["changes"][&uri].as_array().unwrap());
-    assert!(fixed.starts_with("import extras.unit\nimport shapes.area\n\nfn main"), "{fixed}");
+    assert!(fixed.starts_with("import extras/unit\nimport shapes/area\n\nfn main"), "{fixed}");
 }
 
 // [lsp-stub] A program that declares platform fns is offered the host
@@ -4500,12 +4568,12 @@ fn renaming_from_an_import_line_renames_the_declaration() {
     let mut lsp = start(&root);
     let uri = format!("file://{}", root.join("main.sv").display());
     let shapes = format!("file://{}", root.join("shapes.sv").display());
-    let text = "import shapes.area\n\nfn go() -> Int {\n    return area(2)\n}\n";
+    let text = "import shapes/area\n\nfn go() -> Int {\n    return area(2)\n}\n";
     set_text(&mut lsp, &uri, 1, text);
     let result = rename_at(&mut lsp, 2, &uri, 0, 16, "square");
     let changes = &result["result"]["changes"];
     let main = apply_edits(text, changes[&uri].as_array().unwrap_or_else(|| panic!("{result}")));
-    assert_eq!(main, "import shapes.square\n\nfn go() -> Int {\n    return square(2)\n}\n");
+    assert_eq!(main, "import shapes/square\n\nfn go() -> Int {\n    return square(2)\n}\n");
     assert!(changes[&shapes].is_array(), "the declaration moves too: {result}");
 }
 
@@ -4543,7 +4611,7 @@ fn renaming_a_module_renames_its_files() {
     let caps = json!({"workspace": {"workspaceEdit": {"documentChanges": true, "resourceOperations": ["rename"]}}});
     let mut lsp = start_with(&root, caps);
     let uri = format!("file://{}", root.join("main.sv").display());
-    let text = "import shapes.area\n\nfn go() -> Int {\n    return area(2)\n}\n";
+    let text = "import shapes/area\n\nfn go() -> Int {\n    return area(2)\n}\n";
     set_text(&mut lsp, &uri, 1, text);
     send(&mut lsp.stdin, json!({"jsonrpc":"2.0","id":2,"method":"textDocument/prepareRename","params":{"textDocument":{"uri":uri},"position":{"line":0,"character":9}}}));
     let prepared = expect_response(&lsp.rx, 2);
@@ -4552,7 +4620,7 @@ fn renaming_a_module_renames_its_files() {
     let ops = result["result"]["documentChanges"].as_array().unwrap_or_else(|| panic!("{result}"));
     let edit = ops.iter().find(|o| o["textDocument"]["uri"] == json!(uri)).unwrap();
     let main = apply_edits(text, &edit["edits"].as_array().unwrap().clone());
-    assert!(main.starts_with("import figures.area\n"), "{main}");
+    assert!(main.starts_with("import figures/area\n"), "{main}");
     let renames: Vec<(String, String)> = ops
         .iter()
         .filter(|o| o["kind"] == json!("rename"))
@@ -4601,7 +4669,7 @@ fn pos_of(text: &str, needle: &str, nth: usize, shift: usize) -> (u32, u32) {
     (line, col as u32)
 }
 
-const COMPTIME_DEMO: &str = "struct Person {\n    name: Str,\n    age: Int\n}\n\ncomptime fn to_json<T is Struct>(t: T) -> Str {\n    let json = Mut Str(\"{\")\n    [for field in T.fields] {\n        json.append@string(\"x\")\n        [when field.type.kind] {\n            is Struct { json.append@string(t.[field]) }\n            is Union { refuse!(\"u\") }\n            is Tuple { refuse!(\"t\") }\n            is FnType { refuse!(\"f\") }\n            is Opaque { refuse!(\"o\") }\n        }\n    }\n    return json\n}\n";
+const COMPTIME_DEMO: &str = "struct Person {\n    name: Str,\n    age: Int\n}\n\ncomptime fn to_json<T is Struct>(t: T) -> Str {\n    let json = Mut Str(\"{\")\n    [for field in T.fields] {\n        json.(string/append)(\"x\")\n        [when field.type.kind] {\n            is Struct { json.(string/append)(t.[field]) }\n            is Union { refuse!(\"u\") }\n            is Tuple { refuse!(\"t\") }\n            is FnType { refuse!(\"f\") }\n            is Opaque { refuse!(\"o\") }\n        }\n    }\n    return json\n}\n";
 
 // [lsp-comptime-help] Hover in a comptime body takes its words from the
 // compile-time model's declarations: the member docs, the kind words.
@@ -4635,13 +4703,13 @@ fn comptime_bodies_hover_from_the_models_declarations() {
     // The binder and a call with a selector.
     let value = hover_at(&mut lsp, "field in", 0, 1);
     assert!(value.contains("field: Field") && value.contains("One field of a"), "{value}");
-    let value = hover_at(&mut lsp, "append@string", 0, 2);
-    assert!(value.contains("fn append"), "a call with an `@module`: {value}");
+    let value = hover_at(&mut lsp, "(string/append)", 0, 9);
+    assert!(value.contains("fn Str.append"), "a call with a module path: {value}");
     let value = hover_at(&mut lsp, "Str(\"{\")", 0, 1);
     assert!(value.contains("Str"), "a type-named constructor: {value}");
 }
 
-const COMPTIME_TUPLE_DEMO: &str = "comptime fn to_json<T is Tuple>(t: T) -> Str {\n    let json = Mut Str(\"[\")\n    [for index in T.indices] {\n        json.append@string(\"x\")\n        json.append@string(to_json@[site](t.[index]))\n        [if !index.last] {\n            json.append@string(\", \")\n        }\n    }\n    return json\n}\n";
+const COMPTIME_TUPLE_DEMO: &str = "comptime fn to_json<T is Tuple>(t: T) -> Str {\n    let json = Mut Str(\"[\")\n    [for index in T.indices] {\n        json.(string/append)(\"x\")\n        json.(string/append)([site]/to_json(t.[index]))\n        [if !index.last] {\n            json.(string/append)(\", \")\n        }\n    }\n    return json\n}\n";
 
 // [lsp-comptime-help] [comptime-tuple] A binder of a tuple's `T.indices` is
 // an `Index`: hover and completion take its words from that declaration.
@@ -4672,7 +4740,7 @@ fn comptime_tuple_indices_hover_and_complete_from_index() {
 
     let mut version = 1;
     let mut complete_after = |lsp: &mut Lsp, typed: &str| -> Vec<String> {
-        let replaced = t.replacen("        json.append@string(\"x\")\n", &format!("        {typed}\n"), 1);
+        let replaced = t.replacen("        json.(string/append)(\"x\")\n", &format!("        {typed}\n"), 1);
         version += 1;
         set_text(lsp, &uri, version, &replaced);
         let (line, col) = pos_of(&replaced, &format!("        {typed}\n"), 0, 8 + typed.len());
@@ -4707,7 +4775,7 @@ fn comptime_bodies_navigate_complete_and_fix() {
     let t = COMPTIME_DEMO;
     let mut id = 1;
     // Go to definition: a call by name, with its `@module`, and a constructor.
-    for (needle, shift) in [("append@string", 2usize), ("Str(\"{\")", 1)] {
+    for (needle, shift) in [("(string/append)", 9usize), ("Str(\"{\")", 1)] {
         let (line, col) = pos_of(t, needle, 0, shift);
         id += 1;
         send(&mut lsp.stdin, json!({"jsonrpc":"2.0","id":id,"method":"textDocument/definition","params":{"textDocument":{"uri":uri},"position":{"line":line,"character":col}}}));
@@ -4724,10 +4792,10 @@ fn comptime_bodies_navigate_complete_and_fix() {
         let target = result["uri"].as_str().unwrap_or_else(|| panic!("no definition for `{needle}`: {result}"));
         assert!(target.ends_with("core/comptime.sv"), "`{needle}` goes to {target}");
     }
-    // Completion: scenarios replace the line `        json.append@string("x")`.
+    // Completion: scenarios replace the line `        json.(string/append)("x")`.
     let mut version = 1;
     let mut complete_after = |lsp: &mut Lsp, typed: &str| -> Vec<String> {
-        let replaced = t.replacen("        json.append@string(\"x\")\n", &format!("        {typed}\n"), 1);
+        let replaced = t.replacen("        json.(string/append)(\"x\")\n", &format!("        {typed}\n"), 1);
         version += 1;
         set_text(lsp, &uri, version, &replaced);
         let (line, col) = pos_of(&replaced, &format!("        {typed}\n"), 0, 8 + typed.len());
@@ -4795,7 +4863,7 @@ fn read_char(str: Str, index: Int) [] -> Char? => str, index {
     return char_at(str, index)
 }
 
-fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
+fn Idx.read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
     let c = read_char(str, index :: Int)
     assert!(c is Char)
     let Some c_some = c
@@ -4826,7 +4894,7 @@ fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
 ///   is the first parameter, so the active parameter counts it: inside a
 ///   nested dot call (the demo's `"true".eq_not_none(str.substr(pos, pos +
 ///   4))` highlighted `start` at `pos + 4`), after `?.`, in a chain, through
-///   a `name@module` selector, and not in the plain call; a fn type's `->`
+///   a `module/name` selector, and not in the plain call; a fn type's `->`
 ///   in a parameter does not end the parameter list;
 /// - `namespace path` [lsp-completion] [mod-namespace]: after `Json.`
 ///   wherever a type is written — a field type inside the namespace, a type
@@ -4926,19 +4994,22 @@ fn walk(cursor: Mut Cursor(?r)) [] -> None => cursor {{
     // 9 fn total(m: Mark) -> Int => m {
     // 10     return weight(m) + m.weight() + weight@Mark(m)
     // 11 }
-    let text = "struct Dot {}\nstruct Line { len: Int }\n\ntype Mark = Dot | Line {\n    fn weight(m: Mark in ?root) -> Int {\n        return 1\n    }\n}\n\nfn total(m: Mark) -> Int => m {\n    return weight(m) + m.weight() + weight@Mark(m)\n}\n";
+    let text = "struct Dot {}\nstruct Line { len: Int }\n\ntype Mark = Dot | Line\n\nfn Mark.weight(m: Mark in ?root) -> Int {\n    return 1\n}\n\nfn total(m: Mark) -> Int => m {\n    return weight(m) + m.weight() + Mark.weight(m)\n}\n";
     let diags = set_text(&mut lsp, &uri, 4, text);
     assert!(diags.is_empty(), "[union body] {diags:?}");
     let loc = definition(&mut lsp, 10, &uri, 10, 12);
-    assert_eq!(loc["range"]["start"], json!({"line": 4, "character": 7}), "[union body] the call: {loc}");
-    let loc = definition(&mut lsp, 11, &uri, 10, 39);
-    assert_eq!(loc["range"]["start"], json!({"line": 4, "character": 7}), "[union body] the selector: {loc}");
+    assert_eq!(loc["range"]["start"], json!({"line": 5, "character": 8}), "[union body] the call: {loc}");
+    let loc = definition(&mut lsp, 11, &uri, 10, 42);
+    assert_eq!(loc["range"]["start"], json!({"line": 5, "character": 8}), "[union body] the full name: {loc}");
+    // The namespace in a full name is the type.
+    let loc = definition(&mut lsp, 14, &uri, 10, 38);
+    assert_eq!(loc["range"]["start"], json!({"line": 3, "character": 5}), "[union body] the namespace: {loc}");
     let value = hover(&mut lsp, 12, &uri, 10, 12);
-    assert!(value.contains("fn weight(m: Mark in ?root)"), "[union body] {value}");
-    let result = rename_at(&mut lsp, 13, &uri, 4, 8, "heft");
+    assert!(value.contains("fn Mark.weight(m: Mark in ?root)"), "[union body] {value}");
+    let result = rename_at(&mut lsp, 13, &uri, 5, 9, "heft");
     let renamed = apply_edits(text, result["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("[union body] {result}")));
-    assert!(renamed.contains("    fn heft(m: Mark in ?root) -> Int {"), "[union body] {renamed}");
-    assert!(renamed.contains("return heft(m) + m.heft() + heft@Mark(m)"), "[union body] {renamed}");
+    assert!(renamed.contains("fn Mark.heft(m: Mark in ?root) -> Int {"), "[union body] {renamed}");
+    assert!(renamed.contains("return heft(m) + m.heft() + Mark.heft(m)"), "[union body] {renamed}");
     let diags = set_text(&mut lsp, &uri, 5, &renamed);
     assert!(diags.is_empty(), "[union body] the renamed program checks: {diags:?}\n{renamed}");
 
@@ -4954,9 +5025,9 @@ fn walk(cursor: Mut Cursor(?r)) [] -> None => cursor {{
     // 8     let o: Str? = s
     // 9     let _z = o?.substr(1, 2)
     // 10    let _w = s.substr(0, 4)?.substr(1, 2)
-    // 11    let _v = substr@string(s, 0, 4)
+    // 11    let _v = string/substr(s, 0, 4)
     // 12 }
-    let text = "fn same(a: Str, b: Str?, ?eq: (Str, Str) -> Bool) -> Bool {\n    return if b is Str bs { eq(a, bs) } else { false }\n}\n\nfn main() {\n    let s = \"abcdef\"\n    let _x = \"abcd\".same(s.substr(0, 0 + 4))\n    let _y = same(\"abcd\", substr(s, 0, 4))\n    let o: Str? = s\n    let _z = o?.substr(1, 2)\n    let _w = s.substr(0, 4)?.substr(1, 2)\n    let _v = substr@string(s, 0, 4)\n}\n";
+    let text = "fn same(a: Str, b: Str?, ?eq: (Str, Str) -> Bool) -> Bool {\n    return if b is Str bs { eq(a, bs) } else { false }\n}\n\nfn main() {\n    let s = \"abcdef\"\n    let _x = \"abcd\".same(s.substr(0, 0 + 4))\n    let _y = same(\"abcd\", substr(s, 0, 4))\n    let o: Str? = s\n    let _z = o?.substr(1, 2)\n    let _w = s.substr(0, 4)?.substr(1, 2)\n    let _v = string/substr(s, 0, 4)\n}\n";
     let diags = set_text(&mut lsp, &uri, 6, text);
     // Only the selector's `fn-overload-at:not-needed` warning.
     assert!(diags.iter().all(|d| d["severity"] == json!(2)), "[dot call] {diags:?}");
@@ -4972,7 +5043,7 @@ fn walk(cursor: Mut Cursor(?r)) [] -> None => cursor {{
     ] {
         let help = signature_help(&mut lsp, id, &uri, line, character);
         let label = help["signatures"][0]["label"].as_str().unwrap_or_else(|| panic!("[dot call] {at}: {help}"));
-        assert!(label.contains(&format!("fn {name}(")), "[dot call] {at}: {help}");
+        assert!(label.contains(&format!("{name}(")), "[dot call] {at}: {help}");
         assert_eq!(help["activeParameter"], json!(want), "[dot call] {at}: {help}");
     }
     let help = signature_help(&mut lsp, 28, &uri, 6, 29);
@@ -5101,24 +5172,24 @@ fn the_editor_formats_and_organizes_imports() {
         expect_response(&lsp.rx, id)["result"].clone()
     };
 
-    let text = "import std.random.DefaultRandom\nimport std.heap.Heap\n\nfn main( ) -> Int {\n  return 1\n}\n";
+    let text = "import std/random/DefaultRandom\nimport std/heap/Heap\n\nfn main( ) -> Int {\n  return 1\n}\n";
     set_text(&mut lsp, &uri, 1, text);
     let edits = format(&mut lsp, 2).as_array().cloned().unwrap_or_default();
     assert_eq!(edits.len(), 1, "[formatting] one edit: {edits:?}");
     assert_eq!(edits[0]["range"], json!({"start": {"line": 0, "character": 0}, "end": {"line": 6, "character": 0}}), "[formatting] the whole document");
     let formatted = apply_edits(text, &edits);
-    assert_eq!(formatted, "import std.heap.Heap\nimport std.random.DefaultRandom\n\nfn main() -> Int {\n    return 1\n}\n", "[formatting]");
+    assert_eq!(formatted, "import std/heap/Heap\nimport std/random/DefaultRandom\n\nfn main() -> Int {\n    return 1\n}\n", "[formatting]");
     set_text(&mut lsp, &uri, 2, &formatted);
     assert_eq!(format(&mut lsp, 3), json!([]), "[formatting] a formatted document");
     set_text(&mut lsp, &uri, 3, "fn main( -> Int {\n  return 1\n}\n");
     assert!(format(&mut lsp, 4).is_null(), "[formatting] a document that does not parse");
 
-    let text = "// The app.\n\nimport shapes.area\n// One.\nimport extras.unit\n\nfn main() -> Int {\n    return area(unit())\n}\n";
+    let text = "// The app.\n\nimport shapes/area\n// One.\nimport extras/unit\n\nfn main() -> Int {\n    return area(unit())\n}\n";
     set_text(&mut lsp, &uri, 4, text);
     let actions = code_actions(&mut lsp, 5, &uri, &[], Some(json!(["source.organizeImports"])));
     let action = actions.iter().find(|a| a["title"] == json!("Organize imports")).unwrap_or_else(|| panic!("[organize imports] {actions:?}"));
     let fixed = apply_edits(text, action["edit"]["changes"][&uri].as_array().unwrap());
-    assert!(fixed.starts_with("// The app.\n\n// One.\nimport extras.unit\nimport shapes.area\n\nfn main"), "[organize imports] {fixed}");
+    assert!(fixed.starts_with("// The app.\n\n// One.\nimport extras/unit\nimport shapes/area\n\nfn main"), "[organize imports] {fixed}");
 
     // Each new line as the client leaves it right after Enter, with nothing
     // typed on it yet (an empty line; line 12 before its `}`).
@@ -5503,7 +5574,7 @@ fn secret(s: Square) -> Int {
 }
 ";
     let helpers = "\
-import shapes.Square as Sq
+import shapes/Square as Sq
 
 export fn half(s: Sq) -> Int {
     return s.side / 2
@@ -5520,12 +5591,12 @@ export fn perimeter(s: Square) -> Int {
 ";
     // Line numbers matter below; keep this source in sync with them.
     let main = "\
-import shapes
-import shapes.corner as tip
-import other.perimeter
-import helpers.half
-import std.time
-import geo
+import shapes/
+import shapes/corner as tip
+import other/perimeter
+import helpers/half
+import std/time/
+import geo/
 
 fn main() -> None {
     let s = Square { side: 3 }
@@ -5597,7 +5668,7 @@ export effect Log {
 ";
     // Line numbers matter below; keep this source in sync with them.
     let main = "\
-import logs.Log
+import logs/Log
 
 fn work() [Log] -> None {
     note(1)
@@ -5634,8 +5705,8 @@ export actor effect Kitchen {
 ";
     // Line numbers matter below; keep this source in sync with them.
     let main = "\
-import clinic.Clinic
-import clinic.Kitchen
+import clinic/Clinic
+import clinic/Kitchen
 
 fn visit(c: eff[Clinic]) [Kitchen] -> None => c {
     c.admit(1)
@@ -5675,8 +5746,8 @@ fn an_over_call_hovers_and_references_through_its_leaves() {
     std::fs::create_dir_all(&root).unwrap();
     // Line numbers matter below; keep this source in sync with them.
     let source = "\
-fn pad(s: Int, n: Long) -> Str { return \"int\" }
-fn pad(s: Str, n: Long) -> Str { return \"str\" }
+fn Int.pad(s: Int, n: Long) -> Str { return \"int\" }
+fn Str.pad(s: Str, n: Long) -> Str { return \"str\" }
 fn padded(u: Int | Str) -> Str {
     return pad(u, 40) over Int | Str
 }
@@ -5704,7 +5775,7 @@ type IntOrStr = Int | Str
     send(
         &mut lsp.stdin,
         json!({"jsonrpc": "2.0", "id": 3, "method": "textDocument/references",
-               "params": {"textDocument": {"uri": uri}, "position": {"line": 1, "character": 4},
+               "params": {"textDocument": {"uri": uri}, "position": {"line": 1, "character": 8},
                           "context": {"includeDeclaration": false}}}),
     );
     let refs = expect_response(&lsp.rx, 3)["result"].as_array().cloned().unwrap_or_default();
@@ -5728,9 +5799,9 @@ struct Num { value: Int }
 // The parts keys are compared by.
 over Key = Num | *
 over More = Key | (Str, Num)
-fn same(a: Num, b: Num) [] -> Bool { return true }
-fn same(a: Str, b: Str) [] -> Bool { return a == b }
-fn same(a: Str, b: Num) [] -> Bool { return false }
+fn Num.same(a: Num, b: Num) [] -> Bool { return true }
+fn Str.same(a: Str, b: Str) [] -> Bool { return a == b }
+fn Int.same(a: Str, b: Num) [] -> Bool { return false }
 fn key_eq(a: Num | Str, b: Num | Str) [] -> Bool { return same(a, b) over More else { false } }
 fn plain(a: Num | Str, b: Num | Str) [] -> Bool { return same(a, b) over Key else { false } }
 
@@ -5775,8 +5846,8 @@ fn a_carved_function_value_references_its_leaves_functions() {
     let uri = format!("file://{}", root.join("main.sv").display());
     // Line numbers matter below; keep this source in sync with them.
     let text = "\
-fn pad(s: Int) -> Str { return \"int\" }
-fn pad(s: Str) -> Str { return \"str\" }
+fn Int.pad(s: Int) -> Str { return \"int\" }
+fn Str.pad(s: Str) -> Str { return \"str\" }
 fn apply<T, R>(x: T, g: (v: T) -> R) -> R { return g(x) }
 fn padded(u: Int | Str) -> Str {
     return apply(u, pad over Int | Str)
@@ -5790,7 +5861,7 @@ type IntOrStr = Int | Str
         send(
             &mut lsp.stdin,
             json!({"jsonrpc": "2.0", "id": id, "method": "textDocument/references",
-                   "params": {"textDocument": {"uri": uri}, "position": {"line": line, "character": 4},
+                   "params": {"textDocument": {"uri": uri}, "position": {"line": line, "character": 8},
                               "context": {"includeDeclaration": false}}}),
         );
         let refs = expect_response(&lsp.rx, id)["result"].as_array().cloned().unwrap_or_default();
@@ -5799,7 +5870,7 @@ type IntOrStr = Int | Str
         assert_eq!(refs[0]["range"]["start"]["character"], json!(20), "{refs:?}");
     }
     let value = hover(&mut lsp, 4, &uri, 4, 21);
-    assert!(value.contains("fn pad"), "unexpected hover: {value}");
+    assert!(value.contains(".pad("), "unexpected hover: {value}");
 }
 
 /// [union-tag-scope] [lsp-hover] [lsp-completion] [lsp-rename] What the editor knows about the
@@ -5901,7 +5972,7 @@ fn renaming_a_tag_moves_its_uses_in_other_files() {
     let mut lsp = start(&root);
     let uri = format!("file://{}", root.join("main.sv").display());
     let other_uri = format!("file://{}", root.join("other.sv").display());
-    let text = "import other.Verdict\n\nfn main() {\n    let v: Verdict = Good 3\n    let _w = v\n}\n";
+    let text = "import other/Verdict\n\nfn main() {\n    let v: Verdict = Good 3\n    let _w = v\n}\n";
     let diags = set_text(&mut lsp, &uri, 1, text);
     assert!(diags.is_empty(), "[tags] {diags:?}");
     let result = rename_at(&mut lsp, 2, &uri, 3, 22, "Fine");
@@ -5989,4 +6060,197 @@ fn at(e: JsonParseError) -> Int {
     assert!(!h.contains("JsonParseError_InvalidValue"), "{h}");
     let h = hover(&mut lsp, 6, &uri, 11, 15);
     assert!(h.contains("pos: Int"), "{h}");
+}
+
+fn probe(lsp: &mut Lsp, id: i64, method: &str, uri: &str, line: u32, ch: u32) -> Value {
+    let mut params = json!({"textDocument": {"uri": uri}, "position": {"line": line, "character": ch}});
+    if method == "textDocument/references" {
+        params["context"] = json!({"includeDeclaration": true});
+    }
+    send(&mut lsp.stdin, json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
+    expect_response(&lsp.rx, id)["result"].clone()
+}
+
+/// [handler-dep-name] [lsp-definition] A handler dependency's name is a target at its binder and at
+/// each `inner.member(…)`; a nested own call links at both calls.
+#[test]
+fn lsp_handler_dep_binder_and_nested_calls() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_handler_dep_binder");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    let t = "effect Greeter {\n    fn greet(n: Int) -> Int\n    fn twice(n: Int) -> Int\n}\n\nhandler Plain for Greeter {\n    fn greet(n: Int) -> Int { return n + 1 }\n    fn twice(n: Int) -> Int { return n }\n}\n\nhandler Loud [inner: Greeter] for Greeter {\n    fn greet(n: Int) -> Int { return inner.greet(n) * 2 }\n    fn twice(n: Int) -> Int { return double(double(n)) }\n    fn double(n: Int) -> Int { return n + n }\n}\n";
+    assert!(set_text(&mut lsp, &uri, 1, t).is_empty());
+    let (l, c) = pos_of(t, "inner: Greeter", 0, 2);
+    let refs = probe(&mut lsp, 2, "textDocument/references", &uri, l, c);
+    assert_eq!(refs.as_array().map(Vec::len), Some(2), "{refs}");
+    let (l, c) = pos_of(t, "inner.greet", 0, 1);
+    let def = probe(&mut lsp, 3, "textDocument/definition", &uri, l, c);
+    assert_eq!(def["range"]["start"]["line"], 10, "{def}");
+    let r = rename_at(&mut lsp, 4, &uri, pos_of(t, "inner: Greeter", 0, 2).0, pos_of(t, "inner: Greeter", 0, 2).1, "wrapped");
+    assert_eq!(r["result"]["changes"].as_object().map(|m| m.values().map(|v| v.as_array().unwrap().len()).sum::<usize>()), Some(2), "{r}");
+    for (id, shift) in [(5, 1), (6, 8)] {
+        let (l, c) = pos_of(t, "double(double(n", 0, shift);
+        let refs = probe(&mut lsp, id, "textDocument/references", &uri, l, c);
+        assert_eq!(refs.as_array().map(Vec::len), Some(3), "{refs}");
+    }
+}
+
+/// [lsp-completion] [path-slash] [fn-reach] After a `/`: the modules a path continues into, then the
+/// members of the modules it names; a leading `/` offers this module's own names; inside
+/// `xs.( … )` the effects, the modules and an effect's members after its dot.
+#[test]
+fn lsp_slash_completion() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_slash_completion");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    let mut id = 1;
+    let mut labels_at = |lsp: &mut Lsp, snippet: &str| -> Vec<String> {
+        let t = format!("effect Net {{\n    fn close(n: Int) -> Int\n}}\n\nfn helper(n: Int) -> Int {{ return n }}\n\nfn main() -> Int {{\n    let xs = [1, 2]\n    let y = {snippet}\n    return 0\n}}\n");
+        id += 2;
+        let _ = set_text(lsp, &uri, id, &t);
+        completion_labels(lsp, id + 1, &uri, 8, (8 + 8 + snippet.len()) as u32)
+    };
+    let has = |labels: &[String], want: &[&str], at: &str| {
+        for w in want {
+            assert!(labels.iter().any(|l| l == w), "{at}: `{w}` in {labels:?}");
+        }
+    };
+    let l = labels_at(&mut lsp, "std/");
+    has(&l, &["core/", "fs/", "time/"], "the modules under `std/`");
+    assert!(!l.iter().any(|x| x == "helper"), "{l:?}");
+    let l = labels_at(&mut lsp, "core/");
+    has(&l, &["list/", "string/"], "a path in the middle of a module path");
+    let l = labels_at(&mut lsp, "core/list/");
+    has(&l, &["List", "List.get", "Idx.get", "size"], "the members of the module the path names");
+    assert!(!l.iter().any(|x| x.ends_with('/')), "a module with no children offers only members: {l:?}");
+    let l2 = labels_at(&mut lsp, "list/");
+    assert_eq!(l, l2, "the suffix rule: `list/` names the same module");
+    let l = labels_at(&mut lsp, "/");
+    assert_eq!(l, ["Net", "helper", "main"], "a leading `/` names this module's top level");
+    let l = labels_at(&mut lsp, "xs.(");
+    has(&l, &["Net", "list/", "string/"], "a selector's effects and module heads");
+    let l = labels_at(&mut lsp, "xs.(Net.");
+    assert_eq!(l, ["close"], "an effect's members after its dot");
+    let l = labels_at(&mut lsp, "xs.(core/list/");
+    has(&l, &["List.get", "size"], "a module path inside a selector");
+}
+
+/// [lsp-rename-module] A module is renamed from any segment of a path that writes it: the segment
+/// under the cursor changes in every import and `/` path (the ones that write a suffix of the path
+/// too), and the file or the directory it names is renamed.
+#[test]
+fn lsp_rename_module_segment() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_rename_module_segment");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("geo")).unwrap();
+    std::fs::write(root.join("geo/shapes.sv"), "export fn area(side: Int) -> Int {\n    return side * side\n}\n").unwrap();
+    let caps = json!({"workspace": {"workspaceEdit": {"documentChanges": true, "resourceOperations": ["rename"]}}});
+    let mut lsp = start_with(&root, caps);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    let text = "import geo/shapes/area\n\nfn go() -> Int {\n    return geo/shapes/area(2) + shapes/area(3)\n}\n";
+    let diags = set_text(&mut lsp, &uri, 1, text);
+    assert!(diags.iter().all(|d| d["severity"] != json!(1)), "{diags:?}");
+    let mut id = 1;
+    let mut rename = |lsp: &mut Lsp, needle: &str, nth: usize, shift: usize, to: &str| -> (String, Vec<(String, String)>) {
+        let (line, col) = pos_of(text, needle, nth, shift);
+        id += 1;
+        let result = rename_at(lsp, id, &uri, line, col, to);
+        let ops = result["result"]["documentChanges"].as_array().unwrap_or_else(|| panic!("{result}")).clone();
+        let edit = ops.iter().find(|o| o["textDocument"]["uri"] == json!(uri)).unwrap();
+        let main = apply_edits(text, &edit["edits"].as_array().unwrap().clone());
+        let renames = ops
+            .iter()
+            .filter(|o| o["kind"] == json!("rename"))
+            .map(|o| (o["oldUri"].as_str().unwrap().split("lsp_rename_module_segment/").nth(1).unwrap().to_string(), o["newUri"].as_str().unwrap().split("lsp_rename_module_segment/").nth(1).unwrap().to_string()))
+            .collect();
+        (main, renames)
+    };
+    // The first segment, from the import: the directory moves, every path that writes it follows.
+    let (main, renames) = rename(&mut lsp, "geo/shapes/area", 0, 1, "figures");
+    assert_eq!(main, "import figures/shapes/area\n\nfn go() -> Int {\n    return figures/shapes/area(2) + shapes/area(3)\n}\n");
+    assert_eq!(renames, [("geo".to_string(), "figures".to_string())]);
+    // The same segment from a call's path.
+    let (main, _) = rename(&mut lsp, "geo/shapes/area(2)", 0, 1, "figures");
+    assert!(main.starts_with("import figures/shapes/area\n"), "{main}");
+    // The last segment, from a path that writes only a suffix of the module's.
+    let (main, renames) = rename(&mut lsp, "shapes/area(3)", 0, 2, "solids");
+    assert_eq!(main, "import geo/solids/area\n\nfn go() -> Int {\n    return geo/solids/area(2) + solids/area(3)\n}\n");
+    assert_eq!(renames, [("geo/shapes.sv".to_string(), "geo/solids.sv".to_string())]);
+}
+
+/// [lsp-namespace] A namespace is a target from its header and from every segment of a full name that
+/// goes through it: hover shows its path and docs, definition goes to the header, references and
+/// rename reach the headers and the names written through it, and renaming the type at the end of
+/// a full name changes only that segment.
+#[test]
+fn lsp_namespace_hover() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_namespace_target");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    let t = "// The JSON types.\nnamespace Json {\n    struct Str { value: Str }\n\n    namespace Deep {\n        struct Leaf {}\n        fn make() -> Json.Deep.Leaf { return Json.Deep.Leaf {} }\n    }\n}\n\nfn wrap(leaf: Json.Deep.Leaf, s: Str) -> Json.Str {\n    return Json.Str { value: s.copy() }\n}\n";
+    let diags = set_text(&mut lsp, &uri, 1, t);
+    assert!(diags.iter().all(|d| d["severity"] != json!(1)), "{diags:?}");
+    let mut id = 1;
+    let (l, c) = pos_of(t, "fn wrap(leaf: Json.Deep.Leaf", 0, 15);
+    let h = hover(&mut lsp, id, &uri, l, c);
+    assert!(h.contains("namespace Json\n") && h.contains("The JSON types."), "{h}");
+    let (l, c) = pos_of(t, "fn wrap(leaf: Json.Deep.Leaf", 0, 20);
+    id += 1;
+    let h = hover(&mut lsp, id, &uri, l, c);
+    assert!(h.contains("namespace Json.Deep"), "{h}");
+    let (l, c) = pos_of(t, "fn wrap(leaf: Json.Deep.Leaf", 0, 26);
+    id += 1;
+    let h = hover(&mut lsp, id, &uri, l, c);
+    assert!(h.contains("struct Json.Deep.Leaf"), "the last segment is the type: {h}");
+    // Definition goes to the header.
+    let (l, c) = pos_of(t, "fn wrap(leaf: Json.Deep.Leaf", 0, 20);
+    id += 1;
+    let def = probe(&mut lsp, id, "textDocument/definition", &uri, l, c);
+    let at = pos_of(t, "namespace Deep", 0, 10);
+    assert_eq!((def[0]["range"]["start"]["line"].as_u64().unwrap() as u32, def[0]["range"]["start"]["character"].as_u64().unwrap() as u32), at, "{def}");
+    // Rename `Deep` from its header: the header and both full names follow.
+    let (l, c) = pos_of(t, "namespace Deep", 0, 11);
+    id += 1;
+    let r = rename_at(&mut lsp, id, &uri, l, c, "Nested");
+    let edits = r["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("{r}")).clone();
+    let renamed = apply_edits(t, &edits);
+    assert_eq!(renamed, t.replace("namespace Deep", "namespace Nested").replace("Json.Deep.", "Json.Nested."));
+    // `Json` from the header: every full name, relative paths untouched.
+    let (l, c) = pos_of(t, "namespace Json", 0, 11);
+    id += 1;
+    let refs = probe(&mut lsp, id, "textDocument/references", &uri, l, c);
+    assert_eq!(refs.as_array().map(Vec::len), Some(6), "{refs}");
+    // The type at the end of a full name: only its segment changes.
+    let (l, c) = pos_of(t, "fn wrap(leaf: Json.Deep.Leaf", 0, 26);
+    id += 1;
+    let r = rename_at(&mut lsp, id, &uri, l, c, "Tip");
+    let edits = r["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("{r}")).clone();
+    let renamed = apply_edits(t, &edits);
+    assert!(renamed.contains("fn wrap(leaf: Json.Deep.Tip, s: Str)") && renamed.contains("struct Tip {}") && renamed.contains("-> Json.Deep.Tip {"), "{renamed}");
+}
+
+/// [lsp-organize-imports] [path-slash] Whole-module imports (`import geo/shapes/`, with the trailing `/`)
+/// are sorted among the item imports and dropped when unused; the `/` spelling survives.
+#[test]
+fn lsp_organize_imports_slash() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_organize_slash");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("geo")).unwrap();
+    std::fs::write(root.join("geo/shapes.sv"), "export fn area(side: Int) -> Int {\n    return side * side\n}\n").unwrap();
+    std::fs::write(root.join("geo/extras.sv"), "export fn unit() -> Int {\n    return 1\n}\n").unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    let text = "import geo/shapes/\nimport std/time/\nimport geo/extras/unit\nimport geo/shapes/\n\nfn main() -> Int {\n    return area(unit())\n}\n";
+    let diags = set_text(&mut lsp, &uri, 1, text);
+    assert!(diags.iter().all(|d| d["severity"] != json!(1)), "{diags:?}");
+    let actions = code_actions(&mut lsp, 2, &uri, &[], Some(json!(["source.organizeImports"])));
+    let action = actions.iter().find(|a| a["title"] == json!("Organize imports")).unwrap_or_else(|| panic!("{actions:?}"));
+    let fixed = apply_edits(text, action["edit"]["changes"][&uri].as_array().unwrap());
+    assert_eq!(fixed, "import geo/extras/unit\nimport geo/shapes/\n\nfn main() -> Int {\n    return area(unit())\n}\n");
 }

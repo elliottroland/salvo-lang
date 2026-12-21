@@ -7,7 +7,7 @@ use salvo_syntax::span::{Span, NO_NODE};
 use salvo_syntax::visit_mut::{self as vm, MutVisitor};
 
 const SRC: &str = "\
-import std.core.list
+import std/core/list/
 struct Point canbe Mut { x: Int = 1, y: Int }
 type Shape = Point | Int
 effect Log { fn log(line: Str) -> None }
@@ -47,7 +47,7 @@ fn every_node_is_numbered_once_and_each_declaration_is_one_run() {
         match item {
             Item::Fn(f) => vm::walk_fn(&mut seen, f),
             Item::Handler(h) => h.fns.iter_mut().for_each(|f| vm::walk_fn(&mut seen, f)),
-            Item::Qualifier(q) => q.fns.iter_mut().for_each(|f| vm::walk_fn(&mut seen, f)),
+            Item::Qualifier(q) => q.qualifies.iter_mut().for_each(|f| vm::walk_fn(&mut seen, f)),
             Item::Struct(s) => s.fields.iter_mut().for_each(|f| vm::walk_field_decl(&mut seen, f)),
             _ => {}
         }

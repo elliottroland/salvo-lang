@@ -24,12 +24,12 @@ fn plans(src: &str) -> Vec<(usize, bool)> {
 fn worked_examples_make_their_calls() {
     let src = format!(
         "{JSON}
-fn f(a: Json, b: Json) [] -> Int {{ return 1 }}
-fn f(a: Str, b: Str) [] -> Int {{ return 2 }}
-fn g(a: Json, b: Json) [] -> Int {{ return 1 }}
+fn Json.f(a: Json, b: Json) [] -> Int {{ return 1 }}
+fn Str.f(a: Str, b: Str) [] -> Int {{ return 2 }}
+fn Json.g(a: Json, b: Json) [] -> Int {{ return 1 }}
 fn g<A, B>(a: A, b: B) [] -> Int {{ return 3 }}
-fn pad(s: Int, n: Int) [] -> Str {{ return \"int\" }}
-fn pad(s: Str, n: Int) [] -> Str {{ return \"str\" }}
+fn Int.pad(s: Int, n: Int) [] -> Str {{ return \"int\" }}
+fn Str.pad(s: Str, n: Int) [] -> Str {{ return \"str\" }}
 fn one(a: Json | Str, b: Json | Str, v: Int) [] -> Int {{ return f(a, b) over Json | Str else {{ v }} }}
 fn two(a: Json | Str, b: Json | Str) [] -> Int {{ return g(a, b) over (Json, Json) | (*, *) }}
 fn three(a: Json | Str, b: Json | Str) [] -> Int {{ return g(a, b) over (Json, *) | (*, Json) | (Str, Str) }}
@@ -51,7 +51,7 @@ fn part_lists_make_the_calls_written_in_their_place() {
 over Pairs = (Json, *) | (*, Json)
 over Every = (*, *)
 over Again = Every
-fn g(a: Json, b: Json) [] -> Int {{ return 1 }}
+fn Json.g(a: Json, b: Json) [] -> Int {{ return 1 }}
 fn g<A, B>(a: A, b: B) [] -> Int {{ return 3 }}
 fn three(a: Json | Str, b: Json | Str) [] -> Int {{ return g(a, b) over Pairs | (Str, Str) }}
 fn four(a: Json | Str, b: Json | Str) [] -> Int {{ return g(a, b) over Again }}
@@ -67,8 +67,8 @@ fn two(a: Json | Str, b: Json | Str) [] -> Int {{ return g(a, b) over (Json, Jso
 fn the_dump_prints_the_leaves() {
     let src = format!(
         "{JSON}
-fn show(j: Json) [] -> Str {{ return \"json\" }}
-fn show(s: Str) [] -> Str {{ return \"str\" }}
+fn Json.show(j: Json) [] -> Str {{ return \"json\" }}
+fn Str.show(s: Str) [] -> Str {{ return \"str\" }}
 fn show<T>(x: T) [] -> Str {{ return \"generic\" }}
 fn shown(u: Json | Str) [] -> Str {{ return show(u) over Json | Str }}
 "
@@ -78,7 +78,7 @@ fn shown(u: Json | Str) [] -> Str {{ return show(u) over Json | Str }}
     let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
     let symbols = salvo_core::Symbols::collect(&out.program);
     let dump = salvo_core::round_trip::dump_file(&out.program, &symbols, &out.checked, user, false);
-    assert!(dump.contains("#{over: (Json@main) show@main: Str, (Str) show@main: Str, else: unreachable}"), "{dump}");
+    assert!(dump.contains("#{over: (main/Json) main/Json.show: Str, (Str) main/Str.show: Str, else: unreachable}"), "{dump}");
 }
 
 /// [call-over-cells] The IR is the condition chain: one arm test per leaf,
@@ -87,8 +87,8 @@ fn shown(u: Json | Str) [] -> Str {{ return show(u) over Json | Str }}
 fn the_ir_is_the_condition_chain() {
     let src = format!(
         "{JSON}
-fn show(j: Json) [] -> Str {{ return \"json\" }}
-fn show(s: Str) [] -> Str {{ return \"str\" }}
+fn Json.show(j: Json) [] -> Str {{ return \"json\" }}
+fn Str.show(s: Str) [] -> Str {{ return \"str\" }}
 fn shown(u: Json | Str) [] -> Str {{ return show(u) over Json | Str }}
 "
     );
@@ -98,10 +98,10 @@ fn shown(u: Json | Str) [] -> Str {{ return show(u) over Json | Str }}
         Err(errors) => panic!("{errors:#?}"),
     };
     assert!(errors.is_empty(), "{errors:#?}");
-    let shown = &dump[dump.find("fn shown").expect("shown")..];
+    let shown = &dump[dump.find("fn main/shown").expect("shown")..];
     let shown = &shown[..shown.find("\n}").expect("end")];
     assert_eq!(shown.matches(" is arm").count(), 2, "{shown}");
-    assert!(shown.contains("call show(Json)@main") && shown.contains("call show(Str)@main"), "{shown}");
+    assert!(shown.contains("call main/Json.show(") && shown.contains("call main/Str.show("), "{shown}");
     assert!(shown.contains("unreachable"), "{shown}");
 }
 
@@ -114,11 +114,11 @@ fn shown(u: Json | Str) [] -> Str {{ return show(u) over Json | Str }}
 fn a_carved_function_value_reaches_each_leafs_function() {
     let src = format!(
         "{JSON}
-fn show(j: Json) [] -> Str {{ return \"json\" }}
-fn show(s: Str) [] -> Str {{ return \"str\" }}
+fn Json.show(j: Json) [] -> Str {{ return \"json\" }}
+fn Str.show(s: Str) [] -> Str {{ return \"str\" }}
 fn show<T>(x: T) [] -> Str {{ return \"generic\" }}
-fn text(i: Int) [] -> Str {{ return \"i\" }}
-fn text(s: Str) [] -> Str {{ return \"s\" }}
+fn Int.text(i: Int) [] -> Str {{ return \"i\" }}
+fn Str.text(s: Str) [] -> Str {{ return \"s\" }}
 fn apply<T, R>(x: T, g: (v: T) -> R) [] -> R {{ return g(x) }}
 fn shown(u: Json | Str) [] -> Str {{ return apply(u, show over Json | Str) }}
 fn some(u: Int | Str, ?text: (x: Str) -> Str) [] -> Str {{ return apply(u, text over Int | Str) }}
@@ -131,9 +131,9 @@ type IntOrStr = Int | Str
     let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
     let symbols = salvo_core::Symbols::collect(&out.program);
     let dump = salvo_core::round_trip::dump_file(&out.program, &symbols, &out.checked, user, false);
-    assert!(dump.contains("show over Json | Str#{over: (Json@main) show@main: Str, (Str) show@main: Str, else: unreachable}"), "{dump}");
+    assert!(dump.contains("show over Json | Str#{over: (main/Json) main/Json.show: Str, (Str) main/Str.show: Str, else: unreachable}"), "{dump}");
     let some = &dump[dump.find("fn some").expect("some")..];
-    assert!(some.contains("#{over: (Int) text@main: Str, (Str): Str, else: unreachable}"), "{some}");
+    assert!(some.contains("#{over: (Int) main/Int.text: Str, (Str): Str, else: unreachable}"), "{some}");
 }
 
 /// [over-fn-value] It is not the function passed by name: by name one
@@ -143,8 +143,8 @@ type IntOrStr = Int | Str
 fn a_carved_function_value_is_not_the_function_by_name() {
     let src = format!(
         "{JSON}
-fn alike(a: Json, b: Json) [] -> Bool {{ return true }}
-fn alike(a: Str, b: Str) [] -> Bool {{ return true }}
+fn Json.alike(a: Json, b: Json) [] -> Bool {{ return true }}
+fn Str.alike(a: Str, b: Str) [] -> Bool {{ return true }}
 fn alike(a: Json | Str, b: Json | Str) [] -> Bool {{ return false }}
 fn same<T>(a: T, b: T, ?eq: (x: T, y: T) -> Bool) [] -> Bool {{ return eq(a, b) }}
 fn by_name(a: Json | Str, b: Json | Str) [] -> Bool {{ return same(a, b, eq = alike) }}
@@ -157,6 +157,6 @@ fn carved(a: Json | Str, b: Json | Str) [] -> Bool {{ return same(a, b, eq = ali
     let symbols = salvo_core::Symbols::collect(&out.program);
     let dump = salvo_core::round_trip::dump_file(&out.program, &symbols, &out.checked, user, false);
     let carved = &dump[dump.find("fn carved").expect("carved")..];
-    assert!(carved.contains("#{over: (Json@main, Json@main) alike@main: Bool, (Str, Str) alike@main: Bool}"), "{carved}");
+    assert!(carved.contains("#{over: (main/Json, main/Json) main/Json.alike: Bool, (Str, Str) main/Str.alike: Bool}"), "{carved}");
     assert_eq!(out.checked.over_fn_arity.iter().filter(|(k, _)| k.file() == user).map(|(_, n)| *n).collect::<Vec<_>>(), vec![2]);
 }

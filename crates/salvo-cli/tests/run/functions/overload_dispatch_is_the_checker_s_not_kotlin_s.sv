@@ -7,11 +7,11 @@
 // right output.
 //--- overload_delegation
 
-fn twice(p: Mut ListIter<Int>(?l), f: (Int) -> Int) -> Mut List<Int> => p: Mut, f {
+fn ListIter.twice(p: Mut ListIter<Int>(?l), f: (Int) -> Int) -> Mut List<Int> => p: Mut, f {
     return map(p, f)
 }
 
-fn twice(xs: List<Int>, f: (Int) -> Int) -> Mut List<Int> => f, !xs {
+fn List.twice(xs: List<Int>, f: (Int) -> Int) -> Mut List<Int> => f, !xs {
     return twice(iter(xs), f)
 }
 

@@ -16,9 +16,9 @@ handler Counting() for Counter {
 
 // [task-mint] D18 (a): a mint ranks the visible `send fn`s of its name by the
 // captures, as a call ranks overloads by its arguments.
-send fn report(label: Str, n: Int) => !label {}
+send fn Str.report(label: Str, n: Int) => !label {}
 
-send fn report(code: Int, n: Int) {}
+send fn Int.report(code: Int, n: Int) {}
 
 fn mints_rank_by_the_captures() [use, spawn] {
     let c = spawn Counting() on pool(1)
@@ -49,11 +49,11 @@ fn a_send_with_a_default_left_out() [use, spawn] {
 // [task-mint] [fn-overload-ambiguous] An imported `send fn` beside this
 // module's own of one signature is the ordinary ambiguity (census D18's
 // `mint-rung`: before, this module's won in silence), naming
-// `replyto formatted@main(…)` and `replyto formatted@lib(…)`.
+// `replyto main/formatted(…)` and `replyto lib/formatted(…)`.
 // FILE: lib.sv
 export send fn formatted(label: Str, n: Int) => !label {}
 // FILE: main.sv
-import lib.formatted
+import lib/formatted
 
 actor effect Counter {
     send fn total(out: Reply<Int>) => !out
@@ -73,21 +73,8 @@ fn go() [use, spawn] {
     let c = spawn Counting() on pool(1)
     //~ error[task-mint:ambiguous-send]
     c.total(replyto formatted("a"))
-    c.total(replyto formatted@main("a"))
-    c.total(replyto formatted@lib("a"))
-}
-
-//--- a mint takes a module selector only
-// FILE: main.sv
-actor effect Counter {
-    send fn total(out: Reply<Int>) => !out
-}
-
-send fn report(label: Str, n: Int) => !label {}
-
-fn go(c: eff[Counter]) [] => c {
-    //~ error[actor-replyto:selector]
-    c.total(replyto report@Counter("a"))
+    c.total(replyto main/formatted("a"))
+    c.total(replyto lib/formatted("a"))
 }
 
 //--- a uniform call reaches the handler's own send fn
@@ -133,7 +120,7 @@ handler Dropping() for Sink, Tagged {
 
     send fn put(a: Int) {
         //~ error[actor-send-fn:overloaded-own]
-        put@self("again")
+        self.put("again")
     }
 
     send fn put(a: Str) {}

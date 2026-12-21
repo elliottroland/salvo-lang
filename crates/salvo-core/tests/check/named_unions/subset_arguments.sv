@@ -201,7 +201,7 @@ fn held<E>(xs: List<Result<Lines, E>.Ok>) [] -> List<Result<Lines, E>.Ok> => !xs
 // FILE: shapes.sv
 export type Either<A, B> = Left A | Right B
 // FILE: main.sv
-import shapes.Either
+import shapes/Either
 
 fn takes<B>(x: Either<Int, B>.Left) [] -> None {}
 fn takes_two(x: Either<Int, Str>.(Left | Right)) [] -> None {}
@@ -236,13 +236,13 @@ export comptime fn counted<T is Struct>(value: T) [] -> Int => value {
     let e: Either<Int, Str> = Either.Left 1
     if e is Either.Left {
         let l: Either<Int, Str>.Left = e
-        return one@deriv(l)
+        return deriv/one(l)
     }
     return 0
 }
 // FILE: main.sv
-import deriv
+import deriv/
 
-struct Point : Counted<self> by deriv {
+struct Point : Counted<self> by deriv/ {
     n: Int
 }

@@ -75,12 +75,12 @@ export iterable platform type Set<T !canbe Mut>(?hash: (T) -> Long, ?eq: (T, T) 
     self,
     SetIter<T>,
     T
-> {
-    // Adding an element makes a set non-empty, which `add` cannot promise
-    // itself: a mutating function may not hand back a claim it has never
-    // heard of.
-    refn add(set: Mut Set<T>, elem: T) => set: +NonEmpty
-}
+>
+
+// Adding an element makes a set non-empty, which `add` cannot promise
+// itself: a mutating function may not hand back a claim it has never
+// heard of.
+refn add<T>(set: Mut Set<T>, elem: T) => set: +NonEmpty
 
 // Builds a set of the elements written; with none, an empty set.
 //
@@ -93,20 +93,18 @@ export iterable platform type Set<T !canbe Mut>(?hash: (T) -> Long, ?eq: (T, T) 
 // ```
 // let names = Set("ada", "grace", "ada")   // {ada, grace}
 // ```
-// @compilerrules [deduce-syntax, fn-type-named, col-duplicate-keys]
-export platform fn Set<T !canbe Mut>(...elems: Array<T>, ?Hashed<T>) [] -> Set<T>(?hash, ?eq) => !elems
+// `Set.new(...)` is the constructor by its full name.
+// @compilerrules [deduce-syntax, ctor-fn, ctor-names, ctor-sugar, col-duplicate-keys]
+export platform constructor fn Set.new<T !canbe Mut>(...elems: Array<T>, ?Hashed<T>) [] -> Set<T>(?hash, ?eq) => !elems
 
-// The constructor **is** the type-named function: `Set(...)` resolves to
-// this declaration (canonical key `Set`; `Mut_Set` for the mutable pair),
-// the key carried verbatim to the platform shim's `<Key>_platform` wrapper.
-
-// [Set], answering a mutable set: `Mut Set()` is an empty set to fill.
+// [Set.new], answering a mutable set: `Mut Set()` is an empty set to fill.
 //
 // ```
 // let seen: Mut Set<Str> = Mut Set()
 // add(seen, "ada")
 // ```
-export platform fn Mut Set<T !canbe Mut>(...elems: Array<T>, ?Hashed<T>) [] -> Mut Set<T>(?hash, ?eq) => !elems
+// @compilerrules [ctor-fn, ctor-names, ctor-sugar]
+export platform constructor fn Set.Mut.new<T !canbe Mut>(...elems: Array<T>, ?Hashed<T>) [] -> Mut Set<T>(?hash, ?eq) => !elems
 
 // Builds a set from a given number of elements, each computed from its
 // index.

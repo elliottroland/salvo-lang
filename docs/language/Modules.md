@@ -5,18 +5,20 @@
 A Salvo program is a tree of `.sv` files, and **every file is a module**. The
 module's name is the file's path under the source root, so a file never
 declares its own name or package (as Java and Kotlin files do): `shop/shapes.sv`
-is the module `shop.shapes`, and moving the file renames the module.
+is the module `shop/shapes`, and moving the file renames the module. A module
+path is written with `/` between its segments, and everything inside a module
+with `.` (see [Names and modules](Names-and-Modules.md)).
 
 Two rules decide what one module can see of another:
 
 * **Nothing arrives unasked.** A file names what it uses in an `import`. The
-  one exception is the `std.core` modules (strings, lists, maps, the console
+  one exception is the `std/core` modules (strings, lists, maps, the console
   and the rest of the basics), which every file sees.
 * **Nothing leaves unasked.** A declaration is private to its module unless it
   is marked `export`.
 
 ```salvo
-// shop/shapes.sv: the module `shop.shapes`
+// shop/shapes.sv: the module `shop/shapes`
 
 export struct Square { side: Int }
 
@@ -31,8 +33,8 @@ fn squared(n: Int) -> Int {       // private: only this file can call it
 
 ```salvo
 // main.sv: the module `main`
-import shop.shapes.Square
-import shop.shapes.area
+import shop/shapes/Square
+import shop/shapes/area
 
 fn main() [use] -> None {
     use StdConsole()
@@ -94,29 +96,50 @@ settings interact.
 ## Imports
 
 Everything must be imported explicitly unless it is defined in one of the
-`std.core` modules. This includes qualifiers, types, effects, handlers, and
+`std/core` modules. This includes qualifiers, types, effects, handlers, and
 functions. An import names one declaration by its module path and its name.
 When there is ambiguity in a reference (e.g. functions which have the same
 signature, qualifiers which apply to the same type), then they can be aliased
 using `as` in the import statement.
 
 ```salvo
-import std.random.Random // import the Random<T> effect from std/random.sv
-import list.add // import that list's add function from list.sv
-import list.ext.add as ext_add // import the add function from list/ext.sv, now aliased
-import std.core.Str // not strictly necessary: all of std.core is imported by default
+import std/random/Random // import the Random<T> effect from std/random.sv
+import list/add // import that list's add function from list.sv
+import list/ext/add as ext_add // import the add function from list/ext.sv under the name ext_add
+import std/core/Str // not strictly necessary: all of std/core is imported by default
 ```
 
-An import is always fully qualified: it says where a name comes from. A
-*selector* is different: `size@list`, `between@time`, `by auto` and
-`@core.list` name a module at a use site, and may name it by any unambiguous
-suffix of its path.
+An import is always written in full: it says where a name comes from. A use
+site is different: `list/size`, `time/between` and `by auto/` name a module by
+any unambiguous suffix of its path ([Names and modules](Names-and-Modules.md#writing-a-name)).
+
+An import may name a module (`import std/time/`), a declaration of one
+(`import shop/shapes/Square`), a namespace (`import shop/Person`), a function of
+a namespace (`import shop/Person.cmp`), or a function by its bare name
+(`import shop/cmp`, which brings every function of that name in the module,
+flat and namespaced alike, so an import reads the same whichever way the module
+arranges its functions). **A module named on its own ends with `/`**, and an
+unmarked last segment is always a member: `import shop/list` is the function
+`list` of `shop`, and `import shop/list/` is the module `shop/list`. A module
+`shop` may therefore declare a function `list` beside a sub-module `shop/list`;
+the two imports are told apart by how they are written, and so are `by auto`
+(the comptime function) and `by auto/` (the module).
+
+`import shop/peek as look` gives one name to everything the import brings, so
+`look` is every function `peek` of `shop`, the flat one and the namespaced ones
+together, and a call of `look` ranks them as a call of `peek` does.
+
+A type or a qualifier imported by name brings its namespace: `import
+shop/Person` brings `Person.rank`, `Person.new` and every other exported function
+of the namespace `Person`, qualified and as candidates for their bare names, and
+the type-call `Person(…)` calls the constructors among them
+([Names and modules](Names-and-Modules.md#constructors)).
 
 ### The `std` root
 
-**Every standard-library module is under `std`**: `std.time`, `std.fs.mem`,
-`std.core.list`, `std.test`. The library's tree is laid out that way too
-(`lib/std/core/list.sv` is module `std.core.list`), since a module path is
+**Every standard-library module is under `std`**: `std/time`, `std/fs/mem`,
+`std/core/list`, `std/test`. The library's tree is laid out that way too
+(`lib/std/core/list.sv` is module `std/core/list`), since a module path is
 always the path under the source root. `std` is a reserved root: only the
 standard library declares modules there, so a project file at `std/…` is an
 error naming the reason, and nothing a project writes is ever implicitly
@@ -124,13 +147,13 @@ visible to std. An import that leaves the root off is refused with the path it
 meant:
 
 ```salvo
-import time    // error: the standard library's modules are under `std`: write `import std.time`
+import time    // error: the standard library's modules are under `std`
 ```
 
 The refusal applies only when nothing else answers to the first segment, so a
-project's own `time` module is still `import time`. Selectors are unaffected:
-`size@list`, `between@time`, `by auto` and `@core.list` name a module by a
-suffix of its path, and they still do.
+project's own `time` module is `import time`. Selectors never need the root:
+`list/size`, `time/between` and `by auto/` name a module by a suffix of its
+path.
 
 ### Whole-module imports
 
@@ -138,24 +161,24 @@ A module can also be imported *whole*, which brings every name in it into
 scope with one line:
 
 ```salvo
-import std.time // Instant, Tick, Duration, Clock, Ticker, Timer, millis, between, ...
+import std/time/ // Instant, Tick, Duration, Clock, Ticker, Timer, millis, between, ...
 ```
 
 This is how a std surface that is not implicitly visible stays cheap to use:
-`std.time` is one import rather than a dozen.
+`std/time` is one import rather than a dozen.
 
-**It names one module, not the tree under it.** `import std.fs` does not bring
-`std.fs.mem`; that is a second line. The reading that imports less is the
+**It names one module, not the tree under it.** `import std/fs/` does not bring
+`std/fs/mem`; that is a second line. The reading that imports less is the
 default, because importing more is always one more statement while importing
 less would need new syntax. A path that names no module but has modules under
 it is refused, and the error lists them.
 
 **It is the weakest way for a name to arrive.** Your own module's declarations
 win over it, and so does a named import, both silently: a file that declares
-its own `Duration` keeps it, and `import other.Duration` beside
-`import std.time` picks the other one. Functions are not shadowed that way: an
+its own `Duration` keeps it, and `import other/Duration` beside
+`import std/time/` picks the other one. Functions are not shadowed that way: an
 overload from a bulk import competes with your own on its signature, at a call
-and where an implicit is filled alike, and `between@time(a, b)` names the
+and where an implicit is filled alike, and `time/between(a, b)` names the
 module explicitly.
 
 **Two modules with one type name.** The one case that cannot be resolved by
@@ -164,7 +187,7 @@ name, since a type reference has no module selector. There the first module
 wins and the compiler warns, naming the import that would settle it.
 
 A module import takes no `as` (there is nothing to qualify a renamed module
-with), and `import std.core` is redundant, since `std.core` is always visible.
+with), and `import std/core/` is redundant, since `std/core` is always visible.
 
 ## Exports and privacy
 
@@ -197,10 +220,10 @@ without being able to write its name.
 **Privacy is per module, which is per file.** Splitting a file in two is
 therefore a visibility decision: what the halves share has to be exported. The
 standard library is written this way, which is what it is for: `earliest_due`
-in `std.time` and the `mem_*` helpers in the in-memory filesystem are reachable
+in `std/time` and the `mem_*` helpers in the in-memory filesystem are reachable
 from their own file and nowhere else.
 
-One module is private to the standard library as a whole: `std.runtime`, the
+One module is private to the standard library as a whole: `std/runtime`, the
 scheduler every program runs on, which std's own modules import and a program
 cannot.
 
@@ -218,7 +241,7 @@ When callers should be able to name a type but not reach inside it, declare it
 **`opaque`**:
 
 ```salvo
-export opaque struct Bag : Eq<self> by auto {
+export opaque struct Bag : Eq<self> by auto/ {
     items: List<Int>,
     total: Int
 }
@@ -232,7 +255,7 @@ In its own module (and that module's `*.test.sv` annex, see
 but its fields are not there: no literal, no field read or write, no spread,
 no destructuring. The error names the type as opaque and lists its functions.
 
-What the module generates for it (`by auto` members, `copy`, the wire form) is
+What the module generates for it (`by auto/` members, `copy`, the wire form) is
 generated in the module and usable everywhere, and a comptime function stamped
 in another module sees the type as `Opaque`, so it calls `Bag`'s own functions
 rather than walking fields it may not see. Opacity is about Salvo code: the
@@ -394,7 +417,12 @@ namespace Environment {
 
 let id = Environment.Id { value: "prod" }
 let t = Environment.tag("x")   // a namespaced function, called by its path
+let u = tag("x")               // or by its bare name, when the arguments decide
 ```
+
+A namespace of functions is how a type, an effect or a claim gets its own
+operations without a method syntax; [Names and modules](Names-and-Modules.md)
+covers how a function in one is reached, ranked and imported.
 
 This gives you the wrapper-type pattern (distinct types for the strings and
 ids hanging off a value, so an incomplete refactor is a type error instead of
@@ -407,8 +435,10 @@ function by that name everywhere else.
 
 ### A namespace beside a type
 
-A namespace may **not** share its name with a union. A union's arms are its
-tags, so a tagged union needs no namespace to keep them apart:
+A struct, a union, an opaque type, a qualifier and an effect each define the
+namespace of their name, so a `namespace` block may **not** share its name with
+one (`name-kind:block`). For a union this means its arms are its tags, and a
+tagged union needs no namespace to keep them apart:
 
 ```salvo
 type Attribute = S Str | N Str | Null Bool
@@ -428,7 +458,7 @@ type AttributeValue = Wire.S | Wire.N | Wire.Null
 ```
 
 Writing `namespace AttributeValue { … }` beside `type AttributeValue = …` is
-an error naming the namespace's member, which asks for tags instead.
+an error, which asks for tags or another name for the block.
 
 ### The leading-dot shorthand
 
@@ -493,13 +523,13 @@ struct Body { bytes: Bytes } // Wire.Body
 
 ### A namespace beside a struct
 
-A namespace may share its name with a struct too, so the wrapper types of a
-value live under the value's own name. The struct may be generic; the
-namespace's members are separate declarations and cannot see its type
-parameters:
+A struct defines the namespace of its name too, so a block of that name is a
+second one. The wrapper types of a value live in a block under another name,
+and the functions about the struct are written with dotted heads
+(`fn Environment.tag`):
 
 ```salvo
-struct Environment { id: Environment.Id, name: Environment.Name }
+struct Setup { id: Environment.Id, name: Environment.Name }
 
 namespace Environment {
     struct Id { value: Str }
@@ -507,9 +537,13 @@ namespace Environment {
 }
 ```
 
-A `namespace` block is the only way to write a dotted name: `struct
-Environment.Id { … }` is a syntax error. A declaration's own name is always
-one segment, and the namespace around it supplies the rest.
+
+A `namespace` block is the way to write a dotted name for a type, a qualifier or
+an effect: `struct Environment.Id { … }` is a syntax error. A *function* may
+be written with a dotted head instead, as sugar for the block:
+`fn Environment.tag(v: Str) -> … { … }` has the same full name as a `tag`
+inside `namespace Environment`. Either way a declaration's own name is one
+segment and the namespace supplies the rest.
 
 **Nothing else visible may be called `NsName`**, the concatenation. The Rust
 backend renders `Environment.Id` as `EnvironmentId`, so that spelling has to
@@ -521,15 +555,21 @@ is an error.
 Import a single member, the whole namespace, or alias it:
 
 ```salvo
-import env.types.Environment.Id   // just the member
-import env.types.Environment      // the whole namespace: Environment.Id, .Name, .tag …,
+import env/types/Environment.Id   // just the member
+import env/types/Environment      // the whole namespace: Environment.Id, .Name, .tag …,
                                   // and a struct or type named Environment with it
-import env.types.Environment as Env   // aliased: Env.Id, Env.Name …
+import env/types/Environment as Env   // aliased: Env.Id, Env.Name …
 ```
 
+
 A whole-namespace import brings the members under the namespace's prefix (or
-the alias's). It does *not* flood your scope with their bare names the way a
-whole-*module* import does.
+the alias's). For *functions* it also brings the bare name as a candidate
+(`import env/types/Environment` lets `tag("x")` reach `Environment.tag`, ranked
+by the arguments like any overload). Types, tags and qualifiers need
+`Environment.Thing`. A function of a namespace may be imported by its full name
+(`import env/types/Environment.tag`), or every function of one base name at once
+(`import env/types/tag`); see
+[Reaching a function](Names-and-Modules.md#reaching-a-function).
 
 ### How the backends spell them
 
@@ -634,7 +674,7 @@ a module's docs resolve against its top-level declarations.
 // The shop's geometry: shapes and their areas.
 //
 // Start with [Shape].
-import std.core.list.size
+import std/core/list/size
 
 // A closed figure.
 struct Shape { ... }
@@ -666,7 +706,7 @@ export fn area(s: Square) -> Int {
   lines at its top kept above that function. A block with a declaration at
   its left edge (a `fn`, a `struct`, an `effect` …) is a file of its own, as
   written, and one with a `test` block is checked as a test.
-* **What it sees.** Its own imports, `std.core`, and the module it
+* **What it sees.** Its own imports, `std/core`, and the module it
   documents. An example in the module's docs or on an exported declaration
   sees what a reader of the module can use, the exported names; one on a
   private declaration sees the module's private names too. Either way it is
@@ -703,7 +743,7 @@ It adds a few things beyond the declaration text:
   the reminder that reads are free, that moving or mutating it is rejected,
   and that `copy` makes an independent value.
 * A function's hover says **where it came from**: the module of the overload
-  that actually won, named the way an `@module` selector would spell it, since
+  that actually won, named the way a qualified name would spell it (`std/core/list/List.size`), since
   with scope-based overloading the signature alone does not tell you which
   `size` you are looking at. For a declaration from a dependency, it says which
   dependency.
@@ -713,9 +753,9 @@ itself as well as at each use, as do the group name in a struct's obligation
 clause (`: Show<self>`) and the qualifier in an `is` check (`i is Positive`).
 
 **A module hovers wherever it is named**: the module part of an `import` line
-(all of `import std.time`, the `shop.shapes` of `import shop.shapes.label`, as
-one name however many segments), an `@module` selector (`size@list`,
-`by @auto`), and the module a `by` site took its comptime fn from. The hover
+(all of `import std/time/`, the `shop/shapes` of `import shop/shapes/label`, as
+one name however many segments), a module in a qualified name (`list/size`,
+`by auto/`), and the module a `by` site took its comptime fn from. The hover
 is `module <full path>` (the full path, whatever suffix was written), then the
 module's own documentation, then where it lives: the standard library, a
 dependency by name, or the file. Go-to-definition on a module name opens its
@@ -728,7 +768,7 @@ module, with its documentation, a contents table and every exported
 declaration under its own heading; an **Index** page listing every documented
 name A to Z; and, from the manifest's [`[docs]` section](Manifest.md#docs), a
 home page and topic pages like these ones. The standard library's pages, such
-as [`std.time`](../../lib/std/time.sv), are written this way.
+as [`std/time`](../../lib/std/time.sv), are written this way.
 
 Code in a doc comment is written in a plain fence (or one marked `salvo`) and
 shows with Rust highlighting, which GitHub has and which fits Salvo closely. A

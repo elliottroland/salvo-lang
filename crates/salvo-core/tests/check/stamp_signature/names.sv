@@ -19,16 +19,16 @@ export fns Labelled<T> {
 export comptime fn label<T is Struct>(value: T, sep: Str = ",") [] -> Str => value {
     let out: Mut Str = Mut Str("${T.name}")
     [for field in T.fields] {
-        append@string(out, sep)
-        append@string(out, "${value.[field]}")
+        string/append(out, sep)
+        string/append(out, "${value.[field]}")
     }
     return out
 }
 
 // FILE: main.sv
-import derive
+import derive/
 
-struct P : Labelled<self> by derive { x: Int, y: Str }
+struct P : Labelled<self> by derive/ { x: Int, y: Str }
 
 fn probe() [] -> Str {
     return label(P { x: 1, y: "a" }, sep = "-")
@@ -43,9 +43,10 @@ fn plain() [] -> Str {
 // template is refused at the parameter, and nothing is stamped.
 struct P : Ordered<self> {
     x: Int
-    //~ error[fn-by:param-name]
-    fn cmp(first: P, b: P) -> Int by auto
 }
+
+//~ error[fn-by:param-name]
+fn P.cmp(first: P, b: P) -> Int by auto/cmp
 
 //--- a clause whose template names its parameters otherwise
 // [obligation-by] [fn-by] Through a clause the declaration is the group's
@@ -57,7 +58,7 @@ export comptime fn cmp<T is Struct>(x: T, y: T) [] -> Int => x, y {
     return 0
 }
 // FILE: main.sv
-import derive
+import derive/
 
 //~ error[fn-by:param-name]
-struct W : Ordered<self> by derive { n: Int }
+struct W : Ordered<self> by derive/ { n: Int }

@@ -17,15 +17,15 @@ const STD_PRELUDE: &str = concat!(
     "export intrinsic type Bool\n",
     "export intrinsic type Str canbe Mut\n",
     "export fns Hashed<T> {\n    fn hash(value: T) -> Long\n    fn eq(a: T, b: T) -> Bool\n}\n",
-    "export intrinsic fn eq(a: Int, b: Int) [] -> Bool => a, b\n",
+    "export intrinsic fn Int.eq(a: Int, b: Int) [] -> Bool => a, b\n",
     "export intrinsic fn hash(value: Int) [] -> Long => value\n",
 ),
     // [op-equality] [op-order] What the comparison operators call.
-    "export intrinsic fn eq(a: Long, b: Long) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Str, b: Str) [] -> Bool => a, b\n",
-    "export intrinsic fn cmp(a: Int, b: Int) [] -> Int => a, b\n",
-    "export intrinsic fn cmp(a: Long, b: Long) [] -> Int => a, b\n",
+    "export intrinsic fn Long.eq(a: Long, b: Long) [] -> Bool => a, b\n",
+    "export intrinsic fn Bool.eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
+    "export intrinsic fn Str.eq(a: Str, b: Str) [] -> Bool => a, b\n",
+    "export intrinsic fn Int.cmp(a: Int, b: Int) [] -> Int => a, b\n",
+    "export intrinsic fn Long.cmp(a: Long, b: Long) [] -> Int => a, b\n",
 );
 
 /// `lib/std/core/auto.sv`'s `eq` and `hash`, as `compare_tests` has them.
@@ -33,12 +33,12 @@ const AUTO_PRELUDE: &str = concat!(
     "export intrinsic fn mix_hash(seed: Long, value: Long) [] -> Long => seed, value\n",
     "export comptime fn eq<T is Struct>(a: T, b: T) [] -> Bool => a, b {\n",
     "    [for field in T.fields] {\n",
-    "        if !eq@[site](a.[field], b.[field]) {\n            return false\n        }\n",
+    "        if ![site]/eq(a.[field], b.[field]) {\n            return false\n        }\n",
     "    }\n    return true\n}\n",
     "export comptime fn hash<T is Struct>(value: T) [] -> Long => value {\n",
     "    let h = 17L\n",
     "    [for field in T.fields] {\n",
-    "        h = mix_hash@auto(h, hash@[site](value.[field]))\n",
+    "        h = auto/mix_hash(h, [site]/hash(value.[field]))\n",
     "    }\n    return h\n}\n",
 );
 
@@ -122,7 +122,7 @@ fn a_key_does_not_move_when_code_above_its_declaration_changes() {
 /// own (found by the A3 differential: 5,965 such keys in the suite).
 #[test]
 fn two_stamps_at_one_site_keep_their_own_references() {
-    let main = "struct Pair : Hashed<self> by auto {\n    a: Int,\n    b: Int\n}\n";
+    let main = "struct Pair : Hashed<self> by auto/ {\n    a: Int,\n    b: Int\n}\n";
     let (program, checked) = checked(main);
     let file = main_file(&program);
     let at = main.find("by auto").unwrap() as u32;
@@ -134,7 +134,7 @@ fn two_stamps_at_one_site_keep_their_own_references() {
         .collect();
     named.sort_by_key(|(_, t)| t.name());
     let names: Vec<&str> = named.iter().map(|(_, t)| t.name()).collect();
-    assert_eq!(names, ["eq", "hash"], "{named:?}");
+    assert_eq!(names, ["Pair.eq", "Pair.hash"], "{named:?}");
     // Each reference is its own stamped fn's name.
     for (owner, target) in &named {
         assert_eq!(owner, target);
@@ -164,13 +164,13 @@ fn a_handler_member_is_keyed_by_its_own_id() {
 /// for, or the `by` site — not at the end of the file (ROADMAP 0ac).
 #[test]
 fn a_copied_node_is_listed_where_it_lands() {
-    let main = "struct Pair : Hashed<self> by auto {\n    a: Int\n}\n";
+    let main = "struct Pair : Hashed<self> by auto/ {\n    a: Int\n}\n";
     let (program, checked) = checked(main);
     let file = main_file(&program);
     let symbols = Symbols::collect(&program);
     let dump = salvo_core::facts::dump(&program, &symbols, &checked, &|f| f == file);
-    let hash = dump.split("\nhash(").nth(1).expect("the stamped `hash`");
-    assert!(hash.contains("`a: Int`") && hash.contains("`by auto`"), "{dump}");
+    let hash = dump.split("\nmain/Pair.hash(").nth(1).expect("the stamped `hash`");
+    assert!(hash.contains("`a: Int`") && hash.contains("`by auto/`"), "{dump}");
     assert!(!hash.contains("`…`"), "a copied row has no text of its own only when nothing places it:\n{dump}");
 }
 

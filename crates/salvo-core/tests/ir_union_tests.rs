@@ -49,7 +49,7 @@ fn a_recursive_union_is_tabled_as_recursive() {
 fn a_narrowed_recursive_field_is_the_arm_and_its_child_an_unwrap() {
     let read = "type Expr = Lit Int | Neg Expr\nstruct Holder { e: Expr }\nexport fn f() -> Int {\n    let b = Holder { e: Neg(Lit(1)) }\n    if b.e is Neg {\n        let _w: Expr = b.e\n    }\n    return 0\n}\n";
     let text = dump(read);
-    assert!(text.contains("let _w: Int | Expr@main = read b.e"), "{text}");
+    assert!(text.contains("let _w: Int | main/Expr = read b.e"), "{text}");
     let bound = "type Expr = Lit Int | Neg Expr\nstruct Holder { e: Expr }\nexport fn d(e: Expr) -> Int {\n    return when e {\n        is Lit { 0 }\n        is Neg child { 1 + d(child) }\n    }\n}\nexport fn f() -> Int {\n    let b = Holder { e: Neg(Lit(1)) }\n    return when e = b.e {\n        is Neg child { d(child) }\n        is Lit { 0 }\n    }\n}\n";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", bound)]);
     assert!(salvo_testkit::front::build_ir("kt", &program).is_ok());
@@ -88,7 +88,7 @@ fn a_kept_subset_of_an_optional_instance_keeps_its_key() {
     let into_free = "type Json = Array List<Json> | Str | Bool | Null\nfn show(j: Json.(Bool | Null)) -> Str {\n    return when j {\n        is Bool { \"b\" }\n        is Null { \"n\" }\n    }\n}\nexport fn f(o: Json.(Bool | Null)?) -> Str {\n    let v = o ?: return \"none\"\n    return show(v)\n}\n";
     let text = dump(into_free);
     assert!(!text.contains(": Bool | Null = o"), "{text}");
-    assert!(text.contains("call show@main("), "{text}");
+    assert!(text.contains("call main/show("), "{text}");
 }
 
 /// [ir-union-instance] The type of the first parameter of `name` in the IR a backend is handed.
@@ -293,7 +293,7 @@ fn an_expanded_program_holds_no_instance() {
 #[test]
 fn a_wrap_shows_in_the_dump() {
     let text = dump("type Number = Int | Long\nfn wants(n: Number.Int) -> Int { return 1 }\nexport fn f() -> Int { return wants(3) }\n");
-    assert!(text.contains("call wants@main(wrap_arm(3))"), "{text}");
+    assert!(text.contains("call main/wants(wrap_arm(3))"), "{text}");
 }
 
 

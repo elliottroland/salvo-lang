@@ -9,9 +9,9 @@ type Either<A, B> = Left A | Right B
 struct Lines { n: Int }
 
 //~ error[union-arm-reading:payload-read]
-fn spend<B>(l: Either<Lines, B>.Left) [] -> Int { return l.n }
+fn Either.spend<B>(l: Either<Lines, B>.Left) [] -> Int { return l.n }
 //~ error[union-arm-reading:payload-read]
-fn spend<A>(l: Either<A, Lines>.Right) [] -> Int { return l.n + 1 }
+fn Lines.spend<A>(l: Either<A, Lines>.Right) [] -> Int { return l.n + 1 }
 
 fn left(a: Either<Lines, Int>) [] -> Int => !a {
     if a is Left {

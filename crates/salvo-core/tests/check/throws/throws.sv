@@ -10,7 +10,7 @@
 // row [throw-row]: its members, covering and the one-`Throw` rule are
 // `named_unions/throw_rows.sv`'s.
 
-import std.throw
+import std/throw/
 
 linear struct Handle {
     fd: Int

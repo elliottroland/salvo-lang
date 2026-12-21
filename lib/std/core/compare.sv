@@ -14,7 +14,7 @@
 // declares its own:
 //
 // ```
-// struct Point : Ordered<self> by auto, Hashed<self> by auto {
+// struct Point : Ordered<self> by auto/, Hashed<self> by auto/ {
 //     x: Int,
 //     y: Int
 // }
@@ -140,8 +140,8 @@ export fns Hashed<T> => eq with hash {
 //
 // `cmp` and `eq` are operators (`<` is `cmp(a, b) < 0`, `==` is `eq(a, b)`),
 // so each one on a type is declared in the type's own file: the scalars' and
-// the tuples' in [std.core.basic], `Str`'s in [std.core.string], `List`'s in
-// [std.core.list]. `hash` is not an operator, so the hashes are here, with
+// the tuples' in [std/core/basic/], `Str`'s in [std/core/string/], `List`'s in
+// [std/core/list/]. `hash` is not an operator, so the hashes are here, with
 // the fold they share.
 // @compilerrules [op-unique-shape]
 
@@ -151,12 +151,12 @@ export fns Hashed<T> => eq with hash {
 // everywhere is that equal values hash equal. `Double` and `Float` have no
 // hash, so they are no `Set` elements or `Map` keys.
 // @compilerrules [cmp-groups, backend-intrinsic, cmp-hash-values]
-export intrinsic fn hash(value: Int) [] -> Long => value
-export intrinsic fn hash(value: Long) [] -> Long => value
-export intrinsic fn hash(value: Byte) [] -> Long => value
-export intrinsic fn hash(value: Char) [] -> Long => value
-export intrinsic fn hash(value: Bool) [] -> Long => value
-export intrinsic fn hash(value: Str) [] -> Long => value
+export intrinsic fn Int.hash(value: Int) [] -> Long => value
+export intrinsic fn Long.hash(value: Long) [] -> Long => value
+export intrinsic fn Byte.hash(value: Byte) [] -> Long => value
+export intrinsic fn Char.hash(value: Char) [] -> Long => value
+export intrinsic fn Bool.hash(value: Bool) [] -> Long => value
+export intrinsic fn Str.hash(value: Str) [] -> Long => value
 
 // The hash of a list, from its elements' hashes in order: a `List<Person>`
 // hashes by `Person`'s own `hash`. It agrees with a list's `==`, which
@@ -164,7 +164,7 @@ export intrinsic fn hash(value: Str) [] -> Long => value
 //
 // @param hash  found at the call site: the hash of one element
 // @compilerrules [col-hashed-ordered, implicit-recursive]
-export fn hash<T>(value: List<T>, ?hash: (x: T) -> Long) [] -> Long => value {
+export fn List.hash<T>(value: List<T>, ?hash: (x: T) -> Long) [] -> Long => value {
     let h = 7L
     for x in value {
         h = mix_hash(h, hash(x))
@@ -173,12 +173,12 @@ export fn hash<T>(value: List<T>, ?hash: (x: T) -> Long) [] -> Long => value {
 }
 
 // The hash of a pair, from its elements' own hashes.
-export fn hash<A, B>(value: (A, B), ?hash: (x: A) -> Long, ?hash: (x: B) -> Long) [] -> Long => value {
+export fn Tuple2.hash<A, B>(value: (A, B), ?hash: (x: A) -> Long, ?hash: (x: B) -> Long) [] -> Long => value {
     return mix_hash(mix_hash(7L, hash(value.0)), hash(value.1))
 }
 
 // The hash of a triple, from its elements' own hashes.
-export fn hash<A, B, C>(
+export fn Tuple3.hash<A, B, C>(
     value: (A, B, C),
     ?hash: (x: A) -> Long,
     ?hash: (x: B) -> Long,
@@ -188,7 +188,7 @@ export fn hash<A, B, C>(
 }
 
 // The hash of a 4-tuple, from its parts' own hashes.
-export fn hash<A, B, C, D>(
+export fn Tuple4.hash<A, B, C, D>(
     value: (A, B, C, D),
     ?hash: (x: A) -> Long,
     ?hash: (x: B) -> Long,
@@ -204,7 +204,7 @@ export fn hash<A, B, C, D>(
 }
 
 // The hash of a 5-tuple, from its parts' own hashes.
-export fn hash<A, B, C, D, E>(
+export fn Tuple5.hash<A, B, C, D, E>(
     value: (A, B, C, D, E),
     ?hash: (x: A) -> Long,
     ?hash: (x: B) -> Long,
@@ -222,7 +222,7 @@ export fn hash<A, B, C, D, E>(
 }
 
 // The hash of a 6-tuple, from its parts' own hashes.
-export fn hash<A, B, C, D, E, F>(
+export fn Tuple6.hash<A, B, C, D, E, F>(
     value: (A, B, C, D, E, F),
     ?hash: (x: A) -> Long,
     ?hash: (x: B) -> Long,

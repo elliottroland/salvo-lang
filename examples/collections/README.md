@@ -39,8 +39,8 @@ as the third section shows.
 
 **Comparison is a capability.** `==` is `eq(a, b)` and `<` is `cmp(a, b) < 0`, so
 a type of your own has them exactly when the functions exist — generated with
-`default`, or hand-written and `@`-scoped to the type. `Note` here asks only for
-equality. Comparing two *different* struct types is an error rather than a quiet
+`default`, or hand-written as a function in the type's namespace (`fn
+Point.cmp`). `Note` here asks only for equality. Comparing two *different* struct types is an error rather than a quiet
 `false`.
 
 **Generating and converting.** `list_by(n, (i) -> …)` builds from a size and a

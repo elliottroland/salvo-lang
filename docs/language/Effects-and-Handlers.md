@@ -238,8 +238,8 @@ Different effects may declare the same member name: `close` on a file system
 and `close` on a network effect is the natural spelling, not a collision. A
 bare call sees the members of every effect that has a handler in scope, and
 the argument types choose among them like any overloads. When two of them
-take the same arguments, the call picks its effect with `@`, the same
-selector that picks a module's overload:
+take the same arguments, the call picks its effect by naming it, the way
+a module path picks a module's overload:
 
 ```salvo
 fn shut(h: Int) [Fs] -> Str {
@@ -248,54 +248,60 @@ fn shut(h: Int) [Fs] -> Str {
 
 fn both(h: Int) [Fs, Net] -> None {
     close(h)                 // ERROR: Fs's and Net's `close(Int)` both fit
-    close@Fs(h)              // explicit: the Fs member
-    h.close@Net()            // dot form, like any member call
+    Fs.close(h)              // explicit: the Fs member
+    h.(Net.close)()          // dot form, like any member call
 }
 ```
 
-The name after `@` is capitalized, which is what distinguishes an effect
-selector from a module path (`size@core.list(xs)`). A generic effect's
-instance is pinned by the call's type arguments, exactly as without the
-selector: `next_random@Random<Int>()`.
+The head before the `.` is capitalized, which is what distinguishes an effect
+from a module path (`core/list/size(xs)`). A generic effect's instance is
+pinned by the call's type arguments, exactly as without the name:
+`Random.next_random<Int>()`.
 
 **Members as function values.** A member is also a value wherever a function
-type is expected, by its bare name or with the selector: `on_point(show, p)`
+type is expected, by its bare name or with the effect's name: `on_point(show, p)`
 passes the `show` of the effect in scope, as a function bound to that
 handler, when the position's type picks it over any function named `show`;
-`show@Fmt` names it outright. Away from such a position (`let v = show`) a
+`Fmt.show` names it outright. Away from such a position (`let v = show`) a
 member is not a value.
 
-**Overloaded members.** Within a *single* effect a member name may recur
-too, as an ordinary **overload**: one name, different parameter types, picked
-by the argument types like any function overload.
+**One member name per effect.** An effect is the namespace of its members, so a
+member name is declared once in it, whatever its parameters. A second member of
+the name is `fn-unique:duplicate-name`, naming the effect:
 
 ```salvo
-effect Fs {
+effect Files {
     fn close(s: InStream) -> Result<None, Checked<FsError>> => !s
-    fn close(s: OutStream) -> Result<None, Checked<FsError>> => !s
+    fn close(s: OutStream) -> Result<None, Checked<FsError>> => !s   // error: two `close` in `Files`
 }
 ```
 
-Two members with the same name *and* the same parameter types are the error
-they look like: no call could tell them apart. The selector and the overload
-compose: `@Fs` picks the effect, the arguments pick the member.
+std's own [`Streams`](../../lib/std/stream.sv#effect-streams) names the pairs that
+differ only by `InStream` against `OutStream`, or by a `Mut Bytes` against a
+`Mut Str` buffer, apart (`in_close` and `out_close`, `in_position` and
+`out_position`, `read_to_bytes` and `read_to_str`), as are a handler's methods
+that implement them. Two members with the same name *and* the same parameter
+types are the same error in its older form: no call could tell them apart.
+Across effects the name may recur, and the selector composes with the arguments:
+`Fs.close(…)` picks the effect, and a bare `close(…)` ranks the members of every
+effect in scope by their arguments.
 
 **Not an actor effect's send members.** Each `send fn` of an `actor effect`
 is also a struct of its own, its message (`Inventory.Reserve` for `reserve`,
 see [Concurrency](Concurrency.md)), named after the member. Two send members
 of one actor effect therefore take two names, and names that stay distinct
-in CamelCase (`get_all` and `getAll` would both be `GetAll`). An actor
-effect's plain members overload as above, and two actor effects may each
-have a `send fn` of one name: each has its own messages.
+in CamelCase (`get_all` and `getAll` would both be `GetAll`). Two actor
+effects may each have a `send fn` of one name: each has its own messages.
 
 **Members and functions.** A member and an ordinary **function** may also
-share a name, and they are one overload set too. std's own filesystem needs
-it: `close` is an [`Fs`](../../lib/std/fs.sv#effect-fs) member per stream
-token *and* the function that closes a `Lines` iterator.
+share a name, and they are one ranked set at a call. std's own filesystem names
+its members apart (`in_close` and `out_close` on
+[`Streams`](../../lib/std/stream.sv#effect-streams)) and keeps `close` for the
+function that closes a `Lines` iterator.
 
 ```salvo
 fn close(p: Lines) [Fs] -> Result<None, Checked<FsError>> => !p {         // a function
-    return close(p.s)                                            // ...calling the member
+    return in_close(p.s)                                         // ...calling the member
 }
 ```
 
@@ -306,12 +312,12 @@ have defaults, be named at the call, or end in a variadic tail, as a
 function's may. Two rules keep it predictable:
 
 * **Availability first.** A member is a candidate only where its effect has a
-  handler in scope. Without one, the name is the function, no `@` needed.
+  handler in scope. Without one, the name is the function, no effect name needed.
   That is what lets you write a `close` of your own in a program that never
   opens a file.
 * **A tie is an error.** If both sides fit and neither is more specific, the
-  call must say which it means: `close@Fs(…)` for the member,
-  `close@my.module(…)` for the function. Nothing is preferred silently.
+  call must say which it means: `Fs.close(…)` for the member,
+  `my/module/close(…)` for the function. Nothing is preferred silently.
 
 ## Handlers with dependencies, and interception
 
@@ -334,10 +340,24 @@ fn main() [use] -> None {
 }
 ```
 
-The dependencies have no names, because there would be nothing to do with
-one: code inside a handler reaches an effect the way all Salvo code does, by
-calling its members. So the list says only *what the handler needs to run*,
-which is exactly what a function's effect list says.
+Code inside a handler reaches a dependency the way all Salvo code reaches an
+effect, by calling its members, so the list says only *what the handler
+needs to run*, which is exactly what a function's effect list says. A
+dependency may also be given a name, `[log: Logger]`, and then called through
+it, `log.log(message)`. The name is how a handler tells two instances of one
+generic effect apart:
+
+```salvo
+handler Splitting [ints: Store<Int>, flags: Store<Bool>] for Both {
+    fn both(n: Int, b: Bool) -> None {
+        ints.put(n)
+        flags.put(b)
+    }
+}
+```
+
+A dependency's name is read bare in the member bodies, like a constructor
+parameter or a state field, so it cannot share a name with either.
 
 The dependency is declared on the *handler*, not on the effect: two
 implementations of one effect need different things, and a `Logger` that
@@ -350,12 +370,16 @@ fails at whichever is registered first.
 ### Interception
 
 The list may name **the very effect the handler implements**. That is
-*interception*: a handler that wraps the one already in scope.
+*interception*: a handler that wraps the one already in scope. Such a
+dependency must be named, and the wrapped handler is called through the
+name, because a bare `greet(name)` inside the handler is the handler's own
+member (see the next section). An unnamed one is an error that shows the
+named form.
 
 ```salvo
-handler Loud [Greeter] for Greeter {
+handler Loud [inner: Greeter] for Greeter {
     fn greet(name: Str) -> Str => name {
-        return "${greet(name)}!"        // the *wrapped* greeter
+        return "${inner.greet(name)}!"        // the *wrapped* greeter
     }
 }
 
@@ -385,13 +409,53 @@ so intercepting `Store<Int>` leaves `Store<Str>` alone.
 Interception rests on [shadowing](#registering-a-handler-with-use): the
 interceptor shadows the handler it wraps for the rest of the block.
 
-### A handler cannot call itself
+### A handler calls its own members
 
-One thing a handler cannot do yet: call **its own** effect's other members.
-`Twice.greet` cannot call `greet` on itself: a handler does not dispatch to
-itself, and declaring the effect as a dependency means the handler
-*outside*, not this one. Move the shared logic into a function both members
-call; the diagnostic says as much.
+A bare call inside a handler reaches **the handler's own member** of that
+name first. It runs inline, in the current activation, on the same state:
+
+```salvo
+handler Counting for Calc {
+    state {
+        count: Int = 0
+    }
+    fn double(n: Int) -> Int {
+        count = count + 1
+        return n + n
+    }
+    fn quad(n: Int) -> Int {
+        return double(double(n))        // this handler's `double`, twice
+    }
+}
+```
+
+A name the handler has no member for resolves as it does anywhere else: the
+effects in scope, then functions. A local of the name still comes first. This
+is the same rule as a method calling a sibling method in Kotlin or Java (an
+implicit `this`). A bare call of an own `send fn` is the same call as
+`self.k(…)`: it schedules the member, an enqueue on the actor's mailbox when
+the handler is spawned and the inline call when it is `use`-bound
+([Concurrency](Concurrency.md)).
+
+`self.k(…)` names the handler's own member `k` of any kind: a plain member
+runs inline, a `send fn` is scheduled. A bare `k(…)` where the handler has a
+member `k` and a function `k` in scope that could take the call's arguments is
+ambiguous, and the error names both spellings (a function of the name that
+takes other argument types does not compete, so a member named like a std
+function needs no `self.`):
+
+```salvo
+fn width(n: Int) -> Str { return "free${n}" }
+
+handler Plain for Calc {
+    fn width(n: Int) -> Int { return n }
+    fn twice(n: Int) -> Int { return self.width(n) + self.width(n) }  // the member
+    fn label(n: Int) -> Str { return main/width(n) }                  // the function
+}
+```
+
+A lambda cannot call an own member, bare or through `self`: a function value
+runs wherever it is called, and the member runs on this activation's handler.
 
 ## Prerequisites: an effect that needs another in scope
 
@@ -469,7 +533,7 @@ For the same reason `Ordered IO` is not a thing you can write at a call site:
 write the claim on the individual effect.
 
 An alias is exported like anything else (`export effects IO = [...]`) and
-imported by name (`import caps.IO`). Using it pulls in whatever its members
+imported by name (`import caps/IO`). Using it pulls in whatever its members
 need, so a consumer writes `[IO]` without importing each effect separately.
 The members are the effects the alias's own module named, whatever those
 names mean in the consumer's module.
@@ -582,7 +646,7 @@ ordinary dependent handler over a platform handler.
 Kotlin. The mangled names (`__Stateless_E_`, `__Stateful_E_`, `__Mon_E_`) are
 the traits and wrappers behind it.
 
-## Starting up: `init` and `self@Face`
+## Starting up: `init` and `self`
 
 A handler's state fields have initialisers, but an initialiser is an
 expression that sees only the constructor parameters. Anything a handler must
@@ -597,7 +661,7 @@ handler Working(registry: eff[Registry], who: Str) for Worker {
     }
     init {
         started = 1
-        registry.register(self@Worker)      // this actor's own address, as its Worker face
+        registry.register(self)              // this actor's own address
     }
     send fn work(out: Reply<Str>) => !out { out.send("${who} (started ${started})") }
 }
@@ -612,13 +676,24 @@ handler Working(registry: eff[Registry], who: Str) for Worker {
   declares no effects, and is checked as a member. It is in fact a private
   send member named `init` that only the runtime sends.
 
-`self@Face` is the handler's own address as one of its actor faces, an
-`eff[Face]`, legal in `init` and in send members. It is how an actor hands
-itself to something else (a registry, a group, the runtime's peer events)
-without the spawner having to pass the address back in a first message. A
-handler that names its own address is spawn-only, because a `use`-bound
-instance has none; the `use` says so, as it does for a handler that parks
-with `replyto`.
+`self` is the handler's own address under every actor face it implements,
+`eff[F1, …, Fn]`, legal in `init` and in send members. It is how an actor
+hands itself to something else (a registry, a group, the runtime's peer
+events) without the spawner having to pass the address back in a first
+message. Handles fit by set-subsumption, so `self` goes wherever one of its
+faces is wanted (`registry.register(self)` above, where `register` takes an
+`eff[Worker]`), and `self[Face]` projects one face out, as `e[Face]` does on
+any handle. A plain face is not in `self` (a monitor has no address), and a
+handler with no actor face has no `self`. A handler that names its own
+address is spawn-only, because a `use`-bound instance has none; the `use`
+says so, as it does for a handler that parks with `replyto`.
+
+`self.k(args)` on a `send fn` is a send to the handler's own mailbox: the
+current activation finishes, then `k` runs as its own, and a bare `k(args)` of
+an own `send fn` means the same. On a plain member `self.k(args)` is the inline
+call. Where two methods of the handler share a
+base name the effect is written, `self.(Ask.arrived)(out)`. In a `use`-bound
+handler there is no mailbox, and `self.k(args)` is the inline member call.
 
 ## One handler, several effects
 
@@ -670,12 +745,76 @@ The rules the list brings with it are the ones you would guess:
   handler is bound one way or the other.
 
 Where two of the effects declare the same member *name*, one handler method
-may implement both when their signatures are identical, or two methods may
-implement them when the parameters differ (ordinary overloading). What is
-refused is the case overloading cannot see, same parameters and a different
-return type, since no single method could answer for both. Callers still
-pick the face with `@` where two effects in scope declare the name, exactly
-as in [Two effects, one member name](#two-effects-one-member-name).
+may implement both when their signatures are identical, or each is written in
+its effect's namespace when they differ. A handler
+that needs a method for one effect alone writes it in that effect's
+namespace, since an effect is the namespace of its members: `fn A.close` is the
+method for the member `close` of `A` and for no other effect's.
+
+```salvo
+effect A {
+    fn close(s: Int) -> Int
+}
+
+effect B {
+    fn close(s: Int) -> Str
+}
+
+handler Both(base: Int) for A, B {
+    state {
+        closed: Int = 0
+    }
+    fn A.close(s: Int) -> Int {
+        closed = closed + 1
+        return s + base
+    }
+    fn B.close(s: Int) -> Str {
+        return "closed ${s} after ${closed}"
+    }
+}
+```
+
+This is how two effects whose members take the same parameters and differ in
+their results are handled together: no single flat `close` could answer for
+both, and two flat ones could not be told apart. The head must name an
+effect in the handler's `for` list, and the member must be one of that
+effect's; the method has the member's signature. Each member has one method:
+a flat `close` that fits `A.close` beside `fn A.close` is an error, and a
+member left without a method is reported by its full name (`B.close(Int)`).
+A flat method keeps its meaning, implementing every member of the handler's
+effects that it fits. A `send fn` member of an `actor effect` is written the
+same way, and a handler that holds `send fn` members, an actor's or a mixed
+handler's, may write any of its methods in an effect's namespace. The head must
+agree with the member's kind: `fn Counter.bump` for a `send` member and
+`send fn Plain.total` for a plain one are errors, and a flat `fn bump` does not
+answer a `send fn bump` of an effect either: a `send` member is answered by a
+`send fn`, flat or in the namespace. A `replyto` or a self-send that must pick
+between two methods of one base name names the effect, `replyto Counter.bump(…)`
+and `self.(Counter.bump)(…)`; one method of the base name keeps the short form
+(see [Concurrency](Concurrency.md)). Callers still pick the face
+with `@` where two effects in scope declare the name, exactly as in
+[Two effects, one member name](#two-effects-one-member-name).
+
+```salvo
+actor effect Counter {
+    send fn bump(n: Int)
+}
+
+actor effect Logger {
+    send fn bump(msg: Str) => !msg
+}
+
+handler Both() for Ordered Counter, Logger {
+    mailbox { capacity: 8 }
+    state { sum: Int = 0, log: Str = "" }
+    send fn Counter.bump(n: Int) { sum = sum + n }
+    send fn Logger.bump(msg: Str) { log = "${log}${msg};" }
+}
+```
+
+Each effect's messages are its own (`Counter.Bump` and `Logger.Bump`), so the two
+`bump`s are two messages answered by two methods, with state shared as in any
+handler.
 
 ## Monitors: sharing a plain-effect handler
 
@@ -785,7 +924,7 @@ shared servant, which is the point.
 **Sibling sends.** Send members reach their siblings the same way: a bare
 call naming another of the handler's `send fn` members enqueues on the
 servant's own mailbox ("finish this activation, then that one"), so a request
-can travel member to member without leaving the actor. `k@self(…)` is the
+can travel member to member without leaving the actor. `self.k(…)` is the
 explicit spelling of the same send, available in either member kind, and it
 is how the call says what it means where a bare name would be ambiguous with
 an effect member in scope.
@@ -796,8 +935,8 @@ to the servant: its send members call them, the spawn supplies them as an
 actor spawn does (a `with` item, or the spawning scope's own instance), and
 the façade carries none. A sync member that calls one is refused with the
 remedy (send to a member that does). A send member whose sibling shares a
-name with a dependency's member says which it means: `k@self(…)` or
-`k@Label(…)`.
+name with a dependency's member says which it means: `self.k(…)` for its own
+and `Label.k(…)` for the dependency's.
 
 **Spawn-only, and answering in the activation.** A mixed handler is
 spawn-only (`use` would leave its sends nowhere to arrive). By default its

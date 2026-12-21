@@ -444,7 +444,7 @@ impl Server<'_> {
     }
 
     /// [lsp-stub] A call with no overload (`to_str(p)`) that a group's
-    /// `by auto` obligation would supply: add `: ToStr<self> by auto` to the
+    /// `by auto/` obligation would supply: add `: ToStr<self> by auto/` to the
     /// struct. The groups std stamps structurally: `to_str` for `ToStr`,
     /// `cmp` for `Ordered`, `hash` for `Hashed`.
     fn obligation_fixes(
@@ -481,7 +481,7 @@ impl Server<'_> {
             if s.obligations.iter().any(|o| o.group.name.name == group) {
                 continue;
             }
-            let clause = format!("{group}<self> by auto");
+            let clause = format!("{group}<self> by auto/");
             let (offset, new_text) = match s.obligations.last() {
                 None => {
                     let mut end = s.name.span.end as usize;

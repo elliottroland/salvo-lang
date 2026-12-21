@@ -147,7 +147,7 @@ fn a_user_union_beside_a_std_one_makes_the_set_several() {
 
 /// `Pair | Odd` written in `main.sv`, which imports `imports` of `wide.sv`.
 fn through_imports(imports: &[&str]) -> Vec<Ceilings> {
-    let main = format!("{}\nfn f(x: Pair | Odd) -> Int {{ return 1 }}", imports.iter().map(|i| format!("import wide.{i}")).collect::<Vec<_>>().join("\n"));
+    let main = format!("{}\nfn f(x: Pair | Odd) -> Int {{ return 1 }}", imports.iter().map(|i| format!("import wide/{i}")).collect::<Vec<_>>().join("\n"));
     let checked = front::check(&[
         ("main.sv", &main),
         ("wide.sv", "export type Wide = Pair | Odd\nexport struct Pair { n: Int }\nexport struct Odd { n: Int }"),

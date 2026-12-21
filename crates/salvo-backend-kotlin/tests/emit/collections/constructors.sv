@@ -10,7 +10,7 @@ export fn main() [use] -> None {
     use StdConsole
     //~ emits: mutableListOf<Int>()
     let xs: Mut List<Int> = Mut List()
-    //~ emits: val ys: List<String> = salvo.std.core.list.List()
+    //~ emits: val ys: List<String> = salvo.std.core.list.List_new_empty()
     let ys = List<Str>()
     add(xs, 1)
     println("${size(xs)} ${size(ys)}")

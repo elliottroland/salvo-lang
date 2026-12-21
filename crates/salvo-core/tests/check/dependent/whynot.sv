@@ -24,10 +24,6 @@ qualifier Bad for Int {
     fn qualifies(n: Int) -> Bool {
         return true
     }
-    //~ error[qual-whynot:on-fn]
-    fn explain(n: Int) -> Str {
-        return "no"
-    }
 }
 
 qualifier Within(xs: List<Int>) for Int {

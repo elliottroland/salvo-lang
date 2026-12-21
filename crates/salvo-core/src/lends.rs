@@ -465,7 +465,7 @@ impl<'p> Walk<'_, '_, 'p> {
                 }
                 Some(out)
             }
-            Expr::Scoped { .. } | Expr::EffectScoped { .. } | Expr::FieldDefault { .. } | Expr::Error { .. } => None,
+            Expr::Scoped { .. } | Expr::FieldDefault { .. } | Expr::Error { .. } => None,
             // [syntax-lowered] Lowered before resolution.
             Expr::Sugar(_) => None,
         }
@@ -486,7 +486,7 @@ impl<'p> Walk<'_, '_, 'p> {
                 v.extend(args.iter());
                 (field.name.clone(), v)
             }
-            Expr::Scoped { name, base, .. } | Expr::EffectScoped { name, base, .. } => {
+            Expr::Scoped { name, base, .. } => {
                 let mut v: Vec<&Expr> = Vec::new();
                 if let Some(b) = base {
                     v.push(b);
@@ -502,15 +502,17 @@ impl<'p> Walk<'_, '_, 'p> {
         let decls = (self.env.fns)(&name);
         // Only the overloads this call can reach by arity: the union over
         // *every* overload dragged a recursive minter's conservative self-entry
-        // into its own callers (`range(end)` delegating to `range(0, end)`,
-        // where the two-argument overload's cycle guard said "keeps both").
+        // into its own callers (an overload delegating to a wider one, where
+        // the wider one's cycle guard said "keeps both"). A parameter with a
+        // default may be left out.
         let n = all_args.len();
         let decls: Vec<&'p FnDecl> = decls
             .into_iter()
             .filter(|d| {
                 let fixed = d.params.iter().filter(|p| !p.implicit && !p.variadic).count();
+                let required = d.params.iter().filter(|p| !p.implicit && !p.variadic && p.default.is_none()).count();
                 let variadic = d.params.iter().any(|p| p.variadic);
-                fixed == n || (variadic && n >= fixed)
+                (required <= n && n <= fixed) || (variadic && n >= fixed)
             })
             .collect();
         if decls.is_empty() {

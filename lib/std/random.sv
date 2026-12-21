@@ -3,7 +3,7 @@
 // depends on it, and a test can bind a handler of its own that answers fixed
 // values.
 //
-// Not part of `std.core`, so it is imported: `import std.random`.
+// Not part of `std.core`, so it is imported: `import std/random/`.
 //
 // ```
 // fn roll() [Random] -> Int {
@@ -21,7 +21,7 @@
 // a program must not rely on a particular sequence, except inside an actor
 // test, where the test's seed fixes it.
 
-import std.runtime.random_double
+import std/runtime/random_double
 
 // A source of random numbers.
 export effect Random {

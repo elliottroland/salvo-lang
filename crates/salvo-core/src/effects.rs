@@ -76,12 +76,57 @@ pub fn effect_member_name(effect: &EffectDecl, idx: usize) -> String {
     }
 }
 
+/// [handler-member-ns] The effect a handler method is written in and its
+/// base name: `A.close` is `(Some("A"), "close")`, a flat `close` is
+/// `(None, "close")`.
+pub fn handler_method_head(name: &str) -> (Option<&str>, &str) {
+    match name.rsplit_once('.') {
+        Some((pin, base)) => (Some(pin), base),
+        None => (None, name),
+    }
+}
+
+/// [handler-member-ns] Whether the handler method named `method` can
+/// implement the member `member` of the effect `effect`: the base names agree
+/// and a method in an effect's namespace is that effect's.
+pub fn handler_method_serves(method: &str, effect: &str, member: &str) -> bool {
+    let (pin, base) = handler_method_head(method);
+    base == member && pin.is_none_or(|p| p == effect)
+}
+
+/// [handler-member-ns] The name a handler method goes by once checked: its
+/// written name, except a flat `send fn` that shares its base name with
+/// another of the handler's methods and serves one face's member, which is
+/// that member's qualified name (`A.put`). A qualified self-send or `replyto`
+/// names it so, and the IR keys it so, as it keys a method written `A.put`.
+pub fn handler_method_key(methods: &[FnDecl], faces: &[&EffectDecl], method: &FnDecl) -> String {
+    let (pin, base) = handler_method_head(&method.name.name);
+    if method.is_send && pin.is_none() && handler_base_shared(methods, method, base) {
+        if let [(face, _)] = handler_member_faces(faces, method).as_slice() {
+            return format!("{}.{base}", face.name.name);
+        }
+    }
+    method.name.name.clone()
+}
+
+/// [handler-member-ns] Whether another of the handler's methods has the base
+/// name `base`.
+pub fn handler_base_shared(methods: &[FnDecl], method: &FnDecl, base: &str) -> bool {
+    methods.iter().any(|o| !std::ptr::eq(o, method) && handler_method_head(&o.name.name).1 == base)
+}
+
 /// [effect-member-overload] Where `member` sits in `effect`'s declaration
 /// order. Identity first (a member *of* this effect), then — for a
 /// declaration that only mirrors one, like a handler's implementing fn or a
 /// checker-side clone — by name and written parameter types, which is what
 /// distinguishes one overload from another.
 pub fn effect_member_index(effect: &EffectDecl, member: &FnDecl) -> Option<usize> {
+    // [handler-member-ns] A method written in an effect's namespace
+    // (`fn A.close`) implements that effect's members only, by their base name.
+    let (pin, base) = handler_method_head(&member.name.name);
+    if pin.is_some_and(|p| p != effect.name.name) {
+        return None;
+    }
     if let Some(i) = effect
         .fns
         .iter()
@@ -93,7 +138,7 @@ pub fn effect_member_index(effect: &EffectDecl, member: &FnDecl) -> Option<usize
         .fns
         .iter()
         .enumerate()
-        .filter(|(_, f)| f.name.name == member.name.name)
+        .filter(|(_, f)| f.name.name == base)
         .map(|(i, _)| i)
         .collect();
     match same_name.as_slice() {

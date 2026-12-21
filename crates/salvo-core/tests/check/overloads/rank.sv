@@ -11,9 +11,8 @@
 //   slot, so one argument's gain never pays for another's loss;
 // * [fn-overload-ambiguous] no single most specific candidate is an error
 //   naming the remedies — never a pick;
-// * [fn-overload-at] `add@core.list(x)` names the module whose overload is
-//   meant, and [fn-rename] `rename fn add2 = add(...)` gives one overload a
-//   name of its own, taking it *out* of the shared one (`rename.sv`).
+// * [fn-overload-at] `core/list/add(x)` names the module whose overload is
+//   meant.
 //
 // This file: [fn-overload-rank], the specificity ladder. Each old test's
 // overload set has a name of its own here, so they share one program.
@@ -22,9 +21,9 @@
 // order — the case the ranking was first written for. (`portray` is the
 // flipped declaration order of `describe`.)
 fn describe<T>(value: T) [] -> Bool => !value { return true }
-fn describe(value: Int) [] -> Str { return "concrete" }
+fn Int.describe(value: Int) [] -> Str { return "concrete" }
 
-fn portray(value: Int) [] -> Str { return "concrete" }
+fn Int.portray(value: Int) [] -> Str { return "concrete" }
 fn portray<T>(value: T) [] -> Bool => !value { return true }
 
 fn concrete_beats_a_variable() -> None {
@@ -34,12 +33,11 @@ fn concrete_beats_a_variable() -> None {
 
 // A payload says more than a union it is an arm of. The argument's own type
 // decides what is even viable, so this only ranks candidates the caller could
-// have meant. (One overload per union instance: a wider `take(Int | Str |
-// Bool)` beside `take(Int | Str)` would be a second overload on
-// `AnyIntStrBool` [fn-overload-same-union].)
+// have meant. (`take_any` and `take` are two names: one namespace holds one
+// function of a name [fn-unique].)
 fn take_any(v: Int | Str | Bool) [] -> Bool => !v { return true }
 fn take(v: Int | Str) [] -> Char => !v { return 'p' }
-fn take(v: Int) [] -> Str { return "int" }
+fn Int.take(v: Int) [] -> Str { return "int" }
 
 fn narrower_union_wins() -> None {
     // A plain `Int` reaches the arm.
@@ -66,15 +64,15 @@ fn narrowed_to_the_arm() -> None {
 // `T` beats `T?` for a non-`None` argument — the optional is just a union
 // with a `None` arm, so this needs no rule of its own.
 fn opt_take(v: Int?) [] -> Bool => !v { return true }
-fn opt_take(v: Int) [] -> Str { return "int" }
+fn Int.opt_take(v: Int) [] -> Str { return "int" }
 
 fn plain_beats_optional() -> None {
     let _picked: Str = opt_take(3)
 }
 
 // `Any` is the broadest type there is, so it is the last resort.
-fn any_take(v: Any) [] -> Bool => !v { return true }
-fn any_take(v: Int) [] -> Str { return "int" }
+fn Any.any_take(v: Any) [] -> Bool => !v { return true }
+fn Int.any_take(v: Int) [] -> Str { return "int" }
 
 fn any_is_least_specific() -> None {
     let _picked: Str = any_take(3)
@@ -90,7 +88,7 @@ fn any_accepts_everything() -> None {
 
 // **More qualifiers say more**, and the *kind* of qualifier never ranks:
 // two candidates with one qualifier each are unrankable, which is an
-// ambiguity the caller settles with a rename (`rename.sv`).
+// ambiguity the caller settles by naming one of them.
 qualifier Even for Int {
     fn qualifies(n: Int) -> Bool { return true }
 }
@@ -100,8 +98,8 @@ qualifier Small for Int {
 }
 
 // A superset wins.
-fn label(n: Even Int) [] -> Bool => n { return true }
-fn label(n: Even Small Int) [] -> Str => n { return "both" }
+fn Even.label(n: Even Int) [] -> Bool => n { return true }
+fn Small.label(n: Even Small Int) [] -> Str => n { return "both" }
 
 fn superset_wins() -> None {
     let n = 4
@@ -111,9 +109,9 @@ fn superset_wins() -> None {
 }
 
 // Different single qualifiers do not ("ambiguous call to
-// `badge(Even Small Int)`", naming `rename fn`), once.
-fn badge(n: Even Int) [] -> Bool => n { return true }
-fn badge(n: Small Int) [] -> Str => n { return "small" }
+// `badge(Even Small Int)`"), once.
+fn Even.badge(n: Even Int) [] -> Bool => n { return true }
+fn Small.badge(n: Small Int) [] -> Str => n { return "small" }
 
 fn single_qualifiers_tie() -> None {
     let n = 4
@@ -127,7 +125,7 @@ fn single_qualifiers_tie() -> None {
 // list beats a variadic one — which is what lets an "empty" case be an
 // overload rather than a special form.
 fn make() [] -> Str { return "empty" }
-fn make(...rest: Array<Int>) [] -> Bool { return true }
+fn Int.make(...rest: Array<Int>) [] -> Bool { return true }
 
 fn fixed_beats_variadic() -> None {
     let _picked: Str = make()
@@ -137,9 +135,9 @@ fn fixed_beats_variadic() -> None {
 
 // Ranking is **per argument slot**: two candidates that each win one slot
 // are an ambiguity, not a sum to be totted up — once, naming
-// `mix(T, Int) -> Bool`, `mix(Int, T) -> Bool` and `rename fn`.
+// `mix(T, Int) -> Bool` and `mix(Int, T) -> Bool`.
 fn mix<T>(a: T, b: Int) [] -> Bool => !a { return true }
-fn mix<T>(a: Int, b: T) [] -> Bool => !b { return true }
+fn Int.mix<T>(a: Int, b: T) [] -> Bool => !b { return true }
 
 fn one_slot_never_pays_for_another() -> None {
     //~ error[fn-overload-ambiguous:call]
@@ -160,8 +158,8 @@ fn un_inferred_argument() -> None {
 // lambda's parameter stayed `?`, the first overload was taken, and both
 // target compilers refused the code). Where the overloads agree on the
 // position, it is typed from it; a written parameter type settles the call.
-fn twice(f: (x: Int) -> Int) [] -> Int => f { return f(f(1)) }
-fn twice(f: (x: Str) -> Str) [] -> Str => f { return f(f("s")) }
+fn Int.twice(f: (x: Int) -> Int) [] -> Int => f { return f(f(1)) }
+fn Str.twice(f: (x: Str) -> Str) [] -> Str => f { return f(f("s")) }
 
 fn lambda_the_overloads_disagree_on() -> None {
     //~ error[fn-overload-rank:lambda-untyped]
@@ -172,8 +170,8 @@ fn lambda_with_a_written_type() -> None {
     let _n: Int = twice((x: Int) -> x)
 }
 
-fn pick(f: (x: Int) -> Int, n: Int) [] -> Int => f { return f(n) }
-fn pick(f: (x: Int) -> Int, s: Str) [] -> Int => f { return f(1) }
+fn Int.pick(f: (x: Int) -> Int, n: Int) [] -> Int => f { return f(n) }
+fn Str.pick(f: (x: Int) -> Int, s: Str) [] -> Int => f { return f(1) }
 
 fn lambda_the_overloads_agree_on() -> None {
     let _a: Int = pick((x) -> x, 2)
@@ -186,7 +184,7 @@ fn lambda_the_overloads_agree_on() -> None {
 // [fn-overload-rank]
 fn show(s: Str) [] -> Str { return "s" }
 fn encode<T>(value: T?, ?show: (T) -> Str) [] -> Str => !value { return "maybe" }
-fn encode(value: Str) [] -> Bool { return true }
+fn Str.encode(value: Str) [] -> Bool { return true }
 
 fn a_variable_in_a_union_ranks_below_its_arm() -> None {
     let present: Str = "x"
@@ -202,7 +200,7 @@ struct Note {
     text: Str
 }
 
-fn alike(a: Int, b: Int) [] -> Bool { return a == b }
+fn Int.alike(a: Int, b: Int) [] -> Bool { return a == b }
 fn alike<T>(a: T?, b: T?, ?alike: (T, T) -> Bool) [] -> Str => a, b { return "generic" }
 
 fn an_optional_generic_beside_a_concrete_overload() -> None {
@@ -220,7 +218,7 @@ fn an_optional_generic_beside_a_concrete_overload() -> None {
 // itself fitted at — std's `eq<T>(T?, T?)` at `(Note, Note) -> Bool` — would
 // fill it with itself forever, so it fits nothing there: a type with no
 // overload of its own has none, at a call and at an implicit position alike.
-fn same(a: Int, b: Int) [] -> Bool { return a == b }
+fn Int.same(a: Int, b: Int) [] -> Bool { return a == b }
 fn same<T>(a: T?, b: T?, ?same: (T, T) -> Bool) [] -> Bool => a, b {
     return (a is None && b is None) || (a !is None && b !is None && {
         let Some a_some = a

@@ -93,11 +93,11 @@ qualifier Short(box: Box) for Key {
 
 // --- Overloads on a dependent claim ---
 
-fn open(box: Box, key: Inside(box) Key) [] -> Int => box, key {
+fn Inside.open(box: Box, key: Inside(box) Key) [] -> Int => box, key {
     return box.n
 }
 
-fn open(box: Box, key: Key) [] -> Int? => box, key {
+fn Box.open(box: Box, key: Key) [] -> Int? => box, key {
     return None
 }
 
@@ -132,8 +132,9 @@ qualifier Held(box: Box) for Key {
     fn qualifies(key: Key, box: Box) -> Bool {
         return box.n > 0
     }
-    refn grow(box: Mut Box) => box: preserve Held
 }
+
+refn grow(box: Mut Box) => box: preserve Held
 
 fn grow(box: Mut Box) [] -> None => box: Mut {
     box.n = box.n + 1

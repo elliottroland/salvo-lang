@@ -14,8 +14,8 @@ effect Tape {
     fn open_write(path: Str) -> Mut OutTape => path
     fn read_line(s: Mut InTape) -> Str => s: Mut
     fn write(s: Mut OutTape, text: Str) -> Int => s: Mut, text
-    fn close(s: InTape) -> Str => !s
-    fn close(s: OutTape) -> Str => !s
+    fn close_in(s: InTape) -> Str => !s
+    fn close_out(s: OutTape) -> Str => !s
 }
 
 handler MemTape for Tape {
@@ -33,10 +33,10 @@ handler MemTape for Tape {
         s.handle = s.handle + size(text)
         return size(text)
     }
-    fn close(s: InTape) -> Str => !s {
+    fn close_in(s: InTape) -> Str => !s {
         return "closed in"
     }
-    fn close(s: OutTape) -> Str => !s {
+    fn close_out(s: OutTape) -> Str => !s {
         return "closed out"
     }
 }
@@ -46,11 +46,11 @@ fn main() [use] {
     use MemTape()
     let r: Mut InTape = open_read("data.txt")
     println(read_line(r))
-    println(close(r))
+    println(close_in(r))
     let w: Mut OutTape = open_write("out.txt")
     let n = write(w, "hello")
     println("wrote ${n}")
-    println(close(w))
+    println(close_out(w))
 }
 //= stdout
 //= line 9

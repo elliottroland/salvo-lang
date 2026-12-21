@@ -1,0 +1,2584 @@
+---
+source: crates/salvo-syntax/tests/parser_tests.rs
+expression: "parse_clean(&corpus(&format!(\"{name}.sv\")))"
+---
+Module {
+    docs: [
+        "[path-slash] Module paths with `/`, in every position a name stands.",
+    ],
+    items: [
+        Import(
+            ImportDecl {
+                path: [
+                    Ident {
+                        name: "std",
+                        span: 79..82,
+                    },
+                    Ident {
+                        name: "json",
+                        span: 83..87,
+                    },
+                ],
+                module_mark: false,
+                alias: None,
+                span: 72..87,
+            },
+        ),
+        Import(
+            ImportDecl {
+                path: [
+                    Ident {
+                        name: "std",
+                        span: 95..98,
+                    },
+                    Ident {
+                        name: "core",
+                        span: 99..103,
+                    },
+                    Ident {
+                        name: "list",
+                        span: 104..108,
+                    },
+                ],
+                module_mark: true,
+                alias: None,
+                span: 88..108,
+            },
+        ),
+        Import(
+            ImportDecl {
+                path: [
+                    Ident {
+                        name: "shop",
+                        span: 117..121,
+                    },
+                    Ident {
+                        name: "Person",
+                        span: 122..128,
+                    },
+                    Ident {
+                        name: "cmp",
+                        span: 129..132,
+                    },
+                ],
+                module_mark: false,
+                alias: Some(
+                    Ident {
+                        name: "person_cmp",
+                        span: 136..146,
+                    },
+                ),
+                span: 110..146,
+            },
+        ),
+        Struct(
+            StructDecl {
+                docs: [],
+                annotations: [],
+                exported: false,
+                name: Ident {
+                    name: "Point",
+                    span: 155..160,
+                },
+                generics: [],
+                generic_canbe: [],
+                generic_not_canbe: [],
+                fn_slots: [],
+                effect_generics: [],
+                obligations: [
+                    Obligation {
+                        by: Some(
+                            ByRef {
+                                path: [
+                                    Ident {
+                                        name: "auto",
+                                        span: 180..184,
+                                    },
+                                ],
+                                at: Some(
+                                    Module(
+                                        184..185,
+                                    ),
+                                ),
+                                span: 177..185,
+                            },
+                        ),
+                        group: TypeRef {
+                            name: Ident {
+                                name: "Ordered",
+                                span: 163..170,
+                            },
+                            args: [
+                                Named {
+                                    qualifiers: [],
+                                    base: TypeRef {
+                                        name: Ident {
+                                            name: "self",
+                                            span: 171..175,
+                                        },
+                                        args: [],
+                                        value_args: [],
+                                        from: [],
+                                        at: None,
+                                        binder: false,
+                                        established: false,
+                                        alias: None,
+                                        union_head: false,
+                                        span: 171..175,
+                                    },
+                                },
+                            ],
+                            value_args: [],
+                            from: [],
+                            at: None,
+                            binder: false,
+                            established: false,
+                            alias: None,
+                            union_head: false,
+                            span: 163..176,
+                        },
+                    },
+                    Obligation {
+                        by: Some(
+                            ByRef {
+                                path: [
+                                    Ident {
+                                        name: "auto",
+                                        span: 210..214,
+                                    },
+                                ],
+                                at: Some(
+                                    Fn(
+                                        [
+                                            Ident {
+                                                name: "derive",
+                                                span: 203..209,
+                                            },
+                                        ],
+                                    ),
+                                ),
+                                span: 200..214,
+                            },
+                        ),
+                        group: TypeRef {
+                            name: Ident {
+                                name: "Hashed",
+                                span: 187..193,
+                            },
+                            args: [
+                                Named {
+                                    qualifiers: [],
+                                    base: TypeRef {
+                                        name: Ident {
+                                            name: "self",
+                                            span: 194..198,
+                                        },
+                                        args: [],
+                                        value_args: [],
+                                        from: [],
+                                        at: None,
+                                        binder: false,
+                                        established: false,
+                                        alias: None,
+                                        union_head: false,
+                                        span: 194..198,
+                                    },
+                                },
+                            ],
+                            value_args: [],
+                            from: [],
+                            at: None,
+                            binder: false,
+                            established: false,
+                            alias: None,
+                            union_head: false,
+                            span: 187..199,
+                        },
+                    },
+                    Obligation {
+                        by: Some(
+                            ByRef {
+                                path: [
+                                    Ident {
+                                        name: "auto",
+                                        span: 231..235,
+                                    },
+                                ],
+                                at: Some(
+                                    Module(
+                                        235..236,
+                                    ),
+                                ),
+                                span: 228..236,
+                            },
+                        ),
+                        group: TypeRef {
+                            name: Ident {
+                                name: "ToStr",
+                                span: 216..221,
+                            },
+                            args: [
+                                Named {
+                                    qualifiers: [],
+                                    base: TypeRef {
+                                        name: Ident {
+                                            name: "self",
+                                            span: 222..226,
+                                        },
+                                        args: [],
+                                        value_args: [],
+                                        from: [],
+                                        at: None,
+                                        binder: false,
+                                        established: false,
+                                        alias: None,
+                                        union_head: false,
+                                        span: 222..226,
+                                    },
+                                },
+                            ],
+                            value_args: [],
+                            from: [],
+                            at: None,
+                            binder: false,
+                            established: false,
+                            alias: None,
+                            union_head: false,
+                            span: 216..227,
+                        },
+                    },
+                ],
+                auto_qualifiers: [],
+                fields: [
+                    FieldDecl {
+                        docs: [],
+                        annotations: [],
+                        name: Ident {
+                            name: "x",
+                            span: 243..244,
+                        },
+                        ty: Some(
+                            Named {
+                                qualifiers: [],
+                                base: TypeRef {
+                                    name: Ident {
+                                        name: "Int",
+                                        span: 246..249,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: None,
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    union_head: false,
+                                    span: 246..249,
+                                },
+                            },
+                        ),
+                        canbe_mut: false,
+                        default: None,
+                        span: 243..249,
+                    },
+                    FieldDecl {
+                        docs: [],
+                        annotations: [],
+                        name: Ident {
+                            name: "y",
+                            span: 254..255,
+                        },
+                        ty: Some(
+                            Named {
+                                qualifiers: [],
+                                base: TypeRef {
+                                    name: Ident {
+                                        name: "Int",
+                                        span: 257..260,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: None,
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    union_head: false,
+                                    span: 257..260,
+                                },
+                            },
+                        ),
+                        canbe_mut: false,
+                        default: None,
+                        span: 254..260,
+                    },
+                ],
+                linear: false,
+                opaque: false,
+                noremote: false,
+                comptime: false,
+                message_arm: None,
+                union_arm: None,
+                span: 148..262,
+            },
+        ),
+        Fn(
+            FnDecl {
+                docs: [],
+                exported: false,
+                intrinsic: false,
+                platform: false,
+                is_iter: false,
+                iter_state: [],
+                iter_state_name: None,
+                is_send: false,
+                is_constructor: false,
+                block: "",
+                name: Ident {
+                    name: "calls",
+                    span: 267..272,
+                },
+                compfn: None,
+                by: None,
+                stamped: None,
+                generics: [],
+                row: None,
+                generic_canbe: [],
+                generic_not_canbe: [],
+                effect_generics: [],
+                derived_return: None,
+                params: [
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "xs",
+                            span: 273..275,
+                        },
+                        ty: Named {
+                            qualifiers: [],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "List",
+                                    span: 277..281,
+                                },
+                                args: [
+                                    Named {
+                                        qualifiers: [],
+                                        base: TypeRef {
+                                            name: Ident {
+                                                name: "Int",
+                                                span: 282..285,
+                                            },
+                                            args: [],
+                                            value_args: [],
+                                            from: [],
+                                            at: None,
+                                            binder: false,
+                                            established: false,
+                                            alias: None,
+                                            union_head: false,
+                                            span: 282..285,
+                                        },
+                                    },
+                                ],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 277..286,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 273..286,
+                    },
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "a",
+                            span: 288..289,
+                        },
+                        ty: Named {
+                            qualifiers: [],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "Int",
+                                    span: 291..294,
+                                },
+                                args: [],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 291..294,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 288..294,
+                    },
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "b",
+                            span: 296..297,
+                        },
+                        ty: Named {
+                            qualifiers: [],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "Int",
+                                    span: 299..302,
+                                },
+                                args: [],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 299..302,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 296..302,
+                    },
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "h",
+                            span: 304..305,
+                        },
+                        ty: Named {
+                            qualifiers: [],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "Handle",
+                                    span: 307..313,
+                                },
+                                args: [],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 307..313,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 304..313,
+                    },
+                ],
+                implicit_groups: [],
+                effects: None,
+                deductions: None,
+                return_type: Some(
+                    Named {
+                        qualifiers: [],
+                        base: TypeRef {
+                            name: Ident {
+                                name: "Int",
+                                span: 318..321,
+                            },
+                            args: [],
+                            value_args: [],
+                            from: [],
+                            at: None,
+                            binder: false,
+                            established: false,
+                            alias: None,
+                            union_head: false,
+                            span: 318..321,
+                        },
+                    },
+                ),
+                response: None,
+                constructs: None,
+                body: Some(
+                    Block {
+                        stmts: [
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "mapped",
+                                        span: 332..338,
+                                    },
+                                ),
+                                ty: None,
+                                value: Call {
+                                    callee: Scoped {
+                                        base: None,
+                                        name: Ident {
+                                            name: "map",
+                                            span: 345..348,
+                                        },
+                                        module: [
+                                            Ident {
+                                                name: "seq",
+                                                span: 341..344,
+                                            },
+                                        ],
+                                        span: 341..348,
+                                    },
+                                    type_callee: None,
+                                    type_args: [],
+                                    args: [
+                                        Ident(
+                                            Ident {
+                                                name: "xs",
+                                                span: 349..351,
+                                            },
+                                        ),
+                                        Ident(
+                                            Ident {
+                                                name: "double",
+                                                span: 353..359,
+                                            },
+                                        ),
+                                    ],
+                                    named: [],
+                                    span: 341..360,
+                                },
+                                span: 328..360,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "size",
+                                        span: 369..373,
+                                    },
+                                ),
+                                ty: None,
+                                value: Call {
+                                    callee: Scoped {
+                                        base: None,
+                                        name: Ident {
+                                            name: "size",
+                                            span: 386..390,
+                                        },
+                                        module: [
+                                            Ident {
+                                                name: "core",
+                                                span: 376..380,
+                                            },
+                                            Ident {
+                                                name: "list",
+                                                span: 381..385,
+                                            },
+                                        ],
+                                        span: 376..390,
+                                    },
+                                    type_callee: None,
+                                    type_args: [],
+                                    args: [
+                                        Ident(
+                                            Ident {
+                                                name: "xs",
+                                                span: 391..393,
+                                            },
+                                        ),
+                                    ],
+                                    named: [],
+                                    span: 376..394,
+                                },
+                                span: 365..394,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "nested",
+                                        span: 403..409,
+                                    },
+                                ),
+                                ty: None,
+                                value: Call {
+                                    callee: Scoped {
+                                        base: None,
+                                        name: Ident {
+                                            name: "List.new_empty",
+                                            span: 426..440,
+                                        },
+                                        module: [
+                                            Ident {
+                                                name: "std",
+                                                span: 412..415,
+                                            },
+                                            Ident {
+                                                name: "core",
+                                                span: 416..420,
+                                            },
+                                            Ident {
+                                                name: "list",
+                                                span: 421..425,
+                                            },
+                                        ],
+                                        span: 412..440,
+                                    },
+                                    type_callee: None,
+                                    type_args: [
+                                        Named {
+                                            qualifiers: [],
+                                            base: TypeRef {
+                                                name: Ident {
+                                                    name: "Int",
+                                                    span: 441..444,
+                                                },
+                                                args: [],
+                                                value_args: [],
+                                                from: [],
+                                                at: None,
+                                                binder: false,
+                                                established: false,
+                                                alias: None,
+                                                union_head: false,
+                                                span: 441..444,
+                                            },
+                                        },
+                                    ],
+                                    args: [],
+                                    named: [],
+                                    span: 412..447,
+                                },
+                                span: 399..447,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "value",
+                                        span: 456..461,
+                                    },
+                                ),
+                                ty: None,
+                                value: Scoped {
+                                    base: None,
+                                    name: Ident {
+                                        name: "Person.cmp",
+                                        span: 469..479,
+                                    },
+                                    module: [
+                                        Ident {
+                                            name: "shop",
+                                            span: 464..468,
+                                        },
+                                    ],
+                                    span: 464..479,
+                                },
+                                span: 452..479,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "tag",
+                                        span: 488..491,
+                                    },
+                                ),
+                                ty: None,
+                                value: Scoped {
+                                    base: None,
+                                    name: Ident {
+                                        name: "Cancelled",
+                                        span: 501..510,
+                                    },
+                                    module: [
+                                        Ident {
+                                            name: "errors",
+                                            span: 494..500,
+                                        },
+                                    ],
+                                    span: 494..510,
+                                },
+                                span: 484..510,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "literal",
+                                        span: 519..526,
+                                    },
+                                ),
+                                ty: None,
+                                value: StructLit {
+                                    ty: Some(
+                                        Named {
+                                            qualifiers: [],
+                                            base: TypeRef {
+                                                name: Ident {
+                                                    name: "Cancelled",
+                                                    span: 536..545,
+                                                },
+                                                args: [],
+                                                value_args: [],
+                                                from: [],
+                                                at: Some(
+                                                    Ident {
+                                                        name: "errors",
+                                                        span: 529..535,
+                                                    },
+                                                ),
+                                                binder: false,
+                                                established: false,
+                                                alias: None,
+                                                union_head: false,
+                                                span: 536..545,
+                                            },
+                                        },
+                                    ),
+                                    fields: [
+                                        StructLitField {
+                                            kind: Named {
+                                                name: Ident {
+                                                    name: "why",
+                                                    span: 548..551,
+                                                },
+                                                value: Str {
+                                                    parts: [
+                                                        Text {
+                                                            text: "stopped",
+                                                            spelling: None,
+                                                        },
+                                                    ],
+                                                    span: 553..562,
+                                                },
+                                            },
+                                            span: 548..562,
+                                        },
+                                    ],
+                                    span: 536..564,
+                                },
+                                span: 515..564,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "division",
+                                        span: 573..581,
+                                    },
+                                ),
+                                ty: None,
+                                value: Binary {
+                                    op: Div,
+                                    lhs: Ident(
+                                        Ident {
+                                            name: "a",
+                                            span: 584..585,
+                                        },
+                                    ),
+                                    rhs: Ident(
+                                        Ident {
+                                            name: "b",
+                                            span: 588..589,
+                                        },
+                                    ),
+                                    span: 584..589,
+                                },
+                                span: 569..589,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "spaced",
+                                        span: 598..604,
+                                    },
+                                ),
+                                ty: None,
+                                value: Binary {
+                                    op: Div,
+                                    lhs: Binary {
+                                        op: Div,
+                                        lhs: Ident(
+                                            Ident {
+                                                name: "a",
+                                                span: 607..608,
+                                            },
+                                        ),
+                                        rhs: Ident(
+                                            Ident {
+                                                name: "b",
+                                                span: 611..612,
+                                            },
+                                        ),
+                                        span: 607..612,
+                                    },
+                                    rhs: Int {
+                                        value: 2,
+                                        long: false,
+                                        spelling: None,
+                                        span: 615..616,
+                                    },
+                                    span: 607..616,
+                                },
+                                span: 594..616,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "digit",
+                                        span: 625..630,
+                                    },
+                                ),
+                                ty: None,
+                                value: Binary {
+                                    op: Div,
+                                    lhs: Ident(
+                                        Ident {
+                                            name: "a",
+                                            span: 633..634,
+                                        },
+                                    ),
+                                    rhs: Int {
+                                        value: 2,
+                                        long: false,
+                                        spelling: None,
+                                        span: 635..636,
+                                    },
+                                    span: 633..636,
+                                },
+                                span: 621..636,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "group",
+                                        span: 645..650,
+                                    },
+                                ),
+                                ty: None,
+                                value: Binary {
+                                    op: Div,
+                                    lhs: Ident(
+                                        Ident {
+                                            name: "a",
+                                            span: (654..655),
+                                        },
+                                    ),
+                                    rhs: Ident(
+                                        Ident {
+                                            name: "b",
+                                            span: 657..658,
+                                        },
+                                    ),
+                                    span: 654..658,
+                                },
+                                span: 641..658,
+                            },
+                            Expr(
+                                Return {
+                                    value: Some(
+                                        Ident(
+                                            Ident {
+                                                name: "size",
+                                                span: 670..674,
+                                            },
+                                        ),
+                                    ),
+                                    span: 663..674,
+                                },
+                            ),
+                        ],
+                        span: 322..676,
+                        terminal: false,
+                    },
+                ),
+                span: 264..676,
+            },
+        ),
+        Fn(
+            FnDecl {
+                docs: [],
+                exported: false,
+                intrinsic: false,
+                platform: false,
+                is_iter: false,
+                iter_state: [],
+                iter_state_name: None,
+                is_send: false,
+                is_constructor: false,
+                block: "",
+                name: Ident {
+                    name: "receivers",
+                    span: 681..690,
+                },
+                compfn: None,
+                by: None,
+                stamped: None,
+                generics: [],
+                row: None,
+                generic_canbe: [],
+                generic_not_canbe: [],
+                effect_generics: [],
+                derived_return: None,
+                params: [
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "xs",
+                            span: 691..693,
+                        },
+                        ty: Named {
+                            qualifiers: [],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "List",
+                                    span: 695..699,
+                                },
+                                args: [
+                                    Named {
+                                        qualifiers: [],
+                                        base: TypeRef {
+                                            name: Ident {
+                                                name: "Int",
+                                                span: 700..703,
+                                            },
+                                            args: [],
+                                            value_args: [],
+                                            from: [],
+                                            at: None,
+                                            binder: false,
+                                            established: false,
+                                            alias: None,
+                                            union_head: false,
+                                            span: 700..703,
+                                        },
+                                    },
+                                ],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 695..704,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 691..704,
+                    },
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "h",
+                            span: 706..707,
+                        },
+                        ty: Named {
+                            qualifiers: [],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "Handle",
+                                    span: 709..715,
+                                },
+                                args: [],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 709..715,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 706..715,
+                    },
+                ],
+                implicit_groups: [],
+                effects: None,
+                deductions: None,
+                return_type: Some(
+                    Named {
+                        qualifiers: [],
+                        base: TypeRef {
+                            name: Ident {
+                                name: "Int",
+                                span: 720..723,
+                            },
+                            args: [],
+                            value_args: [],
+                            from: [],
+                            at: None,
+                            binder: false,
+                            established: false,
+                            alias: None,
+                            union_head: false,
+                            span: 720..723,
+                        },
+                    },
+                ),
+                response: None,
+                constructs: None,
+                body: Some(
+                    Block {
+                        stmts: [
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "a",
+                                        span: 734..735,
+                                    },
+                                ),
+                                ty: None,
+                                value: Call {
+                                    callee: Scoped {
+                                        base: Some(
+                                            Ident(
+                                                Ident {
+                                                    name: "xs",
+                                                    span: 738..740,
+                                                },
+                                            ),
+                                        ),
+                                        name: Ident {
+                                            name: "size",
+                                            span: 752..756,
+                                        },
+                                        module: [
+                                            Ident {
+                                                name: "core",
+                                                span: 742..746,
+                                            },
+                                            Ident {
+                                                name: "list",
+                                                span: 747..751,
+                                            },
+                                        ],
+                                        span: 738..756,
+                                    },
+                                    type_callee: None,
+                                    type_args: [],
+                                    args: [],
+                                    named: [],
+                                    span: 738..759,
+                                },
+                                span: 730..759,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "b",
+                                        span: 768..769,
+                                    },
+                                ),
+                                ty: None,
+                                value: Sugar(
+                                    RecvCall {
+                                        base: Ident(
+                                            Ident {
+                                                name: "xs",
+                                                span: 772..774,
+                                            },
+                                        ),
+                                        call: Call {
+                                            callee: Field {
+                                                base: Ident(
+                                                    Ident {
+                                                        name: "List",
+                                                        span: 776..780,
+                                                    },
+                                                ),
+                                                field: Ident {
+                                                    name: "get",
+                                                    span: 781..784,
+                                                },
+                                                span: 776..784,
+                                                grouped: false,
+                                            },
+                                            type_callee: None,
+                                            type_args: [],
+                                            args: [
+                                                Int {
+                                                    value: 0,
+                                                    long: false,
+                                                    spelling: None,
+                                                    span: 786..787,
+                                                },
+                                            ],
+                                            named: [],
+                                            span: 776..788,
+                                        },
+                                        span: 772..788,
+                                    },
+                                ),
+                                span: 764..788,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "c",
+                                        span: 797..798,
+                                    },
+                                ),
+                                ty: None,
+                                value: Sugar(
+                                    RecvCall {
+                                        base: Ident(
+                                            Ident {
+                                                name: "h",
+                                                span: 801..802,
+                                            },
+                                        ),
+                                        call: Call {
+                                            callee: Field {
+                                                base: Ident(
+                                                    Ident {
+                                                        name: "Net",
+                                                        span: 804..807,
+                                                    },
+                                                ),
+                                                field: Ident {
+                                                    name: "close",
+                                                    span: 808..813,
+                                                },
+                                                span: 804..813,
+                                                grouped: false,
+                                            },
+                                            type_callee: None,
+                                            type_args: [],
+                                            args: [],
+                                            named: [],
+                                            span: 804..816,
+                                        },
+                                        span: 801..816,
+                                    },
+                                ),
+                                span: 793..816,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "d",
+                                        span: 825..826,
+                                    },
+                                ),
+                                ty: None,
+                                value: Call {
+                                    callee: Scoped {
+                                        base: Some(
+                                            Ident(
+                                                Ident {
+                                                    name: "xs",
+                                                    span: 829..831,
+                                                },
+                                            ),
+                                        ),
+                                        name: Ident {
+                                            name: "size",
+                                            span: 847..851,
+                                        },
+                                        module: [
+                                            Ident {
+                                                name: "std",
+                                                span: 833..836,
+                                            },
+                                            Ident {
+                                                name: "core",
+                                                span: 837..841,
+                                            },
+                                            Ident {
+                                                name: "list",
+                                                span: 842..846,
+                                            },
+                                        ],
+                                        span: 829..851,
+                                    },
+                                    type_callee: None,
+                                    type_args: [],
+                                    args: [],
+                                    named: [],
+                                    span: 829..854,
+                                },
+                                span: 821..854,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "e",
+                                        span: 863..864,
+                                    },
+                                ),
+                                ty: None,
+                                value: Sugar(
+                                    RecvCall {
+                                        base: Ident(
+                                            Ident {
+                                                name: "xs",
+                                                span: 867..869,
+                                            },
+                                        ),
+                                        call: Call {
+                                            callee: Field {
+                                                base: Ident(
+                                                    Ident {
+                                                        name: "Idx",
+                                                        span: 871..874,
+                                                    },
+                                                ),
+                                                field: Ident {
+                                                    name: "get",
+                                                    span: 875..878,
+                                                },
+                                                span: 871..878,
+                                                grouped: false,
+                                            },
+                                            type_callee: None,
+                                            type_args: [],
+                                            args: [
+                                                Int {
+                                                    value: 0,
+                                                    long: false,
+                                                    spelling: None,
+                                                    span: 880..881,
+                                                },
+                                            ],
+                                            named: [],
+                                            span: 871..882,
+                                        },
+                                        span: 867..882,
+                                    },
+                                ),
+                                span: 859..882,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "pair",
+                                        span: 891..895,
+                                    },
+                                ),
+                                ty: None,
+                                value: Tuple {
+                                    elems: [
+                                        Field {
+                                            base: Ident(
+                                                Ident {
+                                                    name: "xs",
+                                                    span: 899..901,
+                                                },
+                                            ),
+                                            field: Ident {
+                                                name: "size",
+                                                span: 902..906,
+                                            },
+                                            span: 899..906,
+                                            grouped: false,
+                                        },
+                                        Field {
+                                            base: Ident(
+                                                Ident {
+                                                    name: "xs",
+                                                    span: 908..910,
+                                                },
+                                            ),
+                                            field: Ident {
+                                                name: "count",
+                                                span: 911..916,
+                                            },
+                                            span: 908..916,
+                                            grouped: false,
+                                        },
+                                    ],
+                                    span: 898..917,
+                                },
+                                span: 887..917,
+                            },
+                            Assign {
+                                target: Sugar(
+                                    Fields {
+                                        base: Ident(
+                                            Ident {
+                                                name: "xs",
+                                                span: 922..924,
+                                            },
+                                        ),
+                                        fields: [
+                                            Ident {
+                                                name: "size",
+                                                span: 926..930,
+                                            },
+                                            Ident {
+                                                name: "count",
+                                                span: 932..937,
+                                            },
+                                        ],
+                                        span: 922..938,
+                                    },
+                                ),
+                                value: Tuple {
+                                    elems: [
+                                        Int {
+                                            value: 1,
+                                            long: false,
+                                            spelling: None,
+                                            span: 942..943,
+                                        },
+                                        Int {
+                                            value: 2,
+                                            long: false,
+                                            spelling: None,
+                                            span: 945..946,
+                                        },
+                                    ],
+                                    span: 941..947,
+                                },
+                                span: 922..947,
+                            },
+                            Expr(
+                                Return {
+                                    value: Some(
+                                        Ident(
+                                            Ident {
+                                                name: "a",
+                                                span: 959..960,
+                                            },
+                                        ),
+                                    ),
+                                    span: 952..960,
+                                },
+                            ),
+                        ],
+                        span: 724..962,
+                        terminal: false,
+                    },
+                ),
+                span: 678..962,
+            },
+        ),
+        Fn(
+            FnDecl {
+                docs: [],
+                exported: false,
+                intrinsic: false,
+                platform: false,
+                is_iter: false,
+                iter_state: [],
+                iter_state_name: None,
+                is_send: false,
+                is_constructor: false,
+                block: "",
+                name: Ident {
+                    name: "own",
+                    span: 967..970,
+                },
+                compfn: None,
+                by: None,
+                stamped: None,
+                generics: [],
+                row: None,
+                generic_canbe: [],
+                generic_not_canbe: [],
+                effect_generics: [],
+                derived_return: None,
+                params: [
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "xs",
+                            span: 971..973,
+                        },
+                        ty: Named {
+                            qualifiers: [],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "List",
+                                    span: 975..979,
+                                },
+                                args: [
+                                    Named {
+                                        qualifiers: [],
+                                        base: TypeRef {
+                                            name: Ident {
+                                                name: "Person",
+                                                span: 980..986,
+                                            },
+                                            args: [],
+                                            value_args: [],
+                                            from: [],
+                                            at: None,
+                                            binder: false,
+                                            established: false,
+                                            alias: None,
+                                            union_head: false,
+                                            span: 980..986,
+                                        },
+                                    },
+                                ],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 975..987,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 971..987,
+                    },
+                ],
+                implicit_groups: [],
+                effects: None,
+                deductions: None,
+                return_type: Some(
+                    Named {
+                        qualifiers: [],
+                        base: TypeRef {
+                            name: Ident {
+                                name: "Int",
+                                span: 992..995,
+                            },
+                            args: [],
+                            value_args: [],
+                            from: [],
+                            at: None,
+                            binder: false,
+                            established: false,
+                            alias: None,
+                            union_head: false,
+                            span: 992..995,
+                        },
+                    },
+                ),
+                response: None,
+                constructs: None,
+                body: Some(
+                    Block {
+                        stmts: [
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "f",
+                                        span: 1006..1007,
+                                    },
+                                ),
+                                ty: None,
+                                value: Scoped {
+                                    base: None,
+                                    name: Ident {
+                                        name: "cmp",
+                                        span: 1011..1014,
+                                    },
+                                    module: [
+                                        Ident {
+                                            name: "/",
+                                            span: 1010..1011,
+                                        },
+                                    ],
+                                    span: 1010..1014,
+                                },
+                                span: 1002..1014,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "g",
+                                        span: 1023..1024,
+                                    },
+                                ),
+                                ty: None,
+                                value: Scoped {
+                                    base: None,
+                                    name: Ident {
+                                        name: "Person.cmp",
+                                        span: 1028..1038,
+                                    },
+                                    module: [
+                                        Ident {
+                                            name: "/",
+                                            span: 1027..1028,
+                                        },
+                                    ],
+                                    span: 1027..1038,
+                                },
+                                span: 1019..1038,
+                            },
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "h",
+                                        span: 1047..1048,
+                                    },
+                                ),
+                                ty: None,
+                                value: Call {
+                                    callee: Scoped {
+                                        base: None,
+                                        name: Ident {
+                                            name: "cmp",
+                                            span: 1052..1055,
+                                        },
+                                        module: [
+                                            Ident {
+                                                name: "/",
+                                                span: 1051..1052,
+                                            },
+                                        ],
+                                        span: 1051..1055,
+                                    },
+                                    type_callee: None,
+                                    type_args: [],
+                                    args: [
+                                        Int {
+                                            value: 1,
+                                            long: false,
+                                            spelling: None,
+                                            span: 1056..1057,
+                                        },
+                                        Int {
+                                            value: 2,
+                                            long: false,
+                                            spelling: None,
+                                            span: 1059..1060,
+                                        },
+                                    ],
+                                    named: [],
+                                    span: 1051..1061,
+                                },
+                                span: 1043..1061,
+                            },
+                            Expr(
+                                Call {
+                                    callee: Ident(
+                                        Ident {
+                                            name: "sort",
+                                            span: 1066..1070,
+                                        },
+                                    ),
+                                    type_callee: None,
+                                    type_args: [],
+                                    args: [
+                                        Ident(
+                                            Ident {
+                                                name: "xs",
+                                                span: 1071..1073,
+                                            },
+                                        ),
+                                    ],
+                                    named: [
+                                        NamedArg {
+                                            name: Ident {
+                                                name: "cmp",
+                                                span: 1075..1078,
+                                            },
+                                            value: Scoped {
+                                                base: None,
+                                                name: Ident {
+                                                    name: "Person.cmp",
+                                                    span: 1082..1092,
+                                                },
+                                                module: [
+                                                    Ident {
+                                                        name: "/",
+                                                        span: 1081..1082,
+                                                    },
+                                                ],
+                                                span: 1081..1092,
+                                            },
+                                            span: 1075..1092,
+                                        },
+                                    ],
+                                    span: 1066..1093,
+                                },
+                            ),
+                            Expr(
+                                Return {
+                                    value: Some(
+                                        Ident(
+                                            Ident {
+                                                name: "f",
+                                                span: 1105..1106,
+                                            },
+                                        ),
+                                    ),
+                                    span: 1098..1106,
+                                },
+                            ),
+                        ],
+                        span: 996..1108,
+                        terminal: false,
+                    },
+                ),
+                span: 964..1108,
+            },
+        ),
+        Fn(
+            FnDecl {
+                docs: [],
+                exported: false,
+                intrinsic: false,
+                platform: false,
+                is_iter: false,
+                iter_state: [],
+                iter_state_name: None,
+                is_send: false,
+                is_constructor: false,
+                block: "",
+                name: Ident {
+                    name: "typed",
+                    span: 1113..1118,
+                },
+                compfn: None,
+                by: None,
+                stamped: None,
+                generics: [],
+                row: None,
+                generic_canbe: [],
+                generic_not_canbe: [],
+                effect_generics: [],
+                derived_return: None,
+                params: [
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "c",
+                            span: 1119..1120,
+                        },
+                        ty: Named {
+                            qualifiers: [],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "Cancelled",
+                                    span: 1129..1138,
+                                },
+                                args: [],
+                                value_args: [],
+                                from: [],
+                                at: Some(
+                                    Ident {
+                                        name: "errors",
+                                        span: 1122..1128,
+                                    },
+                                ),
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 1129..1138,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 1119..1138,
+                    },
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "s",
+                            span: 1140..1141,
+                        },
+                        ty: Named {
+                            qualifiers: [],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "SortedSet",
+                                    span: 1143..1152,
+                                },
+                                args: [
+                                    Named {
+                                        qualifiers: [],
+                                        base: TypeRef {
+                                            name: Ident {
+                                                name: "Str",
+                                                span: 1153..1156,
+                                            },
+                                            args: [],
+                                            value_args: [],
+                                            from: [],
+                                            at: None,
+                                            binder: false,
+                                            established: false,
+                                            alias: None,
+                                            union_head: false,
+                                            span: 1153..1156,
+                                        },
+                                    },
+                                ],
+                                value_args: [
+                                    Named {
+                                        qualifiers: [],
+                                        base: TypeRef {
+                                            name: Ident {
+                                                name: "by_len",
+                                                span: 1167..1173,
+                                            },
+                                            args: [],
+                                            value_args: [],
+                                            from: [],
+                                            at: Some(
+                                                Ident {
+                                                    name: "core.str",
+                                                    span: 1158..1166,
+                                                },
+                                            ),
+                                            binder: false,
+                                            established: false,
+                                            alias: None,
+                                            union_head: false,
+                                            span: 1167..1173,
+                                        },
+                                    },
+                                ],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 1143..1174,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 1140..1174,
+                    },
+                ],
+                implicit_groups: [],
+                effects: None,
+                deductions: None,
+                return_type: Some(
+                    Named {
+                        qualifiers: [],
+                        base: TypeRef {
+                            name: Ident {
+                                name: "Cancelled",
+                                span: 1186..1195,
+                            },
+                            args: [],
+                            value_args: [],
+                            from: [],
+                            at: Some(
+                                Ident {
+                                    name: "errors",
+                                    span: 1179..1185,
+                                },
+                            ),
+                            binder: false,
+                            established: false,
+                            alias: None,
+                            union_head: false,
+                            span: 1186..1195,
+                        },
+                    },
+                ),
+                response: None,
+                constructs: None,
+                body: Some(
+                    Block {
+                        stmts: [
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "r",
+                                        span: 1206..1207,
+                                    },
+                                ),
+                                ty: Some(
+                                    Named {
+                                        qualifiers: [],
+                                        base: TypeRef {
+                                            name: Ident {
+                                                name: "Cancelled",
+                                                span: 1216..1225,
+                                            },
+                                            args: [],
+                                            value_args: [],
+                                            from: [],
+                                            at: Some(
+                                                Ident {
+                                                    name: "errors",
+                                                    span: 1209..1215,
+                                                },
+                                            ),
+                                            binder: false,
+                                            established: false,
+                                            alias: None,
+                                            union_head: false,
+                                            span: 1216..1225,
+                                        },
+                                    },
+                                ),
+                                value: Ident(
+                                    Ident {
+                                        name: "c",
+                                        span: 1228..1229,
+                                    },
+                                ),
+                                span: 1202..1229,
+                            },
+                            Expr(
+                                Return {
+                                    value: Some(
+                                        Ident(
+                                            Ident {
+                                                name: "r",
+                                                span: 1241..1242,
+                                            },
+                                        ),
+                                    ),
+                                    span: 1234..1242,
+                                },
+                            ),
+                        ],
+                        span: 1196..1244,
+                        terminal: false,
+                    },
+                ),
+                span: 1110..1244,
+            },
+        ),
+        Qualifier(
+            QualifierDecl {
+                docs: [],
+                exported: false,
+                intrinsic: false,
+                subject: State,
+                name: Ident {
+                    name: "Sized",
+                    span: 1256..1261,
+                },
+                generics: [],
+                generic_canbe: [],
+                generic_not_canbe: [],
+                fn_slots: [],
+                value_slots: [],
+                of: Named {
+                    qualifiers: [],
+                    base: TypeRef {
+                        name: Ident {
+                            name: "List",
+                            span: 1266..1270,
+                        },
+                        args: [
+                            Named {
+                                qualifiers: [],
+                                base: TypeRef {
+                                    name: Ident {
+                                        name: "Int",
+                                        span: 1271..1274,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: None,
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    union_head: false,
+                                    span: 1271..1274,
+                                },
+                            },
+                        ],
+                        value_args: [],
+                        from: [],
+                        at: None,
+                        binder: false,
+                        established: false,
+                        alias: None,
+                        union_head: false,
+                        span: 1266..1275,
+                    },
+                },
+                field_overrides: [],
+                qualifies: None,
+                has_body: false,
+                comptime: false,
+                span: 1246..1275,
+            },
+        ),
+        Refn(
+            RefnDecl {
+                docs: [],
+                name: Ident {
+                    name: "size",
+                    span: 1292..1296,
+                },
+                at: Some(
+                    Ident {
+                        name: "core.list",
+                        span: 1282..1291,
+                    },
+                ),
+                generics: [],
+                params: [
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "xs",
+                            span: 1297..1299,
+                        },
+                        ty: Named {
+                            qualifiers: [],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "List",
+                                    span: 1301..1305,
+                                },
+                                args: [
+                                    Named {
+                                        qualifiers: [],
+                                        base: TypeRef {
+                                            name: Ident {
+                                                name: "Int",
+                                                span: 1306..1309,
+                                            },
+                                            args: [],
+                                            value_args: [],
+                                            from: [],
+                                            at: None,
+                                            binder: false,
+                                            established: false,
+                                            alias: None,
+                                            union_head: false,
+                                            span: 1306..1309,
+                                        },
+                                    },
+                                ],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 1301..1310,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 1297..1310,
+                    },
+                ],
+                wildcard: false,
+                deductions: [
+                    RefnDeduction {
+                        param: Ident {
+                            name: "xs",
+                            span: 1315..1317,
+                        },
+                        add: [
+                            TypeRef {
+                                name: Ident {
+                                    name: "Sized",
+                                    span: 1320..1325,
+                                },
+                                args: [],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 1320..1325,
+                            },
+                        ],
+                        remove: [],
+                        preserve: [],
+                        span: 1315..1325,
+                    },
+                ],
+                response: None,
+                span: 1277..1325,
+            },
+        ),
+        Fn(
+            FnDecl {
+                docs: [],
+                exported: false,
+                intrinsic: false,
+                platform: false,
+                is_iter: false,
+                iter_state: [],
+                iter_state_name: None,
+                is_send: false,
+                is_constructor: false,
+                block: "",
+                name: Ident {
+                    name: "notify",
+                    span: 1330..1336,
+                },
+                compfn: None,
+                by: None,
+                stamped: None,
+                generics: [],
+                row: None,
+                generic_canbe: [],
+                generic_not_canbe: [],
+                effect_generics: [],
+                derived_return: None,
+                params: [],
+                implicit_groups: [],
+                effects: None,
+                deductions: None,
+                return_type: Some(
+                    Named {
+                        qualifiers: [],
+                        base: TypeRef {
+                            name: Ident {
+                                name: "None",
+                                span: 1342..1346,
+                            },
+                            args: [],
+                            value_args: [],
+                            from: [],
+                            at: None,
+                            binder: false,
+                            established: false,
+                            alias: None,
+                            union_head: false,
+                            span: 1342..1346,
+                        },
+                    },
+                ),
+                response: None,
+                constructs: None,
+                body: Some(
+                    Block {
+                        stmts: [
+                            Let {
+                                constant: false,
+                                pattern: Ident(
+                                    Ident {
+                                        name: "k",
+                                        span: 1357..1358,
+                                    },
+                                ),
+                                ty: None,
+                                value: ReplyTo {
+                                    member: Ident {
+                                        name: "finish",
+                                        span: 1373..1379,
+                                    },
+                                    module: Some(
+                                        [
+                                            Ident {
+                                                name: "net",
+                                                span: 1369..1372,
+                                            },
+                                        ],
+                                    ),
+                                    captures: [
+                                        Str {
+                                            parts: [
+                                                Text {
+                                                    text: "row",
+                                                    spelling: None,
+                                                },
+                                            ],
+                                            span: 1380..1385,
+                                        },
+                                    ],
+                                    gated: false,
+                                    pool: None,
+                                    span: 1361..1386,
+                                },
+                                span: 1353..1386,
+                            },
+                        ],
+                        span: 1347..1388,
+                        terminal: false,
+                    },
+                ),
+                span: 1327..1388,
+            },
+        ),
+        Fn(
+            FnDecl {
+                docs: [],
+                exported: false,
+                intrinsic: false,
+                platform: false,
+                is_iter: false,
+                iter_state: [],
+                iter_state_name: None,
+                is_send: false,
+                is_constructor: false,
+                block: "",
+                name: Ident {
+                    name: "show",
+                    span: 1402..1406,
+                },
+                compfn: Some(
+                    CompFn {
+                        bound: Some(
+                            (
+                                Struct,
+                                Ident {
+                                    name: "T",
+                                    span: 1407..1408,
+                                },
+                            ),
+                        ),
+                        span: 1390..1398,
+                    },
+                ),
+                by: None,
+                stamped: None,
+                generics: [
+                    Ident {
+                        name: "T",
+                        span: 1407..1408,
+                    },
+                ],
+                row: None,
+                generic_canbe: [],
+                generic_not_canbe: [],
+                effect_generics: [],
+                derived_return: None,
+                params: [
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "value",
+                            span: 1420..1425,
+                        },
+                        ty: Named {
+                            qualifiers: [],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "T",
+                                    span: 1427..1428,
+                                },
+                                args: [],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 1427..1428,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 1420..1428,
+                    },
+                ],
+                implicit_groups: [],
+                effects: Some(
+                    [],
+                ),
+                deductions: Some(
+                    [
+                        Deduction {
+                            target: Param {
+                                name: Ident {
+                                    name: "value",
+                                    span: 1443..1448,
+                                },
+                                path: [],
+                            },
+                            kind: KeepAll,
+                            span: 1443..1448,
+                        },
+                    ],
+                ),
+                return_type: Some(
+                    Named {
+                        qualifiers: [],
+                        base: TypeRef {
+                            name: Ident {
+                                name: "Str",
+                                span: 1436..1439,
+                            },
+                            args: [],
+                            value_args: [],
+                            from: [],
+                            at: None,
+                            binder: false,
+                            established: false,
+                            alias: None,
+                            union_head: false,
+                            span: 1436..1439,
+                        },
+                    },
+                ),
+                response: None,
+                constructs: None,
+                body: Some(
+                    Block {
+                        stmts: [
+                            Expr(
+                                Return {
+                                    value: Some(
+                                        Call {
+                                            callee: Ident(
+                                                Ident {
+                                                    name: "[to_json@json()]",
+                                                    span: 1463..1475,
+                                                },
+                                            ),
+                                            type_callee: None,
+                                            type_args: [],
+                                            args: [
+                                                Ident(
+                                                    Ident {
+                                                        name: "value",
+                                                        span: 1476..1481,
+                                                    },
+                                                ),
+                                            ],
+                                            named: [],
+                                            span: 1462..1483,
+                                        },
+                                    ),
+                                    span: 1455..1483,
+                                },
+                            ),
+                        ],
+                        span: 1449..1485,
+                        terminal: false,
+                    },
+                ),
+                span: 1390..1485,
+            },
+        ),
+        Fn(
+            FnDecl {
+                docs: [],
+                exported: false,
+                intrinsic: false,
+                platform: false,
+                is_iter: false,
+                iter_state: [],
+                iter_state_name: None,
+                is_send: false,
+                is_constructor: false,
+                block: "",
+                name: Ident {
+                    name: "qualified",
+                    span: 1490..1499,
+                },
+                compfn: None,
+                by: None,
+                stamped: None,
+                generics: [],
+                row: None,
+                generic_canbe: [],
+                generic_not_canbe: [],
+                effect_generics: [],
+                derived_return: None,
+                params: [
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "a",
+                            span: 1500..1501,
+                        },
+                        ty: Named {
+                            qualifiers: [
+                                TypeRef {
+                                    name: Ident {
+                                        name: "Mut",
+                                        span: 1503..1506,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: None,
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    union_head: false,
+                                    span: 1503..1506,
+                                },
+                            ],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "Cart",
+                                    span: 1512..1516,
+                                },
+                                args: [],
+                                value_args: [],
+                                from: [],
+                                at: Some(
+                                    Ident {
+                                        name: "shop",
+                                        span: 1507..1511,
+                                    },
+                                ),
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 1512..1516,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 1500..1516,
+                    },
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "b",
+                            span: 1518..1519,
+                        },
+                        ty: Named {
+                            qualifiers: [
+                                TypeRef {
+                                    name: Ident {
+                                        name: "lent",
+                                        span: 1521..1525,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: None,
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    union_head: false,
+                                    span: 1521..1525,
+                                },
+                            ],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "Cart",
+                                    span: 1531..1535,
+                                },
+                                args: [],
+                                value_args: [],
+                                from: [],
+                                at: Some(
+                                    Ident {
+                                        name: "shop",
+                                        span: 1526..1530,
+                                    },
+                                ),
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 1531..1535,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 1518..1535,
+                    },
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "c",
+                            span: 1537..1538,
+                        },
+                        ty: Named {
+                            qualifiers: [
+                                TypeRef {
+                                    name: Ident {
+                                        name: "Positive",
+                                        span: 1540..1548,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: None,
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    union_head: false,
+                                    span: 1540..1548,
+                                },
+                                TypeRef {
+                                    name: Ident {
+                                        name: "Count",
+                                        span: 1556..1561,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: Some(
+                                        Ident {
+                                            name: "errors",
+                                            span: 1549..1555,
+                                        },
+                                    ),
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    union_head: false,
+                                    span: 1556..1561,
+                                },
+                            ],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "Int",
+                                    span: 1562..1565,
+                                },
+                                args: [],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 1562..1565,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 1537..1565,
+                    },
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "d",
+                            span: 1567..1568,
+                        },
+                        ty: Nullable {
+                            inner: Named {
+                                qualifiers: [],
+                                base: TypeRef {
+                                    name: Ident {
+                                        name: "Cart",
+                                        span: 1575..1579,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: Some(
+                                        Ident {
+                                            name: "shop",
+                                            span: 1570..1574,
+                                        },
+                                    ),
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    union_head: false,
+                                    span: 1575..1579,
+                                },
+                            },
+                            span: 1575..1580,
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 1567..1580,
+                    },
+                ],
+                implicit_groups: [],
+                effects: None,
+                deductions: None,
+                return_type: Some(
+                    Named {
+                        qualifiers: [
+                            TypeRef {
+                                name: Ident {
+                                    name: "Mut",
+                                    span: 1585..1588,
+                                },
+                                args: [],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                union_head: false,
+                                span: 1585..1588,
+                            },
+                        ],
+                        base: TypeRef {
+                            name: Ident {
+                                name: "Cart",
+                                span: 1594..1598,
+                            },
+                            args: [],
+                            value_args: [],
+                            from: [],
+                            at: Some(
+                                Ident {
+                                    name: "shop",
+                                    span: 1589..1593,
+                                },
+                            ),
+                            binder: false,
+                            established: false,
+                            alias: None,
+                            union_head: false,
+                            span: 1594..1598,
+                        },
+                    },
+                ),
+                response: None,
+                constructs: None,
+                body: Some(
+                    Block {
+                        stmts: [
+                            Expr(
+                                Return {
+                                    value: Some(
+                                        Ident(
+                                            Ident {
+                                                name: "a",
+                                                span: 1612..1613,
+                                            },
+                                        ),
+                                    ),
+                                    span: 1605..1613,
+                                },
+                            ),
+                        ],
+                        span: 1599..1615,
+                        terminal: false,
+                    },
+                ),
+                span: 1487..1615,
+            },
+        ),
+    ],
+    uses: [],
+    namespaces: [],
+}

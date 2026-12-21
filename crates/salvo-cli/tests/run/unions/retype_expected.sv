@@ -55,9 +55,9 @@ struct A {}
 struct B {}
 struct C {}
 
-// One overload per union instance: a second on `AnyABC` is refused, so the other takes a payload.
+// The union's own overload and one for a payload, in another namespace.
 fn f(x: A | B) -> Str { return "two" }
-fn f(x: C) -> Str { return "three" }
+fn C.f(x: C) -> Str { return "three" }
 
 fn ab() -> A | B { return B {} }
 

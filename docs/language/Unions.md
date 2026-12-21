@@ -224,13 +224,13 @@ i` reaches through as `r is Int` does, and `is Bad` is a dead branch, as `r is B
 arms, and `is None` a dead branch; the name stays the arm in every branch.
 
 ```salvo
-type Json = Object Map<Str, Json> | Str | Null : ToStr<self> {
-    fn to_str(json: Json) -> Str {
-        return when json {
-            is Object { "object" }
-            is Str s { "\"${s}\"" }      // the binder is the `Str`: `"${json}"` would be this function again
-            is Null { "null" }
-        }
+type Json = Object Map<Str, Json> | Str | Null : ToStr<self>
+
+fn Json.to_str(json: Json) -> Str {
+    return when json {
+        is Object { "object" }
+        is Str s { "\"${s}\"" }      // the binder is the `Str`: `"${json}"` would be this function again
+        is Null { "null" }
     }
 }
 ```
@@ -490,7 +490,7 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   With a type written for the value, each branch is checked against that type, as a single value would be:
 
   ```salvo
-  import std.throw
+  import std/throw/
 
   type ParseError = Empty | Bad { pos: Int }
 
@@ -570,37 +570,37 @@ union. With `type Integral = Int | Long` and `type Number = Int | Long | Double`
 the program would not do by itself (`take(3 ::)`) is the warning `union-lift:needless`, and the editor offers to
 remove it. It is kept on a union read from a place, where it copies and the bare place would be moved. A
 conversion that copies every element of a container (`List<Int>` into `List<Number>`) is not implicit.
-With two overloads, `f(Number)` and `f(Integral)`, an `Int` argument is ambiguous unless ranking orders them,
+With two functions of one name in different namespaces, `f(Number)` and `f(Integral)`, an `Int` argument is ambiguous unless ranking orders them,
 and the candidate that takes the argument's own type wins over one that converts it (`f(Str)` for a `Str`,
 `f(Code)` for a `Code`, with `type Code = "A" | Other Str`). An optional is no exception: with `f(Number)` and
 `f(Int?)`, `f(1)` is ambiguous (each converts the `Int`), and `f(Int)` beside `f(Int?)` takes it.
 
-### Overloads over one union
+### Functions over one union
 
-A subset is its union at run time, so a module declares **one overload per union instance**: a parameter
-that is a union, or a subset of its arms, is the same parameter as any other on that union. Of these, any one
-may be declared, and a second is the error `fn-overload:same-union`:
+A subset is its union at run time, so a function that takes a union, or a subset of
+its arms, takes the same value as any other on that union. The functions of one
+name are told apart by their full names ([Names and modules](Names-and-Modules.md#unique-full-names)),
+so a second `f` over the same union in one namespace is the error `fn-unique:duplicate-name`,
+however its parameter is written:
 
 ```salvo no-check
 type Number = Int | Long | Double
 
 fn f(n: Number) -> Str { return "number" }
-fn f(n: Number.(Int | Long)) -> Str { return "integral" }   // refused
-fn f(n: Number.Int) -> Str { return "int" }                 // refused
+fn f(n: Number.(Int | Long)) -> Str { return "integral" }   // refused: one `f` here
 ```
 
-The return type does not separate such a pair: `fn f(n: Number) -> Int` beside `fn f(n: Number.Int) -> Str` is the
-same error, while two functions whose parameters are identical stay an [overload set by return
-type](Functions.md#overloading-by-return-type).
+To treat some arms apart, take the union in one function and `when` over it, or put
+each function in a namespace of its own: `Number.f` beside `Int.f` is two functions,
+and a bare `f(n)` ranks them by the argument (a payload is not its arm, so a plain `Int`
+takes `Int.f` and a written `Number.Int` takes the union's). A subset parameter still
+restricts what its function accepts.
 
-To treat some arms apart, take the union in one function and `when` over it, or give the other function
-another name. A subset parameter still restricts what its one function accepts. Over several parameters,
-a declaration is refused when every position agrees, each being the same type or the same union instance.
-
-What stays an overload set: a payload beside its arm (`f(Int)` and `f(Number.Int)`, since a written arm
-is the union's), a literal union beside its base (`f("a" | "b")` and `f(Str)`), and two instances of one
-generic union (`f(Box<Int>)` and `f(Box<Str>)`, or `f(Int?)` and `f(Str?)`). An optional is a union like any
-other: `f(Int?)` beside `f(Option.Some Int)` is refused.
+Ranking across namespaces treats the union kinds as it always has: a payload beside
+its arm (`Int.f(Int)` and `Number.f(Number.Int)`), a literal union beside its base
+(`f("a" | "b")` and `Str.f(Str)`), and two instances of one generic union
+(`Int.f(Box<Int>)` and `Str.f(Box<Str>)`, or `Int.f(Int?)` and `Str.f(Str?)`) are
+different parameters.
 
 ### Subsets in containers and function types
 
@@ -684,48 +684,49 @@ fn f(words: List<Str>) [] -> Int {
 
 ## Named unions and written sets
 
-A union with a name, `type Shape = Circle | Square`, can declare functions in a body after the alias,
-exactly as a struct does in its body:
+A union with a name, `type Shape = Circle | Square`, is its arms and its obligations. Its functions are
+written at the top level with the union's name as their head, as a struct's are:
 
 ```salvo
 struct Circle { radius: Int }
 struct Square { side: Int }
 
-type Shape = Circle | Square : ToStr<self> {
-    fn to_str(shape: Shape) -> Str {
-        return when shape {
-            is Circle c { "a circle of ${c.radius}" }
-            is Square q { "a square of ${q.side}" }
-        }
-    }
+type Shape = Circle | Square : ToStr<self>
 
-    fn area(shape: Shape) -> Int {
-        return when shape {
-            is Circle c { 3 * c.radius * c.radius }
-            is Square q { q.side * q.side }
-        }
+fn Shape.to_str(shape: Shape) -> Str {
+    return when shape {
+        is Circle c { "a circle of ${c.radius}" }
+        is Square q { "a square of ${q.side}" }
+    }
+}
+
+fn Shape.area(shape: Shape) -> Int {
+    return when shape {
+        is Circle c { 3 * c.radius * c.radius }
+        is Square q { q.side * q.side }
     }
 }
 ```
 
-Each one is an ordinary function, called bare or with dot notation (`area(s)`, `s.area()`), that is
-**declared on the union**: it travels with the type wherever it is imported, takes the type's
-visibility (an exported union's functions are exported, and writing `export` on one is an error), and
-`area@Shape` names it at a call or as a value. The obligation clause, when there is one, stands between
-the alias and the body, and the body is one way of meeting it, as for a struct ([Comparison and
+Each one is an ordinary function, called bare, with dot notation (`area(s)`, `s.area()`) or by its full
+name (`Shape.area(s)`), that is **declared on the union**: it travels with the type wherever it is
+imported (importing `Shape` brings its namespace), and an exported union's functions are written
+`export fn Shape.area`. The obligation clause, when there is one, stands after the arms, and a function
+of the union's namespace is one way of meeting it, as for a struct ([Comparison and
 hashing](Comparison-and-Hashing.md#declaring-them-on-your-own-type)). A function on an arm's own type
 is a separate overload: above, a `Circle` passed to `to_str` would still reach `Circle`'s own `to_str`
 if it had one, and a `Shape` reaches the union's.
 
-An operator in the body (`to_str` above, `eq`, `cmp`, …) is the union's own: a named union is
+An operator of the union (`to_str` above, `eq`, `cmp`, …) is the union's own: a named union is
 declared in its file, so that file may declare its operators, whatever files its arms come from
 ([Writing an operator for a union](#writing-an-operator-for-a-union)).
 
-The body holds functions and [refinements](Qualifiers.md#where-refinements-live) only, since a union's
-data is in its arms. Only a union has one: an alias that names one type (`type Id = Int`) is another
-name for that type, with no functions of its own, and a body on it is an error.
+A union's [refinements](Qualifiers.md#where-refinements-live) are top-level `refn`s in its file, since a
+union's data is in its arms. Only a union has these: an alias that names one type (`type Id = Int`) is
+another name for that type, with no functions of its own.
 
-A union may not share its name with a namespace of its module (`union-decl:namespace-name`): `namespace Json { struct
+
+A union may not share its name with a namespace of its module (`name-kind:block`): `namespace Json { struct
 Num { … } }` beside `type Json = Json.Num | Str` is refused, and the arms are written as tags instead (`type Json = Num
 Float | Text Str`).
 
@@ -903,6 +904,31 @@ An arm without a written tag takes the name of its type's outermost named constr
 written tag (`Pair (Int, Int)`), and so does an arm whose type is a type variable (`Left T`). A
 dotted type takes its last segment (`AttributeValue.S` is the arm `S`).
 
+A generic type's arm is named by that tag with no type arguments, in `is`, in a `when` head, in a chain and
+in a `let` binder, as a non-generic tag is. `is List<Int> xs` is the same test written as the type:
+
+```salvo
+type Data = List<Int> | Map<Str, Int> | Str
+
+fn weight(d: Data) -> Int {
+    if d is List xs {                  // the arm `List`, whose payload is a `List<Int>`
+        return size(xs)
+    }
+    when d {
+        is Map m { return size(m) }
+        is Str _ { return 0 }
+    }
+}
+
+fn first(d: Data.List) -> Int {
+    let List xs = d                    // `d` is exactly that arm
+    return size(xs)
+}
+```
+
+A bare generic name that is no arm of the tested union (`xs is List` on a plain `List<Int>`) is still a type
+written without its arguments.
+
 In any declaration, two arms may not share a tag (`union-decl:duplicate-tag`), may not be one type
 once their claims are erased (`union-decl:claim-only-arms`), and may not need a tag they lack
 (`union-decl:untagged-arm`, `union-decl:untagged-variable`). A provenance qualifier leading an arm is
@@ -945,7 +971,7 @@ that is the tag's union, the name is the tag; when it is the type, or a union th
 type. In an `is` test or a `when` arm, the expected type is the type of the value being tested, so `is Cancelled` over
 a `Stops` is the tag. Anywhere the expected type decides nothing (there is none, or it
 is some other type), the name is ambiguous (`union-tag-scope:type-or-tag`), and you write `Stops.Cancelled` for the tag
-or `Cancelled@errors` for the type:
+or `errors/Cancelled` for the type:
 
 ```salvo no-check
 struct Cancelled { n: Int }
@@ -964,7 +990,7 @@ fn main() -> None {
 ```
 
 A tag may be written with its union's name before a dot, which is always the tag, whatever types of that name
-are in scope; the type is then named through its module, `Cancelled@errors`:
+are in scope; the type is then named through its module, `errors/Cancelled`:
 
 ```salvo no-check
 struct Failed { n: Int }
@@ -1091,7 +1117,7 @@ An arm can declare its payload in place: its tag, then the braces of its fields.
 message: Str }` is an arm tagged `InvalidValue` over a struct of those two fields, which has no other name:
 
 ```salvo
-type JsonParseError = UnexpectedEnd | InvalidValue { pos: Int, message: Str } : ToStr<self> by auto, Eq<self> by auto
+type JsonParseError = UnexpectedEnd | InvalidValue { pos: Int, message: Str } : ToStr<self> by auto/, Eq<self> by auto/
 
 fn fail(at: Int) -> JsonParseError {
     return InvalidValue { pos: at, message: "bad" }   // the tag, then the fields: the arm of the expected union
@@ -1123,7 +1149,7 @@ fn text(e: JsonParseError) -> Str {
   `union-tag-scope:ambiguous`). Every field is named unless it has a default (`next: Int = 0`); an arm with no
   fields is a tag with no payload, and `Done { }` stays `tag-unit:not-a-struct`.
 - **Parameters, defaults and docs.** The fields take the union's type parameters (`type Page<T> = Empty | Full {
-  items: List<T> }`), their defaults, and a `//` doc comment above each. The union's `: ToStr<self> by auto` and
+  items: List<T> }`), their defaults, and a `//` doc comment above each. The union's `: ToStr<self> by auto/` and
   the other obligations of its clause cover the arm's fields too, and the text of an arm is its tag over its
   fields (`InvalidValue { pos: 3, message: bad }`).
 - **Functions.** A union's functions are in its own body, after the arms (`type U = A | B { x: Int } { fn … }`),
@@ -1805,8 +1831,8 @@ that is wrong is yours to get right, as a hand-written `cmp` is.
 
 ### What an `over` call may be
 
-- **A call.** The callee is a name (`f`), a name with its module (`f@module(u) over …`), an effect's
-  member (`m@Effect(u) over …`; effect members are treated as functions), a function in a namespace
+- **A call.** The callee is a name (`f`), a name with its module (`module/f(u) over …`), an effect's
+  member (`Effect.m(u) over …`; effect members are treated as functions), a function in a namespace
   (`Geo.area(s) over …`; the namespace is not an argument), or a dot call, with or without explicit
   type arguments. A call that is a message send is refused: no send goes through `over`. A value
   (`x over …`) is not a call, except as the function-value form at a call argument
@@ -1888,7 +1914,7 @@ directly or through others, is an error.
 - **Names.** The name is capitalized and shares the names of types and effects: a list and a type, or
   a list and an effect, of one name in a module, or one beside a standard-library type such as `Int`, or
   two that meet through imports, are an error. `export over` exports a list, and it is imported as any
-  declaration is (`import keys.Key`). A list cannot be declared inside a `namespace`.
+  declaration is (`import keys/Key`). A list cannot be declared inside a `namespace`.
 - **Its types are its own.** They are resolved where the list is declared, so a module using an imported
   list does not need to import the types it names. They are concrete types: a list has no type variables
   (`over K = T | Str` is an error), so carve a generic position at the call.
@@ -1927,7 +1953,7 @@ writing the lambda.
   would in the lambda written by hand, not the function the argument is written in.
 - **Only at a call argument**, positional or named, implicit or not. Elsewhere (`let h = f over Json |
   Str`, a default value) it is an error: write the lambda.
-- **`f` is a function name**: a name, `f@module`, an effect's `m@Effect`, or a namespaced `Geo.area`,
+- **`f` is a function name**: a name, `module/f`, an effect's `Effect.m`, or a namespaced `Geo.area`,
   standing for whatever the call `f(…)` written at that point would reach, implicit parameters, effect
   members and function-typed locals included. A local of a function type hides every function of its
   name, as at a call; an implicit parameter is used where the arguments fit it, so different calls may
@@ -1989,7 +2015,7 @@ There are three ways to give one:
   `Json | Str` written out, since it does not declare `Str` ([Writing an operator for a union](#writing-an-operator-for-a-union)).
 - **A function of your own, by hand, with `over`**: it says which parts compare and with whose
   `eq`, and is passed where it is wanted.
-- **A function of your own, stamped** with `by eq@auto` and `by hash@auto`: each arm compares with that
+- **A function of your own, stamped** with `by auto/eq` and `by auto/hash`: each arm compares with that
   arm's own `eq` ([Stamping at a union](#stamping-at-a-union)).
 
 A keyed collection over a union with the second way, `Json`'s `eq` deciding for the `Json` arms and
@@ -2010,21 +2036,21 @@ each: the named list is what keeps them together. Without `over`, the same funct
 
 ### Stamping at a union
 
-`by auto` and `by eq@auto` stamp a union's `eq`, `hash`, `cmp` and `to_str` from `std.core.auto`'s
+`by auto/` and `by auto/eq` stamp a union's `eq`, `hash`, `cmp` and `to_str` from `std/core/auto`'s
 templates, which take a value apart arm by arm and call each arm's own function. A named union stamps
-through its clause (`type Source = Manual | Imported : Ordered<self> by auto`), or through one function
+through its clause (`type Source = Manual | Imported : Ordered<self> by auto/`), or through one function
 declared under a name of your own:
 
 ```salvo
 type Key = Json | Str
-fn key_eq(a: Key, b: Key) -> Bool by eq@auto
-fn key_hash(value: Key) -> Long by hash@auto
+fn key_eq(a: Key, b: Key) -> Bool by auto/eq
+fn key_hash(value: Key) -> Long by auto/hash
 ```
 
 The parameters keep the template's names (`a` and `b`, `value`). What a stamp sees:
 
 - **A union written out can be stamped at**, with no alias: `fn key_eq(a: Json | Str, b: Json | Str) ->
-  Bool by eq@auto`. In the template, the [`Union`](../../lib/std/core/comptime.sv#struct-union) kind's
+  Bool by auto/eq`. In the template, the [`Union`](../../lib/std/core/comptime.sv#struct-union) kind's
   `name` is a `Str?`, `None` for a union written out, and `T is Union` matches both. A union written
   out over the declaration's own type parameters is not stamped.
 - **A stamp sees the union in the order it is spelled where it is stamped**, for a named union and a
@@ -2039,47 +2065,47 @@ The parameters keep the template's names (`a` and `b`, `value`). What a stamp se
   compare and hash alike (hash values are unspecified, so this changes nothing a program may rely on).
   Where arms overlap (`"a" | Str`), a value is taken by the first arm spelled that holds it, so there
   the order still decides which arm, and which hash, a value gets.
-- **Tags tell arms apart**: in `type Shape = Circle Int | Square Int | Gone : Eq<self> by auto`, `Circle 1`
+- **Tags tell arms apart**: in `type Shape = Circle Int | Square Int | Gone : Eq<self> by auto/`, `Circle 1`
   and `Square 1` are not equal, `Circle 1` and `Circle 1` are, by `Int`'s `eq`. In the template, a tagged arm's
   `arm.type` is its payload's type (`Int`), and a tag with no payload (`Gone`) has the type `None`, so `to_str`
   writes its name. `cmp` orders by the arm's position, then by the payload.
 - **A union with a row is stamped at an instance**, since its row arm holds members only the instance knows: a
   clause on `type Outcome<T, ...E> = Done T ?| Fail ...E` is an error (`union-derive:row-clause`), and you write
-  the function at the instance, `fn eq(a: Outcome<Int, A | B>, b: Outcome<Int, A | B>) -> Bool by eq@auto`.
+  the function at the instance, `fn eq(a: Outcome<Int, A | B>, b: Outcome<Int, A | B>) -> Bool by auto/eq`.
   There the row arm is one arm per member (`Fail A`, `Fail B`, in the order of the members' names), so two
   different members are unequal and each member compares with its own `eq`. A generic union is read at the
   arguments the instance gives it.
-- **The arms must be yours**: `by auto` on a union with an arm declared elsewhere (`type Key = Json |
-  Str : Hashed<self> by auto`) is refused, as an operator over it would be. Stamp under a name of your
+- **The arms must be yours**: `by auto/` on a union with an arm declared elsewhere (`type Key = Json |
+  Str : Hashed<self> by auto/`) is refused, as an operator over it would be. Stamp under a name of your
   own and pass it, as above.
 
 ### When a stamp reaches itself
 
-A stamped union function calls each arm's own function with `eq@[site](a, b)`, and a `@[site]` call
+A stamped union function calls each arm's own function with `[site]/eq(a, b)`, and a `[site]/` call
 never resolves to the function being stamped. So an arm with no function of its own takes the next
 function that fits it, or none, which is an error where the function is stamped, naming the arm:
 
 ```text
-error: in `eq` from `auto` for …: no matching overload for `eq(U.A, U.A)`: `eq@[site]` never calls
+error: in `eq` from `auto` for …: no matching overload for `eq(U.A, U.A)`: `[site]/eq` never calls
        the function being stamped, and no other `eq` takes these arguments; …
 ```
 
 Give the arm its function, or stamp it too. An arm whose only other function is an optional's takes
-that one: in `type Pair = Json | Str` stamped `fn eq(a: Pair, b: Pair) -> Bool by eq@auto`, beside
+that one: in `type Pair = Json | Str` stamped `fn eq(a: Pair, b: Pair) -> Bool by auto/eq`, beside
 `fn eq(a: Json?, b: Json?) -> Bool`, the arm `Json` is compared by `Json?`'s `eq`.
 
 The exclusion is the call's own: what the function it picks fills its implicits with is found as
 usual. So a recursive type still compares through its containers. In
 
 ```salvo
-struct Leaf : Eq<self> by auto { value: Int }
-struct Branch : Eq<self> by auto { kids: List<Tree> }
-type Tree = Leaf | Branch : Eq<self> by auto
+struct Leaf : Eq<self> by auto/ { value: Int }
+struct Branch : Eq<self> by auto/ { kids: List<Tree> }
+type Tree = Leaf | Branch : Eq<self> by auto/
 ```
 
-`Branch`'s `eq@[site](a.kids, b.kids)` picks `List`'s `eq`, whose `eq` for the elements is `Tree`'s,
+`Branch`'s `[site]/eq(a.kids, b.kids)` picks `List`'s `eq`, whose `eq` for the elements is `Tree`'s,
 which calls `Branch`'s again on the children. A template of your own that means to call the stamp
-writes `name@[site canbe self](…)` ([Compile-time
+writes `[site canbe self]/name(…)` ([Compile-time
 functions](Compile-Time-Functions.md#by-stamping)).
 
 The compiler looks for possible infinite recursion in any function, stamped or written (see
@@ -2088,12 +2114,12 @@ position (`f(x)` inside `f(x: Int)`, but not `gcd(b, a)`), with no argument of a
 type and no effects, since any of those may change between the calls; a cycle of such calls between
 functions; and a function every path of which calls itself before it can return. A call the compiler
 already knows cannot run is not counted, and neither is an `iter fn` calling itself, which only builds
-an iterator. A recursive struct stamped `by auto` (`struct Tree : Eq<self> by auto { kids:
+an iterator. A recursive struct stamped `by auto/` (`struct Tree : Eq<self> by auto/ { kids:
 List<Tree> }`) is not warned about: it calls itself on the elements of a field, not with its own values.
 
 ### Ordering
 
-Ordering a union is up to its declaration: `cmp` `by auto` orders values of different arms by the
+Ordering a union is up to its declaration: `cmp` `by auto/` orders values of different arms by the
 position of their arms, as spelled where it is stamped, and two values of one arm by that arm's own
 `cmp`. A union with no `cmp` declared for it has none: compare its values after narrowing, or write a
 function with `over` (the `part_cmp` example [above](#carving-a-union-over)).
@@ -2103,7 +2129,7 @@ function with `over` (the `part_cmp` example [above](#carving-a-union-over)).
 An operator is declared once per shape ([Comparison and
 hashing](Comparison-and-Hashing.md#one-per-type-where-an-operator-is-declared)), in the file that
 declares the type. **A named union is declared in its file**, so its operators belong there, whatever
-its arms are: `type StrOrInt = Str | Int : Eq<self> by auto` gives `StrOrInt` an `eq` of its own, and
+its arms are: `type StrOrInt = Str | Int : Eq<self> by auto/` gives `StrOrInt` an `eq` of its own, and
 no other union of `Str` and `Int`. An instance of a generic union is the union's too: `eq` over `Result<Int, Str>` can
 be declared only where `Result` is, in std. A union written out, and the optional of a union (`Key?`), is declared nowhere
 as a whole, so the rule there is per arm: **an operator (`eq`, `cmp`, `plus`, `minus`, `times`, `divide`, `rem`, `pow`,
@@ -2114,20 +2140,20 @@ its union (`Json.Object`), is defined where the union is, so `to_str(json: Json.
 is spelled.
 
 **`None` is neutral**: it neither makes nor breaks a home, so `eq(a: Json?, b: Json?)` belongs in
-`json.sv`. The one operator it rules out is one taking nothing but `None`. `std.core.union` is the one
+`json.sv`. The one operator it rules out is one taking nothing but `None`. `std/core/union` is the one
 module the rule does not apply to; it holds the optional's `eq<T>(a: T?, b: T?)` and `hash<T>(value:
-T?)`. Tuples' and function types' operators stay in `std.core.basic`, arrays' in `std.core.array`.
+T?)`. Tuples' and function types' operators stay in `std/core/basic`, arrays' in `std/core/array`.
 
 | declaration | where | allowed |
 |---|---|---|
 | `to_str(j: Json)`, `Json = Num \| Txt \| Nul` | `json.sv`, which declares the three structs | yes |
-| `eq<T, E>` over `Result<T, E>` | `std.core.result`, which declares `Result` | yes |
+| `eq<T, E>` over `Result<T, E>` | `std/core/result`, which declares `Result` | yes |
 | `eq(a: Json?, b: Json?)` | `json.sv`: `None` is neutral | yes |
 | `eq` on `type StrOrInt = Str \| Int` | the file declaring `StrOrInt` | yes: the union is its own |
 | `eq` over `Str \| Int` written out | a file of yours: `Str` and `Int` are std's | no |
 | `eq(a: None, b: None)` | a file of yours | no |
 | `eq` over `Result<Int, Str>` | a file of yours: `Result` is std's | no |
-| `type Key = Json \| Str : Hashed<self> by auto` | `json.sv` | yes: `Key` is declared there |
+| `type Key = Json \| Str : Hashed<self> by auto/` | `json.sv` | yes: `Key` is declared there |
 
 **Why a name is enough.** A named union is a type of its own, not another spelling of its arms, so an
 `eq` declared on `StrOrInt` is `StrOrInt`'s alone: a second union of the same arms, or the arms
@@ -2139,7 +2165,7 @@ declare. A named union's own functions come with it by import, so in a file that
 `Json`, `"${j}"` does not reach `Json`'s own `to_str`.
 
 **A named union declares its operators, and a free union has none.** Nothing is derived for a named union: its
-`to_str`, `eq` and the rest are declared in its body, or at the top level of its module, or with `by auto` (which
+`to_str`, `eq` and the rest are declared on it (`fn Json.to_str`), or with `by auto/` (which
 counts as declaring them). A free union has no interpolation and no operator. An interpolated union is the call `to_str(u)`, never split arm by
 arm; write `"${to_str(u) over *}"` where that is meant.
 
@@ -2293,9 +2319,9 @@ backends (`Direction` is a `String`), and the `Other` arm, whose tag is static, 
 union that mixes bases, each base's literals share one arm: `"name" | 3 | "other" | Person` is a `Str |
 Int | Person` at run time, its arms in the order they first appear.
 
-Two consequences follow. Since two literals of one base are the same host type, two overloads that
-differ only in literal types (`fn pick(x: "A")` and `fn pick(x: "B")`) are refused; take the union in
-one function and `when` over it. And `"a" | Str` is a warning, since every `Str` is already an arm; the
+Two consequences follow. Since two literals of one base are the same host type, a function over one literal
+(`fn pick(x: "A")`) does not stand beside another over its sibling (`fn pick(x: "B")`) under one name, which a
+namespace's one function per name already rules out; take the union in one function and `when` over it. And `"a" | Str` is a warning, since every `Str` is already an arm; the
 warning points at `Other Str`.
 
 ### Claims on a union and on its arms

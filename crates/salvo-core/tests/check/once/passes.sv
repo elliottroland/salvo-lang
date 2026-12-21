@@ -13,7 +13,7 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Int? => c: Mut {
+fn Countdown.next(c: Mut Countdown) -> Int? => c: Mut {
     if c.at <= 0 {
         return None
     }
@@ -51,7 +51,7 @@ struct Undeclared canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Undeclared) -> Int? => c: Mut {
+fn Undeclared.next(c: Mut Undeclared) -> Int? => c: Mut {
     return None
 }
 
@@ -84,7 +84,7 @@ struct Plain canbe Mut {
     n: Int
 }
 
-fn next(c: Mut Plain) -> Int => c: Mut { return 1 }
+fn Plain.next(c: Mut Plain) -> Int => c: Mut { return 1 }
 
 fn go_plain(c: Mut Plain) -> None => c: Mut {
     //~ error[iter-resolve:not-iterable]
@@ -99,13 +99,13 @@ struct Other canbe Mut {
     n: Int
 }
 
-fn next(o: Mut Other) -> Str? => o: Mut { return None }
+fn Other.next(o: Mut Other) -> Str? => o: Mut { return None }
 
 struct Both canbe Mut {
     n: Int
 }
 
-fn next(c: Mut Both) -> Int? => c: Mut { return None }
+fn Both.next(c: Mut Both) -> Int? => c: Mut { return None }
 
 fn iter(c: Both) -> Mut Other => c { return Mut Other { n: 0 } }
 
@@ -121,37 +121,33 @@ fn go_both(c: Mut Both) -> Int => c: Mut {
 type WalkedOrInt = Walked | Int
 type WalkedOrStr = Walked | Str
 
-//--- a renamed next, undeclared
-// [iter-for] [fn-rename] R10 / B1 census D9: a renamed `next` answers to its
-// new name only — in a call, so in the `for` that names one…
+//--- a step fn not named next, undeclared
+// [iter-for] A step fn answers to its own name only: a `for` over the value needs
+// one named `next`.
 struct Countdown canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Int? => c: Mut {
+fn advance(c: Mut Countdown) -> Int? => c: Mut {
     return None
 }
-
-rename fn advance = next(c: Mut Countdown)
 
 fn go(c: Mut Countdown) -> None => c: Mut {
     //~ error[iter-resolve:not-iterable]
     for _n in c {}
 }
 
-//--- a renamed next, declared
-// …and in the `: Next` obligation it used to satisfy; the step call through
-// the new name drives.
+//--- a step fn not named next, declared
+// …and the `: Next` obligation wants a member named `next`; a step through the
+// other name drives.
 //~ error[group-obligation:no-member]
 struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) -> Int? => c: Mut {
+fn advance(c: Mut Countdown) -> Int? => c: Mut {
     return None
 }
-
-rename fn advance = next(c: Mut Countdown)
 
 fn go(c: Mut Countdown) -> None => c: Mut { for _n in advance(c) {} }
 

@@ -1,7 +1,7 @@
 # aws
 
 AWS services for Salvo programs. Each service is a **generated** Salvo module —
-`aws.sqs`, `aws.s3` and `aws.ddb` today — whose effect has one member per operation. Every member takes
+`aws/sqs`, `aws/s3` and `aws/ddb` today — whose effect has one member per operation. Every member takes
 a `Reply` and returns at once; the host implementation answers from the
 platform SDK's own asynchronous machinery (aws-sdk-kotlin on the JVM,
 aws-sdk-rust on Rust), so no Salvo worker waits on the network. An S3 object's body is a
@@ -63,14 +63,14 @@ modules = "../../modules"   # the directory holding `aws/`
 aws = "0.1.0"
 ```
 
-`import aws.sqs` brings the surface. A program that uses only `FakeSqs` (or a
+`import aws/sqs/` brings the surface. A program that uses only `FakeSqs` (or a
 handler of its own) needs no SDK at all: the SDKs are needed only when
-`aws.sqs.host` is imported, because a dependency's host libraries join a build
+`aws/sqs/host` is imported, because a dependency's host libraries join a build
 only when its platform code is reached. `examples/sqs/` is that case, and
 `check.sh` runs it.
 
-`import aws.s3` works the same way, with one addition: bodies are streams, so a
-program also needs a `Streams` bound (`import std.stream`). `FakeS3` mints and
+`import aws/s3/` works the same way, with one addition: bodies are streams, so a
+program also needs a `Streams` bound (`import std/stream/`). `FakeS3` mints and
 closes its bodies through that `Streams`, and so does a hand-written double.
 With `HostS3`, bind the host's streams — `HostRawStreams()` then
 `DefaultStreams()` — since the glue registers a response body in the host's

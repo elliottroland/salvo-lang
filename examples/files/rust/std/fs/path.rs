@@ -29,6 +29,19 @@ impl crate::wire::__Wire_ for Path {
     }
 }
 
+pub fn Path_hash(value: &crate::std_fs_path::Path) -> i64 {
+    let mut h: i64 = 17i64;
+    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&value.value[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
+    return h;
+}
+
+pub fn Path_eq(a: &crate::std_fs_path::Path, b: &crate::std_fs_path::Path) -> bool {
+    if !((&a.value[..] == &b.value[..])) {
+        return false;
+    };
+    return true;
+}
+
 pub fn path(text: &str) -> crate::std_fs_path::Path {
     return crate::std_fs_path::Path { value: (text).to_string() };
 }
@@ -41,7 +54,7 @@ pub fn is_absolute(p: &crate::std_fs_path::Path) -> bool {
     return crate::std_core_string::starts_with_platform_(&p.value, &String::from("/"));
 }
 
-pub fn join__Path_Str_(p: &crate::std_fs_path::Path, child: &str) -> crate::std_fs_path::Path {
+pub fn Path_join(p: &crate::std_fs_path::Path, child: &str) -> crate::std_fs_path::Path {
     if (crate::std_core_string::starts_with_platform_(child, &String::from("/")) || crate::std_core_string::is_empty(&p.value)) {
         return crate::std_fs_path::path(child);
     };
@@ -51,8 +64,8 @@ pub fn join__Path_Str_(p: &crate::std_fs_path::Path, child: &str) -> crate::std_
     return crate::std_fs_path::path(&format!("{}/{}", p.value, child));
 }
 
-pub fn join__Path_Path_(p: &crate::std_fs_path::Path, child: &crate::std_fs_path::Path) -> crate::std_fs_path::Path {
-    return crate::std_fs_path::join__Path_Str_(p, &child.value);
+pub fn Path_join_path(p: &crate::std_fs_path::Path, child: &crate::std_fs_path::Path) -> crate::std_fs_path::Path {
+    return crate::std_fs_path::Path_join(p, &child.value);
 }
 
 pub fn parent(p: &crate::std_fs_path::Path) -> Option<crate::std_fs_path::Path> {
@@ -145,7 +158,7 @@ pub fn with_extension(p: &crate::std_fs_path::Path, ext: &str) -> crate::std_fs_
         let mut up: Option<crate::std_fs_path::Path> = crate::std_fs_path::parent(p);
         if up.is_some() {
             let mut dir = up.as_ref().unwrap();
-            return crate::std_fs_path::join__Path_Str_(dir, &name);
+            return crate::std_fs_path::Path_join(dir, &name);
         };
         return crate::std_fs_path::path(&name);
     };
@@ -171,17 +184,4 @@ pub fn trim_trailing_slashes(text: &str) -> String {
         t = crate::std_core_string::trim_suffix_platform_(&t, &String::from("/"));
     }
     return t;
-}
-
-pub fn hash(value: &crate::std_fs_path::Path) -> i64 {
-    let mut h: i64 = 17i64;
-    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&value.value[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
-    return h;
-}
-
-pub fn eq(a: &crate::std_fs_path::Path, b: &crate::std_fs_path::Path) -> bool {
-    if !((&a.value[..] == &b.value[..])) {
-        return false;
-    };
-    return true;
 }

@@ -15,46 +15,46 @@ linear struct Pass { code: Str }
 struct P canbe Mut { items: Mut List<Int> }
 struct Q canbe Mut { items: Mut List<Int> }
 
-fn f(a: A) [] -> Int {
+fn A.f(a: A) [] -> Int {
     return a.x * 10
 }
 
-fn f(b: B) [] -> Str {
+fn B.f(b: B) [] -> Str {
     return "b:${b.x}"
 }
 
-fn add(n: Int, a: A) [] -> Int {
+fn A.add(n: Int, a: A) [] -> Int {
     return n + a.x
 }
 
-fn add(n: Int, b: B) [] -> Str {
+fn B.add(n: Int, b: B) [] -> Str {
     return "${n}${b.x}"
 }
 
-fn twice(n: Int) [] -> Int {
+fn Int.twice(n: Int) [] -> Int {
     return n * 2
 }
 
-fn twice(s: Str) [] -> Str {
+fn Str.twice(s: Str) [] -> Str {
     return "${s}${s}"
 }
 
 // The arms treat the operand differently: each overload consumes its own.
-fn spend(t: Ticket) [] -> Int
+fn Ticket.spend(t: Ticket) [] -> Int
 => !t {
     return t.id
 }
 
-fn spend(p: Pass) [] -> Int
+fn Pass.spend(p: Pass) [] -> Int
 => !p {
     return p.code.size()
 }
 
-fn note(a: A) [Console] -> None {
+fn A.note(a: A) [Console] -> None {
     println("note A ${a.x}")
 }
 
-fn note(b: B) [Console] -> None {
+fn B.note(b: B) [Console] -> None {
     println("note B ${b.x}")
 }
 
@@ -62,21 +62,21 @@ fn grow(xs: Mut List<Int>) [] -> None {
     xs.add(1)
 }
 
-fn extend(p: Mut P) [] -> None {
+fn P.extend(p: Mut P) [] -> None {
     grow(p.items)
     p.items.add(5)
 }
 
-fn extend(q: Mut Q) [] -> None {
+fn Q.extend(q: Mut Q) [] -> None {
     grow(q.items)
     q.items.add(5)
 }
 
-fn bump(p: Mut P) [] -> None {
+fn P.bump(p: Mut P) [] -> None {
     p.items.add(2)
 }
 
-fn bump(q: Mut Q) [] -> None {
+fn Q.bump(q: Mut Q) [] -> None {
     q.items.add(3)
 }
 

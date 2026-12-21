@@ -11,8 +11,8 @@ const STD_PRELUDE: &str = concat!(
     "export intrinsic type Int\nexport intrinsic type Str\nexport intrinsic type Bool\n\
      export intrinsic type List<T> canbe Mut\n\
      export intrinsic fn copy<T>(value: T) [] -> T => value\n\
-     export intrinsic fn Mut List<T>(...elems: Array<T>) [] -> Mut List<T>\n\
-     export intrinsic fn List<T>(...elems: Array<T>) [] -> List<T>\n\
+     export intrinsic constructor fn List.Mut.new<T>(...elems: Array<T>) [] -> Mut List<T>\n\
+     export intrinsic constructor fn List.new<T>(...elems: Array<T>) [] -> List<T>\n\
      export intrinsic fn add<T>(list: Mut List<T>, elem: T) [] -> None => list: Mut, !elem\n\
      export intrinsic fn get<T>(list: List<T>, index: Int) [] -> T? => list, index\n\
      export intrinsic fn size<T>(list: List<T>) [] -> Int => list\n\
@@ -22,9 +22,9 @@ const STD_PRELUDE: &str = concat!(
      export handler StdConsole for Console {\n    fn print(message: Str) -> None => !message {}\n}\n\
      export fn println(message: Str) [Console] -> None => !message {}\n",
     // [op-equality] [op-order] What the comparison operators call.
-    "export intrinsic fn eq(a: Int, b: Int) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Str, b: Str) [] -> Bool => a, b\n",
+    "export intrinsic fn Int.eq(a: Int, b: Int) [] -> Bool => a, b\n",
+    "export intrinsic fn Bool.eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
+    "export intrinsic fn Str.eq(a: Str, b: Str) [] -> Bool => a, b\n",
     "export intrinsic fn cmp(a: Int, b: Int) [] -> Int => a, b\n",
     // [op-arith] [op-pow] What the arithmetic operators call.
     "export intrinsic fn plus(a: Int, b: Int) [] -> Int => a, b\n",

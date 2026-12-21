@@ -16,19 +16,19 @@
 
 // [cmp-auto] Comparison, equality and hashing are **capabilities**: having
 // one is having the function. `auto` asks the compiler for the structural
-// implementation — here `cmp@Point`, `hash@Point` and `eq@Point`, generated from
+// implementation — here `Point.cmp`, `Point.hash` and `Point.eq`, generated from
 // the fields in declaration order — which is what makes a `Point` orderable with
 // `<`, usable as a key, and comparable with `==`. `Hashed` brings `eq` with it
 // (a hash container confirms a bucket hit by equality); `Ordered` does not, since
 // no sorted container consults equality. Both clauses are checked here, at the
 // declaration: a `canbe Mut` struct or a float field is refused.
-struct Point : Ordered<self> by auto, Hashed<self> by auto {
+struct Point : Ordered<self> by auto/, Hashed<self> by auto/ {
     x: Int
     y: Int
 }
 
 // Equality alone: comparable with `==`, and not a key (no `hash`).
-struct Note : Eq<self> by auto {
+struct Note : Eq<self> by auto/ {
     text: Str
 }
 
@@ -128,7 +128,7 @@ fn main() [use] -> None {
     let deduped = to_set(primes)
     println("5. to_set ${to_str(deduped)}")
     let words = List("alpha", "be")
-    let lengths = to_map(words, (w) -> (w, size(w)))
+    let lengths = to_map_by(words, (w) -> (w, size(w)))
     println("5. to_map with a rule ${to_str(lengths)}")
 
     // ===== 6. claims about a list =====

@@ -14,7 +14,7 @@
 // struct rendered field-wise [interp-struct], a list, an explicit `to_str`, a
 // one-element list, and a map *value* — every path where a float becomes text
 // (a nested list waits on recursive implicit resolution, ROADMAP 6).
-struct Point : ToStr<self> by auto {
+struct Point : ToStr<self> by auto/ {
     x: Double,
     ratio: Float
 }

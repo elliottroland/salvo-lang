@@ -29,16 +29,16 @@
 // ```
 // @compilerrules [test-kind]
 
-import std.test.actor
-import std.test.property
-import std.test.random
-import std.throw
+import std/test/actor/
+import std/test/property/
+import std/test/random/
+import std/throw/
 
 // A test with no kind written: its body, in the threaded runtime, a failed
 // expectation or a trap its failure.
 // @compilerrules [test-kind, test-recover]
 comptime fn plain(test: Test, runtime: Str = "threaded") [use] -> Verdict {
-    let failure = trapped_by@std.test(() -> {
+    let failure = std/test/trapped_by(() -> {
         let outcome = try {
             [test.body]()
         }
@@ -47,7 +47,7 @@ comptime fn plain(test: Test, runtime: Str = "threaded") [use] -> Verdict {
                 None
             }
             is Err why {
-                copy@basic(why.message)
+                basic/copy(why.message)
             }
         }
     })
@@ -64,7 +64,7 @@ comptime fn plain(test: Test, runtime: Str = "threaded") [use] -> Verdict {
 // and a lambda cannot).
 // @compilerrules [test-kind, test-actor]
 comptime fn actor(test: Test, seed: Long = 0, runtime: Str = "virtual") [use, spawn] -> Verdict {
-    begin_actor_test@std.test.actor(seed)
+    std/test/actor/begin_actor_test(seed)
     let outcome = try {
         [test.body]()
     }
@@ -73,7 +73,7 @@ comptime fn actor(test: Test, seed: Long = 0, runtime: Str = "virtual") [use, sp
             Passed {}
         }
         is Err why {
-            Failed { message: copy@basic(why.message), detail: List<Str>() }
+            Failed { message: basic/copy(why.message), detail: List<Str>() }
         }
     }
 }
@@ -84,21 +84,21 @@ comptime fn actor(test: Test, seed: Long = 0, runtime: Str = "virtual") [use, sp
 // the report's `re-run:` line names it.
 // @compilerrules [test-kind, test-property]
 comptime fn property(test: Test, runs: Int = 100, seed: Long? = None, runtime: Str = "virtual") [use] -> Verdict {
-    let pinned = seed ?: derive_seed@std.test.property([test.config], test.id)
-    let run = property_run@std.test.property(runs, pinned)
-    while next_attempt@std.test.property(run) {
-        let rng = attempt_rng@std.test.property(run)
-        begin_property_attempt@std.test.property(long@std.test.random(rng))
+    let pinned = seed ?: std/test/property/derive_seed([test.config], test.id)
+    let run = std/test/property/property_run(runs, pinned)
+    while std/test/property/next_attempt(run) {
+        let rng = std/test/property/attempt_rng(run)
+        std/test/property/begin_property_attempt(std/test/random/long(rng))
         [for p in test.params] {
-            let [p]: [p.type] = draw_with@std.test.random<[p.type]>(rng, gen@[site]([...for s in p.type.slots] { [s] }))
+            let [p]: [p.type] = std/test/random/draw_with<[p.type]>(rng, [site]/gen([...for s in p.type.slots] { [s] }))
         }
         let shown: Mut List<Str> = Mut List<Str>()
-        if wants_shown@std.test.property(run) {
+        if std/test/property/wants_shown(run) {
             [for p in test.params] {
-                add@std.core.list(shown, shown_line@std.test.property(p.name, to_str@[site]([p])))
+                std/core/list/add(shown, std/test/property/shown_line(p.name, [site]/to_str([p])))
             }
         }
-        let failure = trapped_by_once@std.test(() -> {
+        let failure = std/test/trapped_by_once(() -> {
             let outcome = try {
                 [test.body]([...for p in test.params] { [p] })
             }
@@ -107,11 +107,11 @@ comptime fn property(test: Test, runs: Int = 100, seed: Long? = None, runtime: S
                     None
                 }
                 is Err why {
-                    copy@basic(why.message)
+                    basic/copy(why.message)
                 }
             }
         })
-        record@std.test.property(run, failure, draws_of@std.test.random(rng), shown)
+        std/test/property/record(run, failure, std/test/random/draws_of(rng), shown)
     }
-    return report_of@std.test.property(run, pinned, test.id)
+    return std/test/property/report_of(run, pinned, test.id)
 }

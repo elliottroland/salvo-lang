@@ -324,7 +324,7 @@ fn main() [use] {
     let noisy = Noisy { limit: 2 }
     // [fn-effects] The effectful `next` gets its handler per turn. The
     // suffix is the overload's mangle, which moves as std grows.
-    //~ emits: = salvo.main.next__NoisyIter_(__handle_
+    //~ emits: = salvo.main.NoisyIter_next(__handle_
     for v in noisy {
         println("v ${v}")
     }

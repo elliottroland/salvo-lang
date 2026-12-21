@@ -19,8 +19,6 @@ pub mod std_core_actor;
 pub mod std_core_array;
 #[path = "std/core/basic.rs"]
 pub mod std_core_basic;
-#[path = "std/core/buffer.rs"]
-pub mod std_core_buffer;
 #[path = "std/core/bytes.rs"]
 pub mod std_core_bytes;
 #[path = "std/core/checked.rs"]
@@ -45,8 +43,6 @@ pub mod std_core_range;
 pub mod std_core_ref;
 #[path = "std/core/result.rs"]
 pub mod std_core_result;
-#[path = "std/core/seq.rs"]
-pub mod std_core_seq;
 #[path = "std/core/set.rs"]
 pub mod std_core_set;
 #[path = "std/core/sorted.rs"]
@@ -63,8 +59,6 @@ pub mod std_runtime_routing;
 pub mod std_runtime_timers;
 #[path = "std/time.rs"]
 pub mod std_time;
-#[path = "platform/std/core/buffer.rs"]
-pub mod platform_std_core_buffer;
 #[path = "platform/std/core/bytes.rs"]
 pub mod platform_std_core_bytes;
 #[path = "platform/std/core/console.rs"]
@@ -91,33 +85,33 @@ pub mod platform_std_runtime;
 pub mod platform_std_time;
 
 use crate::std_core_console::Console;
+use crate::std_core_deque::Deque_Mut_new_empty;
 use crate::std_time::Duration;
 use crate::std_time::Fired;
 use crate::std_net::Leader;
-use crate::std_core_list::List__T_TArray_;
+use crate::std_core_list::List_get_platform_;
+use crate::std_core_list::List_new;
 use crate::std_net::MemTransport;
 use crate::std_net::Node;
 use crate::std_net::NodeEndpoint;
 use crate::std_net::NodeId;
+use crate::std_net::NodeId_eq;
 use crate::std_net::Protocol;
 use crate::std_net::RouteConfig;
 use crate::std_net::RouteMember;
 use crate::std_net::RouteView;
+use crate::std_core_console::Str_println;
 use crate::std_net::Transport;
-use crate::std_net::actor_group__Eff_;
+use crate::std_net::actor_group;
 use crate::std_core_deque::add_last_platform_;
 use crate::std_core_list::add_platform_;
 use crate::std_net::default_route_config;
-use crate::std_net::eq__NodeId_NodeId_;
-use crate::std_core_list::get_platform_;
 use crate::std_time::millis;
-use crate::std_core_deque::mut_deque_of;
 use crate::std_net::new_node;
 use crate::std_net::node_of;
 use crate::std_net::on_leader;
 use crate::std_core_actor::pool;
 use crate::std_net::pool_at;
-use crate::std_core_console::println__Str_;
 use crate::std_core_deque::remove_first_platform_;
 use crate::std_net::route_view;
 use crate::std_net::route_wait;
@@ -222,7 +216,7 @@ impl Inventory {
 }
 crate::lent::lent_by_clone!([] Inventory);
 
-pub fn key(m: &crate::InventoryReserve) -> Option<i64> {
+pub fn key(m: &crate::Inventory_Reserve) -> Option<i64> {
     return Some(crate::scheduler::salvo_key_hash(&crate::wire::salvo_encode(&m.sku)));
 }
 
@@ -820,7 +814,7 @@ crate::lent::lent_by_ref!([] Gathering);
 impl Gathering {
     pub fn new() -> Self {
         Self {
-            pending: crate::std_core_deque::mut_deque_of::<crate::scheduler::SalvoReply>(),
+            pending: crate::std_core_deque::Deque_Mut_new_empty::<crate::scheduler::SalvoReply>(),
             left: 0i32,
             total: 0i32,
             __mailbox_capacity_: 16i32,
@@ -1041,7 +1035,7 @@ crate::lent::lent_by_ref!([] Racing);
 impl Racing {
     pub fn new() -> Self {
         Self {
-            pending: crate::std_core_deque::mut_deque_of::<crate::scheduler::SalvoReply>(),
+            pending: crate::std_core_deque::Deque_Mut_new_empty::<crate::scheduler::SalvoReply>(),
             __mailbox_capacity_: 16i32,
             __addr_: None,
             __parked_: std::collections::HashMap::new()
@@ -1176,7 +1170,7 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
         };
         let mut parts: Vec<String> = crate::std_core_string::split_platform_(&answer, &String::from(":"));
         crate::std_core_list::add_platform_::<String>(&mut shards, {
-            let mut __pick1_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&parts, 0i32) { Some(__l1__) => Some(&parts[__l1__]), None => None } };
+            let mut __pick1_: Option<&str> = { match crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&parts, 0i32) { Some(__l1__) => Some(&parts[__l1__]), None => None } };
             if __pick1_.is_some() {
                 let mut __kept1_ = __pick1_.unwrap();
                 (__kept1_).to_string()
@@ -1184,8 +1178,8 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
                 panic!("salvo: unreachable at main:247:43")
             }
         });
-        crate::std_core_console::println__Str_(console_, &format!("  {}: {} reserved on its shard so far", sku, {
-            let mut __pick2_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&parts, 1i32) { Some(__l2__) => Some(&parts[__l2__]), None => None } };
+        crate::std_core_console::Str_println(console_, &format!("  {}: {} reserved on its shard so far", sku, {
+            let mut __pick2_: Option<&str> = { match crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&parts, 1i32) { Some(__l2__) => Some(&parts[__l2__]), None => None } };
             if __pick2_.is_some() {
                 let mut __kept2_ = __pick2_.unwrap();
                 __kept2_
@@ -1194,8 +1188,8 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
             }
         }));
     }
-    crate::std_core_console::println__Str_(console_, &format!("  apple and apple on one shard: {}", (&{
-        let mut __pick3_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&shards, 0i32) { Some(__l3__) => Some(&shards[__l3__]), None => None } };
+    crate::std_core_console::Str_println(console_, &format!("  apple and apple on one shard: {}", (&{
+        let mut __pick3_: Option<&str> = { match crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&shards, 0i32) { Some(__l3__) => Some(&shards[__l3__]), None => None } };
         if __pick3_.is_some() {
             let mut __kept3_ = __pick3_.unwrap();
             __kept3_
@@ -1203,7 +1197,7 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
             panic!("salvo: unreachable at main:250:69")
         }
     }[..] == &{
-        let mut __pick4_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&shards, 2i32) { Some(__l4__) => Some(&shards[__l4__]), None => None } };
+        let mut __pick4_: Option<&str> = { match crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&shards, 2i32) { Some(__l4__) => Some(&shards[__l4__]), None => None } };
         if __pick4_.is_some() {
             let mut __kept4_ = __pick4_.unwrap();
             __kept4_
@@ -1211,8 +1205,8 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
             panic!("salvo: unreachable at main:250:103")
         }
     }[..])));
-    crate::std_core_console::println__Str_(console_, &format!("  apple and fig on one shard: {}", (&{
-        let mut __pick5_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&shards, 0i32) { Some(__l5__) => Some(&shards[__l5__]), None => None } };
+    crate::std_core_console::Str_println(console_, &format!("  apple and fig on one shard: {}", (&{
+        let mut __pick5_: Option<&str> = { match crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&shards, 0i32) { Some(__l5__) => Some(&shards[__l5__]), None => None } };
         if __pick5_.is_some() {
             let mut __kept5_ = __pick5_.unwrap();
             __kept5_
@@ -1220,7 +1214,7 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
             panic!("salvo: unreachable at main:251:67")
         }
     }[..] == &{
-        let mut __pick6_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&shards, 3i32) { Some(__l6__) => Some(&shards[__l6__]), None => None } };
+        let mut __pick6_: Option<&str> = { match crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&shards, 3i32) { Some(__l6__) => Some(&shards[__l6__]), None => None } };
         if __pick6_.is_some() {
             let mut __kept6_ = __pick6_.unwrap();
             __kept6_
@@ -1228,8 +1222,8 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
             panic!("salvo: unreachable at main:251:101")
         }
     }[..])));
-    crate::std_core_console::println__Str_(console_, &format!("  apple and pear on one shard: {}", (&{
-        let mut __pick7_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&shards, 0i32) { Some(__l7__) => Some(&shards[__l7__]), None => None } };
+    crate::std_core_console::Str_println(console_, &format!("  apple and pear on one shard: {}", (&{
+        let mut __pick7_: Option<&str> = { match crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&shards, 0i32) { Some(__l7__) => Some(&shards[__l7__]), None => None } };
         if __pick7_.is_some() {
             let mut __kept7_ = __pick7_.unwrap();
             __kept7_
@@ -1237,7 +1231,7 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
             panic!("salvo: unreachable at main:252:68")
         }
     }[..] == &{
-        let mut __pick8_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&shards, 1i32) { Some(__l8__) => Some(&shards[__l8__]), None => None } };
+        let mut __pick8_: Option<&str> = { match crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&shards, 1i32) { Some(__l8__) => Some(&shards[__l8__]), None => None } };
         if __pick8_.is_some() {
             let mut __kept8_ = __pick8_.unwrap();
             __kept8_
@@ -1268,13 +1262,13 @@ pub fn find(lookup_: &crate::Lookup, mut key: String) -> String {
 pub fn two_ids(leader_: &crate::std_net::Leader, console_: &crate::std_core_console::Console, mut seq: usize) {
     let mut __use__1_: crate::Elected__Sequencer_ = crate::Elected__Sequencer_::new(seq, crate::std_net::default_route_config(), leader_.clone());
     let __handle__2_ = crate::Sequencer::locked(__use__1_);
-    crate::std_core_console::println__Str_(console_, &format!("  {} {}", crate::fresh_id(&__handle__2_), crate::fresh_id(&__handle__2_)));
+    crate::std_core_console::Str_println(console_, &format!("  {} {}", crate::fresh_id(&__handle__2_), crate::fresh_id(&__handle__2_)));
 }
 
 pub fn shop(console_: &crate::std_core_console::Console, mut stock: usize) {
-    let mut __use__1_: crate::Sharded__Inventory_ = crate::Sharded__Inventory_::new(stock, crate::std_net::default_route_config(), move |__a0_: &crate::InventoryReserve| crate::key(__a0_));
+    let mut __use__1_: crate::Sharded__Inventory_ = crate::Sharded__Inventory_::new(stock, crate::std_net::default_route_config(), move |__a0_: &crate::Inventory_Reserve| crate::key(__a0_));
     let __handle__2_ = crate::Inventory::locked(__use__1_);
-    crate::checkout(&__handle__2_, console_, &crate::std_core_list::List__T_TArray_::<String>(String::from("apple"), crate::lent::SalvoArray(vec![String::from("pear"), String::from("apple"), String::from("fig"), String::from("pear")])));
+    crate::checkout(&__handle__2_, console_, &crate::std_core_list::List_new::<String>(String::from("apple"), crate::lent::SalvoArray(vec![String::from("pear"), String::from("apple"), String::from("fig"), String::from("pear")])));
 }
 
 pub trait __Stateless_Boot_: Send + Sync {
@@ -1365,13 +1359,13 @@ impl crate::__Stateful_Boot_ for Booting {
         let mut p: usize = crate::std_core_actor::pool(1i32);
         let mut group: usize = ({ let __h_ = crate::std_net::StaticNodeGroup::new(String::from("cluster"), (self.all).clone(), self.__dep0_.clone()); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(p, __cap_ as usize, std::boxed::Box::new(crate::std_net::__Actor_StaticNodeGroup_::new(__h_)), crate::std_net::__DECODE_StaticNodeGroup_); crate::scheduler::salvo_send(__a_, std::boxed::Box::new(crate::std_net::__Priv_StaticNodeGroup_::Init)); __a_ });
         self.nodes = Some(group);
-        let mut seq: usize = crate::std_net::actor_group__Eff_(group, &mut || crate::std_net::Protocol { name: "Sequencer".to_string(), hash: crate::__PROTO_Sequencer_.to_string() });
+        let mut seq: usize = crate::std_net::actor_group(group, &mut || crate::std_net::Protocol { name: "Sequencer".to_string(), hash: crate::__PROTO_Sequencer_.to_string() });
         let mut mine: usize = ({ let __h_ = crate::Sequencing::new(String::from("b")); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(p, __cap_ as usize, std::boxed::Box::new(crate::__Actor_Sequencing_::new(__h_)), crate::__DECODE_Sequencing_); crate::scheduler::salvo_send_wire(seq, crate::std_net::__Msg_ActorGroup_::Join(__a_), crate::std_net::__PROTO_ActorGroup_); __a_ });
-        let mut stock: usize = crate::std_net::actor_group__Eff_(group, &mut || crate::std_net::Protocol { name: "Inventory".to_string(), hash: crate::__PROTO_Inventory_.to_string() });
+        let mut stock: usize = crate::std_net::actor_group(group, &mut || crate::std_net::Protocol { name: "Inventory".to_string(), hash: crate::__PROTO_Inventory_.to_string() });
         ({ let __h_ = crate::Stocking::new(String::from("shard-b")); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(p, __cap_ as usize, std::boxed::Box::new(crate::__Actor_Stocking_::new(__h_)), crate::__DECODE_Stocking_); crate::scheduler::salvo_send_wire(stock, crate::std_net::__Msg_ActorGroup_::Join(__a_), crate::std_net::__PROTO_ActorGroup_); __a_ });
-        let mut index: usize = crate::std_net::actor_group__Eff_(group, &mut || crate::std_net::Protocol { name: "Search".to_string(), hash: crate::__PROTO_Search_.to_string() });
-        ({ let __h_ = crate::Indexing::new(crate::std_core_list::List__T_TArray_::<String>(String::from("salvo"), crate::lent::SalvoArray(vec![String::from("actors"), String::from("salvo"), String::from("nodes")]))); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(p, __cap_ as usize, std::boxed::Box::new(crate::__Actor_Indexing_::new(__h_)), crate::__DECODE_Indexing_); crate::scheduler::salvo_send_wire(index, crate::std_net::__Msg_ActorGroup_::Join(__a_), crate::std_net::__PROTO_ActorGroup_); __a_ });
-        let mut looks: usize = crate::std_net::actor_group__Eff_(group, &mut || crate::std_net::Protocol { name: "Lookup".to_string(), hash: crate::__PROTO_Lookup_.to_string() });
+        let mut index: usize = crate::std_net::actor_group(group, &mut || crate::std_net::Protocol { name: "Search".to_string(), hash: crate::__PROTO_Search_.to_string() });
+        ({ let __h_ = crate::Indexing::new(crate::std_core_list::List_new::<String>(String::from("salvo"), crate::lent::SalvoArray(vec![String::from("actors"), String::from("salvo"), String::from("nodes")]))); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(p, __cap_ as usize, std::boxed::Box::new(crate::__Actor_Indexing_::new(__h_)), crate::__DECODE_Indexing_); crate::scheduler::salvo_send_wire(index, crate::std_net::__Msg_ActorGroup_::Join(__a_), crate::std_net::__PROTO_ActorGroup_); __a_ });
+        let mut looks: usize = crate::std_net::actor_group(group, &mut || crate::std_net::Protocol { name: "Lookup".to_string(), hash: crate::__PROTO_Lookup_.to_string() });
         let mut timer: usize = ({ let __h_ = crate::std_time::DefaultTimer::new(); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(p, __cap_ as usize, std::boxed::Box::new(crate::std_time::__Actor_DefaultTimer_::new(__h_)), crate::std_time::__DECODE_DefaultTimer_); __a_ });
         ({ let __h_ = crate::SlowLooking::new(String::from("b (slow)"), timer); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(p, __cap_ as usize, std::boxed::Box::new(crate::__Actor_SlowLooking_::new(__h_)), crate::__DECODE_SlowLooking_); crate::scheduler::salvo_send_wire(looks, crate::std_net::__Msg_ActorGroup_::Join(__a_), crate::std_net::__PROTO_ActorGroup_); __a_ });
         crate::scheduler::salvo_reply_wire::<usize>(done, mine);
@@ -1445,19 +1439,19 @@ pub fn main() {
     let __handle__2_ = crate::std_core_console::Console::shared(__use__1_);
     let mut a: crate::std_net::NodeEndpoint = crate::std_net::NodeEndpoint { host: String::from("a"), port: 1i32 };
     let mut b: crate::std_net::NodeEndpoint = crate::std_net::NodeEndpoint { host: String::from("b"), port: 1i32 };
-    let mut all: Vec<crate::std_net::NodeEndpoint> = crate::std_core_list::List__T_TArray_::<crate::std_net::NodeEndpoint>((a).clone(), crate::lent::SalvoArray(vec![(b).clone()]));
+    let mut all: Vec<crate::std_net::NodeEndpoint> = crate::std_core_list::List_new::<crate::std_net::NodeEndpoint>((a).clone(), crate::lent::SalvoArray(vec![(b).clone()]));
     let mut network: usize = ({ let __h_ = crate::std_net::MemNetwork::new(); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(crate::std_core_actor::pool(1i32), __cap_ as usize, std::boxed::Box::new(crate::std_net::__Actor_MemNetwork_::new(__h_)), crate::std_net::__DECODE_MemNetwork_); __a_ });
     let mut __use__3_: crate::std_net::MemTransport = crate::std_net::MemTransport::new((a).clone(), network);
     let __handle__4_ = crate::std_net::Transport::shared(__use__3_);
     let mut p: usize = crate::std_core_actor::pool(2i32);
     let mut nodes: usize = ({ let __h_ = crate::std_net::StaticNodeGroup::new(String::from("cluster"), (all).clone(), __handle__4_.clone()); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(p, __cap_ as usize, std::boxed::Box::new(crate::std_net::__Actor_StaticNodeGroup_::new(__h_)), crate::std_net::__DECODE_StaticNodeGroup_); crate::scheduler::salvo_send(__a_, std::boxed::Box::new(crate::std_net::__Priv_StaticNodeGroup_::Init)); __a_ });
-    let mut seq: usize = crate::std_net::actor_group__Eff_(nodes, &mut || crate::std_net::Protocol { name: "Sequencer".to_string(), hash: crate::__PROTO_Sequencer_.to_string() });
+    let mut seq: usize = crate::std_net::actor_group(nodes, &mut || crate::std_net::Protocol { name: "Sequencer".to_string(), hash: crate::__PROTO_Sequencer_.to_string() });
     ({ let __h_ = crate::Sequencing::new(String::from("a")); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(p, __cap_ as usize, std::boxed::Box::new(crate::__Actor_Sequencing_::new(__h_)), crate::__DECODE_Sequencing_); crate::scheduler::salvo_send_wire(seq, crate::std_net::__Msg_ActorGroup_::Join(__a_), crate::std_net::__PROTO_ActorGroup_); __a_ });
-    let mut stock: usize = crate::std_net::actor_group__Eff_(nodes, &mut || crate::std_net::Protocol { name: "Inventory".to_string(), hash: crate::__PROTO_Inventory_.to_string() });
+    let mut stock: usize = crate::std_net::actor_group(nodes, &mut || crate::std_net::Protocol { name: "Inventory".to_string(), hash: crate::__PROTO_Inventory_.to_string() });
     ({ let __h_ = crate::Stocking::new(String::from("shard-a")); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(p, __cap_ as usize, std::boxed::Box::new(crate::__Actor_Stocking_::new(__h_)), crate::__DECODE_Stocking_); crate::scheduler::salvo_send_wire(stock, crate::std_net::__Msg_ActorGroup_::Join(__a_), crate::std_net::__PROTO_ActorGroup_); __a_ });
-    let mut index: usize = crate::std_net::actor_group__Eff_(nodes, &mut || crate::std_net::Protocol { name: "Search".to_string(), hash: crate::__PROTO_Search_.to_string() });
-    ({ let __h_ = crate::Indexing::new(crate::std_core_list::List__T_TArray_::<String>(String::from("salvo"), crate::lent::SalvoArray(vec![String::from("is"), String::from("salvo")]))); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(p, __cap_ as usize, std::boxed::Box::new(crate::__Actor_Indexing_::new(__h_)), crate::__DECODE_Indexing_); crate::scheduler::salvo_send_wire(index, crate::std_net::__Msg_ActorGroup_::Join(__a_), crate::std_net::__PROTO_ActorGroup_); __a_ });
-    let mut looks: usize = crate::std_net::actor_group__Eff_(nodes, &mut || crate::std_net::Protocol { name: "Lookup".to_string(), hash: crate::__PROTO_Lookup_.to_string() });
+    let mut index: usize = crate::std_net::actor_group(nodes, &mut || crate::std_net::Protocol { name: "Search".to_string(), hash: crate::__PROTO_Search_.to_string() });
+    ({ let __h_ = crate::Indexing::new(crate::std_core_list::List_new::<String>(String::from("salvo"), crate::lent::SalvoArray(vec![String::from("is"), String::from("salvo")]))); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(p, __cap_ as usize, std::boxed::Box::new(crate::__Actor_Indexing_::new(__h_)), crate::__DECODE_Indexing_); crate::scheduler::salvo_send_wire(index, crate::std_net::__Msg_ActorGroup_::Join(__a_), crate::std_net::__PROTO_ActorGroup_); __a_ });
+    let mut looks: usize = crate::std_net::actor_group(nodes, &mut || crate::std_net::Protocol { name: "Lookup".to_string(), hash: crate::__PROTO_Lookup_.to_string() });
     ({ let __h_ = crate::Looking::new(String::from("a")); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(p, __cap_ as usize, std::boxed::Box::new(crate::__Actor_Looking_::new(__h_)), crate::__DECODE_Looking_); crate::scheduler::salvo_send_wire(looks, crate::std_net::__Msg_ActorGroup_::Join(__a_), crate::std_net::__PROTO_ActorGroup_); __a_ });
     let mut pb: usize = crate::std_net::pool_at(&crate::std_net::new_node(), 1i32);
     let mut booter: usize = ({ let __h_ = crate::Booting::new((b).clone(), (all).clone(), network, crate::std_net::Transport::shared(crate::std_net::MemTransport::new((b).clone(), network))); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(pb, __cap_ as usize, std::boxed::Box::new(crate::__Actor_Booting_::new(__h_)), crate::__DECODE_Booting_); __a_ });
@@ -1475,26 +1469,26 @@ pub fn main() {
         crate::scheduler::salvo_send_wire(nodes, crate::std_net::__Msg_NodeGroup_::Members(out), crate::std_net::__PROTO_NodeGroup_);
         *crate::scheduler::salvo_wait(__wid_).downcast::<Vec<crate::std_net::Node>>().expect("the awaited answer")
     };
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("nodes: {}, sequencers: {}", i32::wrapping_add(crate::std_core_list::size_platform_::<crate::std_net::Node>(&members), 1i32), crate::std_core_list::size_platform_::<usize>(&{
+    crate::std_core_console::Str_println(&__handle__2_, &format!("nodes: {}, sequencers: {}", i32::wrapping_add(crate::std_core_list::size_platform_::<crate::std_net::Node>(&members), 1i32), crate::std_core_list::size_platform_::<usize>(&{
         let (mut out, __wid_) = crate::scheduler::salvo_waiter();
         crate::scheduler::salvo_waiter_decoder(__wid_, (|__b_: &[u8]| crate::wire::salvo_decode::<Vec<usize>>(__b_).map(|__v_| std::boxed::Box::new(__v_) as crate::scheduler::SalvoMsg)));
         crate::scheduler::salvo_send_wire(seq, crate::std_net::__Msg_ActorGroup_::Members(out), crate::std_net::__PROTO_ActorGroup_);
         *crate::scheduler::salvo_wait(__wid_).downcast::<Vec<usize>>().expect("the awaited answer")
     })));
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("singleton (b's sequencer is remote: {}):", !(crate::std_net::eq__NodeId_NodeId_(&crate::std_net::node_of(remote_seq), &crate::std_net::this_node()))));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("singleton (b's sequencer is remote: {}):", !(crate::std_net::NodeId_eq(&crate::std_net::node_of(remote_seq), &crate::std_net::this_node()))));
     let mut __use__5_: crate::LastHost = crate::LastHost::new(nodes, (a).clone());
     let __handle__6_ = crate::std_net::Leader::shared(__use__5_);
     crate::two_ids(&__handle__6_, &__handle__2_, seq);
-    crate::std_core_console::println__Str_(&__handle__2_, &String::from("sharded:"));
+    crate::std_core_console::Str_println(&__handle__2_, &String::from("sharded:"));
     crate::shop(&__handle__2_, stock);
-    crate::std_core_console::println__Str_(&__handle__2_, &String::from("scatter:"));
+    crate::std_core_console::Str_println(&__handle__2_, &String::from("scatter:"));
     let mut __use__7_: crate::Scattering = crate::Scattering::new(index, ({ let __h_ = crate::Gathering::new(); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(p, __cap_ as usize, std::boxed::Box::new(crate::__Actor_Gathering_::new(__h_)), crate::__DECODE_Gathering_); __a_ }));
     let __handle__8_ = crate::Search::shared(__use__7_);
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("  salvo: {}, actors: {}, none: {}", crate::count(&__handle__8_, String::from("salvo")), crate::count(&__handle__8_, String::from("actors")), crate::count(&__handle__8_, String::from("none"))));
-    crate::std_core_console::println__Str_(&__handle__2_, &String::from("hedge:"));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("  salvo: {}, actors: {}, none: {}", crate::count(&__handle__8_, String::from("salvo")), crate::count(&__handle__8_, String::from("actors")), crate::count(&__handle__8_, String::from("none"))));
+    crate::std_core_console::Str_println(&__handle__2_, &String::from("hedge:"));
     let mut __use__9_: crate::Hedging = crate::Hedging::new(looks, ({ let __h_ = crate::Racing::new(); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(p, __cap_ as usize, std::boxed::Box::new(crate::__Actor_Racing_::new(__h_)), crate::__DECODE_Racing_); __a_ }));
     let __handle__10_ = crate::Lookup::shared(__use__9_);
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("  {}", crate::find(&__handle__10_, String::from("k1"))));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("  {}", crate::find(&__handle__10_, String::from("k1"))));
     let mut _stopped: bool = {
         let (mut done, __wid_) = crate::scheduler::salvo_waiter();
         crate::scheduler::salvo_waiter_decoder(__wid_, (|__b_: &[u8]| crate::wire::salvo_decode::<bool>(__b_).map(|__v_| std::boxed::Box::new(__v_) as crate::scheduler::SalvoMsg)));
@@ -1502,8 +1496,8 @@ pub fn main() {
         *crate::scheduler::salvo_wait(__wid_).downcast::<bool>().expect("the awaited answer")
     };
     crate::settle(timer);
-    crate::std_core_console::println__Str_(&__handle__2_, &String::from("after b left:"));
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("  sequencers: {}", crate::std_core_list::size_platform_::<usize>(&{
+    crate::std_core_console::Str_println(&__handle__2_, &String::from("after b left:"));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("  sequencers: {}", crate::std_core_list::size_platform_::<usize>(&{
         let (mut out, __wid_) = crate::scheduler::salvo_waiter();
         crate::scheduler::salvo_waiter_decoder(__wid_, (|__b_: &[u8]| crate::wire::salvo_decode::<Vec<usize>>(__b_).map(|__v_| std::boxed::Box::new(__v_) as crate::scheduler::SalvoMsg)));
         crate::scheduler::salvo_send_wire(seq, crate::std_net::__Msg_ActorGroup_::Members(out), crate::std_net::__PROTO_ActorGroup_);
@@ -1512,12 +1506,12 @@ pub fn main() {
     crate::two_ids(&__handle__6_, &__handle__2_, seq);
 }
 
-pub struct SequencerNext {
+pub struct Sequencer_Next {
     pub out: crate::scheduler::SalvoReply,
 }
-crate::lent::lent_by_ref!([] SequencerNext);
+crate::lent::lent_by_ref!([] Sequencer_Next);
 
-impl std::fmt::Debug for SequencerNext {
+impl std::fmt::Debug for Sequencer_Next {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Sequencer.Next")
             .field("out", &"<opaque>")
@@ -1525,7 +1519,7 @@ impl std::fmt::Debug for SequencerNext {
     }
 }
 
-impl crate::wire::__Wire_ for SequencerNext {
+impl crate::wire::__Wire_ for Sequencer_Next {
     fn __name_() -> String {
         "Sequencer.Next§main".to_string()
     }
@@ -1539,14 +1533,14 @@ impl crate::wire::__Wire_ for SequencerNext {
     }
 }
 
-pub struct InventoryReserve {
+pub struct Inventory_Reserve {
     pub sku: String,
     pub qty: i32,
     pub out: crate::scheduler::SalvoReply,
 }
-crate::lent::lent_by_ref!([] InventoryReserve);
+crate::lent::lent_by_ref!([] Inventory_Reserve);
 
-impl std::fmt::Debug for InventoryReserve {
+impl std::fmt::Debug for Inventory_Reserve {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Inventory.Reserve")
             .field("sku", &self.sku)
@@ -1556,7 +1550,7 @@ impl std::fmt::Debug for InventoryReserve {
     }
 }
 
-impl crate::wire::__Wire_ for InventoryReserve {
+impl crate::wire::__Wire_ for Inventory_Reserve {
     fn __name_() -> String {
         "Inventory.Reserve§main".to_string()
     }
@@ -1574,13 +1568,13 @@ impl crate::wire::__Wire_ for InventoryReserve {
     }
 }
 
-pub struct SearchQuery {
+pub struct Search_Query {
     pub word: String,
     pub out: crate::scheduler::SalvoReply,
 }
-crate::lent::lent_by_ref!([] SearchQuery);
+crate::lent::lent_by_ref!([] Search_Query);
 
-impl std::fmt::Debug for SearchQuery {
+impl std::fmt::Debug for Search_Query {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Search.Query")
             .field("word", &self.word)
@@ -1589,7 +1583,7 @@ impl std::fmt::Debug for SearchQuery {
     }
 }
 
-impl crate::wire::__Wire_ for SearchQuery {
+impl crate::wire::__Wire_ for Search_Query {
     fn __name_() -> String {
         "Search.Query§main".to_string()
     }
@@ -1605,13 +1599,13 @@ impl crate::wire::__Wire_ for SearchQuery {
     }
 }
 
-pub struct LookupLookup {
+pub struct Lookup_Lookup {
     pub key: String,
     pub out: crate::scheduler::SalvoReply,
 }
-crate::lent::lent_by_ref!([] LookupLookup);
+crate::lent::lent_by_ref!([] Lookup_Lookup);
 
-impl std::fmt::Debug for LookupLookup {
+impl std::fmt::Debug for Lookup_Lookup {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Lookup.Lookup")
             .field("key", &self.key)
@@ -1620,7 +1614,7 @@ impl std::fmt::Debug for LookupLookup {
     }
 }
 
-impl crate::wire::__Wire_ for LookupLookup {
+impl crate::wire::__Wire_ for Lookup_Lookup {
     fn __name_() -> String {
         "Lookup.Lookup§main".to_string()
     }
@@ -1636,14 +1630,14 @@ impl crate::wire::__Wire_ for LookupLookup {
     }
 }
 
-pub struct GatherScatter {
+pub struct Gather_Scatter {
     pub word: String,
     pub members: Vec<usize>,
     pub out: crate::scheduler::SalvoReply,
 }
-crate::lent::lent_by_ref!([] GatherScatter);
+crate::lent::lent_by_ref!([] Gather_Scatter);
 
-impl std::fmt::Debug for GatherScatter {
+impl std::fmt::Debug for Gather_Scatter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Gather.Scatter")
             .field("word", &self.word)
@@ -1653,7 +1647,7 @@ impl std::fmt::Debug for GatherScatter {
     }
 }
 
-impl crate::wire::__Wire_ for GatherScatter {
+impl crate::wire::__Wire_ for Gather_Scatter {
     fn __name_() -> String {
         "Gather.Scatter§main".to_string()
     }
@@ -1671,14 +1665,14 @@ impl crate::wire::__Wire_ for GatherScatter {
     }
 }
 
-pub struct RaceRace {
+pub struct Race_Race {
     pub key: String,
     pub members: Vec<usize>,
     pub out: crate::scheduler::SalvoReply,
 }
-crate::lent::lent_by_ref!([] RaceRace);
+crate::lent::lent_by_ref!([] Race_Race);
 
-impl std::fmt::Debug for RaceRace {
+impl std::fmt::Debug for Race_Race {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Race.Race")
             .field("key", &self.key)
@@ -1688,7 +1682,7 @@ impl std::fmt::Debug for RaceRace {
     }
 }
 
-impl crate::wire::__Wire_ for RaceRace {
+impl crate::wire::__Wire_ for Race_Race {
     fn __name_() -> String {
         "Race.Race§main".to_string()
     }
@@ -1706,12 +1700,12 @@ impl crate::wire::__Wire_ for RaceRace {
     }
 }
 
-pub struct BootBoot {
+pub struct Boot_Boot {
     pub done: crate::scheduler::SalvoReply,
 }
-crate::lent::lent_by_ref!([] BootBoot);
+crate::lent::lent_by_ref!([] Boot_Boot);
 
-impl std::fmt::Debug for BootBoot {
+impl std::fmt::Debug for Boot_Boot {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Boot.Boot")
             .field("done", &"<opaque>")
@@ -1719,7 +1713,7 @@ impl std::fmt::Debug for BootBoot {
     }
 }
 
-impl crate::wire::__Wire_ for BootBoot {
+impl crate::wire::__Wire_ for Boot_Boot {
     fn __name_() -> String {
         "Boot.Boot§main".to_string()
     }
@@ -1733,12 +1727,12 @@ impl crate::wire::__Wire_ for BootBoot {
     }
 }
 
-pub struct BootStop {
+pub struct Boot_Stop {
     pub done: crate::scheduler::SalvoReply,
 }
-crate::lent::lent_by_ref!([] BootStop);
+crate::lent::lent_by_ref!([] Boot_Stop);
 
-impl std::fmt::Debug for BootStop {
+impl std::fmt::Debug for Boot_Stop {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Boot.Stop")
             .field("done", &"<opaque>")
@@ -1746,7 +1740,7 @@ impl std::fmt::Debug for BootStop {
     }
 }
 
-impl crate::wire::__Wire_ for BootStop {
+impl crate::wire::__Wire_ for Boot_Stop {
     fn __name_() -> String {
         "Boot.Stop§main".to_string()
     }
@@ -1790,7 +1784,7 @@ impl Elected__Sequencer_ {
 impl crate::__Stateful_Sequencer_ for Elected__Sequencer_ {
     fn next(&mut self, out: crate::scheduler::SalvoReply) {
         let __msg_p0_ = out;
-        let mut m: crate::SequencerNext = crate::SequencerNext { out: __msg_p0_ };
+        let mut m: crate::Sequencer_Next = crate::Sequencer_Next { out: __msg_p0_ };
         let mut wait: crate::std_time::Duration = (self.config.first_wait).clone();
         loop {
             let mut view: crate::std_net::RouteView = crate::std_net::route_view(self.group);
@@ -1802,13 +1796,13 @@ impl crate::__Stateful_Sequencer_ for Elected__Sequencer_ {
             if !(to.is_none()) {
                 let mut to_some = to.unwrap();
                 let mut __fwd_to__m1_: usize = to_some;
-                let mut __fwd_msg__m2_: crate::SequencerNext = m;
+                let mut __fwd_msg__m2_: crate::Sequencer_Next = m;
                 crate::scheduler::salvo_send_wire(__fwd_to__m1_, crate::__Msg_Sequencer_::Next(__fwd_msg__m2_.out), crate::__PROTO_Sequencer_);
                 return;
             };
             wait = crate::std_net::route_wait(self.group, &view, wait, &self.config);
         }
-        panic!("salvo: unreachable at std.net:1906:9");
+        panic!("salvo: unreachable at std/net:1906:9");
     }
 }
 
@@ -1857,7 +1851,7 @@ fn __decode_msg_Elected__Sequencer__(proto: &str, payload: &[u8]) -> Option<crat
 pub struct Sharded__Inventory_ {
     group: usize,
     config: crate::std_net::RouteConfig,
-    key: std::boxed::Box<dyn Fn(&crate::InventoryReserve) -> Option<i64> + Send + Sync>,
+    key: std::boxed::Box<dyn Fn(&crate::Inventory_Reserve) -> Option<i64> + Send + Sync>,
     pub __mailbox_capacity_: i32,
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_Sharded__Inventory__>,
@@ -1865,7 +1859,7 @@ pub struct Sharded__Inventory_ {
 crate::lent::lent_by_ref!([] Sharded__Inventory_);
 
 impl Sharded__Inventory_ {
-    pub fn new(group: usize, config: crate::std_net::RouteConfig, key: impl Fn(&crate::InventoryReserve) -> Option<i64> + Send + Sync + 'static) -> Self {
+    pub fn new(group: usize, config: crate::std_net::RouteConfig, key: impl Fn(&crate::Inventory_Reserve) -> Option<i64> + Send + Sync + 'static) -> Self {
         Self {
             group,
             config,
@@ -1882,7 +1876,7 @@ impl crate::__Stateful_Inventory_ for Sharded__Inventory_ {
         let __msg_p0_ = sku;
         let __msg_p1_ = qty;
         let __msg_p2_ = out;
-        let mut m: crate::InventoryReserve = crate::InventoryReserve { sku: __msg_p0_, qty: __msg_p1_, out: __msg_p2_ };
+        let mut m: crate::Inventory_Reserve = crate::Inventory_Reserve { sku: __msg_p0_, qty: __msg_p1_, out: __msg_p2_ };
         let mut k: i64 = {
             let mut __pick1_: Option<i64> = (self.key)(&m);
             if __pick1_.is_some() {
@@ -1902,15 +1896,15 @@ impl crate::__Stateful_Inventory_ for Sharded__Inventory_ {
             let mut view: crate::std_net::RouteView = crate::std_net::route_view(self.group);
             let mut n: i32 = crate::std_core_list::size_platform_::<crate::std_net::RouteMember>(&view.members);
             if (n > 0i32) {
-                let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&view.members, ((i64::wrapping_rem(magnitude, ((n) as i64))) as i32)).expect("salvo: value is absent at std.net:1806:83");
+                let __h1__: usize = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&view.members, ((i64::wrapping_rem(magnitude, ((n) as i64))) as i32)).expect("salvo: value is absent at std/net:1806:83");
                 let mut __fwd_to__m1_: usize = view.members[__h1__].addr;
-                let mut __fwd_msg__m2_: crate::InventoryReserve = m;
+                let mut __fwd_msg__m2_: crate::Inventory_Reserve = m;
                 crate::scheduler::salvo_send_wire(__fwd_to__m1_, crate::__Msg_Inventory_::Reserve(__fwd_msg__m2_.sku, __fwd_msg__m2_.qty, __fwd_msg__m2_.out), crate::__PROTO_Inventory_);
                 return;
             };
             wait = crate::std_net::route_wait(self.group, &view, wait, &self.config);
         }
-        panic!("salvo: unreachable at std.net:1802:9");
+        panic!("salvo: unreachable at std/net:1802:9");
     }
 }
 

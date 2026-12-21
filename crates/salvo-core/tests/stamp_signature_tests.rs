@@ -69,8 +69,8 @@ export fns Labelled<T> {
 export comptime fn label<T is Struct>(value: T, sep: Str = ",") [] -> Str => value {
     let out: Mut Str = Mut Str("${T.name}")
     [for field in T.fields] {
-        append@string(out, sep)
-        append@string(out, "${value.[field]}")
+        string/append(out, sep)
+        string/append(out, "${value.[field]}")
     }
     return out
 }
@@ -81,9 +81,9 @@ export comptime fn label<T is Struct>(value: T, sep: Str = ",") [] -> Str => val
 #[test]
 fn a_clause_member_takes_the_groups_parameter_names() {
     let main = r#"
-import derive
+import derive/
 
-struct P : Labelled<self> by derive { x: Int, y: Str }
+struct P : Labelled<self> by derive/ { x: Int, y: Str }
 
 fn probe() [] -> Str {
     return label(P { x: 1, y: "a" }, sep = "-")
@@ -96,7 +96,7 @@ fn plain() [] -> Str {
     // (That it checks clean, and that `between = ` is refused, is
     // `check/stamp_signature/names.sv`.)
     let dump = ir(&[("derive.sv", LABEL), ("main.sv", main)]);
-    assert!(dump.contains("fn label@main(lent value: P@main, lent sep: Str)"), "{dump}");
+    assert!(dump.contains("fn main/P.label(lent value: main/P, lent sep: Str)"), "{dump}");
     assert!(dump.contains("value.x"), "{dump}");
     // The declared default, not the template's.
     assert!(dump.contains(r#"y: "a" }, " ")"#), "{dump}");
@@ -111,10 +111,11 @@ fn a_written_declaration_keeps_its_names_and_clause() {
 struct P : Hashed<self> {
     x: Int,
     y: Str
-
-    fn hash(value: P) -> Long by auto
-    fn eq(a: P, b: P) -> Bool => a, b by auto
 }
+
+fn P.hash(value: P) -> Long by auto/hash
+
+fn P.eq(a: P, b: P) -> Bool => a, b by auto/eq
 
 fn probe(p: P, q: P) [] -> Long {
     if eq(p, q) {
@@ -125,8 +126,8 @@ fn probe(p: P, q: P) [] -> Long {
 "#;
     // (That it checks clean is `check/stamp_signature/written.sv`.)
     let dump = ir(&[("main.sv", src)]);
-    assert!(dump.contains("fn hash@main(lent value: P@main)") && dump.contains("value.x") && !dump.contains("__p"), "{dump}");
-    assert!(dump.contains("fn eq@main(lent a: P@main, lent b: P@main)") && dump.contains("a.x"), "{dump}");
+    assert!(dump.contains("fn main/P.hash(lent value: main/P)") && dump.contains("value.x") && !dump.contains("__p"), "{dump}");
+    assert!(dump.contains("fn main/P.eq(lent a: main/P, lent b: main/P)") && dump.contains("a.x"), "{dump}");
 }
 
 /// [comptime-generic] [obligation-by] At a generic target the member's
@@ -136,7 +137,7 @@ fn a_generic_target_takes_the_members_signature() {
     let derive = r#"
 export comptime fn cmp<T is Struct>(a: T, b: T) [] -> Int => a, b {
     [for field in T.fields] {
-        let c = cmp@[site](a.[field], b.[field])
+        let c = [site]/cmp(a.[field], b.[field])
         if c != 0 {
             return c
         }
@@ -145,9 +146,9 @@ export comptime fn cmp<T is Struct>(a: T, b: T) [] -> Int => a, b {
 }
 "#;
     let main = r#"
-import derive
+import derive/
 
-struct W<T> : Ordered<self> by derive { item: T, n: Int }
+struct W<T> : Ordered<self> by derive/ { item: T, n: Int }
 
 fn probe() [] -> Int {
     return cmp(W { item: "a", n: 1 }, W { item: "b", n: 1 })
@@ -155,7 +156,7 @@ fn probe() [] -> Int {
 "#;
     // (That it checks clean is `check/stamp_signature/generic.sv`.)
     let dump = ir(&[("derive.sv", derive), ("main.sv", main)]);
-    assert!(dump.contains("fn cmp@main<T>(lent a: W@main<T>, lent b: W@main<T>; ?lent cmp: (T, T) -> Int)"), "{dump}");
+    assert!(dump.contains("fn main/W.cmp<T>(lent a: main/W<T>, lent b: main/W<T>; ?lent cmp: (T, T) -> Int)"), "{dump}");
     assert!(dump.contains("a.item"), "{dump}");
 }
 
@@ -192,7 +193,7 @@ fn fn_items(dump: &str) -> Vec<String> {
 #[test]
 fn a_clause_is_one_fn_by_per_member() {
     let clause = r#"
-struct P : Ordered<self> by auto, Hashed<self> by auto, ToStr<self> by auto { x: Int, y: Str }
+struct P : Ordered<self> by auto/, Hashed<self> by auto/, ToStr<self> by auto/ { x: Int, y: Str }
 
 fn probe(p: P, q: P) [] -> Str {
     if p == q && hash(p) != 0L {
@@ -205,12 +206,12 @@ fn probe(p: P, q: P) [] -> Str {
 struct P : Ordered<self>, Hashed<self>, ToStr<self> {
     x: Int,
     y: Str
-
-    fn cmp(a: P, b: P) -> Int by auto
-    fn hash(value: P) -> Long by auto
-    fn eq(a: P, b: P) -> Bool by auto
-    fn to_str(value: P) -> Str by auto
 }
+
+fn P.cmp(a: P, b: P) -> Int by auto/cmp
+fn P.hash(value: P) -> Long by auto/hash
+fn P.eq(a: P, b: P) -> Bool by auto/eq
+fn P.to_str(value: P) -> Str by auto/to_str
 
 fn probe(p: P, q: P) [] -> Str {
     if p == q && hash(p) != 0L {
@@ -226,14 +227,14 @@ fn probe(p: P, q: P) [] -> Str {
 }
 
 /// [fn-by] [comptime-hygiene] A template's parameter named like the function
-/// it calls at the site does not capture the call: a `name@[site]` does not
+/// it calls at the site does not capture the call: a `[site]/name` does not
 /// see the stamped fn's parameters (user decision 2026-10-30, P23 item 6).
 #[test]
 fn a_parameter_named_like_the_templates_site_callee_stamps() {
     let derive = r#"
 export comptime fn cmp<T is Struct>(cmp: T, other: T) [] -> Int => cmp, other {
     [for field in T.fields] {
-        let c = cmp@[site](cmp.[field], other.[field])
+        let c = [site]/cmp(cmp.[field], other.[field])
         if c != 0 {
             return c
         }
@@ -242,16 +243,16 @@ export comptime fn cmp<T is Struct>(cmp: T, other: T) [] -> Int => cmp, other {
 }
 "#;
     let main = r#"
-import derive
+import derive/
 
 export fns Ranked<T> {
     fn cmp(cmp: T, other: T) -> Int
 }
 
-struct Q : Ranked<self> by derive { y: Int }
+struct Q : Ranked<self> by derive/ { y: Int }
 "#;
     let files = [("derive.sv", derive), ("main.sv", main)];
     assert!(errors_in(&files).is_empty(), "{:?}", errors_in(&files));
     let dump = ir(&files);
-    assert!(dump.contains("fn cmp@main(lent cmp: Q@main, lent other: Q@main)") && dump.contains("cmp.y"), "{dump}");
+    assert!(dump.contains("fn main/Q.cmp(lent cmp: main/Q, lent other: main/Q)") && dump.contains("cmp.y"), "{dump}");
 }

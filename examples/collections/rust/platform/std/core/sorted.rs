@@ -155,7 +155,7 @@ pub fn into_each<T>(set: SortedSet<T>) -> std::vec::IntoIter<T> {
 }
 
 // A repeated member: the last wins, in the place they share.
-pub fn SortedSet<'i, T: Lent + 'i>(elems: crate::lent::SalvoArray<T>, cmp: CmpFn<'i, T>) -> SortedSet<T> {
+pub fn SortedSet_new<'i, T: Lent + 'i>(elems: crate::lent::SalvoArray<T>, cmp: CmpFn<'i, T>) -> SortedSet<T> {
     sorted_set_by(elems.0, |a, b| cmp(a.lend(), b.lend()))
 }
 
@@ -170,8 +170,8 @@ fn sorted_set_by<T>(elems: Vec<T>, mut cmp: impl FnMut(&T, &T) -> i32) -> Sorted
     s
 }
 
-pub fn Mut_SortedSet<'i, T: Lent + 'i>(elems: crate::lent::SalvoArray<T>, cmp: CmpFn<'i, T>) -> SortedSet<T> {
-    SortedSet(elems, cmp)
+pub fn SortedSet_Mut_new<'i, T: Lent + 'i>(elems: crate::lent::SalvoArray<T>, cmp: CmpFn<'i, T>) -> SortedSet<T> {
+    SortedSet_new(elems, cmp)
 }
 
 pub fn add<'i, T: Lent + 'i>(set: &mut SortedSet<T>, elem: T, cmp: CmpFn<'i, T>) -> bool {
@@ -202,11 +202,11 @@ pub fn set_size<T>(set: &SortedSet<T>) -> i32 {
     set.items.len() as i32
 }
 
-pub fn min<T: Clone>(set: &SortedSet<T>) -> Option<T> {
+pub fn SortedSet_min<T: Clone>(set: &SortedSet<T>) -> Option<T> {
     set.items.first().cloned()
 }
 
-pub fn max<T: Clone>(set: &SortedSet<T>) -> Option<T> {
+pub fn SortedSet_max<T: Clone>(set: &SortedSet<T>) -> Option<T> {
     set.items.last().cloned()
 }
 
@@ -214,7 +214,7 @@ pub fn to_list<T: Clone>(set: &SortedSet<T>) -> Vec<T> {
     set.items.clone()
 }
 
-pub fn SortedMap<'i, K: Lent + 'i, V>(entries: crate::lent::SalvoArray<(K, V)>, cmp: CmpFn<'i, K>) -> SortedMap<K, V> {
+pub fn SortedMap_new<'i, K: Lent + 'i, V>(entries: crate::lent::SalvoArray<(K, V)>, cmp: CmpFn<'i, K>) -> SortedMap<K, V> {
     sorted_map_by(entries.0, |a, b| cmp(a.lend(), b.lend()))
 }
 
@@ -226,8 +226,8 @@ fn sorted_map_by<K, V>(entries: Vec<(K, V)>, mut cmp: impl FnMut(&K, &K) -> i32)
     m
 }
 
-pub fn Mut_SortedMap<'i, K: Lent + 'i, V>(entries: crate::lent::SalvoArray<(K, V)>, cmp: CmpFn<'i, K>) -> SortedMap<K, V> {
-    SortedMap(entries, cmp)
+pub fn SortedMap_Mut_new<'i, K: Lent + 'i, V>(entries: crate::lent::SalvoArray<(K, V)>, cmp: CmpFn<'i, K>) -> SortedMap<K, V> {
+    SortedMap_new(entries, cmp)
 }
 
 // [rs-host-abi] [rs-loc] [proj-handle] `get`'s locator: a place in a sorted
@@ -288,11 +288,11 @@ pub fn map_size<K, V>(map: &SortedMap<K, V>) -> i32 {
     map.keys.len() as i32
 }
 
-pub fn first_key<K: Clone, V>(map: &SortedMap<K, V>) -> Option<K> {
+pub fn SortedMap_first_key<K: Clone, V>(map: &SortedMap<K, V>) -> Option<K> {
     map.keys.first().cloned()
 }
 
-pub fn last_key<K: Clone, V>(map: &SortedMap<K, V>) -> Option<K> {
+pub fn SortedMap_last_key<K: Clone, V>(map: &SortedMap<K, V>) -> Option<K> {
     map.keys.last().cloned()
 }
 

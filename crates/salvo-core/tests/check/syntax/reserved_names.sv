@@ -84,7 +84,7 @@ fn first_<T_>(xs_: List<T_>) [Console] -> Int {
 //--- an_import_path
 //~ error[name-reserved:trailing-underscore]
 //~ error[mod-import:unresolved]
-import std.core.list_
+import std/core/list_
 
 //--- a_name_of_underscores_only
 //~ error[name-reserved:trailing-underscore]

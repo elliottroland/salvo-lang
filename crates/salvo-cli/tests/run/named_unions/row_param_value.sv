@@ -3,7 +3,7 @@
 // parameter. Both backends.
 
 //--- a_row_value_is_handed_on
-import std.throw
+import std/throw/
 
 struct A { x: Int }
 struct B { y: Int }

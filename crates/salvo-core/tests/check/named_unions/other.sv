@@ -154,8 +154,8 @@ fn uses(names: List<Str>) -> Int => names {
 // takes the argument's own type wins, and no conversion is made for it ([fn-overload-exact]).
 type Code = "A" | Other Str
 
-fn f(s: Str) -> Int { return 1 }
-fn f(c: Code) -> Str { return "code" }
+fn Str.f(s: Str) -> Int { return 1 }
+fn Code.f(c: Code) -> Str { return "code" }
 
 fn uses(s: Str, c: Code) -> None {
     let _a = f(s)

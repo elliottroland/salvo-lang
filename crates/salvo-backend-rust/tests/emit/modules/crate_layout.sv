@@ -12,9 +12,9 @@
 //~ !emits(main.rs): pub mod unused;
 // Generated imports: one per name used [rs-imports].
 //~ emits(main.rs): use crate::geometry::area;
-//~ emits(main.rs): use crate::std_core_console::println__Str_;
+//~ emits(main.rs): use crate::std_core_console::Str_println;
 //~ !emits(main.rs): use crate::geometry::*;
-import geometry.area
+import geometry/area
 
 fn main() [use] -> None {
     use StdConsole

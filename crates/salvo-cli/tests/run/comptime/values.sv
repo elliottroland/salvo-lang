@@ -14,15 +14,15 @@ struct Point {
     pair: (Int, Int)
 }
 
-fn describe(n: Int) -> Str {
+fn Int.describe(n: Int) -> Str {
     return "int ${n}"
 }
 
-fn describe(s: Str) -> Str {
+fn Str.describe(s: Str) -> Str {
     return "str ${s}"
 }
 
-fn describe(b: Bool) -> Str {
+fn Bool.describe(b: Bool) -> Str {
     return "bool ${b}"
 }
 
@@ -30,19 +30,19 @@ comptime fn describe<T is Struct>(v: T) -> Str => v {
     let out = Mut Str("${T.name}(")
     [for field in T.fields] {
         let part = [when field.type.kind] {
-            is Struct { "<${describe@[site](v.[field])}>" }
+            is Struct { "<${[site]/describe(v.[field])}>" }
             is Union { "union" }
             is Tuple {
                 let n = "tuple"
                 n
             }
             is FnType { refuse!("no fns") }
-            is Opaque { describe@[site](v.[field]) }
+            is Opaque { [site]/describe(v.[field]) }
         }
         let sep = [if field.last] { "" } else { ", " }
-        out.append@string("${field.name}=${part}${sep}")
+        out.(string/append)("${field.name}=${part}${sep}")
     }
-    out.append@string(")")
+    out.(string/append)(")")
     return out
 }
 

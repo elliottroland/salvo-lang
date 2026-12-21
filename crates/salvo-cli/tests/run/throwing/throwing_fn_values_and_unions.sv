@@ -8,7 +8,7 @@
 // declaring the throw, one writing no list inheriting it, and an implicit
 // with a throwing type (the shape `args`' validation hook needs).
 //--- a_throwing_fn_value_is_delimited
-import std.throw
+import std/throw/
 
 fn check(n: Int) [Throw<Str>] -> Int {
     if n < 0 {
@@ -88,7 +88,7 @@ fn main() [use] -> None {
 // a `try` whose message is a wider union: on Kotlin it escaped, since the
 // signal was tagged with the sub-union's name, which matched no case.
 //--- a_sub_union_throw_is_caught
-import std.throw
+import std/throw/
 
 struct A { x: Int }
 struct B { y: Int }

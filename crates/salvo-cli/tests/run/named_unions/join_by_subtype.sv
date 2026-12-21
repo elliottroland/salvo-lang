@@ -52,7 +52,7 @@ fn main() [use] -> None {
 //= ok 3
 
 //--- an_if_over_a_tag_and_a_value_of_the_union
-import std.throw
+import std/throw/
 
 type E = Empty | Bad { pos: Int }
 
@@ -123,7 +123,7 @@ fn which<T>(a: T, b: T) -> Str {
     return "generic"
 }
 
-fn which(a: Result<Int, Str>, b: Result<Int, Str>) -> Str {
+fn Result.which(a: Result<Int, Str>, b: Result<Int, Str>) -> Str {
     return "concrete"
 }
 

@@ -97,7 +97,7 @@ fn total(ws: List<Str>, f: (Int, Str) -> Int) [] -> Int => ws, f {
 
 // A generic body forwarding its own fn parameter.
 fn glongs<T>(xs: List<T>, keep: (T) -> Bool) [] -> Int => xs, keep {
-    //~ emits: filter__It_Fn_::<crate::std_core_list::ListIter<'_, T>, &T, ()>(&(), &mut it, &mut |mut __fx0_, mut __a0_| -> bool {
+    //~ emits: crate::std_core_seq::filter::<crate::std_core_list::ListIter<'_, T>, &T, ()>(&(), &mut it, &mut |mut __fx0_, mut __a0_| -> bool {
     let it = iter(xs)
     return size(filter(it, keep))
 }
@@ -201,7 +201,7 @@ fn main() [use] -> None {
     for f in fs {
         println("filter ${f}")
     }
-    //~ emits: reduce__List_A_Fn_::<&str, i32, ()>(&(), &vs, 0i32, &mut |mut __fx0_, mut __a0_, mut __a1_| -> i32 {
+    //~ emits: List_reduce::<&str, i32, ()>(&(), &vs, 0i32, &mut |mut __fx0_, mut __a0_, mut __a1_| -> i32 {
     //~|         crate::add_len(__a0_, __a1_)
     println("reduce ${reduce(vs, 0, add_len)}")
     // By a parameter, into a written `proj` slot, and through a local.
@@ -212,7 +212,7 @@ fn main() [use] -> None {
     let k: (Str in ws) -> Bool = longer
     println("local ${k(get(vs, 1) ?: unreachable!())} ${count_views(vs, k)}")
     // Resolved implicits over the view type: `hash`, `eq`, `cmp`, `to_str`.
-    let m = to_map(vs, (v) -> (v, size(v)))
+    let m = to_map_by(vs, (v) -> (v, size(v)))
     //~ emits: get_platform_(&m, "def"
     let n = get(m, "def") ?: unreachable!()
     println("map ${n} ${size(m)} ${contains_key(m, "ab")}")

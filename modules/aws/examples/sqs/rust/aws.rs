@@ -1,5 +1,5 @@
-use crate::std_core_string::Mut_Str;
-use crate::std_core_string::append_platform_;
+use crate::std_core_string::Str_Mut_new;
+use crate::std_core_string::Str_append_platform_;
 
 
 #[derive(Clone, Debug, PartialEq)]
@@ -23,6 +23,16 @@ impl crate::wire::__Wire_ for ProfileCredentials {
             path: crate::wire::__Wire_::__dec_(r)?,
         })
     }
+}
+
+pub fn ProfileCredentials_to_str(value: &crate::aws::ProfileCredentials) -> String {
+    let mut out: String = crate::std_core_string::Str_Mut_new(crate::lent::SalvoArray(vec![String::from("ProfileCredentials {")]));
+    crate::std_core_string::Str_append_platform_(&mut out, &String::from(" "));
+    crate::std_core_string::Str_append_platform_(&mut out, &format!("profile: {}", value.profile));
+    crate::std_core_string::Str_append_platform_(&mut out, &String::from(", "));
+    crate::std_core_string::Str_append_platform_(&mut out, &format!("path: {}", value.path));
+    crate::std_core_string::Str_append_platform_(&mut out, &String::from(" }"));
+    return out;
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -184,14 +194,4 @@ impl crate::wire::__Wire_ for AwsError {
             message: crate::wire::__Wire_::__dec_(r)?,
         })
     }
-}
-
-pub fn to_str(value: &crate::aws::ProfileCredentials) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("ProfileCredentials {")]));
-    crate::std_core_string::append_platform_(&mut out, &String::from(" "));
-    crate::std_core_string::append_platform_(&mut out, &format!("profile: {}", value.profile));
-    crate::std_core_string::append_platform_(&mut out, &String::from(", "));
-    crate::std_core_string::append_platform_(&mut out, &format!("path: {}", value.path));
-    crate::std_core_string::append_platform_(&mut out, &String::from(" }"));
-    return out;
 }

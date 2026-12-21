@@ -25,7 +25,7 @@ fn pick(ws: List<Str>, keep: (Str) -> Bool) [] -> Mut List<Str in ws> => ws, kee
     // that all re-point share a fresh variable declared before them; an arm
     // that returns its re-point shadows inside it; a value that flows out of
     // its arm or loop stays an assignment.
-    //~ emits:     let mut out: Vec<&str> = crate::std_core_seq::filter__List_Fn_::<String, ()>(&__tmp2__, ws, &mut |mut __fx0_, mut __a0_| -> bool {
+    //~ emits:     let mut out: Vec<&str> = crate::std_core_seq::List_filter::<String, ()>(&__tmp2__, ws, &mut |mut __fx0_, mut __a0_| -> bool {
     //~|         keep(__a0_)
     //~|     }).into_iter().map(String::as_str).collect::<Vec<_>>();
     //~|     return out;
@@ -206,12 +206,12 @@ fn main() [use] -> None {
     let vs = filter(iter(ws), (s) -> size(s) > 1)
     // The repro (ROADMAP 0z).
     // A `for` loop's `next`, whose instantiation the arguments state.
-    //~ emits: = crate::std_core_list::next__ListIter_(&mut __pass__3_).copied();
+    //~ emits: = crate::std_core_list::ListIter_next(&mut __pass__3_).copied();
     for v in vs {
         println("list for ${v}")
     }
     // `get` and `last` copy the outer reference out of the optional.
-    //~ emits: let mut __pick2_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&vs, 0i32) { Some(__l3__) => Some(&vs[__l3__]), None => None } };
+    //~ emits: let mut __pick2_: Option<&str> = { match crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&vs, 0i32) { Some(__l3__) => Some(&vs[__l3__]), None => None } };
     let h = get(vs, 0) ?: unreachable!()
     println("get ${h}")
     for v in iter(vs) {
@@ -222,12 +222,12 @@ fn main() [use] -> None {
     let l = last(vs) ?: unreachable!()
     println("last ${l}")
     if vs is NonEmpty {
-        //~ emits: { let __l5__ = crate::std_core_list::first__NonEmptyList_::<_, crate::seq::Owned>(&vs); &vs[__l5__] }
+        //~ emits: { let __l5__ = crate::std_core_list::NonEmpty_first::<_, crate::seq::Owned>(&vs); &vs[__l5__] }
         println("first ${first(vs)}")
     }
     // A `?Next` adapter, taking the call's pack first [effect-var].
     //~ emits: &mut |mut __fx0_, mut __a0_| -> Option<&str> {
-    //~|         crate::std_core_list::next__ListIter_(&mut *__a0_).copied()
+    //~|         crate::std_core_list::ListIter_next(&mut *__a0_).copied()
     let ms = map(iter(vs), (s) -> size(s))
     println("map ${size(ms)} ${get(ms, 1) ?: 0}")
     let fs = filter(iter(vs), (s) -> size(s) > 2)
@@ -242,14 +242,14 @@ fn main() [use] -> None {
     for x in iter(t) {
         println("to_list ${x}")
     }
-    let m = to_map(vs, (v) -> (copy(v), v))
+    let m = to_map_by(vs, (v) -> (copy(v), v))
     let mv = get(m, "def") ?: unreachable!()
     println("map get ${mv}")
     show(Bag {names: vs})
     // Nested: a `List<List<Str> in _>`.
     let ls = List(List("p", "q"), List("r"))
     let big = filter(iter(ls), (x) -> size(x) > 0)
-    //~ emits: let mut __pick7_: Option<&Vec<String>> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&big, 0i32) { Some(__l21__) => Some(&big[__l21__]), None => None } };
+    //~ emits: let mut __pick7_: Option<&Vec<String>> = { match crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&big, 0i32) { Some(__l21__) => Some(&big[__l21__]), None => None } };
     let fst = get(big, 0) ?: unreachable!()
     println("nested get ${size(fst)}")
     for b in iter(big) {
@@ -272,7 +272,7 @@ fn main() [use] {
     // is deref'd for the cast — which goes through `i64`, so a negative
     // literal index stays an *answer* rather than rustc's E0600 [col-bounds].
     //~ emits: &mut |mut __leff0_, mut i| -> &str {
-    //~ emits: let mut __pick1_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&all, i) { Some(__l2__) => Some(&all[__l2__]), None => None } };
+    //~ emits: let mut __pick1_: Option<&str> = { match crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&all, i) { Some(__l2__) => Some(&all[__l2__]), None => None } };
     //~ !emits: __pick1__3_.clone()
     let picked = map(indices, (i) -> (get(all, i) ?: unreachable!()))
     for w in picked {

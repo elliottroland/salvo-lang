@@ -334,6 +334,24 @@ impl<'a, 'p> Lower<'a, 'p> {
         Expr { ty: self.ty_of(span), span, kind }
     }
 
+    /// A fn or an effect's member named as a value, at `name`'s span: a closure
+    /// over the instance for a member (R10 D3), else the fn the checker
+    /// resolved the name to.
+    fn named_value(&mut self, name: &salvo_syntax::ast::Ident, span: Span) -> Expr {
+        // [effect-member-overload] An effect's member as a value (R10 D3).
+        if let Some(FnValue::Member(ImplicitArg::Member { interface, index, instance, nested, want, .. })) = self.ctx.checked.fn_values.get(&self.key(name.span)).cloned() {
+            return self.member_value(interface, index, &instance, &nested, &want, span);
+        }
+        // A fn named through a selector, as a value.
+        match self.ctx.checked.fn_refs.get(&self.key(name.span)).copied() {
+            Some(k) => self.fn_value(k, name.span, span),
+            None => {
+                self.error(span, messages::fn_value_lower_scoped_reference());
+                unsupported(self.ty_of(span), span, "scoped reference")
+            }
+        }
+    }
+
     fn expr_raw(&mut self, e: &AExpr) -> Expr {
         let span = e.span();
         // [call-over-cells] An `over` call is the condition chain its plan
@@ -391,21 +409,16 @@ impl<'a, 'p> Lower<'a, 'p> {
             {
                 Expr { ty: self.ty_of(span), span, kind: ExprKind::Construct { fields: Vec::new() } }
             }
-            AExpr::Field { .. } | AExpr::TupleIndex { .. } | AExpr::Index { .. } => self.read(e),
-            AExpr::Scoped { name, .. } | AExpr::EffectScoped { name, .. } => {
-                // [effect-member-overload] An effect's member as a value (R10 D3).
-                if let Some(FnValue::Member(ImplicitArg::Member { interface, index, instance, nested, want, .. })) = self.ctx.checked.fn_values.get(&self.key(name.span)).cloned() {
-                    return self.member_value(interface, index, &instance, &nested, &want, span);
-                }
-                // A fn named through a selector, as a value.
-                match self.ctx.checked.fn_refs.get(&self.key(name.span)).copied() {
-                    Some(k) => self.fn_value(k, name.span, span),
-                    None => {
-                        self.error(span, messages::fn_value_lower_scoped_reference());
-                        unsupported(self.ty_of(span), span, "scoped reference")
-                    }
-                }
+            // [fn-reach] A namespaced fn or an effect's member written in full
+            // (`Idx.get`, `Net.close`) as a value: the checker recorded what it
+            // names at the member's span, as it does for a selector's name.
+            AExpr::Field { field, .. }
+                if self.ctx.checked.fn_refs.contains_key(&self.key(field.span)) || self.ctx.checked.fn_values.contains_key(&self.key(field.span)) =>
+            {
+                self.named_value(field, span)
             }
+            AExpr::Field { .. } | AExpr::TupleIndex { .. } | AExpr::Index { .. } => self.read(e),
+            AExpr::Scoped { name, .. } => self.named_value(name, span),
             AExpr::Call { callee, type_args: _, args, named, .. } => self.call(callee, args, named, span),
             AExpr::Tuple { elems, .. } => {
                 let mut es: Vec<Expr> = elems.iter().map(|x| self.expr(x)).collect();
@@ -744,7 +757,18 @@ impl<'a, 'p> Lower<'a, 'p> {
                 self.error(span, messages::actor_self_send_lower_value(&name.name));
                 unsupported(self.ty_of(span), span, "self-scoped value")
             }
-            AExpr::SelfAddr { .. } => Expr { ty: self.ty_of(span), span, kind: ExprKind::SelfAddr },
+            // [handler-init] `self` under several actor faces is one address
+            // per face: a tuple of the same address, each typed by its face.
+            AExpr::SelfAddr { .. } => {
+                let ty = self.ty_of(span);
+                match ty.strip_quals() {
+                    Ty::Tuple(faces) => {
+                        let items = faces.iter().map(|f| Expr { ty: f.clone(), span, kind: ExprKind::SelfAddr }).collect();
+                        Expr { ty, span, kind: ExprKind::Tuple(items) }
+                    }
+                    _ => Expr { ty, span, kind: ExprKind::SelfAddr },
+                }
+            }
             AExpr::Use { handler, with_items, span, .. } => self.use_expr(handler, with_items, *span),
             AExpr::Project { base, span, .. } => self.project_expr(base, *span),
             AExpr::Merge { items, all, span } => self.merge_expr(items, *all, *span),
@@ -2248,6 +2272,15 @@ impl<'a, 'p> Lower<'a, 'p> {
                 return Expr { ty, span, kind: ExprKind::Send { addr: Box::new(addr), member: MemberRef { interface, index }, args: a } };
             }
         }
+        // [handler-own-call] A bare call of the handler's own member: inline.
+        if let Some(CalleeKind::OwnCall { member, decl }) = callee_kind.clone() {
+            let all_args: Vec<&AExpr> = args.iter().collect();
+            let own = self.ctx.fn_by_key(decl);
+            let (mut lowered, prelude) = self.args_for(own.map(|d| Callee::Fn(decl, d)), &all_args, named, span);
+            lowered.extend(self.implicit_list(&checked.implicit_args.get(&key).cloned().unwrap_or_default(), named, span));
+            let call = Expr { ty, span, kind: ExprKind::OwnCall { member, args: lowered } };
+            return if prelude.is_empty() { call } else { self.block_expr(prelude, call, span) };
+        }
         if let Some(CalleeKind::OwnSend { member }) = callee_kind.clone() {
             // [fn-uniform] `x.k(a)` reaching a servant send is `k(x, a)`.
             let mut a: Vec<Expr> = Vec::with_capacity(args.len() + 1);
@@ -2268,7 +2301,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         // [fn-overload-at] [effect-at] the dot form of a scoped name: the
         // receiver is the first argument.
-        if let AExpr::Scoped { base: Some(base), .. } | AExpr::EffectScoped { base: Some(base), .. } = callee {
+        if let AExpr::Scoped { base: Some(base), .. } = callee {
             all_args.push(base);
         }
         all_args.extend(args.iter());
@@ -3369,7 +3402,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             .loc(target)
             .and_then(|l| match self.ctx.program.modules[l.file].items.get(l.item) {
                 // [effect-alias] [effect-prereq] As the checker expanded it.
-                Some(ast::Item::Qualifier(q)) => q.fns.get((l.sub as usize).wrapping_sub(1)).map(|f| {
+                Some(ast::Item::Qualifier(q)) => q.qualifies.as_ref().filter(|_| l.sub == 1).map(|f| {
                     self.ctx.checked.effects_taken_by(l.file, f).map(|l| self.ctx.ir_tys(l)).unwrap_or_default()
                 }),
                 _ => None,
@@ -3575,7 +3608,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     .or_else(|| candidates.first().copied())?
             }
         };
-        let fi = decl.fns.iter().position(|f| f.name.name == member)?;
+        let fi = decl.qualifies.iter().position(|f| f.name.name == member)?;
         for (file_idx, m) in self.ctx.program.modules.iter().enumerate() {
             if let Some(item) = m.items.iter().position(|i| matches!(i, ast::Item::Qualifier(q) if std::ptr::eq(q, decl))) {
                 return self.ctx.resolution.decls.member(file_idx, item, fi + 1);
@@ -3781,7 +3814,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     fn decl_fn(&self, target: &DeclId) -> Option<(usize, ast::FnDecl)> {
         let l = self.ctx.resolution.decls.loc(*target)?;
         match self.ctx.program.modules[l.file].items.get(l.item) {
-            Some(ast::Item::Qualifier(q)) => q.fns.get((l.sub as usize).wrapping_sub(1)).map(|f| (l.file, f.clone())),
+            Some(ast::Item::Qualifier(q)) => q.qualifies.as_ref().filter(|_| l.sub == 1).map(|f| (l.file, f.clone())),
             _ => None,
         }
     }
@@ -5116,7 +5149,7 @@ fn visit_reads(e: &Expr, f: &mut dyn FnMut(&Local)) {
                 visit_reads(a, f);
             }
         }
-        ExprKind::SelfSend { args, .. } => {
+        ExprKind::SelfSend { args, .. } | ExprKind::OwnCall { args, .. } => {
             for a in args {
                 visit_reads(a, f);
             }

@@ -33,7 +33,7 @@ type Event = Ping | Pong | Done
 platform fn wrapped() [] -> Result<Ping | Pong, Str>
 
 //--- decode_as_a_value_at_a_subset_is_refused
-import std.codec
+import std/codec/
 
 struct Ping { n: Int }
 struct Pong { n: Int }
@@ -48,7 +48,7 @@ fn read(b: Bytes) -> None => !b {
 }
 
 //--- decode_filling_an_implicit_at_a_subset_is_refused
-import std.codec
+import std/codec/
 
 struct Ping { n: Int }
 struct Pong { n: Int }

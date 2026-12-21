@@ -1,6 +1,6 @@
-import std.net
-import std.net.shard
-import std.time
+import std/net/
+import std/net/shard/
+import std/time/
 
 // ============================================================ the fleet ====
 //
@@ -24,7 +24,7 @@ actor effect Inventory {
     send fn reserve(ShardKey sku: Str, qty: Int, out: Reply<Str>) => !sku, !out
 }
 
-fn key(m: message[Inventory]) [] -> Long? => m by shard
+fn key(m: message[Inventory]) [] -> Long? => m by shard/
 
 // 3. Scatter (map/reduce): every index answers a count, the sum is the answer.
 actor effect Search {
@@ -127,7 +127,7 @@ actor effect Gather {
 handler Gathering for Ordered Gather {
     mailbox { capacity: 16 }
     state {
-        pending: Mut Deque<Reply<Int>> = mut_deque_of()
+        pending: Mut Deque<Reply<Int>> = Mut Deque()
         left: Int = 0
         total: Int = 0
     }
@@ -175,7 +175,7 @@ actor effect Race {
 handler Racing for Ordered Race {
     mailbox { capacity: 16 }
     state {
-        pending: Mut Deque<Reply<Str>> = mut_deque_of()
+        pending: Mut Deque<Reply<Str>> = Mut Deque()
     }
     send fn race(key: Str, members: List<eff[Lookup]>, out: Reply<Str>) => !key, !members, !out {
         add_last(pending, out)

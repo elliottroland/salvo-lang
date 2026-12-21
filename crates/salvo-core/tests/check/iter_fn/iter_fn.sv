@@ -261,10 +261,10 @@ fn go_total() -> Int {
 // The same function over a container with a *written* `iter`.
 struct Bag1 { items: List<Int> }
 struct BagNext(r) : Next<self, Int> canbe Mut { items: List<Int> in r, at: Int }
-fn iter(bag: Bag1) -> Mut BagNext(bag) => bag {
+fn Bag1.iter(bag: Bag1) -> Mut BagNext(bag) => bag {
     return Mut BagNext { items: bag.items, at: 0 }
 }
-fn next(p: Mut BagNext(?r)) -> Int? => p: Mut {
+fn BagNext.next(p: Mut BagNext(?r)) -> Int? => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
         return None
@@ -277,13 +277,13 @@ fn go_total_written() -> Int {
     return total(b)
 }
 
-// [implicit-infer] A written `iter = iter@main` teaches `It` as the bare
+// [implicit-infer] A written `iter = main/iter` teaches `It` as the bare
 // `iter = iter` does, among the fns its selector names, so the `next` written
 // beside it resolves at `Mut BagNext` (found by the round trip, PIPELINE B4:
-// the written-out form left `It` unknown and `next@main` took `Countdown`'s).
+// the written-out form left `It` unknown and `main/next` took `Countdown`'s).
 fn go_total_scoped() -> Int {
     let b = Bag1 { items: List(4, 5) }
-    return total(b, iter = iter@main, next = next@main)
+    return total(b, iter = main/iter, next = main/next)
 }
 
 // And the ambiguity the user accepted as the price (2026-09-10): when nothing
@@ -324,10 +324,10 @@ fn go_bag2() -> Int {
 // …or by a hand-written `iter` returning the named iterator struct.
 struct Bag3 : Iter<self, Bag3Iter, Int> { items: List<Int> }
 struct Bag3Iter(r) : Next<self, Int> canbe Mut { items: List<Int> in r, at: Int }
-fn iter(bag: Bag3) -> Mut Bag3Iter(bag) => bag {
+fn Bag3.iter(bag: Bag3) -> Mut Bag3Iter(bag) => bag {
     return Mut Bag3Iter { items: bag.items, at: 0 }
 }
-fn next(p: Mut Bag3Iter(?r)) -> Int? => p: Mut {
+fn Bag3Iter.next(p: Mut Bag3Iter(?r)) -> Int? => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
         return None
@@ -341,7 +341,7 @@ fn next(p: Mut Bag3Iter(?r)) -> Int? => p: Mut {
 //~ error[group-obligation:no-member]
 struct Bag4 : Iter<self, Bag4Iter, Int> { items: List<Int> }
 struct Bag4Iter : Next<self, Int> canbe Mut { at: Int }
-fn next(p: Mut Bag4Iter) -> Int? => p: Mut {
+fn Bag4Iter.next(p: Mut Bag4Iter) -> Int? => p: Mut {
     return None
 }
 
@@ -353,7 +353,7 @@ iter fn iter(b: Both) -> Int {
     state BothIter {}
     return None
 }
-fn next(b: Mut Both) -> Int? => b: Mut {
+fn Both.next(b: Mut Both) -> Int? => b: Mut {
     return None
 }
 
@@ -394,7 +394,7 @@ fn go_count() -> Int {
 // `for i in next(p)` re-invokes the call each turn — which is what lets a step
 // under another name be driven at all.
 struct Down : Next<self, Int> canbe Mut { at: Int }
-fn next(d: Mut Down) -> Int? => d: Mut {
+fn Down.next(d: Mut Down) -> Int? => d: Mut {
     if d.at <= 0 {
         return None
     }

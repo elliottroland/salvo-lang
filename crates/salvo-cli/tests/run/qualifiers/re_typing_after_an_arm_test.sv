@@ -4,7 +4,7 @@
 
 //--- re_typing
 
-import std.throw
+import std/throw/
 
 fn wrapped(n: Int) [Throw<Str>] -> Result<Int, Str> {
     if n < 0 {

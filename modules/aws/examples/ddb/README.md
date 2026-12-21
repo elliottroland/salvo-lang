@@ -1,6 +1,6 @@
 # aws example: ddb
 
-Amazon DynamoDB from Salvo, with no AWS anywhere. `aws.ddb` is **generated**
+Amazon DynamoDB from Salvo, with no AWS anywhere. `aws/ddb` is **generated**
 from the service's Smithy model by `modules/aws/codegen`; this program is
 written against its `Ddb` effect and runs against two handlers that need no
 SDK.
@@ -49,7 +49,7 @@ empty success, so its `get` returns nothing. `MemDdb` (hand-written) keeps items
 in memory, so the put/get round-trips the whole item, and a table that was
 never created answers the modeled `ResourceNotFoundException`.
 
-Nothing here imports `aws.ddb.host`, so the build reaches no host glue and needs
+Nothing here imports `aws/ddb/host`, so the build reaches no host glue and needs
 no SDK: a dependency's host libraries join a build only when its platform code
 is reached. `demo/ddb_live` in the module exercises the real `HostDdb` against a
 local stand-in.

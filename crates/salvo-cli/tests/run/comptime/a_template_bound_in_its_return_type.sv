@@ -11,7 +11,7 @@ struct Shown<T> {
 comptime fn describe<T is Struct>() [] -> Shown<T> {
     let out: Mut Str = Mut Str("${T.name}:")
     [for field in T.fields] {
-        append@string(out, " ${field.name}")
+        string/append(out, " ${field.name}")
     }
     return Shown<T> { text: out }
 }

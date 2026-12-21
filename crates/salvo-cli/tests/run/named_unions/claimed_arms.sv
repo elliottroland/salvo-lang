@@ -76,7 +76,7 @@ fn main() [use] -> None {
 //= grown 4
 
 //--- a_claimed_union_crosses_the_wire_as_its_declaration
-import std.codec
+import std/codec/
 
 provenance qualifier Good<T> for T
 provenance qualifier Bad<T> for T

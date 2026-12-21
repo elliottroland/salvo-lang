@@ -68,10 +68,10 @@ fn arithmetic_on_a_user_type_calls_its_functions() {
          fn probe(a: V, b: V) -> Scaled {\n    let d = (a + b - a) / 2\n    return d * 3\n}\n",
     );
     let shown = callees(&out);
-    for want in ["plus(V, V) -> V@main", "minus(V, V) -> V@main", "times(V, Int) -> Scaled@main", "divide(V, Int) -> V@main"] {
+    for want in ["main/plus(V, V) -> V", "main/minus(V, V) -> V", "main/times(V, Int) -> Scaled", "main/divide(V, Int) -> V"] {
         assert!(shown.iter().any(|s| s == want), "{want} among {shown:?}");
     }
-    assert!(shown.iter().any(|s| s.starts_with("plus(Int, Int)")), "{shown:?}");
+    assert!(shown.iter().any(|s| s.starts_with("std/core/basic/Int.plus(Int, Int)")), "{shown:?}");
 }
 
 /// [op-arith] [implicit-resolve-body] The enclosing fn's own `?plus` takes
@@ -105,7 +105,7 @@ fn power_goes_to_stds_pow() {
          let _d: Double = 2.0 ** 0.5",
     ));
     let shown = callees(&out);
-    for want in ["pow(Int, Int)", "pow(Long, Int)", "pow(Double, Int)", "pow(Double, Double)"] {
+    for want in ["std/core/basic/Int.pow(Int, Int)", "std/core/basic/Long.pow(Long, Int)", "std/core/basic/Double.pow(Double, Int)", "std/core/basic/Double.pow_double(Double, Double)"] {
         assert!(shown.iter().any(|s| s.starts_with(want)), "{want} among {shown:?}");
     }
 }
@@ -115,11 +115,10 @@ fn power_goes_to_stds_pow() {
 #[test]
 fn power_on_a_user_type_is_its_pow() {
     let out = checked(
-        "struct Person {\n    name: Str\n    age: Int\n\n    \
-         fn pow(p: Person, power: Int) -> Person {\n        return Person { name: p.name, age: p.age ** power }\n    }\n}\n\n\
+        "struct Person {\n    name: Str\n    age: Int\n}\n\nfn Person.pow(p: Person, power: Int) -> Person {\n    return Person { name: p.name, age: p.age ** power }\n}\n\n\
          fn probe(p: Person) -> Int {\n    let q = p ** 2\n    return q.age\n}\n",
     );
-    assert!(callees(&out).iter().any(|s| s.starts_with("pow(Person, Int)")), "{:?}", callees(&out));
+    assert!(callees(&out).iter().any(|s| s.starts_with("main/Person.pow(Person, Int)")), "{:?}", callees(&out));
 }
 
 /// [type-lit-adopt] An adopted literal's type is recorded for the emitters.
@@ -164,7 +163,7 @@ fn a_safe_nav_over_several_kept_arms_says_what_it_applied_the_link_to() {
 /// [option-arms] A function over the kept arms' whole union takes them, a subset of it.
 #[test]
 fn a_union_operand_nothing_takes_whole_asks_for_narrowing() {
-    let src = "struct A { x: Int }\nstruct B { x: Int }\nstruct C { x: Int }\n\nfn f(a: A) [] -> Int {\n    return a.x\n}\n\nfn f(b: B) [] -> Int {\n    return b.x\n}\n\n\
+    let src = "struct A { x: Int }\nstruct B { x: Int }\nstruct C { x: Int }\n\nfn A.f(a: A) [] -> Int {\n    return a.x\n}\n\nfn B.f(b: B) [] -> Int {\n    return b.x\n}\n\n\
                fn wider(v: A | B | C) [] -> Int {\n    return 0\n}\n\n\
                fn probe(l: Int | Long, u: A | B, o: A | B | None) [] -> None {\n    let _a = l + 1\n    let _b = u.x\n    let _c = o ?> f(_)\n    let _d = o?.wider()\n}\n
 type AnyABC = A | B | C

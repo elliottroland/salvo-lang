@@ -4,60 +4,60 @@ expression: text
 ---
 module main
 
-fn describe_container@main(lent console_: Console; lent xs: List<Int>) -> None {
+fn main/describe_container(lent console_: Console; lent xs: List<Int>) -> None {
   bind#1 let sum: Int = 0
   foreach#2 n: Int in read xs {
     assign sum = (read sum + read n)
   }
-  call println(Str)@std.core.console(read console_, concat("1. list of ", call to_str(Int)@std.core.basic(call size@std.core.list<Int>(read xs)), " sums to ", call to_str(Int)@std.core.basic(read sum)))
-  bind#3 let letters: Mut Str = call Mut_Str@std.core.string(array[Array<Str>]())
+  call std/core/console/Str.println(read console_, concat("1. list of ", call std/core/basic/Int.to_str(call std/core/list/size<Int>(read xs)), " sums to ", call std/core/basic/Int.to_str(read sum)))
+  bind#3 let letters: Mut Str = call std/core/string/Str.Mut.new(array[Array<Str>]())
   foreach#4 c: Char in "salvo" {
-    call append(Mut Str, Str)@std.core.string(read letters, concat(call to_str(Char)@std.core.basic(read c), "."))
+    call std/core/string/Str.append(read letters, concat(call std/core/basic/Char.to_str(read c), "."))
   }
-  call println(Str)@std.core.console(read console_, concat("1. string: ", drop_mut(read letters)))
-  bind#5 let arr: Mut Array<Int> = call array_of@std.core.array<Int>(array[Array<Int>](10, 20, 30))
+  call std/core/console/Str.println(read console_, concat("1. string: ", drop_mut(read letters)))
+  bind#5 let arr: Mut Array<Int> = call std/core/array/array_of<Int>(array[Array<Int>](10, 20, 30))
   bind#6 let from_array: Int = 0
   foreach#7 n: Int in read arr {
     assign from_array = (read from_array + read n)
   }
-  call println(Str)@std.core.console(read console_, concat("1. array sums to ", call to_str(Int)@std.core.basic(read from_array)))
+  call std/core/console/Str.println(read console_, concat("1. array sums to ", call std/core/basic/Int.to_str(read from_array)))
 }
 
 struct Countdown canbe Mut wire {
   at: Int
 }
 
-fn countdown@main(lent from: Int) -> Mut Countdown@main {
-  return construct Mut Countdown@main { at: read from }
+fn main/countdown(lent from: Int) -> Mut main/Countdown {
+  return construct Mut main/Countdown { at: read from }
 }
 
-fn next(Mut Countdown)@main(lent_mut p: Mut Countdown@main) -> Int? {
+fn main/Countdown.next(lent_mut p: Mut main/Countdown) -> Int? {
   branch#1 cond#0 (read p.at <= 0) {
     return none[None]
   }
-  bind#2 let now: Int = call copy@std.core.basic<Int>(read p.at)
+  bind#2 let now: Int = call std/core/basic/copy<Int>(read p.at)
   assign p.at = (read p.at - 1)
   return present(read now)
 }
 
-fn skip@main(lent_mut p: Mut Countdown@main) -> Int? {
+fn main/skip(lent_mut p: Mut main/Countdown) -> Int? {
   branch#1 cond#0 (read p.at <= 1) {
     return none[None]
   }
-  bind#2 let now: Int = call copy@std.core.basic<Int>(read p.at)
+  bind#2 let now: Int = call std/core/basic/copy<Int>(read p.at)
   assign p.at = (read p.at - 2)
   return present(read now)
 }
 
-fn take@main(lent console_: Console; lent_mut p: Mut Countdown@main, lent count: Int) -> None {
+fn main/take(lent console_: Console; lent_mut p: Mut main/Countdown, lent count: Int) -> None {
   bind#1 let seen: Int = 0
   loop#2 {
-    bind#3 let __step~2: Int? = call next(Mut Countdown)@main(read p)
+    bind#3 let __step~2: Int? = call main/Countdown.next(read p)
     switch#4 read __step~2 {
       arm#0 (arm 0) {
         narrow#5[switch#4.arm#0] __emitted~3: Int = __step~2
         bind#6 let n: Int = !read __emitted~3
-        call println(Str)@std.core.console(read console_, concat("2. got ", call to_str(Int)@std.core.basic(read n)))
+        call std/core/console/Str.println(read console_, concat("2. got ", call std/core/basic/Int.to_str(read n)))
         assign seen = (read seen + 1)
         branch#7 cond#0 (read seen == read count) {
           break
@@ -75,21 +75,21 @@ struct Halving canbe Mut wire {
   at: Int
 }
 
-fn halving@main(lent start: Int) -> Mut Halving@main {
-  return construct Mut Halving@main { start: read start, at: read start }
+fn main/halving(lent start: Int) -> Mut main/Halving {
+  return construct Mut main/Halving { start: read start, at: read start }
 }
 
-fn next(Mut Halving)@main(lent_mut __p_: Mut Halving@main) -> Int? {
+fn main/Halving.next(lent_mut __p_: Mut main/Halving) -> Int? {
   branch#1 cond#0 (read __p_.at <= 0) {
     return none[None]
   }
-  bind#2 let now: Int = call copy@std.core.basic<Int>(read __p_.at)
+  bind#2 let now: Int = call std/core/basic/copy<Int>(read __p_.at)
   assign __p_.at = (read __p_.at / 2)
   return present(read now)
 }
 
-fn halving_from_ten@main() -> Mut Halving@main {
-  return call halving@main(10)
+fn main/halving_from_ten() -> Mut main/Halving {
+  return call main/halving(10)
 }
 
 struct Bag wire {
@@ -97,22 +97,22 @@ struct Bag wire {
 }
 
 struct BagIter canbe Mut {
-  bag: Bag@main in bag
+  bag: main/Bag in bag
   at: Int
 }
 
-fn iter@main(lent bag: Bag@main) -> Mut BagIter@main(bag) borrows [bag] {
-  return construct Mut BagIter@main(bag) { bag: read bag, at: 0 }
+fn main/Bag.iter(lent bag: main/Bag) -> Mut main/BagIter(bag) borrows [bag] {
+  return construct Mut main/BagIter(bag) { bag: read bag, at: 0 }
 }
 
-fn next(Mut BagIter(?bag))@main(lent_mut __p_: Mut BagIter@main) -> Int? {
-  bind#1 let e: Int? = call get(List<T>, Int)@std.core.list<Int>(read __p_.bag.items, read __p_.at)
+fn main/BagIter.next(lent_mut __p_: Mut main/BagIter) -> Int? {
+  bind#1 let e: Int? = call std/core/list/List.get<Int>(read __p_.bag.items, read __p_.at)
   branch#2 cond#0 check#3 (read e is none) {
     return none[None]
   }
   assign __p_.at = (read __p_.at + 1)
   narrow#4[held arm 0] e_some: Int = e
-  return present(call copy@std.core.basic<Int>(read e_some))
+  return present(call std/core/basic/copy<Int>(read e_some))
 }
 
 struct Fibs canbe Mut wire {
@@ -122,19 +122,19 @@ struct Fibs canbe Mut wire {
   made: Int
 }
 
-fn fibs@main(lent count: Int) -> Mut Fibs@main {
-  return construct Mut Fibs@main { count: read count, a: 0, b: 1, made: 0 }
+fn main/fibs(lent count: Int) -> Mut main/Fibs {
+  return construct Mut main/Fibs { count: read count, a: 0, b: 1, made: 0 }
 }
 
-fn next(Mut Fibs)@main(lent console_: Console; lent_mut __p_: Mut Fibs@main) -> Int? {
+fn main/Fibs.next(lent console_: Console; lent_mut __p_: Mut main/Fibs) -> Int? {
   branch#1 cond#0 (read __p_.made >= read __p_.count) {
-    call println(Str)@std.core.console(read console_, "3. finished")
+    call std/core/console/Str.println(read console_, "3. finished")
     return none[None]
   }
-  bind#2 let now: Int = call copy@std.core.basic<Int>(read __p_.a)
+  bind#2 let now: Int = call std/core/basic/copy<Int>(read __p_.a)
   bind#3 let sum: Int = (read __p_.a + read __p_.b)
-  assign __p_.a = call copy@std.core.basic<Int>(read __p_.b)
-  assign __p_.b = call copy@std.core.basic<Int>(read sum)
+  assign __p_.a = call std/core/basic/copy<Int>(read __p_.b)
+  assign __p_.b = call std/core/basic/copy<Int>(read sum)
   assign __p_.made = (read __p_.made + 1)
   return present(read now)
 }
@@ -144,17 +144,17 @@ struct Naturals canbe Mut wire {
   at: Int
 }
 
-fn naturals@main(lent from: Int) -> Mut Naturals@main {
-  return construct Mut Naturals@main { from: read from, at: read from }
+fn main/naturals(lent from: Int) -> Mut main/Naturals {
+  return construct Mut main/Naturals { from: read from, at: read from }
 }
 
-fn next(Mut Naturals)@main(lent_mut __p_: Mut Naturals@main) -> Int? {
-  bind#1 let now: Int = call copy@std.core.basic<Int>(read __p_.at)
+fn main/Naturals.next(lent_mut __p_: Mut main/Naturals) -> Int? {
+  bind#1 let now: Int = call std/core/basic/copy<Int>(read __p_.at)
   assign __p_.at = (read __p_.at + 1)
   return present(read now)
 }
 
-fn sum_of@main<It>(lent_mut it: Mut It; ?lent next: (Mut It) -> Int?) -> Int {
+fn main/sum_of<It>(lent_mut it: Mut It; ?lent next: (Mut It) -> Int?) -> Int {
   bind#1 let total: Int = 0
   loop#2 {
     bind#3 let __step~2: Int? = call local next(read it)
@@ -172,7 +172,7 @@ fn sum_of@main<It>(lent_mut it: Mut It; ?lent next: (Mut It) -> Int?) -> Int {
   return !read total
 }
 
-fn total@main<C, It>(lent c: C; ?lent iter: (C) -> Mut It in ?i, lent next: (Mut It in ?i) -> Int?) -> Int {
+fn main/total<C, It>(lent c: C; ?lent iter: (C) -> Mut It in ?i, lent next: (Mut It in ?i) -> Int?) -> Int {
   bind#1 let total: Int = 0
   bind#3 let __pass~1: Mut It in ?i = call local iter(!read c)
   loop#2 {
@@ -191,7 +191,7 @@ fn total@main<C, It>(lent c: C; ?lent iter: (C) -> Mut It in ?i, lent next: (Mut
   return !read total
 }
 
-fn first@main<It>(lent_mut it: Mut It; ?lent next: (Mut It) -> Int?) -> Int {
+fn main/first<It>(lent_mut it: Mut It; ?lent next: (Mut It) -> Int?) -> Int {
   loop#1 {
     bind#2 let __step~2: Int? = call local next(read it)
     switch#3 read __step~2 {
@@ -208,78 +208,78 @@ fn first@main<It>(lent_mut it: Mut It; ?lent next: (Mut It) -> Int?) -> Int {
   return -(1)
 }
 
-fn main@main() -> None {
+fn main/main() -> None {
   bind#1 let __use~1: StdConsole = construct StdConsole { }
   bind#2 let __handle~2: Console = read __use~1
-  bind#3 let xs: List<Int> = call List(T, Array<T>)@std.core.list<Int>(1, array[Array<Int>](2, 3, 4))
-  call describe_container@main(read __handle~2, read xs)
-  bind#4 let p: Mut Countdown@main = call countdown@main(5)
-  call take@main(read __handle~2, read p, 2)
-  call println(Str)@std.core.console(read __handle~2, concat("2. rest sums to ", call to_str(Int)@std.core.basic(call sum_of@main<Countdown@main>(read p, fn next(Mut Countdown)@main))))
-  bind#5 let q: Mut Countdown@main = call countdown@main(6)
+  bind#3 let xs: List<Int> = call std/core/list/List.new<Int>(1, array[Array<Int>](2, 3, 4))
+  call main/describe_container(read __handle~2, read xs)
+  bind#4 let p: Mut main/Countdown = call main/countdown(5)
+  call main/take(read __handle~2, read p, 2)
+  call std/core/console/Str.println(read __handle~2, concat("2. rest sums to ", call std/core/basic/Int.to_str(call main/sum_of<main/Countdown>(read p, fn main/Countdown.next))))
+  bind#5 let q: Mut main/Countdown = call main/countdown(6)
   loop#6 {
-    bind#7 let __step~4: Int? = call skip@main(read q)
+    bind#7 let __step~4: Int? = call main/skip(read q)
     switch#8 read __step~4 {
       arm#0 (arm 0) {
         narrow#9[switch#8.arm#0] __emitted~5: Int = __step~4
         bind#10 let n: Int = !read __emitted~5
-        call println(Str)@std.core.console(read __handle~2, concat("2. skip ", call to_str(Int)@std.core.basic(read n)))
+        call std/core/console/Str.println(read __handle~2, concat("2. skip ", call std/core/basic/Int.to_str(read n)))
       }
       arm#1 (else) {
         break
       }
     }
   }
-  bind#12 let __pass~6: Mut Halving@main = call halving@main(20)
+  bind#12 let __pass~6: Mut main/Halving = call main/halving(20)
   loop#11 {
-    bind#13 let __step~7: Int? = call next(Mut Halving)@main(read __pass~6)
+    bind#13 let __step~7: Int? = call main/Halving.next(read __pass~6)
     switch#14 read __step~7 {
       arm#0 (arm 0) {
         narrow#15[switch#14.arm#0] __emitted~8: Int = __step~7
         bind#16 let n: Int = !read __emitted~8
-        call println(Str)@std.core.console(read __handle~2, concat("2b. halving ", call to_str(Int)@std.core.basic(read n)))
+        call std/core/console/Str.println(read __handle~2, concat("2b. halving ", call std/core/basic/Int.to_str(read n)))
       }
       arm#1 (else) {
         break
       }
     }
   }
-  bind#17 let hp: Mut Halving@main = call halving@main(20)
-  call println(Str)@std.core.console(read __handle~2, concat("2b. summed from a held iterator: ", call to_str(Int)@std.core.basic(call sum_of@main<Halving@main>(read hp, fn next(Mut Halving)@main))))
-  call println(Str)@std.core.console(read __handle~2, concat("2b. first from a fn returning one: ", call to_str(Int)@std.core.basic(call first@main<Halving@main>(call halving_from_ten@main(), fn next(Mut Halving)@main))))
-  bind#18 let bag: Bag@main = construct Bag@main { items: call List(T, Array<T>)@std.core.list<Int>(7, array[Array<Int>](8)) }
-  bind#20 let __pass~9: Mut BagIter@main(bag) = call iter@main(read bag)
+  bind#17 let hp: Mut main/Halving = call main/halving(20)
+  call std/core/console/Str.println(read __handle~2, concat("2b. summed from a held iterator: ", call std/core/basic/Int.to_str(call main/sum_of<main/Halving>(read hp, fn main/Halving.next))))
+  call std/core/console/Str.println(read __handle~2, concat("2b. first from a fn returning one: ", call std/core/basic/Int.to_str(call main/first<main/Halving>(call main/halving_from_ten(), fn main/Halving.next))))
+  bind#18 let bag: main/Bag = construct main/Bag { items: call std/core/list/List.new<Int>(7, array[Array<Int>](8)) }
+  bind#20 let __pass~9: Mut main/BagIter(bag) = call main/Bag.iter(read bag)
   loop#19 {
-    bind#21 let __step~10: Int? = call next(Mut BagIter(?bag))@main(read __pass~9)
+    bind#21 let __step~10: Int? = call main/BagIter.next(read __pass~9)
     switch#22 read __step~10 {
       arm#0 (arm 0) {
         narrow#23[switch#22.arm#0] __emitted~11: Int = __step~10
         bind#24 let n: Int = !read __emitted~11
-        call println(Str)@std.core.console(read __handle~2, concat("2c. bag ", call to_str(Int)@std.core.basic(read n)))
+        call std/core/console/Str.println(read __handle~2, concat("2c. bag ", call std/core/basic/Int.to_str(read n)))
       }
       arm#1 (else) {
         break
       }
     }
   }
-  call println(Str)@std.core.console(read __handle~2, concat("2c. total of a bag ", call to_str(Int)@std.core.basic(call total@main<Bag@main, BagIter@main(bag)>(read bag, fn iter@main, fn next(Mut BagIter(?bag))@main)), ", of a list ", call to_str(Int)@std.core.basic(call total@main<List<Int>, ListIter<Int>(xs)>(read xs, fn iter@std.core.list, fn next(Mut ListIter<T>(?l))@std.core.list))))
-  bind#26 let __pass~12: Mut Fibs@main = call fibs@main(6)
+  call std/core/console/Str.println(read __handle~2, concat("2c. total of a bag ", call std/core/basic/Int.to_str(call main/total<main/Bag, main/BagIter(bag)>(read bag, fn main/Bag.iter, fn main/BagIter.next)), ", of a list ", call std/core/basic/Int.to_str(call main/total<List<Int>, ListIter<Int>(xs)>(read xs, fn std/core/list/iter, fn std/core/list/ListIter.next))))
+  bind#26 let __pass~12: Mut main/Fibs = call main/fibs(6)
   loop#25 {
-    bind#27 let __step~13: Int? = call next(Mut Fibs)@main(read __handle~2, read __pass~12)
+    bind#27 let __step~13: Int? = call main/Fibs.next(read __handle~2, read __pass~12)
     switch#28 read __step~13 {
       arm#0 (arm 0) {
         narrow#29[switch#28.arm#0] __emitted~14: Int = __step~13
         bind#30 let n: Int = !read __emitted~14
-        call println(Str)@std.core.console(read __handle~2, concat("3. fib ", call to_str(Int)@std.core.basic(read n)))
+        call std/core/console/Str.println(read __handle~2, concat("3. fib ", call std/core/basic/Int.to_str(read n)))
       }
       arm#1 (else) {
         break
       }
     }
   }
-  bind#32 let __pass~15: Mut Naturals@main = call naturals@main(10)
+  bind#32 let __pass~15: Mut main/Naturals = call main/naturals(10)
   loop#31 {
-    bind#33 let __step~16: Int? = call next(Mut Naturals)@main(read __pass~15)
+    bind#33 let __step~16: Int? = call main/Naturals.next(read __pass~15)
     switch#34 read __step~16 {
       arm#0 (arm 0) {
         narrow#35[switch#34.arm#0] __emitted~17: Int = __step~16
@@ -287,66 +287,66 @@ fn main@main() -> None {
         branch#37 cond#0 (read n > 12) {
           break
         }
-        call println(Str)@std.core.console(read __handle~2, concat("3. natural ", call to_str(Int)@std.core.basic(read n)))
+        call std/core/console/Str.println(read __handle~2, concat("3. natural ", call std/core/basic/Int.to_str(read n)))
       }
       arm#1 (else) {
         break
       }
     }
   }
-  bind#38 let doubled: Mut List<Int> = call map(List<T>, (T) [E] -> U)@std.core.seq<Int, Int, ()>(tuple(), read xs, lambda(lent __leff0_: (), lent n: Int) -> Int {
+  bind#38 let doubled: Mut List<Int> = call std/core/seq/List.map<Int, Int, ()>(tuple(), read xs, lambda(lent __leff0_: (), lent n: Int) -> Int {
     value (read n * 2)
   })
-  bind#39 let odd: Mut List<Int> = call filter(List<T>, (T) [E] -> Bool)@std.core.seq<Int, ()>(tuple(), read xs, lambda(lent __leff0_: (), lent n: Int) -> Bool {
+  bind#39 let odd: Mut List<Int> = call std/core/seq/List.filter<Int, ()>(tuple(), read xs, lambda(lent __leff0_: (), lent n: Int) -> Bool {
     value ((read n % 2) == 1)
   })
-  bind#40 let total: Int = call reduce(List<T>, A, (A, T) [E] -> A)@std.core.seq<Int, Int, ()>(tuple(), read xs, 0, lambda(lent __leff0_: (), lent acc: Int, lent n: Int) -> Int {
+  bind#40 let total: Int = call std/core/seq/List.reduce<Int, Int, ()>(tuple(), read xs, 0, lambda(lent __leff0_: (), lent acc: Int, lent n: Int) -> Int {
     value (read acc + read n)
   })
-  call println(Str)@std.core.console(read __handle~2, concat("5. list: ", call to_str(Int)@std.core.basic(call size@std.core.list<Int>(drop_mut(read doubled))), " doubled, ", call to_str(Int)@std.core.basic(call size@std.core.list<Int>(drop_mut(read odd))), " odd, total ", call to_str(Int)@std.core.basic(read total)))
-  bind#41 let words: List<Str> = call List(T, Array<T>)@std.core.list<Str>("ann", array[Array<Str>]("bo", "carol"))
-  bind#42 let lengths: Mut List<Int> = call map(Mut It, (T) [E] -> U)@std.core.seq<ListIter<Str>(words), Str in words, Int, ()>(tuple(), call iter@std.core.list<Str>(read words), lambda(lent __leff0_: (), lent w: Str in words) -> Int {
-    value call size@std.core.string(borrow_as[Str in words -> Str](read w))
+  call std/core/console/Str.println(read __handle~2, concat("5. list: ", call std/core/basic/Int.to_str(call std/core/list/size<Int>(drop_mut(read doubled))), " doubled, ", call std/core/basic/Int.to_str(call std/core/list/size<Int>(drop_mut(read odd))), " odd, total ", call std/core/basic/Int.to_str(read total)))
+  bind#41 let words: List<Str> = call std/core/list/List.new<Str>("ann", array[Array<Str>]("bo", "carol"))
+  bind#42 let lengths: Mut List<Int> = call std/core/seq/map<ListIter<Str>(words), Str in words, Int, ()>(tuple(), call std/core/list/iter<Str>(read words), lambda(lent __leff0_: (), lent w: Str in words) -> Int {
+    value call std/core/string/size(borrow_as[Str in words -> Str](read w))
   }, lambda(lent __fx0_: (), lent_mut __a0_: Mut ListIter<Str>(words)) -> (Str in words)? {
-    value call next(Mut ListIter<T>(?l))@std.core.list(read __a0_)
+    value call std/core/list/ListIter.next(read __a0_)
   })
-  call println(Str)@std.core.console(read __handle~2, concat("5. lengths: ", call to_str(Int)@std.core.basic(call reduce(Mut It, A, (A, T) [E] -> A)@std.core.seq<ListIter<Int>(lengths), Int, Int, ()>(tuple(), call iter@std.core.list<Int>(drop_mut(read lengths)), 0, lambda(lent __leff0_: (), lent acc: Int, lent n: Int) -> Int {
+  call std/core/console/Str.println(read __handle~2, concat("5. lengths: ", call std/core/basic/Int.to_str(call std/core/seq/reduce<ListIter<Int>(lengths), Int, Int, ()>(tuple(), call std/core/list/iter<Int>(drop_mut(read lengths)), 0, lambda(lent __leff0_: (), lent acc: Int, lent n: Int) -> Int {
     value (read acc + read n)
   }, lambda(lent __fx0_: (), lent_mut __a0_: Mut ListIter<Int>(lengths)) -> Int? {
-    value call next(Mut ListIter<T>(?l))@std.core.list(read __a0_)
+    value call std/core/list/ListIter.next(read __a0_)
   }))))
   bind#43 let word: Str = "iteration"
-  bind#44 let vowels: Mut List<Char> = call filter(Mut It, (T) [E] -> Bool)@std.core.seq<StrIter(word), Char, ()>(tuple(), call iter@std.core.string(read word), lambda(lent __leff0_: (), lent c: Char) -> Bool {
+  bind#44 let vowels: Mut List<Char> = call std/core/seq/filter<StrIter(word), Char, ()>(tuple(), call std/core/string/iter(read word), lambda(lent __leff0_: (), lent c: Char) -> Bool {
     value ((read c == 'i') || (read c == 'o'))
   }, lambda(lent __fx0_: (), lent_mut __a0_: Mut StrIter(word)) -> Char? {
-    value call next@std.core.string(read __a0_)
+    value call std/core/string/next(read __a0_)
   })
-  call println(Str)@std.core.console(read __handle~2, concat("5. vowels: ", call to_str(Int)@std.core.basic(call size@std.core.list<Char>(drop_mut(read vowels)))))
-  call println(Str)@std.core.console(read __handle~2, concat("5. halving total ", call to_str(Int)@std.core.basic(call reduce(Mut It, A, (A, T) [E] -> A)@std.core.seq<Halving@main, Int, Int, ()>(tuple(), call halving@main(20), 0, lambda(lent __leff0_: (), lent acc: Int, lent n: Int) -> Int {
+  call std/core/console/Str.println(read __handle~2, concat("5. vowels: ", call std/core/basic/Int.to_str(call std/core/list/size<Char>(drop_mut(read vowels)))))
+  call std/core/console/Str.println(read __handle~2, concat("5. halving total ", call std/core/basic/Int.to_str(call std/core/seq/reduce<main/Halving, Int, Int, ()>(tuple(), call main/halving(20), 0, lambda(lent __leff0_: (), lent acc: Int, lent n: Int) -> Int {
     value (read acc + read n)
-  }, lambda(lent __fx0_: (), lent_mut __a0_: Mut Halving@main) -> Int? {
-    value call next(Mut Halving)@main(read __a0_)
+  }, lambda(lent __fx0_: (), lent_mut __a0_: Mut main/Halving) -> Int? {
+    value call main/Halving.next(read __a0_)
   }))))
-  bind#45 let collected: Mut List<Int> = call map_to@std.core.seq<List<Int>, Countdown@main, Int, Int>(call Mut_List()@std.core.list<Int>(), call countdown@main(3), lambda(lent n: Int) -> Int {
+  bind#45 let collected: Mut List<Int> = call std/core/seq/map_to<List<Int>, main/Countdown, Int, Int>(call std/core/list/List.Mut.new_empty<Int>(), call main/countdown(3), lambda(lent n: Int) -> Int {
     value (read n * 10)
-  }, fn add@std.core.list, fn next(Mut Countdown)@main)
-  call println(Str)@std.core.console(read __handle~2, concat("6. collected ", call to_str(Int)@std.core.basic(call size@std.core.list<Int>(drop_mut(read collected)))))
-  bind#46 let evens: Mut Str = call Mut_Str@std.core.string(array[Array<Str>]())
-  bind#48 let __pass~18: Mut RangeIter = call range(Int, Int, Int)@std.core.range(0, 10, 2)
+  }, fn std/core/list/add, fn main/Countdown.next)
+  call std/core/console/Str.println(read __handle~2, concat("6. collected ", call std/core/basic/Int.to_str(call std/core/list/size<Int>(drop_mut(read collected)))))
+  bind#46 let evens: Mut Str = call std/core/string/Str.Mut.new(array[Array<Str>]())
+  bind#48 let __pass~18: Mut RangeIter = call std/core/range/range(0, 10, 2)
   loop#47 {
-    bind#49 let __step~19: Int? = call next@std.core.range(read __pass~18)
+    bind#49 let __step~19: Int? = call std/core/range/next(read __pass~18)
     switch#50 read __step~19 {
       arm#0 (arm 0) {
         narrow#51[switch#50.arm#0] __emitted~20: Int = __step~19
         bind#52 let i: Int = !read __emitted~20
-        call append(Mut Str, Str)@std.core.string(read evens, concat(call to_str(Int)@std.core.basic(read i), " "))
+        call std/core/string/Str.append(read evens, concat(call std/core/basic/Int.to_str(read i), " "))
       }
       arm#1 (else) {
         break
       }
     }
   }
-  call println(Str)@std.core.console(read __handle~2, concat("7. evens ", drop_mut(read evens)))
+  call std/core/console/Str.println(read __handle~2, concat("7. evens ", drop_mut(read evens)))
 }
 
 union Option<Char>

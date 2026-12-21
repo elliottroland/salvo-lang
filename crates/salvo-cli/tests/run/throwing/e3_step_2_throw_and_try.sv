@@ -4,7 +4,7 @@
 
 //--- throw
 
-import std.throw
+import std/throw/
 
 linear struct FileHandle {
     fd: Int

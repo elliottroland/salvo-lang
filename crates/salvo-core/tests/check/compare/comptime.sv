@@ -54,19 +54,19 @@ struct Q : Full<self> by full {
 struct Reading : Ordered<self> {
     sensor: Str,
     value: Int
+}
 
-    comptime fn cmp(a: Reading, b: Reading) [] -> Int => a, b {
-        [for field in Reading.fields] {
-            [if field.name == "value"] {
-                let c = cmp(b.value, a.value)
-                if c != 0 { return c }
-            } else {
-                let c = cmp(a.[field], b.[field])
-                if c != 0 { return c }
-            }
+comptime fn Reading.cmp(a: Reading, b: Reading) [] -> Int => a, b {
+    [for field in Reading.fields] {
+        [if field.name == "value"] {
+            let c = cmp(b.value, a.value)
+            if c != 0 { return c }
+        } else {
+            let c = cmp(a.[field], b.[field])
+            if c != 0 { return c }
         }
-        return 0
     }
+    return 0
 }
 
 fn probe(a: Reading, b: Reading) [] -> Bool => a, b {
@@ -76,16 +76,16 @@ fn probe(a: Reading, b: Reading) [] -> Bool => a, b {
 // A field no struct has is caught at the declaration.
 struct Misspelled : Ordered<self> {
     sensor: Str
+}
 
-    comptime fn cmp(a: Misspelled, b: Misspelled) [] -> Int => a, b {
-        [for field in Misspelled.fields] {
-            //~ error[comptime-name:unknown-name]
-            [if field.name == "valeu"] {
-                return 0
-            }
+comptime fn Misspelled.cmp(a: Misspelled, b: Misspelled) [] -> Int => a, b {
+    [for field in Misspelled.fields] {
+        //~ error[comptime-name:unknown-name]
+        [if field.name == "valeu"] {
+            return 0
         }
-        return 0
     }
+    return 0
 }
 
 //--- a member returning self is stamped at the clause
@@ -103,13 +103,13 @@ export comptime fn from_strs<T is Struct>(n: Int) [] -> T => n {
     return T { [...for f in T.fields] { [f]: n } }
 }
 // FILE: main.sv
-import decode
+import decode/
 
-struct A : FromStrs<self> by decode {
+struct A : FromStrs<self> by decode/ {
     x: Int
 }
 
-struct B : FromStrs<self> by decode {
+struct B : FromStrs<self> by decode/ {
     y: Int,
     z: Int
 }
@@ -131,13 +131,13 @@ export comptime fn from_strs<T is Struct>(n: Int) [] -> T => n {
     return T { [...for f in T.fields] { [f]: n } }
 }
 // FILE: main.sv
-import decode
+import decode/
 
-struct A : FromStrs<self> by decode {
+struct A : FromStrs<self> by decode/ {
     x: Int
 }
 
-struct B : FromStrs<self> by decode {
+struct B : FromStrs<self> by decode/ {
     y: Int,
     z: Int
 }

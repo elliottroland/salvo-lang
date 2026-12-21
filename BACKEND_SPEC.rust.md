@@ -139,7 +139,7 @@ Conventions:
   emitted file.
   For a library compile (no `main`), a synthetic `lib.rs` carries the
   attributes and mod declarations.
-  * A Salvo module `std.core.console` emits to `std/core/console.rs` and mounts
+  * A Salvo module `std/core/console` emits to `std/core/console.rs` and mounts
     as `pub mod std_core_console` (path parts joined with `_`): Rust module
     paths are flat, and generated code names its items
     `crate::std_core_console::println__Str_`.
@@ -269,7 +269,7 @@ Conventions:
   during M8.) `Any` has no Rust mapping: a value of it reaching emission is a
   codegen error ([backend-never-wrong]).
   * [type-byte] [type-bytes] `Byte`→`u8`, and **`Bytes` is std's platform
-    type over `Vec<u8>`** (`std.core.bytes` re-exports the host's
+    type over `Vec<u8>`** (`std/core/bytes` re-exports the host's
     `pub type Bytes = Vec<u8>;`, [rs-platform-type]): unboxed, with `Mut`
     erasing as it does for every other type here [type-canbe-mut]. The
     buffer class Kotlin has to ship ([kt-bytes]) is simply what this backend
@@ -315,12 +315,12 @@ Conventions:
   low-32-bits `i64`→`i32`).
 * [effect-at] Erased: the IR's call names the effect instance it resolved
   to, and emission is the ordinary member dispatch through that handle.
-* [fn-overload-at] [fn-rename] Both caller-side overrides of overload
-  resolution are **erased**: the IR's call names the declaration, and the
+* [fn-overload-at] The caller-side override of overload
+  resolution is **erased**: the IR's call names the declaration, and the
   emitted path is that declaration's own name [rs-fn-mangling], so Rust has
   nothing to re-resolve.
 * [rs-shadowed-call] A call that reaches past a **local of the same name**
-  (`f@module(...)`, a call whose arguments do not fit an implicit of its name
+  (`module/f(...)`, a call whose arguments do not fit an implicit of its name
   [implicit-resolve-body], an interpolation's `to_str` inside a fn with an
   implicit `to_str`) needs nothing of its own: every call to a declaration is
   spelled as a path (`crate::<mounted module>::f(...)`, `crate::f(...)` for
@@ -619,10 +619,14 @@ Conventions:
 * [type-str] Strings are `String` (owned). Plain string literals emit
   `String::from("...")`; interpolation emits `format!("{}...", args)`, and a
   string of literal parts only folds to one `String::from`.
-* [name-dot] Namespaced names *flatten*: `Environment.Id` emits as
-  `EnvironmentId`, in declarations, references and mangled overload names
-  alike (`rs_ident` is the single funnel, and a dot cannot reach it from
-  any other kind of Salvo name — dots are invalid in Rust identifiers).
+* [name-dot] Namespaced names *flatten*, their segments joined with `_`: `Environment.Id` emits as
+  `Environment_Id`, in declarations, references and mangled overload names alike (`rs_ident` is the single funnel,
+  and a dot cannot reach it from any other kind of Salvo name — dots are invalid in Rust identifiers). Kotlin spells
+  a namespaced fn the same way (`List_get`), so a `platform fn` has one host name on both backends.
+  * Joining with `_` keeps `A.bc` and `Ab.c` apart (`A_bc`, `Ab_c`), which concatenation merged. What it cannot keep
+    apart is a segment that holds an `_` itself: `A_b.c` and `A.b_c` are both `A_b_c`, and a type `Environment_Id`
+    meets `Environment.Id`. The language-level collision ban covers the joined spelling (`name-dot:flattened-collision`),
+    beside the concatenated one that overload mangling uses [fn-emit-name]; run data `names/flatten_distinct.sv`.
   * A nested `pub mod Environment` was rejected: Rust puts modules and
     structs in one *type namespace*, so it collides with
     `pub struct Environment` (E0428 — "`Environment` must be defined only
@@ -630,11 +634,17 @@ Conventions:
     the namespace's name. Flattening is what makes the language-level
     collision ban load-bearing [name-dot].
   * **Any depth, every kind** [mod-namespace]: the same flattening carries a
-    `namespace X { … }` to any depth (`Outer.Inner.Thing` → `OuterInnerThing`)
-    and a namespaced free fn (`Outer.Inner.make` → `OuterInnermake`,
-    declaration and call) — no nesting, no Rust `mod`, just the flat name. So
-    the Rust backend needs nothing namespace-specific; the IR's dotted names
+    `namespace X { … }` to any depth (`Outer.Inner.Thing` → `Outer_Inner_Thing`)
+    and a namespaced free fn (`Outer.Inner.make` → `Outer_Inner_make`, declaration and call) — no nesting, no
+    Rust `mod`, just the flat name. So the Rust backend needs nothing namespace-specific; the IR's dotted names
     flatten as they always have.
+  * **A host function is named by that flat name**: `platform fn List.get` is `List_get` in
+    `platform/std/core/list.rs`, and `constructor fn Map.Mut.new` is `Map_Mut_new`.
+* [rs-intrinsic-key] An `intrinsic fn` is lowered by the arm of `intrinsics::fn_call` that names its **full flat name**
+  and the base type of its first parameter (`("Int.plus", Some("Int"))`, `("List.Mut.new_empty", None)`); there is
+  no fallback to the base name. Two tests per backend pin it: `intrinsic_keys_unique` (no two std declarations share a
+  key, but the one arm std's `encode` and `decode` have in two modules) and `intrinsic_keys_complete` (every
+  non-comptime `intrinsic fn` of std has an arm, but the few the emitter lowers before the table is asked).
 * [type-alias] Aliases are expanded before rendering: the emitter renders the
   IR's types through the alias table (`unalias`), so an alias never reaches
   the output by name.
@@ -1354,7 +1364,7 @@ the blanket rule:
     call and stops with the same text ([proj-disjoint]).
     The form is a block expression, so it stands in a value position as
     well as a statement.
-  * `Disjoint`'s test for an element, `std.core.ref`'s intrinsic
+  * `Disjoint`'s test for an element, `std/core/ref`'s intrinsic
     `disjoint(a, b)`, is `!std::ptr::eq(a, b)` on the two materialized
     references (the `qualifies` callback's `&T` parameters, unchanged).
   * Kotlin needs none of this — objects alias natively, so the handle is the
@@ -1839,11 +1849,11 @@ the blanket rule:
   * **Bounds**: a type parameter is bound as a Salvo fn's is (`Clone`, none
     for `canbe linear`: linearity is erased in Rust, so a program's `canbe
     linear` host `T` may be bound to a borrow and is handed one), except
-    std's runtime's (`std.runtime`'s `erase`, `Slot<T>`, held across
+    std's runtime's (`std/runtime`'s `erase`, `Slot<T>`, held across
     threads), `Send + 'static` (`Shared::host_static`, user decision 5.i,
     2026-11-24, WP-I2). A borrow bound to one of those cannot cross:
     `rs-host-abi:static` (Kotlin runs it), reachable only from std, since
-    `std.runtime` is std's own [mod-std-internal]. A host that erases its
+    `std/runtime` is std's own [mod-std-internal]. A host that erases its
     `T` (`Box<dyn Any>`) is therefore std's runtime's alone.
   * **Locators** answer what the backend answers for a Salvo locator of
     their signature (`platform_loc_body` hands the host's answer on): over a
@@ -2452,7 +2462,7 @@ the blanket rule:
   * **Every occurrence top-level lent** (`T in ?r` or `(T in ?r)?`,
     read-only; `top_slots` with a read-only `top_rep`), no bare `T`
     beside it, none in the result, and every fn value over `T` given not
-    over the union (a fn by name such as std's `eq@std.core.string`; a
+    over the union (a fn by name such as std's `std/core/string/eq`; a
     lambda or a fill the checker typed over the arms keeps the union,
     below; `ModuleEmitter::mixed_borrow`):
     `T` is the element as a projection of no root (`std_core_union::eq::<&str>`,
@@ -2462,7 +2472,7 @@ the blanket rule:
     value is lent as the element, as at any `T := &B`): `&Some(match &u { Free_AB::V1(__a_) => *__a_,
     Free_AB::V2(__a_) => __a_.as_str() })`. Callbacks over
     `T` are over `&B` (`&mut |__a0_: &&str, __a1_: &&str| …`), which is
-    what the checker's choice of `eq@std.core.string` for the inner `?eq`
+    what the checker's choice of `std/core/string/eq` for the inner `?eq`
     means. The arms are the binding's `arms`; where it records none (a
     top-level slot binds `T := Str`, `?r` to the projection arm's roots:
     `eq(u, w)`) or there is no binding (the call a fill for an implicit
@@ -2641,7 +2651,7 @@ the blanket rule:
     `crate::index::salvo_split_ranges`, trapping where they overlap. A
     read-only slice is a borrow, `&[E]`, as any concrete read-only result
     is, and so is a writable one a call answers and the IR drops `Mut` from
-    (`walk(slice(squad), …)` at a read-only `It`, WP-X): lent `&squad[…]`,
+    (`walk(slice_all(squad), …)` at a read-only `It`, WP-X): lent `&squad[…]`,
     so the turbofish's `&[E]` and a lambda reading `squad` beside it agree
     (rustc's E0308 before). **A borrowed array is `&[E]` / `&mut [E]`** wherever an array is
     borrowed (a kept parameter, a `Array<E> in _`, a fn type's parameter;
@@ -2882,8 +2892,8 @@ the blanket rule:
     the same element. The container may be a field path at the call:
     `crate::rotate(&mut team.members, __c11__, __c12__)`. Reported, loudly: an
     anchored argument whose position cannot be computed.
-  * **Maps** (2026-10-08; WP-I2, 2026-11-24): `std.core.map`'s and
-    `std.core.sorted`'s `get` are the by-key locators (platform fns whose
+  * **Maps** (2026-10-08; WP-I2, 2026-11-24): `std/core/map`'s and
+    `std/core/sorted`'s `get` are the by-key locators (platform fns whose
     host answers the position, [rs-host-abi]), and a map position is its
     entry's **slot** (in the map's insertion-ordered slab, the sorted map's
     key order; both host types implement `Index<usize>` / `IndexMut<usize>`
@@ -3824,7 +3834,7 @@ the blanket rule:
     (`__leff0_`): a parameter shadows the enclosing fn's handle rather than
     capturing it.
   * [effect-member-overload] **An effect's member as a value** (an implicit
-    it fills, or `m@E` written at a fn-typed position, R10 D3) is the one
+    it fills, or `E.m` written at a fn-typed position, R10 D3) is the one
     closure that captures a handle: the value carries its handler, so its
     type has no handle parameter, and the IR hands the emitter an ordinary
     `Lambda` calling the member through the captured instance —
@@ -4006,12 +4016,12 @@ the blanket rule:
   * [obligation-by] A member **stamped** by a `by` clause is an ordinary Rust fn
     whose body is the unrolled Salvo: `pub fn eq__Point_Point(a: &crate::Point,
     b: &crate::Point) -> bool` compares `a.x` with `b.x`, then `a.y` with `b.y`.
-    Calls, adapter closures and `cmp = cmp@Point` values all reach it as a
+    Calls, adapter closures and `cmp = Point.cmp` values all reach it as a
     named fn, so nothing in this backend learns the member was not written by
     hand — and it takes part in overload mangling like any other body-bearing
     fn. The identities of a `List` or a tuple [col-hashed-ordered] are Salvo
-    (`eq`/`cmp` in `std.core.list` and `std.core.basic` [op-unique-shape],
-    `hash` in `std.core.compare`), not lowerings; `mix_hash` is Salvo too.
+    (`eq`/`cmp` in `std/core/list` and `std/core/basic` [op-unique-shape],
+    `hash` in `std/core/compare`), not lowerings; `mix_hash` is Salvo too.
   * [cmp-hash-values] `hash` is a block expression holding its own
     `std::hash::DefaultHasher`:
     `{ let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(v), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }`
@@ -4434,7 +4444,8 @@ effects" keeps the history).
   handler `new` runs it: `let mut __s_ = Self { … }; __s_.init(); __s_` — a
   dependent handler's dependencies are its own fields, so `init` is a plain
   method like every other member [rs-handle].
-  `self@Face` lowers to `self.__addr_.expect("an actor's own addr")`; the
+  `self` lowers to `self.__addr_.expect("an actor's own addr")` under each face
+  it is read as (a tuple of them when several are kept); the
   `watch_control` intrinsic builds a `__Priv_{current handler}::Control`
   variant
   (`crate::scheduler::salvo_watch_control((channel).clone(), (sink).clone(), |__n_, __d_| std::boxed::Box::new(…::__Priv_H_::Control(… { id: __n_ as i64 }, __d_)))`),
@@ -4450,7 +4461,7 @@ effects" keeps the history).
   after the faces' enums, `__dispatch_priv_H_` calls the method, `resume`
   rebuilds a `__Priv_H_` for a continuation variant of `__Cont_H_` that names
   a private member, and `decode_reply` covers it by its answer type.
-  `k@self(…)` evaluates the payload once and sends it or runs it inline,
+  `self.k(…)` evaluates the payload once and sends it or runs it inline,
   by whether `__addr_` is set:
   `{ let __s0_ = 1i32; match self.__addr_ { Some(__a_) => crate::scheduler::salvo_send(__a_, std::boxed::Box::new(crate::__Priv_Reporting_::Twice(__s0_))), None => self.twice(__s0_) } };`.
 * [rs-abi] [platform-abi] **The Rust host crate** is `emit_abi`: the ordinary
@@ -4750,7 +4761,7 @@ effects" keeps the history).
   over it, called through their wrappers like any other
   (`crate::std_core_deque::size_platform::<i32>(&dq)`,
   `crate::std_core_deque::remove_first_platform::<i32>(&mut q)`;
-  `deque_of(1, 2)` is `crate::std_core_deque::deque_of__T_TArray_::<i32>(1i32, crate::lent::SalvoArray(vec![2i32]))`).
+  `Deque(1, 2)` is `crate::std_core_deque::Deque_new::<i32>(1i32, crate::lent::SalvoArray(vec![2i32]))`).
 * [rs-collections] The keyed collections are **std's host types**
   (2026-10-06, ROADMAP §0j step 7): `Set<T>`/`Map<K, V>` in
   `lib/platform/std/core/{set,map}.rs`, an insertion-ordered slot vector of
@@ -4895,10 +4906,10 @@ effects" keeps the history).
     params resolve as self fields; state never resolves, the checker confined
     it). A façade send evaluates its payload and sends unconditionally:
     `{ let __s0_ = got; crate::scheduler::salvo_send(self.__addr_, std::boxed::Box::new(crate::__Priv_CyclicRandom_::Advance(__s0_))) };`.
-  * **A servant send** [actor-self-send] — a bare sibling call or `k@self(…)`
+  * **A servant send** [actor-self-send] — a bare sibling call or `self.k(…)`
     in a send member — is the ordinary self-send [rs-actor]:
     `{ let __s0_ = out; match self.__addr_ { Some(__a_) => crate::scheduler::salvo_send(__a_, std::boxed::Box::new(crate::__Priv_Chain_::Relay(__s0_))), None => self.relay(__s0_) } };`.
-    A façade `k@self(…)` lowers exactly as the bare façade send does.
+    A façade `self.k(…)` lowers exactly as the bare façade send does.
   * **The mixed spawn** evaluates ctor args once (`let __c0_ = …;`), clones
     them into the handler, moves them into the façade, reads the mailbox
     bound off the instance, spawns `__Actor_H_`, and answers the façade
@@ -4951,6 +4962,15 @@ effects" keeps the history).
     decision 2026-09-15, D5-b). The alternative — a table in the runtime —
     would have changed `SalvoActor::resume`'s decided signature, and the two
     runtimes are the most exactly-mirrored code in the phase.
+  * [rs-handler-faces] **A method in an effect's namespace is picked per face.** [handler-member-ns] The trait impl of
+    a face takes, for each member, the handler method whose head serves it (`handler_method_serves`: the base name
+    agrees and a prefix names this face's effect), then the parameter match as before. Each trait impl keeps the
+    trait member's name, so `A.close` and `B.close` are two methods of two impls and nothing in the generated text
+    carries the head. A `send fn` member is picked the same way: the actor's and a mixed handler's own enums
+    (`__Cont_H_`, `__Priv_H_`) name a member by `handler_member_key` of its written name (`Counter.bump` is
+    `CounterBump`; a flat `bump` is `Bump`, as before), a parked continuation rebuilds the message of the first face that
+    the member serves, and a flat `send fn` that serves a member of two faces is one continuation answering both. The
+    message enums, codec names and protocol hashes are the effects' own and do not change.
   * **[effect-handler-multi] A handler of several effects is one actor with one
     dispatch function per protocol.** One `impl crate::__Stateful_E_ for H` (or
     `__Stateless_E_`) per face (a member that
@@ -5060,12 +5080,10 @@ effects" keeps the history).
       [fate-lambda] and let this ship without it.
     * A free `send fn` itself needs no special emission: it is an ordinary
       `pub fn` whose parameters are all moved and which returns `()`.
-  * **[actor-pool-fault-sink] `pool(n, sink)`** →
+  * **[actor-pool-fault-sink] `pool_with_sink(n, sink)`** →
     `crate::scheduler::salvo_pool_with_sink(((n) as usize), Some((((sink) as usize), |__reason_| std::boxed::Box::new(crate::std_core_actor::__Msg_Faults_::Faulted(crate::std_core_actor::Fault { reason: __reason_ })))))`. The runtime holds a `String` and cannot
     construct the `Faults` *message* (a generated enum no Salvo fn can name),
-    so the *pool creation site* hands over the constructor. Dispatched on
-    **arity**, since both `pool` overloads take an `Int` first and the
-    intrinsic table's key is the receiver type.
+    so the *pool creation site* hands over the constructor.
   * **[actor-watch] [actor-on-idle] `Exit` and `Idle` are the scheduler's
     own**: it is Salvo and builds both (`erase(Exit { reason })`), so a
     watcher's payload is an ordinary answer and `watch`/`on_idle` hand it only
@@ -5095,7 +5113,7 @@ effects" keeps the history).
     runtime's business, not the emitter's. The `expect` cannot fire: a parking
     handler may only be spawned ([actor-replyto], checked), so its members run
     as activations and `__addr_` was written before the body did.
-  * **`k@self(args)`** evaluates the arguments once and picks by `__addr_`:
+  * **`self.k(args)`** evaluates the arguments once and picks by `__addr_`:
     `{ let __s0_ = …; match self.__addr_ { Some(__a_) => <send of crate::__Msg_E_::K(__s0_)>, None => crate::__Stateful_E_::k(self, __s0_) } }`
     for a face member (the trait by the handler's statefulness), and the
     `__Priv_H_` form with the inherent call `self.k(__s0_)` for a private one

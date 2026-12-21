@@ -68,7 +68,7 @@ fn main() [use] {
 //= 1
 
 //--- lift_by_expected_type
-import std.throw
+import std/throw/
 
 type JsonParseError = UnexpectedEnd | InvalidValue { pos: Int, message: Str }
 
@@ -153,7 +153,7 @@ fn main() [use] {
 //= 15
 
 //--- derived_eq_to_str_hash
-type Token = Done | Word { text: Str, at: Int } : ToStr<self> by auto, Eq<self> by auto, Hashed<self> by auto
+type Token = Done | Word { text: Str, at: Int } : ToStr<self> by auto/, Eq<self> by auto/, Hashed<self> by auto/
 
 fn main() [use] {
     use StdConsole()
@@ -177,7 +177,7 @@ fn main() [use] {
 //= Done
 
 //--- wire_roundtrip
-import std.codec
+import std/codec/
 
 type Cmd = Stop | Move { dx: Int, dy: Int }
 
@@ -266,9 +266,9 @@ fn main() [use] {
 //= 4
 
 //--- a_literal_with_no_expected_type_is_the_arm_type
-import std.throw.Throw
+import std/throw/Throw
 
-type JsonParseError = UnexpectedEnd | InvalidValue { pos: Int, message: Str } : ToStr<self> by auto, Eq<self> by auto
+type JsonParseError = UnexpectedEnd | InvalidValue { pos: Int, message: Str } : ToStr<self> by auto/, Eq<self> by auto/
 
 fn raise(e: JsonParseError.InvalidValue) [Throw<JsonParseError>] -> None {
     throw(e)

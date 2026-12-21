@@ -9,19 +9,19 @@ struct A { x: Int }
 struct B { x: Int }
 struct C { y: Int }
 
-fn f(a: A) [] -> Int {
+fn A.f(a: A) [] -> Int {
     return a.x
 }
 
-fn f(b: B) [] -> Int {
+fn B.f(b: B) [] -> Int {
     return b.x
 }
 
-fn add(a: A, n: Int) [] -> Int {
+fn A.add(a: A, n: Int) [] -> Int {
     return a.x + n
 }
 
-fn add(b: B, n: Int) [] -> Int {
+fn B.add(b: B, n: Int) [] -> Int {
     return b.x - n
 }
 

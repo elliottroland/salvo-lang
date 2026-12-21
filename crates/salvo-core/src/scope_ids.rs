@@ -11,7 +11,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
-use salvo_syntax::ast::{EffectAliasDecl, EffectDecl, FnDecl, FnsDecl, HandlerDecl, Item, Module, OverPartsDecl, QualifierDecl, RefnDecl, RenameDecl, StructDecl, TypeDecl};
+use salvo_syntax::ast::{EffectAliasDecl, EffectDecl, FnDecl, FnsDecl, HandlerDecl, Item, Module, OverPartsDecl, QualifierDecl, RefnDecl, StructDecl, TypeDecl};
 use salvo_syntax::Span;
 
 use crate::decl_id::{DeclId, DeclIndex};
@@ -28,7 +28,7 @@ pub struct FnEntryId {
 }
 
 /// [`ModuleScope`] by declaration id. Field for field the same, except that a
-/// declaration is its id, a top-level refinement or rename is the module
+/// declaration is its id, a top-level refinement is the module
 /// whose ones the scope takes (they have no id), and a definition site is
 /// the declaration whose name it is (its span is read from the program the
 /// view is over, which may have numbered it again).
@@ -44,8 +44,6 @@ pub struct ScopeIds {
     pub qualifiers: HashMap<&'static str, Vec<DeclId>>,
     /// The modules whose top-level refinements the scope takes, in order.
     pub refn_modules: Vec<&'static ModulePath>,
-    /// The modules whose `rename fn`s the scope takes, in order.
-    pub rename_modules: Vec<&'static ModulePath>,
     pub type_aliases: HashMap<&'static str, DeclId>,
     pub effect_aliases: HashMap<&'static str, (DeclId, usize)>,
     pub over_parts: HashMap<&'static str, (DeclId, usize)>,
@@ -162,9 +160,9 @@ impl Addrs {
 
 impl ScopeIds {
     /// The ids of `scope`, a scope of the program `addrs` was built over.
-    /// `refn_modules` and `rename_modules` say where its refinements and
-    /// renames came from, which the pointer scope does not record.
-    pub fn of(scope: &ModuleScope<'_>, addrs: &Addrs, refn_modules: &[&ModulePath], rename_modules: &[&ModulePath]) -> ScopeIds {
+    /// `refn_modules` says where its refinements came from, which the
+    /// pointer scope does not record.
+    pub fn of(scope: &ModuleScope<'_>, addrs: &Addrs, refn_modules: &[&ModulePath]) -> ScopeIds {
         with_pool(|pool| {
             let names = |m: &HashMap<&str, usize>, pool: &mut Pool| m.iter().map(|(k, v)| (pool.name(k), *v)).collect();
             fn ids<T>(m: &HashMap<&str, &T>, addrs: &Addrs, pool: &mut Pool) -> HashMap<&'static str, DeclId> {
@@ -187,7 +185,6 @@ impl ScopeIds {
                 handlers: ids(&scope.handlers, addrs, pool),
                 qualifiers: scope.qualifiers.iter().map(|(k, qs)| (pool.name(k), qs.iter().map(|q| addrs.id(*q)).collect())).collect(),
                 refn_modules: refn_modules.iter().map(|m| pool.module(m)).collect(),
-                rename_modules: rename_modules.iter().map(|m| pool.module(m)).collect(),
                 type_aliases: ids(&scope.type_aliases, addrs, pool),
                 effect_aliases: scope.effect_aliases.iter().map(|(k, (a, f))| (pool.name(k), (addrs.id(*a), *f))).collect(),
                 over_parts: scope.over_parts.iter().map(|(k, (o, f))| (pool.name(k), (addrs.id(*o), *f))).collect(),
@@ -235,7 +232,6 @@ impl ScopeIds {
             handlers: map(&self.handlers, |id| decls.handler(id)),
             qualifiers: self.qualifiers.iter().map(|(k, qs)| (*k as &'p str, qs.iter().map(|q| decls.qualifier(*q)).collect())).collect(),
             refns: self.refn_modules.iter().flat_map(|m| decls.refns(m)).collect(),
-            renames: self.rename_modules.iter().flat_map(|m| decls.renames(m)).collect(),
             type_aliases: map(&self.type_aliases, |id| decls.type_decl(id)),
             effect_aliases: self.effect_aliases.iter().map(|(k, (a, f))| (*k as &'p str, (decls.effect_alias(*a), *f))).collect(),
             over_parts: self.over_parts.iter().map(|(k, (o, f))| (*k as &'p str, (decls.over_parts(*o), *f))).collect(),
@@ -249,34 +245,33 @@ impl ScopeIds {
             name_origins: self.name_origins.iter().map(|(k, ms)| (*k as &'p str, ms.iter().map(|m| *m as &'p ModulePath).collect())).collect(),
             modules: self.modules.iter().map(|m| *m as &'p ModulePath).collect(),
             def_sites: self.def_sites.iter().map(|(k, id)| (*k as &'p str, decls.def_site(*id))).collect(),
+            reach_tails: Default::default(),
+            ctor_owners: Default::default(),
         }
     }
 }
 
 /// [decl-id] One program's declarations by id, for [`ScopeIds::view`]: the
-/// AST behind each id, and each module's refinements and renames.
+/// AST behind each id, and each module's refinements.
 pub struct Decls<'d, 'p> {
     index: &'d DeclIndex,
     modules: Vec<&'p Module>,
     refns: HashMap<&'p ModulePath, Vec<&'p RefnDecl>>,
-    renames: HashMap<&'p ModulePath, Vec<&'p RenameDecl>>,
 }
 
 impl<'d, 'p> Decls<'d, 'p> {
     pub fn new<M: std::borrow::Borrow<Module>>(index: &'d DeclIndex, files: &'p [SourceFile], modules: &'p [M]) -> Decls<'d, 'p> {
         let modules: Vec<&'p Module> = modules.iter().map(|m| m.borrow()).collect();
         let mut refns: HashMap<&'p ModulePath, Vec<&'p RefnDecl>> = HashMap::new();
-        let mut renames: HashMap<&'p ModulePath, Vec<&'p RenameDecl>> = HashMap::new();
         for (file, module) in files.iter().zip(&modules) {
             for item in &module.items {
                 match item {
                     Item::Refn(r) => refns.entry(&file.module).or_default().push(r),
-                    Item::Rename(r) => renames.entry(&file.module).or_default().push(r),
                     _ => {}
                 }
             }
         }
-        Decls { index, modules, refns, renames }
+        Decls { index, modules, refns }
     }
 
     fn item(&self, id: DeclId) -> &'p Item {
@@ -360,10 +355,6 @@ impl<'d, 'p> Decls<'d, 'p> {
         self.refns.get(module).cloned().unwrap_or_default()
     }
 
-    fn renames(&self, module: &ModulePath) -> Vec<&'p RenameDecl> {
-        self.renames.get(module).cloned().unwrap_or_default()
-    }
-
     /// Where the name of `id` is written, in this program.
     fn def_site(&self, id: DeclId) -> DefSite {
         let loc = self.index.loc(id).unwrap_or_else(|| panic!("[decl-id] `{id}` in scope is not declared in this program"));
@@ -425,9 +416,6 @@ pub fn same(a: &ModuleScope<'_>, b: &ModuleScope<'_>) -> Result<(), String> {
     }
     if a.refns.len() != b.refns.len() || a.refns.iter().zip(&b.refns).any(|(x, y)| !std::ptr::eq(*x, *y)) {
         return Err("refns differ".to_string());
-    }
-    if a.renames.len() != b.renames.len() || a.renames.iter().zip(&b.renames).any(|(x, y)| !std::ptr::eq(*x, *y)) {
-        return Err("renames differ".to_string());
     }
     ptrs("type_aliases", &a.type_aliases, &b.type_aliases)?;
     let aliases = |x: &HashMap<&str, (&EffectAliasDecl, usize)>, y: &HashMap<&str, (&EffectAliasDecl, usize)>| {

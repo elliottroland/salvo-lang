@@ -1,6 +1,6 @@
 // [actor-group] The `in GROUP` clause of a spawn: the group must be of one
 // of the spawn's faces, and must be a group handle at all.
-import std.net
+import std/net/
 
 actor effect Ping { send fn ping() }
 actor effect Pong { send fn pong() }

@@ -28,7 +28,7 @@ export fn f(x: Positive Str) -> None {
 // FILE: quals.sv
 export qualifier Fancy for Int
 // FILE: other.sv
-import quals.Fancy
+import quals/Fancy
 
 //~ error[qual-ctor-same-file:other-file]
 fn make() -> +Fancy Int {
@@ -96,7 +96,7 @@ export fn pos() [] -> Pos Int {
     return pos()
 }
 // FILE: main.sv
-import a.pos
+import a/pos
 
 qualifier Pos for Int {
     fn qualifies(n: Int) -> Bool {

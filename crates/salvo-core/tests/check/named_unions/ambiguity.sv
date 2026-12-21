@@ -17,7 +17,7 @@ export struct Tri {
 export type Round = Circle | Square | Tri
 
 // FILE: main.sv
-import shapes
+import shapes/
 
 type Flat = Circle | Square
 
@@ -48,7 +48,7 @@ export struct Tri {
 export type Round = Circle | Square | Tri
 
 // FILE: main.sv
-import shapes
+import shapes/
 
 fn all_three(s: Circle | Square | Tri) -> Int {
     return 1

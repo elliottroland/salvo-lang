@@ -42,7 +42,7 @@ fn main() [use] {
 //--- a_module_at_a_runtime_files_path_is_refused
 // Module `wire` would be emitted as `wire.kt`, the runtime's codec file.
 //~ refused[backend-derived-names:runtime-file]
-import wire
+import wire/
 
 fn main() [use] {
     use StdConsole()
@@ -57,7 +57,7 @@ export fn hi() -> Str {
 // Module `tuples.tuple4` would be emitted as `tuples/tuple4.kt`, which is the
 // runtime's `tuples/Tuple4.kt` on a file system that ignores case.
 //~ refused[backend-derived-names:runtime-file]
-import tuples.tuple4
+import tuples/tuple4/
 
 fn main() [use] {
     use StdConsole()

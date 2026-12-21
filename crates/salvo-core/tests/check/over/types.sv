@@ -8,8 +8,8 @@ struct Txt { value: Str }
 struct Nul {}
 type Json = Num | Txt | Nul
 
-fn read(j: Json) [] -> Int { return 1 }
-fn read(s: Str) [] -> Str { return "s" }
+fn Json.read(j: Json) [] -> Int { return 1 }
+fn Str.read(s: Str) [] -> Str { return "s" }
 
 fn leaves(u: Json | Str) [] -> Int | Str {
     let v = read(u) over Json | Str

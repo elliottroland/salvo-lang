@@ -84,7 +84,7 @@ fun lex(args: List<String>): List<Token> {
 }
 
 fun isNumber(a: String): Boolean {
-    val first: Char? = salvo.std.core.string.charAtPlatform_(a, 1)
+    val first: Char? = salvo.std.core.string.Str_char_at_platform_(a, 1)
     if ((first == null)) {
         return false
     }
@@ -92,7 +92,7 @@ fun isNumber(a: String): Boolean {
     if (salvo.std.args.lex.isDigit(firstSome)) {
         return true
     }
-    val second: Char? = salvo.std.core.string.charAtPlatform_(a, 2)
+    val second: Char? = salvo.std.core.string.Str_char_at_platform_(a, 2)
     if (((firstSome == '.') && (second != null))) {
         val secondSome: Char = second!!
         return salvo.std.args.lex.isDigit(secondSome)

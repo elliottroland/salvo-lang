@@ -1,7 +1,7 @@
 // [test-file] The tests of module `fs`, which takes paths as `Path`s [fs-path-type].
 
-import std.fs.mem
-import std.fs.path
+import std/fs/mem/
+import std/fs/path/
 
 test "a Path reaches the filesystem without spelling its text" {
     use MemFs()

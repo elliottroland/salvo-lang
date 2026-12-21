@@ -6,8 +6,8 @@
 //!
 //! - over the heap declarations and their prelude: a local named in a type's
 //!   slot (also warned unused, and the annotation mismatch); an unknown
-//!   identity, an unknown `cmp@Nothing` selector and a partial type-argument
-//!   list were each reported twice until 2026-10-30, and are asserted exact;
+//!   identity and a partial type-argument list were each reported twice until
+//!   2026-10-30, and are asserted exact;
 //! - over the prelude: a slot in a fn's `<…>` (two errors), and a bare value
 //!   two provenance arms accept (`type-union:no-arm`, "no arm accepts", beside
 //!   the return mismatch);
@@ -30,27 +30,27 @@ const STD_PRELUDE: &str = concat!(
     "export intrinsic type List<T> canbe Mut\n",
     "export fns Ordered<T> {\n    fn cmp(a: T, b: T) -> Int\n}\n",
     "export fns Eq<T> {\n    fn eq(a: T, b: T) -> Bool\n}\n",
-    "export intrinsic fn cmp(a: Int, b: Int) [] -> Int => a, b\n",
-    "export intrinsic fn cmp(a: Str, b: Str) [] -> Int => a, b\n",
-    "export intrinsic fn eq(a: Int, b: Int) [] -> Bool => a, b\n",
-    "export intrinsic fn Mut List<T>(...elems: Array<T>) [] -> Mut List<T>\n",
+    "export intrinsic fn Int.cmp(a: Int, b: Int) [] -> Int => a, b\n",
+    "export intrinsic fn Str.cmp(a: Str, b: Str) [] -> Int => a, b\n",
+    "export intrinsic fn Int.eq(a: Int, b: Int) [] -> Bool => a, b\n",
+    "export intrinsic constructor fn List.Mut.new_empty<T>() [] -> Mut List<T>\n",
     "export intrinsic fn add<T>(list: Mut List<T>, elem: T) [] -> None => list: Mut, !elem\n",
     "export intrinsic fn size<T>(list: List<T>) [] -> Int => list\n",
 ),
     // [op-equality] [op-order] What the comparison operators call.
-    "export intrinsic fn eq(a: Long, b: Long) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Str, b: Str) [] -> Bool => a, b\n",
-    "export intrinsic fn cmp(a: Long, b: Long) [] -> Int => a, b\n",
+    "export intrinsic fn Long.eq(a: Long, b: Long) [] -> Bool => a, b\n",
+    "export intrinsic fn Bool.eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
+    "export intrinsic fn Str.eq(a: Str, b: Str) [] -> Bool => a, b\n",
+    "export intrinsic fn Long.cmp(a: Long, b: Long) [] -> Int => a, b\n",
     // [op-arith] [op-pow] What the arithmetic operators call.
-    "export intrinsic fn plus(a: Int, b: Int) [] -> Int => a, b\n",
-    "export intrinsic fn plus(a: Long, b: Long) [] -> Long => a, b\n",
-    "export intrinsic fn minus(a: Int, b: Int) [] -> Int => a, b\n",
-    "export intrinsic fn minus(a: Long, b: Long) [] -> Long => a, b\n",
-    "export intrinsic fn times(a: Int, b: Int) [] -> Int => a, b\n",
-    "export intrinsic fn times(a: Long, b: Long) [] -> Long => a, b\n",
-    "export intrinsic fn divide(a: Int, b: Int) [] -> Int => a, b\n",
-    "export intrinsic fn divide(a: Long, b: Long) [] -> Long => a, b\n",
+    "export intrinsic fn Int.plus(a: Int, b: Int) [] -> Int => a, b\n",
+    "export intrinsic fn Long.plus(a: Long, b: Long) [] -> Long => a, b\n",
+    "export intrinsic fn Int.minus(a: Int, b: Int) [] -> Int => a, b\n",
+    "export intrinsic fn Long.minus(a: Long, b: Long) [] -> Long => a, b\n",
+    "export intrinsic fn Int.times(a: Int, b: Int) [] -> Int => a, b\n",
+    "export intrinsic fn Long.times(a: Long, b: Long) [] -> Long => a, b\n",
+    "export intrinsic fn Int.divide(a: Int, b: Int) [] -> Int => a, b\n",
+    "export intrinsic fn Long.divide(a: Long, b: Long) [] -> Long => a, b\n",
 );
 
 /// The user code every test shares: a struct with a canonical ordering
@@ -175,9 +175,9 @@ fn errors_in(files: &[(&str, &str)]) -> Vec<&'static str> {
 fn a_local_is_not_an_identity() {
     let errs = errors_with_heap(
         r#"
-import heap.Person
-import heap.Heap
-import heap.by_name
+import heap/Person
+import heap/Heap
+import heap/by_name
 
 fn run() [] -> Int {
     let mine = by_name
@@ -198,8 +198,8 @@ fn run() [] -> Int {
 fn an_unknown_identity_is_reported() {
     let errs = errors_with_heap(
         r#"
-import heap.Person
-import heap.Heap
+import heap/Person
+import heap/Heap
 
 fn run(h: Heap<Person>(nowhere) Mut List<Person>) [] -> Int => h {
     return 0
@@ -213,34 +213,13 @@ fn run(h: Heap<Person>(nowhere) Mut List<Person>) [] -> Int => h {
     );
 }
 
-/// `cmp@Person` names the canonical [fn-attached]; `cmp@Nothing` names
-/// nowhere, and the error says where one would live.
-#[test]
-fn a_selector_must_name_a_declaration() {
-    let errs = errors_with_heap(
-        r#"
-import heap.Person
-import heap.Heap
-
-fn run(h: Heap<Person>(cmp@Nothing) Mut List<Person>) [] -> Int => h {
-    return 0
-}
-"#,
-    );
-    // Once (twice until 2026-10-30, ROADMAP 0ar).
-    assert!(
-        errs == ["fn-attached:no-identity-on-type"],
-        "expected the selector error: {errs:?}"
-    );
-}
-
 /// [qual-value-arg] Type generics are all-or-none at a use site: a partial
 /// list is an error naming the rule and the block.
 #[test]
 fn type_arguments_are_all_or_none() {
     let errs = errors_with_heap(
         r#"
-import heap
+import heap/
 struct Person { age: Int }
 fn by_age(a: Person, b: Person) [] -> Int => a, b {
     return a.age - b.age

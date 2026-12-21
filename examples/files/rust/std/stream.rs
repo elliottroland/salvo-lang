@@ -112,7 +112,7 @@ pub fn to_str(kind: &crate::std_stream::StreamError) -> String {
         let mut kind_streamfailed = match &kind { crate::std_stream::StreamError::StreamFailed(__v_) => __v_, _ => unreachable!() };
         return format!("stream failed: {}: {}", kind_streamfailed.source, kind_streamfailed.message);
     } else {
-        panic!("salvo: unhandled union arm at std.stream:136:5");
+        panic!("salvo: unhandled union arm at std/stream:136:5");
     };
 }
 
@@ -197,28 +197,28 @@ impl<T: Clone + 'static + crate::wire::__Wire_, E: Clone + 'static + crate::wire
     }
 }
 
-pub fn close__Packet_(streams_: &crate::std_stream::Streams, mut p: crate::std_stream::Packet) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
+pub fn Packet_close(streams_: &crate::std_stream::Streams, mut p: crate::std_stream::Packet) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
     let mut __destructured__1_: crate::std_stream::Packet = p;
     let mut bytes: crate::std_core_bytes::Bytes = __destructured__1_.bytes;
     let mut stream: crate::std_stream::InStream = __destructured__1_.stream;
-    return streams_.close__InStream_(stream);
+    return streams_.in_close(stream);
 }
 
 pub trait __Stateless_Streams_: Send + Sync {
     fn read_line(&self, s: &crate::std_stream::InStream) -> Option<String>;
     fn read_all(&self, s: &crate::std_stream::InStream) -> crate::std_core_result::Result<String, crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
     fn read_bytes(&self, s: &crate::std_stream::InStream, max: i32) -> crate::std_core_result::Result<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
-    fn read_to__InStream_Bytes_Int_(&self, s: &crate::std_stream::InStream, buf: &mut crate::std_core_bytes::Bytes, max: i32) -> crate::std_core_result::Result<i32, crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
-    fn read_to__InStream_Str_(&self, s: &crate::std_stream::InStream, buf: &mut String) -> crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
+    fn read_to_bytes(&self, s: &crate::std_stream::InStream, buf: &mut crate::std_core_bytes::Bytes, max: i32) -> crate::std_core_result::Result<i32, crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
+    fn read_to_str(&self, s: &crate::std_stream::InStream, buf: &mut String) -> crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
     fn read_line_to(&self, s: &crate::std_stream::InStream, buf: &mut String) -> bool;
-    fn position__InStream_(&self, s: &crate::std_stream::InStream) -> i64;
-    fn close__InStream_(&self, s: crate::std_stream::InStream) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
+    fn in_position(&self, s: &crate::std_stream::InStream) -> i64;
+    fn in_close(&self, s: crate::std_stream::InStream) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
     fn write(&self, s: &crate::std_stream::OutStream, text: &str) -> i64;
     fn write_line(&self, s: &crate::std_stream::OutStream, text: &str) -> i64;
     fn write_bytes(&self, s: &crate::std_stream::OutStream, data: &crate::std_core_bytes::Bytes) -> i64;
-    fn position__OutStream_(&self, s: &crate::std_stream::OutStream) -> i64;
+    fn out_position(&self, s: &crate::std_stream::OutStream) -> i64;
     fn flush(&self, s: &crate::std_stream::OutStream) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
-    fn close__OutStream_(&self, s: crate::std_stream::OutStream) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
+    fn out_close(&self, s: crate::std_stream::OutStream) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
     fn receive(&self, s: crate::std_stream::InStream, reply: crate::scheduler::SalvoReply);
     fn from_bytes(&self, data: crate::std_core_bytes::Bytes) -> crate::std_stream::InStream;
 }
@@ -227,17 +227,17 @@ pub trait __Stateful_Streams_: Send {
     fn read_line(&mut self, s: &crate::std_stream::InStream) -> Option<String>;
     fn read_all(&mut self, s: &crate::std_stream::InStream) -> crate::std_core_result::Result<String, crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
     fn read_bytes(&mut self, s: &crate::std_stream::InStream, max: i32) -> crate::std_core_result::Result<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
-    fn read_to__InStream_Bytes_Int_(&mut self, s: &crate::std_stream::InStream, buf: &mut crate::std_core_bytes::Bytes, max: i32) -> crate::std_core_result::Result<i32, crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
-    fn read_to__InStream_Str_(&mut self, s: &crate::std_stream::InStream, buf: &mut String) -> crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
+    fn read_to_bytes(&mut self, s: &crate::std_stream::InStream, buf: &mut crate::std_core_bytes::Bytes, max: i32) -> crate::std_core_result::Result<i32, crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
+    fn read_to_str(&mut self, s: &crate::std_stream::InStream, buf: &mut String) -> crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
     fn read_line_to(&mut self, s: &crate::std_stream::InStream, buf: &mut String) -> bool;
-    fn position__InStream_(&mut self, s: &crate::std_stream::InStream) -> i64;
-    fn close__InStream_(&mut self, s: crate::std_stream::InStream) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
+    fn in_position(&mut self, s: &crate::std_stream::InStream) -> i64;
+    fn in_close(&mut self, s: crate::std_stream::InStream) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
     fn write(&mut self, s: &crate::std_stream::OutStream, text: &str) -> i64;
     fn write_line(&mut self, s: &crate::std_stream::OutStream, text: &str) -> i64;
     fn write_bytes(&mut self, s: &crate::std_stream::OutStream, data: &crate::std_core_bytes::Bytes) -> i64;
-    fn position__OutStream_(&mut self, s: &crate::std_stream::OutStream) -> i64;
+    fn out_position(&mut self, s: &crate::std_stream::OutStream) -> i64;
     fn flush(&mut self, s: &crate::std_stream::OutStream) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
-    fn close__OutStream_(&mut self, s: crate::std_stream::OutStream) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
+    fn out_close(&mut self, s: crate::std_stream::OutStream) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>>;
     fn receive(&mut self, s: crate::std_stream::InStream, reply: crate::scheduler::SalvoReply);
     fn from_bytes(&mut self, data: crate::std_core_bytes::Bytes) -> crate::std_stream::InStream;
 }
@@ -291,16 +291,16 @@ impl Streams {
             __Inner_Streams_::Locked(h) => h.lock().unwrap().read_bytes(s, max),
         }
     }
-    pub fn read_to__InStream_Bytes_Int_(&self, s: &crate::std_stream::InStream, buf: &mut crate::std_core_bytes::Bytes, max: i32) -> crate::std_core_result::Result<i32, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
+    pub fn read_to_bytes(&self, s: &crate::std_stream::InStream, buf: &mut crate::std_core_bytes::Bytes, max: i32) -> crate::std_core_result::Result<i32, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
         match &self.inner {
-            __Inner_Streams_::Shared(h) => h.read_to__InStream_Bytes_Int_(s, buf, max),
-            __Inner_Streams_::Locked(h) => h.lock().unwrap().read_to__InStream_Bytes_Int_(s, buf, max),
+            __Inner_Streams_::Shared(h) => h.read_to_bytes(s, buf, max),
+            __Inner_Streams_::Locked(h) => h.lock().unwrap().read_to_bytes(s, buf, max),
         }
     }
-    pub fn read_to__InStream_Str_(&self, s: &crate::std_stream::InStream, buf: &mut String) -> crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
+    pub fn read_to_str(&self, s: &crate::std_stream::InStream, buf: &mut String) -> crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
         match &self.inner {
-            __Inner_Streams_::Shared(h) => h.read_to__InStream_Str_(s, buf),
-            __Inner_Streams_::Locked(h) => h.lock().unwrap().read_to__InStream_Str_(s, buf),
+            __Inner_Streams_::Shared(h) => h.read_to_str(s, buf),
+            __Inner_Streams_::Locked(h) => h.lock().unwrap().read_to_str(s, buf),
         }
     }
     pub fn read_line_to(&self, s: &crate::std_stream::InStream, buf: &mut String) -> bool {
@@ -309,16 +309,16 @@ impl Streams {
             __Inner_Streams_::Locked(h) => h.lock().unwrap().read_line_to(s, buf),
         }
     }
-    pub fn position__InStream_(&self, s: &crate::std_stream::InStream) -> i64 {
+    pub fn in_position(&self, s: &crate::std_stream::InStream) -> i64 {
         match &self.inner {
-            __Inner_Streams_::Shared(h) => h.position__InStream_(s),
-            __Inner_Streams_::Locked(h) => h.lock().unwrap().position__InStream_(s),
+            __Inner_Streams_::Shared(h) => h.in_position(s),
+            __Inner_Streams_::Locked(h) => h.lock().unwrap().in_position(s),
         }
     }
-    pub fn close__InStream_(&self, s: crate::std_stream::InStream) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
+    pub fn in_close(&self, s: crate::std_stream::InStream) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
         match &self.inner {
-            __Inner_Streams_::Shared(h) => h.close__InStream_(s),
-            __Inner_Streams_::Locked(h) => h.lock().unwrap().close__InStream_(s),
+            __Inner_Streams_::Shared(h) => h.in_close(s),
+            __Inner_Streams_::Locked(h) => h.lock().unwrap().in_close(s),
         }
     }
     pub fn write(&self, s: &crate::std_stream::OutStream, text: &str) -> i64 {
@@ -339,10 +339,10 @@ impl Streams {
             __Inner_Streams_::Locked(h) => h.lock().unwrap().write_bytes(s, data),
         }
     }
-    pub fn position__OutStream_(&self, s: &crate::std_stream::OutStream) -> i64 {
+    pub fn out_position(&self, s: &crate::std_stream::OutStream) -> i64 {
         match &self.inner {
-            __Inner_Streams_::Shared(h) => h.position__OutStream_(s),
-            __Inner_Streams_::Locked(h) => h.lock().unwrap().position__OutStream_(s),
+            __Inner_Streams_::Shared(h) => h.out_position(s),
+            __Inner_Streams_::Locked(h) => h.lock().unwrap().out_position(s),
         }
     }
     pub fn flush(&self, s: &crate::std_stream::OutStream) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
@@ -351,10 +351,10 @@ impl Streams {
             __Inner_Streams_::Locked(h) => h.lock().unwrap().flush(s),
         }
     }
-    pub fn close__OutStream_(&self, s: crate::std_stream::OutStream) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
+    pub fn out_close(&self, s: crate::std_stream::OutStream) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
         match &self.inner {
-            __Inner_Streams_::Shared(h) => h.close__OutStream_(s),
-            __Inner_Streams_::Locked(h) => h.lock().unwrap().close__OutStream_(s),
+            __Inner_Streams_::Shared(h) => h.out_close(s),
+            __Inner_Streams_::Locked(h) => h.lock().unwrap().out_close(s),
         }
     }
     pub fn receive(&self, s: crate::std_stream::InStream, reply: crate::scheduler::SalvoReply) {
@@ -386,7 +386,7 @@ pub fn pipe_step(streams_: &crate::std_stream::Streams, mut to: crate::std_strea
         streams_.receive(stream, ({ let __e0_ = streams_.clone(); let __c0_ = to; let __c1_ = done; let __c2_ = i64::wrapping_add(moved, written); crate::scheduler::salvo_mint_task(crate::scheduler::salvo_current_pool(), std::boxed::Box::new(move |__v_| crate::std_stream::pipe_step(&__e0_, __c0_, __c1_, __c2_, *__v_.downcast::<crate::std_stream::Read<crate::std_stream::Packet, crate::std_core_checked::Checked<crate::std_stream::StreamError>>>().expect("the awaited answer"))), (|_| None)) }));
     } else if matches!(got, crate::std_stream::Read::End(_)) {
         let mut got__2_ = match &got { crate::std_stream::Read::End(__v_) => __v_, _ => unreachable!() };
-        let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.close__OutStream_(to);
+        let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.out_close(to);
         if matches!(closed, crate::std_core_result::Result::Ok(_)) {
             let mut closed__3_ = match &closed { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>>>(done, crate::std_core_result::Result::Ok(moved));
@@ -394,22 +394,22 @@ pub fn pipe_step(streams_: &crate::std_stream::Streams, mut to: crate::std_strea
             let mut closed__4_ = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>>>(done, crate::std_core_result::Result::Err(closed__4_));
         } else {
-            panic!("salvo: unhandled union arm at std.stream:386:13");
+            panic!("salvo: unhandled union arm at std/stream:386:13");
         };
     } else if matches!(got, crate::std_stream::Read::Err(_)) {
         let mut got__5_ = match got { crate::std_stream::Read::Err(__v_) => __v_, _ => unreachable!() };
-        let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.close__OutStream_(to);
+        let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.out_close(to);
         if matches!(closed, crate::std_core_result::Result::Ok(_)) {
             let mut closed__6_ = match &closed { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         } else if matches!(closed, crate::std_core_result::Result::Err(_)) {
             let mut closed_err = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             crate::std_core_checked::ignore::<crate::std_stream::StreamError>(closed_err);
         } else {
-            panic!("salvo: unhandled union arm at std.stream:397:13");
+            panic!("salvo: unhandled union arm at std/stream:397:13");
         };
         crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>>>(done, crate::std_core_result::Result::Err(got__5_));
     } else {
-        panic!("salvo: unhandled union arm at std.stream:378:5");
+        panic!("salvo: unhandled union arm at std/stream:378:5");
     };
 }
 
@@ -423,7 +423,7 @@ pub fn lines(mut s: crate::std_stream::InStream) -> crate::std_stream::Lines {
     return crate::std_stream::Lines { s: s };
 }
 
-pub fn next__Lines_(streams_: &crate::std_stream::Streams, p: &mut crate::std_stream::Lines) -> Option<String> {
+pub fn Lines_next(streams_: &crate::std_stream::Streams, p: &mut crate::std_stream::Lines) -> Option<String> {
     let mut line: Option<String> = streams_.read_line(&p.s);
     return if line.is_some() {
         let mut line__1_ = line.unwrap();
@@ -431,12 +431,12 @@ pub fn next__Lines_(streams_: &crate::std_stream::Streams, p: &mut crate::std_st
     } else if line.is_none() {
         return None;
     } else {
-        panic!("salvo: unhandled union arm at std.stream:454:5");
+        panic!("salvo: unhandled union arm at std/stream:454:5");
     };
 }
 
-pub fn close__Lines_(streams_: &crate::std_stream::Streams, mut p: crate::std_stream::Lines) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
-    return streams_.close__InStream_(p.s);
+pub fn Lines_close(streams_: &crate::std_stream::Streams, mut p: crate::std_stream::Lines) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
+    return streams_.in_close(p.s);
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -450,7 +450,7 @@ pub fn chunks(mut s: crate::std_stream::InStream, mut size: i32) -> crate::std_s
     return crate::std_stream::Chunks { s: s, size: size };
 }
 
-pub fn next__Chunks_(streams_: &crate::std_stream::Streams, p: &mut crate::std_stream::Chunks) -> Option<crate::std_core_bytes::Bytes> {
+pub fn Chunks_next(streams_: &crate::std_stream::Streams, p: &mut crate::std_stream::Chunks) -> Option<crate::std_core_bytes::Bytes> {
     let mut got: crate::std_core_result::Result<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.read_bytes(&p.s, p.size);
     return if matches!(got, crate::std_core_result::Result::Err(_)) {
         let mut got_err = match got { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
@@ -464,12 +464,12 @@ pub fn next__Chunks_(streams_: &crate::std_stream::Streams, p: &mut crate::std_s
         };
         return Some(data);
     } else {
-        panic!("salvo: unhandled union arm at std.stream:521:5");
+        panic!("salvo: unhandled union arm at std/stream:521:5");
     };
 }
 
-pub fn close__Chunks_(streams_: &crate::std_stream::Streams, mut p: crate::std_stream::Chunks) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
-    return streams_.close__InStream_(p.s);
+pub fn Chunks_close(streams_: &crate::std_stream::Streams, mut p: crate::std_stream::Chunks) -> crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
+    return streams_.in_close(p.s);
 }
 
 pub fn stream_chunk_size() -> i32 {
@@ -483,7 +483,7 @@ pub fn fill_from(streams_: &crate::std_stream::Streams, s: &crate::std_stream::I
         if !(reading) {
             break;
         };
-        let mut got: crate::std_core_result::Result<i32, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.read_to__InStream_Bytes_Int_(s, &mut *buf, crate::std_stream::stream_chunk_size());
+        let mut got: crate::std_core_result::Result<i32, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.read_to_bytes(s, &mut *buf, crate::std_stream::stream_chunk_size());
         if matches!(got, crate::std_core_result::Result::Err(_)) {
             let mut got__1_ = match got { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(got__1_);
@@ -495,7 +495,7 @@ pub fn fill_from(streams_: &crate::std_stream::Streams, s: &crate::std_stream::I
                 reading = false;
             };
         } else {
-            panic!("salvo: unhandled union arm at std.stream:584:9");
+            panic!("salvo: unhandled union arm at std/stream:584:9");
         };
     }
     return crate::std_core_result::Result::Ok(total);
@@ -510,7 +510,7 @@ pub fn copy_stream(streams_: &crate::std_stream::Streams, s: &crate::std_stream:
             break;
         };
         crate::std_core_bytes::clear_platform_(&mut buf);
-        let mut got: crate::std_core_result::Result<i32, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.read_to__InStream_Bytes_Int_(s, &mut buf, crate::std_stream::stream_chunk_size());
+        let mut got: crate::std_core_result::Result<i32, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.read_to_bytes(s, &mut buf, crate::std_stream::stream_chunk_size());
         if matches!(got, crate::std_core_result::Result::Err(_)) {
             let mut got__1_ = match got { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Err(got__1_);
@@ -523,7 +523,7 @@ pub fn copy_stream(streams_: &crate::std_stream::Streams, s: &crate::std_stream:
                 total = i64::wrapping_add(total, streams_.write_bytes(w, &buf));
             };
         } else {
-            panic!("salvo: unhandled union arm at std.stream:616:9");
+            panic!("salvo: unhandled union arm at std/stream:616:9");
         };
     }
     return crate::std_core_result::Result::Ok(total);
@@ -555,7 +555,7 @@ pub fn read_int(streams_: &crate::std_stream::Streams, s: &crate::std_stream::In
         let mut r__2_ = match r { crate::std_stream::Read::Err(__v_) => __v_, _ => unreachable!() };
         return crate::std_stream::Read::Err(r__2_);
     } else {
-        panic!("salvo: unhandled union arm at std.stream:703:5");
+        panic!("salvo: unhandled union arm at std/stream:703:5");
     };
 }
 
@@ -593,10 +593,10 @@ pub fn read_value<T: crate::lent::Own>(streams_: &crate::std_stream::Streams, s:
             let mut value = v.unwrap();
             return crate::std_stream::Read::Ok(value);
         } else {
-            panic!("salvo: unhandled union arm at std.stream:783:13");
+            panic!("salvo: unhandled union arm at std/stream:783:13");
         }
     } else {
-        panic!("salvo: unhandled union arm at std.stream:776:5");
+        panic!("salvo: unhandled union arm at std/stream:776:5");
     };
 }
 
@@ -628,7 +628,7 @@ pub fn fixed_bytes(mut v: i64, mut width: i32) -> crate::std_core_bytes::Bytes {
                 let mut __kept1_ = __pick1_.unwrap();
                 __kept1_
             } else {
-                panic!("salvo: unreachable at std.stream:835:34")
+                panic!("salvo: unreachable at std/stream:835:34")
             }
         });
         j = i32::wrapping_sub(j, 1i32);
@@ -657,7 +657,7 @@ pub fn read_fixed(streams_: &crate::std_stream::Streams, s: &crate::std_stream::
                 let mut __kept2_ = __pick2_.unwrap();
                 __kept2_
             } else {
-                panic!("salvo: unreachable at std.stream:859:56")
+                panic!("salvo: unreachable at std/stream:859:56")
             }
         }) as i32)) as i64);
         if (first >= 128i64) {
@@ -675,13 +675,13 @@ pub fn read_fixed(streams_: &crate::std_stream::Streams, s: &crate::std_stream::
                     let mut __kept3_ = __pick3_.unwrap();
                     __kept3_
                 } else {
-                    panic!("salvo: unreachable at std.stream:866:63")
+                    panic!("salvo: unreachable at std/stream:866:63")
                 }
             }) as i32)) as i64));
             i = i32::wrapping_add(i, 1i32);
         }
         return crate::std_stream::Read::Ok(v);
     } else {
-        panic!("salvo: unhandled union arm at std.stream:844:5");
+        panic!("salvo: unhandled union arm at std/stream:844:5");
     };
 }

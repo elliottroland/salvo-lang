@@ -11,9 +11,9 @@ struct Person {
     pair: (Str, Int),
     nested: (Int, (Str, Int)),
     home: Address
-
-    fn to_json(t: Person) -> Str by to_json
 }
+
+fn Person.to_json(t: Person) -> Str by to_json
 
 struct Address {
     city: Str,
@@ -23,19 +23,19 @@ struct Address {
 comptime fn to_json<T is Struct>(t: T) -> Str {
     let json = Mut Str("{")
     [for field in T.fields] {
-        json.append@string("\"${field.name}\": ")
+        json.(string/append)("\"${field.name}\": ")
         [when field.type.kind] {
-            is Struct { json.append@string([to_json(t.[field])]) }
-            is Tuple { json.append@string([to_json(t.[field])]) }
-            is Opaque { json.append@string(to_json@[site](t.[field])) }
-            is Union { json.append@string("?") }
-            is FnType { json.append@string("?") }
+            is Struct { json.(string/append)([to_json(t.[field])]) }
+            is Tuple { json.(string/append)([to_json(t.[field])]) }
+            is Opaque { json.(string/append)([site]/to_json(t.[field])) }
+            is Union { json.(string/append)("?") }
+            is FnType { json.(string/append)("?") }
         }
         [if !field.last] {
-            json.append@string(", ")
+            json.(string/append)(", ")
         }
     }
-    json.append@string("}")
+    json.(string/append)("}")
     return json
 }
 
@@ -45,26 +45,26 @@ comptime fn to_json<T is Tuple>(t: T) -> Str {
         [when index.type.kind] {
             is Tuple {
                 let x: [index.type] = t.[index]
-                json.append@string([to_json(x)])
+                json.(string/append)([to_json(x)])
             }
-            is Opaque { json.append@string(to_json@[site](t.[index])) }
-            is Struct { json.append@string([to_json(t.[index])]) }
-            is Union { json.append@string("?") }
-            is FnType { json.append@string("?") }
+            is Opaque { json.(string/append)([site]/to_json(t.[index])) }
+            is Struct { json.(string/append)([to_json(t.[index])]) }
+            is Union { json.(string/append)("?") }
+            is FnType { json.(string/append)("?") }
         }
         [if !index.last] {
-            json.append@string(", ")
+            json.(string/append)(", ")
         }
     }
-    json.append@string("]")
+    json.(string/append)("]")
     return json
 }
 
-fn to_json(str: Str) -> Str {
+fn Str.to_json(str: Str) -> Str {
     return "\"${str}\""
 }
 
-fn to_json(num: Int) -> Str {
+fn Int.to_json(num: Int) -> Str {
     return num.to_str()
 }
 
@@ -95,28 +95,28 @@ struct Branch {
 struct Doc {
     title: Str,
     root: Tree
-
-    fn to_json(t: Doc) -> Str by to_json
 }
+
+fn Doc.to_json(t: Doc) -> Str by to_json
 
 fn to_json(t: Tree) -> Str by to_json
 
 comptime fn to_json<T is Struct>(t: T) -> Str {
     let json = Mut Str("{")
     [for field in T.fields] {
-        json.append@string("\"${field.name}\": ")
+        json.(string/append)("\"${field.name}\": ")
         [when field.type.kind] {
-            is Union { json.append@string([to_json(t.[field])]) }
-            is Opaque { json.append@string(to_json@[site](t.[field])) }
-            is Struct { json.append@string([to_json(t.[field])]) }
-            is Tuple { json.append@string([to_json(t.[field])]) }
-            is FnType { json.append@string("?") }
+            is Union { json.(string/append)([to_json(t.[field])]) }
+            is Opaque { json.(string/append)([site]/to_json(t.[field])) }
+            is Struct { json.(string/append)([to_json(t.[field])]) }
+            is Tuple { json.(string/append)([to_json(t.[field])]) }
+            is FnType { json.(string/append)("?") }
         }
         [if !field.last] {
-            json.append@string(", ")
+            json.(string/append)(", ")
         }
     }
-    json.append@string("}")
+    json.(string/append)("}")
     return json
 }
 
@@ -128,15 +128,15 @@ comptime fn to_json<T is Union>(t: T) -> Str {
     }
 }
 
-fn to_json(num: Int) -> Str {
+fn Int.to_json(num: Int) -> Str {
     return num.to_str()
 }
 
-fn to_json(str: Str) -> Str {
+fn Str.to_json(str: Str) -> Str {
     return "\"${str}\""
 }
 
-fn to_json<T>(xs: List<T>, ?to_json: (x: T) -> Str) -> Str {
+fn List.to_json<T>(xs: List<T>, ?to_json: (x: T) -> Str) -> Str {
     let out = Mut Str("[")
     let i = 0
     for x in xs {
@@ -163,22 +163,22 @@ fn main() [use] -> None {
 
 //--- site_means_the_outer_stamp_site
 // The nested template lives in another module than the outer one, and the
-// `to_json` overloads only where the `by` is written: `to_json@[site]` in the
+// `to_json` overloads only where the `by` is written: `[site]/to_json` in the
 // nested template is that site's, however deep the nesting.
-import json
+import json/
 
 struct Point {
     name: Str,
     pos: (Int, Str)
-
-    fn to_json(p: Point) -> Str by to_json@json
 }
 
-fn to_json(str: Str) -> Str {
+fn Point.to_json(p: Point) -> Str by json/to_json
+
+fn Str.to_json(str: Str) -> Str {
     return "'${str}'"
 }
 
-fn to_json(num: Int) -> Str {
+fn Int.to_json(num: Int) -> Str {
     return "#${num}"
 }
 
@@ -187,36 +187,36 @@ fn main() [use] -> None {
     println(Point { name: "p", pos: (3, "x") }.to_json())
 }
 // FILE: json.sv
-import tuples
+import tuples/
 
 export comptime fn to_json<T is Struct>(p: T) -> Str {
     let json = Mut Str("{")
     [for field in T.fields] {
-        json.append@string("\"${field.name}\": ")
+        json.(string/append)("\"${field.name}\": ")
         [when field.type.kind] {
-            is Tuple { json.append@string([to_json@tuples(p.[field])]) }
-            is Opaque { json.append@string(to_json@[site](p.[field])) }
-            is Struct { json.append@string("?") }
-            is Union { json.append@string("?") }
-            is FnType { json.append@string("?") }
+            is Tuple { json.(string/append)([tuples/to_json(p.[field])]) }
+            is Opaque { json.(string/append)([site]/to_json(p.[field])) }
+            is Struct { json.(string/append)("?") }
+            is Union { json.(string/append)("?") }
+            is FnType { json.(string/append)("?") }
         }
         [if !field.last] {
-            json.append@string(", ")
+            json.(string/append)(", ")
         }
     }
-    json.append@string("}")
+    json.(string/append)("}")
     return json
 }
 // FILE: tuples.sv
 export comptime fn to_json<T is Tuple>(t: T) -> Str {
     let json = Mut Str("[")
     [for index in T.indices] {
-        json.append@string(to_json@[site](t.[index]))
+        json.(string/append)([site]/to_json(t.[index]))
         [if !index.last] {
-            json.append@string(", ")
+            json.(string/append)(", ")
         }
     }
-    json.append@string("]")
+    json.(string/append)("]")
     return json
 }
 //= stdout

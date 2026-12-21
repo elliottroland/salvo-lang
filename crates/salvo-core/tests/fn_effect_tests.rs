@@ -31,9 +31,9 @@ const STD_PRELUDE: &str = concat!(
      export intrinsic fn copy<T>(value: T) [] -> T => value\n\
      export fns Next<It, T> {\n    fn next(it: Mut It) -> T? => it: Mut\n}\n",
     // [op-equality] [op-order] What the comparison operators call.
-    "export intrinsic fn eq(a: Int, b: Int) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Str, b: Str) [] -> Bool => a, b\n",
+    "export intrinsic fn Int.eq(a: Int, b: Int) [] -> Bool => a, b\n",
+    "export intrinsic fn Bool.eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
+    "export intrinsic fn Str.eq(a: Str, b: Str) [] -> Bool => a, b\n",
     "export intrinsic fn cmp(a: Int, b: Int) [] -> Int => a, b\n",
 );
 

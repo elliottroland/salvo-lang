@@ -1,12 +1,12 @@
 use crate::std_runtime::Dyn;
 use crate::std_time::Fired;
+use crate::std_core_list::List_get_platform_;
 use crate::std_runtime::Parker;
 use crate::std_time::Tick;
 use crate::std_core_list::add_platform_;
 use crate::std_runtime::body_of_platform_;
 use crate::std_core_list::drain;
 use crate::std_runtime::drop_dyn_platform_;
-use crate::std_core_list::get_platform_;
 use crate::std_runtime::main_pool;
 use crate::std_runtime::mint_task_on;
 use crate::std_runtime::now_nanos;
@@ -172,12 +172,12 @@ impl crate::std_runtime_timers::__Stateful_DeadlineTable_ for Deadlines {
                 break;
             };
             if ({
-                let mut __pick1_: Option<i64> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&self.ats, i);
+                let mut __pick1_: Option<i64> = crate::std_core_list::List_get_platform_::<_, crate::seq::Stored>(&self.ats, i);
                 if __pick1_.is_some() {
                     let mut __kept1_ = __pick1_.unwrap();
                     __kept1_
                 } else {
-                    panic!("salvo: unreachable at std.runtime.timers:120:32")
+                    panic!("salvo: unreachable at std/runtime/timers:120:32")
                 }
             } <= now) {
                 let mut _at: Option<i64> = crate::std_core_list::remove_at_platform_::<i64>(&mut self.ats, i);
@@ -314,7 +314,7 @@ impl crate::std_runtime_timers::__Stateless_Wheel_ for Wheeling {
                 crate::std_runtime::park_nanos_platform_(&crate::std_runtime::this_parker_platform_(), wait);
             };
         }
-        panic!("salvo: unreachable at std.runtime.timers:172:9");
+        panic!("salvo: unreachable at std/runtime/timers:172:9");
     }
 }
 
@@ -396,11 +396,11 @@ pub fn reset_timers() {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct WheelRun {
+pub struct Wheel_Run {
 }
-crate::lent::lent_by_clone!([] WheelRun);
+crate::lent::lent_by_clone!([] Wheel_Run);
 
-impl crate::wire::__Wire_ for WheelRun {
+impl crate::wire::__Wire_ for Wheel_Run {
     fn __name_() -> String {
         "Wheel.Run".to_string()
     }

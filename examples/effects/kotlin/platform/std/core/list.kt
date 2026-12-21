@@ -12,7 +12,7 @@ fun <T> each(list: List<T>): Iterable<T> = list
 // [kt-option-box] A generic `T?` is built with `salvo.some`: an element that is itself `None`
 // (a `List<Int?>`'s) is a box, so it stays apart from the absent element.
 @Suppress("UNCHECKED_CAST")
-fun <T> get(list: List<T>, index: Int): T? = if (index >= 0 && index < list.size) salvo.some(list[index]) as T? else null
+fun <T> List_get(list: List<T>, index: Int): T? = if (index >= 0 && index < list.size) salvo.some(list[index]) as T? else null
 
 // [col-idx] The total read: the index was proven in range, and the element is
 // answered as it is, so a stored `null` stays a value.

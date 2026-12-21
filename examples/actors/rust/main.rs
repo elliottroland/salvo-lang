@@ -62,14 +62,14 @@ pub mod platform_std_runtime_routing;
 #[path = "platform/std/runtime.rs"]
 pub mod platform_std_runtime;
 
+use crate::std_core_deque::Deque_Mut_new_empty;
 use crate::std_core_actor::Exit;
-use crate::std_core_list::List;
+use crate::std_core_list::List_get_platform_;
+use crate::std_core_list::List_new_empty;
+use crate::std_core_console::Str_println;
 use crate::std_core_deque::add_last_platform_;
 use crate::std_core_deque::drain;
-use crate::std_core_list::get_platform_;
-use crate::std_core_deque::mut_deque_of;
 use crate::std_core_actor::pool;
-use crate::std_core_console::println__Str_;
 use crate::std_core_deque::remove_first_platform_;
 use crate::std_core_string::size_platform_;
 use crate::std_core_actor::watch;
@@ -408,7 +408,7 @@ impl Desking {
     pub fn new(room: i32) -> Self {
         Self {
             room: room.clone(),
-            waiting: crate::std_core_deque::mut_deque_of::<crate::scheduler::SalvoReply>(),
+            waiting: crate::std_core_deque::Deque_Mut_new_empty::<crate::scheduler::SalvoReply>(),
             __mailbox_capacity_: room,
             __addr_: None,
             __parked_: std::collections::HashMap::new()
@@ -434,7 +434,7 @@ impl crate::__Stateful_Desk_ for Desking {
         crate::std_core_deque::drain::<crate::scheduler::SalvoReply, ()>(&(), std::mem::take(&mut self.waiting), &mut |mut __leff0_, mut r| {
             crate::scheduler::salvo_reply_wire::<String>(r, format!("closed: {}", reason))
         });
-        self.waiting = crate::std_core_deque::mut_deque_of::<crate::scheduler::SalvoReply>();
+        self.waiting = crate::std_core_deque::Deque_Mut_new_empty::<crate::scheduler::SalvoReply>();
     }
 }
 
@@ -549,9 +549,9 @@ impl Breaking {
 
 impl crate::__Stateless_Fragile_ for Breaking {
     fn crash(&self) {
-        let mut empty: Vec<i32> = crate::std_core_list::List::<i32>();
+        let mut empty: Vec<i32> = crate::std_core_list::List_new_empty::<i32>();
         let mut boom: i32 = {
-            let mut __pick1_: Option<i32> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&empty, 7i32);
+            let mut __pick1_: Option<i32> = crate::std_core_list::List_get_platform_::<_, crate::seq::Stored>(&empty, 7i32);
             if __pick1_.is_some() {
                 let mut __kept1_ = __pick1_.unwrap();
                 __kept1_
@@ -614,7 +614,7 @@ pub fn main() {
         crate::scheduler::salvo_send_wire(counter, crate::__Msg_Counter_::Total(out), crate::__PROTO_Counter_);
         *crate::scheduler::salvo_wait(__wid_).downcast::<i32>().expect("the awaited answer")
     };
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("1. counter total is {}", sum));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("1. counter total is {}", sum));
     let mut ledger: usize = ({ let __h_ = crate::Bookkeeping::new(crate::Counter::shared(crate::__Stub_Counter_::new(counter))); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(workers, __cap_ as usize, std::boxed::Box::new(crate::__Actor_Bookkeeping_::new(__h_)), crate::__DECODE_Bookkeeping_); __a_ });
     let mut line: String = {
         let (mut out, __wid_) = crate::scheduler::salvo_waiter();
@@ -622,7 +622,7 @@ pub fn main() {
         crate::scheduler::salvo_send_wire(ledger, crate::__Msg_Ledger_::Report(String::from("counter"), out), crate::__PROTO_Ledger_);
         *crate::scheduler::salvo_wait(__wid_).downcast::<String>().expect("the awaited answer")
     };
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("3. ledger says {}", line));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("3. ledger says {}", line));
     let mut desk: usize = ({ let __h_ = crate::Desking::new(8i32); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(workers, __cap_ as usize, std::boxed::Box::new(crate::__Actor_Desking_::new(__h_)), crate::__DECODE_Desking_); __a_ });
     let mut first: String = {
         let (mut a, __wid_) = crate::scheduler::salvo_waiter();
@@ -636,10 +636,10 @@ pub fn main() {
             crate::scheduler::salvo_send_wire(desk, crate::__Msg_Desk_::CloseUp(String::from("end of day")), crate::__PROTO_Desk_);
             *crate::scheduler::salvo_wait(__wid_).downcast::<String>().expect("the awaited answer")
         };
-        crate::std_core_console::println__Str_(&__handle__2_, &format!("4. second waiter got: {}", second));
+        crate::std_core_console::Str_println(&__handle__2_, &format!("4. second waiter got: {}", second));
         *crate::scheduler::salvo_wait(__wid_).downcast::<String>().expect("the awaited answer")
     };
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("4. first waiter got: {}", first));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("4. first waiter got: {}", first));
     let mut fragile: usize = ({ let __h_ = crate::Breaking::new(); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(workers, __cap_ as usize, std::boxed::Box::new(crate::__Actor_Breaking_::new(__h_)), crate::__DECODE_Breaking_); __a_ });
     let mut exit: crate::std_core_actor::Exit = {
         let (mut gone, __wid_) = crate::scheduler::salvo_waiter();
@@ -648,7 +648,7 @@ pub fn main() {
         crate::scheduler::salvo_send_wire(fragile, crate::__Msg_Fragile_::Crash, crate::__PROTO_Fragile_);
         *crate::scheduler::salvo_wait(__wid_).downcast::<crate::std_core_actor::Exit>().expect("the awaited answer")
     };
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("5. it died with a reason: {}", (crate::std_core_string::size_platform_(&exit.reason) > 0i32)));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("5. it died with a reason: {}", (crate::std_core_string::size_platform_(&exit.reason) > 0i32)));
     crate::scheduler::salvo_send_wire(fragile, crate::__Msg_Fragile_::Crash, crate::__PROTO_Fragile_);
     let mut __use__3_: crate::Counting = crate::Counting::new();
     let __handle__4_ = crate::Counter::locked(__use__3_);
@@ -660,7 +660,7 @@ pub fn main() {
         __handle__4_.total(out);
         *crate::scheduler::salvo_wait(__wid_).downcast::<i32>().expect("the awaited answer")
     };
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("6. inline total is {}", inline));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("6. inline total is {}", inline));
     let mut solo: usize = crate::std_core_actor::pool(1i32);
     let mut mine: usize = ({ let __h_ = crate::Counting::new(); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(solo, __cap_ as usize, std::boxed::Box::new(crate::__Actor_Counting_::new(__h_)), crate::__DECODE_Counting_); __a_ });
     crate::scheduler::salvo_send_wire(mine, crate::__Msg_Counter_::Bump(6i32), crate::__PROTO_Counter_);
@@ -670,24 +670,24 @@ pub fn main() {
         crate::scheduler::salvo_send_wire(mine, crate::__Msg_Counter_::Total(out), crate::__PROTO_Counter_);
         *crate::scheduler::salvo_wait(__wid_).downcast::<i32>().expect("the awaited answer")
     };
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("7. the solo pool's own actor totalled {}", local));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("7. the solo pool's own actor totalled {}", local));
     let mut line8: String = {
         let (mut out, __wid_) = crate::scheduler::salvo_waiter();
         crate::scheduler::salvo_waiter_decoder(__wid_, (|__b_: &[u8]| crate::wire::salvo_decode::<String>(__b_).map(|__v_| std::boxed::Box::new(__v_) as crate::scheduler::SalvoMsg)));
         crate::report_line(mine, String::from("the counter"), out);
         *crate::scheduler::salvo_wait(__wid_).downcast::<String>().expect("the awaited answer")
     };
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("8. {}", line8));
-    crate::std_core_console::println__Str_(&__handle__2_, &String::from("done"));
+    crate::std_core_console::Str_println(&__handle__2_, &format!("8. {}", line8));
+    crate::std_core_console::Str_println(&__handle__2_, &String::from("done"));
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct CounterBump {
+pub struct Counter_Bump {
     pub n: i32,
 }
-crate::lent::lent_by_clone!([] CounterBump);
+crate::lent::lent_by_clone!([] Counter_Bump);
 
-impl crate::wire::__Wire_ for CounterBump {
+impl crate::wire::__Wire_ for Counter_Bump {
     fn __name_() -> String {
         "Counter.Bump§main".to_string()
     }
@@ -701,12 +701,12 @@ impl crate::wire::__Wire_ for CounterBump {
     }
 }
 
-pub struct CounterTotal {
+pub struct Counter_Total {
     pub out: crate::scheduler::SalvoReply,
 }
-crate::lent::lent_by_ref!([] CounterTotal);
+crate::lent::lent_by_ref!([] Counter_Total);
 
-impl std::fmt::Debug for CounterTotal {
+impl std::fmt::Debug for Counter_Total {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Counter.Total")
             .field("out", &"<opaque>")
@@ -714,7 +714,7 @@ impl std::fmt::Debug for CounterTotal {
     }
 }
 
-impl crate::wire::__Wire_ for CounterTotal {
+impl crate::wire::__Wire_ for Counter_Total {
     fn __name_() -> String {
         "Counter.Total§main".to_string()
     }
@@ -728,13 +728,13 @@ impl crate::wire::__Wire_ for CounterTotal {
     }
 }
 
-pub struct LedgerReport {
+pub struct Ledger_Report {
     pub label: String,
     pub out: crate::scheduler::SalvoReply,
 }
-crate::lent::lent_by_ref!([] LedgerReport);
+crate::lent::lent_by_ref!([] Ledger_Report);
 
-impl std::fmt::Debug for LedgerReport {
+impl std::fmt::Debug for Ledger_Report {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Ledger.Report")
             .field("label", &self.label)
@@ -743,7 +743,7 @@ impl std::fmt::Debug for LedgerReport {
     }
 }
 
-impl crate::wire::__Wire_ for LedgerReport {
+impl crate::wire::__Wire_ for Ledger_Report {
     fn __name_() -> String {
         "Ledger.Report§main".to_string()
     }
@@ -759,14 +759,14 @@ impl crate::wire::__Wire_ for LedgerReport {
     }
 }
 
-pub struct LedgerReported {
+pub struct Ledger_Reported {
     pub label: String,
     pub out: crate::scheduler::SalvoReply,
     pub total: i32,
 }
-crate::lent::lent_by_ref!([] LedgerReported);
+crate::lent::lent_by_ref!([] Ledger_Reported);
 
-impl std::fmt::Debug for LedgerReported {
+impl std::fmt::Debug for Ledger_Reported {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Ledger.Reported")
             .field("label", &self.label)
@@ -776,7 +776,7 @@ impl std::fmt::Debug for LedgerReported {
     }
 }
 
-impl crate::wire::__Wire_ for LedgerReported {
+impl crate::wire::__Wire_ for Ledger_Reported {
     fn __name_() -> String {
         "Ledger.Reported§main".to_string()
     }
@@ -794,12 +794,12 @@ impl crate::wire::__Wire_ for LedgerReported {
     }
 }
 
-pub struct DeskTicket {
+pub struct Desk_Ticket {
     pub out: crate::scheduler::SalvoReply,
 }
-crate::lent::lent_by_ref!([] DeskTicket);
+crate::lent::lent_by_ref!([] Desk_Ticket);
 
-impl std::fmt::Debug for DeskTicket {
+impl std::fmt::Debug for Desk_Ticket {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Desk.Ticket")
             .field("out", &"<opaque>")
@@ -807,7 +807,7 @@ impl std::fmt::Debug for DeskTicket {
     }
 }
 
-impl crate::wire::__Wire_ for DeskTicket {
+impl crate::wire::__Wire_ for Desk_Ticket {
     fn __name_() -> String {
         "Desk.Ticket§main".to_string()
     }
@@ -822,12 +822,12 @@ impl crate::wire::__Wire_ for DeskTicket {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct DeskServe {
+pub struct Desk_Serve {
     pub name: String,
 }
-crate::lent::lent_by_clone!([] DeskServe);
+crate::lent::lent_by_clone!([] Desk_Serve);
 
-impl crate::wire::__Wire_ for DeskServe {
+impl crate::wire::__Wire_ for Desk_Serve {
     fn __name_() -> String {
         "Desk.Serve§main".to_string()
     }
@@ -842,12 +842,12 @@ impl crate::wire::__Wire_ for DeskServe {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct DeskCloseUp {
+pub struct Desk_CloseUp {
     pub reason: String,
 }
-crate::lent::lent_by_clone!([] DeskCloseUp);
+crate::lent::lent_by_clone!([] Desk_CloseUp);
 
-impl crate::wire::__Wire_ for DeskCloseUp {
+impl crate::wire::__Wire_ for Desk_CloseUp {
     fn __name_() -> String {
         "Desk.CloseUp§main".to_string()
     }
@@ -862,11 +862,11 @@ impl crate::wire::__Wire_ for DeskCloseUp {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct FragileCrash {
+pub struct Fragile_Crash {
 }
-crate::lent::lent_by_clone!([] FragileCrash);
+crate::lent::lent_by_clone!([] Fragile_Crash);
 
-impl crate::wire::__Wire_ for FragileCrash {
+impl crate::wire::__Wire_ for Fragile_Crash {
     fn __name_() -> String {
         "Fragile.Crash§main".to_string()
     }

@@ -98,7 +98,7 @@ fn ueach<It canbe linear, T, [E]>(it: Mut It, f: (x: Mut T) [E] -> None, ?Next<I
     }
 }
 
-fn ueach<T, [E]>(list: List<Mut T>, f: (x: Mut T) [E] -> None) [E] -> None => list, f {
+fn List.ueach<T, [E]>(list: List<Mut T>, f: (x: Mut T) [E] -> None) [E] -> None => list, f {
     for x in list {
         f(x)
     }
@@ -110,7 +110,7 @@ fn main() [use] {
     let hurt = filter(squad, (q) -> q.hp < 5)
     ueach(uiter(hurt), (p) -> { p.hp = 1 })
     //~ emits: &mut |__p0_, __p1_| { let __s_ = crate::next(&mut (*__p1_)); match __s_ { Some(__e_) => Some(*__e_), None => None } }
-    //~ emits: crate::ueach__It_Fn_::<crate::UIter<'_, usize>, usize, ()>(
+    //~ emits: crate::ueach::<crate::UIter<'_, usize>, usize, ()>(
 }
 
 //--- an_unslotted_consumer_over_a_walk_of_an_owned_list_takes_its_borrows
@@ -144,7 +144,7 @@ fn ureduce<It canbe linear, T, A, [E]>(it: Mut It, init: A, f: (A, T) [E] -> A, 
     return acc
 }
 
-fn ureduce<T, A, [E]>(list: List<T>, init: A, f: (A, T) [E] -> A) -> A => list, f, !init {
+fn List.ureduce<T, A, [E]>(list: List<T>, init: A, f: (A, T) [E] -> A) -> A => list, f, !init {
     let acc = init
     for x in list {
         acc = f(acc, x)
@@ -156,7 +156,7 @@ fn main() [use] {
     use StdConsole()
     let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 7 })
     println("${ureduce(uiter(squad), 0, (a, q) -> a + q.hp)}")
-    //~ emits: crate::ureduce__It_A_Fn_::<crate::UIter<'_, crate::Player>, &crate::Player, i32, ()>(
+    //~ emits: crate::ureduce::<crate::UIter<'_, crate::Player>, &crate::Player, i32, ()>(
 }
 
 //--- an_unslotted_list_of_places_over_positions_is_copied_flat
@@ -192,7 +192,7 @@ fn ufilter<It canbe linear, T, [E]>(it: Mut It, keep: (T) [E] -> Bool, ?Next<It,
     return out
 }
 
-fn ufilter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<T in list> => list, keep {
+fn List.ufilter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<T in list> => list, keep {
     let out: Mut List<T in list> = Mut List()
     for x in list {
         if keep(x) {
@@ -207,7 +207,7 @@ fn main() [use] {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 7 })
     let hurt = filter(squad, (q) -> q.hp < 5)
     let kept = ufilter(hurt, (q) -> q.hp < 5)
-    //~ emits: crate::ufilter__List_Fn_::<usize, ()>(
+    //~ emits: crate::List_ufilter::<usize, ()>(
     //~ emits: .into_iter().copied().collect::<Vec<usize>>()
     for p in kept { p.hp = 100 }
 }
@@ -273,7 +273,7 @@ fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     return elem
 }
 
-fn ufirst<T>(list: List<T>) -> (T in list)? => list {
+fn List.ufirst<T>(list: List<T>) -> (T in list)? => list {
     return get(list, 0)
 }
 

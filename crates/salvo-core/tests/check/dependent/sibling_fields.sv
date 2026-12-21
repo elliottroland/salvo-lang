@@ -6,11 +6,11 @@
 
 // A total read beside an optional one, ranked by the claim as std's
 // `char_at` pair is.
-fn read_char(str: Str, index: Int) [] -> Char? => str, index {
+fn Str.read_char(str: Str, index: Int) [] -> Char? => str, index {
     return char_at(str, index)
 }
 
-fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
+fn Idx.read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
     let c = read_char(str, index :: Int)
     assert!(c is Char)
     let Some c_some = c

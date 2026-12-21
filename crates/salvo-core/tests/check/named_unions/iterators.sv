@@ -7,7 +7,7 @@ struct Countdown : Next<self, Int> canbe Mut {
     at: Int
 }
 
-fn next(c: Mut Countdown) [] -> Int? => c: Mut {
+fn Countdown.next(c: Mut Countdown) [] -> Int? => c: Mut {
     if c.at <= 0 {
         return None
     }
@@ -19,7 +19,7 @@ struct Holes : Next<self, Int?> canbe Mut {
     at: Int
 }
 
-fn next(h: Mut Holes) [] -> Int?? => h: Mut {
+fn Holes.next(h: Mut Holes) [] -> Int?? => h: Mut {
     if h.at >= 3 {
         return None
     }

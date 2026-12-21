@@ -21,15 +21,15 @@
 // - [RestrictedFs] (`std.fs.restricted`), which wraps either of them and
 //   confines the code under it to one directory.
 //
-// Each lives in its own module, so `import std.fs` brings this surface and
-// nothing else; [Path] comes from `import std.fs.path`, and a program that
-// names `InStream` or `StreamError` imports `std.stream`.
+// Each lives in its own module, so `import std/fs/` brings this surface and
+// nothing else; [Path] comes from `import std/fs/path/`, and a program that
+// names `InStream` or `StreamError` imports `std/stream/`.
 //
 // ```
-// import std.fs
-// import std.fs.path
-// import std.fs.host
-// import std.stream.host
+// import std/fs/
+// import std/fs/path/
+// import std/fs/host/
+// import std/stream/host/
 //
 // fn count_lines(name: Str) [Fs] -> Int => name {
 //     let all = read_lines(path(name))
@@ -61,9 +61,9 @@
 // starts empty and touches no disk:
 //
 // ```
-// import std.fs
-// import std.fs.path
-// import std.fs.mem
+// import std/fs/
+// import std/fs/path/
+// import std/fs/mem/
 //
 // test "a written file reads back" {
 //     use MemFs()
@@ -114,8 +114,8 @@
 // in nobody's signature. The one-shots are ordinary Salvo over `Fs` and
 // `Streams` members, so a double that fakes both fakes them too.
 
-import std.fs.path
-import std.stream
+import std/fs/path/
+import std/stream/
 
 // ===== errors =====
 
@@ -258,9 +258,9 @@ export struct FileInfo {
 // included.
 //
 // ```
-// import std.fs
-// import std.fs.path
-// import std.stream
+// import std/fs/
+// import std/fs/path/
+// import std/stream/
 //
 // fn first_line(file: Path) [Fs] -> Str? => file {
 //     let opened = open_read(file)
@@ -271,7 +271,7 @@ export struct FileInfo {
 //         }
 //         is Ok s {
 //             let line = read_line(s)
-//             let closed = close(s)
+//             let closed = in_close(s)
 //             if closed is Err closed_err {
 //                 ignore(closed_err)
 //             }
@@ -315,9 +315,9 @@ export effect Fs [Streams] {
 // once; [read_lines] reads every line in one call.
 //
 // ```
-// import std.fs
-// import std.fs.path
-// import std.stream
+// import std/fs/
+// import std/fs/path/
+// import std/stream/
 //
 // fn longest(file: Path) [Fs] -> Int => file {
 //     let opened = open_lines(file)
@@ -362,9 +362,9 @@ export fn open_lines(path: Path) [Fs] -> Result<Mut Lines, Checked<FsError>> => 
 // must be closed, which closes the file.
 //
 // ```
-// import std.fs
-// import std.fs.path
-// import std.stream
+// import std/fs/
+// import std/fs/path/
+// import std/stream/
 //
 // fn total_bytes(file: Path) [Fs] -> Int => file {
 //     let opened = open_chunks(file, 65536)
@@ -409,8 +409,8 @@ export fn open_chunks(path: Path, size: Int) [Fs] -> Result<Mut Chunks, Checked<
 // replacement characters. For data that is not text, use [read_to_bytes].
 //
 // ```
-// import std.fs
-// import std.fs.path
+// import std/fs/
+// import std/fs/path/
 //
 // fn config(name: Str) [Fs] -> Str => name {
 //     let text = read_to_str(path(name))
@@ -437,14 +437,14 @@ export fn read_to_str(path: Path) [Fs] -> Result<Str, Checked<FsError>> => path 
                 is Err content_err {
                     // The read failed, and so may the close: report the read's error and
                     // acknowledge the other.
-                    let closed = close(s)
+                    let closed = in_close(s)
                     if closed is Err closed_err {
                         ignore(closed_err)
                     }
                     return Err(fs_stream_error(content_err))
                 }
                 is Ok content_ok {
-                    let closed = close(s)
+                    let closed = in_close(s)
                     if closed is Err closed_err2 {
                         return Err(fs_stream_error(closed_err2))
                     }
@@ -463,8 +463,8 @@ export fn read_to_str(path: Path) [Fs] -> Result<Str, Checked<FsError>> => path 
 // holding them all, use [open_lines].
 //
 // ```
-// import std.fs
-// import std.fs.path
+// import std/fs/
+// import std/fs/path/
 //
 // fn entries(name: Str) [Fs] -> Int => name {
 //     let all = read_lines(path(name))
@@ -506,8 +506,8 @@ export fn read_lines(path: Path) [Fs] -> Result<List<Str>, Checked<FsError>> => 
 // function does before answering, so an `Ok` means the text was written.
 //
 // ```
-// import std.fs
-// import std.fs.path
+// import std/fs/
+// import std/fs/path/
 //
 // fn save(note: Str) [Fs, Console] -> None => note {
 //     let wrote = write_str(path("note.txt"), note)
@@ -526,7 +526,7 @@ export fn write_str(path: Path, content: Str) [Fs] -> Result<Long, Checked<FsErr
         is Ok opened_ok5 {
             let s: OutStream = opened_ok5
             let written = write(s, content)
-            let closed = close(s)
+            let closed = out_close(s)
             if closed is Err closed_err4 {
                 return Err(fs_stream_error(closed_err4))
             }
@@ -539,8 +539,8 @@ export fn write_str(path: Path, content: Str) [Fs] -> Result<Long, Checked<FsErr
 // that is not text.
 //
 // ```
-// import std.fs
-// import std.fs.path
+// import std/fs/
+// import std/fs/path/
 //
 // fn digest_input(name: Str) [Fs] -> Str => name {
 //     let data = read_to_bytes(path(name))
@@ -564,13 +564,13 @@ export fn read_to_bytes(path: Path) [Fs] -> Result<Bytes, Checked<FsError>> => p
             let buf = mut_bytes()
             let filling = fill_from(s, buf)
             if filling is Err filling_err {
-                let closed = close(s)
+                let closed = in_close(s)
                 if closed is Err closed_err5 {
                     ignore(closed_err5)
                 }
                 return Err(fs_stream_error(filling_err))
             }
-            let closed = close(s)
+            let closed = in_close(s)
             if closed is Err closed_err6 {
                 return Err(fs_stream_error(closed_err6))
             }
@@ -585,8 +585,8 @@ export fn read_to_bytes(path: Path) [Fs] -> Result<Bytes, Checked<FsError>> => p
 // [write_str].
 //
 // ```
-// import std.fs
-// import std.fs.path
+// import std/fs/
+// import std/fs/path/
 //
 // fn save_header() [Fs] -> None {
 //     let wrote = write_bytes_to(path("header.bin"), bytes_of(to_byte(1), to_byte(2)))
@@ -604,7 +604,7 @@ export fn write_bytes_to(path: Path, data: Bytes) [Fs] -> Result<Long, Checked<F
         is Ok opened_ok7 {
             let s: OutStream = opened_ok7
             let written = write_bytes(s, data)
-            let closed = close(s)
+            let closed = out_close(s)
             if closed is Err closed_err7 {
                 return Err(fs_stream_error(closed_err7))
             }
@@ -624,8 +624,8 @@ export fn write_bytes_to(path: Path, data: Bytes) [Fs] -> Result<Long, Checked<F
 // the one answered.
 //
 // ```
-// import std.fs
-// import std.fs.path
+// import std/fs/
+// import std/fs/path/
 //
 // fn backup(file: Path) [Fs] -> Bool => file {
 //     let copied = copy_file(file, with_extension(file, "bak"))
@@ -647,7 +647,7 @@ export fn copy_file(from: Path, to: Path) [Fs] -> Result<Long, Checked<FsError>>
             let created = open_write(to)
             when created {
                 is Err {
-                    let closed = close(s)
+                    let closed = in_close(s)
                     if closed is Err closed_err8 {
                         ignore(closed_err8)
                     }
@@ -659,8 +659,8 @@ export fn copy_file(from: Path, to: Path) [Fs] -> Result<Long, Checked<FsError>>
                     // Both streams are closed whatever happened, and the *first* failure is
                     // the one reported — a close that also failed is acknowledged, since a
                     // linear error may not simply be dropped [linear-group].
-                    let shut_w = close(w)
-                    let shut_s = close(s)
+                    let shut_w = out_close(w)
+                    let shut_s = in_close(s)
                     when moved {
                         is Err moved_err {
                             if shut_w is Err shut_w_err {

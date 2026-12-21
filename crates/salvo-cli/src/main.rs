@@ -51,17 +51,17 @@ enum Phase {
     /// included.
     ParseAst,
     /// Each file's text with what resolution bound every written name to:
-    /// `Point@app.shapes` for a declaration of another module, `show@app.svc`
-    /// or `greet@Greeter` for a callee, `p#{12:9}` for a variable (where its
-    /// binding is written), `#{@a, @b}` for a name several declarations
+    /// `app/shapes/Point` for a declaration of another module, `app/svc/show`
+    /// or `Greeter.greet` for a callee, `p#{12:9}` for a variable (where its
+    /// binding is written), `#{a/f, b/Shape.f}` for a name several declarations
     /// answer, `#{???}` for a name nothing does. std's own names stay bare.
     Resolve,
     /// Each file's text with every choice the checker made written out:
-    /// callees as `name@module`, inferred type arguments, implicit arguments
+    /// callees by their full names (`std/core/basic/Int.plus`), inferred type arguments, implicit arguments
     /// by name, operators as the calls they resolved to, interpolated parts
     /// as their `to_str` calls, the types of unannotated bindings and
     /// lambdas. What Salvo cannot spell is marked: `#{as T}` a coercion,
-    /// `#{narrowed from T}` a narrowing, `#{next@…}` the calls a `for`
+    /// `#{narrowed from T}` a narrowing, `#{std/core/list/ListIter.next}` the calls a `for`
     /// names. `--expr-types` adds every expression's type, `#{: T}`;
     /// `--rows` prints the checker's facts per node instead.
     TypeCheck,
@@ -268,7 +268,7 @@ enum Command {
         /// Every module and every candidate.
         #[arg(long)]
         all: bool,
-        /// Dump only this module (dotted path).
+        /// Dump only this module (`std/core/list`).
         #[arg(long)]
         module: Option<String>,
         /// [dump-type-check] With `--phase type-check`: every expression's
@@ -700,7 +700,7 @@ fn dump_command(phase: Phase, src: Option<PathBuf>, all: bool, module: Option<St
     let wanted = |f: usize| {
         let file = &program.files[f];
         match &module {
-            Some(m) => file.module.0.join(".") == *m,
+            Some(m) => file.module.slashed() == *m,
             // [doc-example] An example's module is dumped when it is named.
             None => (all || !file.is_std) && file.doc_example.is_none(),
         }
@@ -756,7 +756,7 @@ fn dump_command(phase: Phase, src: Option<PathBuf>, all: bool, module: Option<St
                 }
                 first = false;
                 let file = &program.files[f];
-                println!("// {} — module {}", file.name, file.module);
+                println!("// {} — module {}", file.name, file.module.slashed());
                 println!("{:#?}", program.modules[f]);
             }
         }
@@ -770,7 +770,7 @@ fn dump_command(phase: Phase, src: Option<PathBuf>, all: bool, module: Option<St
                 }
                 first = false;
                 let file = &program.files[f];
-                println!("// {} — module {}", file.name, file.module);
+                println!("// {} — module {}", file.name, file.module.slashed());
                 print!("{}", salvo_core::names::dump::dump_file(program, &resolution, &symbols, f, all));
             }
         }
@@ -790,7 +790,7 @@ fn dump_command(phase: Phase, src: Option<PathBuf>, all: bool, module: Option<St
                     }
                     first = false;
                     let file = &program.files[f];
-                    println!("// {} — module {}", file.name, file.module);
+                    println!("// {} — module {}", file.name, file.module.slashed());
                     print!("{}", salvo_core::round_trip::dump_file(program, &symbols, &checked, f, expr_types));
                 }
             }

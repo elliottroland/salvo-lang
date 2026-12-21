@@ -6,7 +6,7 @@ Module {
     docs: [
         "[over-fn-value] A function's name before an `over` clause, as a call's",
         "argument: positional, named, an implicit's override, with an `else`, a",
-        "named part list, `f@module`, `m@Effect` and a namespaced fn.",
+        "named part list, `module/f`, `Effect.m` and a namespaced fn.",
     ],
     items: [
         Fn(
@@ -19,12 +19,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "implicit",
                     span: 216..224,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -180,6 +180,7 @@ Module {
                                                     span: 278..282,
                                                 },
                                             ),
+                                            type_callee: None,
                                             type_args: [],
                                             args: [
                                                 Ident(
@@ -306,12 +307,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "positional",
                     span: 337..347,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -414,6 +415,7 @@ Module {
                                                     span: 383..388,
                                                 },
                                             ),
+                                            type_callee: None,
                                             type_args: [],
                                             args: [
                                                 Ident(
@@ -513,12 +515,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "callees",
                     span: 420..427,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -627,6 +629,7 @@ Module {
                                             span: 463..468,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Ident(
@@ -640,12 +643,12 @@ Module {
                                                 base: None,
                                                 name: Ident {
                                                     name: "text",
-                                                    span: 472..476,
+                                                    span: 477..481,
                                                 },
                                                 module: [
                                                     Ident {
                                                         name: "main",
-                                                        span: 477..481,
+                                                        span: 472..476,
                                                     },
                                                 ],
                                                 span: 472..481,
@@ -730,6 +733,7 @@ Module {
                                             span: 510..515,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Ident(
@@ -739,17 +743,19 @@ Module {
                                             },
                                         ),
                                         OverFn {
-                                            callee: EffectScoped {
-                                                base: None,
-                                                name: Ident {
+                                            callee: Field {
+                                                base: Ident(
+                                                    Ident {
+                                                        name: "Pipe",
+                                                        span: 519..523,
+                                                    },
+                                                ),
+                                                field: Ident {
                                                     name: "shut",
-                                                    span: 519..523,
-                                                },
-                                                effect: Ident {
-                                                    name: "Pipe",
                                                     span: 524..528,
                                                 },
                                                 span: 519..528,
+                                                grouped: false,
                                             },
                                             alts: [
                                                 OverAlt {
@@ -825,6 +831,7 @@ Module {
                                                     span: 556..561,
                                                 },
                                             ),
+                                            type_callee: None,
                                             type_args: [],
                                             args: [
                                                 Ident(
@@ -962,8 +969,6 @@ Module {
                     },
                 ),
                 obligations: [],
-                fns: [],
-                refns: [],
                 span: 587..614,
             },
         ),
@@ -1033,8 +1038,6 @@ Module {
                     },
                 ),
                 obligations: [],
-                fns: [],
-                refns: [],
                 span: 615..640,
             },
         ),

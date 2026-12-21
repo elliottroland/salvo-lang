@@ -549,14 +549,14 @@ final class Generator {
         out.append("//\n");
         out.append(comment(docText(service), ""));
         out.append("//\n");
-        out.append(comment("The host implementation is `" + settings.module() + ".host`'s `Host"
+        out.append(comment("The host implementation is `" + modulePath() + "/host`'s `Host"
                 + settings.effect() + "`; `Fake" + settings.effect() + "` below is a recording double "
                 + "that needs no SDK.", ""));
         out.append("//\n");
         out.append(header(""));
-        out.append("\nimport aws\n");
-        if (!streaming.isEmpty()) out.append("import std.stream\n");
-        if (usesTime) out.append("import std.time.Instant\n");
+        out.append("\nimport aws/\n");
+        if (!streaming.isEmpty()) out.append("import std/stream/\n");
+        if (usesTime) out.append("import std/time/Instant\n");
 
         for (Map.Entry<ShapeId, String> e : enums.entrySet()) {
             out.append('\n').append(salvoEnum(model.expectShape(e.getKey(), EnumShape.class)));
@@ -847,24 +847,28 @@ final class Generator {
             out.append('\n');
             out.append(comment("Gives up [value] without reading its " + field + ": the stream is closed and "
                     + "the other members are dropped. The discharger of [" + name + "] [linear-group].", ""));
-            out.append("export fn close(value: ").append(name)
+            out.append("export fn ").append(name).append(".close(value: ").append(name)
                     .append(") [Streams] -> Result<None, Checked<StreamError>> => !value {\n");
-            out.append("    return close(value.").append(field).append(")\n}\n");
+            out.append("    return in_close(value.").append(field).append(")\n}\n");
         }
         return out.toString();
+    }
+
+    private String modulePath() {
+        return settings.module().replace('.', '/');
     }
 
     private String salvoHost() {
         StringBuilder out = new StringBuilder();
         out.append(comment("The host's " + service.getTrait(TitleTrait.class).map(TitleTrait::getValue)
-                .orElse(settings.effect()) + ": [Host" + settings.effect() + "] implements `" + settings.module()
-                + "`'s [" + settings.effect() + "] over aws-sdk-kotlin and aws-sdk-rust.", ""));
+                .orElse(settings.effect()) + ": [Host" + settings.effect() + "] implements `" + modulePath()
+                + "/`'s [" + settings.effect() + "] over aws-sdk-kotlin and aws-sdk-rust.", ""));
         out.append("//\n");
-        out.append(comment("Its own module, as `fs.host` is: a program that fakes the service never reaches "
+        out.append(comment("Its own module, as `fs/host` is: a program that fakes the service never reaches "
                 + "the host glue, so it builds without the SDK.", ""));
         out.append("//\n");
         out.append(header(""));
-        out.append("\nimport aws\nimport ").append(settings.module()).append("\n\n");
+        out.append("\nimport aws/\nimport ").append(modulePath()).append("/\n\n");
         out.append(comment("[" + settings.effect() + "] through the platform's AWS SDK, configured by [config]: "
                 + "each call runs on the SDK's own asynchronous machinery (coroutines on the JVM, tokio on "
                 + "Rust) and completes its reply from there, so no Salvo worker waits. `threadsafe`: the SDK "
@@ -979,7 +983,7 @@ final class Generator {
         String crate = rsCrate();
         String effect = settings.effect();
         StringBuilder out = new StringBuilder();
-        out.append("// Host implementation of `").append(settings.module()).append(".host`'s `Host").append(effect)
+        out.append("// Host implementation of `").append(modulePath()).append("/host`'s `Host").append(effect)
                 .append("`,\n// over ").append(crate).append(" [platform-reply].\n//\n");
         out.append(header(""));
         out.append("\n#![allow(unused_imports, dead_code, deprecated)]\n");
@@ -1571,7 +1575,7 @@ final class Generator {
         String effect = settings.effect();
         String pkg = "salvo.platform." + settings.module() + ".host";
         StringBuilder out = new StringBuilder();
-        out.append("// Host implementation of `").append(settings.module()).append(".host`'s `Host").append(effect)
+        out.append("// Host implementation of `").append(modulePath()).append("/host`'s `Host").append(effect)
                 .append("`,\n// over aws-sdk-kotlin (`").append(settings.kotlinPackage()).append("`) [platform-reply].\n//\n");
         out.append(header(""));
         out.append("@file:OptIn(aws.smithy.kotlin.runtime.InternalApi::class, aws.sdk.kotlin.runtime.InternalSdkApi::class)\n");

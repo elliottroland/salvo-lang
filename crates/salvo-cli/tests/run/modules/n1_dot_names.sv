@@ -16,10 +16,6 @@ namespace Environment {
     qualifier Tag for Str
 }
 
-struct Environment {
-    id: Environment.Id
-}
-
 fn tag(v: Str) -> +Environment.Tag Str
 => !v {
     return v
@@ -73,7 +69,7 @@ type IdOrName = Environment.Id | Environment.Name
 
 //--- dot_names_flatten
 
-struct Environment {
+struct Setup {
     id: Environment.Id,
     name: Environment.Name
 }
@@ -95,7 +91,7 @@ fn tag(value: Str) -> +Environment.Tag Str
     return value
 }
 
-fn label(t: Str) -> Str {
+fn Str.label(t: Str) -> Str {
     return "plain ${t}"
 }
 
@@ -105,7 +101,7 @@ fn label(t: Environment.Tag Str) -> Str {
 
 fn main() [use] -> None {
     use StdConsole()
-    let env = Environment {
+    let env = Setup {
         id: Environment.Id {value: "prod"},
         name: Environment.Name {value: "Production"}
     }
@@ -160,30 +156,3 @@ fn main() [use] -> None {
 //= N y
 //= tag:z
 //= deep
-
-//--- a_generic_struct_beside_a_namespace
-// [name-dot] [kt-nested-dot-name] A generic struct may share its name with a
-// namespace: Kotlin nests the members as plain nested classes, which never
-// see the struct's type parameters; Rust concatenates.
-
-struct Pair<S, T> {
-    first: S,
-    second: T
-}
-
-namespace Pair {
-    struct Label {
-        text: Str
-    }
-}
-
-fn describe(p: Pair<Int, Str>, l: Pair.Label) -> Str {
-    return "${l.text}: ${p.first} ${p.second}"
-}
-
-fn main() [use] -> None {
-    use StdConsole()
-    println(describe(Pair { first: 1, second: "one" }, Pair.Label { text: "pair" }))
-}
-//= stdout
-//= pair: 1 one

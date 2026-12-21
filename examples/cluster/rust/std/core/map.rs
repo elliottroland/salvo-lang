@@ -1,5 +1,5 @@
-use crate::std_core_string::Mut_Str;
-use crate::std_core_string::append_platform_;
+use crate::std_core_string::Str_Mut_new;
+use crate::std_core_string::Str_append_platform_;
 use crate::std_core_compare::mix_hash;
 
 
@@ -7,16 +7,16 @@ use crate::std_core_compare::mix_hash;
 pub use crate::platform_std_core_map::Map;
 const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + Clone + crate::lent::Own + std::fmt::Debug + PartialEq + Eq>() {} __contract_::<Map<i32, i32>>(); };
 
-pub fn Map_platform_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Lent>(mut entries: crate::lent::SalvoArray<(K, V)>, hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> bool) -> crate::std_core_map::Map<K, V> {
+pub fn Map_new_platform_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Lent>(mut entries: crate::lent::SalvoArray<(K, V)>, hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> bool) -> crate::std_core_map::Map<K, V> {
     let mut hash = hash;
     let mut eq = eq;
-    crate::platform_std_core_map::Map(entries, &mut hash, &mut eq)
+    crate::platform_std_core_map::Map_new(entries, &mut hash, &mut eq)
 }
 
-pub fn Mut_Map_platform_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Lent>(mut entries: crate::lent::SalvoArray<(K, V)>, hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> bool) -> crate::std_core_map::Map<K, V> {
+pub fn Map_Mut_new_platform_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Lent>(mut entries: crate::lent::SalvoArray<(K, V)>, hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> bool) -> crate::std_core_map::Map<K, V> {
     let mut hash = hash;
     let mut eq = eq;
-    crate::platform_std_core_map::Mut_Map(entries, &mut hash, &mut eq)
+    crate::platform_std_core_map::Map_Mut_new(entries, &mut hash, &mut eq)
 }
 
 pub fn map_by_platform_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Lent, E: crate::lent::Own>(e_: &E, mut size: i32, init: &mut dyn FnMut(&E, i32) -> (K, V), hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> bool) -> crate::std_core_map::Map<K, V> {
@@ -31,14 +31,14 @@ pub fn mut_map_by_platform_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Lent
     crate::platform_std_core_map::mut_map_by(size, &mut |__x0_| init(e_, __x0_), &mut hash, &mut eq)
 }
 
-pub fn to_map_platform_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own>(pairs: &Vec<(K, V)>, hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> bool) -> crate::std_core_map::Map<K, V> {
+pub fn List_to_map_platform_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own>(pairs: &Vec<(K, V)>, hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> bool) -> crate::std_core_map::Map<K, V> {
     let mut hash = hash;
     let mut eq = eq;
-    crate::platform_std_core_map::to_map(pairs, &mut hash, &mut eq)
+    crate::platform_std_core_map::List_to_map(pairs, &mut hash, &mut eq)
 }
 
-pub fn to_map<'i_, T: crate::lent::Own + 'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, items: &Vec<T>, entry: &'i_ mut dyn FnMut(&E, crate::lent::Ref<'_, T>) -> (K, V), hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> bool) -> crate::std_core_map::Map<K, V> {
-    let mut map: crate::std_core_map::Map<K, V> = crate::std_core_map::Mut_Map_platform_::<K, V>(crate::lent::SalvoArray(vec![]), &mut *hash, &mut *eq);
+pub fn List_to_map_by<'i_, T: crate::lent::Own + 'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(e_: &E, items: &Vec<T>, entry: &'i_ mut dyn FnMut(&E, crate::lent::Ref<'_, T>) -> (K, V), hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> bool) -> crate::std_core_map::Map<K, V> {
+    let mut map: crate::std_core_map::Map<K, V> = crate::std_core_map::Map_Mut_new_platform_::<K, V>(crate::lent::SalvoArray(vec![]), &mut *hash, &mut *eq);
     for mut x in items.iter() {
         let mut __destructured__1_: (K, V) = entry(e_, crate::lent::LentAt::lend(crate::lent::Peel::<'_, T>::peel(x)));
         let mut k: K = __destructured__1_.0;
@@ -48,8 +48,8 @@ pub fn to_map<'i_, T: crate::lent::Own + 'i_, K: crate::lent::Own + 'i_, V: crat
     return map;
 }
 
-pub fn get_platform_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own>(map: &crate::std_core_map::Map<K, V>, mut key: crate::lent::Ref<'_, K>, hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> bool) -> Option<usize> {
-    crate::platform_std_core_map::get(map, key, hash, eq)
+pub fn Map_get_platform_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own>(map: &crate::std_core_map::Map<K, V>, mut key: crate::lent::Ref<'_, K>, hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> bool) -> Option<usize> {
+    crate::platform_std_core_map::Map_get(map, key, hash, eq)
 }
 
 pub fn put_platform_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own>(map: &mut crate::std_core_map::Map<K, V>, mut key: K, mut value: V, hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> bool) {
@@ -84,7 +84,7 @@ pub fn get_present_platform_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own
     crate::platform_std_core_map::get_present(map, key, hash, eq)
 }
 
-pub fn get<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own>(map: &crate::std_core_map::Map<K, V>, mut key: crate::lent::Ref<'_, K>, hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> bool) -> usize {
+pub fn KeyOf_get<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own>(map: &crate::std_core_map::Map<K, V>, mut key: crate::lent::Ref<'_, K>, hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> bool) -> usize {
     return crate::std_core_map::get_present_platform_(map, key, &mut *hash, &mut *eq);
 }
 
@@ -101,28 +101,28 @@ pub fn into_values_platform_<K: crate::lent::Own, V: crate::lent::Lent>(mut map:
 }
 
 pub fn to_str<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own + 'i_>(map: &crate::std_core_map::Map<K, V>, to_str: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>) -> String, to_str__1: &'i_ mut dyn FnMut(crate::lent::Ref<'_, V>) -> String, hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> bool) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("{")]));
+    let mut out: String = crate::std_core_string::Str_Mut_new(crate::lent::SalvoArray(vec![String::from("{")]));
     let mut i: i32 = 0i32;
     let mut __pass__1_: crate::std_core_map::MapEntriesIter<'_, K, V> = crate::std_core_map::iter(map);
     loop {
-        let mut __step__2_: Option<crate::std_core_map::MapEntry<'_, K, V>> = crate::std_core_map::next__MapEntriesIter_(&mut __pass__1_);
+        let mut __step__2_: Option<crate::std_core_map::MapEntry<'_, K, V>> = crate::std_core_map::MapEntriesIter_next(&mut __pass__1_);
         if __step__2_.is_some() {
             let mut __emitted__3_ = __step__2_.unwrap();
             let mut __elem__4_: crate::std_core_map::MapEntry<'_, K, V> = __emitted__3_;
             let mut key: &K = __elem__4_.key;
             let mut value: &V = __elem__4_.value;
             if (i > 0i32) {
-                crate::std_core_string::append_platform_(&mut out, &String::from(", "));
+                crate::std_core_string::Str_append_platform_(&mut out, &String::from(", "));
             };
-            crate::std_core_string::append_platform_(&mut out, &to_str(crate::lent::LentAt::lend(crate::lent::Peel::<'_, K>::peel(key))));
-            crate::std_core_string::append_platform_(&mut out, &String::from(": "));
-            crate::std_core_string::append_platform_(&mut out, &to_str__1(crate::lent::LentAt::lend(crate::lent::Peel::<'_, V>::peel(value))));
+            crate::std_core_string::Str_append_platform_(&mut out, &to_str(crate::lent::LentAt::lend(crate::lent::Peel::<'_, K>::peel(key))));
+            crate::std_core_string::Str_append_platform_(&mut out, &String::from(": "));
+            crate::std_core_string::Str_append_platform_(&mut out, &to_str__1(crate::lent::LentAt::lend(crate::lent::Peel::<'_, V>::peel(value))));
             i = i32::wrapping_add(i, 1i32);
         } else {
             break;
         };
     }
-    crate::std_core_string::append_platform_(&mut out, &String::from("}"));
+    crate::std_core_string::Str_append_platform_(&mut out, &String::from("}"));
     return out;
 }
 
@@ -132,13 +132,13 @@ pub fn eq<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own + 'i_>(a: &crate::
     };
     let mut __pass__1_: crate::std_core_map::MapEntriesIter<'_, K, V> = crate::std_core_map::iter(a);
     loop {
-        let mut __step__2_: Option<crate::std_core_map::MapEntry<'_, K, V>> = crate::std_core_map::next__MapEntriesIter_(&mut __pass__1_);
+        let mut __step__2_: Option<crate::std_core_map::MapEntry<'_, K, V>> = crate::std_core_map::MapEntriesIter_next(&mut __pass__1_);
         if __step__2_.is_some() {
             let mut __emitted__3_ = __step__2_.unwrap();
             let mut __elem__4_: crate::std_core_map::MapEntry<'_, K, V> = __emitted__3_;
             let mut key: &K = __elem__4_.key;
             let mut value: &V = __elem__4_.value;
-            let __h1__: Option<usize> = crate::std_core_map::get_platform_(b, crate::lent::LentAt::lend(crate::lent::Peel::<'_, K>::peel(key)), &mut *hash, &mut *eq__1);
+            let __h1__: Option<usize> = crate::std_core_map::Map_get_platform_(b, crate::lent::LentAt::lend(crate::lent::Peel::<'_, K>::peel(key)), &mut *hash, &mut *eq__1);
             if __h1__.map(|__x_| &b[__x_]).is_none() {
                 return false;
             };
@@ -157,7 +157,7 @@ pub fn hash<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own + 'i_>(value: &c
     let mut h: i64 = 0i64;
     let mut __pass__1_: crate::std_core_map::MapEntriesIter<'_, K, V> = crate::std_core_map::iter(value);
     loop {
-        let mut __step__2_: Option<crate::std_core_map::MapEntry<'_, K, V>> = crate::std_core_map::next__MapEntriesIter_(&mut __pass__1_);
+        let mut __step__2_: Option<crate::std_core_map::MapEntry<'_, K, V>> = crate::std_core_map::MapEntriesIter_next(&mut __pass__1_);
         if __step__2_.is_some() {
             let mut __emitted__3_ = __step__2_.unwrap();
             let mut entry: crate::std_core_map::MapEntry<'_, K, V> = __emitted__3_;
@@ -200,7 +200,7 @@ impl<K: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for MapKeyI
     }
 }
 
-pub fn next__MapKeyIter_<K: crate::lent::Own>(p: &mut crate::std_core_map::MapKeyIter<K>) -> Option<K> {
+pub fn MapKeyIter_next<K: crate::lent::Own>(p: &mut crate::std_core_map::MapKeyIter<K>) -> Option<K> {
     let mut key: Option<K> = p.items.get((p.at) as i64 as usize).cloned();
     if key.is_none() {
         return None;
@@ -240,7 +240,7 @@ pub struct MapEntriesIter<'s_, K, V> {
 }
 crate::lent::lent_by_clone!(['s_, K, V] MapEntriesIter<'s_, K, V>);
 
-pub fn next__MapEntriesIter_<'a_, K: crate::lent::Own, V: crate::lent::Own>(p: &mut crate::std_core_map::MapEntriesIter<'a_, K, V>) -> Option<crate::std_core_map::MapEntry<'a_, K, V>> {
+pub fn MapEntriesIter_next<'a_, K: crate::lent::Own, V: crate::lent::Own>(p: &mut crate::std_core_map::MapEntriesIter<'a_, K, V>) -> Option<crate::std_core_map::MapEntry<'a_, K, V>> {
     loop {
         if !((p.at < crate::std_core_map::slot_count_platform_::<K, V>(p.map))) {
             break;
@@ -268,7 +268,7 @@ pub struct MapValuesIter<'s_, K, V> {
 }
 crate::lent::lent_by_clone!(['s_, K, V] MapValuesIter<'s_, K, V>);
 
-pub fn next__MapValuesIter_<'a_, K: crate::lent::Own, V: crate::lent::Own>(p: &mut crate::std_core_map::MapValuesIter<'a_, K, V>) -> Option<&'a_ V> {
+pub fn MapValuesIter_next<'a_, K: crate::lent::Own, V: crate::lent::Own>(p: &mut crate::std_core_map::MapValuesIter<'a_, K, V>) -> Option<&'a_ V> {
     loop {
         if !((p.at < crate::std_core_map::slot_count_platform_::<K, V>(p.map))) {
             break;

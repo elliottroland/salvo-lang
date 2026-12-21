@@ -13,9 +13,9 @@ export struct Person {
 }
 
 // FILE: main.sv
-import a.Person
+import a/Person
 //~ error[mod-collision:import-conflict]
-import b.Person
+import b/Person
 
 fn main() -> None {
 }
@@ -30,7 +30,7 @@ export struct Person {
 
 // FILE: main.sv
 //~ error[mod-collision:import-conflict]
-import a.Person
+import a/Person
 
 struct Person {
     age: Int
@@ -53,8 +53,8 @@ export struct Person {
 }
 
 // FILE: main.sv
-import a.Person
-import b.Person as AgedPerson
+import a/Person
+import b/Person as AgedPerson
 
 fn main() -> None {
 }
@@ -81,7 +81,7 @@ export fn describe(x: Int) -> Str {
 }
 
 // FILE: main.sv
-import a.describe
+import a/describe
 
 fn describe(x: Str) -> Str {
     return "str"

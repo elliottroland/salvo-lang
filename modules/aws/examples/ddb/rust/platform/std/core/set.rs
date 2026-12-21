@@ -210,7 +210,7 @@ pub fn into_each<T>(set: Set<T>) -> std::vec::IntoIter<T> {
     set.slots.into_iter().flatten().collect::<Vec<T>>().into_iter()
 }
 
-pub fn Set<'i, T: Lent + 'i>(elems: crate::lent::SalvoArray<T>, hash: HashFn<'i, T>, eq: EqFn<'i, T>) -> Set<T> {
+pub fn Set_new<'i, T: Lent + 'i>(elems: crate::lent::SalvoArray<T>, hash: HashFn<'i, T>, eq: EqFn<'i, T>) -> Set<T> {
     let mut s = Set::new();
     for e in elems {
         s.put(e, &mut *hash, &mut *eq);
@@ -218,8 +218,8 @@ pub fn Set<'i, T: Lent + 'i>(elems: crate::lent::SalvoArray<T>, hash: HashFn<'i,
     s
 }
 
-pub fn Mut_Set<'i, T: Lent + 'i>(elems: crate::lent::SalvoArray<T>, hash: HashFn<'i, T>, eq: EqFn<'i, T>) -> Set<T> {
-    Set(elems, hash, eq)
+pub fn Set_Mut_new<'i, T: Lent + 'i>(elems: crate::lent::SalvoArray<T>, hash: HashFn<'i, T>, eq: EqFn<'i, T>) -> Set<T> {
+    Set_new(elems, hash, eq)
 }
 
 pub fn set_by<'i, T: Lent + 'i>(size: i32, init: &mut dyn FnMut(i32) -> T, hash: HashFn<'i, T>, eq: EqFn<'i, T>) -> Set<T> {
@@ -235,7 +235,7 @@ pub fn mut_set_by<'i, T: Lent + 'i>(size: i32, init: &mut dyn FnMut(i32) -> T, h
 }
 
 pub fn to_set<'i, T: Clone + Lent + 'i>(list: &Vec<T>, hash: HashFn<'i, T>, eq: EqFn<'i, T>) -> Set<T> {
-    Set(crate::lent::SalvoArray(list.clone()), hash, eq)
+    Set_new(crate::lent::SalvoArray(list.clone()), hash, eq)
 }
 
 pub fn add<'i, T: Lent + 'i>(set: &mut Set<T>, elem: T, hash: HashFn<'i, T>, eq: EqFn<'i, T>) -> bool {

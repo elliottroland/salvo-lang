@@ -77,7 +77,7 @@ fn digits(parsing: Mut Parsing(?r)) [Console] -> None => parsing: Mut {
     let { str, pos } = parsing
     let out = Mut Str()
     do {
-        out.append(char_at(str, pos))
+        out.append_char(char_at(str, pos))
     } while ++pos is Idx(str)
     println("digits ${out}")
 }

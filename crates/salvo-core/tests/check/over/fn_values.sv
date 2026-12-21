@@ -12,10 +12,10 @@ type Json = Num | Txt | Nul
 over Key = Json | *
 
 fn eq(a: Json, b: Json) [] -> Bool { return a is Txt && b is Txt }
-fn show(j: Json) [] -> Str { return "json" }
-fn show(s: Str) [] -> Str { return "str" }
-fn pad(s: Int, n: Int) [] -> Str { return "i" }
-fn pad(s: Str, n: Int) [] -> Str { return "s" }
+fn Json.show(j: Json) [] -> Str { return "json" }
+fn Str.show(s: Str) [] -> Str { return "str" }
+fn Int.pad(s: Int, n: Int) [] -> Str { return "i" }
+fn Str.pad(s: Str, n: Int) [] -> Str { return "s" }
 
 fn same<T>(a: T, b: T, ?eq: (x: T, y: T) -> Bool) [] -> Bool { return eq(a, b) }
 fn apply<T, R>(x: T, g: (v: T) -> R) [] -> R { return g(x) }
@@ -65,8 +65,8 @@ fn generic<T>(x: T) [] -> Str {
 
 // An operand of an `over` call, which is no position: checked in each leaf,
 // at the leaf's parameter type.
-fn hand(u: Json, g: (v: Json | Str) -> Str) [] -> Str { return g(u ::) }
-fn hand(u: Str, g: (v: Json | Str) -> Str) [] -> Str { return g(u) }
+fn Json.hand(u: Json, g: (v: Json | Str) -> Str) [] -> Str { return g(u ::) }
+fn Str.hand(u: Str, g: (v: Json | Str) -> Str) [] -> Str { return g(u) }
 fn operand(u: Json | Str) [] -> Str {
     return hand(u, show over Json | Str) over Json | Str
 }
@@ -82,30 +82,28 @@ type IntOrStr = Int | Str
 type JsonOrStr = Json | Str
 
 //--- callees
-// `f@module`, an effect member, a namespaced fn, an implicit parameter of
+// `module/f`, an effect member, a namespaced fn, an implicit parameter of
 // the enclosing fn and a fn-typed local as the callee.
 namespace Geo {
-    fn area(s: Int) [] -> Int { return s }
-    fn area(s: Str) [] -> Int { return 0 }
+    fn area<T>(s: T) [] -> Int { return 0 }
 }
 
 effect Pipe {
-    fn shut(handle: Int) -> Str => handle
-    fn shut(handle: Str) -> Str => handle
+    fn shut<T>(handle: T) -> Str => handle
 }
 
-fn text(i: Int) [] -> Str { return "i" }
-fn text(s: Str) [] -> Str { return "s" }
+fn Int.text(i: Int) [] -> Str { return "i" }
+fn Str.text(s: Str) [] -> Str { return "s" }
 fn apply<T, R>(x: T, g: (v: T) -> R) [] -> R { return g(x) }
 
 fn scoped(u: Int | Str) [] -> Str {
     //~ warning[fn-overload-at:not-needed]
-    return apply(u, text@main over Int | Str)
+    return apply(u, main/text over Int | Str)
 }
 
 fn piped(u: Int | Str, g: (v: Int | Str) [Pipe] -> Str) -> Str { return g(u) }
 fn member(u: Int | Str) [Pipe] -> Str {
-    return piped(u, shut@Pipe over Int | Str)
+    return piped(u, Pipe.shut over Int | Str)
 }
 
 fn spaced(u: Int | Str) [] -> Int {
@@ -128,7 +126,7 @@ fn local(u: Int | Str, h: (x: Int | Str) -> Str) [] -> Str {
 
 // [fn-overload-rank] A shorthand counts as a lambda before its arity is
 // known: the overload that cannot take a fn value is out.
-fn g(x: Int) [] -> Str { return "int" }
+fn Int.g(x: Int) [] -> Str { return "int" }
 fn g(f: (v: Int | Str) -> Str) [] -> Str { return f(1) }
 
 fn picks() [] -> Str {
@@ -141,13 +139,13 @@ type IntOrStr = Int | Str
 struct A {}
 struct B {}
 
-fn show(a: A) [] -> Str { return "a" }
-fn show(b: B) [] -> Str { return "b" }
+fn A.show(a: A) [] -> Str { return "a" }
+fn B.show(b: B) [] -> Str { return "b" }
 fn apply<T, R>(x: T, g: (v: T) -> R) [] -> R { return g(x) }
 fn apply2<T, R>(g: (v: T) -> R, x: T) [] -> R { return g(x) }
 fn hold<T>(x: T) [] -> Str { return "h" }
 fn pick(f: (v: A | B) -> Str) [] -> Str { return "1" }
-fn pick(f: (v: A | B, w: Int) -> Str) [] -> Str { return "2" }
+fn Int.pick(f: (v: A | B, w: Int) -> Str) [] -> Str { return "2" }
 
 // Only as a call's argument.
 fn place(u: A | B) [] -> Str {

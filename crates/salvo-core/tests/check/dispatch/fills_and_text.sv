@@ -6,11 +6,11 @@
 // a mixed value [interp-union] is filled arm by arm inside an interpolation.
 
 //--- a_plain_call_is_refused_and_over_fills_it
-fn show(n: Int) [] -> Str {
+fn Int.show(n: Int) [] -> Str {
     return "int ${n}"
 }
 
-fn show(s: Str) [] -> Str {
+fn Str.show(s: Str) [] -> Str {
     return "str ${s}"
 }
 
@@ -96,17 +96,17 @@ type StrOrInt = Str | Int
 struct Circle { r: Int }
 struct Square { side: Int }
 
-fn to_str(c: Circle) [] -> Str {
+fn Circle.to_str(c: Circle) [] -> Str {
     return "circle"
 }
 
-fn to_str(q: Square) [] -> Str {
+fn Square.to_str(q: Square) [] -> Str {
     return "square"
 }
 
 type Shape = Circle | Square
 
-fn to_str(s: Shape) [] -> Str {
+fn Shape.to_str(s: Shape) [] -> Str {
     return "shape"
 }
 
@@ -140,7 +140,7 @@ fn show_it(xs: List<Str | Int>, ?to_str: (List<Str | Int>) -> Str) [] -> Str {
     return to_str(xs)
 }
 
-type StrOrInt = Str | Int : ToStr<self> by auto
+type StrOrInt = Str | Int : ToStr<self> by auto/
 
 //--- a_nested_union_with_no_text_is_refused
 fn texts(xs: List<Str | Int>) [Console] -> None {
@@ -153,14 +153,14 @@ fn texts(xs: List<Str | Int>) [Console] -> None {
 type StrOrInt = Str | Int
 
 //--- a_struct_with_a_union_field_is_interpolated
-struct Holder : ToStr<self> by auto { u: Str | Int }
+struct Holder : ToStr<self> by auto/ { u: Str | Int }
 
 fn holders(h: Holder) [Console] -> None {
     let _a = "${h}"
     println(h)
 }
 
-type StrOrInt = Str | Int : ToStr<self> by auto
+type StrOrInt = Str | Int : ToStr<self> by auto/
 
 //--- a_to_str_with_an_implicit_over_a_union
 struct W { u: Str | Int }
@@ -174,7 +174,7 @@ fn texts(w: W) [Console] -> None {
     println(w)
 }
 
-type StrOrInt = Str | Int : ToStr<self> by auto
+type StrOrInt = Str | Int : ToStr<self> by auto/
 
 //--- an_assert_text_of_a_nested_union_uses_its_declared_text
 qualifier Short for List<Str | Int> {
@@ -187,17 +187,17 @@ fn nested(xs: List<Str | Int>) [] -> None {
     assert!(xs is Short)
 }
 
-type StrOrInt = Str | Int : ToStr<self> by auto
+type StrOrInt = Str | Int : ToStr<self> by auto/
 
 //--- an_explicit_to_str_over_a_union_asks_for_over
 struct A { x: Int }
 struct B { x: Int }
 
-fn to_str(a: A) [] -> Str {
+fn A.to_str(a: A) [] -> Str {
     return "a"
 }
 
-fn to_str(b: B) [] -> Str {
+fn B.to_str(b: B) [] -> Str {
     return "b"
 }
 

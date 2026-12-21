@@ -17,7 +17,7 @@ compiler generated for it and the output it prints.
 | [`files/`](files/) | the filesystem: one `Fs` effect for paths and streams, linear tokens and a linear error, `Bytes` and text off one stream, the fill-a-buffer reads and the copy one-shots — and one program run against the disk, a sandbox and an in-memory double |
 | [`time/`](time/) | time: spans and the two timelines, reading a clock as a capability, time-as-data as the posture, a deadline as a message, and virtual time in a test — `ManualTime`'s two faces, and a test clock the timer itself backs |
 | [`cluster/`](cluster/) | actors across machines: two virtual nodes over the in-memory transport, actor groups found by name, a singleton behind an election (`Elected`), shards by `ShardKey` (`Sharded`), scatter and hedge as hand-written routers, and failover when a node leaves |
-| [`cli/`](cli/) | a command-line tool from its types: `FromArgs<self> by args`, switches, defaults, choices, `Short` and `Positional`, a qualified port re-tested, option groups (flattened, all-or-none, exclusive), sub-commands, every error at once, and help |
+| [`cli/`](cli/) | a command-line tool from its types: `FromArgs<self> by args/`, switches, defaults, choices, `Short` and `Positional`, a qualified port re-tested, option groups (flattened, all-or-none, exclusive), sub-commands, every error at once, and help |
 
 The `aws` module's examples (a generated service, streaming bodies, consuming a
 dependency) live with the module, under `modules/aws/examples/`, and are

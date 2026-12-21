@@ -14,12 +14,12 @@ over Cross = (Json, Str) | (Str, Json)
 over All = Key | Cross
 over Wrapped = All
 
-fn f(a: Json, b: Json) [] -> Int { return 1 }
-fn f(a: Str, b: Str) [] -> Int { return 2 }
-fn f(a: Json, b: Str) [] -> Int { return 3 }
-fn f(a: Str, b: Json) [] -> Int { return 4 }
-fn show(j: Json) [] -> Str { return "json" }
-fn show(s: Str) [] -> Str { return "str" }
+fn Json.f(a: Json, b: Json) [] -> Int { return 1 }
+fn Str.f(a: Str, b: Str) [] -> Int { return 2 }
+fn Num.f(a: Json, b: Str) [] -> Int { return 3 }
+fn Txt.f(a: Str, b: Json) [] -> Int { return 4 }
+fn Json.show(j: Json) [] -> Str { return "json" }
+fn Str.show(s: Str) [] -> Str { return "str" }
 
 // A list used alone, at one position and at two.
 fn alone(u: Json | Str) [] -> Str {
@@ -85,8 +85,8 @@ over In = (A, Str)
 // An unused list is not an error.
 over Unused = Json | Str
 
-fn show(j: Json) [] -> Str { return "json" }
-fn show(s: Str) [] -> Str { return "str" }
+fn Json.show(j: Json) [] -> Str { return "json" }
+fn Str.show(s: Str) [] -> Str { return "str" }
 
 // A clause naming a broken list adds nothing to what its declaration says.
 fn uses(u: Json | Str) [] -> Str {
@@ -105,8 +105,8 @@ fn e(a: Int, b: Int) [] -> Bool { return a == b }
 
 over Keyed = Set<Int>(h, e) | *
 
-fn show(s: Set<Int>(h, e)) [] -> Str { return "set" }
-fn show(s: Str) [] -> Str { return "str" }
+fn Set.show(s: Set<Int>(h, e)) [] -> Str { return "set" }
+fn Str.show(s: Str) [] -> Str { return "str" }
 
 fn direct(u: Set<Int>(h, e) | Str) [] -> Str {
     return show(u) over Set<Int>(h, e) | *
@@ -134,12 +134,12 @@ export over Key = Json | *
 over Private = Json | *
 
 // FILE: main.sv
-import keys.Json
-import keys.Num
-import keys.Key
+import keys/Json
+import keys/Num
+import keys/Key
 
-fn show(j: Json) [] -> Str { return "json" }
-fn show(s: Str) [] -> Str { return "str" }
+fn Json.show(j: Json) [] -> Str { return "json" }
+fn Str.show(s: Str) [] -> Str { return "str" }
 
 fn shown(u: Json | Str) [] -> Str {
     return show(u) over Key
@@ -162,13 +162,13 @@ export over Key = Json | *
 // FILE: main.sv
 // Neither `Json` nor its arms are imported, and `Json` here is another type:
 // the list's `Json` is still the one its declaration sees.
-import keys.Key
+import keys/Key
 
 struct Json { value: Int }
 type JsonOrStr = Json | Str
 
-fn show(j: Json) [] -> Str { return "mine" }
-fn show(s: Str) [] -> Str { return "str" }
+fn Json.show(j: Json) [] -> Str { return "mine" }
+fn Str.show(s: Str) [] -> Str { return "str" }
 
 fn shown(u: Json | Str) [] -> Str {
     //~ error[call-over:no-such-arm]
@@ -180,12 +180,12 @@ fn shown(u: Json | Str) [] -> Str {
 export over Key = Str
 
 // FILE: main.sv
-import other.Key as OtherKey
+import other/Key as OtherKey
 
 over Key = OtherKey | Int
 
-fn show(s: Str) [] -> Str { return "s" }
-fn show(i: Int) [] -> Str { return "i" }
+fn Str.show(s: Str) [] -> Str { return "s" }
+fn Int.show(i: Int) [] -> Str { return "i" }
 
 fn shown(u: Str | Int) [] -> Str {
     return show(u) over Key
@@ -200,7 +200,7 @@ export over Other = Str
 
 // FILE: main.sv
 // A whole-module import never fights a declaration: its `Key` is left out.
-import other
+import other/
 
 over Key = Str | *
 struct Other {}
@@ -228,12 +228,12 @@ export struct Key {}
 export over Other = Str
 
 // FILE: main.sv
-import keys.Key
+import keys/Key
 //~ error[mod-collision:part-list]
-import other.Key
-import keys.Other
+import other/Key
+import keys/Other
 //~ error[mod-collision:part-list]
-import other.Other
+import other/Other
 
 //--- in_a_namespace
 namespace Ns {

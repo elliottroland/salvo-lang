@@ -164,7 +164,7 @@ comptime fn describe<T is Struct>(t: T) -> Str {
         }
         [when field.type.kind] {
             is Struct {
-                add(out, [describe@main(t.[field])])
+                add(out, [main/describe(t.[field])])
             }
             is Union {
                 [when t.[field]] {
@@ -194,7 +194,7 @@ comptime fn describe<T is Struct>(t: T) -> Str {
     [if T.fields is None] ... else {
         return "none"
     }
-    return show@[site](out)
+    return [site]/show(out)
 }
 
 fn tuple_places(p: Mut Point, c: Mut Cursor, xs: Array<Int>) -> None {

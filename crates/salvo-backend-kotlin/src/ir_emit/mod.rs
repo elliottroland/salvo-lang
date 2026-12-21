@@ -393,8 +393,6 @@ struct ModuleEmitter<'a, 'p> {
     /// [kt-union-class] Render every type by its full path: inside a sealed
     /// union an arm's class shadows the names its payload is written with.
     qualify: bool,
-    /// [kt-union-class] The module's namespaced sealed unions, by dotted name with their text: nested in their namespace's `object`, or in an effect's interface that shares the namespace's name.
-    ns_unions: Vec<(String, String)>,
 }
 
 /// An `if`/`when` producing a value: its arms' values join into its type.
@@ -438,7 +436,7 @@ fn kt_local(l: &Local) -> String {
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn new(s: &'a mut Shared<'p>, module: &'a IrModule) -> Self {
-        ModuleEmitter { s, pending_allow: None, module, out: String::new(), aliases: HashMap::new(), in_fn_params: HashSet::new(), effect_vars: HashSet::new(), narrowing_subject: None, ret_is_unit: false, in_unsettled_call: false, current_impl: None, handle_locks: HashMap::new(), in_facade: false, test_arms: HashMap::new(), assigned: HashSet::new(), qualify: false, ns_unions: Vec::new(), ret_ty: None, local_tys: HashMap::new(), expect: None }
+        ModuleEmitter { s, pending_allow: None, module, out: String::new(), aliases: HashMap::new(), in_fn_params: HashSet::new(), effect_vars: HashSet::new(), narrowing_subject: None, ret_is_unit: false, in_unsettled_call: false, current_impl: None, handle_locks: HashMap::new(), in_facade: false, test_arms: HashMap::new(), assigned: HashSet::new(), qualify: false, ret_ty: None, local_tys: HashMap::new(), expect: None }
     }
 
     fn error(&mut self, msg: Message) {
@@ -474,19 +472,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         let mut body = String::new();
         // [kt-nested-dot-name] [mod-namespace] Namespaced structs nest in their
-        // namespace, to any depth (`Outer.Inner.Thing`). A namespace segment
-        // is either a struct of that exact path (its `data class` reopens with
-        // a body) or a namespace alone, perhaps beside a `type` of its name
-        // (an `object`). The set of namespaces is authoritative from the AST
+        // namespace, to any depth (`Outer.Inner.Thing`), each namespace an
+        // `object`. The set of namespaces is authoritative from the AST
         // [mod-namespace].
         let all_structs: Vec<&StructDecl> = self.module.decls.iter().filter_map(|d| match d {
             Decl::Struct(s) => Some(s),
             _ => None,
         }).collect();
-        // Every namespace prefix that holds at least one struct, plus the
-        // declared namespaces — so an empty namespace still would not emit,
-        // but a struct's ancestor prefixes all count as namespace nodes.
-        let struct_exists = |path: &str| all_structs.iter().any(|s| s.name == path);
         // [kt-union-class] A union declared in a namespace nests, text and all, in the namespace's `object`.
         let mut ns_unions: Vec<(String, String)> = Vec::new();
         for d in &self.module.decls {
@@ -502,7 +494,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
         }
-        self.ns_unions = ns_unions.clone();
         let mut roots_done: HashSet<String> = HashSet::new();
         for d in &self.module.decls {
             if !kept(d) {
@@ -514,33 +505,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // it belongs to, once. `Outer.Inner.Thing` → root `Outer`.
                 Decl::Struct(s) if s.name.contains('.') => {
                     let root = s.name.split('.').next().unwrap().to_string();
-                    // When the root is itself a plain struct, that struct's
-                    // own decl drives the emission (the arm below); skip here
-                    // so the class is not emitted twice.
                     // [kt-message-arms] An effect's message arms nest in its
                     // interface, which `interface_decl` emits.
                     let in_interface = self.module.decls.iter().any(|x| matches!(x, Decl::Interface(i) if i.name == root));
-                    if !in_interface && !struct_exists(&root) && roots_done.insert(root.clone()) {
+                    if !in_interface && roots_done.insert(root.clone()) {
                         self.emit_struct_namespace(&root, &all_structs, &ns_unions, 0, &mut body);
                     }
-                }
-                // A plain struct that is also a namespace root (has dotted
-                // children): reopen its class with the nested tree.
-                Decl::Struct(s)
-                    if !s.name.contains('.')
-                        && (all_structs.iter().map(|x| x.name.as_str()).chain(ns_unions.iter().map(|(n, _)| n.as_str())))
-                            .any(|x| x.split('.').next() == Some(s.name.as_str()) && x.contains('.')) =>
-                {
-                    roots_done.insert(s.name.clone());
-                    self.emit_struct_namespace(&s.name, &all_structs, &ns_unions, 0, &mut body);
-                    continue;
                 }
                 // A namespaced union: the namespace it belongs to is emitted once, with it nested.
                 Decl::Union(u) if self.s.symbols.key_of_id(u.id).is_some_and(|k| ns_unions.iter().any(|(n, _)| n == salvo_core::typekey::plain(k))) => {
                     let key = self.s.symbols.key_of_id(u.id).map(str::to_string).unwrap_or_default();
                     let root = salvo_core::typekey::plain(&key).split('.').next().unwrap().to_string();
                     let in_interface = self.module.decls.iter().any(|x| matches!(x, Decl::Interface(i) if i.name == root));
-                    if !in_interface && !struct_exists(&root) && roots_done.insert(root.clone()) {
+                    if !in_interface && roots_done.insert(root.clone()) {
                         self.emit_struct_namespace(&root, &all_structs, &ns_unions, 0, &mut body);
                     }
                     // An effect's interface nests its namespace's direct members only: a deeper union has no place.
@@ -613,7 +590,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let name = match decl {
             Some(salvo_syntax::ast::Item::Fn(f)) => self.s.fn_names.get(f).unwrap_or(&f.name.name).to_string(),
             Some(salvo_syntax::ast::Item::Qualifier(q)) => {
-                let f = q.fns.get(self.s.decl_index.loc(*id).map_or(0, |l| l.sub as usize).wrapping_sub(1)).map(|f| f.name.name.clone()).unwrap_or_default();
+                let f = q.qualifies.as_ref().map(|f| f.name.name.clone()).unwrap_or_default();
                 salvo_backend::names::generated(&format!("{}_{}", q.name.name, f))
             }
             _ => self.s.ir.ref_name(id),
@@ -973,9 +950,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// inside, to any depth. Codecs cannot nest, so every nested struct's
     /// codec is appended at top level after the tree.
     ///
-    /// `path` names a struct → its `data class` is reopened with a body;
-    /// otherwise an `object` of the last segment is emitted. The class/object
-    /// line sits at `indent`.
+    /// An `object` of the last segment of `path` is emitted, its line at
+    /// `indent`: a namespace is never a struct of its own name.
     fn emit_struct_namespace<'b>(&mut self, path: &str, all: &[&'b StructDecl], unions: &[(String, String)], indent: usize, body: &mut String) {
         let mut codecs: Vec<&'b StructDecl> = Vec::new();
         let mut text = String::new();
@@ -1023,22 +999,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             seen
         };
-        let own_struct = all.iter().copied().find(|s| s.name == path);
         let last = path.rsplit('.').next().unwrap_or(path);
         let pad = "    ".repeat(indent);
         self.out.clear();
-        match own_struct {
-            Some(s) => {
-                // `struct_class` emits the class line at this indent; reopen it with a body.
-                self.struct_class(s, indent);
-                let trimmed = self.out.trim_end_matches('\n').to_string();
-                self.out = format!("{trimmed} {{\n");
-                if s.has_wire_form {
-                    codecs.push(s);
-                }
-            }
-            None => self.out.push_str(&format!("{pad}object {last} {{\n")),
-        }
+        self.out.push_str(&format!("{pad}object {last} {{\n"));
         for s in all.iter().copied() {
             if is_child(&s.name) && !child_namespaces.contains(&s.name) {
                 self.struct_class(s, indent + 1);
@@ -1148,18 +1112,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         for a in &arms {
             self.struct_class_of(a, 1, marker.as_deref());
-        }
-        // [kt-union-class] A union declared in the namespace beside the effect nests with the message arms.
-        for (name, text) in self.ns_unions.clone() {
-            if name.strip_prefix(&prefix).is_some_and(|r| !r.contains('.')) {
-                for line in text.lines() {
-                    if line.is_empty() {
-                        self.out.push('\n');
-                    } else {
-                        self.out.push_str(&format!("    {line}\n"));
-                    }
-                }
-            }
         }
         let nested = std::mem::replace(&mut self.out, saved);
         self.out.push_str(&nested);
@@ -1317,7 +1269,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // class is the servant alone; the faces are worn by `__Fac_H`.
         let mixed = self.is_mixed(h);
         let face_tys: Vec<String> = h.faces.iter().map(|f| self.ty(f)).collect();
-        let supers = if mixed || face_tys.is_empty() { String::new() } else { format!(" : {}", face_tys.join(", ")) };
+        // [kt-handler-faces] A method in an effect's namespace is a method of
+        // one face: the class wears no face itself, each face is its own object.
+        let split = Self::is_split(h);
+        let supers = if mixed || split || face_tys.is_empty() { String::new() } else { format!(" : {}", face_tys.join(", ")) };
         let ctor_list = if ctor.is_empty() { String::new() } else { format!("({})", ctor.join(", ")) };
         self.out.push_str(&format!("class {}{tps}{ctor_list}{supers} {{\n", h.name));
         if is_actor || mixed {
@@ -1355,11 +1310,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.out.push_str("    }\n");
         }
         let privs: Vec<String> = Self::private_sends(h, &faces).iter().map(|m| m.name.clone()).collect();
+        if split {
+            self.face_objects(h);
+        }
         for m in &h.members {
-            if mixed && !m.send {
+            let private = privs.contains(&m.name);
+            // A split handler's face members are in its face objects.
+            if (split && !private) || (mixed && !m.send) {
                 continue;
             }
-            let private = privs.contains(&m.name);
             let name = self.impl_member_name_of(h, &m.name, Some(m));
             self.fn_decl(m, 1, Some(name), !private);
         }
@@ -1383,6 +1342,112 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.current_impl = None;
         if is_actor || mixed {
             self.actor_body(h, &faces);
+        }
+    }
+
+    /// [kt-handler-faces] Whether some method of the handler is written in an
+    /// effect's namespace (`fn A.close`).
+    pub(crate) fn is_split(h: &ImplDecl) -> bool {
+        h.members.iter().any(|m| m.name.contains('.'))
+    }
+
+    /// [kt-handler-faces] A split handler's faces: `__face_E_`, an object
+    /// implementing the effect `E` with the methods that serve it, whose
+    /// bodies read and write the handler's state as the class's own members.
+    /// Two effects may share a member name and parameters, which one class
+    /// implementing both could not hold.
+    fn face_objects(&mut self, h: &ImplDecl) {
+        let mut served: Vec<&str> = Vec::new();
+        let mut refused = false;
+        for face in &h.faces {
+            let Ty::Named { name, args, .. } = face.strip_quals() else { continue };
+            let plain = salvo_core::typekey::plain(name).to_string();
+            let Some(iface) = self.interface_by_key(name) else {
+                self.error(messages::kt_handler_faces_no_interface(&h.name, &plain));
+                refused = true;
+                continue;
+            };
+            if !args.is_empty() {
+                self.error(messages::kt_handler_faces_generic_face(&h.name, &plain));
+                refused = true;
+                continue;
+            }
+            let face_ty = self.ty(face);
+            self.out.push_str(&format!("    val {}: {face_ty} = object : {face_ty} {{\n", Self::face_field(name)));
+            for m in &iface.members {
+                let Some(f) = Self::method_for(h, &iface.name, m) else {
+                    self.error(messages::kt_handler_faces_no_method(&h.name, &plain, &m.name));
+                    refused = true;
+                    continue;
+                };
+                served.push(&f.name);
+                self.fn_decl(f, 2, Some(kt_ident(&m.emitted_name)), true);
+            }
+            self.out.push_str("    }\n");
+        }
+        // A method no face's member takes would be dropped from the class.
+        for f in h.members.iter().filter(|f| !f.send && !refused) {
+            if !served.contains(&f.name.as_str()) {
+                self.error(messages::kt_handler_faces_unserved(&h.name, &f.name));
+            }
+        }
+    }
+
+    /// [kt-handler-faces] `inst`, a value of the handler type `ty`, as the face
+    /// the interface `interface` declares: the face object of a split handler.
+    fn as_interface(&self, inst: String, ty: &Ty, interface: &salvo_core::ir::DeclId) -> String {
+        let Ty::Named { name: hn, .. } = ty.strip_quals() else { return inst };
+        let Some(h) = self.s.ir.modules.iter().flat_map(|m| &m.decls).find_map(|d| match d {
+            Decl::Impl(h) if h.name == salvo_core::typekey::plain(hn) => Some(h),
+            _ => None,
+        }) else {
+            return inst;
+        };
+        match self.face_field_of(h, interface) {
+            Some(field) => format!("{inst}.{field}"),
+            None => inst,
+        }
+    }
+
+    /// [kt-handler-faces] The property holding the face object of the interface
+    /// `interface` in the split handler `h`; `None` for a handler that is not split.
+    pub(crate) fn face_field_of(&self, h: &ImplDecl, interface: &salvo_core::ir::DeclId) -> Option<String> {
+        if !Self::is_split(h) {
+            return None;
+        }
+        h.faces.iter().find_map(|f| match f.strip_quals() {
+            Ty::Named { name, .. } if self.interface_by_key(name).is_some_and(|i| i.id == *interface) => Some(Self::face_field(name)),
+            _ => None,
+        })
+    }
+
+    /// [kt-handler-faces] `inst`, a value of the handler type `ty`, as its face `face`:
+    /// the face object of a split handler, the instance itself otherwise.
+    pub(crate) fn as_face(&self, inst: String, ty: &Ty, face: &Ty) -> String {
+        let (Ty::Named { name: hn, .. }, Ty::Named { name: fname, .. }) = (ty.strip_quals(), face.strip_quals()) else { return inst };
+        let split = self.s.ir.modules.iter().flat_map(|m| &m.decls).any(|d| matches!(d, Decl::Impl(h) if h.name == salvo_core::typekey::plain(hn) && Self::is_split(h)));
+        if !split {
+            return inst;
+        }
+        format!("{inst}.{}", Self::face_field(fname))
+    }
+
+    /// [kt-handler-faces] The property of a split handler that is the face of
+    /// the effect keyed `key` (its key, so two effects of one name differ).
+    pub(crate) fn face_field(key: &str) -> String {
+        let key: String = key.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect();
+        format!("__face_{key}_")
+    }
+
+    /// [kt-handler-faces] The method of `h` implementing the member `m` of the
+    /// effect `effect`: those that serve the name, then the one whose parameters match.
+    fn method_for<'h>(h: &'h ImplDecl, effect: &str, m: &salvo_core::ir::Member) -> Option<&'h FnDecl> {
+        let served: Vec<&FnDecl> = h.members.iter().filter(|f| f.send == m.send && salvo_core::handler_method_serves(&f.name, effect, &m.name)).collect();
+        let own = |f: &FnDecl| -> Vec<Ty> { f.params.iter().skip(f.effect_params).take(f.params.len() - f.effect_params - f.implicit_params).map(|p| p.ty.strip_quals().clone()).collect() };
+        let want: Vec<Ty> = m.params.iter().map(|p| p.ty.strip_quals().clone()).collect();
+        match served.as_slice() {
+            [one] => Some(*one),
+            many => many.iter().copied().find(|f| own(f) == want).or_else(|| many.iter().copied().find(|f| own(f).len() == want.len())),
         }
     }
 
@@ -1451,7 +1516,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     None => kt_local(&p.local),
                 })
                 .collect();
-            let call = format!("{}.{}({})", host_package(f.id.module()), kt_ident(&f.name), args.join(", "));
+            let call = format!("{}.{}({})", host_package(f.id.module()), kt_ident(&f.name.replace('.', "_")), args.join(", "));
             // [platform-check] the wrapper checks the result (D7); a host
             // project's wrappers carry no checks.
             match f.result_check.as_ref().filter(|_| !self.s.abi) {
@@ -1883,9 +1948,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::Call { target, type_args, args, .. } => self.call(e, target, type_args, args, indent),
             // [actor-dispatch] A member of a handler instance, called directly.
             ExprKind::HandlerCall { instance, member, args } => {
-                let inst = self.expr(instance, indent);
+                let mut inst = self.expr(instance, indent);
                 let name = match member {
-                    salvo_core::ir::HandlerMember::Face(m) => self.member_name(m),
+                    salvo_core::ir::HandlerMember::Face(m) => {
+                        inst = self.as_interface(inst, &instance.ty, &m.interface);
+                        self.member_name(m)
+                    }
                     salvo_core::ir::HandlerMember::Own(n) => kt_ident(n),
                 };
                 let a = self.exprs(args, indent);
@@ -2263,6 +2331,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // instance; handles of one instance in one fn share a lock
                 // [effect-handler-multi].
                 let inst = self.expr(instance, indent);
+                let inst = self.as_face(inst, &instance.ty, &e.ty);
                 let face = self.ty(&e.ty);
                 let mon = self.monitor_for(&face);
                 let root = match &instance.through_arm().kind {
@@ -2297,6 +2366,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
             ExprKind::SelfSend { member, args } => self.self_send(member, args, indent),
+            ExprKind::OwnCall { member, args } => self.own_call(member, args, indent),
             ExprKind::Unsupported(what) => {
                 self.error(messages::kt_ir_unsupported_node(&what));
                 "kotlin.TODO()".to_string()
@@ -2456,7 +2526,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         for f in &h.faces {
             if let Ty::Named { name, .. } = f.strip_quals() {
                 if let Some(i) = self.interface_by_key(name) {
-                    let same: Vec<&salvo_core::ir::Member> = i.members.iter().filter(|m| m.name == member).collect();
+                    let same: Vec<&salvo_core::ir::Member> = i.members.iter().filter(|m| salvo_core::handler_method_serves(member, &i.name, &m.name)).collect();
                     // [effect-member-overload] several members of the name:
                     // the one whose parameters match.
                     let pick = match (same.as_slice(), &declared) {
@@ -2769,11 +2839,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn intrinsic_call(&mut self, e: &Expr, f: &salvo_syntax::ast::FnDecl, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
         let name = f.name.name.as_str();
         let recv = f.params.first().and_then(|p| salvo_backend::emit_util::type_base_name(&p.ty));
-        // [op-pow] Two `pow` overloads share a `Double` base: the key is
-        // `base^exponent`.
-        let pow_key = (f.name.name == "pow")
-            .then(|| format!("{}^{}", recv.unwrap_or("?"), f.params.get(1).and_then(|p| salvo_backend::emit_util::type_base_name(&p.ty)).unwrap_or("?")));
-        let recv = pow_key.as_deref().or(recv);
         if name == "copy" {
             let v = self.expr(&args[0], indent);
             // [proj-opt-slot] A union copies arm by arm.
@@ -2866,7 +2931,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             };
         }
         // [kt-actor] a reply's answer travels encoded.
-        if name == "send" && recv == Some("Reply") && args.len() == 2 {
+        if name == "Reply.send" && recv == Some("Reply") && args.len() == 2 {
             if let Ty::Named { name: r, args: targs, .. } = args[0].ty.strip_quals() {
                 if r == "Reply" && targs.len() == 1 && salvo_core::wire_blocker(&self.s.env(), targs[0].strip_quals()).is_none() {
                     let codec = self.codec(&targs[0]);
@@ -2975,7 +3040,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let at = self.module_file().map(|f| salvo_core::ir::trap_location(self.s.program, f, e.span)).unwrap_or_else(|| self.module.path.to_string());
             a.push(format!("{at:?}"));
         }
-        if matches!((name, recv), ("range_step" | "swap" | "disjoint", Some("[]")) | ("slice", Some("List"))) {
+        if matches!((name, recv), ("Array.range_step" | "Mut.range_step" | "swap" | "disjoint", Some("[]")) | ("List.slice" | "Mut.slice", Some("List"))) {
             self.s.needs_index = true;
         }
         // [kt-option-box] An element read as a `T?`: boxed when the element is itself `None`.
@@ -3001,7 +3066,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &e.kind else { return None };
         let [arg] = args.as_slice() else { return None };
         let file_idx = self.s.decl_index.loc(*id).map(|l| l.file)?;
-        let is_to_str = matches!(self.s.program.modules[file_idx].items.get(self.s.decl_index.loc(*id).map_or(usize::MAX, |l| l.item)), Some(salvo_syntax::ast::Item::Fn(f)) if f.intrinsic && f.name.name == "to_str");
+        let is_to_str = matches!(self.s.program.modules[file_idx].items.get(self.s.decl_index.loc(*id).map_or(usize::MAX, |l| l.item)), Some(salvo_syntax::ast::Item::Fn(f)) if f.intrinsic && (f.name.name == "to_str" || f.name.name.ends_with(".to_str")));
         let scalar = matches!(arg.ty.strip_quals(), Ty::Named { name, .. } if matches!(name.as_str(), "Int" | "Long" | "Byte" | "Char" | "Bool" | "Double" | "Float" | "Str"));
         (is_to_str && scalar).then_some(arg)
     }

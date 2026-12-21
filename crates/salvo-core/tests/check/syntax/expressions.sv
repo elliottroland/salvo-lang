@@ -81,33 +81,33 @@ fn f() {
     let x = total(add = times, xs)
 }
 
-// ===== Selectors [fn-overload-at] [effect-at] =====
+// ===== Selectors: there is no `@` (`self.k`, `self`, `[site]/name` replaced the last) =====
 
-//--- a_scope_selector_needs_a_name
-// [fn-overload-at] The selector belongs to a *name*, so writing it after
-// anything else is a parse error naming both places it may go.
+//--- a_module_selector_is_gone
+// A module is written `module/name`: `@` after anything else is a parse error.
 fn probe() -> None {
-    //~ error[fn-overload-at:misplaced]
+    //~ error[at-selector:removed]
     let _n = (1 + 2)@core.list
 }
 
-//--- an_effect_selector_needs_a_name
-// [effect-at] The effect selector follows a name too.
+//--- an_effect_selector_is_gone
+// An effect's member is written `Effect.member`.
 fn probe() -> None {
-    //~ error[effect-at:misplaced]
+    //~ error[at-selector:removed]
     let _n = (1 + 2)@Fs
 }
 
-//--- the_receiver_form_is_not_the_self_send
-// [actor-self-send] `self.step(n)` is the retired spelling: a parse error
-// naming `k@self(…)`.
+//--- a_self_send_names_a_member_of_the_handler
+// [actor-self-send] `self.step(n)` sends to a member of the enclosing handler; a name the
+// handler lacks is refused, and `self.step` without a call is not a send.
 handler Working() for Work {
     mailbox { capacity: 1 }
 
     send fn start(n: Int) {
-        //~ error[fn-uniform:unknown-fn]
-        //~ error[actor-self-send:self-dot-call]
+        //~ error[actor-self-send:no-member]
         self.step(n)
+        //~ error[actor-self-send:self-dot-call]
+        let _s = self.start
     }
 }
 

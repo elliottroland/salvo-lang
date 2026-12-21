@@ -31,28 +31,28 @@ const STD_PRELUDE: &str = concat!(
     "export fns Ordered<T> {\n    fn cmp(a: T, b: T) -> Int\n}\n",
     "export fns Eq<T> {\n    fn eq(a: T, b: T) -> Bool\n}\n",
     "export fns Hashed<T> {\n    fn hash(value: T) -> Long\n    fn eq(a: T, b: T) -> Bool\n}\n",
-    "export intrinsic fn cmp(a: Int, b: Int) [] -> Int => a, b\n",
-    "export intrinsic fn cmp(a: Str, b: Str) [] -> Int => a, b\n",
-    "export intrinsic fn eq(a: Int, b: Int) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Str, b: Str) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Double, b: Double) [] -> Bool => a, b\n",
-    "export intrinsic fn hash(value: Int) [] -> Long => value\n",
-    "export intrinsic fn hash(value: Str) [] -> Long => value\n",
+    "export intrinsic fn Int.cmp(a: Int, b: Int) [] -> Int => a, b\n",
+    "export intrinsic fn Str.cmp(a: Str, b: Str) [] -> Int => a, b\n",
+    "export intrinsic fn Int.eq(a: Int, b: Int) [] -> Bool => a, b\n",
+    "export intrinsic fn Str.eq(a: Str, b: Str) [] -> Bool => a, b\n",
+    "export intrinsic fn Double.eq(a: Double, b: Double) [] -> Bool => a, b\n",
+    "export intrinsic fn Int.hash(value: Int) [] -> Long => value\n",
+    "export intrinsic fn Str.hash(value: Str) [] -> Long => value\n",
     "export intrinsic fn to_long(value: Int) [] -> Long => value\n",
 ),
     // [op-equality] [op-order] What the comparison operators call.
-    "export intrinsic fn eq(a: Long, b: Long) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
-    "export intrinsic fn cmp(a: Long, b: Long) [] -> Int => a, b\n",
+    "export intrinsic fn Long.eq(a: Long, b: Long) [] -> Bool => a, b\n",
+    "export intrinsic fn Bool.eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
+    "export intrinsic fn Long.cmp(a: Long, b: Long) [] -> Int => a, b\n",
     // [op-arith] [op-pow] What the arithmetic operators call.
-    "export intrinsic fn plus(a: Int, b: Int) [] -> Int => a, b\n",
-    "export intrinsic fn plus(a: Long, b: Long) [] -> Long => a, b\n",
-    "export intrinsic fn minus(a: Int, b: Int) [] -> Int => a, b\n",
-    "export intrinsic fn minus(a: Long, b: Long) [] -> Long => a, b\n",
-    "export intrinsic fn times(a: Int, b: Int) [] -> Int => a, b\n",
-    "export intrinsic fn times(a: Long, b: Long) [] -> Long => a, b\n",
-    "export intrinsic fn divide(a: Int, b: Int) [] -> Int => a, b\n",
-    "export intrinsic fn divide(a: Long, b: Long) [] -> Long => a, b\n",
+    "export intrinsic fn Int.plus(a: Int, b: Int) [] -> Int => a, b\n",
+    "export intrinsic fn Long.plus(a: Long, b: Long) [] -> Long => a, b\n",
+    "export intrinsic fn Int.minus(a: Int, b: Int) [] -> Int => a, b\n",
+    "export intrinsic fn Long.minus(a: Long, b: Long) [] -> Long => a, b\n",
+    "export intrinsic fn Int.times(a: Int, b: Int) [] -> Int => a, b\n",
+    "export intrinsic fn Long.times(a: Long, b: Long) [] -> Long => a, b\n",
+    "export intrinsic fn Int.divide(a: Int, b: Int) [] -> Int => a, b\n",
+    "export intrinsic fn Long.divide(a: Long, b: Long) [] -> Long => a, b\n",
 );
 
 /// [obligation-by] The structural `comptime fn`s `by auto` stamps, mirroring
@@ -62,12 +62,12 @@ const AUTO_PRELUDE: &str = concat!(
     "export intrinsic fn mix_hash(seed: Long, value: Long) [] -> Long => seed, value\n",
     "export comptime fn cmp<T is Struct>(a: T, b: T) [] -> Int => a, b {\n",
     "    [for field in T.fields] {\n",
-    "        let c = cmp@[site](a.[field], b.[field])\n",
+    "        let c = [site]/cmp(a.[field], b.[field])\n",
     "        if c != 0 {\n            return c\n        }\n",
     "    }\n    return 0\n}\n",
     "export comptime fn eq<T is Struct>(a: T, b: T) [] -> Bool => a, b {\n",
     "    [for field in T.fields] {\n",
-    "        if !eq@[site](a.[field], b.[field]) {\n            return false\n        }\n",
+    "        if ![site]/eq(a.[field], b.[field]) {\n            return false\n        }\n",
     "    }\n    return true\n}\n",
     "export comptime fn hash<T is Struct>(value: T) [] -> Long => value {\n",
     "    [if T.mutable] {\n",
@@ -75,7 +75,7 @@ const AUTO_PRELUDE: &str = concat!(
     "    }\n",
     "    let h = 17L\n",
     "    [for field in T.fields] {\n",
-    "        h = mix_hash@auto(h, hash@[site](value.[field]))\n",
+    "        h = auto/mix_hash(h, [site]/hash(value.[field]))\n",
     "    }\n    return h\n}\n",
 );
 
@@ -159,7 +159,7 @@ fns Step<It, T> {
     fn advance(it: Mut It) -> T
 }
 
-struct Counter : Step<self, Int> by auto canbe Mut {
+struct Counter : Step<self, Int> by auto/ canbe Mut {
     at: Int
 }
 "#,
@@ -177,7 +177,7 @@ struct Counter : Step<self, Int> by auto canbe Mut {
 fn a_default_obligation_takes_self() {
     let errs = errors(
         r#"
-struct Point : Ordered<Int> by auto {
+struct Point : Ordered<Int> by auto/ {
     x: Int
 }
 "#,
@@ -198,7 +198,7 @@ struct Point : Ordered<Int> by auto {
 fn a_default_obligation_validates_the_fields() {
     let float_field = errors(
         r#"
-struct Sample : Hashed<self> by auto {
+struct Sample : Hashed<self> by auto/ {
     at: Double
 }
 "#,
@@ -210,7 +210,7 @@ struct Sample : Hashed<self> by auto {
 
     let mutable = errors(
         r#"
-struct Counter : Hashed<self> by auto canbe Mut {
+struct Counter : Hashed<self> by auto/ canbe Mut {
     at: Int
 }
 "#,
@@ -249,14 +249,11 @@ struct P : Tagged<self> by tag canbe Mut {
     );
 }
 
-/// [obligation-by] A name that is both a module and a `comptime fn` is refused
-/// as ambiguous rather than defaulted, and each reading has a spelling: `by
-/// @tag` for the module (a module stands right of `@`), `by tag@<module>` for
-/// the function (user decisions 2026-09-29). Only a module the file can see is
-/// a reading at all (user decision 2026-10-14): without `import tag` the
-/// module is not one, and `by tag` is the fn.
+/// [obligation-by] A name that is both a module and a `comptime fn` is the fn
+/// when it is written bare, and each reading has a spelling: `by tag` the
+/// function, `by tag/` the module, `by <module>/tag` a function of a module.
 #[test]
-fn a_by_name_that_is_both_a_module_and_a_fn_is_ambiguous() {
+fn a_bare_by_name_is_the_fn_and_a_slash_marks_the_module() {
     let files: &[(&str, &str)] = &[
         (
             "tag.sv",
@@ -269,7 +266,7 @@ export comptime fn cmp<T is Struct>(a: T, b: T) [] -> Int => a, b {
         (
             "main.sv",
             r#"
-import tag
+import tag/
 
 comptime fn tag<T is Struct>(a: T, b: T) [] -> Int => a, b {
     return 1
@@ -286,19 +283,16 @@ struct P : Tagged<self> by tag {
         ),
     ];
     let errs = errors_in(files);
-    assert!(
-        errs.contains(&"obligation-by:ambiguous-by"),
-        "expected the two spellings: {errs:?}"
-    );
+    assert!(errs.is_empty(), "a bare `by tag` is the fn: {errs:?}");
 
     // Each selector settles it.
-    let module_src = files[1].1.replace("by tag {", "by @tag {");
+    let module_src = files[1].1.replace("by tag {", "by tag/ {");
     let module_form = errors_in(&[files[0], ("main.sv", &module_src)]);
     assert!(module_form.is_empty(), "unexpected errors: {module_form:?} for {module_src}");
-    let fn_form = errors_in(&[files[0], ("main.sv", &files[1].1.replace("by tag {", "by tag@main {"))]);
+    let fn_form = errors_in(&[files[0], ("main.sv", &files[1].1.replace("by tag {", "by main/tag {"))]);
     assert!(fn_form.is_empty(), "unexpected errors: {fn_form:?}");
     // Not imported, the module is no reading: `by tag` is the fn.
-    let unimported = errors_in(&[files[0], ("main.sv", &files[1].1.replace("import tag\n", ""))]);
+    let unimported = errors_in(&[files[0], ("main.sv", &files[1].1.replace("import tag/\n", ""))]);
     assert!(unimported.is_empty(), "unexpected errors: {unimported:?}");
 }
 
@@ -310,21 +304,21 @@ struct P : Tagged<self> by tag {
 #[test]
 fn a_by_path_names_only_the_modules_its_file_can_see() {
     let auto = ("auto.sv", "export fn helper() [] -> Int {\n    return 1\n}\n");
-    let point = "struct P : Ordered<self> by auto {\n    x: Int\n}\n";
+    let point = "struct P : Ordered<self> by auto/ {\n    x: Int\n}\n";
     let alone = errors_in(&[auto, ("main.sv", point)]);
     assert!(alone.is_empty(), "`auto` is not imported here: {alone:?}");
-    let imported = format!("import auto\n\n{point}\nfn main() [] {{\n    let x = helper()\n}}\n");
+    let imported = format!("import auto/\n\n{point}\nfn main() [] {{\n    let x = helper()\n}}\n");
     let errs = errors_in(&[auto, ("main.sv", &imported)]);
     assert!(
         errs.contains(&"obligation-by:several-modules"),
         "the file's own ambiguity: {errs:?}"
     );
-    let settled = errors_in(&[auto, ("main.sv", &imported.replace("by auto", "by core.auto"))]);
-    assert!(settled.is_empty(), "`by core.auto` settles it: {settled:?}");
+    let settled = errors_in(&[auto, ("main.sv", &imported.replace("by auto/", "by core/auto/"))]);
+    assert!(settled.is_empty(), "`by core/auto/` settles it: {settled:?}");
     // A module the file does not see is named in the help, with the import.
     let derive = ("derive.sv", "export comptime fn cmp<T is Struct>(a: T, b: T) [] -> Int => a, b {\n    return 0\n}\n");
     // Kept on the text: the point is the import the message suggests.
-    let errs: Vec<String> = checked_in(&[derive, ("main.sv", "struct P : Ordered<self> by derive {\n    x: Int\n}\n")], |_, _, diagnostics| {
+    let errs: Vec<String> = checked_in(&[derive, ("main.sv", "struct P : Ordered<self> by derive/ {\n    x: Int\n}\n")], |_, _, diagnostics| {
         diagnostics.iter().filter(|d| d.is_error()).map(|d| d.message.clone()).collect()
     });
     assert!(errs.iter().any(|e| e.contains("add `import derive`")), "{errs:?}");
@@ -412,9 +406,9 @@ fn errors_in_std_file(src: &str) -> Vec<&'static str> {
 fn an_intrinsic_type_may_carry_a_bare_obligation() {
     let errs = errors_in_std_file(
         "export intrinsic type Widget : Ordered<self>, Eq<self>, Hashed<self>\n\
-         export intrinsic fn cmp(a: Widget, b: Widget) [] -> Int => a, b\n\
-         export intrinsic fn eq(a: Widget, b: Widget) [] -> Bool => a, b\n\
-         export intrinsic fn hash(value: Widget) [] -> Long => value\n",
+         export intrinsic fn Widget.cmp(a: Widget, b: Widget) [] -> Int => a, b\n\
+         export intrinsic fn Widget.eq(a: Widget, b: Widget) [] -> Bool => a, b\n\
+         export intrinsic fn Widget.hash(value: Widget) [] -> Long => value\n",
     );
     assert!(errs.is_empty(), "expected no errors, got {errs:?}");
 }
@@ -425,7 +419,7 @@ fn an_intrinsic_type_may_carry_a_bare_obligation() {
 /// a misleading "no visible `cmp` matches" (GB Step 0).
 #[test]
 fn by_auto_on_an_intrinsic_type_is_rejected() {
-    let errs = errors_in_std_file("export intrinsic type Widget : Ordered<self> by auto\n");
+    let errs = errors_in_std_file("export intrinsic type Widget : Ordered<self> by auto/\n");
     assert!(
         errs.contains(&"obligation-by:intrinsic-type"),
         "expected the by-auto rejection, got {errs:?}"
@@ -485,12 +479,12 @@ fn checked_main(main: &str) -> (salvo_testkit::front::Checked, usize) {
 /// alone.
 #[test]
 fn a_stamped_body_keeps_the_template_spans() {
-    let main = "struct Point : Ordered<self> by auto {\n    x: Int,\n    y: Str\n}\n";
+    let main = "struct Point : Ordered<self> by auto/ {\n    x: Int,\n    y: Str\n}\n";
     let (out, file) = checked_main(main);
     let errors = out.errors();
     assert!(errors.is_empty(), "{errors:#?}");
     let auto = &out.program.files.iter().find(|f| f.is_std && f.name.ends_with("core/auto.sv")).expect("std.core.auto").content;
-    let (spans, stamp) = stamped_spans(&out.program, file, "cmp");
+    let (spans, stamp) = stamped_spans(&out.program, file, "Point.cmp");
     use salvo_syntax::ast::ExpansionKind;
     let template = stamp.expansions.iter().find(|e| e.kind == ExpansionKind::Template).expect("the template's copy");
     let copies: Vec<_> = stamp.expansions.iter().filter(|e| matches!(e.kind, ExpansionKind::Copy { .. })).collect();
@@ -524,14 +518,14 @@ fn a_stamped_body_keeps_the_template_spans() {
 /// declaration it breaks (`ir::gate`), whatever its span says.
 #[test]
 fn a_stamped_error_names_the_stamped_fn() {
-    let main = "struct Sample : Hashed<self> by auto {\n    at: Double\n}\n";
+    let main = "struct Sample : Hashed<self> by auto/ {\n    at: Double\n}\n";
     let (out, file) = checked_main(main);
     let program = &out.program;
     let diagnostics: Vec<&salvo_core::FileDiagnostic> = out.parse.iter().chain(&out.checked.errors).collect();
     // Kept on the text: the stamp's prefix is what this test renders.
     let d = diagnostics
         .iter()
-        .find(|d| d.message.starts_with("in `hash` from `auto` for `Sample.at: Double`"))
+        .find(|d| d.message.starts_with("in `Struct.hash` from `auto` for `Sample.at: Double`"))
         .unwrap_or_else(|| panic!("{diagnostics:?}"));
     assert!(d.span.is_written());
     assert_eq!(&main[d.span.start as usize..d.span.end as usize], "at: Double");
@@ -539,7 +533,7 @@ fn a_stamped_error_names_the_stamped_fn() {
     let loc = resolution.decls.loc(d.decl.expect("the stamped fn")).unwrap();
     assert_eq!(loc.file, file);
     let salvo_syntax::ast::Item::Fn(f) = &program.modules[file].items[loc.item] else { panic!("not a fn") };
-    assert_eq!(f.name.name, "hash");
+    assert_eq!(f.name.name, "Sample.hash");
     assert!(f.stamped.is_some());
     let gate = salvo_core::ir::gate::Gate::new(program, &resolution.decls, diagnostics.iter().copied());
     assert!(gate.bodies.contains(&(file, loc.item)), "{gate:?}");
@@ -553,7 +547,7 @@ fn a_stamped_error_names_the_stamped_fn() {
 #[test]
 fn a_stamped_error_for_an_imported_types_field_lands_in_its_file() {
     let shapes = "export struct P {\n    x: Int,\n    y: Double\n}\n";
-    let main = "import shapes.P\nfn cmp(a: P, b: P) -> Int by auto\n";
+    let main = "import shapes/P\nfn cmp(a: P, b: P) -> Int by auto/\n";
     checked_in(&[("shapes.sv", shapes), ("main.sv", main)], |program, _, diagnostics| {
         let d = diagnostics
             .iter()

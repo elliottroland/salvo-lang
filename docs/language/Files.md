@@ -8,8 +8,8 @@ one for tests, or either confined to one directory. The code that reads and
 writes does not change.
 
 ```salvo
-import std.fs
-import std.fs.path
+import std/fs/
+import std/fs/path/
 
 fn word_count(name: Str) [Fs] -> Int => name {
     let text = read_to_str(path(name))   // Result<Str, Checked<FsError>>
@@ -44,33 +44,33 @@ model; the module pages list every operation:
 
 | Module | What it holds |
 |---|---|
-| [`std.fs`](../../lib/std/fs.sv) | the [`Fs`](../../lib/std/fs.sv#effect-fs) effect (operations on paths), [`FsError`](../../lib/std/fs.sv#type-fserror), the one-call reads and writes |
-| [`std.stream`](../../lib/std/stream.sv) | the [`Streams`](../../lib/std/stream.sv#effect-streams) effect, [`InStream`](../../lib/std/stream.sv#struct-instream)/[`OutStream`](../../lib/std/stream.sv#struct-outstream), [`StreamError`](../../lib/std/stream.sv#type-streamerror), [`lines`](../../lib/std/stream.sv#fn-lines) and [`chunks`](../../lib/std/stream.sv#fn-chunks) |
-| [`std.fs.path`](../../lib/std/fs/path.sv) | [`Path`](../../lib/std/fs/path.sv#struct-path) and its operations |
-| [`std.fs.host`](../../lib/std/fs/host.sv), [`std.stream.host`](../../lib/std/stream/host.sv) | the machine's filesystem and streams |
-| [`std.fs.mem`](../../lib/std/fs/mem.sv) | [`MemFs`](../../lib/std/fs/mem.sv#handler-memfs), an in-memory filesystem for tests |
-| [`std.fs.restricted`](../../lib/std/fs/restricted.sv) | [`RestrictedFs`](../../lib/std/fs/restricted.sv#handler-restrictedfs), a filesystem confined to one directory |
+| [`std/fs`](../../lib/std/fs.sv) | the [`Fs`](../../lib/std/fs.sv#effect-fs) effect (operations on paths), [`FsError`](../../lib/std/fs.sv#type-fserror), the one-call reads and writes |
+| [`std/stream`](../../lib/std/stream.sv) | the [`Streams`](../../lib/std/stream.sv#effect-streams) effect, [`InStream`](../../lib/std/stream.sv#struct-instream)/[`OutStream`](../../lib/std/stream.sv#struct-outstream), [`StreamError`](../../lib/std/stream.sv#type-streamerror), [`lines`](../../lib/std/stream.sv#fn-lines) and [`chunks`](../../lib/std/stream.sv#fn-chunks) |
+| [`std/fs/path`](../../lib/std/fs/path.sv) | [`Path`](../../lib/std/fs/path.sv#struct-path) and its operations |
+| [`std/fs/host`](../../lib/std/fs/host.sv), [`std/stream/host`](../../lib/std/stream/host.sv) | the machine's filesystem and streams |
+| [`std/fs/mem`](../../lib/std/fs/mem.sv) | [`MemFs`](../../lib/std/fs/mem.sv#handler-memfs), an in-memory filesystem for tests |
+| [`std/fs/restricted`](../../lib/std/fs/restricted.sv) | [`RestrictedFs`](../../lib/std/fs/restricted.sv#handler-restrictedfs), a filesystem confined to one directory |
 
 ## Two effects: `Fs` and `Streams`
 
 The filesystem is two effects, layered.
 
-* **`Streams`** (module `std.stream`) owns the stream tokens
+* **`Streams`** (module `std/stream`) owns the stream tokens
   `InStream`/`OutStream` and every operation on them (the reads, the writes,
-  `position`, `close`), whoever opened the stream: a file, a network body, a
+  `in_position`, `out_position`, `in_close`, `out_close`), whoever opened the stream: a file, a network body, a
   buffer.
-* **`Fs`** (module `std.fs`) is the operations on *paths*; opening one mints a
+* **`Fs`** (module `std/fs`) is the operations on *paths*; opening one mints a
   stream into the `Streams` bound around it.
 
 `Streams` is a **prerequisite** of `Fs` (`effect Fs [Streams]`), so wherever
 `Fs` is, `Streams` is, and a program that reads a file still declares `[Fs]`
 alone.
 
-Both are **imported, not implicit**: `import std.fs` brings the path surface
-and `import std.stream` the stream one (a program that names `InStream` or
+Both are **imported, not implicit**: `import std/fs/` brings the path surface
+and `import std/stream/` the stream one (a program that names `InStream` or
 `StreamError` imports it). Each implementation is its own module:
-`std.stream.host` and `std.fs.host` for the machine's, `std.fs.mem` for an
-in-memory fake of both, `std.fs.restricted` for a sandbox. A whole-module
+`std/stream/host` and `std/fs/host` for the machine's, `std/fs/mem` for an
+in-memory fake of both, `std/fs/restricted` for a sandbox. A whole-module
 import names one module, so a test that fakes the filesystem never mentions
 the host's, and a program that never opens a file links none of it.
 
@@ -87,7 +87,7 @@ fn first_line(path: Path) [Fs] -> Result<Str, Checked<FsError>> => path {
     }
     let Ok s = opened                    // s owes: a stream must be closed
     let line = read_line(s)              // a `Streams` member, in scope through `Fs`
-    let closed = close(s)                // the discharger, and it reports
+    let closed = in_close(s)             // the discharger, and it reports
     if closed is Err failure {
         return Err(checked<FsError>(Streaming {error: detach(failure)}))
     }
@@ -103,7 +103,7 @@ Four things in that function are the language's, not the library's:
 * **`open_read` returns a union with a linear arm**, so the result *is* the
   stream: forget to look at it and the program does not compile; narrow it to
   `Err` and the stream was never opened.
-* **`InStream` is linear**, so the `close` is not politeness. Its only field is
+* **`InStream` is linear**, so the `in_close` is not politeness. Its only field is
   a handle (the position, the buffer and the resource live in the handler),
   which is why no stream operation needs `Mut`.
 * **The error carries an obligation too.** A path operation's failure arrives
@@ -151,10 +151,10 @@ The composition root is where the filesystem is chosen: streams first, since
 `Fs` needs them bound.
 
 ```salvo
-import std.fs
-import std.fs.path
-import std.fs.host
-import std.stream.host
+import std/fs/
+import std/fs/path/
+import std/fs/host/
+import std/stream/host/
 
 fn main() [use] {
     use StdConsole()
@@ -173,7 +173,7 @@ fn main() [use] {
 `DefaultFs` depends on `RawFs` and says so on its declaration, and on
 `Streams` through `Fs`'s prerequisite, so nothing above it mentions the raw
 layer. `RawFs` and `RawStreams` trade in `Long` handles and bare errors, so the
-host classes never hold a Salvo obligation: the `close` that discharges a
+host classes never hold a Salvo obligation: the `in_close` or `out_close` that discharges a
 token is Salvo code, checked. What `HostRawFs` opens goes into one
 process-wide stream table that `HostRawStreams` reads, so a file is just
 another stream: a network client's body and a file are read by the same
@@ -189,10 +189,10 @@ Two more handlers ship beside the surface, each in its own module, and neither
 is a special case of anything:
 
 ```salvo
-import std.fs
-import std.fs.path
-import std.fs.mem
-import std.fs.restricted
+import std/fs/
+import std/fs/path/
+import std/fs/mem/
+import std/fs/restricted/
 
 fn main() [use] {
     use StdConsole()
@@ -234,7 +234,7 @@ to the host layer and is not pretended away here.
 ## Bytes and offsets
 
 **Byte offsets are exact and usable.** `write` and `write_line` answer how
-many bytes they took, `position` reports the consumed byte offset of a stream,
+many bytes they took, `in_position` and `out_position` report the consumed byte offset of a stream,
 and `open_read_at(path, offset)` reopens at one. Byte counts are
 `byte_size(str)`, deliberately a different function from `size(str)`, which
 counts characters. There is no seek: streams are forward-only.
@@ -255,16 +255,16 @@ let rest = read_all(s)           // continues after those four bytes
 **Text is decoded strictly.** An offset that lands mid-codepoint is a legal
 seek (it is bytes, and bytes have no characters), and it is the *decode* that
 fails, as `Err InvalidUtf8` rather than as mojibake. That failure is recorded
-too, so `close` reports it a second time.
+too, so `in_close` reports it a second time.
 
 ### Reading into a buffer
 
 Every read has a **fill-a-buffer** form, for the loop where allocating a
 payload per step is the cost:
 
-* `read_to(s, buf, max)` appends up to `max` bytes to a `Mut Bytes` of yours
+* `read_to_bytes(s, buf, max)` appends up to `max` bytes to a `Mut Bytes` of yours
   and answers how many;
-* `read_to(s, builder)` appends the rest of the stream to a `Mut Str`;
+* `read_to_str(s, builder)` appends the rest of the stream to a `Mut Str`;
 * `read_line_to(s, builder)` appends the next line and answers whether there
   was one.
 
@@ -277,7 +277,7 @@ let buf = mut_bytes()
 let reading = true
 while reading {
     clear(buf)
-    let got = read_to(s, buf, 65536)     // Result<Int, Checked<StreamError>>
+    let got = read_to_bytes(s, buf, 65536) // Result<Int, Checked<StreamError>>
     when got {
         is Ok n { if n == 0 { reading = false } else { consume(buf) } }
         is Err failure {
@@ -291,12 +291,12 @@ while reading {
 Or hand the loop over: [`chunks(s, size)`](../../lib/std/stream.sv#fn-chunks)
 is an iterator over a stream's bytes (a fresh buffer per step) as
 [`lines(s)`](../../lib/std/stream.sv#fn-lines) is over its lines; both are
-`std.stream`'s, since they work on any stream. The one-shots keep the buffer
+`std/stream`'s, since they work on any stream. The one-shots keep the buffer
 out of sight entirely: [`copy_stream(s, w)`](../../lib/std/stream.sv#fn-copy_stream)
-(`std.stream`'s), and [`copy_file(from, to)`](../../lib/std/fs.sv#fn-copy_file),
+(`std/stream`'s), and [`copy_file(from, to)`](../../lib/std/fs.sv#fn-copy_file),
 [`read_to_bytes(path)`](../../lib/std/fs.sv#fn-read_to_bytes) and
 [`write_bytes_to(path, data)`](../../lib/std/fs.sv#fn-write_bytes_to)
-(`std.fs`'s).
+(`std/fs`'s).
 
 ## Reading without blocking
 
@@ -320,7 +320,7 @@ send fn on_chunk(total: Long, got: Read<Packet, Checked<StreamError>>) [Streams,
 ```
 
 Because the read consumes the stream and the answer returns it, one read is in
-flight and a `close` in the middle of one cannot be written. The host reads on
+flight and an `in_close` in the middle of one cannot be written. The host reads on
 a thread of its own and completes the reply from there, so no worker waits
 while a slow source is slow.
 
@@ -333,10 +333,10 @@ be piped into a file opened with `open_write`, and a file opened with
 ## Paths
 
 A path is a value of its own, [`Path`](../../lib/std/fs/path.sv#struct-path),
-from `import std.fs.path`, so path operations stay out of `Str`'s way:
+from `import std/fs/path/`, so path operations stay out of `Str`'s way:
 
 ```salvo
-import std.fs.path
+import std/fs/path/
 
 let db = path("/var/data/board.db")
 let dir = parent(db)              // Path?: /var/data
@@ -365,8 +365,8 @@ value with a wire form in Salvo's canonical encoding, behind its length, and
 which is what a file of records needs:
 
 ```salvo
-import std.codec.encode
-import std.codec.decode
+import std/codec/encode
+import std/codec/decode
 
 let _n = write_value(out, Notice { id: "a1", body: "hello" })
 let back = read_value<Notice>(input)   // Read<Notice, Checked<StreamError>>

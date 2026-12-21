@@ -41,7 +41,7 @@ fn twice(n: Int) -> Int {
 
 fn main() [use] {
     use StdConsole()
-    let n = twice@main(2 + 3)
+    let n = main/twice(2 + 3)
     println("${n#{7:9}}")
 }
 ```
@@ -53,13 +53,13 @@ the `to_str` call that turns `n` into text:
 ```text
 // main.sv — module main
 fn twice(n: Int) -> Int {
-    return times@std.core.basic(n, 2)
+    return std/core/basic/Int.times(n, 2)
 }
 
 fn main() [use] {
     use StdConsole()
-    let n: Int = twice@main(plus@std.core.basic(2, 3))
-    println@std.core.console("${to_str@std.core.basic(n)}")
+    let n: Int = main/twice(std/core/basic/Int.plus(2, 3))
+    std/core/console/Str.println("${std/core/basic/Int.to_str(n)}")
 }
 ```
 
@@ -69,15 +69,15 @@ decision stored and nothing left to infer:
 ```text
 module main
 
-fn twice@main(lent n: Int) -> Int {
+fn main/twice(lent n: Int) -> Int {
   return (read n * 2)
 }
 
-fn main@main() -> None {
+fn main/main() -> None {
   bind#1 let __use~1: StdConsole = construct StdConsole { }
   bind#2 let __handle~2: Console = read __use~1
-  bind#3 let n: Int = call twice@main((2 + 3))
-  call println(Str)@std.core.console(read __handle~2, concat(call to_str(Int)@std.core.basic(read n)))
+  bind#3 let n: Int = call main/twice((2 + 3))
+  call std/core/console/Str.println(read __handle~2, concat(call std/core/basic/Int.to_str(read n)))
 }
 ```
 
@@ -99,7 +99,7 @@ compiler's source, see the [tour of the compiler](../../TOUR.md).
 ## Choosing what to dump
 
 By default a dump prints every module of your project. `--module` picks one
-(by its dotted path), and `--all` adds the standard library's modules and
+(by its module path, `std/core/list`), and `--all` adds the standard library's modules and
 lists every candidate in full where a dump would otherwise shorten the list:
 
 ```sh
@@ -126,10 +126,11 @@ are an error.
 Every dump spells names the same way, and uses Salvo's own spelling wherever
 Salvo has one.
 
-* **A declaration is `name@module`**, the selector you would write in Salvo
-  yourself: `show@app.svc`. An effect's member is `member@Effect`:
-  `greet@Greeter`.
-* **A type of your own carries its module**: `Point@app.shapes`. Another
+* **A declaration is its full name with its module path**, as you would
+  write it in Salvo yourself: `app/svc/show`, `std/core/basic/Int.to_str`.
+  The name is unique in its module, so no parameter list follows. An
+  effect's member is `Effect.member`: `Greeter.greet`.
+* **A type of your own carries its module**: `app/shapes/Point`. Another
   module may declare a `Point` too, and this says which one is meant. The
   standard library's own names stay bare (`Int`, `List<Int>`, `println`),
   because nothing else can mean them.
@@ -139,7 +140,7 @@ Salvo has one.
 ## What a dump prints: the program after expansion
 
 Before names are resolved, the compiler rewrites parts of your program into
-plain Salvo. A `by` clause or an obligation's `by auto` is **stamped**: the
+plain Salvo. A `by` clause or an obligation's `by auto/` is **stamped**: the
 comptime fn it names is instantiated at your type, and its body becomes the
 body of a fn of your module. A comptime call `[to_json(t.[field])]` stamps a
 **hidden fn** and calls it. An `iter fn` becomes a struct and two fns, a
@@ -152,7 +153,7 @@ its decisions shown like any other code.
 Take a struct whose comparison is stamped:
 
 ```salvo
-struct Point : Ordered<self> by auto {
+struct Point : Ordered<self> by auto/ {
     x: Int
     y: Int
 }
@@ -164,50 +165,52 @@ fn main() [use] {
 }
 ```
 
-Its resolve dump shows the `cmp` that `by auto` stamped, back in the
-struct's body, under a comment saying where it came from: the comptime fn
-`cmp` of module `std.core.auto` (written at line 73 of `std/core/auto.sv`),
-stamped at `Point` for the `by` on line 1:
+Its resolve dump shows the `cmp` that `by auto/` stamped, as the fn `Point.cmp`
+after the struct, under comments saying where it came from: the comptime fn
+`Struct.cmp` of module `std/core/auto` (written at line 95 of
+`std/core/auto.sv`), stamped at `Point` for the `by` on line 1:
 
 ```text
 // main.sv — module main
-struct Point : Ordered<self> by auto {
+struct Point : Ordered<self> by auto/ {
     x: Int
     y: Int
+}
 
-    // The `cmp` of [Point], stamped from `auto`'s `compfn` [obligation-by].
-    // stamped from comptime fn `cmp` from `auto` (std/core/auto.sv:73) at `Point`, for the `by` at main.sv:1
-    fn cmp(a: Point@main, b: Point@main) -> Int {
-        let c = cmp#{@main, @std.core.basic, @std.core.list, … 1 more}(a#{7:12}.x, b#{7:22}.x)
-        if c#{8:13} != 0 {
-            return c#{8:13}
-        }
-        let c = cmp#{@main, @std.core.basic, @std.core.list, … 1 more}(a#{7:12}.y, b#{7:22}.y)
-        if c#{12:13} != 0 {
-            return c#{12:13}
-        }
-        return 0
+// The `cmp` of [Point], stamped from `auto`'s `compfn` [obligation-by].
+// stamped from comptime fn `Struct.cmp` from `auto` (std/core/auto.sv:95) at `Point`, for the `by` at main.sv:1
+fn Point.cmp(a: main/Point, b: main/Point) -> Int {
+    let c = cmp#{main/Point.cmp, std/core/list/cmp, std/core/string/cmp, … 12 more}(a#{8:14}.x, b#{8:24}.x)
+    if c#{9:9} != 0 {
+        return c#{9:9}
     }
+    let c = cmp#{main/Point.cmp, std/core/list/cmp, std/core/string/cmp, … 12 more}(a#{8:14}.y, b#{8:24}.y)
+    if c#{13:9} != 0 {
+        return c#{13:9}
+    }
+    return 0
 }
 
 fn main() [use] {
     use StdConsole()
-    let a = Point@main { x: 1, y: 2 }
-    println("${a#{22:9} < Point@main { x: 1, y: 3 }}")
+    let a = main/Point { x: 1, y: 2 }
+    println("${a#{22:9} < main/Point { x: 1, y: 3 }}")
 }
 ```
 
-The type-check dump shows which `cmp` each field's comparison chose, and
-that `a < …` calls the stamped one:
+A bare `cmp` reaches every `cmp` in scope under its full name, so the resolve
+dump lists them all; the type phase picks one by the arguments. The
+type-check dump shows which `cmp` each field's comparison chose, and that
+`a < …` calls the stamped one:
 
 ```text
-    fn cmp(a: Point, b: Point) -> Int {
-        let c: Int = cmp@std.core.basic(a.x, b.x)
-        if !eq@std.core.basic(c, 0) {
-            return c
-        }
-        ...
-    println@std.core.console("${to_str@std.core.basic(cmp@main(a, Point { x: 1, y: 3 }) < 0)}")
+fn Point.cmp(a: Point, b: Point) -> Int {
+    let c: Int = std/core/basic/Int.cmp(a.x, b.x)
+    if !std/core/basic/Int.eq(c, 0) {
+        return c
+    }
+    ...
+std/core/console/Str.println("${std/core/basic/Bool.to_str(main/Point.cmp(a, Point { x: 1, y: 3 }) < 0)}")
 ```
 
 The two `let c` are two bindings (`c#{8:13}` and `c#{12:13}`): each field's
@@ -217,7 +220,7 @@ fn's body.
 Because the dump is printed from the tree rather than copied from your
 file:
 - **The layout is the printer's.** Four-space indentation, one blank line
-  between declarations, the imports first, a struct's fns in its body.
+  between declarations, the imports first, a struct's fns after it.
   Comments inside bodies are gone; doc comments stay.
 - **Positions are the dump's.** `p#{15:9}` is line 15, column 9 of the
   printed module, counting from the line after the `// main.sv — module
@@ -240,7 +243,7 @@ file:
   tuple `("k", v)`), `use H() on p` (`use spawn H() on p`) and `send(a)
   replyto k()` (`send(a, replyto k())`). The shorthand `Point { x }` is printed `Point { x: x
   }`, so that the value can show what it resolved to. A stamped body's
-  `name@[site]` is printed as the bare name, which is what it means in the
+  `[site]/name` is printed as the bare name, which is what it means in the
   file it is printed into.
 - **`#{…}` marks what has no spelling**: a field's default a stamp placed
   (`#{the default of Serve.port}`), the arms a lowered `?:`, `?.` or `?>`
@@ -277,7 +280,7 @@ the resolve dump of `g` reads:
 
 ```text
 fn g() -> Int {
-    let a = when __pick1_ = f@main() {
+    let a = when __pick1_ = main/f() {
         // desugared from `f() ?: 0`
         is #{kept} {
             __pick1_#{6:18}
@@ -295,7 +298,7 @@ type-check dump fills each one with the arms the checker took for it:
 
 ```text
 fn g() -> Int {
-    let a: Int = when __pick1_ = f@main() {
+    let a: Int = when __pick1_ = main/f() {
         // desugared from `f() ?: 0`
         is #{kept: Int} {
             __pick1_#{narrowed from Int?}
@@ -345,9 +348,9 @@ export fn describe(n: Int) -> Str {
 and `main` imports them and declares a `describe` of its own:
 
 ```salvo
-import shapes.Point as P
-import shapes.show
-import shapes.describe
+import shapes/Point as P
+import shapes/show
+import shapes/describe
 
 fn describe(s: Str) -> Str => !s {
     return s
@@ -371,9 +374,9 @@ reported as an error on stderr:
 
 ```text
 // main.sv — module main
-import shapes.Point as P
-import shapes.show
-import shapes.describe
+import shapes/Point as P
+import shapes/show
+import shapes/describe
 
 fn describe(s: Str) -> Str => !s {
     return s#{5:13}
@@ -385,9 +388,9 @@ fn least<T>(a: T, b: T, ?Ordered<T>) -> Bool {
 
 fn main() [use] {
     use StdConsole()
-    let p: Point@shapes = Point@shapes { x: 1 }
-    println(show@shapes(p#{15:9}))
-    println(describe#{@main, @shapes}(1))
+    let p: shapes/Point = shapes/Point { x: 1 }
+    println(shapes/show(p#{15:9}))
+    println(describe#{main/describe, shapes/describe}(1))
     let q: Pont#{???} = p#{15:9}
 }
 ```
@@ -396,22 +399,22 @@ Here is how each kind of name reads:
 
 | As written | In the dump | Means |
 |---|---|---|
-| `P` (an import alias) | `Point@shapes` | the declaration it imports, under its own name |
-| `show` | `show@shapes` | the one module whose `show` the call can mean |
-| `describe` | `describe#{@main, @shapes}` | both modules declare one, and the type phase picks between them by the arguments; past three the list ends `… N more`, and `--all` prints it in full |
+| `P` (an import alias) | `shapes/Point` | the declaration it imports, under its own name |
+| `show` | `shapes/show` | the one module whose `show` the call can mean |
+| `describe` | `describe#{main/describe, shapes/describe}` | both modules declare one, and the type phase picks between them by the arguments; past three the list ends `… N more`, and `--all` prints it in full |
 | `p` | `p#{15:9}` | the variable bound at line 15, column 9 of the dump |
 | `cmp` | `cmp#{9:26}` | a member of the `?Ordered<T>` written at line 9, column 26 |
 | `Pont` | `Pont#{???}` | nothing of that name is visible here |
 | `.Int` | `.Int#{deferred}` | a leading-dot name, which only the type phase can resolve |
 | `now` (inside a lambda) | `now#{deferred}` | nothing written answers it, but the lambda's fn type, which the type phase reads, may make an effect available that does |
 | `xs` in `i: Idx(xs) Int` | `Idx(xs#{3:6}) Int` | a place in a qualifier's value block is a variable, read like any other; a constant there (`InRange(0, 9)`, `Short('v')`) is left as written |
-| `cmp@Person` | `cmp@Person#{app.main}` | a selector naming a type gets the type's module |
+| `Person` in `Person.cmp` | `Person#{app/main}` | a type naming a namespace gets the type's module |
 
 These names are left exactly as written:
 - generics (`T`);
 - the compiler's own names (`None`, `Mut`, `proj`);
 - declarations' own names;
-- a name you selected yourself, such as `describe@main`.
+- a name you wrote as a full name yourself, such as `main/describe`.
 
 ### Where an effect member comes from
 
@@ -424,7 +427,7 @@ written:
 - the module's own `use`s.
 
 So `[Time]`, an alias of `Clock` from another module, makes `now()` read
-`now@Clock` even though `Clock` itself was never imported. The type phase
+`Clock.now` even though `Clock` itself was never imported. The type phase
 decides only where a type says what is available: a `use` of a handle
 rather than a named handler, or a lambda's body. A name nothing else answers
 there reads `#{deferred}`.
@@ -483,24 +486,24 @@ struct Box<T> {
 }
 
 fn least<T>(a: T, b: T, ?cmp: (T, T) -> Int) -> Bool {
-    return cmp@std.core.basic(cmp(a, b), 0) < 0
+    return std/core/basic/Int.cmp(cmp(a, b), 0) < 0
 }
 
 fn f(x: Int?, n: Long) -> Int {
-    let b: Box@main<Int> = Box<Int> { v: 1 }
-    let s: Int = times@std.core.basic((plus@std.core.basic(2, 3)), b.v)
+    let b: main/Box<Int> = Box<Int> { v: 1 }
+    let s: Int = std/core/basic/Int.times((std/core/basic/Int.plus(2, 3)), b.v)
     if x is Int i {
-        return plus@std.core.basic(s, i)
+        return std/core/basic/Int.plus(s, i)
     }
-    for y in range@std.core.range(0, 2) #{next@std.core.range} {
-        let z: Str = "${to_str@std.core.basic(plus@std.core.basic(y, 1))}"
+    for y in std/core/range/range(0, 2) #{std/core/range/next} {
+        let z: Str = "${std/core/basic/Int.to_str(std/core/basic/Int.plus(y, 1))}"
     }
-    let w: Long = plus@std.core.basic(n, 1#{as Long})
+    let w: Long = std/core/basic/Long.plus(n, 1#{as Long})
     return s
 }
 
 fn g() -> Bool {
-    return least@main<Int>(1, 2, cmp = cmp@std.core.basic)
+    return main/least<Int>(1, 2, cmp = std/core/basic/Int.cmp)
 }
 ```
 
@@ -508,16 +511,16 @@ fn g() -> Bool {
 
 | Decision | In the dump |
 |---|---|
-| the overload a call means | its module after the name: `least@main(…)`, a member `now@Clock()` |
-| the type arguments a call inferred | `least@main<Int>(…)` |
-| what filled an implicit parameter | the argument by name: `cmp = cmp@std.core.basic` |
-| an operator | the call it names: `plus@…(a, b)` for `a + b`, `eq@…(a, b)` for `==`, `!eq@…(a, b)` for `!=`, `cmp@…(a, b) < 0` for `<` (your parentheses stay) |
+| the function a call means | its full name with its module path: `main/least(…)`, a member `Clock.now()` |
+| the type arguments a call inferred | `main/least<Int>(…)` |
+| what filled an implicit parameter | the argument by name: `cmp = std/core/basic/Int.cmp` |
+| an operator | the call it names: `std/core/basic/Int.plus(a, b)` for `a + b`, `Int.eq(a, b)` for `==`, `!Int.eq(a, b)` for `!=`, `Int.cmp(a, b) < 0` for `<` (your parentheses stay; the namespace is the operand's type) |
 | an interpolated value | its `to_str` call, inside the `${}` |
 | the type of an unannotated `let` | `let s: Int = …` |
 | a lambda's parameter and return types | `(a: Int) -> Int { … }` |
 | a generic struct literal's type arguments | `Box<Int> { v: 1 }` |
 
-std's callees are written with their module too (`plus@std.core.basic`), since
+std's callees are written with their module too (`std/core/basic/Int.plus`), since
 the point is to see which one was meant. Types are spelled as everywhere else
 in the dumps: a type of your own with its module.
 
@@ -531,7 +534,7 @@ they are about:
 | `#{as T}` | the value is converted to `T` here: wrapped into a union, widened to a wider number, its `Mut` dropped |
 | `#{narrowed from T}` | the read sees a narrower type than its variable is stored at (`T`), because a test said so |
 | `#{claimed from T}` | a field read at the type a qualifier's claim refines it to |
-| `#{next@…}` | the calls a `for` makes (`#{iter@…, next@…}` for a source) |
+| `#{std/core/range/next}` | the calls a `for` makes (`#{…/iter, …/next}` for a source) |
 | `#{kept: T}`, `#{last: T}` | the arms a `?:`, `?.` or `?>` matches on each side, as one type ([above](#a--or--is-a-when)) |
 | `#{: T}` | with `--expr-types`: the expression's type |
 
@@ -539,7 +542,7 @@ With `--expr-types`, every expression carries its type. Two lines of `f`
 above read:
 
 ```text
-    let w: Long = plus@std.core.basic(n#{: Long}, 1#{as Long}#{: Int})#{: Long}
+    let w: Long = std/core/basic/Long.plus(n#{: Long}, 1#{as Long}#{: Int})#{: Long}
     return s#{: Int}#{: Never}
 ```
 
@@ -564,13 +567,13 @@ constructions and borrows. For `main` in the [overview](#overview)'s
 program:
 
 ```text
-main() -> None@main
+main/main() -> None
   7:9     `n`                            Int
-  7:13    `twice(2 + 3)`                 Int  -> main::twice
-  7:19    `2 + 3`                        Int  -> std.core.basic::plus(Int, Int)
+  7:13    `twice(2 + 3)`                 Int  -> main/twice
+  7:19    `2 + 3`                        Int  -> std/core/basic/Int.plus
   7:19    `2`                            Int
   7:23    `3`                            Int
-  8:5     `println("${n}")`              None  -> std.core.console::println(Str)  [passes Console (use 6:5)]
+  8:5     `println("${n}")`              None  -> std/core/console/Str.println  [passes Console (use 6:5)]
   8:13    `"${n}"`                       Str
   8:16    `n`                            Int
 ```

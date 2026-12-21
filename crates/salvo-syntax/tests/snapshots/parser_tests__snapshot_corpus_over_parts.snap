@@ -338,12 +338,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "key_hash",
                     span: 362..370,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -447,6 +447,7 @@ Module {
                                                         span: 403..407,
                                                     },
                                                 ),
+                                                type_callee: None,
                                                 type_args: [],
                                                 args: [
                                                     Ident(
@@ -512,12 +513,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "key_eq",
                     span: 425..431,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -674,6 +675,7 @@ Module {
                                                         span: 479..481,
                                                     },
                                                 ),
+                                                type_callee: None,
                                                 type_args: [],
                                                 args: [
                                                     Ident(
@@ -860,8 +862,6 @@ Module {
                     },
                 ),
                 obligations: [],
-                fns: [],
-                refns: [],
                 span: 529..556,
             },
         ),

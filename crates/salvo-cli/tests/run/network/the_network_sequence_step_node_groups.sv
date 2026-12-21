@@ -3,8 +3,8 @@
 // Compile-and-run data ([test-run-data]), moved from the codegen tests.
 
 //--- node_groups_over_mem_transport
-import std.net
-import std.time
+import std/net/
+import std/time/
 
 handler Announcing(label: Str) [Console] for Ordered NodeGroupWatcher {
     mailbox { capacity: 32 }
@@ -42,7 +42,7 @@ fn main() [use, spawn] {
     // Node A: this one.
     use MemTransport(copy(a), copy(net))
     let pa = pool(1)
-    let _connected = connect(copy(a), copy(pa))
+    let _connected = connect_on(copy(a), copy(pa))
     let group_a = spawn StaticNodeGroup("demo", copy(all)) on pa
     group_a.subscribe(spawn Announcing("a") on pa)
 

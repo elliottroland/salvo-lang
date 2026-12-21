@@ -71,8 +71,8 @@ fn main() [use] -> None {
 // handler, `DefaultFs` as an ordinary Salvo handler reaching `RawFs` through
 // the fusion, and the consuming member taking its token **by value** so the
 // discharge is a move rather than a clone.
-import std.fs
-import std.fs.path
+import std/fs/
+import std/fs/path/
 // The host seams are their own modules [mod-used-only]: a program that
 // never opens a file links none of them.
 //~ emits(std/fs/host.rs): pub trait __Stateful_RawFs_: Send {
@@ -81,24 +81,24 @@ import std.fs.path
 //~ !emits(std/fs/host.rs): pub struct HostRawFs
 // std ships the host files, and they travel into the output.
 //~ emits(platform/std/fs/host.rs): pub struct HostRawFs {}
-import std.fs.host
+import std/fs/host/
 //~ emits(std/stream.rs): pub trait __Stateful_Streams_: Send {
 // The token is consumed: by value, not `&InStream`.
-//~ emits(std/stream.rs): fn close__InStream_(&mut self, s: crate::std_stream::InStream)
+//~ emits(std/stream.rs): fn in_close(&mut self, s: crate::std_stream::InStream)
 // …and kept members borrow it.
 //~ emits(std/stream.rs): fn read_line(&mut self, s: &crate::std_stream::InStream) -> Option<String>
-// [effect-available] One overload set: the pass's discharger is a
-// *fn* named `close`, beside the two members of that name.
-//~ emits(std/stream.rs): pub fn close__Lines_(streams_: &crate::std_stream::Streams, mut p: crate::std_stream::Lines)
-import std.stream
+// [effect-available] The pass's discharger is a fn of `Lines`, beside the
+// members that close a stream.
+//~ emits(std/stream.rs): pub fn Lines_close(streams_: &crate::std_stream::Streams, mut p: crate::std_stream::Lines)
+import std/stream/
 // [stream-table] `HostRawStreams` is Salvo over the runtime's table.
 //~ emits(std/stream/host.rs): fn raw_close_read(&self, handle: i64)
 //~ emits(std/stream/host.rs): pub struct DefaultStreams
 //~ emits(std/stream/host.rs): pub struct HostRawStreams
 //~ emits(platform/std/runtime/streams.rs): pub struct HostIn {
-import std.stream.host
+import std/stream/host/
 
-fn describe(e: FsError) [] -> Str => e {
+fn FsError.describe(e: FsError) [] -> Str => e {
     if e is NotFound {
         return "not found"
     }
@@ -108,7 +108,7 @@ fn describe(e: FsError) [] -> Str => e {
     return "other"
 }
 
-fn describe(e: StreamError) [] -> Str => e {
+fn StreamError.describe(e: StreamError) [] -> Str => e {
     if e is InvalidUtf8 {
         return "not utf-8"
     }
@@ -168,8 +168,8 @@ fn main() [use] -> None {
                 is Str line_str { println("at 6: ${line_str}") }
                 is None { println("at 6: end") }
             }
-            println("position: ${position(s)}")
-            let shut = close(s)
+            println("position: ${in_position(s)}")
+            let shut = in_close(s)
             when shut {
                 is Ok { println("") }
                 is Err shut_err { println("tail: ${describe(detach(shut_err))}") }
@@ -202,8 +202,8 @@ fn main() [use] -> None {
             let data = bytes_of(to_byte(0), to_byte(255), to_byte(200))
             let n = write_bytes(w, data)
             let m = write(w, "hé")
-            println("bytes: ${n} + ${m} at ${position(w)}")
-            let shut = close(w)
+            println("bytes: ${n} + ${m} at ${out_position(w)}")
+            let shut = out_close(w)
             when shut {
                 is Ok { println("wrote raw") }
                 is Err shut_err2 { println("wrote raw: ${describe(detach(shut_err2))}") }
@@ -217,7 +217,7 @@ fn main() [use] -> None {
             let s: InStream = raw_ok
             let head = read_bytes(s, 3)
             when head {
-                is Ok head_ok { println("read: ${head_ok} at ${position(s)} (${to_hex(head_ok)})") }
+                is Ok head_ok { println("read: ${head_ok} at ${in_position(s)} (${to_hex(head_ok)})") }
                 is Err head_err { println("read: ${describe(detach(head_err))}") }
             }
             // Bytes and text off one stream: the position is bytes either way,
@@ -227,7 +227,7 @@ fn main() [use] -> None {
                 is Ok text_ok { println("then: ${text_ok}") }
                 is Err text_err { println("then: ${describe(detach(text_err))}") }
             }
-            let shut = close(s)
+            let shut = in_close(s)
             when shut {
                 is Ok { println("read raw") }
                 is Err shut_err3 { println("read raw: ${describe(detach(shut_err3))}") }
@@ -247,7 +247,7 @@ fn main() [use] -> None {
                 is Ok bad_ok { println("split: ${bad_ok}") }
                 is Err bad_err { println("split: ${describe(detach(bad_err))}") }
             }
-            let shut = close(s)
+            let shut = in_close(s)
             when shut {
                 is Ok { println("split closed") }
                 is Err shut_err4 { println("split close: ${describe(detach(shut_err4))}") }
@@ -268,7 +268,7 @@ fn main() [use] -> None {
             let reading = true
             while reading {
                 clear(buf)
-                let got = read_to(s, buf, 2)
+                let got = read_to_bytes(s, buf, 2)
                 if got is Err got_err {
                     println("read_to: ${describe(detach(got_err))}")
                     reading = false
@@ -283,7 +283,7 @@ fn main() [use] -> None {
                 }
             }
             println("filled ${moved} bytes in ${steps} reads")
-            let shut = close(s)
+            let shut = in_close(s)
             when shut {
                 is Ok { println("filled closed") }
                 is Err shut_err5 { println("filled close: ${describe(detach(shut_err5))}") }
@@ -326,7 +326,7 @@ fn main() [use] -> None {
                 }
             }
             println("read ${lines_seen} lines into one builder")
-            let shut = close(s)
+            let shut = in_close(s)
             when shut {
                 is Ok { println("lines closed") }
                 is Err shut_err7 { println("lines close: ${describe(detach(shut_err7))}") }
@@ -376,10 +376,10 @@ fn main() [use] -> None {
 // `slot_key`.
 fn main() [use] -> None {
     use StdConsole()
-    //~ emits(std/core/list.rs): pub fn get_platform_<T: crate::lent::Lent + crate::seq::Placed<__M_>, __M_>(list: &Vec<T>, mut index: i32) -> Option<T::Place<usize>> {
-    //~|     crate::platform_std_core_list::get(list, index)
+    //~ emits(std/core/list.rs): pub fn List_get_platform_<T: crate::lent::Lent + crate::seq::Placed<__M_>, __M_>(list: &Vec<T>, mut index: i32) -> Option<T::Place<usize>> {
+    //~|     crate::platform_std_core_list::List_get(list, index)
     let xs = List(1, 2)
-    //~ emits(std/core/map.rs): crate::platform_std_core_map::get(map, key, hash, eq)
+    //~ emits(std/core/map.rs): crate::platform_std_core_map::Map_get(map, key, hash, eq)
     //~ emits(std/core/map.rs): key: &(*p.map.slot_key(__h3__)), value: &p.map[__h2__]
     let m = Map("a": 1)
     for e in m {

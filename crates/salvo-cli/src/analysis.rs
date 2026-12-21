@@ -759,8 +759,10 @@ fn completion_index<'p>(resolution: &salvo_core::Resolution<'p>, symbols: &salvo
                 }
                 for e in entries {
                     let (receiver, generic_receiver) = receiver_of(e.decl);
+                    // [fn-reach] A namespaced fn is written by its base name after a dot and
+                    // bare (`Str.char_at` as `s.char_at()`): the label is the base name.
                     out.push(CompletionFn {
-                        name: name.to_string(),
+                        name: name.rsplit('.').next().unwrap_or(name).to_string(),
                         key: Some(e.key),
                         receiver_key: key_at(Some(e.file), &receiver),
                         receiver,
@@ -809,7 +811,9 @@ fn completion_index<'p>(resolution: &salvo_core::Resolution<'p>, symbols: &salvo
                     });
                 }
             }
-            out.sort_by(|a, b| a.name.cmp(&b.name));
+            // Base names tie (`Int.bit_not`, `Long.bit_not`): the declaration orders them, so two
+            // analyses of one program list them alike.
+            out.sort_by_cached_key(|f| (f.name.clone(), f.key.map(|k| k.to_string()), f.detail.clone()));
             out
         })
         .collect()
@@ -838,7 +842,12 @@ fn overload_index(resolution: &salvo_core::Resolution<'_>, viewable: &[bool]) ->
                     span: e.decl.name.span,
                 })
                 .collect();
-            per_file.entry((*name).to_string()).or_default().extend(sites);
+            // [fn-reach] A name written short of the full name reaches the namespaced fns it
+            // ends: `get` is `List.get` and `Idx.get`, `Idx.get` is `IntBuffer.Idx.get` too.
+            let tails = name.match_indices('.').map(|(i, _)| &name[i + 1..]);
+            for written in std::iter::once(*name).chain(tails) {
+                per_file.entry(written.to_string()).or_default().extend(sites.iter().cloned());
+            }
         }
         for (name, members) in &scope.effect_members {
             for (owner, decl) in members {
@@ -1158,13 +1167,13 @@ mod tests {
                 &[
                     (
                         "geo.sv",
-                        "export struct Pt : Ordered<self> by auto, Hashed<self> by auto {\n    x: Int,\n    y: Int\n}\n\n\
-                         export struct Bad : Hashed<self> by auto {\n    f: Float\n}\n\n\
+                        "export struct Pt : Ordered<self> by auto/, Hashed<self> by auto/ {\n    x: Int,\n    y: Int\n}\n\n\
+                         export struct Bad : Hashed<self> by auto/ {\n    f: Float\n}\n\n\
                          export comptime fn total(p: Pt) [] -> Int => p {\n    let n = 0\n    [for field in Pt.fields] {\n        n = n + p.[field]\n    }\n    return n\n}\n",
                     ),
                     (
                         "main.sv",
-                        "import geo\n\nfn main() [use] {\n    use StdConsole()\n    let p = Pt { x: 1, y: 2 }\n    \
+                        "import geo/\n\nfn main() [use] {\n    use StdConsole()\n    let p = Pt { x: 1, y: 2 }\n    \
                          let q = Pt { x: 1, y: 3 }\n    let n = total(p)\n    let same = p == q\n    \
                          println(\"${n} ${same}\")\n    let m = nonexistent(p)\n}\n",
                     ),
@@ -1180,7 +1189,7 @@ mod tests {
                 "auto_module",
                 &[
                     ("auto.sv", "export fn helper() [] -> Int {\n    return 1\n}\n"),
-                    ("main.sv", "import auto\n\nfn main() [] {\n    let x = helper()\n}\n"),
+                    ("main.sv", "import auto/\n\nfn main() [] {\n    let x = helper()\n}\n"),
                 ],
             ),
             true,
@@ -1193,7 +1202,7 @@ mod tests {
                         "derive.sv",
                         "export comptime fn auto<T is Struct>(value: T) [] -> Int => value {\n    return 0\n}\n",
                     ),
-                    ("main.sv", "import derive\n\nfn main() [] {\n    let x = 1\n}\n"),
+                    ("main.sv", "import derive/\n\nfn main() [] {\n    let x = 1\n}\n"),
                 ],
             ),
             true,
@@ -1373,12 +1382,11 @@ mod tests {
                          export fn boxed<T>(item: T) [] -> Box<T> => !item {\n    return Box { item: item, count: 1 }\n}\n\n\
                          export qualifier Below(limit: Int) for Int {\n    fn qualifies(n: Int, limit: Int) -> Bool {\n        return n < limit\n    }\n}\n\n\
                          export fn norm(p: Pt) [] -> Int => p {\n    return p.x * p.x + p.y * p.y\n}\n\n\
-                         rename fn sum2 = add2(a: Int, b: Int)\n\n\
                          export fn add2(a: Int, b: Int) [] -> Int {\n    return a + b\n}\n",
                     ),
                     (
                         "geo.test.sv",
-                        "test \"the origin is at zero\" {\n    let p = origin()\n    let n = norm(p)\n    let s = sum2(n, 1)\n}\n",
+                        "test \"the origin is at zero\" {\n    let p = origin()\n    let n = norm(p)\n    let s = add2(n, 1)\n}\n",
                     ),
                     (
                         "count.sv",
@@ -1387,7 +1395,7 @@ mod tests {
                     ),
                     (
                         "main.sv",
-                        "import geo\nimport count\n\n\
+                        "import geo/\nimport count/\n\n\
                          fn run() [Counter] -> Int {\n    let p = origin()\n    let b = boxed(p)\n    let n = norm(b.item) + b.count\n    let lim = 100\n    \
                          if n is Below(lim) {\n        return bump(n)\n    }\n    return bump(1)\n}\n\n\
                          fn main() [use] {\n    use StdConsole()\n    use Tally(1)\n    let n = run()\n    let m = missing_fn(n)\n    println(\"${n}\")\n}\n",
@@ -1405,12 +1413,12 @@ mod tests {
                     ),
                     (
                         "b.sv",
-                        "import a\n\nexport fn second() [] -> Int {\n    return first() + 1\n}\n\n\
+                        "import a/\n\nexport fn second() [] -> Int {\n    return first() + 1\n}\n\n\
                          export fn unwrap(w: Wrap) [] -> Int => w {\n    return w.value\n}\n",
                     ),
                     (
                         "c.sv",
-                        "import a\nimport b\n\nfn third() [] -> Int {\n    let w = wrap(second())\n    return unwrap(w) + first()\n}\n",
+                        "import a/\nimport b/\n\nfn third() [] -> Int {\n    let w = wrap(second())\n    return unwrap(w) + first()\n}\n",
                     ),
                 ],
             ),
@@ -1458,7 +1466,7 @@ mod tests {
                       // Its area.\n//\n// ```\n// let a = area(Square { side: 3 })\n// ```\n\
                       export fn area(s: Square) -> Int {\n    return s.side * s.side\n}\n";
         std::fs::write(src.join("shapes.sv"), shapes).unwrap();
-        std::fs::write(src.join("main.sv"), "import shapes\n\nfn main() [use] {\n    let _a = area(Square { side: 1 })\n}\n").unwrap();
+        std::fs::write(src.join("main.sv"), "import shapes/\n\nfn main() [use] {\n    let _a = area(Square { side: 1 })\n}\n").unwrap();
         let root = src.canonicalize().unwrap();
         let mut checks = warm.clone();
         let analyze = |overlay: &HashMap<PathBuf, String>, checks: Option<&mut salvo_core::CheckCache>| {
@@ -1525,7 +1533,7 @@ mod tests {
             ("std/heap.sv", heap.replacen("// A binary heap, a priority queue", "// A binary heap,  a priority queue", 1), false),
             ("std/net.sv", edit_first_body(&net).expect("a body in net.sv"), false),
             ("std/args.sv", edit_first_body(&args).expect("a body in args.sv"), true),
-            ("std/heap.sv", heap.replacen("export fn heapify<T>(list: Mut List<T>,", "export fn heapify<T>(list:  Mut List<T>,", 1), true),
+            ("std/heap.sv", heap.replacen("export fn Heap.heapify<T>(list: Mut List<T>,", "export fn Heap.heapify<T>(list:  Mut List<T>,", 1), true),
         ];
         for (name, text, everything) in edits {
             assert_ne!(text, read(name), "the edit of {name} changed nothing");
@@ -1604,7 +1612,7 @@ mod tests {
         std::fs::create_dir_all(&src).unwrap();
         let files = [
             ("t.sv", "export struct Load {\n    n: Int\n}\n"),
-            ("a.sv", "import t\n\nexport actor effect Counter {\n    send fn bump(l: Load) => !l\n}\n"),
+            ("a.sv", "import t/\n\nexport actor effect Counter {\n    send fn bump(l: Load) => !l\n}\n"),
             ("c.sv", "fn alone() [] -> Int {\n    return 2\n}\n"),
         ];
         for (name, text) in files {
@@ -1650,8 +1658,8 @@ mod tests {
         std::fs::create_dir_all(&src).unwrap();
         let files = [
             ("t.sv", "export struct Token {\n    v: Int\n}\n"),
-            ("a.sv", "import t\n\nexport fn make() [] -> Token {\n    return Token { v: 1 }\n}\n"),
-            ("b.sv", "import a\n\nfn use_it() [] -> Int {\n    return make().v\n}\n"),
+            ("a.sv", "import t/\n\nexport fn make() [] -> Token {\n    return Token { v: 1 }\n}\n"),
+            ("b.sv", "import a/\n\nfn use_it() [] -> Int {\n    return make().v\n}\n"),
             ("c.sv", "fn alone() [] -> Int {\n    return 2\n}\n"),
         ];
         for (name, text) in files {
@@ -1698,7 +1706,7 @@ mod tests {
         let t = "export struct Token {\n    v: Int\n}\n\n\
                  export fn spend(t: Token) [] -> Int => !t {\n    return t.v\n}\n\n\
                  export fn other() [] -> Int {\n    return 1\n}\n";
-        let u = "import t\n\nfn twice() [] -> Int {\n    let k = Token { v: 1 }\n    let a = spend(k)\n    let b = spend(k)\n    return a + b + other()\n}\n";
+        let u = "import t/\n\nfn twice() [] -> Int {\n    let k = Token { v: 1 }\n    let a = spend(k)\n    let b = spend(k)\n    return a + b + other()\n}\n";
         std::fs::write(src.join("t.sv"), t).unwrap();
         std::fs::write(src.join("u.sv"), u).unwrap();
         let root = src.canonicalize().unwrap();

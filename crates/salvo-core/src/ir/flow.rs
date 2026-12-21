@@ -2454,7 +2454,7 @@ fn each_operand(e: &Expr, f: &mut impl FnMut(&Expr)) {
         | ExprKind::List(args)
         | ExprKind::Array(args)
         | ExprKind::Concat(args)
-        | ExprKind::SelfSend { args, .. } => {
+        | ExprKind::SelfSend { args, .. } | ExprKind::OwnCall { args, .. } => {
             for a in args {
                 f(a);
             }
@@ -2739,7 +2739,7 @@ impl Always<'_> {
             | ExprKind::List(args)
             | ExprKind::Array(args)
             | ExprKind::Concat(args)
-            | ExprKind::SelfSend { args, .. } => self.all(args),
+            | ExprKind::SelfSend { args, .. } | ExprKind::OwnCall { args, .. } => self.all(args),
             ExprKind::Construct { fields } => {
                 let mut out = Ends::FALLS;
                 for (_, v) in fields {

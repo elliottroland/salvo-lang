@@ -6,8 +6,8 @@
 // the host's table never minted traps, naming the rule. The program never
 // gets to print.
 //--- a_stream_the_host_never_minted_traps
-import std.stream
-import std.stream.host
+import std/stream/
+import std/stream/host/
 
 fn main() [use] {
     use StdConsole()
@@ -16,7 +16,7 @@ fn main() [use] {
     let s = InStream { handle: 987654 }
     let line = read_line(s)
     println("read ${line is None}")
-    let closed = close(s)
+    let closed = in_close(s)
     when closed {
         is Ok { println("closed") }
         is Err closed_err { ignore(closed_err) }
@@ -26,8 +26,8 @@ fn main() [use] {
 
 // [stream-provider] And so does one handed to `MemFs`.
 //--- a_stream_memfs_never_minted_traps
-import std.stream
-import std.fs.mem
+import std/stream/
+import std/fs/mem/
 
 fn main() [use] {
     use StdConsole()
@@ -35,7 +35,7 @@ fn main() [use] {
     let s = InStream { handle: 987654 }
     let line = read_line(s)
     println("read ${line is None}")
-    let closed = close(s)
+    let closed = in_close(s)
     when closed {
         is Ok { println("closed") }
         is Err closed_err { ignore(closed_err) }
@@ -51,12 +51,12 @@ fn main() [use] {
 // at once. Same stdout everywhere. The host files are relative paths, in
 // the program's own working directory.
 //--- streams_pipe_without_blocking
-import std.fs
-import std.fs.path
-import std.fs.host
-import std.fs.mem
-import std.stream
-import std.stream.host
+import std/fs/
+import std/fs/path/
+import std/fs/host/
+import std/fs/mem/
+import std/stream/
+import std/stream/host/
 
 fn describe(r: Result<Long, Checked<StreamError>>) [] -> Str => !r {
     when r {
@@ -77,7 +77,7 @@ fn copy_in(body: InStream, path: Path) [Fs] -> Str => !body, path {
             return describe(result)
         }
         is Err out_err {
-            let closed = close(body)
+            let closed = in_close(body)
             if closed is Err closed_err { ignore(closed_err) }
             return "open failed: ${detach(out_err)}"
         }

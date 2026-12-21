@@ -71,9 +71,9 @@ salvo_syntax::messages! {
     /// A `replyto` whose task the IR does not declare.
     rs_actor_replyto_unknown_task = "rs-actor:replyto-unknown-task" () =>
         "`replyto` of an unknown task";
-    /// A `@self` send outside an actor.
+    /// A `self.` send outside an actor.
     rs_actor_self_send_outside_actor = "rs-actor:self-send-outside-actor" () =>
-        "`@self` send outside an actor";
+        "`self.` send outside an actor";
     /// A send through an effect the IR does not declare.
     rs_actor_send_unknown_interface = "rs-actor:send-unknown-interface" () =>
         "a send to an unknown interface";

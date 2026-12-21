@@ -77,6 +77,11 @@ impl ModulePath {
             && self.0[self.0.len() - segs.len()..].iter().map(|s| s.as_str()).eq(segs.iter().copied())
     }
 
+    /// [dump-spelling] The path as source writes it: `std/core/list`.
+    pub fn slashed(&self) -> String {
+        self.0.join("/")
+    }
+
     /// [mod-suffix] The same over rendered text (`std.core.list` against `list`).
     pub fn text_matches_suffix(module: &str, reference: &str) -> bool {
         module == reference || module.ends_with(&format!(".{reference}"))

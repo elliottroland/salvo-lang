@@ -419,7 +419,7 @@ fn walk_expr(e: &Expr, f: &mut impl FnMut(&Expr)) {
                 walk_expr(a, f);
             }
         }
-        ExprKind::SelfSend { args, .. } => {
+        ExprKind::SelfSend { args, .. } | ExprKind::OwnCall { args, .. } => {
             for a in args {
                 walk_expr(a, f);
             }

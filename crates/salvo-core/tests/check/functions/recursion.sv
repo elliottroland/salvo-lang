@@ -4,7 +4,7 @@
 // a fn every path of which calls itself. No call is refused: each is a
 // warning, and resolution is what it always was.
 
-import std.throw
+import std/throw/
 
 // ===== (a) a call with the function's own values =====
 
@@ -89,7 +89,7 @@ struct Pt {
     x: Int
 }
 
-fn eq(a: Pt, b: Pt) -> Bool {
+fn Pt.eq(a: Pt, b: Pt) -> Bool {
     //~ warning[fn-recursion-same:same-values]
     return a == b
 }
@@ -108,7 +108,7 @@ struct Cell {
     v: Int
 }
 
-fn eq(a: Cell, b: Cell) -> Bool {
+fn Cell.eq(a: Cell, b: Cell) -> Bool {
     //~ warning[fn-recursion-same:same-values]
     return same(a, b)
 }
@@ -224,7 +224,7 @@ handler Ticking() for Ticks {
     mailbox { capacity: 1 }
 
     send fn tick(n: Int) {
-        tick@self(n)
+        self.tick(n)
     }
 }
 
@@ -429,7 +429,7 @@ type ListOrInt = Mut List<Int> | Int
 
 //--- stamps
 // [fn-recursion-same] [comptime-site-self] A union's stamp at an arm with no
-// function of its own: `name@[site]` leaves the stamp out of the arm's call,
+// function of its own: `[site]/name` leaves the stamp out of the arm's call,
 // so the call has nothing to resolve to, at every arm without `eq`, `to_str`,
 // `cmp` or `hash`; the error lands on the arm.
 struct A {
@@ -448,10 +448,10 @@ struct B {
 //~ error[call-resolve:no-overload]
 //~ error[call-resolve:no-overload]
 //~ error[call-resolve:no-overload]
-type U = A | B : Eq<self> by auto, ToStr<self> by auto, Ordered<self> by auto, Hashed<self> by auto
+type U = A | B : Eq<self> by auto/, ToStr<self> by auto/, Ordered<self> by auto/, Hashed<self> by auto/
 
 // A recursive struct by auto compares its children, which are smaller.
-struct Tree : Eq<self> by auto {
+struct Tree : Eq<self> by auto/ {
     kids: List<Tree>
 }
 
@@ -464,14 +464,14 @@ struct D {
     w: Int
 }
 
-type V = C | D : Eq<self> by auto
+type V = C | D : Eq<self> by auto/
 
-fn eq(a: C, b: C) -> Bool {
+fn C.eq(a: C, b: C) -> Bool {
     //~ warning[fn-recursion-cycle:same-values]
-    return eq@V(a, b)
+    return V.eq(a, b)
 }
 
-fn eq(a: D, b: D) -> Bool {
+fn D.eq(a: D, b: D) -> Bool {
     return a.w == b.w
 }
 

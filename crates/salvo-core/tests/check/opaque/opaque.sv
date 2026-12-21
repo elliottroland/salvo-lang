@@ -28,9 +28,9 @@ fn peek() [] -> Int {
 // Outside the module, every way into the fields is refused, naming the type
 // as opaque and pointing at its functions; the type itself and its functions
 // are fine.
-import bag.Bag
-import bag.bag
-import bag.total
+import bag/Bag
+import bag/bag
+import bag/total
 
 fn fine() [] -> Int {
     let b: Bag = bag()
@@ -56,4 +56,4 @@ fn build() [] -> Bag {
 // A comptime fn stamped outside the module sees kind `opaque`, so `by auto`
 // there cannot walk the fields.
 //~ error[fn-by:opaque-target]
-fn same(a: Bag, b: Bag) [] -> Bool by auto
+fn same(a: Bag, b: Bag) [] -> Bool by auto/

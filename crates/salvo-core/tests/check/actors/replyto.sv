@@ -56,7 +56,7 @@ handler Describing() [Counter] for Describe {
 
     send fn go(out: Reply<Int>) {
         //~ error[task-mint:plain-fn-target]
-        go@self(replyto describe(1))
+        self.go(replyto describe(1))
     }
 }
 

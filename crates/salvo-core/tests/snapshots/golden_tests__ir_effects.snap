@@ -8,7 +8,7 @@ interface Clock {
   fn now() -> Int
 }
 
-impl TickingClock() for Clock@main stateful {
+impl TickingClock() for main/Clock stateful {
   state tick: Int = 0
   fn now() -> Int {
     assign tick = (read tick + 5)
@@ -16,67 +16,67 @@ impl TickingClock() for Clock@main stateful {
   }
 }
 
-fn stamp@main(lent clock_: Clock@main, lent console_: Console; lent label: Str) -> None {
-  bind#1 let t: Int = member now@Clock(read clock_)
-  call banner@main(read console_, concat(read label, " at t=", call to_str(Int)@std.core.basic(read t)))
+fn main/stamp(lent clock_: main/Clock, lent console_: Console; lent label: Str) -> None {
+  bind#1 let t: Int = member Clock.now(read clock_)
+  call main/banner(read console_, concat(read label, " at t=", call std/core/basic/Int.to_str(read t)))
 }
 
-fn banner@main(lent console_: Console; lent text: Str) -> None {
-  call println(Str)@std.core.console(read console_, concat("   ", read text))
+fn main/banner(lent console_: Console; lent text: Str) -> None {
+  call std/core/console/Str.println(read console_, concat("   ", read text))
 }
 
 interface Logger {
   fn log(lent message: Str) -> None
 }
 
-impl PlainLogger() for Logger@main deps [Console] {
+impl PlainLogger() for main/Logger deps [Console] {
   fn log(lent message: Str) -> None {
-    call println(Str)@std.core.console(read __dep0_, concat("   ", read message))
+    call std/core/console/Str.println(read __dep0_, concat("   ", read message))
   }
 }
 
-impl QuietLogger() for Logger@main {
+impl QuietLogger() for main/Logger {
   fn log(lent message: Str) -> None {
   }
 }
 
-impl Stamped() for Logger@main deps [Logger@main, Clock@main] {
+impl Stamped() for main/Logger deps [main/Logger, main/Clock] {
   fn log(lent message: Str) -> None {
-    member log@Logger(read __dep0_, concat("[t=", call to_str(Int)@std.core.basic(member now@Clock(read __dep1_)), "] ", read message))
+    member Logger.log(read __dep0_, concat("[t=", call std/core/basic/Int.to_str(member Clock.now(read __dep1_)), "] ", read message))
   }
 }
 
-impl Numbered() for Logger@main deps [Logger@main] stateful {
+impl Numbered() for main/Logger deps [main/Logger] stateful {
   state seen: Int = 0
   fn log(lent message: Str) -> None {
     assign seen = (read seen + 1)
-    member log@Logger(read __dep0_, concat("#", call to_str(Int)@std.core.basic(read seen), " ", read message))
+    member Logger.log(read __dep0_, concat("#", call std/core/basic/Int.to_str(read seen), " ", read message))
   }
 }
 
-fn work@main(lent logger_: Logger@main; lent step: Str) -> None {
-  member log@Logger(read logger_, read step)
+fn main/work(lent logger_: main/Logger; lent step: Str) -> None {
+  member Logger.log(read logger_, read step)
 }
 
-fn interception@main(lent logger_: Logger@main, lent clock_: Clock@main) -> None {
-  call work@main(read logger_, "4. plain")
-  bind#1 let __use~1: Stamped@main = construct Stamped@main { __dep0_: read logger_, __dep1_: read clock_ }
-  bind#2 let __handle~2: Logger@main = handle[Logger@main](read __use~1)
-  call work@main(read __handle~2, "4. stamped")
-  bind#3 let __use~3: Numbered@main = construct Numbered@main { __dep0_: read __handle~2 }
-  bind#4 let __handle~4: Logger@main = handle[Logger@main](read __use~3)
-  call work@main(read __handle~4, "4. numbered, then stamped")
-  call work@main(read __handle~4, "4. and again")
+fn main/interception(lent logger_: main/Logger, lent clock_: main/Clock) -> None {
+  call main/work(read logger_, "4. plain")
+  bind#1 let __use~1: main/Stamped = construct main/Stamped { __dep0_: read logger_, __dep1_: read clock_ }
+  bind#2 let __handle~2: main/Logger = handle[main/Logger](read __use~1)
+  call main/work(read __handle~2, "4. stamped")
+  bind#3 let __use~3: main/Numbered = construct main/Numbered { __dep0_: read __handle~2 }
+  bind#4 let __handle~4: main/Logger = handle[main/Logger](read __use~3)
+  call main/work(read __handle~4, "4. numbered, then stamped")
+  call main/work(read __handle~4, "4. and again")
 }
 
-fn scoping@main(lent logger_: Logger@main) -> None {
-  call work@main(read logger_, "5. before the block")
+fn main/scoping(lent logger_: main/Logger) -> None {
+  call main/work(read logger_, "5. before the block")
   branch#1 cond#0 true {
-    bind#2 let __use~1: QuietLogger@main = construct QuietLogger@main { }
-    bind#3 let __handle~2: Logger@main = handle[Logger@main](read __use~1)
-    call work@main(read __handle~2, "5. this line is swallowed")
+    bind#2 let __use~1: main/QuietLogger = construct main/QuietLogger { }
+    bind#3 let __handle~2: main/Logger = handle[main/Logger](read __use~1)
+    call main/work(read __handle~2, "5. this line is swallowed")
   }
-  call work@main(read logger_, "5. after the block, logging again")
+  call main/work(read logger_, "5. after the block, logging again")
 }
 
 interface Audit {
@@ -87,70 +87,70 @@ interface Metrics {
   fn record(lent what: Str) -> None
 }
 
-impl ConsoleAudit() for Audit@main deps [Console] {
+impl ConsoleAudit() for main/Audit deps [Console] {
   fn record(lent what: Str) -> None {
-    call println(Str)@std.core.console(read __dep0_, concat("   audit: ", read what))
+    call std/core/console/Str.println(read __dep0_, concat("   audit: ", read what))
   }
 }
 
-impl ConsoleMetrics() for Metrics@main deps [Console] {
+impl ConsoleMetrics() for main/Metrics deps [Console] {
   fn record(lent what: Str) -> None {
-    call println(Str)@std.core.console(read __dep0_, concat("   metric: ", read what))
+    call std/core/console/Str.println(read __dep0_, concat("   metric: ", read what))
   }
 }
 
-fn audit_only@main(lent audit_: Audit@main; lent what: Str) -> None {
-  member record@Audit(read audit_, read what)
+fn main/audit_only(lent audit_: main/Audit; lent what: Str) -> None {
+  member Audit.record(read audit_, read what)
 }
 
-fn audit_and_measure@main(lent audit_: Audit@main, lent metrics_: Metrics@main; lent what: Str) -> None {
-  member record@Audit(read audit_, read what)
-  member record@Metrics(read metrics_, read what)
+fn main/audit_and_measure(lent audit_: main/Audit, lent metrics_: main/Metrics; lent what: Str) -> None {
+  member Audit.record(read audit_, read what)
+  member Metrics.record(read metrics_, read what)
 }
 
 interface Setting<T> {
   fn setting(lent copy: (T) -> T) -> T
 }
 
-impl Fixed<T>(lent value: T) for Setting@main<T> {
+impl Fixed<T>(lent value: T) for main/Setting<T> {
   fn setting(; ?lent copy: (T) -> T) -> T {
     return call local copy(read value)
   }
 }
 
-fn settings@main(lent setting_: Setting@main<Int>, lent setting_1_: Setting@main<Str>, lent console_: Console) -> None {
-  bind#1 let retries: Int = member setting@Setting(read setting_, fn copy@std.core.basic)
-  bind#2 let region: Str = member setting@Setting(read setting_1_, fn copy@std.core.basic)
-  call println(Str)@std.core.console(read console_, concat("   retries=", call to_str(Int)@std.core.basic(read retries), " region=", read region))
+fn main/settings(lent setting_: main/Setting<Int>, lent setting_1_: main/Setting<Str>, lent console_: Console) -> None {
+  bind#1 let retries: Int = member Setting.setting(read setting_, fn std/core/basic/copy)
+  bind#2 let region: Str = member Setting.setting(read setting_1_, fn std/core/basic/copy)
+  call std/core/console/Str.println(read console_, concat("   retries=", call std/core/basic/Int.to_str(read retries), " region=", read region))
 }
 
-fn main@main() -> None {
+fn main/main() -> None {
   bind#1 let __use~1: StdConsole = construct StdConsole { }
   bind#2 let __handle~2: Console = read __use~1
-  bind#3 let __use~3: TickingClock@main = construct TickingClock@main { }
-  bind#4 let __handle~4: Clock@main = handle[Clock@main](read __use~3)
-  call println(Str)@std.core.console(read __handle~2, concat("1. the clock reads ", call to_str(Int)@std.core.basic(member now@Clock(read __handle~4)), ", then ", call to_str(Int)@std.core.basic(member now@Clock(read __handle~4))))
-  call println(Str)@std.core.console(read __handle~2, "2. two effects in one signature:")
-  call stamp@main(read __handle~4, read __handle~2, "2. a labelled moment")
-  call println(Str)@std.core.console(read __handle~2, "3. a logger whose handler needs the console:")
-  bind#5 let __use~5: PlainLogger@main = construct PlainLogger@main { __dep0_: read __handle~2 }
-  bind#6 let __handle~6: Logger@main = handle[Logger@main](read __use~5)
-  call work@main(read __handle~6, "3. logged through the console")
-  call println(Str)@std.core.console(read __handle~2, "4. interception — each `use` wraps the one before it:")
-  call interception@main(read __handle~6, read __handle~4)
-  call println(Str)@std.core.console(read __handle~2, "5. shadowing is not wrapping:")
-  call scoping@main(read __handle~6)
-  call println(Str)@std.core.console(read __handle~2, "6. two effects, one member name:")
-  bind#7 let __use~7: ConsoleAudit@main = construct ConsoleAudit@main { __dep0_: read __handle~2 }
-  bind#8 let __handle~8: Audit@main = handle[Audit@main](read __use~7)
-  call audit_only@main(read __handle~8, "6. audited only")
-  bind#9 let __use~9: ConsoleMetrics@main = construct ConsoleMetrics@main { __dep0_: read __handle~2 }
-  bind#10 let __handle~10: Metrics@main = handle[Metrics@main](read __use~9)
-  call audit_and_measure@main(read __handle~8, read __handle~10, "6. audited and measured")
-  call println(Str)@std.core.console(read __handle~2, "7. two instances of one generic effect:")
-  bind#11 let __use~11: Fixed@main<Int> = construct Fixed@main<Int> { value: 3 }
-  bind#12 let __handle~12: Setting@main<Int> = handle[Setting@main<Int>](read __use~11)
-  bind#13 let __use~13: Fixed@main<Str> = construct Fixed@main<Str> { value: "eu-west-1" }
-  bind#14 let __handle~14: Setting@main<Str> = handle[Setting@main<Str>](read __use~13)
-  call settings@main(read __handle~12, read __handle~14, read __handle~2)
+  bind#3 let __use~3: main/TickingClock = construct main/TickingClock { }
+  bind#4 let __handle~4: main/Clock = handle[main/Clock](read __use~3)
+  call std/core/console/Str.println(read __handle~2, concat("1. the clock reads ", call std/core/basic/Int.to_str(member Clock.now(read __handle~4)), ", then ", call std/core/basic/Int.to_str(member Clock.now(read __handle~4))))
+  call std/core/console/Str.println(read __handle~2, "2. two effects in one signature:")
+  call main/stamp(read __handle~4, read __handle~2, "2. a labelled moment")
+  call std/core/console/Str.println(read __handle~2, "3. a logger whose handler needs the console:")
+  bind#5 let __use~5: main/PlainLogger = construct main/PlainLogger { __dep0_: read __handle~2 }
+  bind#6 let __handle~6: main/Logger = handle[main/Logger](read __use~5)
+  call main/work(read __handle~6, "3. logged through the console")
+  call std/core/console/Str.println(read __handle~2, "4. interception — each `use` wraps the one before it:")
+  call main/interception(read __handle~6, read __handle~4)
+  call std/core/console/Str.println(read __handle~2, "5. shadowing is not wrapping:")
+  call main/scoping(read __handle~6)
+  call std/core/console/Str.println(read __handle~2, "6. two effects, one member name:")
+  bind#7 let __use~7: main/ConsoleAudit = construct main/ConsoleAudit { __dep0_: read __handle~2 }
+  bind#8 let __handle~8: main/Audit = handle[main/Audit](read __use~7)
+  call main/audit_only(read __handle~8, "6. audited only")
+  bind#9 let __use~9: main/ConsoleMetrics = construct main/ConsoleMetrics { __dep0_: read __handle~2 }
+  bind#10 let __handle~10: main/Metrics = handle[main/Metrics](read __use~9)
+  call main/audit_and_measure(read __handle~8, read __handle~10, "6. audited and measured")
+  call std/core/console/Str.println(read __handle~2, "7. two instances of one generic effect:")
+  bind#11 let __use~11: main/Fixed<Int> = construct main/Fixed<Int> { value: 3 }
+  bind#12 let __handle~12: main/Setting<Int> = handle[main/Setting<Int>](read __use~11)
+  bind#13 let __use~13: main/Fixed<Str> = construct main/Fixed<Str> { value: "eu-west-1" }
+  bind#14 let __handle~14: main/Setting<Str> = handle[main/Setting<Str>](read __use~13)
+  call main/settings(read __handle~12, read __handle~14, read __handle~2)
 }

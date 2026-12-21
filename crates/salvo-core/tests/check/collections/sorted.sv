@@ -4,7 +4,7 @@
 
 // [col-sorted] [type-slot-resolve] A sorted collection's key must have a
 // `cmp`, which is a different bar from a `hash`.
-struct P : Ordered<self> by auto {
+struct P : Ordered<self> by auto/ {
     x: Int
 }
 
@@ -14,7 +14,7 @@ fn orderable_keys(a: SortedSet<Str>, b: SortedMap<Int, Str>, c: SortedSet<P>) ->
 
 // A struct with only the hashing pair is a `Set` key but not a `SortedSet`
 // one: the two axes are separate.
-struct H : Hashed<self> by auto {
+struct H : Hashed<self> by auto/ {
     x: Int
 }
 

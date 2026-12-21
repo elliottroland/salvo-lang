@@ -11,17 +11,17 @@ struct Txt { value: Str }
 struct Nul {}
 type Json = Num | Txt | Nul
 
-fn show(j: Json) [] -> Str { return "json" }
-fn show(s: Str) [] -> Str { return "str" }
+fn Json.show(j: Json) [] -> Str { return "json" }
+fn Str.show(s: Str) [] -> Str { return "str" }
 fn show<T>(x: T) [] -> Str { return "generic" }
 
-fn pad(s: Int, n: Int) [] -> Str { return "int ${s + n}" }
-fn pad(s: Str, n: Int) [] -> Str { return "str ${s}${n}" }
+fn Int.pad(s: Int, n: Int) [] -> Str { return "int ${s + n}" }
+fn Str.pad(s: Str, n: Int) [] -> Str { return "str ${s}${n}" }
 
-fn label(j: Json) [] -> Str { return "json" }
-fn label(s: Str) [] -> Str { return "str" }
+fn Json.label(j: Json) [] -> Str { return "json" }
+fn Str.label(s: Str) [] -> Str { return "str" }
 
-fn desc(x: Json) [] -> Str { return "json" }
+fn Json.desc(x: Json) [] -> Str { return "json" }
 fn desc(x: Str?) [] -> Str { return "str?" }
 
 fn main() [use] {
@@ -95,13 +95,13 @@ fn hash(j: Json) [] -> Long { return 7 }
 fn key_hash(k: Json | Str) [] -> Long { return hash(k) over Json | Str }
 fn key_eq(a: Json | Str, b: Json | Str) [] -> Bool { return eq(a, b) over Json | Str else { false } }
 
-fn rank(x: Num) [] -> Int { return 0 }
-fn rank(x: Txt) [] -> Int { return 1 }
-fn rank(x: Nul) [] -> Int { return 2 }
-fn rank(x: Str) [] -> Int { return 3 }
-fn rank(x: Json) [] -> Int { return rank(x) over * }
-fn kc(a: Num, b: Num) [] -> Int { return cmp(a.value, b.value) }
-fn kc(a: Str, b: Str) [] -> Int { return cmp(a, b) }
+fn Num.rank(x: Num) [] -> Int { return 0 }
+fn Txt.rank(x: Txt) [] -> Int { return 1 }
+fn Nul.rank(x: Nul) [] -> Int { return 2 }
+fn Str.rank(x: Str) [] -> Int { return 3 }
+fn Json.rank(x: Json) [] -> Int { return rank(x) over * }
+fn Num.kc(a: Num, b: Num) [] -> Int { return cmp(a.value, b.value) }
+fn Str.kc(a: Str, b: Str) [] -> Int { return cmp(a, b) }
 fn kc<A, B>(a: A, b: B, ?rank: (x: A) -> Int, ?rank: (x: B) -> Int) [] -> Int { return cmp(rank(a), rank(b)) }
 fn key_cmp(a: Json | Str, b: Json | Str) [] -> Int { return kc(a, b) over (*, *) }
 
@@ -142,12 +142,12 @@ export fn hash(j: Json) [] -> Long { return 7 }
 export over Key = Json | *
 
 // FILE: main.sv
-import keys.Json
-import keys.Num
-import keys.Txt
-import keys.eq
-import keys.hash
-import keys.Key
+import keys/Json
+import keys/Num
+import keys/Txt
+import keys/eq
+import keys/hash
+import keys/Key
 
 fn key_hash(k: Json | Str | Int) [] -> Long { return hash(k) over Key }
 fn key_eq(a: Json | Str | Int, b: Json | Str | Int) [] -> Bool { return eq(a, b) over Key else { false } }
@@ -178,23 +178,23 @@ struct Txt { value: Str }
 struct Nul {}
 type Json = Num | Txt | Nul
 
-fn label(j: Json) [] -> Str { return "json" }
-fn label(s: Str) [] -> Str { return "str" }
+fn Json.label(j: Json) [] -> Str { return "json" }
+fn Str.label(s: Str) [] -> Str { return "str" }
 
-fn both(a: Int, n: Int) [] -> Str { return "int ${a} ${n}" }
-fn both(a: Str, n: Int) [] -> Str { return "str ${a} ${n}" }
+fn Int.both(a: Int, n: Int) [] -> Str { return "int ${a} ${n}" }
+fn Str.both(a: Str, n: Int) [] -> Str { return "str ${a} ${n}" }
 fn next() [Console] -> Int {
     println("next")
     return 5
 }
 
-fn takes(u: Int, xs: Mut List<Int>) [] -> Int {
+fn Int.takes(u: Int, xs: Mut List<Int>) [] -> Int {
     add(xs, u)
     return size(xs)
 }
-fn takes(u: Str, xs: Mut List<Int>) [] -> Int { return 10 + size(xs) }
-fn apply(u: Json, g: (x: Json) -> Str) [] -> Str { return g(u) }
-fn apply(u: Str, g: (x: Str) -> Str) [] -> Str { return g(u) }
+fn Str.takes(u: Str, xs: Mut List<Int>) [] -> Int { return 10 + size(xs) }
+fn Json.apply(u: Json, g: (x: Json) -> Str) [] -> Str { return g(u) }
+fn Str.apply(u: Str, g: (x: Str) -> Str) [] -> Str { return g(u) }
 
 fn main() [use] {
     use StdConsole()
@@ -221,8 +221,8 @@ struct Txt { value: Str }
 struct Nul {}
 type Json = Num | Txt | Nul
 
-fn show(j: Json) [] -> Str { return "json" }
-fn show(s: Str) [] -> Str { return "str" }
+fn Json.show(j: Json) [] -> Str { return "json" }
+fn Str.show(s: Str) [] -> Str { return "str" }
 fn pick(n: Int) [Console] -> Json | Str {
     println("pick ${n}")
     if n > 0 {
@@ -230,8 +230,8 @@ fn pick(n: Int) [Console] -> Json | Str {
     }
     return "s"
 }
-fn wrap(j: Json) [] -> Json | Str => !j { return j }
-fn wrap(s: Str) [] -> Json | Str { return "${s}!" }
+fn Json.wrap(j: Json) [] -> Json | Str => !j { return j }
+fn Str.wrap(s: Str) [] -> Json | Str { return "${s}!" }
 
 fn main() [use] {
     use StdConsole()
@@ -256,18 +256,18 @@ type JsonOrStr = Json | Str
 struct P canbe Mut { n: Int }
 struct Q canbe Mut { s: Str }
 
-fn bump(p: Mut P) [] -> None { p.n = p.n + 1 }
-fn bump(q: Mut Q) [] -> None { q.s = "${q.s}!" }
-fn bump(n: Int) [] -> None {}
+fn P.bump(p: Mut P) [] -> None { p.n = p.n + 1 }
+fn Q.bump(q: Mut Q) [] -> None { q.s = "${q.s}!" }
+fn Int.bump(n: Int) [] -> None {}
 
 fn grow(u: Mut P | Mut Q | Int) [] -> None {
     bump(u) over Mut P | Mut Q else { return }
     bump(u) over Mut P | Mut Q
 }
 
-fn show(p: P) [] -> Str { return "P ${p.n}" }
-fn show(q: Q) [] -> Str { return "Q ${q.s}" }
-fn show(n: Int) [] -> Str { return "Int ${n}" }
+fn P.show(p: P) [] -> Str { return "P ${p.n}" }
+fn Q.show(q: Q) [] -> Str { return "Q ${q.s}" }
+fn Int.show(n: Int) [] -> Str { return "Int ${n}" }
 
 fn main() [use] {
     use StdConsole()
@@ -294,12 +294,12 @@ type AnyPQInt = Mut P | Mut Q | Int
 // block runs once, for the cells no alternative claims.
 linear struct Lines { name: Str }
 
-fn close_or<E>(l: Result<Lines, E>.Ok Lines) [use] -> None => !l {
+fn Lines.close_or<E>(l: Result<Lines, E>.Ok Lines) [use] -> None => !l {
     use StdConsole()
     let Ok l_ok = l
     println("closed ${l_ok.name}")
 }
-fn close_or<T canbe linear>(e: Result<T, Str>.Err Str) [use] -> None {
+fn Str.close_or<T canbe linear>(e: Result<T, Str>.Err Str) [use] -> None {
     use StdConsole()
     let Err m = e
     println("kept ${m}")
@@ -312,8 +312,8 @@ fn settle(r: Result<Lines, Str>) [] -> None => !r {
 struct P { n: Int }
 struct Q { s: Str }
 
-fn show(p: P) [] -> Str { return "P ${p.n}" }
-fn show(q: Q) [] -> Str { return "Q ${q.s}" }
+fn P.show(p: P) [] -> Str { return "P ${p.n}" }
+fn Q.show(q: Q) [] -> Str { return "Q ${q.s}" }
 
 fn side(u: P | Q | Int) [use] -> Str {
     use StdConsole()
@@ -349,17 +349,16 @@ struct Nul {}
 type Json = Num | Txt | Nul
 
 fn eq(a: Json, b: Json) [] -> Bool { return a is Txt && b is Txt }
-fn alike(a: Json, b: Json) [] -> Bool { return true }
-fn alike(a: Str, b: Str) [] -> Bool { return a == b }
+fn Json.alike(a: Json, b: Json) [] -> Bool { return true }
+fn Str.alike(a: Str, b: Str) [] -> Bool { return a == b }
 fn alike(a: Json | Str, b: Json | Str) [] -> Bool { return false }
-fn show(j: Json) [] -> Str { return "json" }
-fn show(s: Str) [] -> Str { return "str" }
-fn text(i: Int) [] -> Str { return "int" }
-fn text(s: Str) [] -> Str { return "str" }
+fn Json.show(j: Json) [] -> Str { return "json" }
+fn Str.show(s: Str) [] -> Str { return "str" }
+fn Int.text(i: Int) [] -> Str { return "int" }
+fn Str.text(s: Str) [] -> Str { return "str" }
 
 namespace Geo {
-    fn area(s: Int) [] -> Int { return s * s }
-    fn area(s: Str) [] -> Int { return 0 }
+    fn area<T>(s: T) [] -> Int { return 9 }
 }
 
 fn same<T>(a: T, b: T, ?eq: (x: T, y: T) -> Bool) [] -> Bool { return eq(a, b) }
@@ -406,9 +405,9 @@ struct Circle { r: Int }
 struct Square { side: Int }
 type Shape = Circle | Square
 
-fn area(c: Circle) [] -> Int { return c.r * 3 }
-fn area(q: Square) [] -> Int { return q.side * q.side }
-fn area(s: Shape) [] -> Int { return area(s) over * }
+fn Circle.area(c: Circle) [] -> Int { return c.r * 3 }
+fn Square.area(q: Square) [] -> Int { return q.side * q.side }
+fn Shape.area(s: Shape) [] -> Int { return area(s) over * }
 
 fn main() [use] {
     use StdConsole()

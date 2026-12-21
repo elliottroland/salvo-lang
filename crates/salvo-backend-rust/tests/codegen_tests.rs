@@ -200,11 +200,11 @@ qualifier Positive for Int {
     }
 }
 
-fn full_name(person: Person) -> Str {
+fn Person.full_name(person: Person) -> Str {
     return person.name
 }
 
-fn full_name(person: Surname Person) -> Str {
+fn Surname.full_name(person: Surname Person) -> Str {
     return "${person.name} ${person.surname}"
 }
 
@@ -438,7 +438,7 @@ fn golden_loops_rust() {
 
 fn build_multi_module() -> Program {
     let main = r#"
-import geometry.area
+import geometry/area
 
 fn main() [use] -> None {
     use StdConsole
@@ -928,7 +928,7 @@ fn main() [use] {
     // nothing refines it, so the selector is noise [fn-overload-at]. (`add`
     // was the example until `Idx` moved to `std.core.index`: refined in two
     // places, its selector chooses whose refinements apply.)
-    println("size: ${size@core.list(xs)}")
+    println("size: ${core/list/size(xs)}")
 }
 "#;
 
@@ -940,7 +940,7 @@ fn a_redundant_selector_warns_without_stopping_emission() {
     assert!(!files.is_empty(), "the program should still emit");
     assert_eq!(warnings.len(), 1, "warnings: {warnings:?}");
     assert!(
-        warnings[0].starts_with("warning: this `@core.list` is not needed")
+        warnings[0].starts_with("warning: the module `core/list` written before `size` is not needed")
             && warnings[0].contains("main.sv:"),
         "a rendered warning with its location: {}",
         warnings[0]
@@ -1164,6 +1164,37 @@ fn every_examples_checked_in_rust_is_current() {
     });
 }
 
+/// [handler-member-ns] [rs-handler-faces] The strings an actor program puts on
+/// the wire (a message type's key, each member's name in its codec, each
+/// protocol hash) are the same whether or not a handler writes its `send fn`s
+/// in an effect's namespace: they come from the effect and the member, not
+/// from how a handler answers them. `examples/actors` pins them, in the order
+/// the emitter writes them; a change here is a wire change.
+#[test]
+fn an_actor_programs_wire_names_are_pinned() {
+    let files = emit_example("actors");
+    let main = files.iter().find(|f| f.rel_path == Path::new("main.rs")).expect("main.rs");
+    let mut found: Vec<String> = Vec::new();
+    for line in main.content.lines() {
+        let t = line.trim();
+        if let Some((_, rest)) = t.split_once("crate::wire::__enc_name_(\"") {
+            found.push(rest.split('"').next().unwrap_or_default().to_string());
+        } else if t.ends_with("\".to_string()") && t.contains('§') {
+            found.push(t.trim_end_matches(".to_string()").trim_matches('"').to_string());
+        } else if let Some(rest) = t.strip_prefix("pub const __PROTO_") {
+            let (name, hash) = rest.split_once("_: &str = \"").unwrap_or_default();
+            found.push(format!("proto {name} {}", hash.trim_end_matches("\";")));
+        }
+    }
+    let pinned = [
+        "Counter.Bump§main", "Counter.Total§main", "Ledger.Report§main", "Ledger.Reported§main", "Desk.Ticket§main",
+        "Desk.Serve§main", "Desk.CloseUp§main", "Fragile.Crash§main", "bump", "total", "proto Counter f39d50f9ee8f9923",
+        "report", "reported", "proto Ledger 4a99401c8b66babf", "ticket", "serve", "close_up",
+        "proto Desk 10d96e788a117a71", "crash", "proto Fragile a8c912bc262644a0",
+    ];
+    assert_eq!(found, pinned, "the wire names of `examples/actors` moved");
+}
+
 // ===== the network sequence, step ①: `net` and `MemTransport` =====
 
 /// Two virtual nodes over one `MemNetwork`: an `Inbound` actor per node, a
@@ -1174,7 +1205,7 @@ fn every_examples_checked_in_rust_is_current() {
 /// door (`Inbound` is an actor effect and `deliver` sends to it), and a
 /// `waitfor` inside a plain handler's member (the route lookup) serving its
 /// pool while it waits. Both backends print this text byte for byte.
-const NET_MEM_TRANSPORT: &str = r#"import std.net
+const NET_MEM_TRANSPORT: &str = r#"import std/net/
 
 actor effect Counting {
     send fn total(out: Reply<Str>) => !out

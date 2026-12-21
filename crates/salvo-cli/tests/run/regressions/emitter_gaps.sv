@@ -57,7 +57,7 @@ fn main() [use] -> None {
 // [call-resolve].
 //--- the_roadmap_0c_emitter_gaps
 // FILE: lib/conf.sv
-import std.time.Duration
+import std/time/Duration
 
 // [rs-default-path] A default naming a type the user's file does not import.
 export struct Conf { d: Duration = Duration { nanos: 5L } }
@@ -72,9 +72,9 @@ export handler Circle() for Table {
 // FILE: lib/shapes.sv
 export struct Circle { r: Int }
 // FILE: main.sv
-import lib.conf
-import lib.shapes
-import std.throw
+import lib/conf/
+import lib/shapes/
+import std/throw/
 
 struct Node { id: Int, label: Str }
 struct A { x: Int }

@@ -73,7 +73,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
+fn UIter.next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return None
@@ -91,7 +91,7 @@ fn ureversed<T>(list: List<T>) [] -> Mut URev<T>(list) => list {
     return Mut URev<T> { items: list, at: size(list) - 1 }
 }
 
-fn next<T>(p: Mut URev<T>(?l)) [] -> (T in ?l)? => p: Mut {
+fn URev.next<T>(p: Mut URev<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return None
@@ -146,7 +146,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
+fn UIter.next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return None
@@ -164,7 +164,7 @@ fn uenumerate<T>(list: List<T>) [] -> Mut UEnum<T>(list) => list {
     return Mut UEnum<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UEnum<T>(?l)) [] -> Enumerated<T>(?l)? => p: Mut {
+fn UEnum.next<T>(p: Mut UEnum<T>(?l)) [] -> Enumerated<T>(?l)? => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return None
@@ -240,7 +240,7 @@ fn ufilter<It canbe linear, T, [E]>(it: Mut It, keep: (T) [E] -> Bool, ?Next<It,
     return out
 }
 
-fn ufilter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<T in list> => list, keep {
+fn List.ufilter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<T in list> => list, keep {
     let out: Mut List<T in list> = Mut List()
     for x in list {
         if keep(x) {
@@ -332,7 +332,7 @@ fn umap<It canbe linear, T, U, [E]>(it: Mut It, f: (T) [E] -> U, ?Next<It, T, [E
     return out
 }
 
-fn umap<T, U, [E]>(list: List<T>, f: (T) [E] -> U) -> Mut List<U> => list, f {
+fn List.umap<T, U, [E]>(list: List<T>, f: (T) [E] -> U) -> Mut List<U> => list, f {
     let out = Mut List<U>()
     for x in list {
         add(out, f(x))
@@ -518,7 +518,7 @@ fn ureduce<It canbe linear, T, A, [E]>(it: Mut It, init: A, f: (A, T) [E] -> A, 
     return acc
 }
 
-fn ureduce<T, A, [E]>(list: List<T>, init: A, f: (A, T) [E] -> A) -> A => list, f, !init {
+fn List.ureduce<T, A, [E]>(list: List<T>, init: A, f: (A, T) [E] -> A) -> A => list, f, !init {
     let acc = init
     for x in list {
         acc = f(acc, x)
@@ -603,7 +603,7 @@ fn ueach<It canbe linear, T, [E]>(it: Mut It, f: (x: Mut T) [E] -> None, ?Next<I
     }
 }
 
-fn ueach<T, [E]>(list: List<Mut T>, f: (x: Mut T) [E] -> None) [E] -> None => list, f {
+fn List.ueach<T, [E]>(list: List<Mut T>, f: (x: Mut T) [E] -> None) [E] -> None => list, f {
     for x in list {
         f(x)
     }
@@ -673,7 +673,7 @@ fn uto_list<It canbe linear, T, [E]>(it: Mut It, ?Next<It, T, [E]>) -> Mut List<
     return out
 }
 
-fn uto_list<T>(list: List<T>) -> Mut List<T in list> => list {
+fn List.uto_list<T>(list: List<T>) -> Mut List<T in list> => list {
     let out: Mut List<T in list> = Mut List()
     for x in list {
         add(out, x)
@@ -757,7 +757,7 @@ fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     return elem
 }
 
-fn usort_by<T>(list: List<T>, cmp: (T, T) -> Int) -> Mut List<T in list> => list, cmp {
+fn List.usort_by<T>(list: List<T>, cmp: (T, T) -> Int) -> Mut List<T in list> => list, cmp {
     let out: Mut List<T in list> = Mut List()
     for x in list {
         add(out, x)
@@ -873,7 +873,7 @@ fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     return elem
 }
 
-fn ucontains<T>(list: List<T>, elem: T, ?Eq<T>) -> Bool => list, elem {
+fn List.ucontains<T>(list: List<T>, elem: T, ?Eq<T>) -> Bool => list, elem {
     for x in list {
         if eq(x, elem) {
             return true
@@ -948,7 +948,7 @@ fn next<T>(p: Mut UIter<T>(?l)) [] -> (T in ?l)? => p: Mut {
     return elem
 }
 
-fn ufirst<T>(list: List<T>) -> (T in list)? => list {
+fn List.ufirst<T>(list: List<T>) -> (T in list)? => list {
     return get(list, 0)
 }
 
@@ -1072,7 +1072,7 @@ fn umap<It canbe linear, T, U, [E]>(it: Mut It, f: (T) [E] -> U, ?Next<It, T, [E
     return out
 }
 
-fn umap<T, U, [E]>(list: List<T>, f: (T) [E] -> U) -> Mut List<U> => list, f {
+fn List.umap<T, U, [E]>(list: List<T>, f: (T) [E] -> U) -> Mut List<U> => list, f {
     let out = Mut List<U>()
     for x in list {
         add(out, f(x))
@@ -1090,7 +1090,7 @@ fn ufilter<It canbe linear, T, [E]>(it: Mut It, keep: (T) [E] -> Bool, ?Next<It,
     return out
 }
 
-fn ufilter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<T in list> => list, keep {
+fn List.ufilter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<T in list> => list, keep {
     let out: Mut List<T in list> = Mut List()
     for x in list {
         if keep(x) {
@@ -1106,7 +1106,7 @@ fn ueach<It canbe linear, T, [E]>(it: Mut It, f: (x: Mut T) [E] -> None, ?Next<I
     }
 }
 
-fn ueach<T, [E]>(list: List<Mut T>, f: (x: Mut T) [E] -> None) [E] -> None => list, f {
+fn List.ueach<T, [E]>(list: List<Mut T>, f: (x: Mut T) [E] -> None) [E] -> None => list, f {
     for x in list {
         f(x)
     }

@@ -2,9 +2,9 @@
 // the declarations the platform code uses, as the build emits them. Rewritten
 // by every build — do not edit; the build never reads this file.
 // salvo-abi 2 f0f88936e05f558d
-use crate::std_core_string::Mut_Str;
+use crate::std_core_string::Str_Mut_new;
+use crate::std_core_string::Str_append_platform_;
 use crate::std_core_list::add_platform_;
-use crate::std_core_string::append_platform_;
 
 
 /// [platform-type] The host's `Deque`.
@@ -29,19 +29,19 @@ pub fn end_empty_platform_<T: crate::lent::Lent>(mut d: std::collections::VecDeq
     crate::platform_std_core_deque::end_empty(d)
 }
 
-pub fn deque_of<T: crate::lent::Lent>() -> std::collections::VecDeque<T> {
+pub fn Deque_new_empty<T: crate::lent::Lent>() -> std::collections::VecDeque<T> {
     return crate::std_core_deque::empty_deque_platform_::<T>();
 }
 
-pub fn deque_of__T_TArray_<T: crate::lent::Lent>(mut first: T, mut rest: crate::lent::SalvoArray<T>) -> std::collections::VecDeque<T> {
+pub fn Deque_new<T: crate::lent::Lent>(mut first: T, mut rest: crate::lent::SalvoArray<T>) -> std::collections::VecDeque<T> {
     return crate::std_core_deque::deque_from_platform_::<T>(first, rest);
 }
 
-pub fn mut_deque_of<T: crate::lent::Lent>() -> std::collections::VecDeque<T> {
+pub fn Deque_Mut_new_empty<T: crate::lent::Lent>() -> std::collections::VecDeque<T> {
     return crate::std_core_deque::empty_deque_platform_::<T>();
 }
 
-pub fn mut_deque_of__T_TArray_<T: crate::lent::Lent>(mut first: T, mut rest: crate::lent::SalvoArray<T>) -> std::collections::VecDeque<T> {
+pub fn Deque_Mut_new<T: crate::lent::Lent>(mut first: T, mut rest: crate::lent::SalvoArray<T>) -> std::collections::VecDeque<T> {
     return crate::std_core_deque::deque_from_platform_::<T>(first, rest);
 }
 
@@ -82,11 +82,11 @@ pub fn remove_at_platform_<T: crate::lent::Lent>(d: &mut std::collections::VecDe
     crate::platform_std_core_deque::remove_at(d, index)
 }
 
-pub fn get_platform_<T: crate::lent::Lent + crate::seq::Placed<__M_>, __M_>(d: &std::collections::VecDeque<T>, mut index: i32) -> Option<T::Place<usize>> {
-    crate::platform_std_core_deque::get(d, index)
+pub fn Deque_get_platform_<T: crate::lent::Lent + crate::seq::Placed<__M_>, __M_>(d: &std::collections::VecDeque<T>, mut index: i32) -> Option<T::Place<usize>> {
+    crate::platform_std_core_deque::Deque_get(d, index)
 }
 
-pub fn get<T: crate::lent::Lent + crate::seq::Placed<__M_>, __M_>(d: &std::collections::VecDeque<T>, mut index: i32) -> T::Place<usize> {
+pub fn Idx_get<T: crate::lent::Lent + crate::seq::Placed<__M_>, __M_>(d: &std::collections::VecDeque<T>, mut index: i32) -> T::Place<usize> {
     return crate::std_core_deque::get_at_platform_::<_, __M_>(d, i32::wrapping_add(index, 0i32));
 }
 
@@ -99,11 +99,11 @@ pub fn replace_platform_<T: crate::lent::Lent>(d: &mut std::collections::VecDequ
 }
 
 pub fn first<T: crate::lent::Lent + crate::seq::Placed<__M_>, __M_>(d: &std::collections::VecDeque<T>) -> Option<T::Place<usize>> {
-    return crate::std_core_deque::get_platform_::<_, __M_>(d, 0i32);
+    return crate::std_core_deque::Deque_get_platform_::<_, __M_>(d, 0i32);
 }
 
 pub fn last<T: crate::lent::Lent + crate::seq::Placed<__M_>, __M_>(d: &std::collections::VecDeque<T>) -> Option<T::Place<usize>> {
-    return crate::std_core_deque::get_platform_::<_, __M_>(d, i32::wrapping_sub(crate::std_core_deque::size_platform_::<T>(d), 1i32));
+    return crate::std_core_deque::Deque_get_platform_::<_, __M_>(d, i32::wrapping_sub(crate::std_core_deque::size_platform_::<T>(d), 1i32));
 }
 
 pub fn size_platform_<T: crate::lent::Lent>(d: &std::collections::VecDeque<T>) -> i32 {
@@ -122,7 +122,7 @@ pub fn drain<T: crate::lent::Lent, E: crate::lent::Own>(e_: &E, mut d: std::coll
                 let mut __kept1_ = __pick1_.unwrap();
                 __kept1_
             } else {
-                panic!("salvo: unreachable at std.core.deque:275:33")
+                panic!("salvo: unreachable at std/core/deque:282:33")
             }
         }; each(e_, __arg1__) };
     }
@@ -130,16 +130,16 @@ pub fn drain<T: crate::lent::Lent, E: crate::lent::Own>(e_: &E, mut d: std::coll
 }
 
 pub fn to_str<'i_, T: crate::lent::Own + 'i_>(d: &std::collections::VecDeque<T>, to_str: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> String) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("[")]));
+    let mut out: String = crate::std_core_string::Str_Mut_new(crate::lent::SalvoArray(vec![String::from("[")]));
     let mut i: i32 = 0i32;
     for mut x in d.iter() {
         if (i > 0i32) {
-            crate::std_core_string::append_platform_(&mut out, &String::from(", "));
+            crate::std_core_string::Str_append_platform_(&mut out, &String::from(", "));
         };
-        crate::std_core_string::append_platform_(&mut out, &to_str(crate::lent::LentAt::lend(crate::lent::Peel::<'_, T>::peel(x))));
+        crate::std_core_string::Str_append_platform_(&mut out, &to_str(crate::lent::LentAt::lend(crate::lent::Peel::<'_, T>::peel(x))));
         i = i32::wrapping_add(i, 1i32);
     }
-    crate::std_core_string::append_platform_(&mut out, &String::from("]"));
+    crate::std_core_string::Str_append_platform_(&mut out, &String::from("]"));
     return out;
 }
 
@@ -170,8 +170,8 @@ pub struct DequeIter<'s_, T> {
 }
 crate::lent::lent_by_clone!(['s_, T] DequeIter<'s_, T>);
 
-pub fn next__DequeIter_<'a_, T: crate::lent::Own>(p: &mut crate::std_core_deque::DequeIter<'a_, T>) -> Option<&'a_ T> {
-    let __h1__: Option<usize> = crate::std_core_deque::get_platform_::<_, crate::seq::Owned>(p.items, p.at);
+pub fn DequeIter_next<'a_, T: crate::lent::Own>(p: &mut crate::std_core_deque::DequeIter<'a_, T>) -> Option<&'a_ T> {
+    let __h1__: Option<usize> = crate::std_core_deque::Deque_get_platform_::<_, crate::seq::Owned>(p.items, p.at);
     if __h1__.map(|__x_| &p.items[__x_]).is_none() {
         return None;
     };
@@ -191,8 +191,8 @@ pub struct DequeReversedIter<'s_, T> {
 }
 crate::lent::lent_by_clone!(['s_, T] DequeReversedIter<'s_, T>);
 
-pub fn next__DequeReversedIter_<'a_, T: crate::lent::Own>(p: &mut crate::std_core_deque::DequeReversedIter<'a_, T>) -> Option<&'a_ T> {
-    let __h1__: Option<usize> = crate::std_core_deque::get_platform_::<_, crate::seq::Owned>(p.items, p.at);
+pub fn DequeReversedIter_next<'a_, T: crate::lent::Own>(p: &mut crate::std_core_deque::DequeReversedIter<'a_, T>) -> Option<&'a_ T> {
+    let __h1__: Option<usize> = crate::std_core_deque::Deque_get_platform_::<_, crate::seq::Owned>(p.items, p.at);
     if __h1__.map(|__x_| &p.items[__x_]).is_none() {
         return None;
     };

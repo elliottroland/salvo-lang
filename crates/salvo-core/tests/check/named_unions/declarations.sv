@@ -32,13 +32,13 @@ namespace Wire {
 type AttributeValue = Wire.S | Wire.N ?| Absent
 
 //--- a_union_named_like_a_namespace_beside_it_is_refused
-// [union-decl-namespace-name] A union whose name is also a namespace's: its arms are tags.
+// [name-kind] A union whose name is also a namespace's: its arms are tags.
 namespace AttributeValue {
     struct S {
         text: Str
     }
 }
-//~ error[union-decl:namespace-name]
+//~ error[name-kind:block]
 type AttributeValue = AttributeValue.S ?| Absent
 
 //--- a_qualified_spelling_denoting_two_things
@@ -48,7 +48,7 @@ namespace Number {
     }
 }
 //~ error[union-decl:ambiguous-qualified]
-//~ error[union-decl:namespace-name]
+//~ error[name-kind:block]
 type Number = Whole Int | Int
 
 //--- the_claim_only_pair_is_an_error_beside_a_tag

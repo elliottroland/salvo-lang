@@ -236,7 +236,7 @@ handler SaysSelf() [Tick] for Peek {
     }
 
     send fn relay() {
-        poke@self()
+        self.poke()
     }
 
     fn peek() -> Int {
@@ -251,7 +251,7 @@ handler SaysTick() [Tick] for Peek {
     }
 
     send fn relay() {
-        poke@Tick()
+        Tick.poke()
     }
 
     fn peek() -> Int {
@@ -379,7 +379,7 @@ handler Prompt() for Random {
 
 // [actor-mixed-handler] [actor-self-send] A servant member reaches a sibling
 // `send fn` by bare call (user decision 2026-09-19), a self-enqueue, and
-// `@self` is the explicit spelling, in send members and in sync members
+// `self.k(…)` is the explicit spelling, in send members and in sync members
 // alike. The whole chain checks clean.
 handler Chain() for Random {
     mailbox { capacity: 4 }
@@ -393,7 +393,7 @@ handler Chain() for Random {
     }
 
     send fn relay(out: Reply<Int>) => defer out {
-        deliver@self(out)
+        self.deliver(out)
     }
 
     send fn deliver(out: Reply<Int>) => !out {
@@ -402,7 +402,7 @@ handler Chain() for Random {
 
     fn next() -> Int {
         return waitfor got: Reply<Int> {
-            step@self(got)
+            self.step(got)
         }
     }
 }

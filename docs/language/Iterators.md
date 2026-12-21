@@ -11,7 +11,7 @@ declaring the same functions. (Using loops and the sequence functions is
 the previous page, [Iteration](Iteration.md).)
 
 The whole protocol is declared in
-[std.core.iterator](../../lib/std/core/iterator.sv):
+[std/core/iterator](../../lib/std/core/iterator.sv):
 
 ```salvo
 fns Next<It, T, [E]> {
@@ -133,8 +133,8 @@ Everything that changes what a call means changes what the loop calls:
   ([Implicit parameters](Implicit-Parameters.md));
 - a member `next` of an effect in the function's effect list competes with
   the functions ([Effects and handlers](Effects-and-Handlers.md));
-- a `next` given another name with `rename fn` is no longer a `next`, for
-  the loop as for a call.
+- a `next` declared in a namespace (`fn Walker.next`) is a candidate under its
+  base name, for the loop as for a call.
 
 A `next` counts only with its result shape, an optional `T?`: a `next`
 returning anything else is an ordinary function. When nothing takes
@@ -419,9 +419,8 @@ straight over a list, an array or a string: their spelling of
 
 std's [`range(start, end, step)`](../../lib/std/core/range.sv#fn-range)
 mints a [`RangeIter`](../../lib/std/core/range.sv#struct-rangeiter), a
-struct with a `next` written out by hand, and two overloads, `fn
-range(start: Int, end: Int) -> Mut RangeIter` and `fn range(end: Int) -> Mut
-RangeIter`, each delegate to it. std writes every iterator that way, and
+struct with a `next` written out by hand; its step defaults to `1`, so
+`range(5, 0)` is empty and a count down is `range(5, 0, -1)`. std writes every iterator that way, and
 names the struct an iterator-minting function answers after it, ending in
 `Iter`: `ListIter` for a list's `iter`, `RangeIter`, `ListReversedIter`,
 `MapEntriesIter`.
@@ -434,7 +433,7 @@ an ordinary iterator struct holding its source and the source's `next`, the
 same thing you would write by hand, and nothing runs until it is driven.
 Using them, and `detach`, which ends an adaptor and hands back its source,
 is on the [Iteration](Iteration.md#iterators-over-iterators-mapping-taking-)
-page and in [std.core.seq](../../lib/std/core/seq.sv).
+page and in [std/core/seq](../../lib/std/core/seq.sv).
 
 ## There is no iterator *type*
 

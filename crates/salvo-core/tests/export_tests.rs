@@ -15,9 +15,9 @@ const STD_PRELUDE: &str = concat!(
     "export intrinsic type Int\nexport intrinsic type Str\n\
                            export intrinsic type Bool\nexport intrinsic type None\n",
     // [op-equality] [op-order] What the comparison operators call.
-    "export intrinsic fn eq(a: Int, b: Int) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Str, b: Str) [] -> Bool => a, b\n",
+    "export intrinsic fn Int.eq(a: Int, b: Int) [] -> Bool => a, b\n",
+    "export intrinsic fn Bool.eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
+    "export intrinsic fn Str.eq(a: Str, b: Str) [] -> Bool => a, b\n",
     "export intrinsic fn cmp(a: Int, b: Int) [] -> Int => a, b\n",
     // [op-arith] [op-pow] What the arithmetic operators call.
     "export intrinsic fn plus(a: Int, b: Int) [] -> Int => a, b\n",
@@ -73,7 +73,7 @@ fn std_diagnostics(std_files: &[(&str, &str)]) -> Vec<salvo_core::FileDiagnostic
 #[test]
 fn std_imports_its_own_runtime_module() {
     let runtime = "export fn tick_count() [] -> Int {\n    return 0\n}\n";
-    let from_std = "import std.runtime.tick_count\n\nexport fn twice() [] -> Int {\n    return tick_count() + tick_count()\n}\n";
+    let from_std = "import std/runtime/tick_count\n\nexport fn twice() [] -> Int {\n    return tick_count() + tick_count()\n}\n";
     let errs = std_diags(&[("runtime.sv", runtime), ("timing.sv", from_std)]);
     assert!(errs.is_empty(), "std may import its own module: {errs:?}");
 }
@@ -93,11 +93,11 @@ fn a_module_level_use_is_the_runtime_module_s_alone() {
 /// which are built on it; a service imports the core freely.
 #[test]
 fn the_runtime_core_does_not_import_its_services() {
-    let service = "import std.runtime\n\nexport fn later() [] -> Int {\n    return now() + 1\n}\n";
+    let service = "import std/runtime/\n\nexport fn later() [] -> Int {\n    return now() + 1\n}\n";
     let core_ok = "export fn now() [] -> Int {\n    return 1\n}\n";
     let errs = std_diags(&[("runtime.sv", core_ok), ("runtime/timers.sv", service)]);
     assert!(errs.is_empty(), "{errs:?}");
-    let core_bad = "import std.runtime.timers.later\n\nexport fn now() [] -> Int {\n    return 1\n}\n";
+    let core_bad = "import std/runtime/timers/later\n\nexport fn now() [] -> Int {\n    return 1\n}\n";
     let errs = std_diagnostics(&[("runtime.sv", core_bad), ("runtime/timers.sv", service)]);
     assert!(errs.iter().any(|d| d.id == Some("runtime-layers:core-imports-service")), "{errs:?}");
 }

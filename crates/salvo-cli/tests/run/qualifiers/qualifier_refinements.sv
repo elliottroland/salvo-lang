@@ -11,10 +11,10 @@ qualifier NonEmpty<T> for List<T> {
     fn qualifies(list: List<T>) -> Bool {
         return size(list) > 0
     }
-
-    // Adding an element makes the list non-empty.
-    refn add(list: Mut List<T>, elem: T) => list: +NonEmpty
 }
+
+// Adding an element makes the list non-empty.
+refn add<T>(list: Mut List<T>, elem: T) => list: +NonEmpty
 
 // Only callable while the compiler still believes the list is non-empty.
 fn count<T canbe linear>(list: NonEmpty List<T>) -> Int => list {

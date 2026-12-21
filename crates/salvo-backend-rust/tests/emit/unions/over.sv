@@ -9,12 +9,12 @@
 struct P canbe Mut { n: Int }
 struct Q canbe Mut { s: Str }
 
-fn bump(p: Mut P) [] -> None { p.n = p.n + 1 }
-fn bump(q: Mut Q) [] -> None { q.s = "${q.s}!" }
-fn bump(n: Int) [] -> None {}
+fn P.bump(p: Mut P) [] -> None { p.n = p.n + 1 }
+fn Q.bump(q: Mut Q) [] -> None { q.s = "${q.s}!" }
+fn Int.bump(n: Int) [] -> None {}
 
 fn grow(u: Mut P | Mut Q | Int) [] -> None {
-    //~ emits: crate::bump__P_(&mut (*match &mut u { crate::AnyPQInt__Lent::P(__v_) => &mut **__v_, _ => unreachable!() }));
+    //~ emits: crate::P_bump(&mut (*match &mut u { crate::AnyPQInt__Lent::P(__v_) => &mut **__v_, _ => unreachable!() }));
     bump(u) over Mut P | Mut Q | Int
 }
 
@@ -33,8 +33,8 @@ type AnyPQInt = Mut P | Mut Q | Int
 struct P canbe Mut { n: Int }
 struct Q canbe Mut { s: Str }
 
-fn bump(p: Mut P) [] -> None { p.n = p.n + 1 }
-fn bump(q: Mut Q) [] -> None { q.s = "${q.s}!" }
+fn P.bump(p: Mut P) [] -> None { p.n = p.n + 1 }
+fn Q.bump(q: Mut Q) [] -> None { q.s = "${q.s}!" }
 fn grow(v: Mut P | Mut Q) [] -> None {
     bump(v) over Mut P | Mut Q
 }
@@ -64,27 +64,27 @@ struct Txt { value: Str }
 struct Nul {}
 type Json = Num | Txt | Nul
 
-fn show(j: Json) [] -> Str { return "json" }
-fn show(s: Str) [] -> Str { return "str" }
+fn Json.show(j: Json) [] -> Str { return "json" }
+fn Str.show(s: Str) [] -> Str { return "str" }
 fn shown(u: Json | Str) [] -> Str { return show(u) over Json | Str }
 
-fn rank(x: Num) [] -> Int { return 0 }
-fn rank(x: Txt) [] -> Int { return 1 }
-fn rank(x: Nul) [] -> Int { return 2 }
-fn rank(x: Str) [] -> Int { return 3 }
-fn rank(x: Json) [] -> Int { return rank(x) over * }
-fn kc(a: Num, b: Num) [] -> Int { return cmp(a.value, b.value) }
-fn kc(a: Str, b: Str) [] -> Int { return cmp(a, b) }
+fn Num.rank(x: Num) [] -> Int { return 0 }
+fn Txt.rank(x: Txt) [] -> Int { return 1 }
+fn Nul.rank(x: Nul) [] -> Int { return 2 }
+fn Str.rank(x: Str) [] -> Int { return 3 }
+fn Json.rank(x: Json) [] -> Int { return rank(x) over * }
+fn Num.kc(a: Num, b: Num) [] -> Int { return cmp(a.value, b.value) }
+fn Str.kc(a: Str, b: Str) [] -> Int { return cmp(a, b) }
 fn kc<A, B>(a: A, b: B, ?rank: (x: A) -> Int, ?rank: (x: B) -> Int) [] -> Int { return cmp(rank(a), rank(b)) }
 fn key_cmp(a: Json | Str, b: Json | Str) [] -> Int { return kc(a, b) over (*, *) }
 
-fn eat(j: Json) [] -> Int => !j { return 1 }
-fn eat(s: Str) [] -> Int => !s { return 2 }
+fn Json.eat(j: Json) [] -> Int => !j { return 1 }
+fn Str.eat(s: Str) [] -> Int => !s { return 2 }
 fn fed(u: Json | Str) [] -> Int => !u { return eat(u) over Json | Str }
 
 struct Box { v: Json | Str }
-fn stash(j: Json) [] -> Box => !j { return Box { v: j } }
-fn stash(s: Str) [] -> Box => !s { return Box { v: s } }
+fn Json.stash(j: Json) [] -> Box => !j { return Box { v: j } }
+fn Str.stash(s: Str) [] -> Box => !s { return Box { v: s } }
 
 fn main() [use] {
     use StdConsole()

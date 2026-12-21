@@ -97,7 +97,7 @@ external handler StdConsole for Console
 // `define` is gone too: the same identifier-at-item-position parse error.
 //~ error[syntax-expected:item]
 //~ error[fn-must-return:missing-return]
-define fn List<T>(...elems: Array<T>) -> List<T> {
+define fn make<T>(...elems: Array<T>) -> List<T> {
 }
 
 //--- define_type
@@ -205,28 +205,6 @@ refn add<T>(list: Mut List<T>) => list: NonEmpty
 refn add<T>(list: Mut List<T>)
 //~ error[qual-refn:missing-deductions]
 export fn after() -> None {}
-
-// ===== Renames [fn-rename] =====
-
-//--- a_rename_takes_no_effects
-// [fn-rename] A rename names an overload by its parameters, so anything that
-// takes no part in *choosing* one is refused by name: an effect list, a
-// deduction list, a return type, and an implicit-group spread.
-//~ error[fn-rename:effects-or-deductions]
-rename fn add2 = add(a: Int) [Console]
-
-//--- a_rename_takes_no_deductions
-// The `=>` is reported: a deduction clause is not part of a rename.
-//~ error[fn-rename:effects-or-deductions]
-rename fn add2 = add(a: Int) => a
-
-//--- a_rename_takes_no_return_type
-//~ error[fn-rename:return-type]
-rename fn add2 = add(a: Int) -> Int
-
-//--- a_rename_takes_no_implicit_group
-//~ error[fn-rename:implicit-group]
-rename fn total2 = total(xs: List<Int>, ?Field<Int>)
 
 // ===== Tests [test-decl] =====
 

@@ -172,12 +172,12 @@ fn main() [use] -> None {
 type Num = I Int | L Long
 type Wide = Good Num | Bad Str
 
-fn show(n: Num.I) [] -> Str {
+fn Num.I.show(n: Num.I) [] -> Str {
     let I i = n
     return "int ${i}"
 }
 
-fn show(n: Long) [] -> Str {
+fn Long.show(n: Long) [] -> Str {
     return "long ${n}"
 }
 

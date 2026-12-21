@@ -12,11 +12,11 @@ qualifier Healthy for P {
     }
 }
 
-fn status(p: P) -> Str => p {
+fn P.status(p: P) -> Str => p {
     return "unknown (${p.hp})"
 }
 
-fn status(p: Healthy P) -> Str => p {
+fn Healthy.status(p: Healthy P) -> Str => p {
     return "healthy (${p.hp})"
 }
 
@@ -84,11 +84,11 @@ struct T canbe Mut { inner: Mut P }
 
 struct V(r) { p: Mut P in r }
 
-fn status(p: P) -> Str => p {
+fn P.status(p: P) -> Str => p {
     return "unknown (${p.hp})"
 }
 
-fn status(p: Healthy P) -> Str => p {
+fn Healthy.status(p: Healthy P) -> Str => p {
     return "healthy (${p.hp})"
 }
 

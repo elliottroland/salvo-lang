@@ -58,9 +58,9 @@ fn ids(src: &str) -> Vec<&'static str> {
 const STD_PRELUDE: &str = concat!(
     "export intrinsic type Int\nexport intrinsic type Str\nexport intrinsic type Bool\nexport intrinsic type Store<T> canbe Mut\n",
     // [op-equality] [op-order] What the comparison operators call.
-    "export intrinsic fn eq(a: Int, b: Int) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Str, b: Str) [] -> Bool => a, b\n",
+    "export intrinsic fn Int.eq(a: Int, b: Int) [] -> Bool => a, b\n",
+    "export intrinsic fn Bool.eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
+    "export intrinsic fn Str.eq(a: Str, b: Str) [] -> Bool => a, b\n",
     "export intrinsic fn cmp(a: Int, b: Int) [] -> Int => a, b\n",
 );
 
@@ -140,7 +140,7 @@ fn unknown_type_names_suggest_imports() {
         .diagnostics()
         .find(|d| d.id == Some("name-resolve:unknown-type"))
         .unwrap_or_else(|| panic!("got {:?}", out.errors()));
-    assert_eq!(diag.suggested_imports, vec!["lib.Widget".to_string()]);
+    assert_eq!(diag.suggested_imports, vec!["lib/Widget".to_string()]);
 }
 
 // [mod-namespace] An arm the shorthand cannot resolve inside the alias's own

@@ -169,7 +169,7 @@ fn run_builds_and_runs_with_each_backend() {
 /// [cli-run] What [`run_builds_and_runs_with_each_backend`] runs: `HELLO`'s
 /// classification, the arguments, and two reads of stdin.
 const RUN_PROGRAM: &str = r#"
-import std.args
+import std/args/
 
 fn classify(n: Int) -> Str {
     return when {
@@ -266,9 +266,9 @@ fn build_produces_a_runnable_artifact_on_both_backends() {
 
 /// What [`build_produces_a_runnable_artifact_on_both_backends`] builds:
 /// `SALVO_PROBE=args` prints the arguments; otherwise the exit paths.
-const BUILD_PROGRAM: &str = r#"import std.args
-import std.process
-import std.env
+const BUILD_PROGRAM: &str = r#"import std/args/
+import std/process/
+import std/env/
 
 fn pick(c: Bool) [Process] -> Int {
     let x: Int = if c { exit(9) } else { 3 }
@@ -663,7 +663,7 @@ fn src_and_main_together_allow_a_nested_entry_point() {
     .unwrap();
     fs::write(
         bin.join("tool.sv"),
-        "import helper.label\n\nfn main() [use] -> None {\n    \
+        "import helper/label\n\nfn main() [use] -> None {\n    \
          use StdConsole\n    println(\"nested ${label(3)}\")\n}\n",
     )
     .unwrap();
@@ -877,7 +877,7 @@ fn main() [use] {
     // The selector changes nothing here, which is a warning — and a warning
     // must reach the builder without stopping it [fn-overload-at].
     add(xs, 1)
-    println("checked by hand: ${size@core.list(xs)}")
+    println("checked by hand: ${core/list/size(xs)}")
 }
 "#;
 
@@ -894,7 +894,7 @@ fn main() [use] {
 /// the compile does not show).
 #[test]
 fn a_warning_reaches_the_builder_without_failing_the_run() {
-    let warned = |stderr: &str| stderr.contains("warning: this `@core.list` is not needed") && stderr.contains("main.sv:");
+    let warned = |stderr: &str| stderr.contains("warning: the module `core/list` written before `size` is not needed") && stderr.contains("main.sv:");
     for backend in ["kotlin", "rust"] {
         let dir = work_dir(&format!("warn_{backend}"));
         fs::write(dir.join("main.sv"), REDUNDANT_SELECTOR).unwrap();
@@ -1121,7 +1121,7 @@ fn a_dependency_is_loaded_from_the_modules_directory() {
     .unwrap();
     fs::write(
         sources.join("main.sv"),
-        "import aws.ProfileCredentials\n\n\
+        "import aws/ProfileCredentials\n\n\
          fn main() [use] {\n    use StdConsole()\n    \
          let creds = ProfileCredentials {path: \"~/.aws/credentials\"}\n    \
          println(\"${creds.profile}: ${creds.path}\")\n}\n",
@@ -1196,7 +1196,7 @@ fn a_dependency_brings_its_host_libraries_only_when_reached() {
     .unwrap();
     fs::write(lib.join("salvo/lib.sv"), "export effect Greet {\n    fn greet() -> Str\n}\n\n\
          export handler Plain() for Greet {\n    fn greet() -> Str { return \"plain\" }\n}\n").unwrap();
-    fs::write(lib.join("salvo/lib/host.sv"), "import lib\n\nexport platform handler HostGreet for Greet\n").unwrap();
+    fs::write(lib.join("salvo/lib/host.sv"), "import lib/\n\nexport platform handler HostGreet for Greet\n").unwrap();
     fs::write(lib.join("salvo/platform/lib/host.rs"), "use crate::lib::*;\npub struct HostGreet;\n\
          impl HostGreet { pub fn new() -> Self { HostGreet } }\n\
          impl crate::lib::GreetPlatform for HostGreet { fn greet(&mut self) -> String { \"host\".into() } }\n").unwrap();
@@ -1207,7 +1207,7 @@ fn a_dependency_brings_its_host_libraries_only_when_reached() {
          modules = \"salvo_modules\"\n\n[dependencies]\nlib = \"0.1.0\"\n",
     )
     .unwrap();
-    fs::write(dir.join("salvo/main.sv"), "import lib\n\nfn main() [use] {\n    use StdConsole()\n    \
+    fs::write(dir.join("salvo/main.sv"), "import lib/\n\nfn main() [use] {\n    use StdConsole()\n    \
          use Plain()\n    println(greet())\n}\n").unwrap();
     let out = salvo_in(&dir, &["run"]);
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -1218,7 +1218,7 @@ fn a_dependency_brings_its_host_libraries_only_when_reached() {
     // dependency checks in its host project first [platform-stamp].
     let out = salvo_in(&lib, &["platform", "generate", "--backend", "rust"]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    fs::write(dir.join("salvo/main.sv"), "import lib\nimport lib.host\n\nfn main() [use] {\n    \
+    fs::write(dir.join("salvo/main.sv"), "import lib/\nimport lib/host/\n\nfn main() [use] {\n    \
          use StdConsole()\n    use HostGreet()\n    println(greet())\n}\n").unwrap();
     let out = salvo_in(&dir, &["compile", "--target", "out"]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -1282,18 +1282,17 @@ fn main() [use] {
 }
 "#;
 
-/// [fn-overload-return] Overloads that differ only in their return type:
-/// neither target overloads by return type, so each gets a name of its own
-/// from [fn-emit-name]'s sixth level (`read_as__Str_IntOpt_`; Kotlin
-/// camel-cases the part before the `__`). No toolchain needed: what the
-/// program prints is run data (`tests/run/functions/overloads_and_fn_values.sv`).
+/// [fn-overload-return] Functions in two namespaces that differ only in their
+/// return type: neither target overloads by return type, so each gets the name
+/// of its namespace (`Int_read_as`). No toolchain needed: what the program
+/// prints is run data (`tests/run/functions/overloads_and_fn_values.sv`).
 #[test]
 fn return_type_overloads_are_named_by_their_return_types() {
     let dir = work_dir("return_overloads");
     fs::write(
         dir.join("main.sv"),
-        "fn read_as(s: Str) [] -> Int? => s { return parse_int(s) }\n\
-         fn read_as(s: Str) [] -> Bool? => s {\n    if s == \"true\" { return true }\n    \
+        "fn Int.read_as(s: Str) [] -> Int? => s { return parse_int(s) }\n\
+         fn Bool.read_as(s: Str) [] -> Bool? => s {\n    if s == \"true\" { return true }\n    \
          if s == \"false\" { return false }\n    return None\n}\n\n\
          fn main() [use] -> None {\n    use StdConsole()\n    \
          let a: Int? = read_as(\"12\")\n    let b: Bool? = read_as(\"true\")\n    \
@@ -1306,8 +1305,8 @@ fn return_type_overloads_are_named_by_their_return_types() {
         assert!(out.status.success(), "{backend} failed: {}", String::from_utf8_lossy(&out.stderr));
         let emitted = fs::read_to_string(dir.join(&target).join(format!("main.{ext}"))).unwrap();
         assert!(
-            emitted.contains("__Str_IntOpt_(") && emitted.contains("__Str_BoolOpt_("),
-            "{backend}: the two overloads are named by their return types:\n{emitted}"
+            emitted.contains("Int_read_as(") && emitted.contains("Bool_read_as("),
+            "{backend}: the two functions are named by their namespaces:\n{emitted}"
         );
     }
 }

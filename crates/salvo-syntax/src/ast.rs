@@ -13,6 +13,78 @@ pub struct Ident {
     pub span: Span,
 }
 
+/// [ctor-sugar] The callee of a type-named call as written, as a structure:
+/// the qualifiers in written order, then the owner path (`Shapes.Pool` is two
+/// segments). `Mut Shapes.Pool(1)` is `{[Mut], [Shapes, Pool]}`; `Foo_Bar(1)`
+/// and `Foo Bar(1)` are different callees, `{[], [Foo_Bar]}` and
+/// `{[Foo], [Bar]}`. The call keeps its callee identifier too, holding
+/// [`TypeCallee::written`], the call as written.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TypeCallee {
+    pub qualifiers: Vec<Ident>,
+    pub owner: Vec<Ident>,
+    /// `.S(…)`: the owner is left to the expected type.
+    pub dot: bool,
+}
+
+impl TypeCallee {
+    /// The callee a type as written names: its qualifiers, and its base split at
+    /// the dots of a namespaced name. `None` for a type that is not named.
+    pub fn of_type(ty: &Type) -> Option<TypeCallee> {
+        let Type::Named { qualifiers, base } = ty else { return None };
+        let dot = base.name.name.starts_with('.');
+        let mut start = base.name.span.start + u32::from(dot);
+        let mut owner = Vec::new();
+        for seg in base.name.name.trim_start_matches('.').split('.') {
+            let mut span = base.name.span;
+            span.start = start;
+            span.end = start + seg.len() as u32;
+            owner.push(Ident { name: seg.to_string(), span });
+            start += seg.len() as u32 + 1;
+        }
+        Some(TypeCallee { qualifiers: qualifiers.iter().map(|q| q.name.clone()).collect(), owner, dot })
+    }
+
+    /// The callee a bare name reads as: no qualifiers, the owner split at its dots.
+    pub fn of_name(name: &Ident) -> TypeCallee {
+        let ty = Type::Named {
+            qualifiers: Vec::new(),
+            base: TypeRef {
+                name: name.clone(),
+                args: Vec::new(),
+                value_args: Vec::new(),
+                from: Vec::new(),
+                at: None,
+                binder: false,
+                established: false,
+                union_head: false,
+                alias: None,
+                span: name.span,
+            },
+        };
+        Self::of_type(&ty).expect("a named type")
+    }
+
+    /// The owner as the dotted name a type of a namespace goes by (`Shapes.Pool`).
+    pub fn owner_name(&self) -> String {
+        self.owner.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(".")
+    }
+
+    /// Whether two callees are written with the same names, in the same order.
+    pub fn same_names(&self, other: &TypeCallee) -> bool {
+        let names = |v: &[Ident]| v.iter().map(|i| i.name.clone()).collect::<Vec<_>>();
+        self.dot == other.dot && names(&self.qualifiers) == names(&other.qualifiers) && names(&self.owner) == names(&other.owner)
+    }
+
+    /// The qualifiers then the owner, space-joined: the call as written.
+    pub fn written(&self) -> String {
+        let dot = if self.dot { "." } else { "" };
+        let mut parts: Vec<String> = self.qualifiers.iter().map(|q| q.name.clone()).collect();
+        parts.push(format!("{dot}{}", self.owner_name()));
+        parts.join(" ")
+    }
+}
+
 /// A parsed source file.
 #[derive(Clone, PartialEq)]
 pub struct Module {
@@ -35,9 +107,13 @@ pub struct Module {
     /// namespace bodies were flattened into dotted names. A namespace leaves
     /// no other trace after flattening, so this is how `check_dot_names`, the
     /// `.Thing` sugar and LSP know a dotted prefix was a namespace — a
-    /// namespace may share its name with a type, so it is not enough to look
-    /// for a declaration [mod-namespace].
+    /// namespace leaves no declaration to look for [mod-namespace].
     pub namespaces: Vec<String>,
+    /// [mod-namespace] The dotted paths of the `namespace` *blocks* of this
+    /// file, a subset of `namespaces` (which also holds the namespaces dotted
+    /// heads declare). A dotted head's first segment never names one
+    /// [fn-dotted-head].
+    pub blocks: Vec<String>,
     /// [node-id] Every declaration's run of node ordinals, in numbering
     /// order (`node_id::number`): the file's own nodes (its imports,
     /// renames, refinements and module-level `use`s) first, then each
@@ -87,6 +163,7 @@ impl Default for Module {
             items: Vec::new(),
             uses: Vec::new(),
             namespaces: Vec::new(),
+            blocks: Vec::new(),
             node_ranges: Vec::new(),
             file_tag: crate::span::NO_FILE,
             trivia: Default::default(),
@@ -100,7 +177,7 @@ impl Default for Module {
 /// The tree, without the numbering (`node_ranges`): what the parser made.
 impl fmt::Debug for Module {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Module { docs, items, uses, namespaces, node_ranges: _, file_tag: _, trivia: _, written_sigs: _, refused_slots: _, dropped: _ } = self;
+        let Module { docs, items, uses, namespaces, blocks: _, node_ranges: _, file_tag: _, trivia: _, written_sigs: _, refused_slots: _, dropped: _ } = self;
         f.debug_struct("Module").field("docs", docs).field("items", items).field("uses", uses).field("namespaces", namespaces).finish()
     }
 }
@@ -154,8 +231,6 @@ pub enum Item {
     /// *consumer* rather than by a qualifier, which is how two
     /// conflicting refinements are reconciled in one's own module.
     Refn(RefnDecl),
-    /// `rename fn add2 = add(a: Int, b: Int)` [fn-rename].
-    Rename(RenameDecl),
     /// [test-decl] `test "an empty heap pops nothing" { … }` — a test,
     /// named by a string. Legal only in a `<module>.test.sv` companion
     /// [test-file]; expanded into an ordinary exported fn before
@@ -180,7 +255,6 @@ impl Item {
             Item::OverParts(o) => o.span,
             Item::Namespace(n) => n.span,
             Item::Refn(r) => r.span,
-            Item::Rename(r) => r.span,
             Item::Test(t) => t.span,
         }
     }
@@ -239,8 +313,8 @@ pub struct RefnDecl {
     pub docs: Vec<String>,
     /// The name of the function being refined.
     pub name: Ident,
-    /// [qual-refn-match] An optional `@module` selector on the refn
-    /// (`refn add@core.list(...)`): scopes the *match* to that module's
+    /// [qual-refn-match] An optional module selector on the refn
+    /// (`refn core/list/add(...)`): scopes the *match* to that module's
     /// overloads of the name, so a same-named fn elsewhere is excluded.
     pub at: Option<Ident>,
     /// Type parameters written on the refinement itself. A refinement in a
@@ -256,32 +330,6 @@ pub struct RefnDecl {
     /// [deduce-conditional] A `-> subject is Q` response: the refn applies
     /// the conditional claim to the Bool result of each matched fn (6c).
     pub response: Option<Vec<ConditionalResponse>>,
-    pub span: Span,
-}
-
-/// [fn-rename] `rename fn add2 = add(a: Int | Str, b: Int | Str)`: a
-/// scope-local name for **one** overload, which from that point on stops
-/// answering to its own name (user decision 2026-09-07). Not an alias: the
-/// renamed overload leaves the `add` candidate set for the rest of the
-/// scope, which is what makes it a way *out* of an ambiguity rather than a
-/// second way in.
-///
-/// The parameter list identifies the overload and nothing else — same names,
-/// same types, type parameters positional, as `refn` matches [qual-refn-match].
-/// Effects, deductions and a return type may not be written: none of them
-/// takes part in selecting an overload, so writing one could only be wrong.
-#[derive(Clone, Debug, PartialEq)]
-pub struct RenameDecl {
-    /// The `//` comment block above the declaration [doc-comment].
-    pub docs: Vec<String>,
-    /// The new name.
-    pub name: Ident,
-    /// The overload's own name.
-    pub target: Ident,
-    /// Type parameters written on the rename, matched positionally against
-    /// the declaration's.
-    pub generics: Vec<Ident>,
-    pub params: Vec<Param>,
     pub span: Span,
 }
 
@@ -382,10 +430,13 @@ pub struct OverPartsDecl {
     pub span: Span,
 }
 
-/// `import path.to.item (as alias)?`
+/// `import path/to/item (as alias)?`
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImportDecl {
     pub path: Vec<Ident>,
+    /// [path-slash] `import shop/list/`: the trailing `/` says the last
+    /// segment names a module, never a member of the one before it.
+    pub module_mark: bool,
     pub alias: Option<Ident>,
     pub span: Span,
 }
@@ -498,17 +549,6 @@ pub struct TypeDecl {
     /// declares its canonical one. Written last, after the alias or the
     /// `canbe` list.
     pub obligations: Vec<Obligation>,
-    /// [type-union-body] [fn-attached] Functions written inside a **named
-    /// union**'s body (`type Json = A | B { fn to_str(json: Json in _) -> Str
-    /// … }`): declared on the type exactly as a struct body's are, hoisted to
-    /// module level by the same desugaring. Always empty on an opaque type,
-    /// whose body holds refinements only.
-    pub fns: Vec<FnDecl>,
-    /// [qual-refn-type] The refinements of the optional body: an opaque
-    /// type's (`platform type List<T> … { refn add(…) => list: +NonEmpty }`),
-    /// where they are all the body may hold, or a named union's
-    /// [type-union-body], beside its fns.
-    pub refns: Vec<RefnDecl>,
     pub span: Span,
 }
 
@@ -573,16 +613,6 @@ pub struct StructDecl {
     /// Auto-qualifiers, e.g. `canbe Mut`.
     pub auto_qualifiers: Vec<TypeRef>,
     pub fields: Vec<FieldDecl>,
-    /// [fn-attached] Functions written **inside** the body: declared on the
-    /// type, so they travel with it wherever it is imported and take their
-    /// visibility from it. Hoisted to module level by desugaring, which is
-    /// where they get their attachment (a named union's body is hoisted the
-    /// same way, `TypeDecl::fns` [type-union-body]).
-    pub fns: Vec<FnDecl>,
-    /// [qual-refn-type] Refinements written in the body: the type's author
-    /// stating what its own functions do to a generic claim
-    /// (`refn add(list: Mut List<T>, elem: T) => list: +NonEmpty`).
-    pub refns: Vec<RefnDecl>,
     /// [linear-group] `linear struct X` — the exactly-once obligation,
     /// declared as a modifier (user decision 2026-09-12; replaces the
     /// `: Linear<self>` group entry). A generic struct with a
@@ -636,28 +666,25 @@ pub struct Obligation {
 }
 
 /// [obligation-by] [fn-by] What follows `by`: the scope a `compfn` is taken
-/// from. A lowercase dotted path — a module (`auto`, `json`; matched against
-/// the program's module paths by suffix, so `by auto` reaches `std.core.auto`
-/// without an import) or, in the function form, a `compfn` named directly.
+/// from. A module (`auto/`, `json/`; matched against the program's module
+/// paths by suffix, so `by auto/` reaches `std/core/auto` without an import)
+/// or a `compfn` named directly (`by auto`, `by mymod/auto`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ByRef {
     pub path: Vec<Ident>,
-    /// [obligation-by] The `@` selector, when written, settling the two
-    /// readings a one-segment path can have: `by @auto` names the **module**
-    /// `auto` — a module always stands on the right of an `@`, as in
-    /// `size@list` — and `by auto@mymod` the **comptime fn** `auto` declared in
-    /// module `mymod`, the call selector [fn-overload-at]. Without one, a name
-    /// that is both a module and a comptime fn is refused as ambiguous (user
-    /// decisions 2026-09-29).
+    /// [obligation-by] [path-slash] How the path is marked: a trailing `/`
+    /// (`by auto/`) says the path is a **module**, `by mymod/auto` says it is
+    /// the **comptime fn** `auto` declared in module `mymod`, the call
+    /// selector [fn-overload-at]; an unmarked name is the comptime fn.
     pub at: Option<ByAt>,
     pub span: Span,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ByAt {
-    /// `by @auto`: the path is a module.
+    /// `by auto/`: the path is a module.
     Module(Span),
-    /// `by auto@module.path`: the path is a comptime fn declared in that module.
+    /// `by module/auto`: the path is a comptime fn declared in that module.
     Fn(Vec<Ident>),
 }
 
@@ -741,7 +768,7 @@ pub struct Stamp {
     /// file does not see: the stamping site's, which is where they resolve
     /// (user decision 2026-10-30). Every other name the template's own text
     /// writes resolves where the template is written, unless selected
-    /// `@[site]`.
+    /// `[site]/`.
     pub site_names: Vec<String>,
     /// [comptime-scope] The scopes the expansion spliced flat: each unrolled
     /// copy and each kept `[if]`/`[when]` body, by its first and last
@@ -1180,12 +1207,9 @@ pub struct QualifierDecl {
     pub of: Type,
     /// Field type overrides for predicate qualifiers on structs.
     pub field_overrides: Vec<FieldDecl>,
-    /// Functions defined in the qualifier body (e.g. `qualifies`).
-    pub fns: Vec<FnDecl>,
-    /// Refinements of *other* functions [qual-refn]: extra deductions this
-    /// qualifier claims for functions it does not own, in scope wherever
-    /// the qualifier is.
-    pub refns: Vec<RefnDecl>,
+    /// The `qualifies` function of the body, the only function a qualifier's
+    /// body holds [body-member].
+    pub qualifies: Option<FnDecl>,
     /// True when the declaration had a `{ ... }` body (predicate qualifier).
     pub has_body: bool,
     /// [comptime-qualifier] `comptime qualifier Short(c: Char) for Field`: a
@@ -1286,10 +1310,15 @@ pub struct HandlerDecl {
     pub params: Vec<Param>,
     /// The effects this handler *depends on*, written like a fn's
     /// ([effect-handler-deps]): `handler Stamped [Logger, Clock] for Logger`.
-    /// They are supplied by the compiler at the `use` site, so they are
-    /// unnamed — the members reach them by calling their members, exactly as
-    /// any other code does. `None` when the list is absent, as on a fn.
+    /// They are supplied by the compiler at the `use` site; a member reaches
+    /// one by calling its members, as any other code does, or through the
+    /// name the entry is written with ([handler-dep-name]). `None` when the
+    /// list is absent, as on a fn.
     pub effects: Option<Vec<EffectRef>>,
+    /// [handler-dep-name] Parallel to `effects`: the name a dependency is
+    /// written with (`[inner: Greeter]`), by which a member calls it
+    /// (`inner.greet(name)`). Empty when the list is absent.
+    pub effect_names: Vec<Option<Ident>>,
     /// [effect-handler-multi] The effects this handler *implements*, in
     /// declaration order: `handler ManualTime() for Timer, TimerCtl`. Always at
     /// least one, and one is the common case — several is how a handler wears
@@ -1309,7 +1338,7 @@ pub struct HandlerDecl {
     /// decision 2026-09-27). Held as a `send fn` named `init` with no
     /// parameters — a private member [actor-private-send] the runtime sends
     /// once — so the checker and emitters treat it as one; it is not in
-    /// `fns`, so no `init@self(…)` can reach it.
+    /// `fns`, so no `self.init(…)` can reach it.
     pub init: Option<FnDecl>,
     /// [actor-mailbox] `mailbox { capacity: 16 }` — the **actor settings slot**
     /// (user decision 2026-09-16). A handler of an `actor effect` states its
@@ -1387,30 +1416,19 @@ pub struct FnDecl {
     /// trailing token). Contextual, like `iter fn`: `send` is not a
     /// reserved word.
     pub is_send: bool,
+    /// [ctor-fn] `constructor fn List.Mut.new<T>(…)`: a function the type-call
+    /// sugar `Mut List(…)` reaches through the namespace its head names. The
+    /// head is a dotted head (`T.Q1.….Qn.name`); the checker holds a
+    /// constructor to the rules of `[ctor-fn]`.
+    pub is_constructor: bool,
+    /// [fn-dotted-head] The `namespace` block the declaration was written in,
+    /// as a dotted path (`Shapes`, `A.B`), empty at the top of a module: set
+    /// when the blocks are flattened. A dotted head is read relative to it
+    /// (`Pool.new` in `namespace Shapes` has the block `Shapes` and the written
+    /// head `Pool.new`), so its first segment is resolved from the block
+    /// outward.
+    pub block: String,
     pub name: Ident,
-    /// [fn-type-named] When this fn is **named after a type**
-    /// (`fn Mut List<T>(...)`, `fn Ok<T>(...)`), the type as written. `name`
-    /// then holds the canonical key derived from it (qualifiers sorted, then
-    /// the base, generics dropped — `Mut List<T>` → `"Mut List"`), and
-    /// `generics` holds the type's own type parameters. `None` for an
-    /// ordinary lowercase-named fn. A type-named fn constructs values of the
-    /// named type and is not callable with dot-notation [fn-type-named].
-    pub type_name: Option<Type>,
-    /// [fn-attached] The type this fn is **declared on**, set when a fn written
-    /// *inside* a struct body — or a named union's [type-union-body] — was
-    /// hoisted to module level (user decision
-    /// 2026-09-26). An ordinary top-level overload with two extra properties —
-    /// it *travels with the type* (importing `Person` imports it, so it is in
-    /// scope wherever the type is usable) and it is the **default selection**
-    /// for an implicit parameter of the same name and shape
-    /// [implicit-resolve]. Its visibility is the struct's.
-    ///
-    /// The *other* attachment route — being the file's fulfilment of one of the
-    /// struct's obligations — leaves nothing on the AST: it is a fact about the
-    /// pair, worked out in resolution (`Resolution::attached`), since the
-    /// obligation's group has to be resolved first. Read the two together
-    /// through the checker's `attached_to`.
-    pub scoped_to: Option<Ident>,
     /// [comptime-bound] `comptime fn`: a compile-time function, the scope in which
     /// the comptime syntax (`inline for`, `v.[field]`, `T.fields`, `refuse`) is
     /// legal. **Not callable**: a generic one exists only to be instantiated
@@ -1988,10 +2006,10 @@ pub struct TypeRef {
     /// does — a return, a union arm (`(T in xs)?`). Empty on a
     /// field or parameter (the source is the value's, not the type's).
     pub from: Vec<Ident>,
-    /// [cmp-carry] `cmp@Person` in a type-argument position: the selector
-    /// naming which `cmp` this identity is — a type (`@Person`, an
-    /// `@`-scoped canonical [fn-attached]) or a module (`@core.list`,
-    /// dotted, [fn-overload-at]). Only a function **identity** carries one;
+    /// [cmp-carry] A function identity in a type-argument position
+    /// (`Person.cmp`, `core/list/cmp`): the selector
+    /// naming which `cmp` this identity is — a type or a module
+    /// [fn-overload-at]. Only a function **identity** carries one;
     /// a type never does, so a selector here is what tells the two apart
     /// without knowing the slot.
     pub at: Option<Ident>,
@@ -2246,9 +2264,6 @@ pub enum Stmt {
         with_items: Vec<Expr>,
         span: Span,
     },
-    /// [fn-rename] `rename fn add2 = add(a: Int, b: Int)` inside a block:
-    /// in force from this line to the end of the enclosing scope.
-    Rename(RenameDecl),
     /// A bare expression statement.
     Expr(Expr),
     /// [comptime-inline] A comptime construct, legal only inside a `comptime
@@ -2380,7 +2395,6 @@ impl Stmt {
             | Stmt::Retype { span, .. }
             | Stmt::CompoundAssign { span, .. }
             | Stmt::Use { span, .. } => *span,
-            Stmt::Rename(decl) => decl.span,
             Stmt::Alias(decl) => decl.span,
             Stmt::Expr(e) => e.span(),
             Stmt::Comp(c) => c.span(),
@@ -2501,36 +2515,25 @@ pub enum Expr {
     },
     /// `callee(args)` — including dot-notation `list.size()` which is kept
     /// as a `Field` callee and normalized later.
-    /// [fn-overload-at] `add@core.list(x)`, or `xs.add@core.list(x)` in dot
-    /// form: the *module* whose overload is meant, written where scope
+    /// [fn-overload-at] `core/list/add(x)`, or `xs.(core/list/add)(x)` in
+    /// dot form: the *module* whose overload is meant, written where scope
     /// precedence would otherwise choose [fn-overload-scope]. Also valid as
-    /// a value (`describe@main` passed to a higher-order function), which is
+    /// a value (`main/describe` passed to a higher-order function), which is
     /// how an overloaded name is disambiguated in a non-call position.
     Scoped {
-        /// The dot-notation receiver, when written as `base.name@module(..)`.
+        /// The dot-notation receiver, when written as `base.(module/name)(..)`.
         base: Option<Box<Expr>>,
         name: Ident,
         /// The module path, as written (`std.core.list`).
         module: Vec<Ident>,
         span: Span,
     },
-    /// [effect-at] `close@Fs(s)`, or `s.close@Fs()` in dot form: the
-    /// *effect* whose member is meant, written where two effects declare
-    /// the same member name [effect-member-overload]. The effect is named
-    /// bare; a generic instance is pinned with the call's type arguments
-    /// (`next_random@Random<Int>()`), which keep their
-    /// [effect-disambiguation] meaning.
-    EffectScoped {
-        /// The dot-notation receiver, when written as `base.name@Effect(..)`.
-        base: Option<Box<Expr>>,
-        name: Ident,
-        /// The effect's name, as written (capitalized — a lowercase name
-        /// after `@` is a module path).
-        effect: Ident,
-        span: Span,
-    },
     Call {
         callee: Box<Expr>,
+        /// [ctor-sugar] The structure of a type-named callee (`Mut List(1)`,
+        /// `Shapes.Pool(1)`), whose identifier holds only the call as written
+        /// ([`TypeCallee::written`]); `None` for any other callee.
+        type_callee: Option<TypeCallee>,
         /// Explicit generic args: `next_random<Int>()`.
         type_args: Vec<Type>,
         args: Vec<Arg>,
@@ -2864,7 +2867,7 @@ pub enum Expr {
     Continue { span: Span },
     /// `...expr` — spread in call arguments or struct literals.
     Spread { operand: Box<Expr>, span: Span },
-    /// [actor-self-send] `k@self(args)` — a message to **the actor the
+    /// [actor-self-send] `self.k(args)` — a message to **the actor the
     /// enclosing member belongs to**: the selector names the enclosing
     /// handler, as `k@E` names an effect and `k@module` a module's overload.
     ///
@@ -2872,12 +2875,12 @@ pub enum Expr {
     /// the handler the code is written in. Legal only as a call's callee, and
     /// only inside a handler member — both the checker's rules.
     SelfScoped { name: Ident, span: Span },
-    /// [handler-init] [actor-self-send] `self@Face` — the enclosing handler's
+    /// [handler-init] [actor-self-send] `self[Face]` — the enclosing handler's
     /// own address, as the face named: an `Eff<Face>`, read off what the
     /// runtime wrote before this activation. Legal in `init` and in send
     /// members; a handler that uses it is spawn-only, since a `use`-bound
     /// instance has no address.
-    SelfAddr { face: TypeRef, span: Span },
+    SelfAddr { face: Option<TypeRef>, span: Span },
     /// [actor-spawn-expr] `spawn Counting(0) with ScriptedDb(f), ddb
     /// on pool(2)` — bind a handler *asynchronously*: the actor. Read left to
     /// right: what to run, what it depends on, where it runs. Its value is the
@@ -3083,18 +3086,25 @@ pub enum Sugar {
     /// (or an element of a tuple there) may be one, which the parser checks;
     /// `span` runs from the base to the `)`.
     Fields { base: Expr, fields: Vec<Ident>, span: Span },
+    /// [name-recv-qual] `h.(Net.close)()`, `xs.(core/list/size)(a)`: the call
+    /// `Net.close(h)`, `core/list/size(xs, a)` of a qualified function, written
+    /// with its first argument before the dot. `call` is the [`Expr::Call`]
+    /// as the parentheses and what follows them read: the qualified name as
+    /// its callee, and the arguments after `base`. `span` runs from the base
+    /// to the `)` of the argument list.
+    RecvCall { base: Expr, call: Expr, span: Span },
 }
 
 impl Sugar {
     pub fn span(&self) -> Span {
         match self {
-            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } | Sugar::Fields { span, .. } => *span,
+            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } | Sugar::Fields { span, .. } | Sugar::RecvCall { span, .. } => *span,
         }
     }
 
     fn span_mut(&mut self) -> &mut Span {
         match self {
-            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } | Sugar::Fields { span, .. } => span,
+            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } | Sugar::Fields { span, .. } | Sugar::RecvCall { span, .. } => span,
         }
     }
 }
@@ -3327,7 +3337,6 @@ impl Expr {
             | Expr::Field { span, .. }
             | Expr::TupleIndex { span, .. }
             | Expr::Scoped { span, .. }
-            | Expr::EffectScoped { span, .. }
             | Expr::Call { span, .. }
             | Expr::Index { span, .. }
             | Expr::Tuple { span, .. }
@@ -3394,7 +3403,6 @@ impl Expr {
             | Expr::Field { span, .. }
             | Expr::TupleIndex { span, .. }
             | Expr::Scoped { span, .. }
-            | Expr::EffectScoped { span, .. }
             | Expr::Call { span, .. }
             | Expr::Index { span, .. }
             | Expr::Tuple { span, .. }

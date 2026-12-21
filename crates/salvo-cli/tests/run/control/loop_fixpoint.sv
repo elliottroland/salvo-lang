@@ -115,25 +115,25 @@ fn start(n: Int) [] -> Int | Str {
 struct Pair {
     left: Int,
     right: Int
-
-    fn chained(p: Pair) -> Int by chained
 }
+
+fn Pair.chained(p: Pair) -> Int by chained
 
 comptime fn chained<T is Struct>(p: T) -> Int {
     let total = 0
     [for field in T.fields] {
-        let a = start@main(p.[field])
-        let b = start@main(p.[field])
-        let c = start@main(p.[field])
+        let a = main/start(p.[field])
+        let b = main/start(p.[field])
+        let c = main/start(p.[field])
         if a is Int && b is Int && c is Int {
             let k = 0
             while k < 5 {
                 if c is Int ci {
                     total = total + ci
                 }
-                c = copy@basic(b)
-                b = copy@basic(a)
-                a = step@main(k)
+                c = basic/copy(b)
+                b = basic/copy(a)
+                a = main/step(k)
                 k++
             }
         }

@@ -24,11 +24,11 @@ qualifier Positive for Int {
     }
 }
 
-fn full_name(person: Person) -> Str {
+fn Person.full_name(person: Person) -> Str {
     return person.name
 }
 
-fn full_name(person: Surname Person) -> Str {
+fn Surname.full_name(person: Surname Person) -> Str {
     return "${person.name} ${person.surname}"
 }
 

@@ -12,19 +12,19 @@ fun<T> intoMutPlatform_(d: kotlin.collections.ArrayDeque<T>): salvo.platform.std
 
 fun<T> endEmptyPlatform_(d: salvo.platform.std.core.deque.MutDeque<T>) = salvo.platform.std.core.deque.endEmpty(d)
 
-fun<T> dequeOf(): kotlin.collections.ArrayDeque<T> {
+fun<T> Deque_new_empty(): kotlin.collections.ArrayDeque<T> {
     return salvo.std.core.deque.emptyDequePlatform_()
 }
 
-fun<T> dequeOf__T_TArray_(first: T, rest: MutableList<T>): kotlin.collections.ArrayDeque<T> {
+fun<T> Deque_new(first: T, rest: MutableList<T>): kotlin.collections.ArrayDeque<T> {
     return salvo.std.core.deque.dequeFromPlatform_(first, rest)
 }
 
-fun<T> mutDequeOf(): salvo.platform.std.core.deque.MutDeque<T> {
+fun<T> Deque_Mut_new_empty(): salvo.platform.std.core.deque.MutDeque<T> {
     return salvo.std.core.deque.emptyDequePlatform_()
 }
 
-fun<T> mutDequeOf__T_TArray_(first: T, rest: MutableList<T>): salvo.platform.std.core.deque.MutDeque<T> {
+fun<T> Deque_Mut_new(first: T, rest: MutableList<T>): salvo.platform.std.core.deque.MutDeque<T> {
     return salvo.std.core.deque.dequeFromPlatform_(first, rest)
 }
 
@@ -55,9 +55,9 @@ fun<T> removeLastPlatform_(d: salvo.platform.std.core.deque.MutDeque<T>): T? = s
 
 fun<T> removeAtPlatform_(d: salvo.platform.std.core.deque.MutDeque<T>, index: Int): T? = salvo.platform.std.core.deque.removeAt(d, index)
 
-fun<T> getPlatform_(d: kotlin.collections.ArrayDeque<T>, index: Int): T? = salvo.platform.std.core.deque.get(d, index)
+fun<T> Deque_get_platform_(d: kotlin.collections.ArrayDeque<T>, index: Int): T? = salvo.platform.std.core.deque.Deque_get(d, index)
 
-fun<T> get(d: kotlin.collections.ArrayDeque<T>, index: Int): T {
+fun<T> Idx_get(d: kotlin.collections.ArrayDeque<T>, index: Int): T {
     return salvo.std.core.deque.getAtPlatform_(d, (index + 0))
 }
 
@@ -66,11 +66,11 @@ fun<T> getAtPlatform_(d: kotlin.collections.ArrayDeque<T>, index: Int): T = salv
 fun<T> replacePlatform_(d: salvo.platform.std.core.deque.MutDeque<T>, index: Int, value: T): T = salvo.platform.std.core.deque.replace(d, index, value)
 
 fun<T> first(d: kotlin.collections.ArrayDeque<T>): T? {
-    return salvo.std.core.deque.getPlatform_(d, 0)
+    return salvo.std.core.deque.Deque_get_platform_(d, 0)
 }
 
 fun<T> last(d: kotlin.collections.ArrayDeque<T>): T? {
-    return salvo.std.core.deque.getPlatform_(d, (salvo.std.core.deque.sizePlatform_(d) - 1))
+    return salvo.std.core.deque.Deque_get_platform_(d, (salvo.std.core.deque.sizePlatform_(d) - 1))
 }
 
 fun<T> sizePlatform_(d: kotlin.collections.ArrayDeque<T>): Int = salvo.platform.std.core.deque.size(d)
@@ -90,7 +90,7 @@ fun<T, E> drain(e_: E, d: kotlin.collections.ArrayDeque<T>, each: (E, T) -> Unit
                     __kept1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.deque:275:33")
+                    throw AssertionError("salvo: unreachable at std/core/deque:282:33")
                 }
             }
         })
@@ -99,16 +99,16 @@ fun<T, E> drain(e_: E, d: kotlin.collections.ArrayDeque<T>, each: (E, T) -> Unit
 }
 
 fun<T> toStr(d: kotlin.collections.ArrayDeque<T>, toStr: (T) -> String): String {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>("["))
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Str_Mut_new(mutableListOf<String>("["))
     var i: Int = 0
     for (x in salvo.platform.std.core.deque.each(d)) {
         if ((i > 0)) {
-            salvo.std.core.string.appendPlatform_(out, ", ")
+            salvo.std.core.string.Str_append_platform_(out, ", ")
         }
-        salvo.std.core.string.appendPlatform_(out, toStr(x))
+        salvo.std.core.string.Str_append_platform_(out, toStr(x))
         i = (i + 1)
     }
-    salvo.std.core.string.appendPlatform_(out, "]")
+    salvo.std.core.string.Str_append_platform_(out, "]")
     return out.toString()
 }
 
@@ -138,8 +138,8 @@ data class DequeIter<T>(
 )
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> next__DequeIter_(p: DequeIter<T>): T? {
-    val elem: T? = salvo.std.core.deque.getPlatform_(p.items, p.at)
+fun<T> DequeIter_next(p: DequeIter<T>): T? {
+    val elem: T? = salvo.std.core.deque.Deque_get_platform_(p.items, p.at)
     if ((elem == null)) {
         return null
     }
@@ -158,8 +158,8 @@ data class DequeReversedIter<T>(
 )
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> next__DequeReversedIter_(p: DequeReversedIter<T>): T? {
-    val elem: T? = salvo.std.core.deque.getPlatform_(p.items, p.at)
+fun<T> DequeReversedIter_next(p: DequeReversedIter<T>): T? {
+    val elem: T? = salvo.std.core.deque.Deque_get_platform_(p.items, p.at)
     if ((elem == null)) {
         return null
     }

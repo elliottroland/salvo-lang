@@ -15,9 +15,9 @@ This file:
 ```salvo
 // Totals of the day's orders.
 
-import std.random.DefaultRandom
+import std/random/DefaultRandom
 // The queue the orders wait in.
-import std.heap.Heap
+import std/heap/Heap
 
 fn total(prices: List<Int>, discount: Int)->Int {
   let sum = 0
@@ -38,8 +38,8 @@ is formatted as:
 // Totals of the day's orders.
 
 // The queue the orders wait in.
-import std.heap.Heap
-import std.random.DefaultRandom
+import std/heap/Heap
+import std/random/DefaultRandom
 
 fn total(prices: List<Int>, discount: Int) -> Int {
     let sum = 0
@@ -155,6 +155,13 @@ The standard library is formatted like any project: run `salvo fmt` in
   form's name (`assert !(x)`) or inside an operator (`a ? : 0`, `b ! is
   Q`), or none after a qualifier, is an error, so the formatter only ever
   meets them written this way.
+- **Operators and `/`**: every binary operator prints with one space on each
+  side (`a * b + a / b - a % b`, `a ** 2`). The spacing is part of the
+  language for `/`: `a/b` between two identifiers is one qualified name (a
+  module path), and division is `a / b` ([Names and
+  modules](Names-and-Modules.md#writing-a-name)). The formatter keeps a
+  qualified name tight (`shop/Person.cmp`, `by auto/`, `/cmp`) and never puts
+  a space inside one.
 - **Imports**: a file's imports are sorted by the imported path, and
   nothing else is reordered or removed. A comment written directly above
   an import moves with it, and a comment at the end of an import's line is

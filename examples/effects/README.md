@@ -61,8 +61,8 @@ again — the plain shadowing case, with no interception involved.
 
 **6 — two effects that share a member name.** `record` on both `Audit` and
 `Metrics` is the natural spelling. A bare call resolves through whichever
-effect actually has a handler available; where both do, `record@Audit(what)`
-picks — the same `@` selector that picks a module's overload.
+effect actually has a handler available; where both do, `Audit.record(what)`
+names the effect, the spelling that names any namespace's function.
 
 **7 — two instances of one generic effect.** `Setting<Int>` and `Setting<Str>`
 are two separate capabilities and can be in scope together. A call picks its

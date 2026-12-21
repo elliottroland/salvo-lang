@@ -1,9 +1,9 @@
-// The deadline service behind [std.time]'s timers: one thread that answers
+// The deadline service behind [std/time/]'s timers: one thread that answers
 // every pending deadline in the program when it comes due, and runs only
 // while there is one.
 //
 // This is std's own module, as everything under `std.runtime` is: a program
-// cannot import it. Programs set timers through [std.time], whose
+// cannot import it. Programs set timers through [std/time/], whose
 // [DefaultTimer] handler hands each `after` to [after_nanos] here:
 //
 // ```no-check
@@ -45,15 +45,15 @@
 // wake costs time linear in the number pending.
 //
 // **In an actor test there is no wheel.** On the virtual runtime (see
-// [std.test.actor]) a deadline goes into the same table, and the scheduler,
+// [std/test/actor/]) a deadline goes into the same table, and the scheduler,
 // once nothing else can run, moves the virtual clock to the earliest
 // deadline and answers everything due there. `Fired.at` is then exactly the
 // deadline. [reset_timers] empties the table for each new actor test.
 // @compilerrules [runtime-layers, time-timer, test-actor]
 
-import std.runtime
-import std.time.Fired
-import std.time.Tick
+import std/runtime/
+import std/time/Fired
+import std/time/Tick
 
 // Registrations go into `Deadlines`, a monitor, not into the wheel's
 // mailbox: the mailbox holds at most the one `run` that starts the wheel,
@@ -196,7 +196,7 @@ use Wheeling() on thread()
 // later, as a separate activation, never inside this call. A delay of zero
 // or less fires as soon as the wheel runs. `Fired.at` is the reading when
 // the deadline was found due, which is never before it. Programs reach this
-// through [std.time]'s [DefaultTimer].
+// through [std/time/]'s [DefaultTimer].
 //
 // ```no-check
 // // Inside std: wait 10 ms.

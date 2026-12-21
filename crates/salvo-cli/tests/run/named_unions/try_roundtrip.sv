@@ -3,7 +3,7 @@
 // a free union.
 
 //--- try_then_throw_again
-import std.throw
+import std/throw/
 
 struct A { x: Int }
 struct B { y: Int }
@@ -48,7 +48,7 @@ fn main() [use] -> None {
 //= B 20
 
 //--- try_gives_a_result_that_is_passed_on
-import std.throw
+import std/throw/
 
 fn parse(s: Str) [Throw<Str>] -> Int {
     if size(s) == 0 { throw("empty") }
@@ -80,7 +80,7 @@ fn main() [use] -> None {
 //= ok 1
 
 //--- a_body_that_always_exits_is_ok_none
-import std.throw
+import std/throw/
 
 fn boom() [Throw<Str>] -> Int {
     throw("boom")
@@ -96,7 +96,7 @@ fn main() [use] -> None {
 
 //--- a_kept_one_arm_subset_thrown_throws_its_payload
 // `let e = r ?: return 0` keeps `Result.Ok AB`, and `throw(e)` throws the `AB` value it holds.
-import std.throw
+import std/throw/
 
 struct A { x: Int }
 struct B { y: Int }
@@ -148,7 +148,7 @@ type AB = A | B
 //--- arms_of_one_payload_type_keep_their_tags_when_thrown
 // `Bad 1` and `Good 1` of `type V = Good Int | Bad Int` are told apart by their tag after the throw,
 // thrown through a free row beside `Timeout` and through `Throw<V>` alone.
-import std.throw
+import std/throw/
 
 struct Timeout { ms: Int }
 type V = Good Int | Bad Int
@@ -204,7 +204,7 @@ fn main() [use] -> None {
 //--- a_result_and_a_thrown_set_of_the_same_arms_are_two_types
 // `Result<AB, C>` and the thrown `AB | C` have the same arms and different tags: a value of one
 // is read as its own (`Ok`, `Err`), the other by its members.
-import std.throw
+import std/throw/
 
 struct A { x: Int }
 struct B { y: Int }

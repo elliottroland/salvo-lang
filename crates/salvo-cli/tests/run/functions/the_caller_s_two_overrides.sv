@@ -1,4 +1,4 @@
-// [fn-overload-at] [fn-rename] the caller's two overrides
+// [fn-overload-at] the caller's two overrides
 //
 // Compile-and-run data ([test-run-data]), moved from the codegen tests.
 
@@ -16,34 +16,34 @@ fn size<T>(list: List<T>) -> Str => list {
     return "mine"
 }
 
-fn label(n: Even Int) -> Str => n {
+fn Even.label(n: Even Int) -> Str => n {
     return "even"
 }
 
-fn label(n: Small Int) -> Str => n {
+fn Small.label(n: Small Int) -> Str => n {
     return "small"
 }
 
 // The two `label`s are unrankable — one qualifier each, and the *kind* of
-// qualifier never ranks — so one of them takes a name of its own.
-rename fn label_small = label(n: Small Int)
+// qualifier never ranks — so each lives in its qualifier's namespace and a
+// call names it.
 
 fn main() [use] {
     use StdConsole()
     let xs = List(1, 2, 3)
     // Two `size`s fit and neither is more specific, so each call names its
     // place [fn-overload-ambiguous].
-    println(size@main(xs))
-    println("core: ${size@core.list(xs)}")
-    println("dot: ${xs.size@core.list()}")
+    println(main/size(xs))
+    println("core: ${core/list/size(xs)}")
+    println("dot: ${xs.(core/list/size)()}")
     let n = 4
     if n is Even && n is Small {
-        println("${label(n)} ${label_small(n)}")
+        println("${Even.label(n)} ${Small.label(n)}")
     }
     // A local shadows every function of that name — `@` is the way out.
     let describe = "a local"
     println(describe)
-    println(describe@main(7))
+    println(main/describe(7))
 }
 
 fn describe(n: Int) -> Str {

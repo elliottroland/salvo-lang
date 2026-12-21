@@ -10,7 +10,7 @@
 // `aws` on the import line below shows the module's own documentation, the
 // comment at the top of its file.
 
-import aws.ProfileCredentials
+import aws/ProfileCredentials
 
 fn main() [use] {
     use StdConsole()

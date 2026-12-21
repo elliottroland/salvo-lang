@@ -302,7 +302,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         i.members
                             .iter()
                             .enumerate()
-                            .filter(|(_, fm)| fm.name == m.name || fm.emitted_name == m.name)
+                            .filter(|(_, fm)| salvo_core::handler_method_serves(&m.name, &i.name, &fm.name) || fm.emitted_name == m.name)
                             .map(|(k, fm)| (RowCallee::Member(i.id, k), fm.type_params.iter().map(|p| p.name.clone()).collect()))
                     })
                     .collect();

@@ -29,10 +29,10 @@ fn show(x: Int | Str) -> Str {
 and its IR:
 
 ```text
-fn show@main(lent x: Int | Str) -> Str {
+fn main/show(lent x: Int | Str) -> Str {
   branch#1 cond#0 check#2 (read x is arm 0) {
     narrow#3[check#2] x~1: Int = x
-    return concat("int ", call to_str(Int)@std.core.basic(read x~1))
+    return concat("int ", call std/core/basic/Int.to_str(read x~1))
   }
   return "str"
 }
@@ -43,7 +43,7 @@ Everything the source left implicit is spelled out. The parameter is `lent`
 branch, `x` is a new local `x~1` of type `Int`, and the `narrow` line says
 which test (`check#2`) proved it. The string template is a `concat` of
 `Str` parts, and the `Int` became text through a call of one particular
-`to_str`, in `std.core.basic`.
+`to_str`, in `std/core/basic`.
 
 `salvo dump --phase generate-ir` prints the IR ([Dumps](Dumps.md) covers the
 other phases):
@@ -133,12 +133,12 @@ struct Box canbe Mut wire {
   tag: Str
 }
 
-fn bumped@main(lent_mut b: Mut Box@main) -> Int {
+fn main/bumped(lent_mut b: Mut main/Box) -> Int {
   assign b.n = (read b.n + 1)
   return read b.n
 }
 
-fn total@main(moved items: List<Int>) -> Int {
+fn main/total(moved items: List<Int>) -> Int {
   bind#1 let sum: Int = 0
   foreach#2 i: Int in read items {
     assign sum = (read sum + read i)
@@ -146,25 +146,25 @@ fn total@main(moved items: List<Int>) -> Int {
   return !read sum
 }
 
-fn main@main() -> None {
+fn main/main() -> None {
   bind#1 let __use~1: StdConsole = construct StdConsole { }
   bind#2 let __handle~2: Console = read __use~1
-  bind#3 let b: Mut Box@main = construct Mut Box@main { n: 1, tag: "t" }
-  call println(Str)@std.core.console(read __handle~2, concat(call to_str(Int)@std.core.basic(call bumped@main(read b)), " ", read b.tag))
-  bind#4 let xs: List<Int> = call List(T, Array<T>)@std.core.list<Int>(3, array[Array<Int>](2, 1))
-  call println(Str)@std.core.console(read __handle~2, concat(call to_str(Int)@std.core.basic(call total@main(!read xs))))
+  bind#3 let b: Mut main/Box = construct Mut main/Box { n: 1, tag: "t" }
+  call std/core/console/Str.println(read __handle~2, concat(call std/core/basic/Int.to_str(call main/bumped(read b)), " ", read b.tag))
+  bind#4 let xs: List<Int> = call std/core/list/List.new<Int>(3, array[Array<Int>](2, 1))
+  call std/core/console/Str.println(read __handle~2, concat(call std/core/basic/Int.to_str(call main/total(!read xs))))
 }
 ```
 
 The things to notice:
 
-* **References are `name@module`**, Salvo's own selector, with the parameter
-  types added when the module overloads the name: `to_str(Int)@std.core.basic`,
-  and `List(T, Array<T>)@std.core.list`, std's variadic `List`, whose trailing
-  arguments arrive as an array. An effect member is `member@Effect`
-  (`now@Clock`). A type another module could also declare carries its module
-  (`Box@main`); std's own names stay bare. A declaration with no recorded
-  name prints its path and module, such as `#4.0@main`.
+* **References are full names with their module path**, as Salvo writes
+  them: `std/core/basic/Int.to_str`, and `std/core/list/List.new`, std's
+  variadic list constructor, whose trailing arguments arrive as an array. No
+  parameter list follows a name: it is unique in its module. An effect
+  member is `Effect.member` (`Clock.now`). A type another module could also declare carries its module
+  (`main/Box`); std's own names stay bare. A declaration with no recorded
+  name prints its module and path.
 * **Parameters say how they are passed.** `lent` means borrowed, `lent_mut`
   means borrowed and mutated, `moved` means handed over. These come from the
   deduction clause (see [Deductions and Ownership](Deductions-and-Ownership.md)).
@@ -196,7 +196,7 @@ at the end of the line of the statement that produced it, or, as here, on a
 line of its own after the module's declarations:
 
 ```text
-fn drop_it@main(moved out: Reply<Int>) -> None {
+fn main/drop_it(moved out: Reply<Int>) -> None {
   obligation gain-params [out]
   bind#1 let x: Int = 1
 }
@@ -236,7 +236,7 @@ An optional `T?` is the union `T | None`.
 | `union Name = A \| B` | a named union type |
 | `interface Name [Prereq] { fn m(…) -> T }` | an effect. An `actor interface` is an actor effect, and its `send fn` members are messages |
 | `impl H(ctor params) for Face deps [Dep] stateful { … }` | a handler: constructor parameters, the effects it depends on, its `state` fields, an optional `mailbox`, `init` and member bodies. It may also be `platform`, `threadsafe` or `intrinsic` |
-| `fn name@module<T>(effects; params; ?implicits) -> T` | a function. `;` separates the leading effect parameters, the declared ones and the trailing implicit ones |
+| `fn module/name<T>(effects; params; ?implicits) -> T` | a function. `;` separates the leading effect parameters, the declared ones and the trailing implicit ones |
 | `intrinsic fn …`, `platform fn …` | a function with no body. A backend lowers an intrinsic from its own table, and the host implements a platform function ([Backends](Backends.md)) |
 | `qualifies fn …` | the test of a predicate qualifier |
 | `platform type Name` | a type the host defines |
@@ -246,16 +246,16 @@ An optional `T?` is the union `T | None`.
 A generic function with an implicit parameter shows all three groups:
 
 ```text
-fn bigger@main<T>(moved a: T, moved b: T; ?lent cmp: (T, T) -> Int) -> T {
+fn main/bigger<T>(moved a: T, moved b: T; ?lent cmp: (T, T) -> Int) -> T {
 ```
 
 After the return type, a function signature may list:
 
 * **`borrows [p]`**: the result holds a view of parameter `p` (a projection,
-  `proj`): `fn first_of@main(lent xs: List<Str>) -> (Str in _)? borrows [xs]`.
+  `proj`): `fn main/first_of(lent xs: List<Str>) -> (Str in _)? borrows [xs]`.
 * **`holds [p <- q]`**: after the call, parameter `p` holds a view of `q`
   (the deduction `p.f: in q`):
-  `fn repoint@main(lent_mut v: Mut View@main, lent other: List<Int>) -> None holds [v <- other]`.
+  `fn main/repoint(lent_mut v: Mut main/View, lent other: List<Int>) -> None holds [v <- other]`.
 * **`throws M`**: the function may throw a message of type `M`
   ([Throwing](Throwing.md)). A `[Throw<Str>]` in the effect list is not an
   effect parameter in the IR; it becomes `throws Str`.
@@ -265,7 +265,7 @@ After the return type, a function signature may list:
   position's type dumps as `proj<C> Mut T`, naming its container's type
   (what a backend builds the handle's storage path from); a plain borrow is
   `Mut T in _`, with no container:
-  `fn strike@main(lent_mut c: List<Mut Fighter@main>, lent_mut a: proj<List<Mut Fighter@main>> Mut Fighter@main, lent_mut d: proj<List<Mut Fighter@main>> Mut Fighter@main) -> None anchors a in c, d in c`.
+  `fn main/strike(lent_mut c: List<Mut main/Fighter>, lent_mut a: proj<List<Mut main/Fighter>> Mut main/Fighter, lent_mut d: proj<List<Mut main/Fighter>> Mut main/Fighter) -> None anchors a in c, d in c`.
 
 ## Statements
 
@@ -298,7 +298,7 @@ A place is a local followed by field, tuple and index steps: `b.n`,
 | `read p`, `!read p` | a read of a place. `!` means the read consumes the value |
 | `call f<T>(args)` | a call of a declaration |
 | `call local f(args)` | a call through a function-typed local |
-| `member now@Clock(instance, args)` | a call of a member of an effect, through an instance. A member the program does not declare prints by its effect and index, `Clock#0` |
+| `member Clock.now(instance, args)` | a call of a member of an effect, through an instance. A member the program does not declare prints by its effect and index, `Clock#0` |
 | `(a + b)`, `!(a)`, `-(a)` | the host's operator on basic types, written inline: `+ - * / %`, `&& \|\| !`, unary `-`, `< > <= >=`, `== !=` (see [Comparisons and operators](#comparisons-and-operators)). A binary operation is always parenthesized, and so is a unary operand, so `!(read x)` cannot be mistaken for the consuming `!read x` |
 | `construct T { f: e }` | a struct or handler value |
 | `make_union[U]#i(e)` | `e` placed into arm `i` of the union `U` |
@@ -318,7 +318,7 @@ A place is a local followed by field, tuple and index steps: `b.n`,
 | `try[T] { … }`, `throw(m)` | [Throwing](Throwing.md) |
 | `assert(c, m) at main:3:5`, `unreachable(m) at …` | traps. `at` is the Salvo source location the failure message names |
 | `handle[E](h)` | a handler instance bound as the effect `E`: the shared handle a `use` makes |
-| `spawn[…](…) serves [E]`, `send m@E(addr, args)`, `waitfor r: T { … }`, `replyto k(captures)`, `handler_call`, `instance_at(addr)`, `self_addr`, `self_send m(args)` | actors (see [Actors](#actors)) |
+| `spawn[…](…) serves [E]`, `send E.m(addr, args)`, `waitfor r: T { … }`, `replyto k(captures)`, `handler_call`, `instance_at(addr)`, `self_addr`, `self_send m(args)` | actors (see [Actors](#actors)) |
 | `UNSUPPORTED(what)` | a construct the builder does not lower yet. It always comes with an error, so no backend renders it |
 
 A `switch` arm's test is one of: `arm i`, `arms [i, j]`, `none`, `else`, or
@@ -338,18 +338,18 @@ against `0`), and the IR writes it as what that call resolved to
   `(read i != 2)`. A `Float` or `Double` ordering, which has no `cmp`, is
   inline too. The intrinsics also appear as values, where a scalar's ordering
   is passed to generic code:
-  `call bigger@main<Int>(2, 7, fn cmp(Int, Int)@std.core.basic)`.
+  `call main/bigger<Int>(2, 7, fn std/core/basic/Int.cmp)`.
 * **Anything else is a call** of the function the checker resolved, whether
   it is declared in Salvo or is an intrinsic: `a == b` on `Str`s is
-  `call eq@std.core.string(read a, read b)`, and `a != b` is `!` of that
-  call, `!(call eq@std.core.string(read a, read b))`. An ordering is the
+  `call std/core/string/Str.eq(read a, read b)`, and `a != b` is `!` of that
+  call, `!(call std/core/string/Str.eq(read a, read b))`. An ordering is the
   `cmp` call followed by a sign test of its `Int` result, which is inline
   because `Int` is basic. An enclosing implicit takes the operator on any
   type, a basic one included, and an effect's member is a member call:
 
   ```text
-  (call cmp@std.core.string(read s, "c") < 0)
-  (call cmp@main(read p, read q) < 0)
+  (call std/core/string/Str.cmp(read s, "c") < 0)
+  (call main/cmp(read p, read q) < 0)
   (call local cmp(read a, read b) > 0)     // a forwarded ?cmp, on a T or an Int
   ```
 
@@ -360,9 +360,9 @@ is the call: a struct's `plus`, a forwarded `?plus`, an effect's member.
 no function and is always inline:
 
 ```text
-call plus@main(read v, read w)
+call main/plus(read v, read w)
 call local plus(read a, read b)          // a forwarded ?plus
-call pow(Int, Int)@std.core.basic(2, 10)
+call std/core/basic/Int.pow(2, 10)
 ```
 
 ## Control flow
@@ -377,7 +377,7 @@ that names it (the [overview](#overview)'s `show`):
 ```text
 branch#1 cond#0 check#2 (read x is arm 0) {
   narrow#3[check#2] x~1: Int = x
-  return concat("int ", call to_str(Int)@std.core.basic(read x~1))
+  return concat("int ", call std/core/basic/Int.to_str(read x~1))
 }
 ```
 
@@ -431,7 +431,7 @@ and traps on the other:
 
 ```text
 return branch#4 cond#0 true {
-  bind#2 let __pick1_: Str? = call name_of@main(read i)
+  bind#2 let __pick1_: Str? = call main/name_of(read i)
   value switch#1 read __pick1_ {
     arm#0 (arm 0) {
       narrow#3[switch#1.arm#0] __pick1~1: Str = __pick1_
@@ -452,10 +452,10 @@ absent arm answering `none`. `p?.v`, with `p: P?`:
 
 ```text
 return branch#4 cond#0 true {
-  bind#2 let __nav1_: P@main? = read p
+  bind#2 let __nav1_: main/P? = read p
   value switch#1 read __nav1_ {
     arm#0 (arm 0) {
-      narrow#3[switch#1.?.] __nav1~1: P@main = __nav1_
+      narrow#3[switch#1.?.] __nav1~1: main/P = __nav1_
       value present(read __nav1~1.v)
     }
     arm#1 (else) {
@@ -491,7 +491,7 @@ case, `foreach`.
     branch#3 cond#0 !(read at > 0) {
       break
     }
-    assign at = (read at - member now@Clock(read clock))
+    assign at = (read at - member Clock.now(read clock))
   }
   ```
 
@@ -525,9 +525,9 @@ case, `foreach`.
   step. The iterator is minted first:
 
   ```text
-  bind#4 let __pass~3: Mut Halving@main = call halving@main(8)
+  bind#4 let __pass~3: Mut main/Halving = call main/halving(8)
   loop#3 {
-    bind#5 let __step~4: Int? = call next@main(read __pass~3)
+    bind#5 let __step~4: Int? = call main/next(read __pass~3)
     switch#6 read __step~4 {
       arm#0 (arm 0) {
         narrow#7[switch#6.arm#0] __emitted~5: Int = __step~4
@@ -570,19 +570,19 @@ Both backends print a `loop` as their own unconditional loop with the
 A function's effects are its leading parameters, before the `;`:
 
 ```text
-fn countdown@main(lent clock: Clock@main; lent from: Int) -> Int
+fn main/countdown(lent clock: main/Clock; lent from: Int) -> Int
 ```
 
 A call to a function that needs an effect passes the instance the checker
 chose, and a call of an effect member goes through it:
-`member now@Clock(read clock)` is the member `now` of `Clock`. A
+`member Clock.now(read clock)` is the member `now` of `Clock`. A
 `use` becomes a `construct` of the handler and a binding of the instance. A
 stateful handler is wrapped in a `handle`, which lets only one member call in
 at a time:
 
 ```text
-bind#3 let __use~3: TickingClock@main = construct TickingClock@main { }
-bind#4 let __handle~4: Clock@main = handle[Clock@main](read __use~3)
+bind#3 let __use~3: main/TickingClock = construct main/TickingClock { }
+bind#4 let __handle~4: main/Clock = handle[main/Clock](read __use~3)
 ```
 
 A stateless one, such as `StdConsole`, is bound as it is:
@@ -592,7 +592,7 @@ A handler is an `impl`. Its state fields are `state` lines, and its members
 are ordinary function bodies:
 
 ```text
-impl TickingClock() for Clock@main stateful {
+impl TickingClock() for main/Clock stateful {
   state tick: Int = 0
   fn now() -> Int {
     assign tick = (read tick + 5)
@@ -609,12 +609,12 @@ for `spawn … in group`, the group after `in:`; `serves` names the effects
 the actor answers:
 
 ```text
-bind#4 let c: eff[Counter@main] = spawn[eff[Counter@main]](construct Tally@main { }, on: read workers) serves [Counter@main]
-send bump@Counter(read c, 2)
+bind#4 let c: eff[main/Counter] = spawn[eff[main/Counter]](construct main/Tally { }, on: read workers) serves [main/Counter]
+send Counter.bump(read c, 2)
 bind#5 let t: Int = waitfor r: Reply<Int> {
   obligation gain [r]
   obligation release [r]
-  send total@Counter(read c, !read r)
+  send Counter.total(read c, !read r)
 }
 ```
 
@@ -646,11 +646,11 @@ wrote:
   than through a handle:
 
   ```text
-  fn __dispatch_Tally_Counter(lent_mut __handler: Tally@main, moved __msg: __Msg_Counter@main) -> None {
+  fn __dispatch_Tally_Counter(lent_mut __handler: main/Tally, moved __msg: main/__Msg_Counter) -> None {
     switch#1 read __msg {
       arm#0 (arm 0) {
         unpack#2 (by: Int) = __msg as variant 0
-        handler_call bump@Counter(read __handler, !read by)
+        handler_call Counter.bump(read __handler, !read by)
       }
       …
     }

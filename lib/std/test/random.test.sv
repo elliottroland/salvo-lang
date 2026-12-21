@@ -2,12 +2,12 @@
 // from: reproducible from a seed, replayable from their draws, simplest at a
 // zero draw, and within the claims their types make.
 
-struct Point : ToStr<self> by auto {
+struct Point : ToStr<self> by auto/ {
     x: Int
     y: Int
 }
 
-fn gen() -> Gen<Point> by random
+fn Point.gen() -> Gen<Point> by random/
 
 struct Leaf {
     value: Int
@@ -22,10 +22,10 @@ struct Empty {}
 
 type Node = Leaf | Pair | Empty
 
-fn gen() -> Gen<Leaf> by random
-fn gen() -> Gen<Pair> by random
-fn gen() -> Gen<Empty> by random
-fn gen() -> Gen<Node> by random
+fn Leaf.gen() -> Gen<Leaf> by random/
+fn Pair.gen() -> Gen<Pair> by random/
+fn Empty.gen() -> Gen<Empty> by random/
+fn Node.gen() -> Gen<Node> by random/
 
 test "the same seed draws the same values" {
     let g: Gen<List<Int>> = gen()

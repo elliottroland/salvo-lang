@@ -51,8 +51,8 @@ data class PutObjectInput(
     val expectedBucketOwner: String? = null,
 )
 
-fun close__PutObjectInput_(streams_: salvo.std.stream.Streams, value: PutObjectInput): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> {
-    return streams_.close__InStream_(value.body)
+fun PutObjectInput_close(streams_: salvo.std.stream.Streams, value: PutObjectInput): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> {
+    return streams_.inClose(value.body)
 }
 
 data class PutObjectOutput(
@@ -207,8 +207,8 @@ data class GetObjectOutput(
     val objectLockEventHoldDurationYears: Int? = null,
 )
 
-fun close__GetObjectOutput_(streams_: salvo.std.stream.Streams, value: GetObjectOutput): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> {
-    return streams_.close__InStream_(value.body)
+fun GetObjectOutput_close(streams_: salvo.std.stream.Streams, value: GetObjectOutput): salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> {
+    return streams_.inClose(value.body)
 }
 
 data class S3Error(
@@ -287,7 +287,7 @@ class FakeS3(private val __dep0_: salvo.std.stream.Streams) : S3, S3Calls {
     override fun putObject(input: PutObjectInput, reply: salvo.SalvoReply) {
         salvo.std.core.list.addPlatform_(recorded, "put_object")
         val unsized: Boolean = (input.contentLength == null)
-        val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.aws.s3.close__PutObjectInput_(__dep0_, input)
+        val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.aws.s3.PutObjectInput_close(__dep0_, input)
         if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
             val closedErr: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
             salvo.std.core.checked.ignore(closedErr)

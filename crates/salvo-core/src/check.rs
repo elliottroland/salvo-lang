@@ -225,16 +225,6 @@ impl Checked {
 /// against. Carries the candidate's own generic names and the substitution
 /// the arguments typed so far have determined
 /// [call-generic-progressive].
-/// [fn-rename] One `rename fn` in force: the new name, the overload it
-/// means, and the name that overload no longer answers to.
-struct RenameBinding<'p> {
-    new_name: String,
-    target: String,
-    entry: crate::resolve::FnEntry<'p>,
-    /// Where it was written, for the "already named" diagnostic.
-    span: Span,
-}
-
 /// [fn-overload-rank] One candidate that *fits* a call: the declaration, the
 /// bindings and coercion targets its match produced, and everything the
 /// selection needs — the ranking view of its parameters, and the rung of the
@@ -347,25 +337,18 @@ impl<'p> CallCand<'p> {
     }
 }
 
-/// What an `@` on a call or a fn value selects.
+/// What a written qualification of a call or a fn value selects.
 ///
-/// [fn-overload-at] `size@core.list(xs)` names a **module**: only its overloads
-/// compete. [fn-attached] `cmp@Person(a, b)` names a **type**: only the fns
-/// `@`-scoped to it compete — the same token doing the same job one rung down,
-/// which is why the canonical's declaration spelling *is* its disambiguation
-/// spelling (user decision 2026-09-21).
-///
-/// The two are told apart by casing ([name-casing]: a module path is lowercase,
-/// a type is capitalized) at the point where the name is resolved, since
-/// `@Person` and `@Fs` are the same shape — an effect selector [effect-at] is
-/// the third sibling, and one name cannot be both an effect and a type in one
-/// scope.
+/// [fn-overload-at] `core/list/size(xs)` names a **module**: only its
+/// overloads compete.
 #[derive(Clone, Copy)]
 enum Selector<'p> {
     Module(&'p [ast::Ident]),
-    Type(&'p ast::Ident),
-    /// [effect-at] `m@E(x)`: that effect's members alone compete.
+    /// [effect-at] `E.m(x)`: that effect's members alone compete.
     Effect(&'p EffectDecl),
+    /// [path-slash] `/name`: the file's own module's declaration of exactly
+    /// that name, which no other module's and no namespaced one's tail is.
+    Own,
 }
 
 impl<'p> Selector<'p> {
@@ -377,8 +360,8 @@ impl<'p> Selector<'p> {
                 .map(|p| p.name.as_str())
                 .collect::<Vec<_>>()
                 .join("."),
-            Selector::Type(t) => t.name.clone(),
             Selector::Effect(e) => e.name.name.clone(),
+            Selector::Own => "/".to_string(),
         }
     }
 
@@ -392,7 +375,7 @@ impl<'p> Selector<'p> {
                 // [node-id] Keyed as its first segment's node.
                 Some(Span { end: last.span.end, ..first.span })
             }
-            Selector::Type(_) | Selector::Effect(_) => None,
+            Selector::Effect(_) | Selector::Own => None,
         }
     }
 }
@@ -906,6 +889,10 @@ pub enum Callee {
     /// member (its own mailbox) or a mixed handler's sync member (the
     /// façade's addr), which the backends tell apart where they emit.
     OwnSend { member: String },
+    /// [handler-own-call] A bare call of one of the enclosing handler's own
+    /// members: run inline, in the current activation. `member` is the name
+    /// the lowering finds it by, `decl` its declaration.
+    OwnCall { member: String, decl: DeclId },
     /// [throw] The `throw(message)` operation.
     Throw,
     /// [union-tag-apply] `Good(x)`, the call form of `Good x`: no function
@@ -946,21 +933,64 @@ pub enum Ref {
     /// resolved to. A selector that matched no module or two has none (it
     /// has its own diagnostic).
     Module(ModulePath),
+    /// [lsp-definition] A dotted name written through the effect that holds it
+    /// (`Ask.arrived` of a `replyto` or a self-send): the effect part, `head_len` bytes
+    /// from the start of the span, refers to `head`, the member part (from `member_at` bytes
+    /// in, after the last dot) to `tail`. A namespaced effect's middle segments refer to nothing.
+    Dotted { head: DefSite, head_len: u32, member_at: u32, tail: DefSite },
+    /// [lsp-definition] The written head of a declaration's dotted name (`Ask` of `fn Ask.arrived`),
+    /// recorded at the name's own span: the `len` bytes `back` bytes before it refer to `head`.
+    Head { head: DefSite, back: u32, len: u32 },
 }
 
 impl Ref {
     /// Where the declaration or field it names is written.
     pub fn site(&self) -> Option<DefSite> {
         match self {
-            Ref::Def(site) | Ref::Field(site) => Some(*site),
+            Ref::Def(site) | Ref::Field(site) | Ref::Dotted { tail: site, .. } | Ref::Head { head: site, .. } => Some(*site),
             Ref::Module(_) => None,
         }
     }
 
     pub fn site_mut(&mut self) -> Option<&mut DefSite> {
         match self {
-            Ref::Def(site) | Ref::Field(site) => Some(site),
+            Ref::Def(site) | Ref::Field(site) | Ref::Dotted { tail: site, .. } | Ref::Head { head: site, .. } => Some(site),
             Ref::Module(_) => None,
+        }
+    }
+
+    /// [`Ref::sites`], to move.
+    pub fn sites_mut(&mut self) -> Vec<&mut DefSite> {
+        match self {
+            Ref::Dotted { head, head_len, tail, .. } => {
+                if *head_len != 0 { vec![head, tail] } else { vec![tail] }
+            }
+            other => other.site_mut().into_iter().collect(),
+        }
+    }
+
+    /// Every declaration it names, the head of a dotted name too.
+    pub fn sites(&self) -> Vec<DefSite> {
+        match self {
+            Ref::Dotted { head, head_len, tail, .. } if *head_len != 0 => vec![*head, *tail],
+            Ref::Dotted { tail, .. } => vec![*tail],
+            other => other.site().into_iter().collect(),
+        }
+    }
+
+    /// Every declaration it names, each with the text it is written at: a dotted name's parts
+    /// are two ranges, the effect and the member after the dot.
+    pub fn parts(&self, span: Span) -> Vec<(Span, DefSite)> {
+        match self {
+            Ref::Dotted { head, head_len, member_at, tail } => {
+                let member = (span.at(span.start + member_at, span.end), *tail);
+                if *head_len == 0 { vec![member] } else { vec![(span.at(span.start, span.start + head_len), *head), member] }
+            }
+            Ref::Head { head, back, len } => {
+                let start = span.start.saturating_sub(*back);
+                vec![(span.at(start, start + len), *head)]
+            }
+            other => other.site().map(|site| (span, site)).into_iter().collect(),
         }
     }
 
@@ -1462,6 +1492,8 @@ struct ListedEffect {
     /// The written entry it came from.
     span: Span,
     origin: EffectOrigin,
+    /// [handler-dep-name] The name a handler's dependency is written with.
+    name: Option<String>,
 }
 
 /// [qual-depend] One qualifier of a predicate `is` check, with the places
@@ -1703,7 +1735,7 @@ pub struct Checked {
     /// member's activation when it is called before the member returns
     /// (ROADMAP 0az). Recorded for dot-calls through an `Eff`; sends
     /// reached through the handler's *declared dependencies* are read off
-    /// the declaration instead, and a `k@self(…)` is not here at all — a
+    /// the declaration instead, and a `self.k(…)` is not here at all — a
     /// self-send waits for no other actor.
     pub actor_sends: Vec<(DeclId, String, Key)>,
     /// [task-mint] The same for a **free `send fn`**'s body: `(the send fn's
@@ -1923,7 +1955,7 @@ enum ImplicitMiss {
     NearMiss(String),
     /// Several fit and none is more specific [fn-overload-ambiguous]: the
     /// candidates, as shown in the diagnostic.
-    Ambiguous(Vec<(String, String)>),
+    Ambiguous(Vec<AmbiguousCand>),
     /// [implicit-recursive] One was chosen, and its own implicits cannot be
     /// filled: the chain down to the position that failed, and why.
     Unfilled(Unfilled),
@@ -1950,12 +1982,24 @@ struct Unfilled {
     why: UnfilledWhy,
 }
 
+/// [fn-overload-ambiguous] A candidate an implicit position could not choose
+/// among, as a diagnostic shows it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct AmbiguousCand {
+    /// `` `Int.tag(Int)` from `main` ``.
+    shown: String,
+    /// The declaring module.
+    origin: String,
+    /// The candidate's full name, namespace included (`Int.tag`).
+    full: String,
+}
+
 enum UnfilledWhy {
     /// Nothing fits the last position: no fn of the name (`None`), or the
     /// best near miss.
     NoFit(Option<String>),
     /// Several fit the last position and none is more specific.
-    Ambiguous(Vec<(String, String)>),
+    Ambiguous(Vec<AmbiguousCand>),
     /// The last position's candidate needs implicits of its own past the
     /// depth cap: the candidate's name.
     Depth(String),
@@ -3171,7 +3215,8 @@ fn record_primitives(program: &Program, out: &mut Checked) {
                 ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() => Some(base.name.name.clone()),
                 _ => None,
             };
-            match f.name.name.as_str() {
+            // A namespaced primitive (`Int.plus`) is read by its base name.
+            match f.name.name.rsplit('.').next().unwrap_or(&f.name.name) {
                 "eq" | "cmp" | "plus" | "minus" | "times" | "divide" | "rem" if explicit.len() == 2 && explicit.iter().all(|p| basic(&p.ty)) => {
                     ops.insert(Key::name_of(id), Primitive::Operator);
                 }
@@ -3192,7 +3237,7 @@ fn record_primitives(program: &Program, out: &mut Checked) {
 
 /// [actor-replyto] The handlers whose members mint a continuation into the
 /// handler itself — `replyto k(…)` naming one of its own members, or
-/// `self@Face` naming one of its faces — read off each handler's text
+/// `self[Face]` naming one of its faces — read off each handler's text
 /// (the pipeline record 4.5), by handler key [type-identity]: by written name, a
 /// parking `Srv` of one module refused the `use` of another module's `Srv`
 /// that does not park (found 2026-10-29, the pipeline record C1). The walk resolves
@@ -3207,12 +3252,10 @@ fn syntactic_parking_handlers(program: &Program, symbols: &Symbols<'_>) -> HashS
     impl Visitor for Find<'_> {
         fn visit_expr(&mut self, e: &Expr) {
             match e {
-                Expr::ReplyTo { member, .. } if self.h.fns.iter().any(|f| f.name.name == member.name) => {
+                Expr::ReplyTo { member, .. } if !own_member_targets(self.h, &member.name, &|_, _, _| true).is_empty() || self.h.fns.iter().any(|f| f.name.name == member.name) => {
                     self.parks = true;
                 }
-                Expr::SelfAddr { face, .. }
-                    if self.h.of.iter().any(|of| matches!(of, ast::Type::Named { base, .. } if base.name.name == face.name.name)) =>
-                {
+                Expr::SelfAddr { .. } => {
                     self.parks = true;
                 }
                 _ => {}
@@ -3319,11 +3362,9 @@ fn sig_node_index<'p>(program: &'p Program, resolution: &Resolution, index: &Wri
         for item in &m.items {
             match item {
                 Item::Fn(f) => fns.push(f),
-                Item::Struct(s) => fns.extend(s.fns.iter()),
-                Item::Type(t) => fns.extend(t.fns.iter()),
                 Item::Effect(e) => fns.extend(e.fns.iter()),
                 Item::Handler(h) => fns.extend(h.fns.iter().chain(h.init.iter())),
-                Item::Qualifier(q) => fns.extend(q.fns.iter()),
+                Item::Qualifier(q) => fns.extend(q.qualifies.iter()),
                 Item::Fns(g) => fns.extend(g.fns.iter()),
                 _ => {}
             }
@@ -3527,7 +3568,7 @@ fn check_once<'p>(
     let ctx = &WalkCtx { platform_closure: &platform_closure, unions: &unions, ..*ctx };
     let first = 0;
     let files: Vec<usize> = (first..program.files.len()).collect();
-    let mut ifaces: Vec<FileIface<'p>> = (0..program.files.len()).map(|_| FileIface::default()).collect();
+    let mut ifaces: Vec<FileIface> = (0..program.files.len()).map(|_| FileIface::default()).collect();
     // [lsp-check-cache] Which files' rows stand in for their walks.
     let t = crate::timing::phase("  check: cache plan");
     let (check_cache, syntactic) = match check_cache {
@@ -3701,7 +3742,7 @@ fn walk_interfaces<'p>(
     out: &mut Checked,
     param_mutations: &mut HashMap<Key, HashSet<String>>,
     parking_handlers: &mut HashSet<String>,
-    ifaces: &mut [FileIface<'p>],
+    ifaces: &mut [FileIface],
     steps: &mut Steps<'_>,
 ) {
     use crate::check_cache::{StepMarks, FACTS, HEADERS};
@@ -3753,7 +3794,7 @@ fn walk_bodies<'p>(
     out: &mut Checked,
     param_mutations: &mut HashMap<Key, HashSet<String>>,
     parking_handlers: &mut HashSet<String>,
-    ifaces: &mut [FileIface<'p>],
+    ifaces: &mut [FileIface],
     steps: &mut Steps<'_>,
 ) {
     use crate::check_cache::{StepMarks, BODIES};
@@ -4821,6 +4862,8 @@ struct FnSig {
 struct HandlerSig {
     of_tys: Vec<Ty>,
     deps: Vec<EffectAvail>,
+    /// [handler-dep-name] The dependencies written with a name, by it.
+    dep_names: Vec<(String, Ty)>,
     spawns: bool,
     mixed: bool,
     /// [generic-canbe-mut] The type parameters the header was refused for
@@ -4831,15 +4874,14 @@ struct HandlerSig {
 
 /// [decl-interface-pass] What the interface pass hands one file's body pass:
 /// the per-declaration records (keyed by declaration address, stable for
-/// one program), the module's renames, and the file's once-per-file
+/// one program), and the file's once-per-file
 /// diagnostic memories, so a mistake the header reported is not reported
 /// again by a body that meets it.
 #[derive(Default)]
-struct FileIface<'p> {
+struct FileIface {
     facts: HashMap<usize, SigFacts>,
     fns: HashMap<usize, FnSig>,
     handlers: HashMap<usize, HandlerSig>,
-    renames: Vec<RenameBinding<'p>>,
     reported_slot_misses: HashSet<(Option<DeclId>, String)>,
     /// [cmp-carry] Written identities already refused as ambiguous: a
     /// written type is lowered at every use, and one mistake is one
@@ -4853,7 +4895,7 @@ struct Checker<'p, 'r> {
     pass: Pass,
     /// [decl-interface-pass] The file's interface records: written by the
     /// interface pass, read by the body pass.
-    iface: FileIface<'p>,
+    iface: FileIface,
     scope: &'r ModuleScope<'p>,
     /// The whole-program resolution (for import suggestions on
     /// unresolved names [diag-import-suggest]).
@@ -4920,6 +4962,27 @@ struct Checker<'p, 'r> {
     /// elsewhere. A member may use them exactly as if it had declared them,
     /// which it may not ([effect-member-no-effects]).
     handler_deps: Vec<EffectAvail>,
+    /// [handler-dep-name] The dependencies of that handler written with a
+    /// name (`[inner: Greeter]`), by it, with the effect instance each is.
+    handler_dep_names: Vec<(String, Ty)>,
+    /// [handler-dep-name] The instance a `name.member(…)` call is pinned to,
+    /// from the call's resolution to the choice among the effect's instances.
+    pinned_dep: Option<Ty>,
+    /// [handler-own-call] The handler a lambda being checked is written in.
+    lambda_handler: Option<&'p ast::HandlerDecl>,
+    /// [handler-own-call] Set by a bare call by name: the handler's own
+    /// member of that name is the call's candidate before anything else.
+    bare_own_call: bool,
+    /// [handler-own-call] Set by `self.k(…)` on a plain member: only the
+    /// handler's own members are candidates, and no function of the name
+    /// competes.
+    self_own_only: bool,
+    /// [handler-own-call] Set beside a call's candidates when a function of the
+    /// member's name is among them as a rival: (member, handler).
+    /// The selection refuses the call as ambiguous when a rival is viable.
+    rival_check: Option<(String, String)>,
+    /// [handler-own-call] The rivals of a bare call of an own `send fn`, for `own_send_target`.
+    send_rivals: Vec<CallCand<'p>>,
     /// [mod-use] The effects the module's own `use H()` lines bind: in scope
     /// in every function of the module, never declared by one.
     module_avails: Vec<EffectAvail>,
@@ -5202,7 +5265,7 @@ struct Checker<'p, 'r> {
     /// [comptime-scope] The scopes `own_stamp`'s expansion spliced flat.
     splice: crate::origin::SpliceScopes,
     /// [comptime-hygiene] In a body stamped from a template, its declared
-    /// parameters' names: what a `name@[site]` does not see (user decision
+    /// parameters' names: what a `[site]/name` does not see (user decision
     /// 2026-10-30, P23 item 6).
     site_hidden: Vec<String>,
     /// [comptime-copy-warn] Warnings raised inside the current fn's copies,
@@ -5447,14 +5510,21 @@ struct Checker<'p, 'r> {
     /// this file's: a template's own name, resolved in the template's file
     /// ([`Self::written_scope`]). Taken by the resolution it is for.
     written_fns: Option<&'r ModuleScope<'p>>,
+    /// [ctor-sugar] The structured callee of the type-named call being checked,
+    /// handed from the call expression to the resolution that reads it.
+    call_type_callee: Option<&'p TypeCallee>,
+    type_callee_next: Option<&'p TypeCallee>,
     /// [comptime-site-self] The next call's candidates leave out the fn being stamped.
     site_excludes_stamp: bool,
-    /// [comptime-site-self] The same for `name@[site]` written as a fn value.
+    /// [comptime-site-self] The same for `[site]/name` written as a fn value.
     site_value_excludes_stamp: bool,
     /// [op-safe-nav] The `?.`/`?>` `when` (by span) whose join rebuilds its subject's union, and that subject.
     safe_rebuild: Option<(Span, Ty)>,
     /// [comptime-site-self] The call being resolved left the fn being stamped out.
     stamp_left_out: bool,
+    /// [ctor-sugar] While a type-call (`Mut List(…)`) is being resolved: how it
+    /// reads and the forms that exist, for the diagnostic when none fits.
+    ctor_forms: Option<(String, String)>,
     /// [op-equality] [op-order] The comparison operator whose call is being
     /// resolved: what its diagnostics are worded for, so an error at `a == b`
     /// names the operator (`no `eq` for `==` on `Foo``), and what keeps the
@@ -5594,11 +5664,6 @@ struct Checker<'p, 'r> {
     /// implicit's fill names by that parameter (`iter`'s `Mut ListIter<T>(list)`)
     /// is in them.
     implicit_sources: HashMap<String, Vec<Ty>>,
-    /// [fn-rename] Renames in force, outermost first: a module-level one for
-    /// the whole file, then one per `rename fn` statement, dropped when its
-    /// block ends. Each takes an overload *out* of its own name and gives it
-    /// the new one, so both directions read this table.
-    renames: Vec<RenameBinding<'p>>,
     /// Enclosing `try` delimiters [throw-try], innermost last: each collects the
     /// message types of the throws performed in its body.
     try_stack: Vec<TryCtx>,
@@ -5755,7 +5820,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 Item::Qualifier(q) => {
                     let saved = self.enter_generics(&q.generics);
-                    for f in &q.fns {
+                    if let Some(f) = &q.qualifies {
                         let inner = self.enter_generics(&f.generics);
                         self.record_sig_facts(f);
                         self.generics = inner;
@@ -5811,9 +5876,8 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [decl-interface-pass] Hands this file's interface records on to the next
     /// pass over it, with the once-per-file diagnostic memories.
-    fn take_iface(&mut self) -> FileIface<'p> {
+    fn take_iface(&mut self) -> FileIface {
         let mut iface = std::mem::take(&mut self.iface);
-        iface.renames = std::mem::take(&mut self.renames);
         iface.reported_slot_misses = std::mem::take(&mut self.reported_slot_misses);
         iface.reported_identities = std::mem::take(&mut self.reported_identities);
         iface.lends_memo = std::mem::take(&mut self.lends_memo);
@@ -5821,8 +5885,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [decl-interface-pass] The other half of `take_iface`.
-    fn put_iface(&mut self, mut iface: FileIface<'p>) {
-        self.renames = std::mem::take(&mut iface.renames);
+    fn put_iface(&mut self, mut iface: FileIface) {
         self.reported_slot_misses = std::mem::take(&mut iface.reported_slot_misses);
         self.reported_identities = std::mem::take(&mut iface.reported_identities);
         self.lends_memo = std::mem::take(&mut iface.lends_memo);
@@ -5876,6 +5939,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             call_fixed_params: HashSet::new(),
             slot_override_spans: HashSet::new(),
             handler_deps: Vec::new(),
+            handler_dep_names: Vec::new(),
+            pinned_dep: None,
+            bare_own_call: false,
+            self_own_only: false,
+            rival_check: None,
+            send_rivals: Vec::new(),
+            lambda_handler: None,
             module_avails: Vec::new(),
             runtime_files: Vec::new(),
             handler_ofs: Vec::new(),
@@ -6009,10 +6079,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             own_implicits: Vec::new(),
             pending_arg_tys: None,
             written_fns: None,
+            call_type_callee: None,
+            type_callee_next: None,
             site_excludes_stamp: false,
             site_value_excludes_stamp: false,
             safe_rebuild: None,
             stamp_left_out: false,
+            ctor_forms: None,
             operator_site: None,
             for_site: None,
             nav_site: None,
@@ -6054,7 +6127,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             infer_depth: 0,
             infer_open: None,
             implicit_sources: HashMap::new(),
-            renames: Vec::new(),
             try_stack: Vec::new(),
             effect_uses: Vec::new(),
             record: false,
@@ -6085,14 +6157,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             "[node-id] a declaration's name is not its node {NAME_NODE}"
         );
         key
-    }
-
-    /// An error, reported only when [report] (a check shared by the files of
-    /// a module, reported in the one it is written in).
-    fn error_if(&mut self, report: bool, span: Span, msg: impl IntoMessage) {
-        if report {
-            self.error(span, msg);
-        }
     }
 
     /// An error at `span`. [diag-id] However the text is reworded on the way
@@ -6225,7 +6289,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             if h.fns.iter().any(|f| f.is_send && f.name.name == name) {
                 msg.push_str(&format!(
                     " — `{name}` is a send member of `{}`, so it is sent, not called: \
-                     `{name}@self(…)`",
+                     `self.{name}(…)`",
                     h.name.name
                 ));
             }
@@ -6250,6 +6314,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let (iface, body) = (self.pass.interface(), self.pass == self.body_pass_of(f));
         if iface {
             self.out.fn_refs.insert(self.key(f.name.span), key);
+            self.record_head_ref(f);
             self.refuse_bare_rows(f.row.as_ref(), f.params.iter().map(|p| &p.ty).chain(f.return_type.as_ref()));
         }
         // [fate-move-mode] The fn's own effective contract
@@ -6486,7 +6551,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 ),
             }
         };
-        let HandlerSig { of_tys, deps: handler_deps, spawns, mixed, mut not_mut_reported } = sig;
+        let HandlerSig { of_tys, deps: handler_deps, dep_names, spawns, mixed, mut not_mut_reported } = sig;
         // [proj-root-slot] A constructor parameter is a parameter.
         if iface {
             self.refuse_unsaid_signature_roots(&h.params, None, true);
@@ -6539,6 +6604,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let saved_deps =
             std::mem::replace(&mut self.handler_deps, handler_deps);
+        let saved_dep_names = std::mem::replace(&mut self.handler_dep_names, dep_names);
         let saved_spawns = std::mem::replace(&mut self.handler_spawns, spawns);
         let saved_own_handler = std::mem::replace(&mut self.own_handler, Some(h));
         let owner = self.name_key(h.name.span).decl;
@@ -6627,6 +6693,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         for f in h.fns.iter().chain(h.init.iter()) {
             if iface {
+                self.record_head_ref(f);
                 self.reject_member_effects(f, "handler member functions");
                 // [actor-send-fn] A handler's `send fn` answers
                 // nothing, exactly as the effect's declaration does.
@@ -6701,6 +6768,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             } else {
                 Vec::new()
             };
+            let saved_facade_names = if facade {
+                std::mem::take(&mut self.handler_dep_names)
+            } else {
+                Vec::new()
+            };
             let member_state: &[ast::FieldDecl] =
                 if facade { &[] } else { &h.state };
             // [linear-group] A handler member
@@ -6747,9 +6819,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.confined_state = saved_confined;
             if facade {
                 self.handler_deps = saved_facade_deps;
+                self.handler_dep_names = saved_facade_names;
             }
         }
         self.handler_deps = saved_deps;
+        self.handler_dep_names = saved_dep_names;
         self.handler_spawns = saved_spawns;
         self.own_handler = saved_own_handler;
         self.actor_owner = saved_owner;
@@ -6916,6 +6990,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         self.out.handler_shapes.insert(self.name_key(h.name.span), shape);
         let binder = Binder::Dep(self.name_key(h.name.span));
+        let dep_names: Vec<(String, Ty)> =
+            dep_list.iter().filter_map(|e| e.name.as_ref().map(|n| (n.clone(), e.ty.clone()))).collect();
         let deps: Vec<EffectAvail> = dep_list
             .into_iter()
             .map(|e| EffectAvail { ty: e.ty, binder, declared: true, claims: e.claims })
@@ -6934,7 +7010,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // send members and the state form the servant; the sync
         // members form the façade.
         let mixed = self.handler_is_mixed(h);
-        HandlerSig { of_tys, deps, spawns, mixed, not_mut_reported: HashSet::new() }
+        HandlerSig { of_tys, deps, dep_names, spawns, mixed, not_mut_reported: HashSet::new() }
     }
 
 
@@ -6956,6 +7032,22 @@ impl<'p, 'r> Checker<'p, 'r> {
                         &p.name.name,
                     ),
                 );
+            }
+        }
+        // [handler-dep-name] A dependency's name is one more name a member
+        // body reads bare.
+        for n in h.effect_names.iter().flatten() {
+            let clash = if h.params.iter().any(|c| c.name.name == n.name) {
+                Some("constructor parameter")
+            } else if h.state.iter().any(|s| s.name.name == n.name) {
+                Some("state field")
+            } else if h.fns.iter().chain(h.init.iter()).any(|f| f.params.iter().any(|p| p.name.name == n.name)) {
+                Some("member parameter")
+            } else {
+                None
+            };
+            if let Some(what) = clash {
+                self.error(n.span, messages::handler_dep_name_clash(&n.name, &h.name.name, &what));
             }
         }
         for f in h.fns.iter().chain(h.init.iter()) {
@@ -7250,7 +7342,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if decl.subject == QualSubject::Provenance {
                         continue; // [platform-check] trusted (D7)
                     }
-                    let qualifies = decl.fns.iter().find(|f| f.name.name == "qualifies");
+                    let qualifies = decl.qualifies.as_ref();
                     match qualifies {
                         // [col-nonempty] An implicit (`NonEmpty`'s `?size`) has
                         // no resolution at a host boundary either.
@@ -7445,119 +7537,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         Some(crate::abi::BoundaryCheck::Wire { allow, ty: ty.strip_quals().clone() })
     }
 
-    /// [fn-overload-return] Overloads with identical parameter types are told
-    /// apart by their return types alone, so two return types one of which is
-    /// a subtype of the other are refused (R-2, user decision 2026-10-20): an
-    /// expected `Int?` would fit both `-> Int` and `-> Int?`, and the pair
-    /// reads as a mistake.
-    fn check_return_overloads(&mut self, module: &'p Module) {
-        let mut groups: Vec<((String, Vec<String>), Vec<&'p FnDecl>)> = Vec::new();
-        for item in &module.items {
-            let Item::Fn(f) = item else { continue };
-            let generics: Vec<&str> = f.generics.iter().map(|g| g.name.as_str()).collect();
-            let key = (f.name.name.clone(), crate::refine::param_type_signature(&f.params, &generics));
-            match groups.iter_mut().find(|(k, _)| *k == key) {
-                Some((_, fns)) => fns.push(f),
-                None => groups.push((key, vec![f])),
-            }
-        }
-        for (_, fns) in groups.into_iter().filter(|(_, fns)| fns.len() > 1) {
-            let rets: Vec<Ty> = fns
-                .iter()
-                .map(|f| {
-                    let saved = self.enter_generics(&f.generics);
-                    let t = f.return_type.as_ref().map(|t| self.lower_type(t)).unwrap_or_else(Ty::none);
-                    self.generics = saved;
-                    t
-                })
-                .collect();
-            for j in 1..fns.len() {
-                for i in 0..j {
-                    let (a, b) = (&rets[i], &rets[j]);
-                    if a == b || a.is_unknown() || b.is_unknown() {
-                        continue;
-                    }
-                    if crate::types::converts_into(a, b) || crate::types::converts_into(b, a) {
-                        self.error(
-                            fns[j].name.span,
-                            messages::fn_overload_return_overlap(
-                                &fns[j].name.name,
-                                &a,
-                                &b,
-                                &(if crate::types::converts_into(a, b) { b } else { a }),
-                            ),
-                        );
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
-    /// [fn-overload-same-union] One overload per union instance: two fns of a module whose parameters
-    /// agree at every position, where a position holding a named union (or a subset of its arms) agrees
-    /// with any other holding the same instance, are a duplicate. A literal union and its base (Q86) and
-    /// different instances of a generic union (Q87) are different positions; a payload is not its arm.
-    fn check_same_union_overloads(&mut self, module: &'p Module) {
-        #[derive(PartialEq)]
-        enum Position {
-            Union(bool, bool, Vec<Qual>, crate::union_model::Ceiling),
-            Other(String),
-        }
-        let mut seen: Vec<(&'p FnDecl, Vec<Position>, Vec<String>)> = Vec::new();
-        for item in &module.items {
-            let Item::Fn(f) = item else { continue };
-            let mut generics: Vec<&str> = f.generics.iter().map(|g| g.name.as_str()).collect();
-            for (g, _) in &f.generic_canbe {
-                if !generics.contains(&g.name.as_str()) {
-                    generics.push(g.name.as_str());
-                }
-            }
-            let written = crate::refine::param_type_signature(&f.params, &generics);
-            let saved = self.enter_generics(&f.generics);
-            let positions: Vec<Position> = f
-                .params
-                .iter()
-                .zip(&written)
-                .map(|(p, text)| {
-                    let ty = self.lower_type(&p.ty);
-                    let quals = match &ty {
-                        Ty::Qualified { quals, .. } => quals.clone(),
-                        _ => Vec::new(),
-                    };
-                    // `Option.Some Int` is written as a tag over its payload; it is the
-                    // `Some` arm of `Int?`.
-                    let ty = match ty.strip_quals() {
-                        Ty::Tagged { tag, payload } if tag == known::SOME_TAG => Ty::optional((**payload).clone()),
-                        _ => ty,
-                    };
-                    match ty.strip_quals() {
-                        Ty::Subset { ceiling, .. } if !ceiling.key.starts_with(crate::types::LITERAL_CEILING) => {
-                            Position::Union(p.variadic, p.implicit, quals, ceiling.plain())
-                        }
-                        _ => Position::Other(text.clone()),
-                    }
-                })
-                .collect();
-            self.generics = saved;
-            if let Some((_, _, first)) = seen
-                .iter()
-                .find(|(g, ps, w)| g.name.name == f.name.name && *ps == positions && *w != written)
-            {
-                let (shown, first_shown) = (written.join(", "), first.join(", "));
-                self.error(f.name.span, messages::fn_overload_same_union(&f.name.name, &shown, &first_shown));
-                continue;
-            }
-            seen.push((f, positions, written));
-        }
-    }
-
     fn check_module(&mut self, module: &'p Module) {
         let (iface, body) = (self.pass.interface(), self.pass.body());
-        if iface {
-            self.check_return_overloads(module);
-            self.check_same_union_overloads(module);
-        }
         // [mod-use] The module's own bindings, checked as a `use` in a body
         // with nothing else in scope (no locals, no effects), so what they
         // construct can depend on nothing the module's functions could see.
@@ -7595,7 +7576,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Item::Handler(h) => h.fns.iter().chain(h.init.as_ref()).collect(),
                     Item::Effect(e) => e.fns.iter().filter(|f| !(e.is_actor && f.is_send)).collect(),
                     Item::Fns(g) => g.fns.iter().collect(),
-                    Item::Qualifier(q) => q.fns.iter().collect(),
+                    Item::Qualifier(q) => q.qualifies.iter().collect(),
                     _ => Vec::new(),
                 };
                 for f in fns {
@@ -7605,19 +7586,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                 }
-            }
-            // [fn-rename] Module-level renames are in force for the whole
-            // module, in every file of it — order-independent, like every
-            // other module-level declaration. Each is validated, and its new
-            // name recorded as a reference, in the file it is written in;
-            // every file takes the bindings, handed to its body pass
-            // (`put_iface`). Reported from every file, a mistake in one
-            // rename showed in the others at its own file's positions, and a
-            // file's rows held another file's spans (found 2026-10-20, by
-            // the check cache's differential [lsp-check-cache]).
-            for decl in self.scope.renames.clone() {
-                let own = module.items.iter().any(|i| matches!(i, Item::Rename(r) if std::ptr::eq(r, decl)));
-                self.declare_rename(decl, own);
             }
         }
         // [qual-identity] By key, and by the name written in this file (which
@@ -7642,6 +7610,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             .filter_map(|(i, _)| self.resolution.decls.item(self.file_idx, i))
             .filter_map(|id| self.symbols.key_of_id(id).map(str::to_string))
             .collect();
+        if iface {
+            self.check_constructors(module);
+        }
         for (item_idx, item) in module.items.iter().enumerate() {
             match item {
                 Item::Fn(f) => {
@@ -7789,7 +7760,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.in_comptime_decl = false;
                     }
                     self.decl_not_mut_generics = not_mut_names(&q.generic_not_canbe);
-                    for f in &q.fns {
+                    if let Some(f) = &q.qualifies {
                         self.check_fn(f, &[], &[]);
                     }
                     self.decl_not_mut_generics.clear();
@@ -8008,27 +7979,6 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [union-decl] The problems `ceiling::analyze` found in a declaration's arms.
     fn report_union_problems(&mut self, d: &crate::ceiling::Declared<'p>) {
         use crate::ceiling::Problem;
-        // [union-decl-namespace-name] A union named like a namespace of its module (`type Json =
-        // Json.Num | Json.Text` beside `namespace Json { struct Num … }`) is refused: its arms are
-        // tags (`type Json = Num Float | Text Str`).
-        let plain = crate::typekey::plain(d.key);
-        let prefix = format!("{plain}.");
-        let same_module = |k: &&str| self.symbols.key_modules.get(*k).is_some_and(|m| **m == d.module);
-        let mut members: Vec<&str> = self
-            .symbols
-            .structs
-            .keys()
-            .chain(self.symbols.type_aliases.keys())
-            .chain(self.symbols.effects.keys())
-            .chain(self.symbols.qualifiers.keys())
-            .copied()
-            .filter(|k| crate::typekey::plain(k).starts_with(&prefix) && same_module(k))
-            .map(crate::typekey::plain)
-            .collect();
-        if !members.is_empty() {
-            members.sort();
-            self.error(d.decl.name.span, messages::union_decl_namespace_name(plain, members[0]));
-        }
         for p in &d.problems {
             match p {
                 Problem::Untagged { span } => {
@@ -8336,13 +8286,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     _ => (false, false),
                 };
                 let mut found = false;
-                if let Some(entries) = scope.fns.get(member.name.name.as_str()) {
-                    for e in entries {
-                        // [fn-rename] A renamed overload answers to its new
-                        // name only, here as at a call (B1 census D9).
-                        if self.renamed_away(&member.name.name, e.key) {
-                            continue;
-                        }
+                let reached = scope.reach(member.name.name.as_str());
+                if !reached.is_empty() {
+                    for e in &reached {
                         let inner = self.enter_generics(&e.decl.generics);
                         // [proj-root-slot] Matched against the obligation's
                         // shape with its slots, which name the struct's roots.
@@ -8521,18 +8467,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.require_explicit(f, "intrinsic fn", true);
     }
 
-    /// [effect-member-unique] [effect-member-overload] A member name may recur
-    /// **within** its effect only as an *overload*: the parameter lists must
-    /// differ, exactly as for top-level fns [fn-overload] (§5.10.2 sub-question
-    /// A, user decision 2026-09-14 — phase 4's `Fs` declares `close(InStream)`
-    /// and `close(OutStream)`, and `position` twice). Two members with the same
-    /// name *and* the same parameter types are the old duplicate error.
+    /// [effect-member-unique] [fn-unique] A member name is unique **within**
+    /// its effect: the members are the functions of the effect's namespace, so
+    /// a second member of the name is an error whatever its parameters, and
+    /// one with the same parameter types is the older duplicate error.
     ///
-    /// Across effects the name may recur freely ([effect-member-overload], user
-    /// decision 2026-09-14, lifting the 2026-09-05 program-wide ban): a call
-    /// disambiguates by which effect has a handler in scope, or explicitly
-    /// with `member@Effect(…)` [effect-at] — the syntax whose absence was the
-    /// original ban's reason.
+    /// Across effects the name may recur ([effect-member-overload]): a call
+    /// disambiguates by which effect has a handler in scope, or explicitly by
+    /// the effect's name (`Fs.close(h)`) [effect-at].
     ///
     /// Signatures are compared as *lowered* types rather than as written text,
     /// so two spellings of one type (an alias, a differently-written generic
@@ -8565,6 +8507,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(
                     f.name.span,
                     messages::effect_member_unique_duplicate(&e.name.name, &f.name.name),
+                );
+            } else if let Some((_, first)) = seen.iter().find(|(name, _)| *name == f.name.name.as_str()).filter(|_| !f.is_send) {
+                // [fn-unique] An effect's members are the functions of its namespace.
+                let show = |ps: &[Ty]| ps.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(", ");
+                self.error(
+                    f.name.span,
+                    messages::fn_unique_duplicate_name(
+                        &f.name.name,
+                        &format!("{}({})", f.name.name, show(&params)),
+                        &format!("{}({})", f.name.name, show(first)),
+                        &format!("effect `{}`", e.name.name),
+                    ),
                 );
             }
             seen.push((f.name.name.as_str(), params));
@@ -10421,9 +10375,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .get(&Key::name_of(key))
             .cloned()
             .unwrap_or_default();
-        // A type-named constructor shows its readable type (`Mut Set`), not
-        // its canonical key (`Mut_Set`; ROADMAP 0ar).
-        let shown = decl.type_name.as_ref().map(|t| format!("{t}")).unwrap_or_else(|| decl.name.name.clone());
+        let shown = decl.name.name.clone();
         self.fill_implicits(
             &implicits,
             &shown,
@@ -11002,7 +10954,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [implicit-resolve] The candidates for an implicit position named
-    /// `name`: the visible fns of the name [fn-rename], and — unless the
+    /// `name`: the visible fns of the name, and — unless the
     /// position is a binder, whose fill is an identity a type carries and so
     /// a top-level fn [cmp-carry] — the available effects' members of it
     /// (R10 D3).
@@ -11714,12 +11666,52 @@ impl<'p, 'r> Checker<'p, 'r> {
         FnId::Named { name: decl.name.name.clone(), at, module, qualify }
     }
 
+    /// [path-slash] Reports `module/name` where no module this file can see
+    /// ends in `module`: a `/` between two names with no space is a module
+    /// path, so `total/count` is this error, and a division is `total / count`.
+    /// The leading-`/` selector and a template's site selector name no module.
+    fn no_such_module(&mut self, module: &[ast::Ident], name: &ast::Ident) -> bool {
+        if module.is_empty() || module.iter().any(|m| salvo_syntax::parser::is_own_selector(&m.name) || salvo_syntax::parser::is_site_selector(&m.name)) {
+            return false;
+        }
+        let wanted = module.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(".");
+        let own = self.own_module_text();
+        let known = ModulePath::text_matches_suffix(&own, &wanted)
+            || self.scope.modules.iter().any(|m| ModulePath::text_matches_suffix(&m.to_string(), &wanted))
+            || self.resolution.scopes.iter().flat_map(|s| s.modules.iter()).any(|m| ModulePath::text_matches_suffix(&m.to_string(), &wanted));
+        if known {
+            return false;
+        }
+        let span = module[0].span.to(name.span);
+        self.error(span, messages::path_slash_no_module(&wanted.replace('.', "/"), &name.name));
+        true
+    }
+
+    /// [path-slash] Reports `/name` where this module's top level declares no
+    /// `name`.
+    fn own_missing(&mut self, name: &ast::Ident) -> bool {
+        let own = self.own_module_text();
+        if !self.module_overloads(&name.name, &own).is_empty() {
+            return false;
+        }
+        self.error(name.span, messages::path_slash_own_no_fn(&name.name, &own));
+        true
+    }
+
+    /// [path-slash] The module a leading `/` names: the file's own.
+    fn own_module_text(&self) -> String {
+        self.files.get(self.file_idx).map(|f| f.module.to_string()).unwrap_or_default()
+    }
+
     /// [cmp-carry] The overloads of `name` its declaring `module` itself
     /// declares, seen from one of the module's own files.
     fn module_overloads(&self, name: &str, module: &str) -> Vec<crate::resolve::FnEntry<'p>> {
         let Some(file) = self.files.iter().position(|f| f.module.to_string() == module) else {
             return Vec::new();
         };
+        // The module's own declaration under exactly this full name: an
+        // identity is a declaration's own name, so no tail of another's is its
+        // candidate (and a leading `/` names a module's top level the same way).
         self.resolution.scopes[file]
             .fns
             .get(name)
@@ -11756,8 +11748,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         if !matches!(want.strip_quals(), Ty::Fn { .. }) {
             return Err(ImplicitMiss::Unknown);
         }
-        // [fn-rename] Only the overloads that still answer to this name —
-        // or, for an identity, the ones its declaring module declares.
+        // The overloads of this name — or, for an identity, the ones its
+        // declaring module declares.
         let pool = match module {
             Some(m) => self.module_overloads(name, m),
             None => self.overloads_of(name),
@@ -11816,6 +11808,31 @@ impl<'p, 'r> Checker<'p, 'r> {
         name: &str,
         entries: Vec<ValueCand<'p>>,
         want: &Ty,
+    ) -> Result<(ValueCand<'p>, FnFit), ImplicitMiss> {
+        self.select_fn_value_in(name, entries, want, false)
+    }
+
+    /// [fn-overload-ambiguous] [fn-value-select] The selection for a fn written
+    /// as a value (`apply_any(tag)`): where the position leaves a type
+    /// variable free, two candidates that fit and none more specific are the
+    /// ambiguity, not a pick. An implicit (`select_fn_value`) at a type not yet
+    /// inferred leaves that to the inference's own diagnostic
+    /// [type-unknown-lenient].
+    fn select_fn_value_by_name(
+        &mut self,
+        name: &str,
+        entries: Vec<ValueCand<'p>>,
+        want: &Ty,
+    ) -> Result<(ValueCand<'p>, FnFit), ImplicitMiss> {
+        self.select_fn_value_in(name, entries, want, true)
+    }
+
+    fn select_fn_value_in(
+        &mut self,
+        name: &str,
+        entries: Vec<ValueCand<'p>>,
+        want: &Ty,
+        by_name: bool,
     ) -> Result<(ValueCand<'p>, FnFit), ImplicitMiss> {
         // The best explanation of a candidate that did not fit, for the
         // diagnostic when nothing does. Ranked, because the *interesting*
@@ -11985,8 +12002,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             Some(ci) if classes[ci].1.len() == 1 => classes[ci].1[0],
             Some(ci) => return Err(ImplicitMiss::Ambiguous(self.shown_candidates(name, &hits, &classes[ci].1))),
             None => {
-                // [type-unknown-lenient] One mistake, one diagnostic.
-                if ty_mentions_unknown(want) && !self.strict_select {
+                // [type-unknown-lenient] One mistake, one diagnostic: an implicit
+                // at a type not yet inferred is the inference's to report. A fn
+                // written as a value is not: no single most specific candidate
+                // is an error [fn-overload-ambiguous], a free type variable in
+                // the position included.
+                if ty_mentions_unknown(want) && !self.strict_select && !by_name {
                     0
                 } else {
                     let all: Vec<usize> = (0..hits.len()).collect();
@@ -12005,14 +12026,21 @@ impl<'p, 'r> Checker<'p, 'r> {
         name: &str,
         hits: &[(ValueCand<'p>, FnFit)],
         which: &[usize],
-    ) -> Vec<(String, String)> {
-        let mut shown: Vec<(String, String)> = which
+    ) -> Vec<AmbiguousCand> {
+        let mut shown: Vec<AmbiguousCand> = which
             .iter()
             .map(|&i| {
                 let (cand, fit) = &hits[i];
                 let ps: Vec<String> = fit.patterns.iter().map(|p| p.to_string()).collect();
                 let origin = cand.origin();
-                (format!("`{name}({})` from `{origin}`", ps.join(", ")), origin)
+                // [fn-overload-ambiguous] A candidate is named by its full
+                // name, namespace included: `Int.tag`, not the `tag` that
+                // reached it.
+                let full = match cand {
+                    ValueCand::Fn(e) => e.decl.name.name.as_str(),
+                    ValueCand::Member(_) => name,
+                };
+                AmbiguousCand { shown: format!("`{full}({})` from `{origin}`", ps.join(", ")), origin, full: full.to_string() }
             })
             .collect();
         shown.sort();
@@ -12023,23 +12051,38 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [fn-overload-ambiguous] [implicit-resolve] How an implicit position no
     /// candidate wins is reported: the candidates, then the remedies an
     /// implicit has — the written override naming the place (`name =
-    /// name@module`, where the position can be written: `site_override`), or
-    /// `rename fn`.
-    fn implicit_ambiguity(name: &str, cands: &[(String, String)], site_override: Option<&str>) -> String {
-        let shown: Vec<&str> = cands.iter().map(|(s, _)| s.as_str()).collect();
-        let mut modules: Vec<&str> = cands.iter().map(|(_, m)| m.as_str()).collect();
+    /// module/name`, where the position can be written: `site_override`), or
+    /// a namespace of its own for one of them.
+    fn implicit_ambiguity(name: &str, cands: &[AmbiguousCand], site_override: Option<&str>) -> String {
+        let shown: Vec<&str> = cands.iter().map(|c| c.shown.as_str()).collect();
+        let mut modules: Vec<&str> = cands.iter().map(|c| c.origin.as_str()).collect();
         modules.sort();
         modules.dedup();
+        // [fn-overload-ambiguous] When a candidate is in a namespace the full
+        // names tell them apart, so they are the first thing to write.
+        let mut fulls: Vec<&str> = cands.iter().map(|c| c.full.as_str()).collect();
+        fulls.sort();
+        fulls.dedup();
+        let namespaced: Vec<&str> = fulls.iter().copied().filter(|f| f.contains('.')).collect();
+        if fulls.len() > 1 && !namespaced.is_empty() {
+            let one = if namespaced.len() == fulls.len() { "the one you mean" } else { "a namespaced one" };
+            return format!(
+                "{} all fit and none is more specific. Write the full name of {one} — {} — or annotate the position with the fn type you mean",
+                shown.join(", "),
+                namespaced.iter().map(|f| format!("`{f}`")).collect::<Vec<_>>().join(" or "),
+            );
+        }
         let pick = match site_override {
             Some(form) if modules.len() > 1 => {
-                let forms: Vec<String> = modules.iter().map(|m| form.replace("{m}", m)).collect();
+                let forms: Vec<String> = modules.iter().map(|m| form.replace("{m}", &m.replace('.', "/"))).collect();
                 format!("Name the one you mean — {} — or give", forms.join(" or "))
             }
             _ => "Give".to_string(),
         };
+        let _ = name;
         format!(
-            "{} all fit and none is more specific. {pick} one its own name with \
-             `rename fn <new> = {name}(...)`",
+            "{} all fit and none is more specific. {pick} one a namespace of its own, \
+             written in its full name",
             shown.join(", "),
         )
     }
@@ -12077,17 +12120,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 module: None,
                 qualify: false,
             })),
-            Expr::EffectScoped {
-                base: None,
-                name,
-                effect,
-                ..
-            } => Some(FnId::Named {
-                name: name.name.clone(),
-                at: Some(effect.name.clone()),
-                module: None,
-                qualify: false,
-            }),
+            // [fn-reach] A namespaced fn written in full (`Person.rank`).
+            Expr::Field { base, field, grouped, .. } if self.namespaced_fn_path(base, field, *grouped).is_some() => {
+                let flat = self.namespaced_fn_path(base, field, *grouped)?;
+                Some(resolved(self, field.span).unwrap_or_else(|| FnId::named(flat)))
+            }
             // [over-fn-value] A lambda, so no identity either: the remedy
             // is a named fn whose body is the `over` call.
             Expr::OverFn { span, .. } => {
@@ -12137,20 +12174,196 @@ impl<'p, 'r> Checker<'p, 'r> {
         fit.ty
     }
 
+    /// [fn-reach] The effect `e` names when `e.field` is a call or value of
+    /// one of its members: an effect is the namespace of its members.
+    fn effect_namespace(&self, e: &Ident, field: &Ident) -> Option<&'p EffectDecl> {
+        self.effect_of_path(e, field).filter(|decl| !crate::effect_members_named(decl, &field.name).is_empty())
+    }
+
+    /// [fn-reach] The effect `e` names when `e.field` has the shape of one of
+    /// its members: a lowercase name after an effect that is no local's.
+    fn effect_of_path(&self, e: &Ident, field: &Ident) -> Option<&'p EffectDecl> {
+        if !field.name.starts_with(|c: char| c.is_lowercase()) || self.lookup(&e.name).is_some() {
+            return None;
+        }
+        self.scope.effects.get(e.name.as_str()).copied()
+    }
+
+    /// [fn-reach] The full name of the namespaced fn `base.field` writes as a
+    /// value: a path of capitalized segments and a lowercase last one, no
+    /// local in the way, and a fn in scope whose full name ends in it.
+    fn namespaced_fn_path(&self, base: &Expr, field: &Ident, grouped: bool) -> Option<String> {
+        if grouped || !field.name.starts_with(|c: char| c.is_lowercase()) {
+            return None;
+        }
+        let ns = namespace_path_of(base)?;
+        let root = ns.split('.').next().unwrap_or(&ns);
+        if self.lookup(root).is_some() {
+            return None;
+        }
+        let flat = format!("{ns}.{}", field.name);
+        self.scope.reaches(&flat).then_some(flat)
+    }
+
+    /// [lsp-definition] The written head of a dotted declaration name (`Ask` of `fn Ask.arrived`,
+    /// `Idx` of `fn Idx.get`) refers to what it names; the whole head, `A.B`, by its first segment.
+    fn record_head_ref(&mut self, f: &FnDecl) {
+        let Some((head, _)) = f.name.name.rsplit_once('.') else { return };
+        if !f.name.span.is_written() || self.judging_annotation {
+            return;
+        }
+        let first = head.split('.').next().unwrap_or(head);
+        let Some(site) = self.scope.def_sites.get(first).copied() else { return };
+        if self.out.refs.contains_key(&self.key(f.name.span)) {
+            return;
+        }
+        self.record_ref(f.name.span, Ref::Head { head: site, back: head.len() as u32 + 1, len: first.len() as u32 });
+    }
+
+    /// [lsp-definition] A handler's own member written at `written` (`k`, or `Ask.arrived` of a
+    /// self-send or a `replyto`) refers to the method `target`: the member part to its name, the
+    /// effect part, when written, to the effect.
+    fn record_member_ref(&mut self, written: &Ident, target: &FnDecl) {
+        if !target.name.span.is_written() || !written.span.is_written() {
+            return;
+        }
+        let site = DefSite { file: self.file_idx, span: target.name.span };
+        match written.name.rsplit_once('.') {
+            Some((effect, member)) => {
+                let first = effect.split('.').next().unwrap_or(effect);
+                let head = self.scope.def_sites.get(first).copied();
+                let member_at = (written.name.len() - member.len()) as u32;
+                let r = match head {
+                    Some(head) => Ref::Dotted { head, head_len: first.len() as u32, member_at, tail: site },
+                    // Without the head's site the whole span would be the member's: refer only to the member.
+                    None => Ref::Dotted { head: site, head_len: 0, member_at, tail: site },
+                };
+                self.record_ref(written.span, r);
+            }
+            None => self.record_ref(written.span, Ref::Def(site)),
+        }
+    }
+
+    /// [lsp-definition] [fn-reach] The namespace a full name is written through (`Shapes.Pool` of
+    /// `Shapes.Pool.new`) refers to its declarations, each segment by its own name or by the path
+    /// to it, so go-to-definition, hover and rename reach the type or namespace.
+    fn record_namespace_refs(&mut self, base: &Expr) {
+        fn walk(this: &mut Checker<'_, '_>, e: &Expr) -> String {
+            match e {
+                Expr::Ident(id) => {
+                    this.record_def_ref(id.span, &id.name);
+                    id.name.clone()
+                }
+                Expr::Field { base, field, .. } => {
+                    let head = walk(this, base);
+                    let path = format!("{head}.{}", field.name);
+                    if this.scope.def_sites.contains_key(path.as_str()) {
+                        this.record_def_ref(field.span, &path);
+                    } else {
+                        this.record_def_ref(field.span, &field.name);
+                    }
+                    path
+                }
+                _ => String::new(),
+            }
+        }
+        walk(self, base);
+    }
+
+    /// [fn-reach] `Idx.get`, `Person.cmp`, `Net.close` written as a value.
+    fn namespace_member_value(&mut self, base: &'p Expr, field: &'p Ident, grouped: bool, expected: Option<&Ty>) -> Option<Ty> {
+        if let (Expr::Ident(e), false) = (base, grouped) {
+            if let Some(decl) = self.effect_namespace(e, field) {
+                self.record_def_ref(e.span, &e.name);
+                return Some(self.effect_member_value(field, &decl.name.name, false, expected));
+            }
+        }
+        let flat = self.namespaced_fn_path(base, field, grouped)?;
+        self.record_namespace_refs(base);
+        self.written_fns = None;
+        Some(self.fn_value_by_name(&flat, field.span, None, expected))
+    }
+
+    /// [effect-at] [fn-value] An effect's member written as a value
+    /// (`close@Net`, `Net.close`): at a fn-typed position, the members of that
+    /// name of the effect's instances in scope, selected by the call's rule at
+    /// the position's type and passed as a closure over the instance. Detached
+    /// from a position there is no instance to close over.
+    fn effect_member_value(&mut self, name: &'p Ident, effect: &str, receiver_written: bool, expected: Option<&Ty>) -> Ty {
+        if !receiver_written {
+            if let Some(want) = expected.filter(|t| matches!(t.strip_quals(), Ty::Fn { .. })) {
+                let cands: Vec<ValueCand<'p>> = self
+                    .available_members(&name.name)
+                    .into_iter()
+                    .filter(|m| m.effect.name.name == effect)
+                    .map(ValueCand::Member)
+                    .collect();
+                if !cands.is_empty() {
+                    self.record_def_ref(name.span, &name.name);
+                    let want = want.clone();
+                    match self.select_fn_value_by_name(&name.name, cands, &want) {
+                        Ok((ValueCand::Member(m), fit)) => {
+                            return self.member_as_value(&name.name, name.span, m, fit, &want);
+                        }
+                        Ok(_) => {}
+                        Err(ImplicitMiss::Ambiguous(c)) => {
+                            let text = Self::implicit_ambiguity(&name.name, &c, None);
+                            self.error(
+                                name.span,
+                                messages::effect_at_value_ambiguous(
+                                    &name.name,
+                                    &effect,
+                                    &want,
+                                    &text,
+                                ),
+                            );
+                            return Ty::Unknown;
+                        }
+                        Err(ImplicitMiss::NearMiss(reason)) => {
+                            self.error(
+                                name.span,
+                                messages::effect_at_value_near_miss(
+                                    &name.name,
+                                    &effect,
+                                    &want,
+                                    &reason,
+                                ),
+                            );
+                            return Ty::Unknown;
+                        }
+                        Err(_) => {
+                            self.error(
+                                name.span,
+                                messages::effect_at_value_no_fit(
+                                    &name.name,
+                                    &effect,
+                                    &want,
+                                ),
+                            );
+                            return Ty::Unknown;
+                        }
+                    }
+                }
+            }
+        }
+        self.error(name.span, messages::effect_at_value_not_expected(&name.name, &effect));
+        Ty::Unknown
+    }
+
     /// [fn-value-select] A function passed **by name** (`apply(describe, x)`),
     /// with an optional `@module` (or `@Type`) selector. Selection is a
     /// call's [fn-overload-scope]: `@` first, then every visible overload
     /// competes at the **expected fn type** in place of an argument list
     /// ([`Self::select_fn_value`], shared with implicit resolution) — the
     /// most specific signature wins, whatever rung brought it into scope, and
-    /// no single winner is an ambiguity naming `name@module` and `rename`
+    /// no single winner is an ambiguity naming `module/name`
     /// (user decisions 2026-09-07 and 2026-10-14; until 2026-10-14 the most
     /// specific rung with a candidate won first, so `apply(tag, 1)` took a
     /// module's `tag<T>` where `tag(1)` ranks an imported `tag(Int)` above it).
     ///
     /// With no expected fn type there is nothing to fit, so a single
-    /// candidate is taken and an overloaded name is an error naming the two
-    /// remedies — an annotation, or `rename`.
+    /// candidate is taken and an overloaded name is an error naming the
+    /// remedy: an annotation.
     fn fn_value_by_name(
         &mut self,
         name: &str,
@@ -12190,10 +12403,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(name_span, messages::actor_free_send_fn_not_a_value(&name));
             return Ty::Unknown;
         }
-        // `@module` (or `@Type`) first, exactly as in a call.
+        // A written module first, exactly as in a call.
         let mut pool: Vec<crate::resolve::FnEntry<'p>> = entries;
         if let Some(sel) = at {
             let wanted = sel.render();
+            let own = self.own_module_text();
             let named: Vec<crate::resolve::FnEntry<'p>> = pool
                 .iter()
                 .copied()
@@ -12201,17 +12415,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Selector::Module(_) => {
                         ModulePath::text_matches_suffix(&e.module.to_string(), &wanted)
                     }
-                    // [fn-attached] `cmp@Person` as a *value*, which is what
-                    // `cmp = cmp@Person` writes [implicit-override]: the
-                    // candidates are the fns `@`-scoped to that type. Value
-                    // position is where this selector differs from
-                    // [effect-at]'s, which is a call form only — it follows the
-                    // *module* precedent (`describe@main`) instead.
-                    Selector::Type(_) => {
-                        self.attached_to(e.key, e.decl).as_deref() == Some(wanted.as_str())
-                    }
                     // A member is not a declaration a value names this way.
                     Selector::Effect(_) => false,
+                    // [path-slash] `/cmp`: the own module's `cmp`, by its full name.
+                    Selector::Own => e.module.to_string() == own && e.decl.name.name == name,
                 })
                 .collect();
             // [mod-suffix] A suffix fitting two modules is refused, as at a call.
@@ -12248,7 +12455,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     name_span,
                     match sel {
                         Selector::Module(_) => messages::fn_overload_at_no_fn_in_module(&name, &wanted),
-                        Selector::Type(_) | Selector::Effect(_) => messages::fn_attached_no_fn_on_type(&name, &wanted),
+                        Selector::Effect(_) => messages::fn_attached_no_fn_on_type(&name, &wanted),
+                        Selector::Own => messages::path_slash_own_no_fn(&name, &own),
                     },
                 );
                 return Ty::Unknown;
@@ -12266,7 +12474,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .map(ValueCand::Fn)
                 .chain(members.iter().cloned().map(ValueCand::Member))
                 .collect();
-            match self.select_fn_value(name, cands, w) {
+            match self.select_fn_value_by_name(name, cands, w) {
                 Ok((ValueCand::Member(m), fit)) => return self.member_as_value(name, name_span, m, fit, w),
                 // The fn won: the rest is a fn's, below.
                 Ok((ValueCand::Fn(entry), _)) => pool = vec![entry],
@@ -12276,7 +12484,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         messages::fn_value_select_ambiguous(
                             &name,
                             &w,
-                            &Self::implicit_ambiguity(name, &cands, Some(&format!("`{name}@{{m}}`"))),
+                            &Self::implicit_ambiguity(name, &cands, Some(&format!("`{{m}}/{name}`"))),
                         ),
                     );
                     return Ty::Unknown;
@@ -12523,19 +12731,27 @@ impl<'p, 'r> Checker<'p, 'r> {
             return Ok(pool[0]);
         }
         let Some(want) = expected.filter(|t| matches!(t.strip_quals(), Ty::Fn { .. })) else {
-            let mut shown: Vec<String> = pool.iter().map(|e| format!("`{}`", self.fn_value_ty(e.key, e.decl))).collect();
+            // [fn-overload-ambiguous] Named by full name, so two candidates
+            // of one type are told apart.
+            let mut shown: Vec<String> = pool
+                .iter()
+                .map(|e| match e.decl.name.name.contains('.') || pool.iter().any(|o| o.decl.name.name.contains('.')) {
+                    true => format!("`{}`: `{}`", e.decl.name.name, self.fn_value_ty(e.key, e.decl)),
+                    false => format!("`{}`", self.fn_value_ty(e.key, e.decl)),
+                })
+                .collect();
             shown.sort();
             shown.dedup();
             return Err(messages::fn_value_select_overloaded(&name, &shown.join(", ")));
         };
-        match self.select_fn_value(name, pool.iter().copied().map(ValueCand::Fn).collect(), want) {
+        match self.select_fn_value_by_name(name, pool.iter().copied().map(ValueCand::Fn).collect(), want) {
             Ok((ValueCand::Fn(entry), _)) => Ok(entry),
             // Only fns are passed here.
             Ok((ValueCand::Member(_), _)) => unreachable!("choose_by_name is given fns only"),
             Err(ImplicitMiss::Ambiguous(cands)) => Err(messages::fn_value_select_ambiguous(
                 &name,
                 &want,
-                &Self::implicit_ambiguity(name, &cands, Some(&format!("`{name}@{{m}}`"))),
+                &Self::implicit_ambiguity(name, &cands, Some(&format!("`{{m}}/{name}`"))),
             )),
             Err(_) => {
                 // None of them fits — which is a *mismatch*, not an
@@ -12558,127 +12774,18 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [fn-rename] Brings a `rename fn` into force: resolves the overload it
-    /// names, checks the new name is free, and records the binding.
-    ///
-    /// The overload is matched by parameter names and types, positionally for
-    /// type parameters — the same match a `refn` uses [qual-refn-match], so a
-    /// std rename surfaces as a diagnostic here rather than as a rename that
-    /// silently stops applying.
-    ///
-    /// [lsp-check-cache] `own`: the rename is written in this file. One
-    /// written in another file of the module binds here too, but is checked
-    /// and referenced only in its own file, where its spans are.
-    fn declare_rename(&mut self, decl: &'p ast::RenameDecl, own: bool) {
-        // The rename's own type parameters are in scope for its parameter
-        // list, exactly as a `refn`'s are [qual-refn-match].
-        if own {
-            let saved = self.enter_generics(&decl.generics);
-            for p in &decl.params {
-                self.validate_type(&p.ty);
-            }
-            self.generics = saved;
-        }
-        let new_name = decl.name.name.as_str();
-        // The new name must be free: a rename exists to remove an ambiguity,
-        // so adding one to an existing name would defeat it.
-        if self.scope.fns.contains_key(new_name) {
-            self.error_if(
-                own,
-                decl.name.span,
-                messages::fn_rename_name_is_fn(&new_name, &decl.target.name),
-            );
-            return;
-        }
-        if self.scope.effect_members.contains_key(new_name) {
-            self.error_if(own, decl.name.span, messages::fn_rename_name_is_member(&new_name));
-            return;
-        }
-        if let Some(prev) = self.renames.iter().find(|r| r.new_name == new_name) {
-            let prev_span = prev.span;
-            self.error_if(
-                own,
-                decl.name.span,
-                messages::fn_rename_name_taken(&new_name, &prev_span.start, &prev_span.end),
-            );
-            return;
-        }
-        let saved = self.enter_generics(&decl.generics);
-        let matched = crate::refine::match_overload(
-            self.scope,
-            &decl.target.name,
-            &decl.generics,
-            &decl.params,
-        );
-        self.generics = saved;
-        match matched {
-            Ok(entry) => {
-                // [lsp-definition] The new name points at the declaration it
-                // renames, so go-to-definition works through it.
-                if own {
-                    self.out.fn_refs.insert(self.key(decl.name.span), entry.key);
-                }
-                self.renames.push(RenameBinding {
-                    new_name: new_name.to_string(),
-                    target: decl.target.name.clone(),
-                    entry,
-                    span: decl.span,
-                });
-            }
-            Err(shapes) if shapes.is_empty() => self.error_if(
-                own,
-                decl.target.span,
-                messages::fn_rename_no_target(&decl.target.name),
-            ),
-            Err(shapes) => self.error_if(
-                own,
-                decl.target.span,
-                messages::fn_rename_no_overload(&decl.target.name, &shapes.join(", ")),
-            ),
-        }
-    }
-
-    /// [fn-rename] The overload a *renamed* name means, if `name` is one.
-    fn renamed(&self, name: &str) -> Option<crate::resolve::FnEntry<'p>> {
-        self.renames
-            .iter()
-            .rev()
-            .find(|r| r.new_name == name)
-            .map(|r| r.entry)
-    }
-
-    /// [fn-rename] Whether this overload has been renamed away from `name` —
-    /// "*only* the new name is valid for that variant".
-    fn renamed_away(&self, name: &str, key: DeclId) -> bool {
-        self.renames
-            .iter()
-            .any(|r| r.target == name && r.entry.key == key)
-    }
-
-    /// [fn-rename] The overloads of `name` that still answer to it, in scope
-    /// order — the candidate set every resolution path starts from.
+    /// [fn-reach] The overloads of `name` the written name reaches, in scope
+    /// order: the ones declared under it and the namespaced ones it is a
+    /// trailing part of — the candidate set every resolution path starts from.
     fn overloads_of(&self, name: &str) -> Vec<crate::resolve::FnEntry<'p>> {
-        if let Some(entry) = self.renamed(name) {
-            return vec![entry];
-        }
-        self.scope
-            .fns
-            .get(name)
-            .map(|entries| {
-                entries
-                    .iter()
-                    .copied()
-                    .filter(|e| !self.renamed_away(name, e.key))
-                    .collect()
-            })
-            .unwrap_or_default()
+        self.scope.reach(name)
     }
 
     /// [comptime-hygiene] The overloads of `name` in `scope` — a template's
     /// file, for a name of the template's own text — or, with none, here.
     fn overloads_in(&self, scope: Option<&ModuleScope<'p>>, name: &str) -> Vec<crate::resolve::FnEntry<'p>> {
         match scope {
-            Some(s) => s.fns.get(name).cloned().unwrap_or_default(),
+            Some(s) => s.reach(name),
             None => self.overloads_of(name),
         }
     }
@@ -12693,17 +12800,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         (f as usize != self.file_idx).then(|| &self.resolution.scopes[f as usize])
     }
 
-    /// [fn-attached] Whether a capitalized name in scope is a **type** — a
-    /// struct, an `intrinsic type` or an alias — which is what tells a
-    /// `name@Thing` selector apart from [effect-at]'s.
-    fn names_a_type(&self, name: &str) -> bool {
-        self.scope.structs.contains_key(name)
-            || self.scope.opaque_types.contains_key(name)
-            || self.scope.type_aliases.contains_key(name)
-    }
-
-    /// [fn-rename] Whether anything answers to this name — a declared
-    /// overload that has not been renamed away, or a rename itself.
+    /// Whether anything answers to this name: a declared overload.
     fn has_callable(&self, name: &str) -> bool {
         !self.overloads_of(name).is_empty()
     }
@@ -12781,6 +12878,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut pool: Vec<usize> = (0..viable.len()).collect();
         if let Some(sel) = at {
             let wanted = sel.render();
+            let own = self.own_module_text();
             let selected: Vec<usize> = pool
                 .iter()
                 .copied()
@@ -12788,15 +12886,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Selector::Module(_) => {
                         ModulePath::text_matches_suffix(&viable[i].module, &wanted)
                     }
-                    // [fn-attached] Only the canonicals of that type.
-                    Selector::Type(_) => viable[i]
-                        .key
-                        .is_some_and(|k| {
-                            self.attached_to(k, viable[i].decl).as_deref()
-                                == Some(wanted.as_str())
-                        }),
                     // [effect-at] Only that effect's members.
                     Selector::Effect(e) => viable[i].effect.is_some_and(|ve| std::ptr::eq(ve, e)),
+                    // [path-slash] `/cmp`: the own module's declaration of
+                    // exactly that name.
+                    Selector::Own => viable[i].module == own && viable[i].decl.name.name == name,
                 })
                 .collect();
             // [mod-suffix] A suffix that fits two modules is refused rather than
@@ -12838,11 +12932,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                             ),
                         );
                     }
-                    Selector::Type(_) => self.error(
-                        span,
-                        messages::fn_attached_no_fit_on_type(&name, &wanted, &shown_args()),
-                    ),
                     Selector::Effect(_) => self.error(span, messages::effect_at_no_member(&wanted, &name)),
+                    Selector::Own => self.error(span, messages::path_slash_own_no_fn(&name, &own)),
                 }
                 return None;
             }
@@ -12964,7 +13055,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .unqualified_winner(viable)
                     .is_some_and(|un| std::ptr::eq(viable[un].decl, viable[winner].decl))
             {
-                let written = written.iter().map(|i| i.name.as_str()).collect::<Vec<_>>().join(".");
+                let written = written.iter().map(|i| i.name.as_str()).collect::<Vec<_>>().join("/");
                 self.warn(
                     span,
                     messages::fn_overload_at_not_needed(&written, &name, &shown_args()),
@@ -13053,7 +13144,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .map(|&i| {
                 format!(
                     "{} from `{}`",
-                    Self::render_signature(name, &viable[i]),
+                    Self::render_signature(&viable[i].decl.name.name, &viable[i]),
                     viable[i].module
                 )
             })
@@ -13067,30 +13158,38 @@ impl<'p, 'r> Checker<'p, 'r> {
         // Several places, one name: naming the place is the remedy.
         // One place with several unrankable overloads: only a name of
         // its own can separate them.
-        // [effect-member-overload] A member has no `rename fn`: the selector
-        // naming its effect is the way to it.
+        // [effect-member-overload] A member is named by its effect.
         let member = pool.iter().any(|&i| viable[i].effect.is_some());
-        let remedy = if places.len() > 1 {
+        // [fn-overload-ambiguous] Candidates in namespaces: the full name is
+        // the first thing to write.
+        let mut fulls: Vec<&str> = pool.iter().map(|&i| viable[i].decl.name.name.as_str()).collect();
+        fulls.sort();
+        fulls.dedup();
+        let namespaced: Vec<&str> = fulls.iter().copied().filter(|n| n.contains('.')).collect();
+        let remedy = if fulls.len() > 1 && !namespaced.is_empty() && !member {
+            let one = if namespaced.len() == fulls.len() { "the one you mean" } else { "a namespaced one" };
+            format!(
+                "Write the full name of {one} — {} — or narrow an argument",
+                namespaced.iter().map(|f| format!("`{f}`")).collect::<Vec<_>>().join(" or ")
+            )
+        } else if places.len() > 1 {
             let forms: Vec<String> = places
                 .iter()
-                .map(|m| format!("`{name}@{m}(...)`"))
+                .map(|m| format!("`{}/{name}(...)`", m.replace('.', "/")))
                 .collect();
             if member {
                 format!("Name the one you mean — {} — or narrow an argument", forms.join(" or "))
             } else {
                 format!(
                     "Name the one you mean — {} — or narrow an argument, or give \
-                     one its own name with `rename fn <new> = {name}(...)`",
+                     one a namespace of its own",
                     forms.join(" or ")
                 )
             }
         } else if member {
             "Narrow an argument".to_string()
         } else {
-            format!(
-                "Narrow an argument, or give one overload its own name with \
-                 `rename fn <new> = {name}(...)`"
-            )
+            "Narrow an argument, or give one overload a namespace of its own".to_string()
         };
         self.error(
             span,
@@ -13249,15 +13348,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         crate::types::most_specific(&ranks).and_then(|i| (classes[i].len() == 1).then(|| classes[i][0]))
     }
 
-    /// [fn-attached] The type a function is **declared on**, by either route:
-    /// written inside the struct's body (the AST carries it, set when the fn was
-    /// hoisted) or the file's fulfilment of one of the struct's obligations
-    /// (resolution worked that out, since the import rule needs it).
-    fn attached_to(&self, key: DeclId, decl: &FnDecl) -> Option<String> {
-        decl.scoped_to
-            .as_ref()
-            .map(|t| t.name.clone())
-            .or_else(|| self.resolution.attached.get(&key).cloned())
+    /// [fn-attached] The type a function is **declared on**: the file's
+    /// fulfilment of one of the type's obligations (resolution worked that
+    /// out, since the import rule needs it).
+    fn attached_to(&self, key: DeclId, _decl: &FnDecl) -> Option<String> {
+        self.resolution.attached.get(&key).cloned()
     }
 
     /// How a candidate reads in a diagnostic: `name(ParamTy, ParamTy)`, from
@@ -14119,12 +14214,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                         selected = Some(module.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join("."));
                         name.name.clone()
                     }
-                    // `cmp@Person`, parsed as an effect selector; a member
-                    // teaches nothing here, so only an attached fn can.
-                    Expr::EffectScoped { base: None, name, effect, .. } => {
-                        selected = Some(effect.name.clone());
-                        name.name.clone()
-                    }
                     _ => continue,
                 },
                 None => imp.name.clone(),
@@ -14493,12 +14582,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let mut ret_refused = self.out.errors.len() > errors_before;
         let not_mut_reported = self.check_not_mut_sig(f, self.own_handler.is_none());
-        // [fn-type-named] Rule (c): a type-named fn must return a value whose
-        // type has the named base AND at least the named qualifiers (extra
-        // qualifiers allowed). Checked with the fn's generics in scope.
-        if f.type_name.is_some() {
-            self.check_type_named_fn(f);
-        }
         if f.constructs.is_some() {
             self.check_constructor_sig(f);
         }
@@ -14977,13 +15060,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// signature's (`fn_interface`).
     fn check_written_lends_against_body(&mut self, f: &'p FnDecl, body: &'p Block) {
         let Some(declared) = crate::lends::declared_lends(f) else { return };
-        let scope_fns = &self.scope.fns;
-        let lookup = |name: &str| -> Vec<&'p FnDecl> {
-            scope_fns
-                .get(name)
-                .map(|v| v.iter().map(|e| e.decl).collect())
-                .unwrap_or_default()
-        };
+        let scope_fns = self.scope;
+        let lookup = |name: &str| -> Vec<&'p FnDecl> { scope_fns.reach(name).iter().map(|e| e.decl).collect() };
         let mut env = crate::lends::LendsEnv {
             structs: &self.scope.structs,
             fns: &lookup,
@@ -15974,7 +16052,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         } else {
             self.lower_claims(claims, &ty)
         };
-        out.push(ListedEffect { ty, claims, span: site, origin });
+        out.push(ListedEffect { ty, claims, span: site, origin, name: None });
     }
 
     /// [effect-prereq] Adds, transitively, what the listed effects imply.
@@ -15987,7 +16065,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             i += 1;
             for (implied, by) in self.prerequisites_of(&ty) {
                 if !out.iter().any(|e| e.ty == implied) {
-                    out.push(ListedEffect { ty: implied, claims: Vec::new(), span, origin: EffectOrigin::Prereq(by) });
+                    out.push(ListedEffect { ty: implied, claims: Vec::new(), span, origin: EffectOrigin::Prereq(by), name: None });
                 }
             }
         }
@@ -17072,7 +17150,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// A name read as a value: a local, a handler, a fn passed by name —
-    /// or, for a template's `name@[site]` [comptime-hygiene], what the bare
+    /// or, for a template's `[site]/name` [comptime-hygiene], what the bare
     /// name would be at the stamping site.
     fn check_ident(&mut self, id: &'p Ident, expected: Option<&Ty>) -> Ty {
         if id.name == "None" {
@@ -17092,6 +17170,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         #[cfg(debug_assertions)]
         if self.lookup(&id.name).is_none() {
             self.check_value_members(id);
+        }
+        // [handler-dep-name] A dependency's name names an instance, not a value.
+        if self.dep_named(&id.name).is_some() {
+            self.error(id.span, messages::handler_dep_name_value(&id.name));
+            return Ty::Unknown;
         }
         // [let-const] Tooling shows a read of a `const` local as one.
         if self.lookup(&id.name).is_some_and(|v| self.const_locals.contains(&v.id)) {
@@ -20902,13 +20985,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// declared (`[p: proj]`), inferred from its body, or every kept
     /// parameter when there is no body. Memoised per declaration.
     fn infer_lends(&mut self, decl: &'p FnDecl) -> Vec<usize> {
-        let scope_fns = &self.scope.fns;
-        let lookup = |name: &str| -> Vec<&'p FnDecl> {
-            scope_fns
-                .get(name)
-                .map(|v| v.iter().map(|e| e.decl).collect())
-                .unwrap_or_default()
-        };
+        let scope_fns = self.scope;
+        let lookup = |name: &str| -> Vec<&'p FnDecl> { scope_fns.reach(name).iter().map(|e| e.decl).collect() };
         let mut env = crate::lends::LendsEnv {
             structs: &self.scope.structs,
             fns: &lookup,
@@ -21049,7 +21127,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut out: Vec<&'e Expr> = Vec::with_capacity(args.len() + 1);
         match callee {
             Expr::Field { base, .. } if self.out.call(self.key(span)).is_some_and(|c| c.dot) => out.push(base),
-            Expr::Scoped { base: Some(base), .. } | Expr::EffectScoped { base: Some(base), .. } => out.push(base),
+            Expr::Scoped { base: Some(base), .. } => out.push(base),
             _ => {}
         }
         out.extend(args.iter());
@@ -21973,8 +22051,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         for (k, v) in subst {
             bound.entry(k.clone()).or_insert_with(|| v.clone());
         }
-        // A type-named constructor shows its readable type (`Mut Map`).
-        let shown = decl.type_name.as_ref().map(|t| format!("{t}")).unwrap_or_else(|| callee.to_string());
+        let shown = callee.to_string();
         self.check_not_mut_binds(span, &shown, &decl.generic_not_canbe, &decl.params, &bound, generics);
     }
 
@@ -23066,7 +23143,8 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [op-arith] [op-pow] An arithmetic operator is **the call it names**
     /// (the operator record O1, the pipeline record §3 R10): `a + b` is `plus(a, b)`,
-    /// `-` `minus`, `*` `times`, `/` `divide`, and `a ** b` is `pow(a, b)`,
+    /// `-` `minus`, `*` `times`, `/` `divide`, and `a ** b` is `pow(a, b)`
+    /// (`pow_double(a, b)` when both are `Double`),
     /// resolved exactly as the written call is, as the comparisons are
     /// (B3.3c): the enclosing fn's own implicit of the name first, by name as
     /// the call sees it, ranked like overloads [implicit-same-name]; then the
@@ -23117,7 +23195,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             };
         }
         let sym = op_symbol(op);
-        let member = arith_member(op);
+        // `pow(Double, Double)` is std's `pow_double`: the exponent is a `Double`, not an `Int`.
+        let is_double = |t: &Ty| matches!(t, Ty::Named { name, .. } if name == "Double");
+        let member = if pow && is_double(&lb) && is_double(&rb) { "pow_double" } else { arith_member(op) };
         let (lt, rt) = match (op_numeric(&lb), op_numeric(&rb)) {
             (Some((lf, lr)), Some((rf, rr))) if !pow => {
                 if lf != rf {
@@ -23245,8 +23325,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .to_string();
         }
         if matches!(op, ast::BinaryOp::Pow) && op_numeric(l.shape()).is_some() {
-            return " — std's `pow` takes `(Int, Int)`, `(Long, Int)`, `(Double, Int)` and \
-                    `(Double, Double)`: convert an operand (`to_int`, `to_double`)"
+            return " — std's `pow` takes `(Int, Int)`, `(Long, Int)` and `(Double, Int)`, and \
+                    `pow_double` takes `(Double, Double)`: convert an operand (`to_int`, `to_double`)"
                 .to_string();
         }
         match l.shape() {
@@ -23610,6 +23690,26 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(of.span(), messages::actor_sent_generic_face(&h.name.name, &base.name.name));
             }
         }
+        // [handler-member-ns] A method in an effect's namespace names an
+        // effect the handler implements and a member of it.
+        for f in &h.fns {
+            let (Some(pin), base) = crate::handler_method_head(&f.name.name) else { continue };
+            match decls.iter().find(|e| e.name.name == pin) {
+                None => self.error(f.name.span, messages::handler_member_ns_not_an_effect(&f.name.name, &pin, &h.name.name)),
+                Some(e) if crate::effect_members_named(e, base).is_empty() => {
+                    self.error(f.name.span, messages::handler_member_ns_no_member(&f.name.name, &pin, &base))
+                }
+                Some(e) => {
+                    let Some(member) = crate::effect_member_index(e, f).and_then(|i| e.fns.get(i)) else { continue };
+                    if f.is_send != member.is_send {
+                        self.error(f.name.span, messages::handler_member_ns_send(&f.name.name, &pin, f.is_send));
+                    } else if !self.same_handler_signature(h, f, e, member) {
+                        let params: Vec<String> = member.params.iter().filter(|p| !p.implicit).map(|p| p.ty.to_string()).collect();
+                        self.error(f.name.span, messages::handler_member_ns_signature(&f.name.name, &params.join(", ")));
+                    }
+                }
+            }
+        }
         // [actor-sent] The faces a `send fn sent(m: Message<F>)` answers:
         // every send member of `F`, all or nothing.
         let received: Vec<&'p ast::EffectDecl> = self.received_faces(h, &decls);
@@ -23626,12 +23726,33 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     continue;
                 }
-                let implemented = h.fns.iter().any(|f| {
-                    crate::handler_member_faces(&decls, f)
-                        .iter()
-                        .any(|(e, i)| std::ptr::eq(*e, *effect) && *i == idx)
-                });
-                if implemented {
+                let implementors: Vec<&'p ast::FnDecl> = h
+                    .fns
+                    .iter()
+                    .filter(|f| {
+                        crate::handler_member_faces(&decls, f)
+                            .iter()
+                            .any(|(e, i)| std::ptr::eq(*e, *effect) && *i == idx)
+                    })
+                    .collect();
+                // [handler-member-ns] A flat and a dotted method for one
+                // member are two answers.
+                // [handler-member-ns] A flat plain method does not serve a
+                // `send` member: that is written `send fn`.
+                if member.is_send {
+                    for f in implementors.iter().filter(|f| !f.is_send && !f.name.name.contains('.')) {
+                        self.error(f.name.span, messages::handler_member_ns_send(&f.name.name, &effect.name.name, false));
+                    }
+                }
+                if let [first, second, ..] = implementors.as_slice() {
+                    if implementors.iter().any(|f| f.name.name.contains('.')) {
+                        self.error(
+                            second.name.span,
+                            messages::handler_member_ns_duplicate(&effect.name.name, &member.name.name, &first.name.name, &second.name.name),
+                        );
+                    }
+                }
+                if !implementors.is_empty() {
                     continue;
                 }
                 let params: Vec<String> = member
@@ -23657,7 +23778,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let matched = crate::handler_member_faces(&decls, f);
             let Some((first, first_idx)) = matched.first().copied() else {
                 // [actor-private-send] A `send fn` no face declares is a
-                // **private** member: reachable by `k@self(…)` and
+                // **private** member: reachable by `self.k(…)` and
                 // `replyto k(…)` only, with a message and continuation
                 // variant of its own in the emitters (user decision
                 // 2026-09-27). Nothing to check against a face here.
@@ -23758,6 +23879,69 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .collect()
         };
         entries(a) == entries(b)
+    }
+
+    /// [handler-member-ns] Whether a handler's method has the written
+    /// signature of the effect's member it implements: the same parameter
+    /// types and result, as lowered types (an alias is not a difference).
+    /// A generic effect or member is not compared here: its parameters are
+    /// the face's arguments'.
+    fn same_handler_signature(
+        &mut self,
+        h: &'p ast::HandlerDecl,
+        f: &'p FnDecl,
+        effect: &'p ast::EffectDecl,
+        member: &'p FnDecl,
+    ) -> bool {
+        if !effect.generics.is_empty() || !member.generics.is_empty() || !f.generics.is_empty() {
+            return true;
+        }
+        let ps = |f: &'p FnDecl| f.params.iter().filter(|p| !p.implicit).collect::<Vec<_>>();
+        let (mine, theirs) = (ps(f), ps(member));
+        if mine.len() != theirs.len() {
+            return false;
+        }
+        let lower = |me: &mut Self, generics: &[ast::Ident], ty: &ast::Type| {
+            let saved = me.enter_generics(generics);
+            let out = me.lower_type(ty);
+            me.generics = saved;
+            out
+        };
+        for (a, b) in mine.iter().zip(&theirs) {
+            if lower(self, &h.generics, &a.ty) != lower(self, &effect.generics, &b.ty) {
+                return false;
+            }
+        }
+        let result = |me: &mut Self, generics: &[ast::Ident], f: &'p FnDecl| match &f.return_type {
+            Some(t) => lower(me, generics, t),
+            None => Ty::none(),
+        };
+        let a = result(self, &h.generics, f);
+        let b = result(self, &effect.generics, member);
+        a == b
+    }
+
+    /// [handler-member-ns] The methods of `h` a self-send or a `replyto`
+    /// naming `name` means; a qualified name must be an effect of the handler
+    /// that declares the member.
+    fn own_targets(&self, h: &'p ast::HandlerDecl, name: &str) -> Vec<&'p FnDecl> {
+        let faces = self.handler_faces(h);
+        own_member_targets(h, name, &|effect, base, method| {
+            faces.iter().any(|e| e.name.name == effect && !crate::effect_members_named(e, base).is_empty())
+                && crate::handler_member_faces(&faces, method).iter().any(|(e, _)| e.name.name == effect)
+        })
+    }
+
+    /// [handler-member-ns] The name a self-send or `replyto` records for its
+    /// target (`handler_method_key`); `None` when that name is not the
+    /// target's alone (a flat method serving two faces' members beside
+    /// another method of its base name), which the caller refuses as
+    /// overloaded.
+    fn own_target_key(&self, h: &'p ast::HandlerDecl, target: &'p FnDecl) -> Option<String> {
+        let key = crate::handler_method_key(&h.fns, &self.handler_faces(h), target);
+        let base = crate::handler_method_head(&key).1;
+        let alone = key.contains('.') || !crate::effects::handler_base_shared(&h.fns, target, base);
+        alone.then_some(key)
     }
 
     /// [effect-handler-multi] The effects a handler implements, as declarations
@@ -24509,7 +24693,85 @@ impl<'p, 'r> Checker<'p, 'r> {
         !self.lambda_ctx.is_empty()
     }
 
-    /// [actor-self-send] `k@self(args)` — send a message to **the actor this
+    /// [handler-init] The faces of the handler being checked that are actor
+    /// effects, in declaration order: what `self` is the address under. A plain
+    /// face is left out (a monitor has no address).
+    fn handler_actor_faces(&self, h: &ast::HandlerDecl) -> Vec<Ty> {
+        h.of
+            .iter()
+            .zip(&self.handler_ofs)
+            .filter(|(of, _)| {
+                let base = match of {
+                    ast::Type::Named { base, .. } => base,
+                    ast::Type::QualifiedGroup { base, .. } => match base.as_ref() {
+                        ast::Type::Named { base, .. } => base,
+                        _ => return false,
+                    },
+                    _ => return false,
+                };
+                self.scope.effects.get(base.name.name.as_str()).is_some_and(|e| e.is_actor)
+            })
+            .map(|(_, ty)| ty.clone())
+            .collect()
+    }
+
+    /// [handler-dep-name] The effect instance the name `name` is, when a
+    /// handler member is being checked and nothing local shadows it.
+    fn dep_named(&self, name: &str) -> Option<Ty> {
+        if self.own_handler.is_none() && self.facade_handler.is_none() {
+            return None;
+        }
+        let ty = self.handler_dep_names.iter().find(|(n, _)| n == name).map(|(_, t)| t.clone())?;
+        self.lookup(name).is_none().then_some(ty)
+    }
+
+    /// [handler-dep-name] `inner.member(args)`: a call of `member` of the
+    /// effect the dependency `inner` is, answered by that instance alone
+    /// ([effect-intercept]'s own dependency included).
+    #[allow(clippy::too_many_arguments)]
+    fn check_dep_call(
+        &mut self,
+        base: &'p Ident,
+        ty: Ty,
+        field: &'p Ident,
+        type_args: &'p [ast::Type],
+        args: &'p [Expr],
+        named: &'p [ast::NamedArg],
+        expected: Option<&Ty>,
+        span: Span,
+    ) -> Ty {
+        // [lsp-definition] The name refers to where the dependency is named.
+        if let Some(binder) = self.own_handler.or(self.facade_handler).and_then(|h| h.effect_names.iter().flatten().find(|n| n.name == base.name)) {
+            if binder.span.is_written() {
+                self.record_ref(base.span, Ref::Def(DefSite { file: self.file_idx, span: binder.span }));
+            }
+        }
+        let effect_key = match ty.strip_quals() {
+            Ty::Named { name, .. } => name.clone(),
+            _ => String::new(),
+        };
+        let Some(decl) = self.symbols.effects.get(effect_key.as_str()).copied() else {
+            for a in args {
+                self.check_expr(a, None);
+            }
+            return Ty::Unknown;
+        };
+        if crate::effect_members_named(decl, &field.name).is_empty() {
+            for a in args {
+                self.check_expr(a, None);
+            }
+            self.error(field.span, messages::handler_dep_name_no_member(&base.name, &decl.name.name, &field.name));
+            return Ty::Unknown;
+        }
+        self.record_def_ref(field.span, &field.name);
+        let arg_refs: Vec<&'p Expr> = args.iter().collect();
+        self.pinned_dep = Some(ty);
+        let out = self.resolve_named_call(&field.name, field.span, type_args, &arg_refs, named, expected, Some(Selector::Effect(decl)), span);
+        self.pinned_dep = None;
+        out
+    }
+
+    /// [actor-self-send] `self.k(args)` — send a message to **the actor this
     /// member belongs to**: the one thing a member cannot say with an
     /// unqualified call, since that would be self-dispatch (a handler has no
     /// way to reach its own instance) rather than a message.
@@ -24521,21 +24783,21 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// own mailbox when the handler is spawned, and the ordinary inline member
     /// call when it is `use`d — which is what a local binding of a `send`
     /// protocol already does.
-    fn check_self_send(&mut self, member: &'p Ident, args: &'p [Expr], span: Span) -> Ty {
+    fn check_self_send(&mut self, member: &'p Ident, args: &'p [Expr], expected: Option<&Ty>, span: Span) -> Ty {
         let Some(h) = self.own_handler else {
             for a in args {
                 self.check_expr(a, None);
             }
             let detail = if self.in_lambda() {
                 " — and a lambda is not one: a function value runs wherever it is \
-                 called, so `@self` names nothing there"
+                 called, so `self` names nothing there"
             } else {
                 ""
             };
             self.error(span, messages::actor_self_send_outside_member(&member.name, &detail));
             return Ty::Unknown;
         };
-        let targets: Vec<&'p FnDecl> = h.fns.iter().filter(|f| f.name.name == member.name).collect();
+        let targets = self.own_targets(h, &member.name);
         let Some(first) = targets.first().copied() else {
             for a in args {
                 self.check_expr(a, None);
@@ -24547,25 +24809,31 @@ impl<'p, 'r> Checker<'p, 'r> {
             );
             return Ty::Unknown;
         };
-        // A self-send is a *message*, so its target is a send member: an
-        // ordinary member would have to answer, and a member cannot wait for
-        // itself.
+        // [handler-own-call] A plain member answers, so it cannot be a
+        // message: `self.k(…)` reaches it as the inline own call.
         if !first.is_send {
-            self.error(span, messages::actor_self_send_not_send(&member.name));
+            let arg_refs: Vec<&'p Expr> = args.iter().collect();
+            self.bare_own_call = true;
+            self.self_own_only = true;
+            return self.resolve_named_call(&member.name, member.span, &[], &arg_refs, &[], expected, None, span);
         }
         // [fn-overload] The target and its arguments by the call's rule
         // (the pipeline record B3.7, D24 (a)).
         let arg_refs: Vec<&'p Expr> = args.iter().collect();
-        if self.own_send_target(h, &member.name, &targets, &arg_refs, &[], span).is_none() {
+        let Some(target) = self.own_send_target(h, &member.name, &targets, &arg_refs, &[], span) else {
             return Ty::none();
-        }
-        self.record_def_ref(member.span, &member.name);
+        };
+        let Some(key) = self.own_target_key(h, target) else {
+            self.error(span, messages::actor_send_fn_overloaded_own(&member.name, &h.name.name));
+            return Ty::none();
+        };
+        self.record_member_ref(member, target);
         // [actor-mixed-handler] Inside a mixed handler's **sync** member the
         // explicit spelling means what the bare call means — a send to the
         // servant through the façade value's addr — so it is the same
-        // `Callee::OwnSend` and lowering (user decision 2026-09-19: `@self`
+        // `Callee::OwnSend` and lowering (user decision 2026-09-19: `self.k(…)`
         // is the disambiguator, in both member kinds).
-        self.record_callee(self.key(span), Callee::OwnSend { member: member.name.clone() });
+        self.record_callee(self.key(span), Callee::OwnSend { member: key });
         // [actor-send-fn] A send answers nothing.
         Ty::none()
     }
@@ -25210,7 +25478,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// **Ambiguity is refused, not resolved** (the same decision): a name
     /// that is *also* a member of an effect available in this body — one of
     /// the handler's dependencies, which a send member sees — must say
-    /// which it means: `k@self(…)` for the servant, `k@Effect(…)` for the
+    /// which it means: `self.k(…)` for the servant, `k@Effect(…)` for the
     /// effect [effect-at].
     fn check_servant_send(&mut self, id: &'p Ident, args: &[&'p Expr], span: Span) -> Option<Ty> {
         // Façade context (sync member) or servant context (send member)?
@@ -25219,10 +25487,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             (None, true) => (self.own_handler?, true),
             _ => return None,
         };
-        let targets: Vec<&'p FnDecl> = h.fns.iter().filter(|f| f.is_send && f.name.name == id.name).collect();
+        let targets: Vec<&'p FnDecl> = h.fns.iter().filter(|f| f.is_send && crate::handler_method_head(&f.name.name).1 == id.name).collect();
         if targets.is_empty() {
             return None;
         }
+        let written = self.written_scope(id);
         let claimed: Vec<String> = self
             .effect_members_here(id.name.as_str())
             .map(|ms| {
@@ -25246,18 +25515,46 @@ impl<'p, 'r> Checker<'p, 'r> {
             );
             return Some(Ty::Unknown);
         }
-        self.record_def_ref(id.span, &id.name);
+        self.send_rivals = self.own_rivals(&id.name, written);
         // [fn-overload] The target and the arguments by the call's rule
         // (the pipeline record B3.7, user decision 2026-10-28: D24 (a)).
-        if self.own_send_target(h, &id.name, &targets, args, &[], span).is_none() {
+        let Some(target) = self.own_send_target(h, &id.name, &targets, args, &[], span) else {
             return Some(Ty::none());
-        }
+        };
         // [actor-self-send] A servant's bare sibling call *is* a self-send,
         // and a façade's a send to the servant: the same callee, which each
         // backend spells for where it is emitted.
         let _ = servant;
-        self.record_callee(self.key(span), Callee::OwnSend { member: id.name.clone() });
+        self.record_member_ref(id, target);
+        self.record_callee(self.key(span), Callee::OwnSend { member: target.name.name.clone() });
         Some(Ty::none())
+    }
+
+    /// [handler-own-call] The functions of an own member's name that compete with
+    /// it for a bare call: they join its candidates, and the call is refused as
+    /// ambiguous when one of them takes the arguments.
+    fn own_rivals(&mut self, name: &str, written: Option<&ModuleScope<'p>>) -> Vec<CallCand<'p>> {
+        self.overloads_in(written, name).into_iter().map(CallCand::Fn).collect()
+    }
+
+    /// [handler-own-call] [actor-self-send] A bare call naming one of the
+    /// enclosing handler's own `send fn` members is `self.k(…)`: scheduled
+    /// when the handler is spawned, inline when it is `use`d. A function of
+    /// the name in scope makes it ambiguous. `None` when the name is no own
+    /// send member (a mixed handler's are the servant's, taken before).
+    fn check_own_send(&mut self, id: &'p Ident, args: &'p [Expr], expected: Option<&Ty>, span: Span) -> Option<Ty> {
+        let h = self.own_handler?;
+        if self.facade_handler.is_some() || self.lookup(&id.name).is_some() {
+            return None;
+        }
+        if !h.fns.iter().any(|f| f.is_send && crate::handler_method_head(&f.name.name).1 == id.name) {
+            return None;
+        }
+        let written = self.written_fns.take();
+        self.send_rivals = self.own_rivals(&id.name, written);
+        let ty = self.check_self_send(id, args, expected, span);
+        self.send_rivals.clear();
+        Some(ty)
     }
 
     /// [actor-self-send] [actor-mixed-handler] A send to one of the
@@ -25275,6 +25572,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         named: &'p [ast::NamedArg],
         span: Span,
     ) -> Option<&'p FnDecl> {
+        // [handler-own-call] A bare call's rivals, taken whatever the call comes to.
+        let rivals = std::mem::take(&mut self.send_rivals);
         // [actor-sent] `sent` is how the handler is written, not a member a
         // send can reach: the IR replaces it with one member per message.
         if targets.iter().any(|f| is_sent_shape(f)) {
@@ -25291,10 +25590,15 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(span, messages::actor_send_fn_overloaded_own(&name, &h.name.name));
             return None;
         }
-        let cands: Vec<CallCand<'p>> = targets.iter().map(|d| CallCand::Own { handler: h, decl: d }).collect();
+        let mut cands: Vec<CallCand<'p>> = targets.iter().map(|d| CallCand::Own { handler: h, decl: d }).collect();
+        if !rivals.is_empty() {
+            self.rival_check = Some((name.to_string(), h.name.name.clone()));
+            cands.extend(rivals);
+        }
         let site = std::mem::replace(&mut self.arg_site, CoerceSite::SendPayload);
         let selected = self.select_among(name, &cands, &[], args, named, None, None, None, span);
         self.arg_site = site;
+        self.rival_check = None;
         let (best, arg_tys) = selected?;
         let target = best.decl;
         self.send_payload(target, &best, args, &arg_tys, named, "sending it onward", span);
@@ -25479,7 +25783,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// k(captures)` targets, by the call's rule over what a mint knows
     /// (the pipeline record B3.7, user decision 2026-10-28: D18 (a)): every visible
     /// `send fn` of the name competes, whatever rung brought it into scope
-    /// (renames respected, `k@module` narrowing it); a candidate fits when it
+    /// (`module/k` narrowing it); a candidate fits when it
     /// takes the captures and one more parameter, the token, and — where the
     /// position says what the token carries — that parameter takes it; the
     /// most specific wins, and a tie is the ordinary ambiguity, naming
@@ -25571,7 +25875,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let mut modules: Vec<String> = fits.iter().map(|(e, _)| e.module.to_string()).collect();
                 modules.sort();
                 modules.dedup();
-                let forms: Vec<String> = modules.iter().map(|m| format!("`replyto {}@{m}(…)`", member.name)).collect();
+                let forms: Vec<String> = modules.iter().map(|m| format!("`replyto {}/{}(…)`", m.replace('.', "/"), member.name)).collect();
                 self.error(
                     member.span,
                     messages::task_mint_ambiguous_send(&form, &member.name, &shown_caps(), &forms.join(" or ")),
@@ -25587,7 +25891,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// scope ladder, so the rung reported is the one that would have won had
     /// the function been declared `send`.
     fn free_plain_fn(&self, member: &Ident) -> Option<&'p FnDecl> {
-        let entries = self.scope.fns.get(member.name.as_str())?;
+        let entries = self.scope.reach(member.name.as_str());
         let best = entries.iter().map(|e| e.rung).max()?;
         entries
             .iter()
@@ -25780,7 +26084,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         // decision 2026-09-17, FC-2). Resolved *after* the enclosing handler's
         // members, which keeps the existing rule exactly as it was.
         let member_of_own = module.is_none()
-            && self.own_handler.is_some_and(|h| h.fns.iter().any(|f| f.name.name == member.name));
+            && self.own_handler.is_some_and(|h| {
+                if member.name.contains('.') {
+                    !self.own_targets(h, &member.name).is_empty()
+                } else {
+                    h.fns.iter().any(|f| f.name.name == member.name)
+                }
+            });
         if !member_of_own {
             match self.free_send_target(member, module, captures, expected, form) {
                 Ok(Some((entry, typed))) => {
@@ -25814,7 +26124,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(span, messages::actor_replyto_outside_member(&form, &detail));
             return Ty::Unknown;
         };
-        let targets: Vec<&'p FnDecl> = h.fns.iter().filter(|f| f.name.name == member.name).collect();
+        // [handler-member-ns] A method in an effect's namespace is named by its base name here.
+        let targets = self.own_targets(h, &member.name);
         // [actor-sent] Nor can a reply be continued at `sent`.
         if targets.iter().any(|f| is_sent_shape(f)) {
             for c in captures {
@@ -25882,6 +26193,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             );
             return Ty::Unknown;
         };
+        self.record_member_ref(member, target);
         // A continuation is delivered by *sending*, so its target must be a
         // send member: an ordinary member would have to answer, and there is
         // nothing to answer to.
@@ -25894,6 +26206,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(member.span, messages::actor_replyto_not_send(&member.name, &form));
             return Ty::Unknown;
         }
+        let Some(key) = self.own_target_key(h, target) else {
+            for c in captures {
+                self.check_expr(c, None);
+            }
+            self.error(span, messages::actor_send_fn_overloaded_own(&member.name, &h.name.name));
+            return Ty::Unknown;
+        };
         let params: Vec<&Param> = target.params.iter().filter(|p| !p.implicit).collect();
         if params.is_empty() {
             for c in captures {
@@ -25938,7 +26257,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         self.out
             .replyto_targets
-            .insert(self.key(span), ReplyTarget::Member(member.name.clone()));
+            .insert(self.key(span), ReplyTarget::Member(key));
         // [actor-replyto] This handler parks, so it may only be spawned: the
         // continuation needs a mailbox to arrive on and a dispatcher to run
         // it, and a synchronously bound instance has neither. Refused at the
@@ -25992,10 +26311,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // members** — which is where a `Reply<T>` parameter actually lives,
             // since `total@Counter(out)` names an `actor effect`'s member
             // [actor-effect] rather than a free fn.
-            let mut decls: Vec<&'p ast::FnDecl> = match self.scope.fns.get(name) {
-                Some(entries) => entries.iter().map(|e| e.decl).collect(),
-                None => Vec::new(),
-            };
+            let mut decls: Vec<&'p ast::FnDecl> = self.scope.reach(name).iter().map(|e| e.decl).collect();
             for effect in self.scope.effects.values() {
                 for m in &effect.fns {
                     if m.name.name == name {
@@ -26316,7 +26632,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // value and none transfers control out of the enclosing block: a
             // `spawn` yields an `Eff`, a `replyto` a token, and a `waitfor`
             // yields what was sent to its token — whatever its block does.
-            // [actor-self-send] `k@self` is a callee, so it is a leaf here.
+            // [actor-self-send] `self.k` is a callee, so it is a leaf here.
             | Expr::SelfScoped { .. }
             | Expr::SelfAddr { .. }
             | Expr::Spawn { .. }
@@ -26346,7 +26662,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             | Expr::IncDec { .. }
             | Expr::Spread { .. }
             | Expr::Scoped { .. }
-            | Expr::EffectScoped { .. }
             | Expr::FieldDefault { .. } | Expr::Error { .. } => false,
             // [syntax-lowered] Lowered before resolution.
             Expr::Sugar(_) => false,
@@ -26427,7 +26742,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // value and none transfers control out of the enclosing block: a
             // `spawn` yields an `Eff`, a `replyto` a token, and a `waitfor`
             // yields what was sent to its token — whatever its block does.
-            // [actor-self-send] `k@self` is a callee, so it is a leaf here.
+            // [actor-self-send] `self.k` is a callee, so it is a leaf here.
             | Expr::SelfScoped { .. }
             | Expr::SelfAddr { .. }
             | Expr::Spawn { .. }
@@ -26457,7 +26772,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             | Expr::IncDec { .. }
             | Expr::Spread { .. }
             | Expr::Scoped { .. }
-            | Expr::EffectScoped { .. }
             | Expr::FieldDefault { .. } | Expr::Error { .. } => false,
             // [syntax-lowered] Lowered before resolution.
             Expr::Sugar(_) => false,
@@ -28064,7 +28378,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let shows = checks.iter().any(|c| {
             let Some(decl) = self.qualifier_for(&c.name, Some(&ty)) else { return false };
-            let Some(qf) = decl.fns.iter().find(|f| f.name.name == "qualifies") else { return false };
+            let Some(qf) = decl.qualifies.as_ref() else { return false };
             let Some(first) = qf.params.iter().find(|p| !p.implicit) else { return false };
             match salvo_syntax::doc::split(&qf.docs).tag("whynot") {
                 None => true,
@@ -29801,7 +30115,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return false;
         }
         let Some(decl) = self.qual_decl(&q.name) else { return false };
-        let Some(f) = decl.fns.iter().find(|f| f.name.name == "qualifies") else { return false };
+        let Some(f) = decl.qualifies.as_ref() else { return false };
         f.params.iter().all(|p| !p.implicit) && f.effects.iter().flatten().next().is_none()
     }
 
@@ -30199,6 +30513,24 @@ impl<'p, 'r> Checker<'p, 'r> {
                 base.alias.as_ref().map(|a| a.name.clone()).unwrap_or(name),
             ));
         }
+        // [path-slash] `/by_len`: this module's own `by_len`, by its full
+        // name, as a written identity.
+        if base.at.as_ref().is_some_and(|a| salvo_syntax::parser::is_own_selector(&a.name)) {
+            let own = self.own_module_text();
+            if self.module_overloads(&name, &own).is_empty() {
+                self.error(arg.span(), messages::path_slash_own_no_fn(&name, &own));
+                return None;
+            }
+            return self.written_identity_in(&name, &own, want, arg.span());
+        }
+        // [path-slash] [fn-reach] `Person.cmp`: a namespaced fn by its full
+        // name, where no canonical `cmp` is attached to `Person`.
+        if let Some(at) = &base.at {
+            let full = format!("{}.{name}", at.name);
+            if at.name.starts_with(|c: char| c.is_uppercase()) && !self.fn_exists_at(&name, &at.name) && self.scope.reaches(&full) {
+                return self.written_declaration(&full, None, want, arg.span());
+            }
+        }
         if let Some(at) = &base.at {
             let at_name = at.name.clone();
             if !self.fn_exists_at(&name, &at_name) {
@@ -30229,6 +30561,31 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.written_declaration(&name, None, want, arg.span())
     }
 
+    /// [path-slash] The identity of `module`'s own declaration of `name`,
+    /// as the position's fn type picks among its overloads.
+    fn written_identity_in(&mut self, name: &str, module: &str, want: Option<&Ty>, span: Span) -> Option<FnId> {
+        if let Some(want) = want {
+            let before = self.out.errors.len();
+            let found = self.resolve_implicit_fn_in(name, None, Some(module), want);
+            self.out.errors.truncate(before);
+            match found {
+                Ok((_, id)) => return Some(id),
+                Err(ImplicitMiss::Ambiguous(cands)) => {
+                    if self.judging_annotation || self.reported_identities.insert((self.file_idx, span)) {
+                        let text = Self::implicit_ambiguity(name, &cands, None);
+                        self.error(span, messages::cmp_carry_ambiguous(&format!("/{name}"), &want, &text));
+                    }
+                    return None;
+                }
+                Err(_) => {}
+            }
+        }
+        match self.module_overloads(name, module).as_slice() {
+            [e] => Some(self.identity_of(e.key, e.decl)),
+            _ => Some(FnId::Named { name: name.to_string(), at: None, module: Some(module.to_string()), qualify: false }),
+        }
+    }
+
     /// [cmp-carry] The identity a written name (`my_hash`, `cmp@Person`,
     /// `size@core.list`) carries: the declaration it means here, which is
     /// resolution's answer at the slot's fn type — the overload of the right
@@ -30255,7 +30612,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // [test-data] An annotation reports each time it is
                     // judged (its errors are cut back, its verdict says).
                     if self.judging_annotation || self.reported_identities.insert((self.file_idx, span)) {
-                        let text = Self::implicit_ambiguity(name, &cands, Some(&format!("`{name}@{{m}}`")));
+                        let text = Self::implicit_ambiguity(name, &cands, Some(&format!("`{{m}}/{name}`")));
                         self.error(span, messages::cmp_carry_ambiguous(&shown, &want, &text));
                     }
                     return None;
@@ -31581,7 +31938,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     other => {
                         let ty = self.lower_type_subst(other, subst, depth);
                         if !listed.iter().any(|e| e.ty == ty) {
-                            listed.push(ListedEffect { ty, claims: Vec::new(), span: other.span(), origin: EffectOrigin::Written });
+                            listed.push(ListedEffect { ty, claims: Vec::new(), span: other.span(), origin: EffectOrigin::Written, name: None });
                         }
                     }
                 }
@@ -32867,7 +33224,11 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     fn handler_dep_list_here(&mut self, h: &'p ast::HandlerDecl) -> Vec<ListedEffect> {
         let mut out: Vec<ListedEffect> = Vec::new();
-        for eff in h.effects.iter().flatten() {
+        // [handler-dep-name] A dependency of an effect the handler implements
+        // is named, since its bare calls reach the handler's own members.
+        let faces: Vec<Ty> = h.of.iter().map(|t| self.lower_type(t)).collect();
+        for (at, eff) in h.effects.iter().flatten().enumerate() {
+            let dep_name = h.effect_names.get(at).and_then(|n| n.as_ref());
             let r = match eff {
                 EffectRef::Use(span) => {
                     self.error(*span, messages::effect_handler_deps_use(&h.name.name));
@@ -32902,6 +33263,21 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     continue;
                 }
+                let mut e = e;
+                if e.origin == EffectOrigin::Written {
+                    match dep_name {
+                        Some(n) => {
+                            if out.iter().any(|o| o.name.as_deref() == Some(n.name.as_str())) {
+                                self.error(n.span, messages::handler_dep_name_duplicate(&n.name, &h.name.name));
+                            }
+                            e.name = Some(n.name.clone());
+                        }
+                        None if faces.contains(&e.ty) => {
+                            self.error(r.span, messages::handler_dep_name_interception(&h.name.name, &e.ty));
+                        }
+                        None => {}
+                    }
+                }
                 out.push(e);
             }
         }
@@ -32913,7 +33289,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let faces: Vec<(Ty, Span)> = h.of.iter().map(|t| (self.lower_type(t), t.span())).collect();
             let mut implied: Vec<ListedEffect> = faces
                 .iter()
-                .map(|(ty, span)| ListedEffect { ty: ty.clone(), claims: Vec::new(), span: *span, origin: EffectOrigin::Written })
+                .map(|(ty, span)| ListedEffect { ty: ty.clone(), claims: Vec::new(), span: *span, origin: EffectOrigin::Written, name: None })
                 .collect();
             self.add_prerequisites(&mut implied);
             for e in implied.into_iter().filter(|e| e.origin != EffectOrigin::Written) {
@@ -33176,10 +33552,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             seen.push(&field.name.name);
             let arm_ty = format!("{}.{tag}", union.name);
-            let clash = self.scope.fns.get(field.name.name.as_str()).is_some_and(|entries| {
-                entries.iter().any(|e| {
-                    e.decl.params.iter().find(|p| !p.implicit).is_some_and(|p| matches!(&p.ty, ast::Type::Named { base, .. } if base.name.name == union.name || base.name.name == arm_ty))
-                })
+            let clash = self.scope.reach(field.name.name.as_str()).iter().any(|e| {
+                e.decl.params.iter().find(|p| !p.implicit).is_some_and(|p| matches!(&p.ty, ast::Type::Named { base, .. } if base.name.name == union.name || base.name.name == arm_ty))
             });
             if clash {
                 self.error(field.name.span, messages::union_struct_arm_field_fn_collision(&tag, &field.name.name, &union.name));
@@ -34289,8 +34663,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 && d.fn_slots.is_empty()
                 && d.value_slots.is_empty()
                 && d.field_overrides.is_empty()
-                && d.refns.is_empty()
-                && d.fns.is_empty()
+                && d.qualifies.is_none()
                 && d.generic_canbe.is_empty()
         })
     }
@@ -34878,8 +35251,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Item::Type(t) => visit(&t.docs, &t.name, Owner::Other),
                 Item::Qualifier(q) => {
                     visit(&q.docs, &q.name, Owner::Other);
-                    for f in &q.fns {
-                        visit(&f.docs, &f.name, Owner::Fn(&f.params, f.name.name == "qualifies"));
+                    if let Some(f) = &q.qualifies {
+                        visit(&f.docs, &f.name, Owner::Fn(&f.params, true));
                     }
                 }
                 Item::Effect(e) => {
@@ -34938,7 +35311,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Item::Fn(f) => visit(f),
                 Item::Effect(e) => e.fns.iter().for_each(&mut visit),
                 Item::Handler(h) => h.fns.iter().for_each(&mut visit),
-                Item::Qualifier(q) => q.fns.iter().for_each(&mut visit),
+                Item::Qualifier(q) => q.qualifies.iter().for_each(&mut visit),
                 Item::Fns(p) => p.fns.iter().for_each(&mut visit),
                 _ => {}
             }
@@ -34954,10 +35327,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// which has a text form wherever the test is written. The member fn
     /// `explain` it replaced is refused, naming the tag.
     fn check_whynot_decl(&mut self, q: &'p QualifierDecl) {
-        if let Some(explain) = q.fns.iter().find(|f| f.name.name == "explain") {
-            self.error(explain.name.span, messages::qual_whynot_on_fn(&q.name.name));
-        }
-        let Some(qualifies) = q.fns.iter().find(|f| f.name.name == "qualifies") else { return };
+        let Some(qualifies) = q.qualifies.as_ref() else { return };
         let parts = salvo_syntax::doc::split(&qualifies.docs);
         let Some(tag) = parts.tag("whynot") else { return };
         let params: Vec<&ast::Param> = qualifies.params.iter().filter(|p| !p.implicit).collect();
@@ -34990,7 +35360,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [qual-whynot] `Q.qualifies(args)`: a qualifier's own fn called
     /// directly, with every non-implicit parameter given, the qualifier's
     /// type parameters inferred from the arguments.
-    fn check_qual_member_call(&mut self, q: &'p QualifierDecl, f: &'p ast::FnDecl, args: &'p [Expr], span: Span) -> Ty {
+    fn check_qualifies_call(&mut self, q: &'p QualifierDecl, f: &'p ast::FnDecl, args: &'p [Expr], span: Span) -> Ty {
         let saved = self.enter_generics(&q.generics);
         let params: Vec<&ast::Param> = f.params.iter().filter(|p| !p.implicit).collect();
         if f.params.iter().any(|p| p.implicit) {
@@ -35193,16 +35563,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return;
         }
         self.check_whynot_decl(q);
-        let Some(qualifies) = q.fns.iter().find(|f| f.name.name == "qualifies") else {
-            // [qual-refn-scope] A **constructive** qualifier may still have a
-            // body: refinements live in the qualifier that owns the claim, and a
-            // mint-only claim has refinements to write like any other (`Sorted`'s
-            // insert). What makes a qualifier *predicate* is having a
-            // `qualifies`, not having braces — so a body of refinements alone is
-            // this shape, not a missing member.
-            if !q.refns.is_empty() && q.fns.is_empty() && q.field_overrides.is_empty() {
-                return;
-            }
+        let Some(qualifies) = q.qualifies.as_ref() else {
             self.error(q.name.span, messages::qual_refn_scope_no_qualifies(&q.name.name));
             return;
         };
@@ -35459,6 +35820,186 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [ctor-fn] The declaration rules of the module's constructors: each is
+    /// in the namespace of a type or qualifier this module declares, along a
+    /// path of qualifiers, and returns that type with the path's qualifiers;
+    /// within one path the forms have one name each and no call could fit two
+    /// of them with neither more specific.
+    fn check_constructors(&mut self, module: &'p Module) {
+        struct Form<'a> {
+            f: &'a FnDecl,
+            owner: &'a str,
+            quals: Vec<&'a str>,
+            base: &'a str,
+        }
+        let owners: HashSet<&str> = module
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Struct(d) => Some(d.name.name.as_str()),
+                Item::Type(d) => Some(d.name.name.as_str()),
+                Item::Qualifier(d) => Some(d.name.name.as_str()),
+                _ => None,
+            })
+            .collect();
+        let mut forms: Vec<Form<'p>> = Vec::new();
+        for f in module.items.iter().filter_map(|i| match i {
+            Item::Fn(f) if f.is_constructor => Some(f),
+            _ => None,
+        }) {
+            let full = f.name.name.as_str();
+            // [ctor-fn] The head is read relative to the `namespace` block it is
+            // written in (`Pool.new` inside `namespace Shapes` constructs
+            // `Shapes.Pool`).
+            let Some((owner, quals)) = crate::resolve::ctor_split(f) else {
+                self.error(f.name.span, messages::ctor_fn_head(&full));
+                continue;
+            };
+            let Some(owner) = owners.get(owner.as_str()).copied() else {
+                // A block named where the owner belongs is reported by
+                // resolution (`ctor-fn:namespace-head`).
+                if module.blocks.iter().any(|b| *b == owner) {
+                    continue;
+                }
+                self.error(f.name.span, messages::ctor_fn_foreign_type(&full, &owner));
+                continue;
+            };
+            let base = full.rsplit('.').next().unwrap_or(full);
+            let mut sound = true;
+            for (i, q) in quals.iter().enumerate() {
+                if *q == owner || quals[..i].contains(q) {
+                    self.error(f.name.span, messages::ctor_fn_repeated(&full, q));
+                    sound = false;
+                } else if !(*q == "Mut" || self.scope.is_qualifier(q)) {
+                    self.error(f.name.span, messages::ctor_fn_path(&full, q));
+                    sound = false;
+                }
+            }
+            if sound && self.check_constructor_return(f, owner, &quals) {
+                forms.push(Form { f, owner, quals, base });
+            }
+        }
+        for j in 1..forms.len() {
+            for i in 0..j {
+                let (a, b) = (&forms[i], &forms[j]);
+                if a.owner != b.owner || !crate::resolve::same_set(&a.quals, &b.quals) {
+                    continue;
+                }
+                if a.quals != b.quals {
+                    self.error(b.f.name.span, messages::ctor_fn_permutation(&a.f.name.name, &b.f.name.name));
+                } else if a.base == b.base {
+                    // The same parameters and result are [fn-overload-duplicate]'s,
+                    // reported by resolution: one mistake, one diagnostic.
+                    if !same_form(a.f, b.f) {
+                        self.error(b.f.name.span, messages::ctor_fn_same_name(&b.f.name.name, &a.f.name.name));
+                    }
+                } else if let Some(witness) = self.constructor_overlap(a.f, b.f) {
+                    self.error(b.f.name.span, messages::ctor_fn_ambiguous(&ctor_form_text(a.f), &ctor_form_text(b.f), &witness));
+                }
+            }
+        }
+    }
+
+    /// [ctor-fn] Rule (iii): the return type is the constructed type, or a
+    /// type carrying the qualifier the namespace names, with every qualifier of
+    /// the path, and may carry more.
+    fn check_constructor_return(&mut self, f: &'p FnDecl, owner: &str, quals: &[&str]) -> bool {
+        let full = f.name.name.as_str();
+        let Some(rt) = &f.return_type else {
+            self.error(f.name.span, messages::ctor_fn_no_return(&full));
+            return false;
+        };
+        let saved = self.enter_generics(&f.generics);
+        let ret = self.lower_type(rt);
+        self.generics = saved;
+        let mut carried: Vec<String> = ret.quals().iter().map(|q| crate::typekey::plain(&q.name).to_string()).collect();
+        carried.extend(f.constructs.iter().map(|c| c.name.name.clone()));
+        let base = match ret.strip_quals() {
+            Ty::Named { name, .. } => Some(crate::typekey::plain(name).to_string()),
+            _ => None,
+        };
+        let is_qualifier = self.own_qualifiers.contains(owner);
+        carried.extend(ret.strip_quals().quals().iter().map(|q| crate::typekey::plain(&q.name).to_string()));
+        let has_owner = if is_qualifier { carried.iter().any(|q| q == owner) } else { base.as_deref() == Some(owner) };
+        let has_path = quals.iter().all(|q| carried.iter().any(|c| c == q));
+        if has_owner && has_path {
+            return true;
+        }
+        let path: String = quals.iter().map(|q| format!("{q} ")).collect();
+        let want = if is_qualifier { format!("a `{path}`value carrying `{owner}`") } else { format!("a `{path}{owner}`") };
+        self.error(rt.span(), messages::ctor_fn_return(&full, &want, &ret));
+        false
+    }
+
+    /// [ctor-fn] Rule (iv): whether a call could fit both forms of one path
+    /// with neither more specific. Each form's generics are variables, a
+    /// variadic tail is expanded to the longer arity, and the unified call is
+    /// ranked as a call of overloads is. Returns the shape of such a call.
+    fn constructor_overlap(&mut self, a: &'p FnDecl, b: &'p FnDecl) -> Option<String> {
+        struct Shape {
+            fixed: Vec<Ty>,
+            tail: Option<Ty>,
+            required: usize,
+        }
+        let shape = |c: &mut Self, f: &'p FnDecl, rename: bool| -> Shape {
+            let saved = c.enter_generics(&f.generics);
+            let own: Vec<&Param> = f.params.iter().filter(|p| !p.implicit).collect();
+            let mut lowered = |p: &Param| c.lower_type(&p.ty);
+            let mut fixed: Vec<Ty> = own.iter().filter(|p| !p.variadic).map(|p| lowered(p)).collect();
+            let mut tail = own.iter().find(|p| p.variadic).map(|p| lowered(p)).map(|t| match t {
+                Ty::Named { args, .. } if args.len() == 1 => args[0].clone(),
+                other => other,
+            });
+            c.generics = saved;
+            if rename {
+                let bound: HashSet<String> = f.generics.iter().map(|g| g.name.clone()).collect();
+                let map: HashMap<String, Ty> = bound.iter().map(|g| (g.clone(), Ty::Var(format!("{g}'")))).collect();
+                fixed = fixed.iter().map(|t| substitute_vars(t, &map, &bound)).collect();
+                tail = tail.map(|t| substitute_vars(&t, &map, &bound));
+            }
+            let required = own.iter().filter(|p| !p.variadic && p.default.is_none()).count();
+            Shape { fixed, tail, required }
+        };
+        let (sa, sb) = (shape(self, a, false), shape(self, b, true));
+        let widest = sa.fixed.len().max(sb.fixed.len()) + 1;
+        let top = |s: &Shape| if s.tail.is_some() { widest } else { s.fixed.len() };
+        let slots = |s: &Shape, n: usize| -> Vec<Ty> {
+            (0..n).filter_map(|i| s.fixed.get(i).cloned().or_else(|| s.tail.clone())).collect()
+        };
+        for n in sa.required.max(sb.required)..=top(&sa).min(top(&sb)) {
+            let (pa, pb) = (slots(&sa, n), slots(&sb, n));
+            if pa.len() != n || pb.len() != n {
+                continue;
+            }
+            // One substitution per direction across the slots, so a generic
+            // repeated in two parameters binds one type. Bounds on a generic
+            // (`canbe`) and named arguments are not read: the check is
+            // conservative.
+            let (mut a_to_b, mut b_to_a) = (HashMap::new(), HashMap::new());
+            let overlaps = pa.iter().zip(&pb).all(|(x, y)| {
+                let (x, y) = (x.strip_quals(), y.strip_quals());
+                x == y || unify(x, y, &mut a_to_b) || unify(y, x, &mut b_to_a)
+            });
+            if !overlaps {
+                continue;
+            }
+            let rank = |p: &[Ty], s: &Shape| crate::types::RankedCandidate { patterns: p.to_vec(), variadic: s.tail.is_some() && n >= s.fixed.len() };
+            let (ra, rb) = (rank(&pa, &sa), rank(&pb, &sb));
+            if matches!(crate::types::rank_cmp(&ra, &rb), Some(std::cmp::Ordering::Greater | std::cmp::Ordering::Less)) {
+                continue;
+            }
+            let shown: Vec<String> = pa
+                .iter()
+                .zip(&pb)
+                .map(|(x, y)| if crate::types::spec_cmp(y, x) == Some(std::cmp::Ordering::Greater) { y.to_string() } else { x.to_string() })
+                .collect();
+            let (owner, path) = crate::resolve::ctor_split(a).unwrap_or_default();
+            let path: String = path.iter().map(|q| format!("{q} ")).collect();
+            return Some(format!("{path}{owner}({})", shown.join(", ")));
+        }
+        None
+    }
+
     /// Validates a qualifier-constructor signature (`fn f(...) -> T as Q`)
     /// [qual-ctor-fn]: same file as the qualifier [qual-ctor-same-file],
     /// simple return type, `for`-type satisfaction [qual-ctor-simple].
@@ -35466,82 +36007,6 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [qual-ctor-predicate]: a predicate-qualifier constructor asserts
     /// its predicate holds by construction, so callers get the qualified
     /// type without a runtime `is` check.
-    /// [fn-type-named] Rule (c): a type-named fn's return type must have the
-    /// named type's base and at least its qualifiers. Base equality plus
-    /// named-quals ⊆ return-quals — extra qualifiers on the return are fine
-    /// (`fn Heap List<T>` may return `Heap(?cmp) Mut List<T>`). A purely
-    /// *provenance* name (`fn Ok<T>` — the "base" is itself a provenance
-    /// qualifier) checks only that the qualifier is present on the return.
-    fn check_type_named_fn(&mut self, f: &'p FnDecl) {
-        let Some(name_ty) = &f.type_name else { return };
-        let span = name_ty.span();
-        let named = self.lower_type(name_ty);
-        // The components the name demands: its qualifier names, and its base
-        // name (unless the base is itself a provenance qualifier — the
-        // base-less provenance form).
-        let named_quals: Vec<String> = named.quals().iter().map(|q| q.name.clone()).collect();
-        let named_base = named.strip_quals().clone();
-        let base_name = match &named_base {
-            Ty::Named { name, .. } => Some(name.clone()),
-            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
-            _ => None,
-        };
-        let base_is_provenance = base_name.as_deref().is_some_and(|n| self.is_provenance_qual(n));
-        let Some(rt) = &f.return_type else {
-            self.error(span, messages::fn_type_named_no_return());
-            return;
-        };
-        let ret = self.lower_type(rt);
-        let ret_quals: Vec<String> = ret.quals().iter().map(|q| q.name.clone()).collect();
-        // [qual-ctor-fn] A `-> +Q T` establishment parses into `f.constructs`
-        // (the `+Q` is lifted out of the return type by the parser), so the
-        // named qualifier of a provenance/constructive type-fn shows up there,
-        // not on the lowered return `ret`. Treat a constructed qualifier as
-        // carried.
-        let ctor_qual = f.constructs.as_ref().map(|c| c.name.name.clone());
-        let carries =
-            |q: &str| ret_quals.iter().any(|r| r == q) || ctor_qual.as_deref() == Some(q);
-        // Every named qualifier must be present on the return.
-        for q in &named_quals {
-            if !carries(q) {
-                self.error(
-                    rt.span(),
-                    messages::fn_type_named_missing_qualifier(&f.name.name, &named, &q),
-                );
-            }
-        }
-        // The base must match — unless the name is the base-less provenance
-        // form, where the "base" is really a qualifier the return carries.
-        if let Some(bn) = &base_name {
-            if base_is_provenance {
-                // Provenance form: the qualifier (`Ok`) must be on the return,
-                // typically as an establishment (`-> +Ok T`).
-                let has = carries(bn)
-                    || ret.strip_quals().quals().iter().any(|q| &q.name == bn);
-                if !has {
-                    self.error(
-                        rt.span(),
-                        messages::fn_type_named_missing_provenance(&f.name.name, &bn),
-                    );
-                }
-            } else {
-                let ret_base = match ret.strip_quals() {
-                    Ty::Named { name, .. } => Some(name.clone()),
-                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
-                    _ => None,
-                };
-                if ret_base.as_deref() != Some(bn.as_str()) {
-                    self.error(
-                        rt.span(),
-                        messages::fn_type_named_wrong_base(&f.name.name, &named, &bn, &ret),
-                    );
-                }
-            }
-        } else {
-            self.error(span, messages::fn_type_named_no_base());
-        }
-    }
-
     fn check_constructor_sig(&mut self, f: &'p FnDecl) {
         let Some(cref) = &f.constructs else { return };
         let name = cref.name.name.as_str();
@@ -35721,10 +36186,10 @@ fn collect_binder_arg_sites<'p>(
                 // Dot-notation: the receiver is the first declared parameter.
                 Expr::Field { field, .. } => (Some(field.name.as_str()), 1),
                 // The selectors name the same member: `total@Counter(out)`,
-                // `total@core.x(out)`, `k@self(out)` [effect-at]
+                // `total@core.x(out)`, `self.k(out)` [effect-at]
                 // [fn-overload-at] [actor-self-send]. A selector with a
                 // receiver is dot-notation, so it shifts too.
-                Expr::EffectScoped { base, name, .. } | Expr::Scoped { base, name, .. } => (
+                Expr::Scoped { base, name, .. } => (
                     Some(name.name.as_str()),
                     usize::from(base.is_some()),
                 ),
@@ -35871,7 +36336,7 @@ fn collect_binder_arg_sites<'p>(
                 }
                 Stmt::Use { handler, .. } => expr(handler, name, out),
                 Stmt::Expr(e) => expr(e, name, out),
-                Stmt::Rename(_) | Stmt::Retype { .. } | Stmt::Alias(_) => {}
+                Stmt::Retype { .. } | Stmt::Alias(_) => {}
                 // [comptime-inline] Gone before this runs.
                 Stmt::Comp(_) => {}
                 // [syntax-lowered] Lowered before resolution.
@@ -36099,7 +36564,7 @@ fn collect_assigned_expr(expr: &Expr, out: &mut Assigned<'_>) {
         }
         // [fn-overload-at] `xs.add@core.list(..)`: the receiver is an
         // ordinary expression.
-        Expr::Scoped { base, .. } | Expr::EffectScoped { base, .. } => {
+        Expr::Scoped { base, .. } => {
             if let Some(base) = base {
                 collect_assigned_expr(base, out);
             }
@@ -36303,7 +36768,7 @@ pub(crate) fn expr_mentions(expr: &Expr, name: &str) -> bool {
         Expr::WaitFor { body, .. } => block_mentions(body),
         // [fn-overload-at] The name is a *function*, never a value; only the
         // dot-notation receiver can mention anything.
-        Expr::Scoped { base, .. } | Expr::EffectScoped { base, .. } => {
+        Expr::Scoped { base, .. } => {
             base.as_ref().is_some_and(|b| expr_mentions(b, name))
         }
         // Leaves: no sub-expression, so nothing to mention.
@@ -36969,6 +37434,34 @@ impl<'p, 'r> Checker<'p, 'r> {
         addr.and_then(|a| self.symbols.decl_keys.get(&a)).map_or_else(|| name.to_string(), |k| k.to_string())
     }
 
+    /// [union-generic-arm-tag] The arm a bare generic name selects in a check: `r` written with
+    /// no type arguments, as the generated tag of the one arm of the subject's union (reached
+    /// through `tags`, the tags already written) that is a bare generic type of that name
+    /// (`List` for `List<Int>`, `Map` for `Map<Str, Int>`). `None` where `r` is no such arm, for
+    /// the name to be read as the type it is.
+    fn generic_arm_named(&self, r: &TypeRef, tags: &[String], subject: Option<&Ty>) -> Option<Ty> {
+        let name = r.name.name.as_str();
+        if !r.args.is_empty() || !r.value_args.is_empty() || r.at.is_some() || name.contains('.') || self.names_generic(r) {
+            return None;
+        }
+        let mut held = subject?.strip_quals().clone();
+        if held.is_bare_option() {
+            held = held.option_payload()?.strip_quals().clone();
+        }
+        for tag in tags {
+            let Ty::Subset { ceiling, arms, .. } = &held else { return None };
+            let i = arms.iter().find(|i| ceiling.info.arms[*i].tag == *tag)?;
+            held = ceiling.arm_payload(i).strip_quals().clone();
+        }
+        let Ty::Subset { ceiling, arms, .. } = &held else { return None };
+        let mut found = arms.iter().filter(|i| {
+            let decl = &ceiling.info.arms[*i];
+            decl.auto_tagged && decl.tag == name && matches!(ceiling.arm_ty(*i).strip_quals(), Ty::Named { args, .. } if !args.is_empty())
+        });
+        let i = found.next()?;
+        found.next().is_none().then(|| ceiling.arm_ty(i))
+    }
+
     /// [union-tag-type-or-tag] An `is` head `r` that is a bare name of a declared tag and of a type
     /// in scope, read against the subject as a value is against its expected type: `None` when it
     /// is not both, or the subject accepts the type (the type reading goes on); `Some(Some(tag))`
@@ -37495,10 +37988,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.locals.push(HashMap::new());
         // [effect-scope] `use` registrations expire with the block.
         let effect_depth = self.effect_env.len();
-        // [fn-rename] So do renames: a `rename fn` is in force from its line
-        // to the end of the block it is written in — including a loop body or
-        // a lambda body, which are blocks like any other.
-        let rename_depth = self.renames.len();
         self.declare_bindings(bindings);
         let mut value = Ty::none();
         let mut tail = None;
@@ -37580,7 +38069,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.warn_unused_locals();
         self.locals.pop();
         self.effect_env.truncate(effect_depth);
-        self.renames.truncate(rename_depth);
         (value, tail)
     }
 
@@ -37599,11 +38087,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             // :: L` (`desugar::lower_sugar`), which every driver runs.
             Stmt::Retype { span, .. } => {
                 self.error(*span, messages::syntax_lowered_not_lowered());
-                Ty::none()
-            }
-            // [fn-rename] In force from here to the end of the block.
-            Stmt::Rename(decl) => {
-                self.declare_rename(decl, true);
                 Ty::none()
             }
             Stmt::Alias(decl) => {
@@ -39562,100 +40045,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Ty::named("Str")
             }
             Expr::Ident(id) => self.check_ident(id, expected),
-            // [effect-at] An effect-selected member: a call form, and a value
-            // only at a fn-typed position with an instance in scope (R10 D3),
-            // where it is a closure over that instance — detached from its
-            // dispatch, nothing would implement it.
-            Expr::EffectScoped {
-                base, name, effect, ..
-            } => {
-                if let Some(base) = base {
-                    self.check_expr(base, None);
-                }
-                // [fn-attached] …unless the capitalized name is a **type**,
-                // in which case this is a canonical named as a *value* —
-                // `cmp = cmp@Person` [implicit-override], and the one place
-                // this selector follows the *module* precedent
-                // ([fn-overload-at] is "also valid as a value") rather than
-                // [effect-at]'s call-only form.
-                if self.names_a_type(&effect.name) && self.has_callable(&name.name) {
-                    self.record_def_ref(effect.span, &effect.name);
-                    return self.fn_value_by_name(
-                        &name.name,
-                        name.span,
-                        Some(Selector::Type(effect)),
-                        expected,
-                    );
-                }
-                // [effect-member-overload] [effect-at] …and at a fn-typed
-                // position, an effect's member **as a value** (R10 D3: members
-                // fill every position a fn does): the members of that name of
-                // the effect's instances in scope, selected by the call's rule
-                // at the position's type, passed as a closure over the
-                // instance. This is the remedy an ambiguous implicit names
-                // (`to_str = to_str@Fmt`).
-                if base.is_none() {
-                    if let Some(want) = expected.filter(|t| matches!(t.strip_quals(), Ty::Fn { .. })) {
-                        let cands: Vec<ValueCand<'p>> = self
-                            .available_members(&name.name)
-                            .into_iter()
-                            .filter(|m| m.effect.name.name == effect.name)
-                            .map(ValueCand::Member)
-                            .collect();
-                        if !cands.is_empty() {
-                            self.record_def_ref(name.span, &name.name);
-                            let want = want.clone();
-                            match self.select_fn_value(&name.name, cands, &want) {
-                                Ok((ValueCand::Member(m), fit)) => {
-                                    return self.member_as_value(&name.name, name.span, m, fit, &want);
-                                }
-                                Ok(_) => {}
-                                Err(ImplicitMiss::Ambiguous(c)) => {
-                                    let text = Self::implicit_ambiguity(&name.name, &c, None);
-                                    self.error(
-                                        name.span,
-                                        messages::effect_at_value_ambiguous(
-                                            &name.name,
-                                            &effect.name,
-                                            &want,
-                                            &text,
-                                        ),
-                                    );
-                                    return Ty::Unknown;
-                                }
-                                Err(ImplicitMiss::NearMiss(reason)) => {
-                                    self.error(
-                                        name.span,
-                                        messages::effect_at_value_near_miss(
-                                            &name.name,
-                                            &effect.name,
-                                            &want,
-                                            &reason,
-                                        ),
-                                    );
-                                    return Ty::Unknown;
-                                }
-                                Err(_) => {
-                                    self.error(
-                                        name.span,
-                                        messages::effect_at_value_no_fit(
-                                            &name.name,
-                                            &effect.name,
-                                            &want,
-                                        ),
-                                    );
-                                    return Ty::Unknown;
-                                }
-                            }
-                        }
-                    }
-                }
-                self.error(
-                    name.span,
-                    messages::effect_at_value_not_expected(&name.name, &effect.name),
-                );
-                Ty::Unknown
-            }
             // [fn-overload-at] [fn-value-select] A scope-selected fn *value*
             // (`describe@main` passed to a higher-order function). As a
             // *callee* it never reaches here — `check_call` handles it — so a
@@ -39678,11 +40067,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     );
                     return Ty::Unknown;
                 }
-                // [comptime-hygiene] `name@[site]` is the site's `name`, as
+                // [comptime-hygiene] `[site]/name` is the site's `name`, as
                 // the bare name written there reads.
                 if matches!(module.as_slice(), [m] if salvo_syntax::parser::is_site_selector(&m.name)) {
-                    // [comptime-site-self] As a value too, `name@[site]` leaves out the fn
-                    // being stamped, and `name@[site canbe self]` puts it back.
+                    // [comptime-site-self] As a value too, `[site]/name` leaves out the fn
+                    // being stamped, and `[site canbe self]/name` puts it back.
                     let canbe_self = matches!(module.as_slice(), [m] if m.name == salvo_syntax::parser::SITE_SELF_SELECTOR);
                     self.site_value_excludes_stamp = !canbe_self && self.own_stamp.is_some();
                     let ty = if self.site_hidden.contains(&name.name) {
@@ -39694,6 +40083,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                     return ty;
                 }
                 let written = self.written_scope(name);
+                if self.no_such_module(module, name) {
+                    return Ty::Unknown;
+                }
+                let sel = if salvo_syntax::parser::is_own_selector(&module[0].name) { Selector::Own } else { Selector::Module(module) };
+                if matches!(sel, Selector::Own) && self.own_missing(name) {
+                    return Ty::Unknown;
+                }
                 if self.overloads_in(written, &name.name).is_empty() {
                     self.error_unresolved(
                         name.span,
@@ -39703,9 +40099,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                     return Ty::Unknown;
                 }
                 self.written_fns = written;
-                self.fn_value_by_name(&name.name, name.span, Some(Selector::Module(module)), expected)
+                self.fn_value_by_name(&name.name, name.span, Some(sel), expected)
             }
-            Expr::Field { base, field, span, .. } => {
+            Expr::Field { base, field, span, grouped } => {
+                // [fn-reach] `Idx.get`, `Person.cmp`, `Net.close`: a function
+                // of a namespace, written in full, as a value.
+                if let Some(ty) = self.namespace_member_value(base, field, *grouped, expected) {
+                    return ty;
+                }
                 // [union-tag-scope] `Json.Null`: a payload-less tag written with its union is a
                 // value, as the bare `Null` is.
                 if let Some(ty) = self.qualified_tag_value(base, field, *span, expected) {
@@ -39797,11 +40198,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             Expr::Call {
                 callee,
+                type_callee,
                 type_args,
                 args,
                 named,
                 span,
             } => {
+                self.call_type_callee = type_callee.as_ref();
                 // [place] [col-index-resolve] A range step `xs[a..b]`, lowered
                 // to `range_step(xs, a, b)`, over a base that is no array:
                 // the subscript's error, not an overload miss.
@@ -40621,7 +41024,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
                 // Each requested effect must be one `base` carries.
-                for w in &want {
+                for w in want.iter().filter(|_| !base_ty.is_unknown()) {
                     if !have.iter().any(|h| h == w) {
                         self.error(
                             *span,
@@ -40723,30 +41126,63 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(*span, messages::actor_self_send_member_value(&name.name));
                 Ty::Unknown
             }
-            // [handler-init] `self@Face`: the enclosing handler's own address
-            // as one of its actor faces. Legal inside a handler's members
-            // (init included); the handler becomes spawn-only, since only an
-            // activation has an address to read.
+            // [handler-init] `self`: the enclosing handler's own address under
+            // every actor face it implements, `eff[F1, …, Fn]`, which fits a
+            // place wanting one face by set-subsumption; `self[Face]` is the
+            // projection. Legal inside a handler's members (init included); the
+            // handler becomes spawn-only, since only an activation has an
+            // address to read.
             Expr::SelfAddr { face, span } => {
                 let Some(h) = self.own_handler else {
                     self.error(*span, messages::actor_self_send_address_outside_member());
                     return Ty::Unknown;
                 };
-                let Some(ty) = self.lower_effect_ref(face) else {
-                    return Ty::Unknown;
-                };
-                let is_actor_face = self
-                    .scope
-                    .effects
-                    .get(face.name.name.as_str())
-                    .is_some_and(|e| e.is_actor);
-                if !self.handler_ofs.iter().any(|of| *of == ty) || !is_actor_face {
-                    let faces: Vec<String> = self.handler_ofs.iter().map(|t| t.to_string()).collect();
-                    self.error(
-                        *span,
-                        messages::actor_self_send_no_face(&ty, &h.name.name, &faces.join("`, `")),
-                    );
-                    return Ty::Unknown;
+                let mut faces = self.handler_actor_faces(h);
+                match face {
+                    // `self[Face]`: the address as the one face named, which the
+                    // handler must implement as an actor effect.
+                    Some(face) => {
+                        let Some(ty) = self.lower_effect_ref(face) else {
+                            return Ty::Unknown;
+                        };
+                        if !faces.contains(&ty) {
+                            let all: Vec<String> = self.handler_ofs.iter().map(|t| t.to_string()).collect();
+                            self.error(*span, messages::actor_self_send_no_face(&ty, &h.name.name, &all.join("`, `")));
+                            return Ty::Unknown;
+                        }
+                        faces = vec![ty];
+                    }
+                    None if faces.is_empty() => {
+                        let all: Vec<String> = self.handler_ofs.iter().map(|t| t.to_string()).collect();
+                        self.error(*span, messages::actor_self_send_no_actor_face(&h.name.name, &all.join("`, `")));
+                        return Ty::Unknown;
+                    }
+                    // By set-subsumption `self` fits a place wanting some of its
+                    // faces (`registry.join(self)`): it is the address under
+                    // those, as `self[Face]` would be.
+                    None => {
+                        // A wanted face still holding a type variable (a generic
+                        // parameter `eff[ActorGroup<E>]`) is the one face it
+                        // unifies with, when only one does.
+                        let mut wanted: Vec<Ty> = Vec::new();
+                        if let Some(exp) = expected {
+                            if self.collect_handle_tuple(exp, &mut wanted) && !wanted.is_empty() {
+                                let picked: Option<Vec<Ty>> = wanted
+                                    .iter()
+                                    .map(|w| {
+                                        let fits: Vec<&Ty> = faces.iter().filter(|f| *f == w || unify(w, f, &mut HashMap::new())).collect();
+                                        match fits.as_slice() {
+                                            [one] => Some((*one).clone()),
+                                            _ => None,
+                                        }
+                                    })
+                                    .collect();
+                                if let Some(picked) = picked {
+                                    faces = picked;
+                                }
+                            }
+                        }
+                    }
                 }
                 // The address exists only when the instance runs as an actor:
                 // a `use` of this handler is refused where the binding is
@@ -40756,7 +41192,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if self.record {
                     self.parking_log.push(key);
                 }
-                Ty::named_plain(EFF_TYPE.to_string(), vec![ty])
+                crate::types::handle_over(&faces)
             }
             // [actor-replyto] A parked one-shot continuation targeting a
             // member of the enclosing handler; its value is the linear token.
@@ -41818,8 +42254,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// "does a `next` fit" that decides between driving the subject and
     /// minting from it (R10 D10). Asked of every candidate the call would
     /// have: the enclosing fn's own implicits [implicit-resolve-body], the
-    /// available effects' members (R10 D3) and the visible fns, renamed ones
-    /// under their new name only [fn-rename]. By shape, as an [implicit-fit]
+    /// available effects' members (R10 D3) and the visible fns. By shape, as an [implicit-fit]
     /// probe is: the call that follows ranks, fills and reports. A `next` is
     /// one only with `next`'s result shape, `T?` (D-3): a
     /// `next` of any other shape is an ordinary fn [op-unique-shape].
@@ -42001,7 +42436,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `next` takes `e` — `e` is an **iterator**, driven where it lives —
     /// and otherwise `next(iter(e))` — `e` is a **source**, and the loop
     /// mints an iterator from it first. Each call is resolved as it would be
-    /// written [fn-overload-rank] [fn-rename] [implicit-resolve-body], so no
+    /// written [fn-overload-rank] [implicit-resolve-body], so no
     /// `: Next` or `: Iter` declaration is needed. A type both take is
     /// **ambiguous**, as an operator with two answers is, and the loop names
     /// the one it means: `for x in next(e)` (a step call [iter-step-call]) or
@@ -42151,7 +42586,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn home_next(&mut self, decl: &'p StructDecl) -> Option<usize> {
         let file = self.resolution.decls.file_of(decl.name.span)?;
         let scope = self.resolution.scopes.get(file)?;
-        let entries: Vec<crate::resolve::FnEntry<'p>> = scope.fns.get("next").cloned().unwrap_or_default();
+        let entries: Vec<crate::resolve::FnEntry<'p>> = scope.reach("next");
         let key = self.symbols.key_or(decl, &decl.name.name).to_string();
         let saved_scope = self.scope;
         let saved_joins = crate::union_model::take_join_ceilings();
@@ -42159,7 +42594,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.set_scope(scope);
         let mut found = false;
         for e in entries {
-            if self.resolution.decls.file(e.key) != file || (file == self.file_idx && self.renamed_away("next", e.key)) {
+            if self.resolution.decls.file(e.key) != file {
                 continue;
             }
             let fixed: Vec<&ast::Param> = e.decl.params.iter().filter(|p| !p.implicit).collect();
@@ -42493,6 +42928,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // minted it — none of which travels with a function value.
         let saved_can_spawn = std::mem::replace(&mut self.can_spawn, false);
         let saved_own_handler = self.own_handler.take();
+        // [handler-own-call] Kept to refuse a bare call of one of its members
+        // by name: a function value runs wherever it is called.
+        let outer_handler = saved_own_handler.or(self.lambda_handler);
+        let saved_lambda_handler = std::mem::replace(&mut self.lambda_handler, outer_handler);
         let ret = match body {
             // [type-none-unit] `(v: Int) -> None` into a `(v: Int) -> Str?` slot
             // answers the slot's optional: typed as answering `None` alone,
@@ -42537,6 +42976,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         self.loop_stack = saved_loops;
         self.can_spawn = saved_can_spawn;
+        self.lambda_handler = saved_lambda_handler;
         self.own_handler = saved_own_handler;
         self.ret_ty = saved_ret;
         self.ret_refused = saved_ret_refused;
@@ -44262,7 +44702,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // filled here, at the types the slots bound: `Idx(xs)`'s `?size`
             // is the `size` of whatever `xs` is.
             let mut implicits_at = None;
-            if let Some(qf) = decl.and_then(|d| d.fns.iter().find(|f| f.name.name == "qualifies")) {
+            if let Some(qf) = decl.and_then(|d| d.qualifies.as_ref()) {
                 let saved = self.enter_generics(&qual_generics);
                 let inner = self.enter_generics(&qf.generics);
                 let implicits = self.collect_implicits(qf);
@@ -44293,7 +44733,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             let qf_generics: &[Ident] = decl
-                .and_then(|d| d.fns.iter().find(|f| f.name.name == "qualifies"))
+                .and_then(|d| d.qualifies.as_ref())
                 .map(|f| f.generics.as_slice())
                 .unwrap_or(&[]);
             let type_args: Vec<Ty> = qual_generics
@@ -44308,7 +44748,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [is-qualifies-effects].
         for (i, (q, decl)) in pat.quals.iter().zip(resolved).enumerate() {
             let Some(decl) = *decl else { continue };
-            let Some(qf) = decl.fns.iter().find(|f| f.name.name == "qualifies") else {
+            let Some(qf) = decl.qualifies.as_ref() else {
                 continue;
             };
             // [effect-instance] The instance each effect of its expanded
@@ -45412,6 +45852,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 tags.push(tag.name);
                 continue;
+            }
+            // [union-generic-arm-tag] A generic bare-type arm is named by its generated tag, with
+            // no type arguments (`is List xs` on a `List<Int> | Str`), as a non-generic tag is.
+            if last {
+                if let Some(arm) = self.generic_arm_named(r, &tags, expected) {
+                    self.record_written_def(r);
+                    base = Some(arm);
+                    continue;
+                }
             }
             // [name-table] What the name means where the check is written.
             let meaning = self.named(r);
@@ -51491,7 +51940,6 @@ fn fn_name_clash(files: &[crate::source::SourceFile], resolution: &Resolution<'_
         for (name, entries) in &scope.fns {
             for e in entries {
                 if e.rung == crate::resolve::Rung::Own
-                    && e.decl.scoped_to.is_none()
                     && !resolution.attached.contains_key(&e.key)
                 {
                     by_name.entry(name).or_default().insert(e.module.to_string());
@@ -52675,17 +53123,18 @@ impl<'p, 'r> Checker<'p, 'r> {
         expected: Option<&Ty>,
         span: Span,
     ) -> Ty {
+        let type_callee = self.call_type_callee.take();
         // A dot call `base.f(args)` is a member call or a uniform call
         // [fn-member-call] [fn-uniform]; either way `f` must be declared —
         // reaching a target-language method means declaring it (in an effect
         // a `platform handler` implements), so an unknown name here is an
         // error, not interop pass-through [call-resolve].
-        // [actor-self-send] `k@self(args)` — a message to the actor the
+        // [actor-self-send] `self.k(args)` — a message to the actor the
         // enclosing member belongs to. A selector, so it arrives as its own
         // callee shape rather than as a receiver that has to be told apart
         // from a value.
         if let Expr::SelfScoped { name, .. } = callee {
-            return self.check_self_send(name, args, span);
+            return self.check_self_send(name, args, expected, span);
         }
         if let Expr::Field { base, field, grouped, .. } = callee {
             let name = field.name.as_str();
@@ -52694,11 +53143,44 @@ impl<'p, 'r> Checker<'p, 'r> {
             if let (Expr::Ident(q), false) = (&**base, *grouped) {
                 if q.name.starts_with(|c: char| c.is_uppercase()) && self.scope.is_qualifier(&q.name) {
                     if let Some(decl) = self.qual_decl(&q.name) {
-                        if let Some(f) = decl.fns.iter().find(|f| f.name.name == name) {
+                        if let Some(f) = decl.qualifies.as_ref().filter(|f| f.name.name == name) {
                             self.record_def_ref(q.span, &q.name);
-                            return self.check_qual_member_call(decl, f, args, span);
+                            return self.check_qualifies_call(decl, f, args, span);
                         }
                     }
+                }
+            }
+            // [handler-dep-name] `inner.greet(name)`: a member of the effect a
+            // handler's named dependency is, on that instance.
+            if let (Expr::Ident(b), false) = (&**base, *grouped) {
+                if let Some(ty) = self.dep_named(&b.name) {
+                    return self.check_dep_call(b, ty, field, type_args, args, named, expected, span);
+                }
+            }
+            // [fn-reach] `Fs.close(h)`: an effect is the namespace of its
+            // members, so `Effect.member(args)` is `member@Effect(args)`.
+            if let (Expr::Ident(e), false) = (&**base, *grouped) {
+                if let Some(decl) = self.effect_of_path(e, field) {
+                    self.record_def_ref(e.span, &e.name);
+                    if crate::effect_members_named(decl, &field.name).is_empty() {
+                        for a in args {
+                            self.check_expr(a, None);
+                        }
+                        self.error(field.span, messages::effect_at_no_member(&e.name, &field.name));
+                        return Ty::Unknown;
+                    }
+                    self.record_def_ref(field.span, &field.name);
+                    let arg_refs: Vec<&'p Expr> = args.iter().collect();
+                    return self.resolve_named_call(
+                        &field.name,
+                        field.span,
+                        type_args,
+                        &arg_refs,
+                        named,
+                        expected,
+                        Some(Selector::Effect(decl)),
+                        span,
+                    );
                 }
             }
             // [mod-namespace] A namespaced free-fn call `Outer.Inner.make(x)`: a
@@ -52710,6 +53192,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let Some(ns) = namespace_path_of(base) {
                     let flat = format!("{ns}.{name}");
                     if self.has_callable(&flat) {
+                        self.record_namespace_refs(base);
                         let arg_refs: Vec<&'p Expr> = args.iter().collect();
                         return self.resolve_named_call(
                             &flat, field.span, type_args, &arg_refs, named, expected, None, span,
@@ -52718,80 +53201,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             return self.check_dot_call(Some(callee), base, field, *grouped, None, type_args, args, named, expected, span);
-        }
-
-        // [effect-at] `close@Fs(s)` / `s.close@Fs()`: the *effect* whose
-        // member is meant, written where two effects declare the same
-        // member name [effect-member-overload]. It goes straight to that
-        // effect's member — same-named fn overloads and locals do not
-        // compete — and the call's type arguments keep their
-        // [effect-disambiguation] meaning (they pin the instance:
-        // `next_random@Random<Int>()`).
-        if let Expr::EffectScoped {
-            base, name, effect, ..
-        } = callee
-        {
-            let mut all_args: Vec<&'p Expr> = Vec::with_capacity(args.len() + 1);
-            if let Some(base) = base {
-                all_args.push(base);
-            }
-            all_args.extend(args.iter());
-            let Some(decl) = self.scope.effects.get(effect.name.as_str()).copied() else {
-                // [fn-attached] The capitalized selector's *third* sibling: a
-                // **type**, naming the canonical implementation of a capability
-                // for it (`cmp@Person(a, b)`). Effects and types share the
-                // capitalized namespace [name-casing] and one name cannot be
-                // both in scope, so the reading is decided by what the name
-                // declares — no new grammar, and [effect-at]/[fn-overload-at]
-                // gain a sibling rather than a competitor.
-                if self.names_a_type(&effect.name) && self.has_callable(&name.name) {
-                    self.record_def_ref(effect.span, &effect.name);
-                    return self.resolve_named_call(
-                        &name.name,
-                        name.span,
-                        type_args,
-                        &all_args,
-                        named,
-                        expected,
-                        Some(Selector::Type(effect)),
-                        span,
-                    );
-                }
-                for a in &all_args {
-                    self.check_expr(a, None);
-                }
-                self.error_unresolved(
-                    effect.span,
-                    messages::effect_at_unknown_effect(&effect.name),
-                    &effect.name,
-                );
-                return Ty::Unknown;
-            };
-            self.record_def_ref(effect.span, &effect.name);
-            // [effect-member-overload] Every member of that name: the
-            // selector picks the *effect*, the argument types still pick the
-            // overload.
-            let members = crate::effect_members_named(decl, &name.name);
-            if members.is_empty() {
-                for a in &all_args {
-                    self.check_expr(a, None);
-                }
-                self.error(name.span, messages::effect_at_no_member(&effect.name, &name.name));
-                return Ty::Unknown;
-            }
-            self.record_def_ref(name.span, &name.name);
-            // [effect-member-overload] The call's own selection, over that
-            // effect's members alone.
-            return self.resolve_named_call(
-                &name.name,
-                name.span,
-                type_args,
-                &all_args,
-                named,
-                expected,
-                Some(Selector::Effect(decl)),
-                span,
-            );
         }
 
         // [fn-overload-at] `f@core.list(x)` / `xs.f@core.list(y)`: the module
@@ -52808,7 +53217,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 all_args.push(base);
             }
             all_args.extend(args.iter());
-            // [comptime-hygiene] `name@[site]`: the stamping site's `name`,
+            // [comptime-hygiene] `[site]/name`: the stamping site's `name`,
             // as a bare call written there would reach it — the stamped
             // fn's own locals and implicits first (a generic target's
             // `?Ordered<T>` is how a field of type `T` is compared).
@@ -52822,6 +53231,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             let written = if at_site { None } else { self.written_scope(name) };
+            if !at_site && self.no_such_module(module, name) {
+                for a in &all_args {
+                    self.check_expr(a, None);
+                }
+                return Ty::Unknown;
+            }
+            let sel = if salvo_syntax::parser::is_own_selector(&module[0].name) { Selector::Own } else { Selector::Module(module) };
+            if matches!(sel, Selector::Own) && self.own_missing(name) {
+                for a in &all_args {
+                    self.check_expr(a, None);
+                }
+                return Ty::Unknown;
+            }
             if self.overloads_in(written, &name.name).is_empty() && !(at_site && self.effect_members_here(&name.name).is_some()) {
                 for a in &all_args {
                     self.check_expr(a, None);
@@ -52834,7 +53256,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return Ty::Unknown;
             }
             if at_site {
-                // [comptime-site-self] `name@[site](…)` never reaches the fn being stamped.
+                // [comptime-site-self] `[site]/name(…)` never reaches the fn being stamped.
                 self.site_excludes_stamp = !canbe_self && self.own_stamp.is_some();
                 return self.resolve_named_call(&name.name, name.span, type_args, &all_args, named, expected, None, span);
             }
@@ -52860,7 +53282,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 || receiver_member
                 || self.effect_members_here(&name.name).is_some()
             {
-                if let Some(s) = Selector::Module(module).module_span() {
+                if let Some(s) = sel.module_span() {
                     self.at_needed.insert(s);
                 }
             }
@@ -52872,7 +53294,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 &all_args,
                 named,
                 expected,
-                Some(Selector::Module(module)),
+                Some(sel),
                 span,
             );
         }
@@ -52892,11 +53314,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             // servant — resolved before the general ladder (the handler's
             // members are the innermost declaration scope), after locals
             // (which shadow, as they shadow everything). A collision with
-            // an available effect member is refused inside, naming `@self`.
+            // an available effect member is refused inside, naming `self.k(…)`.
             if let Some(ty) = self.check_servant_send(id, &arg_refs, span) {
                 return ty;
             }
             self.written_fns = self.written_scope(id);
+            if let Some(ty) = self.check_own_send(id, args, expected, span) {
+                return ty;
+            }
+            self.type_callee_next = type_callee;
+            self.bare_own_call = true;
             return self.resolve_named_call(
                 &id.name, id.span, type_args, &arg_refs, named, expected, None, span,
             );
@@ -54636,7 +55063,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     base.is_some_and(|b| *b == shown)
                 })
             })
-            .filter(|f| f.exported || f.scoped_to.is_some())
+            .filter(|f| f.exported)
             .map(|f| format!("`{}`", f.name.name))
             .collect();
         fns.sort();
@@ -54976,6 +55403,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         pre_typed: Option<Vec<Ty>>,
         span: Span,
     ) -> Option<(Viable<'p>, Vec<Ty>)> {
+        // [ctor-sugar] Taken before the arguments are typed: a call nested in
+        // one is no type-call of this one's.
+        let ctor_forms = self.ctor_forms.take();
+        // [handler-own-call] Likewise the rival check.
+        let rival_check = self.rival_check.take();
         // Type the arguments once, then match candidates against them.
         // The **lead** candidate's parameter types flow into the arguments
         // as expected types — which is what lets lambda literals infer
@@ -55028,11 +55460,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         let by_name: Vec<bool> = args
             .iter()
             .map(|a| match a {
-                Expr::Ident(id) => self.lookup(&id.name).is_none() && (self.scope.fns.contains_key(id.name.as_str()) || !self.available_members(&id.name).is_empty()),
-                Expr::Scoped { base: None, name, .. } => self.scope.fns.contains_key(name.name.as_str()),
-                Expr::EffectScoped { base: None, name, effect, .. } => {
-                    (self.names_a_type(&effect.name) && self.scope.fns.contains_key(name.name.as_str())) || self.scope.effects.contains_key(effect.name.as_str())
-                }
+                Expr::Ident(id) => self.lookup(&id.name).is_none() && (self.scope.reaches(id.name.as_str()) || !self.available_members(&id.name).is_empty()),
+                Expr::Scoped { base: None, name, .. } => self.scope.reaches(name.name.as_str()),
+                Expr::Field { base, field, grouped, .. } => self.namespaced_fn_path(base, field, *grouped).is_some() || matches!(&**base, Expr::Ident(e) if self.effect_namespace(e, field).is_some()),
                 _ => false,
             })
             .collect();
@@ -55288,7 +55718,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // member passed by name (R10 D3, the pipeline record B3.6).
                 Expr::Ident(id)
                     if self.lookup(&id.name).is_none()
-                        && (self.scope.fns.contains_key(id.name.as_str())
+                        && (self.scope.reaches(id.name.as_str())
                             || !self.available_members(&id.name).is_empty()) =>
                 {
                     self.check_expr(a, exp.as_ref())
@@ -55297,18 +55727,21 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // with `@` (`apply(tag@main, 1)`): without the expected type a
                 // generic `tag<T>` stayed `(T) -> Str` and the call found no
                 // overload (found 2026-10-14).
-                Expr::Scoped { base: None, name, .. } if self.scope.fns.contains_key(name.name.as_str()) => {
+                Expr::Scoped { base: None, name, .. } if self.scope.reaches(name.name.as_str()) => {
                     self.check_expr(a, exp.as_ref())
                 }
-                Expr::EffectScoped { base: None, name, effect, .. }
-                    if (self.names_a_type(&effect.name) && self.scope.fns.contains_key(name.name.as_str()))
-                        || self.scope.effects.contains_key(effect.name.as_str()) =>
+                // [fn-reach] …and so does a namespaced fn written in full
+                // (`sort(xs, cmp = Person.cmp)`, `apply(Idx.get, xs)`).
+                Expr::Field { base, field, grouped, .. }
+                    if self.namespaced_fn_path(base, field, *grouped).is_some()
+                        || matches!(&**base, Expr::Ident(e) if self.effect_namespace(e, field).is_some()) =>
                 {
-                    // [effect-at] `m@E` passed as an argument is a member
-                    // value at the parameter's fn type (R10 D3; found with
-                    // B3.6: it was typed with no expected type and refused).
                     self.check_expr(a, exp.as_ref())
                 }
+                // [handler-init] `self` fits a position wanting some of its faces by
+                // set-subsumption (`registry.join(self)`): the concrete parameter
+                // type says which.
+                Expr::SelfAddr { face: None, .. } => self.check_expr(a, exp.as_ref()),
                 // [union-tag-apply] A tag application takes the parameter's type as its expected
                 // type when every candidate still in the running agrees on it (`take(Err "x")`
                 // into a `Result<Int, Str>`): a generic union's other arguments come from there.
@@ -56014,6 +56447,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             viable = kept;
         }
 
+        // [handler-own-call] A function of the member's name that takes these arguments makes the
+        // bare call ambiguous.
+        if let Some((member, handler)) = rival_check {
+            if let Some(rival) = viable.iter().find(|v| v.key.is_some()) {
+                let module = rival.module.replace('.', "/");
+                self.error(span, messages::handler_own_call_ambiguous(&member, &handler, &module));
+                return None;
+            }
+        }
+
         if viable.is_empty() {
             let shown: Vec<String> = arg_tys.iter().map(|t| t.to_string()).collect();
             // [union-derive] A union instance holding a free union has no `eq`, `hash`, `cmp` or
@@ -56122,13 +56565,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                         .then(|| {
                             let predicate = self
                                 .qualifier_named(q)
-                                .is_some_and(|d| d.fns.iter().any(|f| f.name.name == "qualifies"));
+                                .is_some_and(|d| d.qualifies.is_some());
                             messages::proj_write_own_state_hint(&id.name, q, what, predicate)
                         })
                 })
             });
             if let Some(hint) = dropped_hint {
                 self.error(span, messages::call_resolve_no_overload_why(&name, &shown.join(", "), &hint));
+                return None;
+            }
+            // [ctor-sugar] A type-call names the forms that exist.
+            if let Some((written, forms)) = ctor_forms {
+                let why = hint.strip_prefix(": ").unwrap_or(hint);
+                self.error(span, messages::ctor_sugar_no_fit(&written, &shown.join(", "), &forms, &why));
                 return None;
             }
             self.error(span, messages::call_resolve_no_overload(&name, &shown.join(", "), &hint));
@@ -56164,7 +56613,60 @@ impl<'p, 'r> Checker<'p, 'r> {
         let stand_in = std::mem::take(&mut self.for_stand_in);
         // [comptime-hygiene] A template's own name: its file's fns.
         let written = self.written_fns.take();
+        // [ctor-sugar] What was written before the `(`: the structure of a type-named call,
+        // else the bare name read as an owner path.
+                let callee_path: TypeCallee = match self.type_callee_next.take() {
+            Some(c) => c.clone(),
+            None => TypeCallee::of_name(&Ident { name: name.to_string(), span: name_span }),
+        };
         let exclude_stamp = std::mem::take(&mut self.site_excludes_stamp);
+        // [handler-dep-name] The instance a named dependency's call is pinned to.
+        let pin = self.pinned_dep.take();
+        // [handler-own-call] A bare call inside a handler reaches the
+        // handler's own member of that name first, run inline; only
+        // when it has none does the name resolve as it does elsewhere.
+        let own_first = std::mem::take(&mut self.bare_own_call) && at.is_none();
+        let self_only = std::mem::take(&mut self.self_own_only);
+        let own_cands: Vec<CallCand<'p>> = match self.own_handler {
+            Some(h) if own_first => h
+                .fns
+                .iter()
+                .filter(|f| !f.is_send && crate::handler_method_head(&f.name.name).1 == name)
+                // A mixed handler's sync members are its façade's: the servant has none to run.
+                .filter(|_| self.facade_handler.is_some() || !self.handler_is_mixed(h))
+                .map(|decl| CallCand::Own { handler: h, decl })
+                .collect(),
+            _ => Vec::new(),
+        };
+        let own_called = !own_cands.is_empty();
+        if self_only && !own_called {
+            if pre_typed.is_none() {
+                for a in args {
+                    self.check_expr(a, None);
+                }
+            }
+            let handler = self.own_handler.map(|h| h.name.name.clone()).unwrap_or_default();
+            let plain = self
+                .own_handler
+                .is_some_and(|h| h.fns.iter().any(|f| !f.is_send && crate::handler_method_head(&f.name.name).1 == name));
+            if plain {
+                self.error(span, messages::actor_self_send_servant_plain(&name, &handler));
+            } else {
+                self.error(span, messages::actor_self_send_no_member(&handler, &name));
+            }
+            return Ty::Unknown;
+        }
+        if let Some(h) = self.lambda_handler.filter(|_| own_first && self.own_handler.is_none()) {
+            if h.fns.iter().any(|f| crate::handler_method_head(&f.name.name).1 == name) {
+                if pre_typed.is_none() {
+                    for a in args {
+                        self.check_expr(a, None);
+                    }
+                }
+                self.error(span, messages::handler_own_call_in_lambda(&name, &h.name.name));
+                return Ty::Unknown;
+            }
+        }
         // 1. The candidates [fn-overload] [effect-member-overload]: the
         // visible fns of the name and the members of the available effects
         // declaring it, as **one set** ranked by one rule (R10 P4, the pipeline record
@@ -56184,10 +56686,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(e) = effect_sel {
             for f in crate::effect_members_named(e, name) {
                 if !self.shape_refused(f) {
-                    member_cands.push(self.member_cand(e, f));
+                    member_cands.push(match &pin {
+                        Some(ty) => CallCand::Member { effect: e, decl: f, instance: Some(ty.clone()) },
+                        None => self.member_cand(e, f),
+                    });
                 }
             }
-        } else if at.is_none() {
+        } else if at.is_none() && !own_called {
             if let Some(members) = self.effect_members_in(written, name) {
                 // [effect-available] **Availability decides first**
                 // (2026-09-14): a member call needs an instance, so only the
@@ -56250,12 +56755,12 @@ impl<'p, 'r> Checker<'p, 'r> {
 
         // 2. Function overloads [fn-overload] (fn declarations, else
         // signatures).
-        // [fn-rename] The overloads that still answer to this name — a
-        // renamed one answers only to its new name — and, when the name *is*
-        // a rename, exactly the overload it points at.
         let mut fn_entries: Vec<crate::resolve::FnEntry<'p>> =
-            if effect_sel.is_some() { Vec::new() } else { self.overloads_in(written, name) };
-        // [comptime-site-self] `name@[site](…)` leaves out the fn being stamped, for this call's
+            if effect_sel.is_some() || (own_called && self_only) { Vec::new() } else { self.overloads_in(written, name) };
+        // [handler-own-call] A function of the member's name competes only where it could take the
+        // call's arguments: the selection refuses the call then, and the member answers otherwise.
+        let own_rival = own_called && !self_only && !fn_entries.is_empty();
+        // [comptime-site-self] `[site]/name(…)` leaves out the fn being stamped, for this call's
         // own candidates only: what the picked fn's implicit fills reach is resolved apart.
         let mut left_out = false;
         if exclude_stamp {
@@ -56264,12 +56769,33 @@ impl<'p, 'r> Checker<'p, 'r> {
             fn_entries.retain(|e| Some(e.key) != own);
             left_out = fn_entries.len() != before;
         }
-        let candidates: Vec<CallCand<'p>> = fn_entries.into_iter().map(CallCand::Fn).chain(member_cands).collect();
-        if self.renamed(name).is_some() {
-            if at.is_some() {
-                self.error(span, messages::fn_rename_at_on_renamed(&name));
+        // [ctor-sugar] `Q1 … Qn T(args)` chooses among the constructors of
+        // namespace `T.Q1…Qn`.
+        let sugar: Option<(String, Vec<String>)> = {
+            let scope = written.unwrap_or(self.scope);
+            let owner = callee_path.owner_name();
+            let sound = effect_sel.is_none()
+                && at.is_none()
+                && !callee_path.dot
+                && owner.starts_with(|c: char| c.is_uppercase())
+                && callee_path.qualifiers.iter().all(|q| q.name == "Mut" || scope.is_qualifier(&q.name));
+            (sound && scope.has_constructors(&owner)).then(|| (owner, callee_path.qualifiers.iter().map(|q| q.name.clone()).collect()))
+        };
+        let mut ctor_forms = None;
+        if let Some((owner, quals)) = &sugar {
+            let scope = written.unwrap_or(self.scope);
+            let q: Vec<&str> = quals.iter().map(String::as_str).collect();
+            for e in scope.constructors(owner, &q) {
+                if !fn_entries.iter().any(|x| x.key == e.key) {
+                    fn_entries.push(e);
+                }
+            }
+            if !fn_entries.is_empty() {
+                let forms: Vec<String> = fn_entries.iter().map(|e| ctor_form_text(e.decl)).collect();
+                ctor_forms = Some((callee_path.written(), join_forms(&forms)));
             }
         }
+        let candidates: Vec<CallCand<'p>> = fn_entries.into_iter().map(CallCand::Fn).chain(member_cands).chain(own_cands).collect();
         if candidates.is_empty() {
             // 3. Handler constructor.
             let arg_tys: Vec<Ty> = match &pre_typed {
@@ -56323,9 +56849,23 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [union-tag-apply] A type-named call whose run starts with a tag
             // (`Good List(1, 2)`, joined to `Good_List` by the parser) has no
             // reading as one payload.
-            let joined = self.symbols.union_tags.iter().copied().filter(|t| name.strip_prefix(*t).is_some_and(|rest| rest.starts_with('_')) && self.tag_in_scope(t).is_some()).max_by_key(|t| t.len());
+            let joined = callee_path.qualifiers.first().map(|q| q.name.as_str()).filter(|t| self.symbols.union_tags.contains(*t) && self.tag_in_scope(t).is_some());
             if let Some(tag) = joined {
                 self.error(span, messages::union_tag_apply_joined(tag));
+                return Ty::Unknown;
+            }
+            // [ctor-sugar] A type whose constructors are in other namespaces
+            // than the one the written qualifiers name.
+            if let Some((owner, quals)) = &sugar {
+                let scope = written.unwrap_or(self.scope);
+                let written_call = callee_path.written();
+                let path = std::iter::once(owner.as_str()).chain(quals.iter().map(String::as_str)).collect::<Vec<_>>().join(".");
+                let paths: Vec<String> = scope
+                    .constructor_paths(owner)
+                    .iter()
+                    .map(|p| format!("`{}`", std::iter::once(owner.as_str()).chain(p.iter().map(String::as_str)).collect::<Vec<_>>().join(".")))
+                    .collect();
+                self.error(name_span, messages::ctor_sugar_no_path(&written_call, &path, owner, &paths.join(", ")));
                 return Ty::Unknown;
             }
             // Nothing declares this name [call-resolve]. Reaching a target
@@ -56337,7 +56877,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
 
         let saved_left_out = std::mem::replace(&mut self.stamp_left_out, left_out);
+        self.ctor_forms = ctor_forms;
+        if own_rival {
+            let handler = self.own_handler.map(|h| h.name.name.clone()).unwrap_or_default();
+            self.rival_check = Some((name.to_string(), handler));
+        }
         let selected = self.select_among(name, &candidates, type_args, args, named, expected, at, pre_typed, span);
+        self.rival_check = None;
+        self.ctor_forms = None;
         self.stamp_left_out = saved_left_out;
         let Some((best, arg_tys)) = selected else {
             return Ty::Unknown;
@@ -56365,9 +56912,25 @@ impl<'p, 'r> Checker<'p, 'r> {
             if self.for_site.is_none() {
                 self.record_def_ref(name_span, name);
             }
+            self.pinned_dep = pin;
             return self.finish_member_call(
                 effect, member, subst, type_args, args, &arg_tys, named, expected, typed_only, stand_in, span,
             );
+        }
+        if own_called && best.key.is_none() {
+            // [handler-own-call] The member, run inline.
+            if let Some(h) = self.own_handler {
+                match self.own_target_key(h, best.decl) {
+                    Some(member) => {
+                        let decl = self.name_key(best.decl.name.span).decl;
+                        if best.decl.name.span.is_written() {
+                            self.record_ref(name_span, Ref::Def(DefSite { file: self.file_idx, span: best.decl.name.span }));
+                        }
+                        self.record_callee(self.key(span), Callee::OwnCall { member, decl });
+                    }
+                    None => self.error(span, messages::handler_own_call_overloaded(&name, &h.name.name)),
+                }
+            }
         }
         if let Some(key) = best.key {
             self.record_callee(self.key(span), Callee::Fn { decl: key, type_args: Vec::new() });
@@ -56388,7 +56951,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // `send`, whose first argument is the token being fulfilled) leaves
         // the activation and must be declared `defer`.
         if self.servant_reply_params.is_some() && !typed_only {
-            let is_discharge = decl.name.name == "send" && decl.intrinsic;
+            let is_discharge = matches!(decl.name.name.as_str(), salvo_syntax::known::MESSAGE_SEND_FN | salvo_syntax::known::REPLY_SEND_FN) && decl.intrinsic;
             for (i, arg) in args.iter().enumerate() {
                 if is_discharge && i == 0 {
                     continue;
@@ -56656,7 +57219,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         self.call_fixed_params = fixed_names;
         let outer = std::mem::replace(&mut self.implicit_sources, sources);
-        self.resolve_implicits(decl, best_key, &mut subst, &callee_generics, named, span);
+        if best_key.is_none() && own_called {
+            // [handler-own-call] An own member's implicits, read off its declaration:
+            // a sibling's body may not be checked yet.
+            let implicits = self.collect_implicits(decl);
+            self.fill_implicits(&implicits, &decl.name.name, &mut subst, &callee_generics, named, span);
+        } else {
+            self.resolve_implicits(decl, best_key, &mut subst, &callee_generics, named, span);
+        }
         self.implicit_sources = outer;
         if let (Some(key), false) = (best_key, stand_in) {
             self.note_self_call(decl, key, args, named, span);
@@ -56729,13 +57299,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             };
             if let Some(composite) = stores {
                 let linear = format!("{ty}");
-                // A type-named constructor shows its readable type
-                // (`Mut List`), not its canonical key (`Mut_List`).
-                let shown = decl
-                    .type_name
-                    .as_ref()
-                    .map(|t| format!("{t}"))
-                    .unwrap_or_else(|| name.to_string());
+                let shown = name.to_string();
                 self.refuse_linear_composite(
                     span,
                     &linear,
@@ -56762,7 +57326,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [generic-canbe-mut]
         self.check_not_mut_instantiation(span, name, decl, &subst, &callee_generics);
         // [proj-type-var] [platform-proj] [proj-send]
-        let is_send = decl.intrinsic && decl.name.name == "send";
+        let is_send = decl.intrinsic && matches!(decl.name.name.as_str(), salvo_syntax::known::MESSAGE_SEND_FN | salvo_syntax::known::REPLY_SEND_FN);
         self.check_proj_instantiation(span, name, decl, is_send, &subst, &callee_generics);
         // [deduce-consume] Deduction lists are a contract, enforced
         // flow-sensitively on bare identifier arguments: parameters *not*
@@ -58418,6 +58982,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         span: Span,
     ) -> Ty {
         self.record_member_call(effect, member, span);
+        let pin = self.pinned_dep.take();
         self.record_root_bindings(member, args, named, arg_tys, !typed_only || !stand_in, span);
         // [throw] The throw effect has no handler: the delimiter is `try`.
         if effect.name.name == THROW_EFFECT {
@@ -58460,6 +59025,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .visible_avail()
             .into_iter()
             .filter(|a| matches!(&a.ty, Ty::Named { name, .. } if *name == effect_key))
+            .filter(|a| pin.as_ref().is_none_or(|p| a.ty == *p && matches!(a.binder, Binder::Dep(_))))
             .collect();
         let candidates: Vec<Ty> = avails.iter().map(|a| a.ty.clone()).collect();
         let resolved: Option<Ty> = if !type_args.is_empty() {
@@ -58775,8 +59341,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [effect-available] A member call with no instance of its effect in
-    /// scope, reported for what it is: inside a handler of that effect,
-    /// self-dispatch (whose remedy, for a send member, is `k@self(…)`); in a
+    /// scope, reported for what it is: inside a handler of that effect, a
+    /// call of its own effect through the effect (whose remedy is the bare
+    /// call [handler-own-call], or `self.k(…)` for a send member); in a
     /// façade member, one of the servant's dependencies; otherwise a missing
     /// handler.
     fn report_member_without_instance(&mut self, effect: &'p EffectDecl, member: &'p FnDecl, effect_key: &str, span: Span) {
@@ -58789,12 +59356,15 @@ impl<'p, 'r> Checker<'p, 'r> {
             Some(of) => {
                 let remedy = if member.is_send {
                     format!(
-                        "send it to this actor instead: `{}@self(…)`, which runs as its own later \
+                        "send it to this actor instead: `self.{}(…)`, which runs as its own later \
                          activation",
                         member.name.name
                     )
                 } else {
-                    "Move the shared logic into a function both members call".to_string()
+                    format!(
+                        "Call it as `self.{}(…)` to run this handler's own member",
+                        member.name.name
+                    )
                 };
                 self.error(span, messages::effect_available_own_effect(&member.name.name, &of, &remedy))
             }
@@ -62038,10 +62608,10 @@ fn expected_tagged_arms(expected: Option<&Ty>) -> Vec<(String, Ty)> {
 /// refusal of a derived function on a union holding a free union names it.
 fn derived_instance_example(name: &str, ty: &Ty) -> String {
     match name {
-        "eq" => format!("fn eq(a: {ty}, b: {ty}) -> Bool => a, b by eq@auto"),
-        "cmp" => format!("fn cmp(a: {ty}, b: {ty}) -> Int => a, b by cmp@auto"),
-        "hash" => format!("fn hash(value: {ty}) -> Long => value by hash@auto"),
-        _ => format!("fn to_str(value: {ty}) -> Str => value by to_str@auto"),
+        "eq" => format!("fn eq(a: {ty}, b: {ty}) -> Bool => a, b by auto/eq"),
+        "cmp" => format!("fn cmp(a: {ty}, b: {ty}) -> Int => a, b by auto/cmp"),
+        "hash" => format!("fn hash(value: {ty}) -> Long => value by auto/hash"),
+        _ => format!("fn to_str(value: {ty}) -> Str => value by auto/to_str"),
     }
 }
 
@@ -62509,5 +63079,57 @@ fn owned_path_of(slot: &Ty) -> Ty {
         UnionForm::Arms(arms) => Ty::union_of(arms.iter().map(|a| if a.joins_owned() { a.with_owned_path() } else { a.clone() }).collect()),
         UnionForm::One(one) if one.joins_owned() => one.with_owned_path(),
         UnionForm::One(one) => one.clone(),
+    }
+}
+
+/// [ctor-sugar] How a form reads in the diagnostic that lists the forms:
+/// `List.Mut.new(first: T, ...rest: Array<T>)`, or the type-named head as
+/// written.
+fn ctor_form_text(decl: &FnDecl) -> String {
+    let params: Vec<String> = decl
+        .params
+        .iter()
+        .filter(|p| !p.implicit)
+        .map(|p| format!("{}{}: {}", if p.variadic { "..." } else { "" }, p.name.name, p.ty))
+        .collect();
+    let name = &decl.name.name;
+    format!("`{name}({})`", params.join(", "))
+}
+
+/// [ctor-sugar] Forms in a sentence: `a`, `a and b`, `a, b and c`.
+fn join_forms(forms: &[String]) -> String {
+    match forms {
+        [] => String::new(),
+        [one] => one.clone(),
+        [init @ .., last] => format!("{} and {last}", init.join(", ")),
+    }
+}
+
+/// [ctor-fn] Whether two functions declare the same parameter types and the
+/// same result, as [fn-overload-duplicate] reads them.
+fn same_form(a: &FnDecl, b: &FnDecl) -> bool {
+    let generics = |f: &FnDecl| -> Vec<String> { f.generics.iter().map(|g| g.name.clone()).collect() };
+    let (ga, gb) = (generics(a), generics(b));
+    let (ga, gb): (Vec<&str>, Vec<&str>) = (ga.iter().map(String::as_str).collect(), gb.iter().map(String::as_str).collect());
+    crate::refine::param_type_signature(&a.params, &ga) == crate::refine::param_type_signature(&b.params, &gb)
+        && crate::refine::return_type_signature(a.return_type.as_ref(), &ga) == crate::refine::return_type_signature(b.return_type.as_ref(), &gb)
+}
+
+/// [handler-member-ns] The methods of `h` a self-send or a `replyto` names:
+/// an unqualified `arrived` is every method of that base name, and
+/// `Ask.arrived` the method written so, else the flat ones that serve `Ask`'s
+/// member (`serves` says whether a flat method does, by the effect, the base
+/// name and the method).
+fn own_member_targets<'p>(h: &'p ast::HandlerDecl, name: &str, serves: &dyn Fn(&str, &str, &FnDecl) -> bool) -> Vec<&'p FnDecl> {
+    match crate::handler_method_head(name) {
+        (Some(effect), base) => {
+            let written: Vec<&FnDecl> = h.fns.iter().filter(|f| f.name.name == name).collect();
+            if written.is_empty() {
+                h.fns.iter().filter(|f| serves(effect, base, f) && crate::handler_method_serves(&f.name.name, effect, base)).collect()
+            } else {
+                written
+            }
+        }
+        (None, base) => h.fns.iter().filter(|f| crate::handler_method_head(&f.name.name).1 == base).collect(),
     }
 }

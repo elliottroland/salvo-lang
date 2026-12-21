@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 
 use salvo_syntax::ast::{
     Obligation, FnsDecl, EffectAliasDecl, OverPartsDecl,
-    EffectDecl, FnDecl, HandlerDecl, ImportDecl, Item, QualifierDecl, RefnDecl, RenameDecl,
+    EffectDecl, FnDecl, HandlerDecl, ImportDecl, Item, QualifierDecl, RefnDecl,
     StructDecl, TypeDecl,
 };
 
@@ -46,13 +46,12 @@ pub struct FnEntry<'p> {
 /// decision 2026-09-07). The rungs above `Own` are not overload sets and so
 /// are not listed here: a fn-typed local, parameter or implicit shadows a
 /// name outright (it *is* the function the caller chose), an effect member
-/// takes the name before any fn does, and a `rename` introduces a fresh
-/// name [fn-rename].
+/// takes the name before any fn does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Rung {
     /// Implicitly visible `std.core.*`.
     Core,
-    /// Swept in by a whole-module `import std.time` [mod-import-module]: less
+    /// Swept in by a whole-module `import std/time/` [mod-import-module]: less
     /// specific than naming the item, because nothing in the import
     /// mentions this declaration.
     ModuleImport,
@@ -83,6 +82,26 @@ pub struct DefSite {
     /// Index into `Program::files`.
     pub file: usize,
     pub span: Span,
+}
+
+/// [ctor-fn] A constructor's owner and the qualifiers between the owner and
+/// the base name, read from its head relative to the `namespace` block it is
+/// written in: `List.Mut.new` has owner `List` and path `["Mut"]`, and
+/// `Pool.new` inside `namespace Shapes` has owner `Shapes.Pool` and an empty
+/// path. `None` for a head with no type in it (`constructor fn new`).
+pub fn ctor_split(f: &FnDecl) -> Option<(String, Vec<&str>)> {
+    let name = f.name.name.as_str();
+    let written = if f.block.is_empty() { name } else { name.strip_prefix(f.block.as_str())?.strip_prefix('.')? };
+    let mut segs: Vec<&str> = written.split('.').collect();
+    segs.pop()?;
+    let first = segs.first()?;
+    let owner = if f.block.is_empty() { first.to_string() } else { format!("{}.{first}", f.block) };
+    Some((owner, segs[1..].to_vec()))
+}
+
+/// [ctor-fn] Whether two paths are the same set of qualifiers.
+pub fn same_set<A: AsRef<str>, B: AsRef<str>>(a: &[A], b: &[B]) -> bool {
+    a.len() == b.len() && a.iter().all(|x| b.iter().any(|y| y.as_ref() == x.as_ref()))
 }
 
 /// The names visible to one source file.
@@ -116,12 +135,6 @@ pub struct ModuleScope<'p> {
     /// *inside* a qualifier needs no entry here — it travels with the
     /// qualifier, so `qualifiers` already carries it.)
     pub refns: Vec<&'p RefnDecl>,
-    /// [fn-rename] `rename fn` declarations of this file's *own module*,
-    /// module-scoped and deliberately not importable: a rename removes an
-    /// overload from a name, and a library shipping that decision would take
-    /// it away from the consumer who has to live with it (the same reasoning
-    /// as a top-level `refn`).
-    pub renames: Vec<&'p RenameDecl>,
     pub type_aliases: HashMap<&'p str, &'p TypeDecl>,
     /// [effect-alias] `effects IO = […]` groups visible here, with the file
     /// each is declared in: an alias's members resolve where it is written,
@@ -156,9 +169,109 @@ pub struct ModuleScope<'p> {
     /// [lsp-definition]. Non-fn declarations and effect members; fns are
     /// resolved through the checker's `fn_refs` (overload-precise).
     pub def_sites: HashMap<&'p str, DefSite>,
+    /// [fn-reach] The namespaced fns of `fns` by every trailing part of
+    /// their full name short of all of it (`A.B.get` under `B.get` and
+    /// `get`), built on first use from `fns`, which is final by then.
+    pub(crate) reach_tails: std::sync::OnceLock<HashMap<String, Vec<String>>>,
+    /// [ctor-sugar] The constructors of `fns` by the type or qualifier whose
+    /// namespace they are in (`List.Mut.new` under `List`): the flat names of
+    /// every `constructor fn`, built on first use.
+    pub(crate) ctor_owners: std::sync::OnceLock<HashMap<String, Vec<String>>>,
 }
 
 impl<'p> ModuleScope<'p> {
+    /// [fn-reach] The fns a written name reaches: those declared under that
+    /// full name, then the namespaced ones whose full name ends in it at a
+    /// segment boundary (`get` reaches `Idx.get` and `List.get`; `Idx.get`
+    /// reaches `IntBuffer.Idx.get`). One filter for a call, a dot call, an
+    /// implicit and a by-name value. Candidates come in the order of their
+    /// full names, so the order does not depend on hashing.
+    pub fn reach(&self, name: &str) -> Vec<FnEntry<'p>> {
+        let mut out: Vec<FnEntry<'p>> = self.fns.get(name).cloned().unwrap_or_default();
+        if let Some(keys) = self.reach_tails().get(name) {
+            for key in keys {
+                out.extend(self.fns[key.as_str()].iter().copied());
+            }
+        }
+        out
+    }
+
+    /// [ctor-sugar] The constructors the call `Q1 … Qn T(args)` chooses among:
+    /// those in namespace `T` whose path, read as a set, is `{Q1 … Qn}`, in
+    /// the order of their full names.
+    pub fn constructors(&self, owner: &str, quals: &[&str]) -> Vec<FnEntry<'p>> {
+        let mut out = Vec::new();
+        for key in self.ctor_owners().get(owner).into_iter().flatten() {
+            out.extend(self.fns[key.as_str()].iter().filter(|e| {
+                e.decl.is_constructor && ctor_split(e.decl).is_some_and(|(o, path)| o == owner && same_set(&path, quals))
+            }).copied());
+        }
+        out
+    }
+
+    /// [ctor-sugar] Whether `owner` has any constructor in scope.
+    pub fn has_constructors(&self, owner: &str) -> bool {
+        self.ctor_owners().contains_key(owner)
+    }
+
+    /// [ctor-sugar] The paths of `owner`'s constructors in scope, each once, as
+    /// written (`["Mut"]` for `List.Mut.new`, empty for `List.new`).
+    pub fn constructor_paths(&self, owner: &str) -> Vec<Vec<String>> {
+        let mut out: Vec<Vec<String>> = Vec::new();
+        for key in self.ctor_owners().get(owner).into_iter().flatten() {
+            for e in self.fns[key.as_str()].iter().filter(|e| e.decl.is_constructor) {
+                if let Some((o, path)) = ctor_split(e.decl) {
+                    if o == owner && !out.iter().any(|p| same_set(p, &path)) {
+                        out.push(path.iter().map(|q| q.to_string()).collect());
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn ctor_owners(&self) -> &HashMap<String, Vec<String>> {
+        self.ctor_owners.get_or_init(|| {
+            let mut owners: HashMap<String, Vec<String>> = HashMap::new();
+            for (key, entries) in &self.fns {
+                for e in entries.iter().filter(|e| e.decl.is_constructor) {
+                    if let Some((owner, _)) = ctor_split(e.decl) {
+                        let keys = owners.entry(owner).or_default();
+                        if !keys.iter().any(|k| k == key) {
+                            keys.push(key.to_string());
+                        }
+                    }
+                }
+            }
+            for keys in owners.values_mut() {
+                keys.sort_unstable();
+            }
+            owners
+        })
+    }
+
+    /// [fn-reach] Whether `reach(name)` is empty.
+    pub fn reaches(&self, name: &str) -> bool {
+        self.fns.contains_key(name) || self.reach_tails().contains_key(name)
+    }
+
+    fn reach_tails(&self) -> &HashMap<String, Vec<String>> {
+        self.reach_tails.get_or_init(|| {
+            let mut tails: HashMap<String, Vec<String>> = HashMap::new();
+            for key in self.fns.keys().copied() {
+                let mut rest = key;
+                while let Some(dot) = rest.find('.') {
+                    rest = &rest[dot + 1..];
+                    tails.entry(rest.to_string()).or_default().push(key.to_string());
+                }
+            }
+            for keys in tails.values_mut() {
+                keys.sort_unstable();
+            }
+            tails
+        })
+    }
+
     /// Whether `name` refers to a declared qualifier.
     pub fn is_qualifier(&self, name: &str) -> bool {
         self.qualifiers.contains_key(name)
@@ -264,7 +377,6 @@ fn stamp_scope<'p>(site: &ModuleScope<'p>, template: &ModuleScope<'p>) -> Module
     out.fns = site.fns.clone();
     out.effect_members = site.effect_members.clone();
     out.refns = site.refns.clone();
-    out.renames = site.renames.clone();
     out.modules = site.modules.clone();
     fn fill<K: std::hash::Hash + Eq + Copy, V: Clone>(out: &mut HashMap<K, V>, from: &HashMap<K, V>) {
         for (k, v) in from {
@@ -388,7 +500,7 @@ impl Resolution<'_> {
                 entries
                     .iter()
                     .filter(|(module, _)| !module.is_std_core())
-                    .map(|(module, item)| format!("{module}.{item}"))
+                    .map(|(module, item)| format!("{}/{item}", module.0.join("/")))
                     .collect()
             })
             .unwrap_or_default();
@@ -413,8 +525,6 @@ struct ModuleItems<'p> {
     /// collected per module and added to the scope of every file of that
     /// module — and to no other.
     refns: Vec<&'p RefnDecl>,
-    /// [fn-rename] Module-scoped, like `refns`.
-    renames: Vec<&'p RenameDecl>,
     type_aliases: Vec<(usize, &'p TypeDecl)>,
     opaque_types: Vec<(usize, &'p TypeDecl)>,
     /// [effect-alias] `effects X = […]` declarations.
@@ -423,15 +533,40 @@ struct ModuleItems<'p> {
     over_parts: Vec<(usize, &'p OverPartsDecl)>,
     /// [mod-namespace] The dotted namespace paths declared anywhere in this
     /// module's files (`AttributeValue`, `Outer`, `Outer.Inner`). A whole-
-    /// namespace import (`import mod.X`) brings every member under one of
+    /// namespace import (`import mod/X`) brings every member under one of
     /// these prefixes; a pure namespace has no declaration of its own, so
     /// this is how the import resolver knows the name is a namespace.
     namespaces: Vec<&'p str>,
+    /// [name-kind] The paths of this module's `namespace` blocks, which a
+    /// type, qualifier or effect of the same name must not repeat.
+    blocks: Vec<&'p str>,
+}
+
+/// [fn-reach] Whether `full` is a namespaced fn name that `base` (one
+/// lowercase segment) is the base name of: `Heap.peek` for `peek`.
+fn is_namespaced_base(full: &str, base: &str) -> bool {
+    base.starts_with(|c: char| c.is_lowercase())
+        && !base.contains('.')
+        && full.len() > base.len()
+        && full.ends_with(base)
+        && full.as_bytes()[full.len() - base.len() - 1] == b'.'
 }
 
 impl<'p> ModuleItems<'p> {
     fn has_name(&self, name: &str) -> bool {
         self.name_ref(name).is_some()
+    }
+
+    /// [mod-import] Whether this module declares `name`, or a namespaced fn
+    /// whose base name is `name` ([fn-reach]).
+    fn has_name_or_base(&self, name: &str) -> bool {
+        self.has_name(name) || self.fns.iter().any(|(_, _, f)| is_namespaced_base(&f.name.name, name))
+    }
+
+    /// [mod-import] [mod-export] Whether this module exports `name`, or a
+    /// namespaced fn whose base name is `name` ([fn-reach]).
+    fn exports_name_or_base(&self, name: &str) -> bool {
+        self.exports_name(name) || self.fns.iter().any(|(_, _, f)| f.exported && is_namespaced_base(&f.name.name, name))
     }
 
     /// [mod-export] Whether this module declares `name` **and** lets it out.
@@ -829,6 +964,11 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                 items.namespaces.push(ns.as_str());
             }
         }
+        for b in &ast.blocks {
+            if !items.blocks.contains(&b.as_str()) {
+                items.blocks.push(b.as_str());
+            }
+        }
         for (item_idx, item) in ast.items.iter().enumerate() {
             match item {
                 // [test-kind] A `test` block is expanded by comptime, which
@@ -856,8 +996,6 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                 // [qual-refn-scope] A top-level refinement belongs to its
                 // module, not to a name: there is nothing to import.
                 Item::Refn(r) => items.refns.push(r),
-                // [fn-rename] Module-scoped too, and not importable.
-                Item::Rename(r) => items.renames.push(r),
                 // An `intrinsic type` is opaque (the backend maps it);
                 // anything else is an alias, since a bodiless
                 // non-intrinsic `type` is a parse error [decl-body].
@@ -893,7 +1031,7 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
     // importing the effect is what brings the member into scope.
     //
     // [mod-export] Only *exported* declarations go in: suggesting
-    // `import std.time.earliest_due` for a private name would be a help line that
+    // `import std/time/earliest_due` for a private name would be a help line that
     // cannot work. The private ones go in `private_in` instead, which is what
     // turns "no such name" into "not exported".
     let mut declared_in: HashMap<&str, Vec<(&ModulePath, &str)>> = HashMap::new();
@@ -955,8 +1093,31 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
         for module in sorted_modules {
             let items = &by_module[*module];
             let mut module_seen: HashMap<(NameKind, &str, Option<String>), Span> = HashMap::new();
+            // [name-kind] One name, one declaration kind: each of a struct, a
+            // union or type alias, an opaque type, an effect and a qualifier is
+            // a namespace, so two of one name are one namespace. A name's block
+            // is part of it (`Shapes.Pool`), so a module and a block are one rule.
+            let mut kind_of: HashMap<&str, NameKind> = HashMap::new();
             let is_core = module.is_std_core();
             for (kind, name, subject, file, span) in items.non_fn_names() {
+                if matches!(kind, NameKind::Struct | NameKind::Effect | NameKind::Qualifier | NameKind::TypeAlias | NameKind::OpaqueType) {
+                    // [name-kind] A block of a type's name is a second namespace of it.
+                    if items.blocks.contains(&name) {
+                        let shown = name.rsplit('.').next().unwrap_or(name);
+                        errors.push(FileDiagnostic::error(file, span, messages::name_kind_block(shown, &kind.describe(), module)));
+                        continue;
+                    }
+                    match kind_of.get(name) {
+                        Some(other) if *other != kind => {
+                            errors.push(FileDiagnostic::error(file, span, messages::name_kind_collision(name, &kind.describe(), &other.describe(), module)));
+                            continue;
+                        }
+                        Some(_) => {}
+                        None => {
+                            kind_of.insert(name, kind);
+                        }
+                    }
+                }
                 if let Some(_first) = module_seen.get(&(kind, name, subject.clone())) {
                     let mut message = messages::mod_collision_duplicate(&kind.describe(), name, module);
                     // [union-struct-arm] The flat name is the one a struct is written with, so the
@@ -997,12 +1158,9 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
     }
 
     // [fn-overload-duplicate] Two fns of one module with the same name, the
-    // same parameter types *and* the same return type are duplicates, not
-    // overloads: nothing at a call site could tell them apart. Parameter
-    // names take no part in selection; the return type does, among
-    // candidates whose parameters are identical [fn-overload-return] (user
-    // decision 2026-10-20, the CLI design record round 2). Reported at the second
-    // declaration (user decision 2026-09-07).
+    // same parameter types *and* the same return type are duplicates, reported
+    // at the second declaration. [fn-unique] Any other pair with one full name
+    // is the error `fn-unique:duplicate-name`.
     if !scopes_only {
         let mut sorted_modules: Vec<&&ModulePath> = by_module.keys().collect();
         sorted_modules.sort_by_key(|m| m.to_string());
@@ -1017,7 +1175,8 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
             // The span it was first declared at, and whether that one was
             // *generated* [obligation-by].
             let mut seen: HashMap<(&str, Vec<String>, String), (Span, bool)> = HashMap::new();
-            let mut erased_seen: HashMap<(&str, Vec<String>), Vec<String>> = HashMap::new();
+            // [fn-unique] The first declaration of each full name.
+            let mut by_full_name: HashMap<&str, (String, bool)> = HashMap::new();
             for (_, key_file, f) in &items.fns {
                 let mut generics: Vec<&str> =
                     f.generics.iter().map(|g| g.name.as_str()).collect();
@@ -1049,27 +1208,27 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                     ));
                     continue;
                 }
-                seen.insert((f.name.name.as_str(), sig.clone(), ret), (f.name.span, f.stamped.is_some()));
-                // [type-literal] Two overloads apart only by literal types of
-                // one base erase to the same host signature (a literal *is*
-                // its base at run time), so neither backend could declare both.
-                let erased: Vec<salvo_syntax::ast::Param> = f
-                    .params
-                    .iter()
-                    .map(|p| salvo_syntax::ast::Param { ty: crate::literal::collapse_ast(&p.ty), ..p.clone() })
-                    .collect();
-                let erased_sig = crate::refine::param_type_signature(&erased, &generics);
-                if erased_sig != sig {
-                    if let Some(first) = erased_seen.get(&(f.name.name.as_str(), erased_sig.clone())) {
-                        if *first != sig {
-                            errors.push(FileDiagnostic::error(
-                                *key_file,
-                                f.name.span,
-                                messages::type_literal_erased_overload(&f.name.name, &erased_sig.join(", ")),
-                            ));
+                seen.insert((f.name.name.as_str(), sig.clone(), ret.clone()), (f.name.span, f.stamped.is_some()));
+                // A constructor keeps `ctor-fn:same-name`. A function stamped
+                // into a type's namespace (`A.hash`) meets a written one of the
+                // same full name under `obligation-by:stamped-and-written`; a
+                // flat stamp, and two stamped ones, are not compared.
+                let flat_stamp = f.stamped.is_some() && !f.name.name.contains('.');
+                if !f.is_constructor && !flat_stamp {
+                    let here = format!("{}({}) -> {}", f.name.name, sig.join(", "), ret);
+                    let stamped = f.stamped.is_some();
+                    if let Some((first, first_stamped)) = by_full_name.get(f.name.name.as_str()) {
+                        if stamped && *first_stamped {
+                            continue;
                         }
+                        let msg = if stamped || *first_stamped {
+                            messages::obligation_by_stamped_and_written(&f.name.name, &sig.join(", "), module)
+                        } else {
+                            messages::fn_unique_duplicate_name(&f.name.name, &here, first, &format!("module `{module}`"))
+                        };
+                        errors.push(FileDiagnostic::error(*key_file, f.name.span, msg));
                     } else {
-                        erased_seen.insert((f.name.name.as_str(), erased_sig), sig);
+                        by_full_name.insert(f.name.name.as_str(), (here, stamped));
                     }
                 }
             }
@@ -1149,10 +1308,12 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                         .map(|g| g.name.as_str());
                     let by_params = self_param
                         .is_none_or(|g| member.params.iter().any(|p| mentions_type(&p.ty, g)));
+                    // [fn-attached] A fn in the type's own namespace (`fn
+                    // Person.cmp`) fulfils the member as the bare one does.
+                    let dotted = format!("{type_name}.{}", member.name.name);
                     for (key, key_file, f) in &items.fns {
                         if *key_file != file_idx
-                            || f.name.name != member.name.name
-                            || f.scoped_to.is_some()
+                            || (f.name.name != member.name.name && f.name.name != dotted)
                         {
                             continue;
                         }
@@ -1296,10 +1457,6 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
             // from `std.core.*` (which is visible everywhere) and not through
             // an import.
             scope.refns.extend(items.refns.iter().copied());
-            // [fn-rename] Module-scoped and order-independent, like every
-            // other module-level declaration: a module-level rename is in
-            // force for the whole module, in every file of it.
-            scope.renames.extend(items.renames.iter().copied());
         }
         // [test-visibility] A test annex sees the module it tests **whole**,
         // private declarations included: that is what whitebox testing is,
@@ -1319,7 +1476,6 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
             if let Some((module, items)) = by_module.get_key_value(&tested) {
                 add_items(&mut scope, items, module, None, Level::Own, None, &mut ctx);
                 scope.refns.extend(items.refns.iter().copied());
-                scope.renames.extend(items.renames.iter().copied());
             }
             // [test-implicit-import] And it sees the standard test module
             // without importing it: every test file behaves as if it wrote
@@ -1358,8 +1514,7 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                 if doc.own {
                     add_items(&mut scope, items, module, None, Level::Own, None, &mut ctx);
                     scope.refns.extend(items.refns.iter().copied());
-                    scope.renames.extend(items.renames.iter().copied());
-                } else if !core_modules.contains(module) {
+                    } else if !core_modules.contains(module) {
                     // At the named-import rung, not the whole-module one: what
                     // the example declares collides with the module's names
                     // rather than silently replacing them.
@@ -1376,8 +1531,8 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
             // test annex by path to run it, std's own included.
             let harness = file.is_harness;
             let segs: Vec<&str> = import.path.iter().map(|seg| seg.name.as_str()).collect();
-            // [std-root] The bare spelling of a std module (`import std.time`,
-            // `import std.core.list`) is refused with the corrected path named:
+            // [std-root] The bare spelling of a std module (`import time/`,
+            // `import core/list/`) is refused with the corrected path named:
             // it applies when the first segment is no module's root and
             // `std.<first>` is std's. Not a fallback — the import resolves
             // nothing.
@@ -1403,7 +1558,7 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                 ctx.errors.push(FileDiagnostic::error(
                     file_idx,
                     import.span,
-                    messages::std_root_bare_std_import(crate::STD_ROOT, &segs.join(".")),
+                    messages::std_root_bare_std_import(crate::STD_ROOT, &format!("{}{}", segs.join("/"), if import.module_mark { "/" } else { "" })),
                 ));
                 continue;
             }
@@ -1412,6 +1567,7 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
         // [name-dot] Dot-name rules, checked against everything visible
         // here (own module, core, imports).
         check_dot_names(&scope, ast, file, file_idx, &mut errors);
+        check_dotted_heads(&scope, ast, file_idx, &mut errors);
         scopes.push(scope);
         scope_errors.push(std::sync::Arc::new(errors[errors_before..].to_vec()));
     }
@@ -1478,8 +1634,8 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                 if let (Some(ids), true) = (given_ids(i), refused_shapes.is_empty()) {
                     return ids.clone();
                 }
-                // [qual-refn-scope] [fn-rename] [test-visibility] Whose
-                // refinements and renames the scope took: its own module's,
+                // [qual-refn-scope] [test-visibility] Whose
+                // refinements the scope took: its own module's,
                 // and an annex's tested module's.
                 let file = &program.files[i];
                 let mut taken: Vec<&ModulePath> = Vec::new();
@@ -1492,7 +1648,7 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                         }
                     }
                 }
-                std::sync::Arc::new(crate::scope_ids::ScopeIds::of(scope, &addrs, &taken, &taken))
+                std::sync::Arc::new(crate::scope_ids::ScopeIds::of(scope, &addrs, &taken))
             })
             .collect();
         // The built scopes become their views: the debug build checks that
@@ -1766,14 +1922,41 @@ fn check_dot_names(
             dotted.push((name, span));
         }
     }
+    // The Rust backend joins the segments with `_` (`List.get` is `List_get`), so a
+    // segment that holds an `_` can meet another name: `A_b.c` and `A.b_c` are both `A_b_c`.
+    // The dotted names in scope are indexed by their joined spelling once, when a name needs it.
+    let joined_index: std::cell::OnceCell<HashMap<String, Vec<&str>>> = std::cell::OnceCell::new();
+    let same_flat = |name: &str, flat: &str| {
+        let index = joined_index.get_or_init(|| {
+            let mut index: HashMap<String, Vec<&str>> = HashMap::new();
+            let keys = scope
+                .fns
+                .keys()
+                .chain(scope.structs.keys())
+                .chain(scope.qualifiers.keys())
+                .chain(scope.effects.keys())
+                .chain(scope.handlers.keys())
+                .chain(scope.type_aliases.keys())
+                .chain(scope.opaque_types.keys());
+            for k in keys.filter(|k| k.contains('.')) {
+                index.entry(k.replace('.', "_")).or_default().push(*k);
+            }
+            index
+        });
+        index.get(flat).is_some_and(|names| names.iter().any(|k| *k != name))
+    };
     for (name, span) in dotted {
         let concatenated = name.replace('.', "");
-        if visible(&concatenated) {
-            errors.push(FileDiagnostic::error(
-                file_idx,
-                span,
-                messages::name_dot_flattened_collision(name, &concatenated),
-            ));
+        let joined = name.replace('.', "_");
+        let clash = if visible(&concatenated) {
+            Some(concatenated)
+        } else if visible(&joined) || (name.contains('_') && same_flat(name, &joined)) {
+            Some(joined)
+        } else {
+            None
+        };
+        if let Some(clash) = clash {
+            errors.push(FileDiagnostic::error(file_idx, span, messages::name_dot_flattened_collision(name, &clash)));
         }
     }
     // [name-casing] Module paths come from file paths [mod-file], so this
@@ -1799,6 +1982,93 @@ fn check_dot_names(
     }
 }
 
+/// [fn-dotted-head] The first segment of a dotted head names a type, a
+/// qualifier or an effect, resolved where the head is written: in the module's
+/// scope at the top of a module, in the `namespace` block alone inside one. A
+/// name that is only a block is refused (a block defines its members inside
+/// it), and so is one that names nothing, and one inside a block that names a
+/// declaration outside it (written at the top level instead).
+fn check_dotted_heads(
+    scope: &ModuleScope<'_>,
+    ast: &salvo_syntax::ast::Module,
+    file_idx: usize,
+    errors: &mut Vec<FileDiagnostic>,
+) {
+    let names_one = |key: &str| {
+        scope.structs.contains_key(key)
+            || scope.qualifiers.contains_key(key)
+            || scope.effects.contains_key(key)
+            || scope.type_aliases.contains_key(key)
+            || scope.opaque_types.contains_key(key)
+            || (!key.contains('.') && is_builtin_head(key))
+    };
+    for item in &ast.items {
+        let Item::Fn(f) = item else { continue };
+        // [obligation-by] A clause's stamp is named for the declaration the
+        // clause stands on, which is resolved: its head is not written.
+        if f.stamped.as_ref().is_some_and(|s| s.site == f.span) {
+            continue;
+        }
+        let name = f.name.name.as_str();
+        let written = if f.block.is_empty() { Some(name) } else { name.strip_prefix(f.block.as_str()).and_then(|r| r.strip_prefix('.')) };
+        let Some(written) = written else { continue };
+        let Some((first, inside)) = written.split_once('.') else { continue };
+        // The compiler's own dotted names (a test's body) are not written heads.
+        if !first.starts_with(|c: char| c.is_uppercase()) {
+            continue;
+        }
+        let here = if f.block.is_empty() { first.to_string() } else { format!("{}.{first}", f.block) };
+        if names_one(&here) {
+            continue;
+        }
+        // An outer declaration is the top-level form's.
+        if !f.block.is_empty() && !f.is_constructor && names_one(first) {
+            errors.push(FileDiagnostic::error(file_idx, f.name.span, messages::fn_dotted_head_outer(written, first, &f.block)));
+            continue;
+        }
+        let block_path = if f.block.is_empty() { first.to_string() } else { format!("{}.{first}", f.block) };
+        let message = if ast.blocks.iter().any(|b| *b == block_path) {
+            let shown = block_path.rsplit('.').next().unwrap_or(first);
+            if f.is_constructor {
+                messages::ctor_fn_namespace_head(written, shown, inside)
+            } else {
+                messages::fn_dotted_head_namespace_block(written, shown, inside)
+            }
+        } else if f.is_constructor {
+            // [ctor-fn] A constructor's owner is a type or qualifier its own
+            // module declares: `ctor-fn:foreign-type` says so.
+            continue;
+        } else {
+            messages::fn_dotted_head_unresolved(written, first)
+        };
+        errors.push(FileDiagnostic::error(file_idx, f.name.span, message));
+    }
+}
+
+/// [fn-dotted-head] The names a head may start with that no declaration of a
+/// program spells: the comptime kinds (`comptime fn Struct.count`) and the types
+/// the language provides.
+fn is_builtin_head(name: &str) -> bool {
+    use salvo_syntax::known;
+    [
+        known::COMPTIME_STRUCT,
+        known::COMPTIME_UNION,
+        known::COMPTIME_TUPLE,
+        known::COMPTIME_FN_TYPE,
+        known::COMPTIME_BASIC,
+        known::COMPTIME_GENERIC,
+        known::COMPTIME_OPAQUE,
+        known::COMPTIME_KIND,
+        known::COMPTIME_TYPE,
+    ]
+    .contains(&name)
+        // The types and the qualifier the language itself provides: an array, `Mut`, and the
+        // tuple of n elements (`fn Tuple2.eq`, `fn Mut.slice`, `fn Array.slice`).
+        || name == known::ARRAY_TYPE
+        || name == "Mut"
+        || name.strip_prefix("Tuple").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// [test-run] The module `salvo test` synthesizes its harness into
 /// (`salvo_test::HARNESS_MODULE`): a name the compiler makes [name-reserved],
 /// so no file of a program is it.
@@ -1820,7 +2090,7 @@ fn add_items<'p>(
         scope.modules.push(module);
     }
     // An unaliased import of a name also brings the members of a namespace
-    // of that name: `import a.b.Environment` makes `Environment.Id` visible
+    // of that name: `import a/b/Environment` makes `Environment.Id` visible
     // [name-dot-import] (the whole-namespace import, `add_namespace_items`,
     // normally gets there first). Aliased imports rename exactly one name,
     // so members do not ride along (there is no sensible partial rename).
@@ -1862,18 +2132,21 @@ fn add_items<'p>(
         // [fn-attached] Either route attaches: written inside the body (the
         // AST says so) or the file's fulfilment of an obligation (resolution
         // worked it out).
-        let target: Option<&str> = f
-            .scoped_to
-            .as_ref()
-            .map(|t| t.name.as_str())
-            .or_else(|| ctx.attached.get(key).map(|t| t.as_str()));
-        let via_type = target.is_some_and(|t| !want(&f.name.name) && want(t));
-        if want(&f.name.name) || via_type {
+        let target: Option<&str> = ctx.attached.get(key).map(|t| t.as_str());
+        // [fn-reach] An import of a base name brings every fn of it, the flat
+        // ones and the namespaced ones (`peek` and `Heap.peek`) alike.
+        let wanted = want(&f.name.name) || filter.is_some_and(|(n, _)| is_namespaced_base(&f.name.name, n));
+        let via_type = target.is_some_and(|t| !wanted && want(t));
+        if wanted || via_type {
             if !visible(f.exported) {
                 continue;
             }
             let name = if via_type {
                 f.name.name.as_str()
+            } else if let Some((n, alias)) = filter.filter(|(n, _)| is_namespaced_base(&f.name.name, n)) {
+                // The namespaced fn keeps its full name unless an alias names
+                // the whole set, as it names the flat fn.
+                if alias == n { f.name.name.as_str() } else { alias }
             } else {
                 visible_as(&f.name.name)
             };
@@ -2070,20 +2343,39 @@ fn resolve_import<'p>(
     own_module: &ModulePath,
     ctx: &mut AddCtx<'_, 'p>,
 ) {
-    // [mod-import-module] `import std.time` — a whole *module*, every name in
+    // [mod-import-module] `import std/time/` — a whole *module*, every name in
     // it (user decision 2026-09-18). Tried first, and only when every
     // segment is lowercase, so it can never capture a name import: module
     // path segments are lowercase [name-casing] while a type is uppercase,
     // and a *fn* import is distinguished by its module prefix still
     // matching a module. The path names **one** module and not the tree
-    // under it (user decision 2026-09-26): `import std.fs` brings `std.fs`,
-    // and `std.fs.mem` takes a second line. Importing less is what an import
+    // under it (user decision 2026-09-26): `import std/fs/` brings `std/fs`,
+    // and `std/fs/mem` takes a second line. Importing less is what an import
     // is for, and importing more is always one more statement.
     let all_lower = import
         .path
         .iter()
         .all(|seg| !seg.name.starts_with(|c: char| c.is_uppercase()));
-    if all_lower {
+    // [path-slash] An unmarked last segment is a member: `import shop/list` is
+    // the function, type or namespace `list` of the module `shop` whenever
+    // `shop` declares one, even beside a module `shop/list`; a module named on
+    // its own ends with `/` (`import shop/list/`). An unmarked path that names
+    // a module and no member is refused, naming the `/` form [path-slash].
+    let member_wins = !import.module_mark && import.path.len() >= 2 && {
+        let (last, parent) = import.path.split_last().map(|(l, p)| (l.name.as_str(), p)).unwrap_or(("", &[]));
+        by_module.iter().any(|(path, items)| {
+            path.0.len() == parent.len() && path.0.iter().zip(parent).all(|(a, b)| *a == b.name) && items.has_name_or_base(last)
+        })
+    };
+    if import.module_mark && !all_lower {
+        ctx.errors.push(FileDiagnostic::error(
+            file_idx,
+            import.span,
+            salvo_syntax::messages::path_slash_import_mark_on_type(&import.path.iter().map(|i| i.name.as_str()).collect::<Vec<_>>().join("/")),
+        ));
+        return;
+    }
+    if all_lower && !member_wins {
         let prefix: Vec<&str> = import.path.iter().map(|i| i.name.as_str()).collect();
         // An import is **fully qualified** — it says where a name comes from,
         // so it writes the whole path; the suffix rule is for selectors
@@ -2092,6 +2384,15 @@ fn resolve_import<'p>(
             .keys()
             .find(|path| path.0.len() == prefix.len() && path.0.iter().eq(prefix.iter()));
         if let Some(module) = named {
+            if !import.module_mark {
+                let written = prefix.join("/");
+                ctx.errors.push(FileDiagnostic::error(
+                    file_idx,
+                    import.span,
+                    messages::mod_import_module_unmarked(&written),
+                ));
+                return;
+            }
             if let Some(alias) = &import.alias {
                 ctx.errors.push(FileDiagnostic::error(
                     file_idx,
@@ -2128,7 +2429,7 @@ fn resolve_import<'p>(
         }
         // [mod-import-module] A path that names no module but has modules
         // *under* it is the one mistake the exact reading introduces, so it
-        // names them: `import std.fs` where only `std.fs.mem` exists.
+        // names them: `import std/fs/` where only `std/fs/mem` exists.
         let mut under: Vec<String> = by_module
             .keys()
             .filter(|path| {
@@ -2139,7 +2440,7 @@ fn resolve_import<'p>(
         if !under.is_empty() {
             under.sort();
             under.dedup();
-            // `import std.core` names no module of its own — `std.core.list`,
+            // `import std/core/` names no module of its own — `std/core/list`,
             // `std.core.string` and the rest are separate modules — but
             // everything under it is visible anyway, so the honest answer is
             // the redundancy warning rather than "no such module"
@@ -2162,7 +2463,7 @@ fn resolve_import<'p>(
         // [mod-import-module] A single-segment path can only ever have been
         // a module: there is no `module.item` split to fall back to, so say
         // what is wrong rather than reporting the shape.
-        if import.path.len() == 1 {
+        if import.path.len() == 1 || import.module_mark {
             let mut known: Vec<String> = by_module
                 .keys()
                 .filter(|m| !m.is_std_core())
@@ -2188,23 +2489,28 @@ fn resolve_import<'p>(
     }
     // Split the path into module prefix and item name. Module segments are
     // lowercase [name-casing], so *trailing* uppercase segments are the
-    // item: one for a plain name, two for a namespace member `Ns.Name`
-    // [name-dot]. A lowercase last segment is a value (a fn).
+    // item: a capitalized run (`Ns.Name`, a type or a namespace of any depth),
+    // or from the first capitalized segment through a lowercase last one (a
+    // function of a namespace) [name-dot]. A lowercase last segment after no
+    // capitalized one is a value (a fn).
     let trailing_upper = import
         .path
         .iter()
         .rev()
         .take_while(|seg| seg.name.starts_with(|c: char| c.is_uppercase()))
         .count();
-    if trailing_upper > 2 {
-        ctx.errors.push(FileDiagnostic::error(
-            file_idx,
-            import.span,
-            messages::name_dot_import_too_many_segments(),
-        ));
-        return;
-    }
-    let name_segs = trailing_upper.max(1);
+    // [fn-dotted-head] A function of a namespace is imported by its full name:
+    // the item starts at the first capitalized segment and ends at the
+    // lowercase function (`shop/Person.cmp`, `shop/IntBuffer.Idx.get`). A
+    // namespace or type through namespaces of any depth (`shop/Outer.Inner.Deep`)
+    // is the capitalized run itself.
+    let first_upper = import.path.iter().position(|seg| seg.name.starts_with(|c: char| c.is_uppercase())).filter(|u| *u > 0);
+    let member_of_namespace = first_upper
+        .filter(|_| import.path.last().is_some_and(|l| !l.name.starts_with(|c: char| c.is_uppercase())));
+    let name_segs = match member_of_namespace {
+        Some(u) => import.path.len() - u,
+        None => trailing_upper.max(1),
+    };
     if name_segs >= import.path.len() {
         ctx.errors.push(FileDiagnostic::error(
             file_idx,
@@ -2231,7 +2537,7 @@ fn resolve_import<'p>(
         .map(|i| i.name.as_str())
         .collect();
 
-    // [mod-namespace] A whole-namespace import: `import mod.X` where `X` is a
+    // [mod-namespace] A whole-namespace import: `import mod/X` where `X` is a
     // namespace of the target module (not a declared name of its own). It
     // brings every exported member under the `X.` prefix, keeping them
     // written `X.member` — not a flat dump like a whole-module import. An
@@ -2278,7 +2584,7 @@ fn resolve_import<'p>(
     }
 
     // Candidate modules: path equals the prefix, or the prefix is a leading
-    // path of the module (`import std.core.Str` finds `std.core.string`). Never a
+    // path of the module (`import std/core/Str` finds `std.core.string`). Never a
     // suffix: an import is fully qualified [mod-suffix].
     let mut matches: Vec<&&ModulePath> = Vec::new();
     for (path, items) in by_module {
@@ -2286,7 +2592,7 @@ fn resolve_import<'p>(
             && path.0.iter().zip(&prefix).all(|(a, b)| a == b);
         let prefixed = path.0.len() > prefix.len()
             && path.0.iter().zip(&prefix).all(|(a, b)| a == b);
-        if (exact || prefixed) && items.has_name(item_name) {
+        if (exact || prefixed) && items.has_name_or_base(item_name) {
             matches.push(by_module.get_key_value(path).unwrap().0);
         }
     }
@@ -2298,7 +2604,7 @@ fn resolve_import<'p>(
     let exported: Vec<&&'p ModulePath> = matches
         .iter()
         .copied()
-        .filter(|m| by_module[*m].exports_name(item_name))
+        .filter(|m| by_module[*m].exports_name_or_base(item_name))
         .collect();
     if exported.is_empty() && !matches.is_empty() {
         let mut names: Vec<String> = matches.iter().map(|m| m.to_string()).collect();
@@ -2319,8 +2625,8 @@ fn resolve_import<'p>(
             // suggested: importing one is the error just above.
             let mut suggestions: Vec<String> = by_module
                 .iter()
-                .filter(|(_, items)| items.exports_name(item_name))
-                .map(|(path, _)| format!("{path}.{item_name}"))
+                .filter(|(_, items)| items.exports_name_or_base(item_name))
+                .map(|(path, _)| format!("{}/{item_name}", path.0.join("/")))
                 .collect();
             suggestions.sort();
             suggestions.dedup();
@@ -2338,7 +2644,15 @@ fn resolve_import<'p>(
             let items = &by_module[module];
             // Exchange the (possibly synthesized) dotted key for the
             // declaration's own long-lived name [name-dot].
-            let item_name: &'p str = match items.name_ref(item_name) {
+            // [fn-reach] A base name no fn is declared under is still a name
+            // here: the tail of a namespaced fn's own name.
+            let item_name: &'p str = match items.name_ref(item_name).or_else(|| {
+                items
+                    .fns
+                    .iter()
+                    .find(|(_, _, f)| is_namespaced_base(&f.name.name, item_name))
+                    .map(|(_, _, f)| &f.name.name[f.name.name.len() - item_name.len()..])
+            }) {
                 Some(n) => n,
                 None => return,
             };
@@ -2678,23 +2992,13 @@ pub fn qual_ref_keys<'p>(
         for item in &module.items {
             match item {
                 Item::Fn(f) => keys.fn_decl(f),
-                Item::Struct(st) => st.fns.iter().for_each(|f| keys.fn_decl(f)),
-                Item::Type(t) => t.fns.iter().for_each(|f| keys.fn_decl(f)),
                 Item::Effect(e) => e.fns.iter().for_each(|f| keys.fn_decl(f)),
                 Item::Handler(h) => h.fns.iter().for_each(|f| keys.fn_decl(f)),
-                Item::Qualifier(q) => q.fns.iter().for_each(|f| keys.fn_decl(f)),
+                Item::Qualifier(q) => q.qualifies.iter().for_each(|f| keys.fn_decl(f)),
                 Item::Fns(g) => g.fns.iter().for_each(|f| keys.fn_decl(f)),
                 Item::Refn(r) => keys.refn(r),
                 _ => {}
             }
-            // A qualifier's or a type's refinements, written in its body.
-            let refns: &[salvo_syntax::ast::RefnDecl] = match item {
-                Item::Qualifier(q) => &q.refns,
-                Item::Struct(st) => &st.refns,
-                Item::Type(t) => &t.refns,
-                _ => &[],
-            };
-            refns.iter().for_each(|r| keys.refn(r));
         }
         crate::check_cache::walk_module(&mut keys, module);
     }

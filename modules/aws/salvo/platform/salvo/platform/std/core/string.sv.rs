@@ -28,7 +28,7 @@ pub fn byte_size(str: &str) -> i64 {
     str.len() as i64
 }
 
-pub fn char_at(str: &str, index: i32) -> Option<char> {
+pub fn Str_char_at(str: &str, index: i32) -> Option<char> {
     if index < 0 { None } else { str.chars().nth(index as usize) }
 }
 
@@ -40,12 +40,12 @@ fn chars_before(s: &str, byte: usize) -> i32 {
     s[..byte].chars().count() as i32
 }
 
-pub fn index_of(str: &str, needle: &str) -> Option<i32> {
+pub fn Str_index_of(str: &str, needle: &str) -> Option<i32> {
     str.find(&needle[..]).map(|b| chars_before(str, b))
 }
 
 // [str-search] From a character offset; below 0 is the start.
-pub fn index_of_from(str: &str, needle: &str, from: i32) -> Option<i32> {
+pub fn Str_index_of_from(str: &str, needle: &str, from: i32) -> Option<i32> {
     let from = from.max(0) as usize;
     if from > str.chars().count() {
         return None;
@@ -98,7 +98,7 @@ pub fn trim_suffix(str: &str, suffix: &str) -> String {
 // [str-slice] A run of `str`'s characters, borrowed: the character indices
 // become byte offsets, which always fall on a character boundary. Out of
 // range is `None`, not a panic.
-pub fn substr(str: &str, start: i32, end: i32) -> Option<&str> {
+pub fn Str_substr(str: &str, start: i32, end: i32) -> Option<&str> {
     if start < 0 || end < start {
         return None;
     }
@@ -181,12 +181,12 @@ fn is_decimal(b: &[u8]) -> bool {
     i == b.len()
 }
 
-pub fn append(str: &mut String, text: &str) {
+pub fn Str_append(str: &mut String, text: &str) {
     str.push_str(text);
 }
 
 // [str-char] One character, without making a string of it first.
-pub fn append_char(str: &mut String, char: char) {
+pub fn Str_append_char(str: &mut String, char: char) {
     str.push(char);
 }
 

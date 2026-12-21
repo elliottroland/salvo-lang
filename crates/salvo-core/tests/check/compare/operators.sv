@@ -2,7 +2,7 @@
 // `cmp(a, b) < 0` and `a == b` is `eq(a, b)`, so both work wherever the
 // function is — including at a `Str`: `cmp(Str, Str)` is code-point order on
 // both backends.
-struct Point : Ordered<self> by auto, Eq<self> by auto {
+struct Point : Ordered<self> by auto/, Eq<self> by auto/ {
     x: Int
 }
 
@@ -62,7 +62,7 @@ struct P {
     v: Int
 }
 
-fn eq(a: P, b: P) [] -> Int => a, b {
+fn P.eq(a: P, b: P) [] -> Int => a, b {
     return 0
 }
 
@@ -87,15 +87,15 @@ fn through(a: Double, b: Double, ?cmp: (a: Double, b: Double) -> Int) [] -> Bool
 // call `eq(a, b)`, so it is refused only when no `eq` takes the pair — saying
 // so of the operator — and accepted once one is declared, with `B`'s operand
 // the second argument.
-struct A : Eq<self> by auto {
+struct A : Eq<self> by auto/ {
     v: Int
 }
 
-struct B : Eq<self> by auto {
+struct B : Eq<self> by auto/ {
     v: Int
 }
 
-struct C : Eq<self> by auto {
+struct C : Eq<self> by auto/ {
     v: Int
 }
 

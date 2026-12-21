@@ -22,7 +22,7 @@ fn main() [use] -> None {
 // call like any implicit, so it needs nothing of its own (ROADMAP §0j step
 // 7; it used to be moved into an owned `Arc`).
 //--- a_written_lambda_at_a_kept_position_moves
-struct Point : Hashed<self> by auto {
+struct Point : Hashed<self> by auto/ {
     x: Int,
     y: Int
 }
@@ -280,7 +280,7 @@ fn main() [use] -> None {
 
 //--- a_held_identity
 
-struct Point : Hashed<self> by auto {
+struct Point : Hashed<self> by auto/ {
     x: Int,
     y: Int
 }
@@ -314,7 +314,7 @@ fn main() [use] -> None {
 
 // `Hashed<self> by auto` generates `hash` and `eq`; the constructor keeps the
 // generated equality and writes a coarser hash of its own.
-struct Point : Hashed<self> by auto {
+struct Point : Hashed<self> by auto/ {
     x: Int,
     y: Int
 }
@@ -461,7 +461,7 @@ fn main() [use] {
     let l = last(hurt) ?: return
     l.hp = l.hp + 1
     println("${get(xs, 0)?.hp ?: 0} ${get(xs, 2)?.hp ?: 0} ${get(hurt, 5)?.hp ?: -1}")
-    let d = mut_deque_of(Mut P { hp: 1 }, Mut P { hp: 5 })
+    let d = Mut Deque(Mut P { hp: 1 }, Mut P { hp: 5 })
     let g = get(d, 1) ?: return
     g.hp = 6
     println("${get(d, 1)?.hp ?: 0} ${get(d, 2)?.hp ?: -1}")

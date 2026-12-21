@@ -66,7 +66,7 @@ pub fn remove_at<T>(d: &mut Deque<T>, index: i32) -> Option<T> {
 
 // [rs-host-abi] [rs-place] `get`'s locator answers the element's place, as
 // a Salvo locator over `Deque<T>` does: the index, through `Placed`.
-pub fn get<T: crate::seq::Placed<M>, M>(d: &Deque<T>, index: i32) -> Option<T::Place<usize>> {
+pub fn Deque_get<T: crate::seq::Placed<M>, M>(d: &Deque<T>, index: i32) -> Option<T::Place<usize>> {
     if index >= 0 && (index as usize) < d.len() { Some(T::place_in(d, index as usize)) } else { None }
 }
 

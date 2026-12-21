@@ -24,19 +24,19 @@ handler Formal for Greeter {
     }
 }
 
-handler Loud [Greeter] for Greeter {
+handler Loud [inner: Greeter] for Greeter {
     fn greet(name: Str) -> Str => name {
-        return "${greet(name)}!"
+        return "${inner.greet(name)}!"
     }
 }
 
-handler Counting [Greeter] for Greeter {
+handler Counting [inner: Greeter] for Greeter {
     state {
         count: Int = 0
     }
     fn greet(name: Str) -> Str => name {
         count = count + 1
-        return "${greet(name)} (${count})"
+        return "${inner.greet(name)} (${count})"
     }
 }
 
@@ -46,9 +46,9 @@ handler MemStore<T> for Store<T> {
     }
 }
 
-handler Twice [Store<Int>] for Store<Int> {
+handler Twice [inner: Store<Int>] for Store<Int> {
     fn keep(value: Int) -> Str => value {
-        return "${keep(value)} ${keep(value)}"
+        return "${inner.keep(value)} ${inner.keep(value)}"
     }
 }
 

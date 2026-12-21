@@ -26,7 +26,7 @@ fn fab(v: AB) -> Int {
 
 //~ emits: let mut h = |__a0_: &crate::AB| crate::fab(__a0_);
 //~ emits: let mut hold: crate::Holder = crate::Holder { f: std::sync::Arc::new(move |__a0_: &crate::AB| crate::fab(__a0_)) };
-//~ emits: let mut fs = crate::std_core_list::List__T_TArray_::<std::sync::Arc<dyn Fn(&crate::AB) -> i32 + Send + Sync>>(std::sync::Arc::new(h), crate::lent::SalvoArray(vec![]));
+//~ emits: let mut fs = crate::std_core_list::List_new::<std::sync::Arc<dyn Fn(&crate::AB) -> i32 + Send + Sync>>(std::sync::Arc::new(h), crate::lent::SalvoArray(vec![]));
 //~ emits: &mut |__a0_: &crate::AB| (hold.f)(__a0_)
 //~ emits: &mut |__a0_: &crate::AB| (k)(__a0_)
 //~ !emits: clone()

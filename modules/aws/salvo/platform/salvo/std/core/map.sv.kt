@@ -181,12 +181,12 @@ fun <K, V> canonicalMap(entries: Iterable<Pair<K, V>>): SalvoMap<K, V> {
     return m
 }
 
-inline fun <K, V> Map(entries: List<Pair<K, V>>, hash: (K) -> Long, eq: (K, K) -> Boolean): Map<K, V> =
-    Mut_Map(entries, hash, eq)
+inline fun <K, V> Map_new(entries: List<Pair<K, V>>, hash: (K) -> Long, eq: (K, K) -> Boolean): Map<K, V> =
+    Map_Mut_new(entries, hash, eq)
 
 // A repeated key keeps the position of its first appearance and takes the
 // value of its last [col-duplicate-keys].
-inline fun <K, V> Mut_Map(entries: List<Pair<K, V>>, hash: (K) -> Long, eq: (K, K) -> Boolean): MutMap<K, V> {
+inline fun <K, V> Map_Mut_new(entries: List<Pair<K, V>>, hash: (K) -> Long, eq: (K, K) -> Boolean): MutMap<K, V> {
     val m = SalvoMap<K, V>()
     for ((k, v) in entries) m.store(k, v, hash, eq)
     return m
@@ -204,14 +204,14 @@ inline fun <K, V> mutMapBy(size: Int, init: (Int) -> Pair<K, V>, hash: (K) -> Lo
     return m
 }
 
-inline fun <K, V> toMap(pairs: List<Pair<K, V>>, hash: (K) -> Long, eq: (K, K) -> Boolean): Map<K, V> {
+inline fun <K, V> List_to_map(pairs: List<Pair<K, V>>, hash: (K) -> Long, eq: (K, K) -> Boolean): Map<K, V> {
     val m = SalvoMap<K, V>()
     for ((k, v) in pairs) m.store(k, v, hash, eq)
     return m
 }
 
 @Suppress("UNCHECKED_CAST")
-inline fun <K, V> get(map: Map<K, V>, key: K, hash: (K) -> Long, eq: (K, K) -> Boolean): V? {
+inline fun <K, V> Map_get(map: Map<K, V>, key: K, hash: (K) -> Long, eq: (K, K) -> Boolean): V? {
     val i = map.find(key, hash(key), eq)
     return if (i < 0) null else salvo.some(map.values[i]) as V?
 }

@@ -15,8 +15,8 @@
 //     y: Int
 // }
 //
-// // Written by `by random` from the fields' own generators.
-// fn gen() -> Gen<Point> by random
+// // Written by `by random/` from the fields' own generators.
+// fn gen() -> Gen<Point> by random/
 //
 // // Or by hand, from std's generators and combinators.
 // fn small_points() -> Gen<Point> {
@@ -37,7 +37,7 @@
 // One built from `long` directly should keep to the same rule.
 //
 // **Where it lives.** This module is visible in every test annex without an
-// import, as [std.test] is. When the file also imports `std.random`, write
+// import, as [std/test/] is. When the file also imports `std.random`, write
 // `by test.random`, since `random` then names two modules.
 // @compilerrules [prop-gen, prop-rng]
 
@@ -277,7 +277,7 @@ export fn list_of<T>(g: Gen<T>) [] -> Gen<List<T>> => !g {
 // numbers, so a failure shrinks to the smallest number that fails rather
 // than to an extreme.
 // @compilerrules [prop-gen]
-export fn gen() [] -> Gen<Int> {
+export fn Int.gen() [] -> Gen<Int> {
     return Gen<Int> { run: draw_int }
 }
 
@@ -307,7 +307,7 @@ fn draw_int(rng: Mut Rng) [] -> Int => rng: Mut {
 
 // `Long`s: as the `Int`s are, over 64 bits.
 // @compilerrules [prop-gen]
-export fn gen() [] -> Gen<Long> {
+export fn Long.gen() [] -> Gen<Long> {
     return Gen<Long> { run: draw_long }
 }
 
@@ -336,7 +336,7 @@ fn draw_long(rng: Mut Rng) [] -> Long => rng: Mut {
 // `Double`s: a whole part as the `Int`s are plus a fraction, and one draw in
 // eight `0.0`, `-0.0`, `1.0`, `-1.0`, `NaN`, `Infinity` or `-Infinity`.
 // @compilerrules [prop-gen]
-export fn gen() [] -> Gen<Double> {
+export fn Double.gen() [] -> Gen<Double> {
     return Gen<Double> { run: draw_double }
 }
 
@@ -364,20 +364,20 @@ fn draw_double(rng: Mut Rng) [] -> Double => rng: Mut {
 
 // `Bool`s: `false` for a zero draw.
 // @compilerrules [prop-gen]
-export fn gen() [] -> Gen<Bool> {
+export fn Bool.gen() [] -> Gen<Bool> {
     return Gen<Bool> { run: (rng: Mut Rng) -> bool(rng) }
 }
 
 // `Byte`s, `0` to `255`.
 // @compilerrules [prop-gen]
-export fn gen() [] -> Gen<Byte> {
+export fn Byte.gen() [] -> Gen<Byte> {
     return Gen<Byte> { run: (rng: Mut Rng) -> to_byte(choose(rng, 256)) }
 }
 
 // `Char`s: printable ASCII nine draws in ten (a space for a zero draw), and
 // otherwise a tab, a newline or a letter beyond ASCII.
 // @compilerrules [prop-gen]
-export fn gen() [] -> Gen<Char> {
+export fn Char.gen() [] -> Gen<Char> {
     return Gen<Char> { run: draw_char }
 }
 
@@ -393,7 +393,7 @@ fn draw_char(rng: Mut Rng) [] -> Char => rng: Mut {
 // `Str`s: mostly short and printable ASCII, sometimes with a tab, a newline
 // or text beyond ASCII (an emoji included); empty for a zero draw.
 // @compilerrules [prop-gen]
-export fn gen() [] -> Gen<Str> {
+export fn Str.gen() [] -> Gen<Str> {
     return Gen<Str> { run: (rng: Mut Rng) -> {
         let out: Mut Str = Mut Str("")
         let n = 0
@@ -425,7 +425,7 @@ export fn gen() [] -> Gen<Str> {
 
 // `Bytes`: mostly short; empty for a zero draw.
 // @compilerrules [prop-gen]
-export fn gen() [] -> Gen<Bytes> {
+export fn Bytes.gen() [] -> Gen<Bytes> {
     return Gen<Bytes> { run: (rng: Mut Rng) -> {
         let out: Mut Bytes = mut_bytes()
         let n = 0
@@ -443,7 +443,7 @@ export fn gen() [] -> Gen<Bytes> {
 //
 // @param gen  found at the call site: the element type's generator
 // @compilerrules [prop-gen]
-export fn gen<T>(?gen: () -> Gen<T>) [] -> Gen<List<T>> {
+export fn List.gen<T>(?gen: () -> Gen<T>) [] -> Gen<List<T>> {
     return list_of(gen())
 }
 
@@ -452,7 +452,7 @@ export fn gen<T>(?gen: () -> Gen<T>) [] -> Gen<List<T>> {
 //
 // @param gen  found at the call site: the element type's generator
 // @compilerrules [prop-gen]
-export fn gen<T>(?gen: () -> Gen<T>) [] -> Gen<Mut List<T>> {
+export fn Mut.gen<T>(?gen: () -> Gen<T>) [] -> Gen<Mut List<T>> {
     let g = gen()
     return Gen<Mut List<T>> { run: (rng: Mut Rng) -> {
         let out: Mut List<T> = Mut List<T>()
@@ -469,7 +469,7 @@ export fn gen<T>(?gen: () -> Gen<T>) [] -> Gen<Mut List<T>> {
 //
 // @param gen  found at the call site: the value type's generator
 // @compilerrules [prop-gen]
-export fn gen<T>(?gen: () -> Gen<T>) [] -> Gen<T?> {
+export fn Option.gen<T>(?gen: () -> Gen<T>) [] -> Gen<T?> {
     let g = gen()
     return Gen<T?> { run: (rng: Mut Rng) -> {
         if choose(rng, 4) == 0 {
@@ -483,7 +483,7 @@ export fn gen<T>(?gen: () -> Gen<T>) [] -> Gen<T?> {
 //
 // @param gen  found at the call site: the element type's generator
 // @compilerrules [prop-gen]
-export fn gen<T>(?gen: () -> Gen<T>) [] -> Gen<NonEmpty List<T>> {
+export fn NonEmpty.gen<T>(?gen: () -> Gen<T>) [] -> Gen<NonEmpty List<T>> {
     let g = gen()
     return Gen<NonEmpty List<T>> { run: (rng: Mut Rng) -> {
         let out: Mut List<T> = Mut List<T>()
@@ -504,7 +504,7 @@ export fn gen<T>(?gen: () -> Gen<T>) [] -> Gen<NonEmpty List<T>> {
 // for a zero draw. Called with the constants of the type it makes:
 // `let g: Gen<InRange(1, 6) Int> = gen(1, 6)`.
 // @compilerrules [prop-gen, qual-const]
-export fn gen(lo: Int, hi: Int) [] -> Gen<InRange(lo, hi) Int> {
+export fn InRange.gen(lo: Int, hi: Int) [] -> Gen<InRange(lo, hi) Int> {
     return Gen<InRange(lo, hi) Int> { run: (rng: Mut Rng) -> {
         let e = choose(rng, 8)
         let n = if e == 0 {
@@ -524,7 +524,7 @@ export fn gen(lo: Int, hi: Int) [] -> Gen<InRange(lo, hi) Int> {
 // Valid indices of [list]: `0` for a zero draw. Called with the list the
 // indices are of: `let g: Gen<Idx(xs) Int> = gen(xs)`.
 // @compilerrules [prop-gen, qual-depend]
-export fn gen<T>(list: NonEmpty List<T>) [] -> Gen<Idx(list) Int> => list {
+export fn Idx.gen<T>(list: NonEmpty List<T>) [] -> Gen<Idx(list) Int> => list {
     return Gen<Idx(list) Int> { run: (rng: Mut Rng) -> {
         let i = choose(rng, size(list))
         if i is Idx(list) {
@@ -537,13 +537,13 @@ export fn gen<T>(list: NonEmpty List<T>) [] -> Gen<Idx(list) Int> => list {
 // ===== derived generators
 
 // The generator of a struct, from its fields' own: `fn gen() -> Gen<Point>
-// by random`. Each field is drawn by [draw] at its type, in declaration
+// by random/`. Each field is drawn by [draw] at its type, in declaration
 // order, so every field's type needs a `gen` of its own.
 // @compilerrules [prop-derive, fn-by]
-export comptime fn gen<T is Struct>() [] -> Gen<T> {
+export comptime fn Struct.gen<T is Struct>() [] -> Gen<T> {
     return Gen<T> { run: (rng: Mut Rng) -> {
         return T {
-            [...for field in T.fields] { [field]: draw@random(rng) }
+            [...for field in T.fields] { [field]: random/draw(rng) }
         }
     } }
 }
@@ -555,17 +555,17 @@ export comptime fn gen<T is Struct>() [] -> Gen<T> {
 // value is nested, so a recursive type whose first arm is its base case
 // stays finite.
 // @compilerrules [prop-derive, fn-by]
-export comptime fn gen<T is Union>() [] -> Gen<T> {
+export comptime fn Union.gen<T is Union>() [] -> Gen<T> {
     return Gen<T> { run: (rng: Mut Rng) -> {
         let n = 0
         [for arm in T.arms] {
             n = n + 1
         }
         rng.depth = rng.depth + 1
-        let k = if rng.depth >= 8 || choose@random(rng, 8) < rng.depth {
+        let k = if rng.depth >= 8 || random/choose(rng, 8) < rng.depth {
             0
         } else {
-            choose@random(rng, n)
+            random/choose(rng, n)
         }
         let i = 0
         [for arm in T.arms] {
@@ -574,7 +574,7 @@ export comptime fn gen<T is Union>() [] -> Gen<T> {
                     rng.depth = rng.depth - 1
                     return None
                 } else {
-                    let v: [arm.type] = draw@random(rng)
+                    let v: [arm.type] = random/draw(rng)
                     rng.depth = rng.depth - 1
                     return v
                 }

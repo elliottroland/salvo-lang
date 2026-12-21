@@ -50,7 +50,7 @@
 //! * **Nothing downstream knows the form exists.** Resolution, the checker,
 //!   the deduction pass, both emitters and the LSP see an ordinary iterator
 //!   struct with an ordinary `next` — the shape they already support — so
-//!   `for`, the combinators and `let p = range(3)` all work with no new
+//!   `for`, the combinators and `let p = range(0, 3)` all work with no new
 //!   machinery.
 //! * **The `state` fields get every rule for free**, because they *are* struct
 //!   fields: types, mutation, `Mut`, narrowing, deductions.
@@ -71,10 +71,6 @@ use crate::span::Span;
 /// Diagnostics are returned rather than thrown: an `iter fn` that cannot be
 /// expanded is dropped, so the rest of the module still parses and checks.
 pub fn expand_iter_fns(module: &mut Module) -> Vec<Diagnostic> {
-    // [fn-attached] [type-union-body] The body hoist, run here because this
-    // is the one entry point every consumer of a parsed module already calls
-    // — so no path can forget it.
-    hoist_body_fns(module);
     let mut diags = Vec::new();
     let mut expanded: Vec<Item> = Vec::with_capacity(module.items.len());
     for item in std::mem::take(&mut module.items) {
@@ -89,6 +85,19 @@ pub fn expand_iter_fns(module: &mut Module) -> Vec<Diagnostic> {
     }
     module.items = expanded;
     diags
+}
+
+/// [fn-unique] [iter-fn] The minter's name: the `iter fn` as written, except
+/// that the protocol name `iter` over a named first parameter is written in
+/// that type's namespace (`Countdown.iter`), so two iterable types of one
+/// module do not share a full name. The generated step is `<State>.next`.
+fn minter_name(f: &FnDecl) -> String {
+    if f.name.name == "iter" {
+        if let Some(Param { ty: Type::Named { base, .. }, .. }) = f.params.first() {
+            return format!("{}.{}", base.name.name, f.name.name);
+        }
+    }
+    f.name.name.clone()
 }
 
 /// The generated `next`'s parameter name.
@@ -389,8 +398,6 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
     }
     let pass_struct = StructDecl {
         annotations: Vec::new(),
-        fns: Vec::new(),
-        refns: Vec::new(),
         // [net-noremote] An iterator holds a position into a value the frame owns;
         // it is never sent anywhere, so the flag is moot — off.
         noremote: false,
@@ -466,14 +473,14 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         platform: false,
         is_iter: false,
         is_send: false,
+        is_constructor: false,
+        block: f.block.clone(),
         iter_state: vec![],
         iter_state_name: Some(pass_name.clone()),
         name: Ident {
-            name: f.name.name.clone(),
+            name: minter_name(f),
             span: mint_span,
         },
-        type_name: None,
-        scoped_to: None,
         compfn: None,
         by: None,
         stamped: None,
@@ -601,16 +608,16 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         platform: false,
         is_iter: false,
         is_send: false,
+        is_constructor: false,
+        block: f.block.clone(),
         iter_state: vec![],
         iter_state_name: Some(pass_name.clone()),
         name: Ident {
-            name: "next".to_string(),
+            name: format!("{}.next", pass_name.name),
             span: next_span,
         },
         // [fn-attached] An `iter fn` is never `@`-scoped: the form declares an
         // iterator, and the generated halves inherit its plain name.
-        type_name: None,
-        scoped_to: None,
         compfn: None,
         by: None,
         stamped: None,
@@ -804,12 +811,12 @@ pub fn test_body_fn(test: &TestDecl, fn_name: String, effects: Vec<EffectRef>) -
         iter_state: Vec::new(),
         iter_state_name: None,
         is_send: false,
+        is_constructor: false,
+        block: String::new(),
         name: Ident {
             name: fn_name,
             span,
         },
-        type_name: None,
-        scoped_to: None,
         compfn: None,
         by: None,
         stamped: None,
@@ -882,7 +889,6 @@ impl Rewrite {
             }
             Stmt::Retype { target, .. } => self.expr(target),
             Stmt::Use { handler, .. } => self.expr(handler),
-            Stmt::Rename(_) => {}
             // [alias] The places its names stand for, as their uses' copies are.
             Stmt::Alias(decl) => {
                 self.expr(&mut decl.subject);
@@ -956,7 +962,7 @@ impl Rewrite {
                     self.expr(m);
                 }
             }
-            Expr::Scoped { base, .. } | Expr::EffectScoped { base, .. } => {
+            Expr::Scoped { base, .. } => {
                 if let Some(base) = base {
                     self.expr(base);
                 }
@@ -1207,8 +1213,7 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
                 }
                 Stmt::Retype { target, .. } => walk_expr(target, reserved, out),
                 Stmt::Use { handler, .. } => walk_expr(handler, reserved, out),
-                Stmt::Rename(_) => {}
-                // [alias] Its names are bindings too.
+                    // [alias] Its names are bindings too.
                 Stmt::Alias(decl) => {
                     for name in decl.names() {
                         if reserved.iter().any(|r| r.name == name.name) {
@@ -1433,7 +1438,7 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
                     }
                 }
             }
-            Expr::Scoped { base, .. } | Expr::EffectScoped { base, .. } => {
+            Expr::Scoped { base, .. } => {
                 if let Some(base) = base {
                     walk_expr(base, reserved, out);
                 }
@@ -1585,8 +1590,6 @@ fn rename_value_arg_root(ty: &mut Type, old: &str, new: &str) {
     }
 }
 
-// ===== [fn-attached] struct-body fns =====
-
 /// [syntax-lowered] The lowering one file's tree as written needs before
 /// resolution, in order: the namespaces flattened [mod-namespace], the sugar
 /// the parser kept as the code it stands for, every `iter fn` expanded
@@ -1597,7 +1600,7 @@ fn rename_value_arg_root(ty: &mut Type, old: &str, new: &str) {
 /// and the `iter fn` expansion's diagnostics, in that order.
 pub fn lower_module(module: &mut Module) -> Vec<Diagnostic> {
     // [mod-namespace] Dotted top-level declarations before any other pass
-    // (the struct-fn hoist, the `iter fn` expansion, resolve, check, the
+    // (the `iter fn` expansion, resolve, check, the
     // emitters) sees the module.
     let mut diags = flatten_namespaces(module);
     // [union-struct-arm] Before any pass that reads a type: the arm is the struct it declares.
@@ -1698,8 +1701,6 @@ pub fn declare_struct_arms(module: &mut Module) {
                 obligations: decl.obligations.clone(),
                 auto_qualifiers: if mutable { vec![type_ref("Mut", tag.span)] } else { Vec::new() },
                 fields: std::mem::take(fields),
-                fns: Vec::new(),
-                refns: Vec::new(),
                 linear: false,
                 opaque: false,
                 noremote: false,
@@ -1735,7 +1736,7 @@ pub fn declare_struct_arms(module: &mut Module) {
 /// namespaces compose (`X.Y.Thing`) [name-dot]. `export namespace X`
 /// distributes `export` to every member (D6/D7).
 ///
-/// The first of the per-file lowerings ([`lower_module`]), so the `iter fn`/test/struct-hoist passes and all of
+/// The first of the per-file lowerings ([`lower_module`]), so the `iter fn`/test passes and all of
 /// resolve, check and the emitters only ever see the dotted names they
 /// already understand; the tree as written keeps its namespaces, for the
 /// printer [syntax-lowered].
@@ -1743,11 +1744,13 @@ pub fn flatten_namespaces(module: &mut Module) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
     let mut out = Vec::with_capacity(module.items.len());
     let mut namespaces = Vec::new();
+    let mut blocks = Vec::new();
     for item in std::mem::take(&mut module.items) {
-        flatten_item(item, "", false, &mut out, &mut namespaces, &mut diags);
+        flatten_item(item, "", false, &mut out, &mut namespaces, &mut blocks, &mut diags);
     }
     module.items = out;
     module.namespaces = namespaces;
+    module.blocks = blocks;
     diags
 }
 
@@ -1759,6 +1762,7 @@ fn flatten_item(
     force_export: bool,
     out: &mut Vec<Item>,
     namespaces: &mut Vec<String>,
+    blocks: &mut Vec<String>,
     diags: &mut Vec<Diagnostic>,
 ) {
     // A name under the current prefix: `X.` + the declaration's own name.
@@ -1777,11 +1781,25 @@ fn flatten_item(
             let inner_prefix = under(&ns.name.name);
             let inner_export = force_export || ns.exported;
             namespaces.push(inner_prefix.clone());
+            blocks.push(inner_prefix.clone());
             for inner in ns.items {
-                flatten_item(inner, &inner_prefix, inner_export, out, namespaces, diags);
+                flatten_item(inner, &inner_prefix, inner_export, out, namespaces, blocks, diags);
             }
         }
         other => {
+            // [fn-dotted-head] `fn Idx.get` declares in the namespace `Idx`
+            // as a block would, so the namespaces of its head are declared
+            // too (a whole-namespace import finds them).
+            if let Item::Fn(f) = &other {
+                let mut segs: Vec<&str> = f.name.name.split('.').collect();
+                segs.pop();
+                for n in 1..=segs.len() {
+                    let ns = under(&segs[..n].join("."));
+                    if !namespaces.contains(&ns) {
+                        namespaces.push(ns);
+                    }
+                }
+            }
             let prefixed = prefix_item_name(other, prefix, force_export, diags);
             if let Some(prefixed) = prefixed {
                 out.push(prefixed);
@@ -1848,6 +1866,7 @@ fn prefix_item_name(
         }
         Item::Fn(mut f) => {
             f.name.name = under(&f.name.name);
+            f.block = prefix.to_string();
             f.exported = f.exported || force_export;
             Some(Item::Fn(f))
         }
@@ -1859,10 +1878,6 @@ fn prefix_item_name(
         Item::Refn(d) => {
             reject!(d.span, "refn");
             Some(Item::Refn(d))
-        }
-        Item::Rename(d) => {
-            reject!(d.span, "rename");
-            Some(Item::Rename(d))
         }
         Item::Test(d) => {
             reject!(d.span, "test");
@@ -1877,32 +1892,6 @@ fn prefix_item_name(
             Some(Item::OverParts(d))
         }
     }
-}
-
-/// [fn-attached] Hoists every fn written inside a struct body — or a named
-/// union's [type-union-body] — to module level, attached to the type and
-/// carrying its visibility. Hoisted rather than kept nested because it *is*
-/// an ordinary top-level function in every other respect — it overloads, it
-/// is called bare or with dot notation, and it takes part in ranking. A `by`
-/// declaration [fn-by] and a concrete `compfn`
-/// [comptime-bound] in the body travel the same way; the comptime expansion
-/// finds them at module level afterwards. One hoist for both kinds of body,
-/// so a union's canonical functions are a struct's in every later pass.
-pub fn hoist_body_fns(module: &mut Module) {
-    let mut generated: Vec<Item> = Vec::new();
-    for item in &mut module.items {
-        let (exported, name, fns) = match item {
-            Item::Struct(s) => (s.exported, &s.name, &mut s.fns),
-            Item::Type(t) => (t.exported, &t.name, &mut t.fns),
-            _ => continue,
-        };
-        for mut f in std::mem::take(fns) {
-            f.exported = exported;
-            f.scoped_to = Some(name.clone());
-            generated.push(Item::Fn(f));
-        }
-    }
-    module.items.extend(generated);
 }
 
 /// [syntax-lowered] Lowers the surface sugar the parser keeps as written
@@ -1964,6 +1953,7 @@ impl crate::visit_mut::MutVisitor for LowerSugar {
             at.node = crate::span::NO_NODE;
             *expr = Expr::Call {
                 callee: Box::new(Expr::Ident(Ident { name: crate::known::RANGE_STEP_FN.to_string(), span: at })),
+                type_callee: None,
                 type_args: Vec::new(),
                 args: vec![*base, *index, *to],
                 named: Vec::new(),
@@ -2096,6 +2086,15 @@ fn lower_one(sugar: Sugar) -> Expr {
         // read spans its field's name only, and the tuple runs from the base
         // (a written one starts at its `(`), which is how a printing tells
         // the two apart.
+        // [name-recv-qual] `h.(Net.close)(a)` is `Net.close(h, a)`: the base
+        // is the first argument of the qualified call.
+        Sugar::RecvCall { base, call, span } => match call {
+            Expr::Call { callee, type_callee, type_args, mut args, named, .. } => {
+                args.insert(0, base);
+                Expr::Call { callee, type_callee, type_args, args, named, span }
+            }
+            other => other,
+        },
         Sugar::Fields { base, fields, span } => {
             let elems = fields.into_iter().map(|f| Expr::Field { base: Box::new(base.clone()), span: f.span, field: f, grouped: false }).collect();
             Expr::Tuple { elems, span }
@@ -2112,10 +2111,10 @@ fn lower_one(sugar: Sugar) -> Expr {
                 other => other,
             };
             match base {
-                Expr::Call { callee, type_args, mut args, named, span } => {
+                Expr::Call { callee, type_callee, type_args, mut args, named, span } => {
                     let span = span.to(reply.span());
                     args.push(reply);
-                    Expr::Call { callee, type_args, args, named, span }
+                    Expr::Call { callee, type_callee, type_args, args, named, span }
                 }
                 Expr::ReplyTo { member, module, mut captures, gated, pool, span } => {
                     let span = span.to(reply.span());
@@ -2362,6 +2361,7 @@ impl LowerPicks {
                 let fspan = field.span;
                 Expr::Call {
                     callee: Box::new(Expr::Field { base: Box::new(Expr::Ident(kept.clone())), field, span: fspan, grouped: false }),
+                    type_callee: None,
                     type_args,
                     args,
                     named,
@@ -2427,7 +2427,7 @@ pub fn over_operands(call: &Expr) -> Vec<&Expr> {
                 out.push(base);
             }
         }
-        Expr::Scoped { base, .. } | Expr::EffectScoped { base, .. } => out.extend(base.as_deref()),
+        Expr::Scoped { base, .. } => out.extend(base.as_deref()),
         Expr::Ident(_) => {}
         _ => return Vec::new(),
     }
@@ -2440,7 +2440,7 @@ fn over_operand_mut(call: &mut Expr, i: usize) -> Option<&mut Expr> {
     let Expr::Call { callee, args, .. } = call else { return None };
     let receiver = match &mut **callee {
         Expr::Field { base, grouped: false, .. } if !is_namespace_path(base) => Some(&mut **base),
-        Expr::Scoped { base, .. } | Expr::EffectScoped { base, .. } => base.as_deref_mut(),
+        Expr::Scoped { base, .. } => base.as_deref_mut(),
         Expr::Field { grouped: false, .. } | Expr::Ident(_) => None,
         _ => return None,
     };
@@ -2636,7 +2636,7 @@ pub fn over_fn_lambda(e: &Expr, arity: usize) -> Option<Expr> {
         params.push(LambdaParam { name: Ident { name: name.clone(), span: p }, ty: None, span: p });
         args.push(Expr::Ident(Ident { name, span: at.in_copy(n + i) }));
     }
-    let call = Expr::Call { callee: callee.clone(), type_args: Vec::new(), args, named: Vec::new(), span: over_fn_call_span(at, arity) };
+    let call = Expr::Call { callee: callee.clone(), type_callee: None, type_args: Vec::new(), args, named: Vec::new(), span: over_fn_call_span(at, arity) };
     let over = Expr::Over { call: Box::new(call), alts: alts.clone(), else_block: else_block.clone(), span: over_fn_over_span(at, arity) };
     Some(Expr::Lambda { params, effects: None, deductions: None, ret: None, body: LambdaBody::Expr(Box::new(over)), span: at })
 }

@@ -76,7 +76,7 @@ fn make_heap_c<T>(xs: Mut List<T>, ?cmp: (T, T) -> Int) [] -> None
 //--- only the qualifier's own file
 // The trust is gated to the qualifier's **own file** [qual-ctor-same-file]:
 // the same party already trusted to mint the claim, and nobody else.
-import q.H
+import q/H
 
 fn heap_add<T>(heap: H<T> Mut List<T>, elem: T) [] -> None
 //~ error[deduce-reapply:foreign-qualifier]

@@ -67,12 +67,12 @@ export fn long_buffer(size: Int, fill: Long) [] -> Mut LongBuffer => size, fill 
 }
 
 // The number of slots in the buffer.
-export fn size(buf: IntBuffer) [] -> Int => buf {
+export fn IntBuffer.size(buf: IntBuffer) [] -> Int => buf {
     return int_size(buf)
 }
 
 // The number of slots in a `LongBuffer`.
-export fn size(buf: LongBuffer) [] -> Int => buf {
+export fn LongBuffer.size(buf: LongBuffer) [] -> Int => buf {
     return long_size(buf)
 }
 
@@ -87,7 +87,7 @@ export fn size(buf: LongBuffer) [] -> Int => buf {
 // let n = get(b, 0) ?: 0                   // 7
 // let none = get(b, 3)                     // None
 // ```
-export fn get(buf: IntBuffer, index: Int) [] -> Int? => buf, index {
+export fn IntBuffer.get(buf: IntBuffer, index: Int) [] -> Int? => buf, index {
     if index is Idx(buf) {
         return int_get(buf, index + 0)
     }
@@ -96,7 +96,7 @@ export fn get(buf: IntBuffer, index: Int) [] -> Int? => buf, index {
 
 // The value in a slot of a `LongBuffer`, or `None` when the index is out
 // of range.
-export fn get(buf: LongBuffer, index: Int) [] -> Long? => buf, index {
+export fn LongBuffer.get(buf: LongBuffer, index: Int) [] -> Long? => buf, index {
     if index is Idx(buf) {
         return long_get(buf, index + 0)
     }
@@ -116,13 +116,13 @@ export fn get(buf: LongBuffer, index: Int) [] -> Long? => buf, index {
 // }
 // ```
 // @compilerrules [col-idx]
-export fn get(buf: IntBuffer, index: Idx(buf) Int) [] -> Int => buf, index {
+export fn IntBuffer.Idx.get(buf: IntBuffer, index: Idx(buf) Int) [] -> Int => buf, index {
     return int_get(buf, index + 0)
 }
 
 // [get] on a `LongBuffer` at an index proven in range: answers the value
 // itself.
-export fn get(buf: LongBuffer, index: Idx(buf) Int) [] -> Long => buf, index {
+export fn LongBuffer.Idx.get(buf: LongBuffer, index: Idx(buf) Int) [] -> Long => buf, index {
     return long_get(buf, index + 0)
 }
 
@@ -140,13 +140,13 @@ export fn get(buf: LongBuffer, index: Idx(buf) Int) [] -> Long => buf, index {
 // }
 // ```
 // @compilerrules [col-replace]
-export fn replace(buf: Mut IntBuffer, index: Idx(buf) Int, value: Int) [] -> Int
+export fn IntBuffer.Idx.replace(buf: Mut IntBuffer, index: Idx(buf) Int, value: Int) [] -> Int
 => buf: Mut, index, value {
     return int_replace(buf, index + 0, value)
 }
 
 // [replace] on a `LongBuffer`.
-export fn replace(buf: Mut LongBuffer, index: Idx(buf) Int, value: Long) [] -> Long
+export fn LongBuffer.Idx.replace(buf: Mut LongBuffer, index: Idx(buf) Int, value: Long) [] -> Long
 => buf: Mut, index, value {
     return long_replace(buf, index + 0, value)
 }
@@ -159,12 +159,12 @@ export fn replace(buf: Mut LongBuffer, index: Idx(buf) Int, value: Long) [] -> L
 // let b = int_buffer(3, 1)
 // clear(b, 0)                              // [0, 0, 0]
 // ```
-export fn clear(buf: Mut IntBuffer, fill: Int) [] -> None => buf: Mut, fill {
+export fn IntBuffer.clear(buf: Mut IntBuffer, fill: Int) [] -> None => buf: Mut, fill {
     int_clear(buf, fill)
 }
 
 // [clear] on a `LongBuffer`.
-export fn clear(buf: Mut LongBuffer, fill: Long) [] -> None => buf: Mut, fill {
+export fn LongBuffer.clear(buf: Mut LongBuffer, fill: Long) [] -> None => buf: Mut, fill {
     long_clear(buf, fill)
 }
 
@@ -179,7 +179,7 @@ export fn clear(buf: Mut LongBuffer, fill: Long) [] -> None => buf: Mut, fill {
 // let total = reduce(iter(b), 0, (acc, x) -> acc + x)   // 6
 // ```
 // @compilerrules [platform-iterable]
-export fn iter(buf: IntBuffer) [] -> Mut IntBufferIter(buf) => buf {
+export fn IntBuffer.iter(buf: IntBuffer) [] -> Mut IntBufferIter(buf) => buf {
     return Mut IntBufferIter { buf: buf, at: 0 }
 }
 
@@ -195,7 +195,7 @@ export struct IntBufferIter(b) : Next<self, Int> canbe Mut {
 
 // Answers the next slot's value and moves past it, or the end once every
 // slot has been emitted.
-export fn next(p: Mut IntBufferIter(?b)) [] -> Int? => p: Mut {
+export fn IntBufferIter.next(p: Mut IntBufferIter(?b)) [] -> Int? => p: Mut {
     if p.at >= int_size(p.buf) {
         return None
     }
@@ -205,7 +205,7 @@ export fn next(p: Mut IntBufferIter(?b)) [] -> Int? => p: Mut {
 }
 
 // [iter] over a `LongBuffer`.
-export fn iter(buf: LongBuffer) [] -> Mut LongBufferIter(buf) => buf {
+export fn LongBuffer.iter(buf: LongBuffer) [] -> Mut LongBufferIter(buf) => buf {
     return Mut LongBufferIter { buf: buf, at: 0 }
 }
 
@@ -221,7 +221,7 @@ export struct LongBufferIter(b) : Next<self, Long> canbe Mut {
 
 // Answers the next slot's value of a `LongBuffer` walk and moves past it,
 // or the end.
-export fn next(p: Mut LongBufferIter(?b)) [] -> Long? => p: Mut {
+export fn LongBufferIter.next(p: Mut LongBufferIter(?b)) [] -> Long? => p: Mut {
     if p.at >= long_size(p.buf) {
         return None
     }
@@ -232,9 +232,9 @@ export fn next(p: Mut LongBufferIter(?b)) [] -> Long? => p: Mut {
 
 // The text form of a buffer, its slots in order as a list prints them,
 // `[1, 2, 3]`: what `"${buf}"` prints.
-export fn to_str(buf: IntBuffer) [] -> Str => buf {
+export fn IntBuffer.to_str(buf: IntBuffer) [] -> Str => buf {
     let out: Mut Str = Mut Str("[")
-    for i in range(size(buf)) {
+    for i in range(0, size(buf)) {
         if i > 0 {
             append(out, ", ")
         }
@@ -245,9 +245,9 @@ export fn to_str(buf: IntBuffer) [] -> Str => buf {
 }
 
 // The text form of a `LongBuffer`, as [to_str] of an `IntBuffer`.
-export fn to_str(buf: LongBuffer) [] -> Str => buf {
+export fn LongBuffer.to_str(buf: LongBuffer) [] -> Str => buf {
     let out: Mut Str = Mut Str("[")
-    for i in range(size(buf)) {
+    for i in range(0, size(buf)) {
         if i > 0 {
             append(out, ", ")
         }

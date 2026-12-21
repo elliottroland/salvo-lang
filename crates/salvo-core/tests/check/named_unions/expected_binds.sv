@@ -49,7 +49,7 @@ fn take<T>(a: T, b: T) [] -> List<T> => !a, !b {
     return List(a, b)
 }
 
-fn take(a: Bool, b: Bool) [] -> List<Bool> {
+fn Bool.take(a: Bool, b: Bool) [] -> List<Bool> {
     return List(a, b)
 }
 

@@ -81,7 +81,7 @@ the claim:
 
 ```salvo
 // Does not know there's a surname, so it has to check the optional field.
-fn full_name(person: Person) -> Str => person {
+fn Person.full_name(person: Person) -> Str => person {
     if person.surname is Str s {
         return "${person.name} ${s}"
     }
@@ -91,16 +91,17 @@ fn full_name(person: Person) -> Str => person {
 
 // Elsewhere we define that `Surname Person` means that the surname is
 // present, so this version can use it directly.
-fn full_name(person: Surname Person) -> Str => person {
+fn Surname.full_name(person: Surname Person) -> Str => person {
     return "${person.name} ${person.surname ?: unreachable!()}"
 }
 ```
 
 The `=> person` after each signature is a *deduction clause*, which says the
 function keeps its argument rather than consuming it; it is explained in
-[Deductions and ownership](Deductions-and-Ownership.md). A call with a
-`Surname Person` picks the second overload, and a call with a plain `Person`
-the first ([Functions](Functions.md) describes how overloads are ranked).
+[Deductions and ownership](Deductions-and-Ownership.md). The qualifier gets its own namespace, since two functions of one name in one
+namespace are an error. A call `full_name(p)` with a `Surname Person` picks
+`Surname.full_name`, and a call with a plain `Person` `Person.full_name`
+([Functions](Functions.md) describes how functions across namespaces are ranked).
 
 Several qualifiers can apply to one value at the same time, in any order.
 Qualifiers compose freely: there is no compatibility clause to declare.
@@ -485,6 +486,27 @@ Two rules keep constructors honest:
 The claim is trusted: nothing checks that `random_positive_int` really
 returns a positive number.
 
+### A qualifier as the base of a construction
+
+A qualifier may be called like a type: `Good(t)` is a call of a constructor in
+the qualifier's own namespace, `Good.new`. A constructor of a qualifier returns a
+type that carries it, so the claim is established by the call:
+
+```salvo
+provenance qualifier Good<T> for T
+
+constructor fn Good.new<T>(t: T) [] -> +Good T => !t {
+    return t
+}
+
+let g = Good(3)             // a Good Int
+```
+
+The constructor is declared in the file of the qualifier, as every constructor
+for a qualifier is ([Names and modules](Names-and-Modules.md#constructors)).
+A path the author does not write has no namespace: with no `Good.Mut`,
+`Mut Good(3)` is an error.
+
 ### Constructors for predicate qualifiers
 
 Constructor functions are not limited to constructive qualifiers: a predicate
@@ -507,17 +529,17 @@ fn one_of<T>(first: T, ...rest: Array<T>) -> +NonEmpty List<T> => !first, !rest 
 ```
 
 std's own [`NonEmpty`](../../lib/std/core/nonempty.sv#qualifier-nonempty) is
-the generic one in `std.core.nonempty`, over anything with a `size`, and its
+the generic one in `std/core/nonempty`, over anything with a `size`, and its
 list constructors are shaped this way: `List()` for an empty list,
 `List(first, ...rest)` for one that is known non-empty
 ([`List`](../../lib/std/core/list.sv#fn-list)).
 [`Sorted`](../../lib/std/core/list.sv#qualifier-sorted) is std's too, and
-[`Distinct`](../../lib/std/core/set.sv#qualifier-distinct) in `std.core.set`;
+[`Distinct`](../../lib/std/core/set.sv#qualifier-distinct) in `std/core/set`;
 see [Collections](Collections.md).
 
 A claim like std's `NonEmpty`, generic over its subject (`for T`), belongs to
 no one type. So the file that declares a type may also establish it about
-that type: `std.core.deque` writes `-> +NonEmpty Deque<T>` over a host
+that type: `std/core/deque` writes `-> +NonEmpty Deque<T>` over a host
 function.
 
 ### Tagging union arms
@@ -876,6 +898,11 @@ fn inverse(x: NonZero Int) -> Int => x { return 100 / x }
 fn half(x: Positive Int) -> Int => x { return inverse(x) }   // a Positive is NonZero
 ```
 
+A function about a qualifier takes the qualifier's name as its head, at the top
+level, in the qualifier's namespace: `fn Positive.half(x: Positive Int) -> Int`
+is called `Positive.half(n)`, `n.half()` or `half(n)`. The qualifier's body holds
+`qualifies` and field overrides only.
+
 - **Writing the short form is enough.** `Positive Int` means `Positive
   NonZero Int`, transitively; hover shows the whole set.
 - **The test proves the implied qualifiers.** `x is Positive` tests
@@ -908,6 +935,23 @@ if k is KeyOf(m) {
 They have a page of their own:
 [Dependent qualifiers](Dependent-Qualifiers.md).
 
+**A claim-refined function lives in its claim's namespace.** std writes the
+checked read and the total read as a pair that share the base name `get`:
+
+```no-check
+fn List.get<T>(list: List<T>, index: Int) [] -> (T in list)?                // the checked one
+fn Idx.get<T>(list: List<T>, index: Idx(list) Int) [] -> T in list          // the claim's own
+```
+
+A bare or dot call ranks across both (`xs.get(i)` is the total read when `i` is
+an `Idx(xs) Int`), and the full name forces one (`List.get(xs, i)`,
+`Idx.get(xs, i)`). `List.first` has `NonEmpty.first` beside it in the same way.
+Where one module has several receivers that need the same refined name, the
+claim namespace nests under the type's: `IntBuffer.Idx.get` and
+`LongBuffer.Idx.get`. A qualifier's namespace and a type's are both just
+namespaces, so either may come first; std puts the claim first where a module
+has one receiver, and under the type where it has several.
+
 ## Refinements
 
 A function's deduction clause says what a call does to its arguments, and it
@@ -918,17 +962,17 @@ though appending to a list can never empty it. The function is not the party
 that can fix this: it has never heard of `NonEmpty`.
 
 The party that can is the qualifier. A **refinement** is a statement about a
-function you do not own, written by the qualifier whose claim it is about:
+function you do not own, written beside the qualifier whose claim it is about:
 
 ```salvo
 qualifier NonEmpty<T> for List<T> {
     fn qualifies(list: List<T>) -> Bool {
         return list.size() > 0
     }
-
-    // Adding an element makes the list non-empty.
-    refn add(list: Mut List<T>, elem: T) => list: +NonEmpty
 }
+
+// Adding an element makes the list non-empty.
+refn add<T>(list: Mut List<T>, elem: T) => list: +NonEmpty
 ```
 
 At a call site the refinement has the last word. `add`'s own `=> list: Mut`
@@ -974,15 +1018,26 @@ when every argument is a subtype of the corresponding refinement parameter.
 parameters the arguments fit applies, and their effects compose:
 
 ```salvo
-qualifier Q1<T> for List<T> { ... refn something(list: List<T>, *) => list: +Q1 }
-qualifier Q2<T> for List<T> { ... refn something(list: List<T>, *) => list: +Q2 }
+qualifier Q1<T> for List<T> { ... }
+refn something<T>(list: List<T>, *) => list: +Q1
+
+qualifier Q2<T> for List<T> { ... }
+refn something<T>(list: List<T>, *) => list: +Q2
 ```
 
 Both `Q1` and `Q2` are established, since qualifiers compose freely.
 
-A `@module` selector on the refinement itself (`refn add@core.list(...)`)
-scopes *which* functions it matches, when a same-named function in another
-module should be left alone.
+
+**A refinement names its functions as a call does.** Its target is any trailing
+part of a full name, and a module or namespace written in it only narrows what
+the refinement considers. A bare `refn replace(...)` matches every visible
+function ending in `replace`, namespaced ones included; `refn Deque.replace(...)`
+only those in a namespace ending in `Deque`; `refn IntBuffer.Idx.replace(...)`
+one; and `refn core/list/add(...)` scopes it to a module, when a same-named
+function in another module should be left alone. A refinement is never referred
+to (it is not a value and not called), so it has no full name and no
+uniqueness rule: declaring exactly the same refinement twice in one owner, with
+the same target, parameters and entries, is the one error.
 
 ### Conditional refinements: keeping versus establishing
 
@@ -1013,32 +1068,39 @@ a list non-empty.
 
 ### Where refinements live
 
-**Refinements travel with their qualifier.** A refinement declared inside
+**Refinements travel with their qualifier.** A refinement written for
 `NonEmpty` applies wherever `NonEmpty` is in scope, and nowhere else: you opt
-into the refinements by opting into the qualifier.
+into the refinements by opting into the qualifier. Importing the function it
+refines does not bring it.
 
-**A refinement lives in the qualifier whose claim it is about, or in the type
-it refines.** There is no top-level form. A qualifier is entitled to say what
-happens to its claim; and for a claim generic over its subject, like std's
-`NonEmpty`, the type's own author is the one who knows what its functions do.
-So a struct's body, a named union's, or an opaque type's `{ … }` body, may
-hold refinements about that type:
+**A refinement is a top-level `refn` in the file that declares what it states:
+the qualifier whose claim it names, or the type it refines.** A qualifier is
+entitled to say what happens to its claim; and for a claim generic over its
+subject, like std's `NonEmpty`, the type's own author is the one who knows what
+its functions do. No owner is written: the file's declarations say whose it is.
+A qualifier's body holds its `qualifies` and nothing else, a struct's body its
+fields, a named union its arms and obligations, and an opaque type has no body:
 
 ```salvo
-export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIter<T>(self), T in self> {
-    // Adding an element makes the list non-empty.
-    refn add(list: Mut List<T>, elem: T) => list: +NonEmpty
+struct Bag<T> canbe Mut {
+    items: Mut List<T>
 }
+
+// Adding an element makes the bag non-empty.
+refn add<T>(bag: Mut Bag<T>, elem: T) => bag: +NonEmpty
 ```
 
 Such a refinement speaks only about its own type's values, and only about a
 claim its author is trusted with: a generic one, or one declared in the same
-file. It applies wherever that claim is in scope. This is where std's real
-`NonEmpty` refinements are: in the declarations of
+file. A file that declares neither the type of the parameter a `refn` states
+something about nor the qualifier whose claim it names cannot hold it, and the
+error says where it goes. It applies wherever that claim is in scope. This is
+where std's real `NonEmpty` refinements are: beside the declarations of
 [`List`](../../lib/std/core/list.sv#type-list), `Set`, `Map`, `Deque` and
 `Str`.
 
-A *constructive* qualifier can hold refinements too, without a `qualifies`:
+
+A *constructive* qualifier can have refinements without a `qualifies`:
 `Sorted` cannot be tested at run time and still has something to say about an
 insert that keeps it.
 

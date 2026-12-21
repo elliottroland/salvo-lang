@@ -2,7 +2,7 @@
 // against the generated fake and an in-memory double, over an in-memory
 // filesystem.
 //
-// `aws.s3` is generated from the service's Smithy model
+// `aws/s3` is generated from the service's Smithy model
 // (`modules/aws/codegen`). An object's body is a `stream.InStream` — the same
 // token a file is — so PutObject *from a file* hands over the stream
 // `open_read` minted, and GetObject *to a file* `pipe`s the body it answers
@@ -10,14 +10,14 @@
 // ends live in the one `Streams` in scope: here `MemFs`, which wears `Fs` and
 // `Streams` both; on the host, the table every host producer registers into.
 //
-// Nothing here imports `aws.s3.host`, so the build needs neither SDK.
+// Nothing here imports `aws/s3/host`, so the build needs neither SDK.
 
-import aws
-import aws.s3
-import std.fs
-import std.fs.mem
-import std.fs.path
-import std.stream
+import aws/
+import aws/s3/
+import std/fs/
+import std/fs/mem/
+import std/fs/path/
+import std/stream/
 
 // What a failure says, in a line.
 fn describe(e: S3Failure) [] -> Str => e {
@@ -96,7 +96,7 @@ fn download(bucket: Str, key: Str, path: Path) [S3, Fs, Console] => bucket, key,
             when target {
                 is Err target_err {
                     println("open ${path}: ${detach(target_err)}")
-                    let closed = close(body)
+                    let closed = in_close(body)
                     if closed is Err closed_err {
                         ignore(closed_err)
                     }
@@ -150,7 +150,7 @@ handler MemS3 [Streams] for S3 {
         let { bucket, key, body } = input
         let buf = mut_bytes()
         let filled = fill_from(body, buf)
-        let closed = close(body)
+        let closed = in_close(body)
         if closed is Err closed_err2 {
             ignore(closed_err2)
         }

@@ -93,11 +93,11 @@ fn main() [use] -> None {
 // own (its `Int` arm is not this file's [union-arm-home]), so interpolation
 // dispatches over the arms [interp-union].
 //--- a_generic_union_with_a_scalar_arm_prints
-struct Box<A> : ToStr<self> by auto {
+struct Box<A> : ToStr<self> by auto/ {
     v: A
 }
 
-type Either<A> = Box<A> | Int : ToStr<self> by auto
+type Either<A> = Box<A> | Int : ToStr<self> by auto/
 
 fn main() [use] {
     use StdConsole()

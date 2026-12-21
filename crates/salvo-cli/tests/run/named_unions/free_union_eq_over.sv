@@ -2,8 +2,8 @@
 // written per member with `over`, and a pair of different members (or arms) is the `else`.
 
 //--- eq_over_a_free_union_instance
-struct A : Eq<self> by auto { n: Int }
-struct B : Eq<self> by auto { n: Int }
+struct A : Eq<self> by auto/ { n: Int }
+struct B : Eq<self> by auto/ { n: Int }
 
 fn same(r: Result<Int, A | B>, s: Result<Int, A | B>) [] -> Bool => r, s {
     return eq(r, s) over * else { false }

@@ -20,12 +20,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "clauses",
                     span: 254..261,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -188,6 +188,7 @@ Module {
                                                 span: 316..318,
                                             },
                                         ),
+                                        type_callee: None,
                                         type_args: [],
                                         args: [
                                             Ident(
@@ -295,6 +296,7 @@ Module {
                                                 span: 372..380,
                                             },
                                         ),
+                                        type_callee: None,
                                         type_args: [],
                                         args: [
                                             Ident(
@@ -395,6 +397,7 @@ Module {
                                                 span: 430..431,
                                             },
                                         ),
+                                        type_callee: None,
                                         type_args: [],
                                         args: [
                                             Ident(
@@ -541,6 +544,7 @@ Module {
                                                 span: 496..497,
                                             },
                                         ),
+                                        type_callee: None,
                                         type_args: [],
                                         args: [
                                             Ident(
@@ -726,6 +730,7 @@ Module {
                                                 span: 572..573,
                                             },
                                         ),
+                                        type_callee: None,
                                         type_args: [],
                                         args: [
                                             Ident(
@@ -778,6 +783,7 @@ Module {
                                                                     span: 594..595,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 Ident(
@@ -856,6 +862,7 @@ Module {
                                             span: 633..634,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Over {
@@ -866,6 +873,7 @@ Module {
                                                         span: 635..636,
                                                     },
                                                 ),
+                                                type_callee: None,
                                                 type_args: [],
                                                 args: [
                                                     Ident(
@@ -979,6 +987,7 @@ Module {
                                                         span: 684..685,
                                                     },
                                                 ),
+                                                type_callee: None,
                                                 type_args: [],
                                                 args: [
                                                     Ident(
@@ -1065,6 +1074,7 @@ Module {
                                                             span: 712..713,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Ident(
@@ -1144,6 +1154,7 @@ Module {
                                                                     span: 743..744,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 Ident(
@@ -1178,6 +1189,7 @@ Module {
                                                         span: 766..774,
                                                     },
                                                 ),
+                                                type_callee: None,
                                                 type_args: [],
                                                 args: [
                                                     Ident(
@@ -1478,8 +1490,6 @@ Module {
                     },
                 ),
                 obligations: [],
-                fns: [],
-                refns: [],
                 span: 904..931,
             },
         ),

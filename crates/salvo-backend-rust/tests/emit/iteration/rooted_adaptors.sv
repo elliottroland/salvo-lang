@@ -11,8 +11,8 @@ fn main() [use] {
     use StdConsole()
     let squad = Mut List<Mut Player>(Mut Player { name: "a", hp: 3 })
     //~ emits(std/core/seq.rs): pub struct Filtering<It, T, E, __R0_> {
-    //~ emits(std/core/seq.rs): pub fn next__Filtering_<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, t: &mut crate::std_core_seq::Filtering<It, T, E, __R0_>, __r0_: &__R0_) -> Option<T> {
-    //~ emits: = crate::std_core_seq::next__Filtering_(&(), &mut __pass__3_, &squad);
+    //~ emits(std/core/seq.rs): pub fn Filtering_next<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, t: &mut crate::std_core_seq::Filtering<It, T, E, __R0_>, __r0_: &__R0_) -> Option<T> {
+    //~ emits: = crate::std_core_seq::Filtering_next(&(), &mut __pass__3_, &squad);
     for p in filtering(iter(squad), (q) -> q.hp < 5) {
         p.hp = 10
     }
@@ -123,7 +123,7 @@ fn main() [use] {
     use StdConsole()
     let squad = Mut List<Mut Player>(Mut Player { name: "a", hp: 3 })
     //~ emits: move |__f0_, __x0_: &usize, __b_| *__x0_
-    //~ emits: = crate::std_core_seq::next__Mapping_(&(), &mut __pass__3_, &squad);
+    //~ emits: = crate::std_core_seq::Mapping_next(&(), &mut __pass__3_, &squad);
     for p in mapping(iter(squad), (q) -> q) {
         p.hp = 10
     }
@@ -183,7 +183,7 @@ fn main() [use] {
     //~|         let q = *q;
     //~|         &bench[__h3__]
     //~ emits:     }, &(&bench, &squad));
-    //~ emits: crate::std_core_seq::next__Mapping_(&__tmp4__, &mut __pass__3_, &(&bench, &squad));
+    //~ emits: crate::std_core_seq::Mapping_next(&__tmp4__, &mut __pass__3_, &(&bench, &squad));
     for p in mapping(iter(squad), (q) -> b0) {
         println(p.name)
     }

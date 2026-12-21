@@ -15,9 +15,9 @@ use salvo_core::{check_program, resolve, FileDiagnostic, Program, SourceSet, Sym
 const STD_PRELUDE: &str = concat!(
     "export intrinsic type Int\nexport intrinsic type Str\nexport intrinsic type Bool\n",
     // [op-equality] [op-order] What the comparison operators call.
-    "export intrinsic fn eq(a: Int, b: Int) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
-    "export intrinsic fn eq(a: Str, b: Str) [] -> Bool => a, b\n",
+    "export intrinsic fn Int.eq(a: Int, b: Int) [] -> Bool => a, b\n",
+    "export intrinsic fn Bool.eq(a: Bool, b: Bool) [] -> Bool => a, b\n",
+    "export intrinsic fn Str.eq(a: Str, b: Str) [] -> Bool => a, b\n",
     "export intrinsic fn cmp(a: Int, b: Int) [] -> Int => a, b\n",
     // [op-arith] [op-pow] What the arithmetic operators call.
     "export intrinsic fn plus(a: Int, b: Int) [] -> Int => a, b\n",
@@ -84,10 +84,10 @@ fn platform_types_are_opaque_handles_in_three_kinds() {
         check_errors(src).iter().filter(|d| d.is_error()).map(|d| d.id.unwrap_or("?")).collect()
     };
     let refused = [
-        ("platform type Client : Hashed<self> by auto\n", "platform-type:obligation"),
+        ("platform type Client : Hashed<self> by auto/\n", "platform-type:obligation"),
         // [platform-iterable] `Iter` is the one clause it may take, and not
         // stamped.
-        ("platform type Client : Iter<self, ClientIter, Int> by auto\n", "platform-type:obligation"),
+        ("platform type Client : Iter<self, ClientIter, Int> by auto/\n", "platform-type:obligation"),
     ];
     for (src, want) in refused {
         let errs = errors(src);

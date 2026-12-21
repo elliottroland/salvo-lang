@@ -20,9 +20,9 @@ export qualifier Stocked<T> for Store<T> {
     fn qualifies(s: Store<T>) -> Bool {
         return true
     }
-
-    refn push(s: Mut Store<T>, value: T) => s: +Stocked
 }
+
+refn push<T>(s: Mut Store<T>, value: T) => s: +Stocked
 
 fn qualified<T>(s: Store<T>) -> +Stocked Store<T>
 => !s {
@@ -31,10 +31,10 @@ fn qualified<T>(s: Store<T>) -> +Stocked Store<T>
 
 // FILE: user.sv
 // Importing the qualifier: the refinement applies.
-import quals.Stocked
-import quals.Store
-import quals.push
-import quals.needs_stocked
+import quals/Stocked
+import quals/Store
+import quals/push
+import quals/needs_stocked
 
 export fn g(s: Mut Store<Int>) -> None {
     push(s, 1)
@@ -49,18 +49,18 @@ export fn g(s: Mut Store<Int>) -> None {
 // establishes `MyClaim`: a `push(s, 1)` in `main`, with both refinements of
 // `push` in scope, establishes *both* — `needs_lib(s)` and `needs_mine(s)`
 // both resolve.
-import lib.Store
-import lib.push
-import lib.LibClaim
-import lib.needs_lib
+import lib/Store
+import lib/push
+import lib/LibClaim
+import lib/needs_lib
 
 qualifier MyClaim<T> for Store<T> {
     fn qualifies(s: Store<T>) -> Bool {
         return true
     }
-
-    refn push(s: Mut Store<T>, value: T) => s: +MyClaim
 }
+
+refn push<T>(s: Mut Store<T>, value: T) => s: +MyClaim
 
 fn needs_mine<T>(s: MyClaim Store<T>) [] -> Int => s {
     return 2
@@ -81,9 +81,9 @@ export qualifier LibClaim<T> for Store<T> {
     fn qualifies(s: Store<T>) -> Bool {
         return true
     }
-
-    refn push(s: Mut Store<T>, value: T) => s: +LibClaim
 }
+
+refn push<T>(s: Mut Store<T>, value: T) => s: +LibClaim
 
 export fn push<T>(s: Mut Store<T>, value: T) [] -> None => s: Mut, !value {
 }
@@ -92,12 +92,19 @@ export fn needs_lib<T>(s: LibClaim Store<T>) [] -> Int => s {
     return 1
 }
 
-//--- a top-level refinement
-// [qual-refn-scope] A refinement belongs to the qualifier whose claim it is
-// about, so the **top-level** form is a parse error naming the move (user
-// decision 2026-09-26). It existed to *reconcile* two qualifiers that
-// disagreed; disagreement is now refused at the call and settled by naming a
-// place [qual-refn], so it has no job left.
+//--- a top-level refinement in a file that declares nothing it states
+// [qual-refn-scope] A top-level refinement is written in the file that
+// declares the type of the parameter it states something about, or the
+// qualifier whose claim it names (`top_level_trust.sv`); this file imports
+// both, so it is refused, naming where it goes.
+import lib/Store
+import lib/Stocked
+import lib/push
+
+//~ error[qual-refn-scope:top-level-refn]
+refn push<T>(s: Mut Store<T>, value: T) => s: +Stocked
+
+// FILE: lib.sv
 export struct Store<T> canbe Mut {
     value: T
 }
@@ -111,6 +118,3 @@ export qualifier Stocked<T> for Store<T> {
         return true
     }
 }
-
-//~ error[qual-refn-scope:top-level-refn]
-refn push<T>(s: Mut Store<T>, value: T) => s: +Stocked

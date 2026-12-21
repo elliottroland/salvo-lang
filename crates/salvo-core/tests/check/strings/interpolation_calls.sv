@@ -30,7 +30,7 @@ fn by_implicit(n: Int, ?to_str: (x: Int) -> Str) -> Str => n, to_str {
 //--- a member and a fn of one signature
 // [fn-overload-ambiguous] A member and a fn taking the part alike are the
 // call's ambiguity, said of the interpolation ("in this interpolation:
-// ambiguous call to `to_str(Point)`", `to_str@Fmt(...)`, `to_str@main(...)`).
+// ambiguous call to `to_str(Point)`", `Fmt.to_str(...)`, `main/to_str(...)`).
 struct Point { x: Int }
 
 effect Fmt {

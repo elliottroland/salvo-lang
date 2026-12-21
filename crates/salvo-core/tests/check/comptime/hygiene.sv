@@ -1,6 +1,6 @@
 // [comptime-hygiene] A template's names mean what they mean where it is
 // written (user decision 2026-10-30). A fn name its file can see is refused
-// bare — the template says `name@module` for that one, or `name@[site]` for
+// bare — the template says `module/name` for that one, or `[site]/name` for
 // the stamping site's — and one it cannot see is the site's. Types, effects
 // and qualifiers are the template's, and a site's same-named one does not
 // capture them.
@@ -19,16 +19,16 @@ fn weight(t: Tag) [] -> Int => t {
 
 export comptime fn tag<T is Struct>(value: T) [] -> Int => value {
     let t = Tag { n: 1 }
-    let total = weight@deriv(t) + size@list(List(1, 2))
+    let total = deriv/weight(t) + list/size(List(1, 2))
     [for field in T.fields] {
         let v: [field.type] = value.[field]
-        total = total + rank@[site](v) + bonus(v)
+        total = total + [site]/rank(v) + bonus(v)
     }
     //~ error[comptime-hygiene:ambiguous-name]
     return total + weight(t)
 }
 // FILE: main.sv
-import deriv
+import deriv/
 
 // The site's own `Tag` and `weight` mean nothing to the template.
 struct Tag {
@@ -51,13 +51,13 @@ fn bonus(i: Inner) [] -> Int => i {
     return 1
 }
 
-struct Point : Tagged<self> by deriv {
+struct Point : Tagged<self> by deriv/ {
     inner: Inner
 }
 
 //--- site_outside_a_template
 // [comptime-hygiene] An expanded-in-place comptime fn is stamped nowhere, so
-// it has no `@[site]`.
+// it has no `[site]/`.
 struct Pt {
     x: Int
 }
@@ -66,23 +66,16 @@ comptime fn total(p: Pt) [] -> Int => p {
     let n = 0
     [for field in Pt.fields] {
         //~ error[comptime-hygiene:site-in-place]
-        n = n + cmp@[site](p.[field], 0)
+        n = n + [site]/cmp(p.[field], 0)
     }
     return n
 }
 
 //--- site_outside_a_comptime_fn
-// [comptime-hygiene] `@[site]` is comptime syntax.
+// [comptime-hygiene] `[site]/` is comptime syntax.
 fn f(x: Int) [] -> Int {
     //~ error[comptime-inline:outside-compfn]
-    return cmp@[site](x, 0)
-}
-
-//--- a_place_that_is_not_site
-// [comptime-hygiene] The one comptime place is `site`.
-comptime fn g<T is Struct>(v: T) [] -> Int => v {
-    //~ error[comptime-hygiene:unknown-place]
-    return cmp@[here](1, 0)
+    return [site]/cmp(x, 0)
 }
 
 //--- a_pattern_names_a_declaration
@@ -108,19 +101,19 @@ export comptime fn weigh<T is Struct>(value: T) [] -> Int => value {
     let total = 0
     [for field in T.fields] {
         [if field.type is Item] {
-            total = total + weight@deriv(value.[field])
+            total = total + deriv/weight(value.[field])
         }
     }
     return total
 }
 // FILE: main.sv
-import deriv
+import deriv/
 
 struct Item {
     s: Str
 }
 
-struct Box : Weighed<self> by deriv {
+struct Box : Weighed<self> by deriv/ {
     item: Item
 }
 
@@ -147,7 +140,7 @@ export comptime fn fields<T is Struct>(value: T) [] -> Int => value {
     return total
 }
 // FILE: main.sv
-import geo.Pt
-import deriv
+import geo/Pt
+import deriv/
 
-fn fields(value: Pt) -> Int by deriv
+fn fields(value: Pt) -> Int by deriv/

@@ -22,7 +22,7 @@ export handler Counter() for Streams {
     }
 }
 // FILE: files.sv
-import streams.Streams
+import streams/Streams
 
 export effect Files [Streams] {
     fn open(path: Str) -> Str => path
@@ -34,9 +34,9 @@ export handler MemFiles() for Files {
     }
 }
 // FILE: main.sv
-import files.Files
-import files.MemFiles
-import streams.Counter
+import files/Files
+import files/MemFiles
+import streams/Counter
 
 fn work(f: (Str) [Files] -> Str) [Files] -> Str {
     return "${f("a")} ${next_id()}"

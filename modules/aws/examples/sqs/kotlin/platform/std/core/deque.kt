@@ -42,7 +42,7 @@ fun <T> removeAt(d: MutDeque<T>, index: Int): T? =
     if (index >= 0 && index < d.size) salvo.some(d.removeAt(index)) as T? else null
 
 @Suppress("UNCHECKED_CAST")
-fun <T> get(d: Deque<T>, index: Int): T? = if (index >= 0 && index < d.size) salvo.some(d[index]) as T? else null
+fun <T> Deque_get(d: Deque<T>, index: Int): T? = if (index >= 0 && index < d.size) salvo.some(d[index]) as T? else null
 
 // [col-idx] The total read and write: the index was proven in range.
 fun <T> getAt(d: Deque<T>, index: Int): T = d[index]

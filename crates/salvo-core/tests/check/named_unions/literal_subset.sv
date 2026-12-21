@@ -1,6 +1,6 @@
 // [literal-subset] [literal-qualified] A union of literals is a subset of its base type. A bare
 // literal fits any union listing it with no `::`; `Method."GET"` has the type of the union that
-// names it; a body may not declare `eq`, `hash` or `cmp`.
+// names it.
 
 //--- a_bare_literal_argument_is_no_lift
 type Mixed = "x" | "y" | Fst Int | Snd Int
@@ -33,11 +33,11 @@ fn calls() -> Int {
 type Method = "GET" | "POST"
 type Verb = "GET" | "PUT"
 
-fn describe(m: Method) -> Int {
+fn Method.describe(m: Method) -> Int {
     return 1
 }
 
-fn describe(v: Verb) -> Int {
+fn Verb.describe(v: Verb) -> Int {
     return 2
 }
 
@@ -66,14 +66,6 @@ fn calls() -> Int {
     let _c: Method."DELETE" = "GET"
     let _d: Method."GET" = "GET"
     return 1
-}
-
-//--- a_literal_union_body_declares_no_eq
-type Direction = "north" | "south" {
-    //~ error[union-arm-home:foreign-arm]
-    fn eq(a: Direction, b: Direction) -> Bool {
-        return true
-    }
 }
 
 //--- a_literal_union_flattens_inside_another

@@ -1,4 +1,4 @@
-// The machine's streams: the handlers that give [std.stream]'s [Streams]
+// The machine's streams: the handlers that give [std/stream/]'s [Streams]
 // effect its host implementation, over the one process-wide stream table
 // every host stream is registered in.
 //
@@ -12,8 +12,8 @@
 //   failure in `Checked`, so it cannot be dropped unread.
 //
 // ```
-// import std.stream
-// import std.stream.host
+// import std/stream/
+// import std/stream/host/
 //
 // fn main() [use] -> None {
 //     use StdConsole()
@@ -30,13 +30,13 @@
 // }
 // ```
 //
-// A program that reads files binds [std.fs.host]'s [HostRawFs] and
+// A program that reads files binds [std/fs/host/]'s [HostRawFs] and
 // [DefaultFs] after these two: what [HostRawFs] opens is registered in the
 // same table, so a file, a network body and a buffer are all read by the
 // same [Streams].
 //
 // **Only for the real world.** A program or test that fakes the filesystem
-// binds [std.fs.mem]'s [MemFs] instead, which implements [Streams] itself,
+// binds [std/fs/mem/]'s [MemFs] instead, which implements [Streams] itself,
 // and never imports this module. Do not mix the two: a stream belongs to
 // the table that minted it, and handing a `MemFs` stream to these handlers
 // (or the reverse) traps.
@@ -46,11 +46,11 @@
 // as UTF-8; a read or write failure is recorded and reported by `flush` or
 // `close`; and `receive` reads on a host thread of its own, so it cannot be
 // used in an actor test. The table
-// itself is [std.runtime.streams], whose page has the details.
+// itself is [std/runtime/streams/], whose page has the details.
 // @compilerrules [stream-table, stream-provider]
 
-import std.runtime.streams
-import std.stream
+import std/runtime/streams/
+import std/stream/
 
 // ===== the raw seam =====
 
@@ -332,8 +332,8 @@ fn kind(source: Str, f: Fault) [] -> StreamError => !source, f {
 // [HostRawStreams] before this one.
 //
 // ```
-// import std.stream
-// import std.stream.host
+// import std/stream/
+// import std/stream/host/
 //
 // fn main() [use] -> None {
 //     use StdConsole()
@@ -347,7 +347,7 @@ fn kind(source: Str, f: Fault) [] -> StreamError => !source, f {
 //         is Ok got_ok {
 //             let {bytes, stream} = got_ok
 //             println("${size(bytes)} bytes")          // 5 bytes
-//             let closed = close(stream)
+//             let closed = in_close(stream)
 //             if closed is Err closed_err {
 //                 ignore(closed_err)
 //             }
@@ -386,7 +386,7 @@ export handler DefaultStreams [RawStreams] for Streams {
         }
     }
 
-    fn read_to(s: InStream, buf: Mut Bytes, max: Int) -> Result<Int, Checked<StreamError>> => s, buf: Mut {
+    fn read_to_bytes(s: InStream, buf: Mut Bytes, max: Int) -> Result<Int, Checked<StreamError>> => s, buf: Mut {
         let r = raw_read_to_bytes(s.handle, buf, max)
         when r {
             is Ok r_ok3 {
@@ -398,7 +398,7 @@ export handler DefaultStreams [RawStreams] for Streams {
         }
     }
 
-    fn read_to(s: InStream, buf: Mut Str) -> Result<Long, Checked<StreamError>> => s, buf: Mut {
+    fn read_to_str(s: InStream, buf: Mut Str) -> Result<Long, Checked<StreamError>> => s, buf: Mut {
         let r = raw_read_to_str(s.handle, buf)
         when r {
             is Ok r_ok4 {
@@ -414,11 +414,11 @@ export handler DefaultStreams [RawStreams] for Streams {
         return raw_read_line_to_str(s.handle, buf)
     }
 
-    fn position(s: InStream) -> Long => s {
+    fn in_position(s: InStream) -> Long => s {
         return raw_read_position(s.handle)
     }
 
-    fn close(s: InStream) -> Result<None, Checked<StreamError>> => !s {
+    fn in_close(s: InStream) -> Result<None, Checked<StreamError>> => !s {
         let r = raw_close_read(s.handle)
         when r {
             is Ok {
@@ -455,7 +455,7 @@ export handler DefaultStreams [RawStreams] for Streams {
         return raw_write_bytes(s.handle, data)
     }
 
-    fn position(s: OutStream) -> Long => s {
+    fn out_position(s: OutStream) -> Long => s {
         return raw_write_position(s.handle)
     }
 
@@ -471,7 +471,7 @@ export handler DefaultStreams [RawStreams] for Streams {
         }
     }
 
-    fn close(s: OutStream) -> Result<None, Checked<StreamError>> => !s {
+    fn out_close(s: OutStream) -> Result<None, Checked<StreamError>> => !s {
         let r = raw_close_write(s.handle)
         when r {
             is Ok {

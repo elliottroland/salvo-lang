@@ -52,7 +52,7 @@ fn roots(salvo: Int) [] -> Str => salvo {
 
 handler LabelsH for Labels {
     fn label(n: Int) -> Str {
-        return "member, ${label(n)}, ${apply(label, n)}"
+        return "member, ${main/label(n)}, ${apply(label, n)}"
     }
 }
 
@@ -64,10 +64,10 @@ fn main() [use] {
     let show = (n: Int) -> "local ${n}"
     println("call: ${show(5)}")
     println("dot: ${5.show()}")
-    println("at: ${show@main(5)}")
+    println("at: ${main/show(5)}")
     println("roots: ${roots(1)}")
     use LabelsH()
-    println(label@Labels(7))
+    println(Labels.label(7))
 }
 //= stdout
 //= for: 10
@@ -95,8 +95,8 @@ handler OpsH for Ops {
 
 fn apply(f: (x: Int) -> Int, s: Str) [] -> Int => f { return f(100) }
 
-fn pick(f: (x: Int) -> Int, n: Int) [] -> Int => f { return f(n) }
-fn pick(f: (x: Int) -> Int, s: Str) [] -> Int => f { return f(1000) }
+fn Int.pick(f: (x: Int) -> Int, n: Int) [] -> Int => f { return f(n) }
+fn Str.pick(f: (x: Int) -> Int, s: Str) [] -> Int => f { return f(1000) }
 
 fn main() [use] {
     use StdConsole()

@@ -8,7 +8,7 @@
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal(squad: Mut List<Mut Player>) -> None {
-    //~ emits: let mut hurt: Vec<usize> = { let __arg2__ = &(); crate::std_core_seq::filter__List_Fn_::<usize, ()>(__arg2__, &(0..squad.len()).collect::<Vec<usize>>(),
+    //~ emits: let mut hurt: Vec<usize> = { let __arg2__ = &(); crate::std_core_seq::List_filter::<usize, ()>(__arg2__, &(0..squad.len()).collect::<Vec<usize>>(),
     let hurt = filter(squad, (p) -> p.hp < 5)
     //~ emits: for __pi3__ in 0..hurt.len() {
     for p in hurt {
@@ -37,7 +37,7 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal_first(squad: Mut List<Mut Player>) -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ emits: let __h3__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&hurt, 0i32).expect(
+    //~ emits: let __h3__: usize = crate::std_core_list::List_get_platform_::<_, crate::seq::Stored>(&hurt, 0i32).expect(
     let first = get(hurt, 0) ?: unreachable!()
     //~ emits: squad[__h3__].hp = 20i32;
     first.hp = 20
@@ -113,7 +113,7 @@ fn show(squad: Mut List<Mut Player>) [use] -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
     //~ emits:     let mut __pass__3_ = crate::std_core_list::enumerate::<usize>(&hurt);
     //~|     loop {
-    //~|         let mut __step__4_ = crate::std_core_list::next__ListEnumerateIter_(&mut __pass__3_);
+    //~|         let mut __step__4_ = crate::std_core_list::ListEnumerateIter_next(&mut __pass__3_);
     for e in enumerate(hurt) {
         //~ emits: squad[(*e.elem)].hp
         println(e.elem.hp)
@@ -226,7 +226,7 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal(squad: Mut List<Mut Player>, i: Int) -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ emits: let __h3__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&hurt, i);
+    //~ emits: let __h3__: Option<usize> = crate::std_core_list::List_get_platform_::<_, crate::seq::Stored>(&hurt, i);
     let p = get(hurt, i) ?: return
     p.hp = 10
     //~ emits: let __h6__: Option<usize> = crate::std_core_list::last::<_, crate::seq::Stored>(&hurt);
@@ -244,7 +244,7 @@ fn heal(squad: Mut List<Mut Player>, i: Int) -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
     //~ emits: crate::std_core_index::Idx__Int_qualifies_::<Vec<usize>>(i, &hurt,
     if i is Idx(hurt) {
-        //~ emits: let __h3__: usize = crate::std_core_list::get::<_, crate::seq::Stored>(&hurt, i);
+        //~ emits: let __h3__: usize = crate::std_core_list::Idx_get::<_, crate::seq::Stored>(&hurt, i);
         let p = get(hurt, i)
         p.hp = 30
     }
@@ -316,7 +316,7 @@ fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
 }
 
 fn write(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {
-    //~ emits:     let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*squad, 0i32);
+    //~ emits:     let __h1__: Option<usize> = crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&*squad, 0i32);
     //~|     let __h3__: usize = match __h1__ { Some(__l2__) => __l2__, None => { return; } };
     let p = get(squad, 0) ?: return
     let q = get(squad, 1) ?: return

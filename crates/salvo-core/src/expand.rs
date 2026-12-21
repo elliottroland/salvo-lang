@@ -72,7 +72,7 @@ pub struct FileTest {
 
 /// The expansions one file needs and nothing else (the pipeline record step 6): the
 /// namespaces flattened [mod-namespace], the sugar the parser kept as
-/// written [syntax-lowered], the struct-body hoist [fn-attached], every `iter fn` [iter-fn], and the `test`
+/// written [syntax-lowered], every `iter fn` [iter-fn], and the `test`
 /// blocks [test-decl] — expanded in a test annex, refused and dropped in a
 /// production file [test-file]. A function of the file's text, its module path
 /// and whether it is an annex, so a driver may cache its result with the parse.

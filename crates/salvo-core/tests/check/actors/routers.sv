@@ -1,14 +1,14 @@
 // [actor-router] A router is a handler of the protocol it routes; one
 // generic over its protocol (`for E`) answers it with `sent`.
-import std.net
-import std.net.shard
+import std/net/
+import std/net/shard/
 
 actor effect Inventory {
     send fn reserve(ShardKey sku: Str, qty: Int, out: Reply<Str>) => !sku, !out
     send fn restock(qty: Int)
 }
 
-fn key(m: message[Inventory]) [] -> Long? => m by shard
+fn key(m: message[Inventory]) [] -> Long? => m by shard/
 
 handler Stocking() for Inventory {
     mailbox { capacity: 8 }
@@ -60,20 +60,20 @@ fn shop(stock: eff[ActorGroup<Inventory>]) [use, Console] -> None => stock {
 //--- two_shard_keys
 // [actor-router] A member marks at most one `ShardKey`: the `key`
 // template's comptime refusal.
-import std.net
-import std.net.shard
+import std/net/
+import std/net/shard/
 
 actor effect Pairs {
     send fn put(ShardKey a: Str, ShardKey b: Str) => !a, !b
 }
 
 //~ error[comptime-refuse:refused]
-fn key(m: message[Pairs]) [] -> Long? => m by shard
+fn key(m: message[Pairs]) [] -> Long? => m by shard/
 
 //--- sharded_needs_a_key
 // [actor-router] `Sharded` reads the protocol's `key` fn; with none in
 // scope the `use` cannot find it.
-import std.net
+import std/net/
 
 actor effect Bare {
     send fn go(n: Int)

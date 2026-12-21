@@ -1396,8 +1396,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Some(f) => {
                 let q = match self.s.decl_index.item_ast(&self.s.program.modules, *id) {
                     Some(salvo_syntax::ast::Item::Qualifier(q)) => match salvo_core::refine::of_base(&q.of, &q.generics) {
-                        Some(subject) => format!("{}__{}", q.name.name.replace('.', ""), subject.replace('.', "")),
-                        None => q.name.name.replace('.', ""),
+                        Some(subject) => format!("{}__{}", q.name.name.replace('.', "_"), subject.replace('.', "_")),
+                        None => q.name.name.replace('.', "_"),
                     },
                     _ => String::new(),
                 };

@@ -1,23 +1,23 @@
 use crate::std_core_bytes::Bytes;
 use crate::std_time::Duration;
-use crate::std_core_list::List__T_TArray_;
+use crate::std_core_list::List_new;
 use crate::std_core_map::Map;
 use crate::std_core_map::MapKeyIter;
-use crate::std_core_map::Mut_Map_platform_;
-use crate::std_core_set::Mut_Set_platform_;
+use crate::std_core_map::MapKeyIter_next;
+use crate::std_core_map::Map_Mut_new_platform_;
+use crate::std_core_map::Map_get_platform_;
 use crate::std_runtime_routing::RemoteRef;
 use crate::std_core_set::Set;
+use crate::std_core_set::Set_Mut_new_platform_;
 use crate::std_core_map::contains_key_platform_;
 use crate::std_core_set::contains_platform_;
 use crate::std_runtime_routing::control_frame;
 use crate::std_core_actor::eq;
-use crate::std_core_map::get_platform_;
 use crate::std_runtime_routing::here_node;
 use crate::std_runtime_routing::identity;
 use crate::std_core_map::keys;
 use crate::std_runtime_routing::local_protocols;
 use crate::std_core_compare::mix_hash;
-use crate::std_core_map::next__MapKeyIter_;
 use crate::std_runtime_routing::outbound_bound;
 use crate::std_core_actor::pool;
 use crate::std_core_map::put_platform_;
@@ -48,7 +48,36 @@ impl crate::wire::__Wire_ for NodeEndpoint {
     }
 }
 
-pub fn to_str__NodeEndpoint_(e: &crate::std_net::NodeEndpoint) -> String {
+pub fn NodeEndpoint_cmp(a: &crate::std_net::NodeEndpoint, b: &crate::std_net::NodeEndpoint) -> i32 {
+    let mut c: i32 = (Ord::cmp(&a.host[..], &b.host[..]) as i32);
+    if (c != 0i32) {
+        return c;
+    };
+    let mut c__1_: i32 = (Ord::cmp(&(a.port), &(b.port)) as i32);
+    if (c__1_ != 0i32) {
+        return c__1_;
+    };
+    return 0i32;
+}
+
+pub fn NodeEndpoint_hash(value: &crate::std_net::NodeEndpoint) -> i64 {
+    let mut h: i64 = 17i64;
+    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&value.host[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
+    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.port), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
+    return h;
+}
+
+pub fn NodeEndpoint_eq(a: &crate::std_net::NodeEndpoint, b: &crate::std_net::NodeEndpoint) -> bool {
+    if !((&a.host[..] == &b.host[..])) {
+        return false;
+    };
+    if !(((a.port) == (b.port))) {
+        return false;
+    };
+    return true;
+}
+
+pub fn NodeEndpoint_to_str(e: &crate::std_net::NodeEndpoint) -> String {
     return format!("{}:{}", e.host, e.port);
 }
 
@@ -143,15 +172,15 @@ impl NetError {
     }
 }
 
-pub fn to_str__NetError_(e: &crate::std_net::NetError) -> String {
+pub fn NetError_to_str(e: &crate::std_net::NetError) -> String {
     return if matches!(e, crate::std_net::NetError::Unreachable(_)) {
         let mut e_unreachable = match &e { crate::std_net::NetError::Unreachable(__v_) => __v_, _ => unreachable!() };
-        return format!("unreachable: {}", crate::std_net::to_str__NodeEndpoint_(&e_unreachable.to));
+        return format!("unreachable: {}", crate::std_net::NodeEndpoint_to_str(&e_unreachable.to));
     } else if matches!(e, crate::std_net::NetError::WireFailed(_)) {
         let mut e_wirefailed = match &e { crate::std_net::NetError::WireFailed(__v_) => __v_, _ => unreachable!() };
-        return format!("wire failed to {}: {}", crate::std_net::to_str__NodeEndpoint_(&e_wirefailed.to), e_wirefailed.reason);
+        return format!("wire failed to {}: {}", crate::std_net::NodeEndpoint_to_str(&e_wirefailed.to), e_wirefailed.reason);
     } else {
-        panic!("salvo: unhandled union arm at std.net:191:5");
+        panic!("salvo: unhandled union arm at std/net:191:5");
     };
 }
 
@@ -344,6 +373,19 @@ impl crate::wire::__Wire_ for NodeId {
             value: crate::wire::__Wire_::__dec_(r)?,
         })
     }
+}
+
+pub fn NodeId_hash(value: &crate::std_net::NodeId) -> i64 {
+    let mut h: i64 = 17i64;
+    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.value), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
+    return h;
+}
+
+pub fn NodeId_eq(a: &crate::std_net::NodeId, b: &crate::std_net::NodeId) -> bool {
+    if !(((a.value) == (b.value))) {
+        return false;
+    };
+    return true;
 }
 
 pub fn this_node() -> crate::std_net::NodeId {
@@ -581,11 +623,11 @@ pub fn connected() -> bool {
     return crate::std_runtime_routing::connected();
 }
 
-pub fn connect__NodeEndpoint_(transport_: &crate::std_net::Transport, mut me: crate::std_net::NodeEndpoint) -> bool {
-    return crate::std_net::connect__NodeEndpoint_Pool_(transport_, me, crate::std_core_actor::pool(1i32));
+pub fn NodeEndpoint_connect(transport_: &crate::std_net::Transport, mut me: crate::std_net::NodeEndpoint) -> bool {
+    return crate::std_net::NodeEndpoint_connect_on(transport_, me, crate::std_core_actor::pool(1i32));
 }
 
-pub fn connect__NodeEndpoint_Pool_(transport_: &crate::std_net::Transport, mut me: crate::std_net::NodeEndpoint, mut on: usize) -> bool {
+pub fn NodeEndpoint_connect_on(transport_: &crate::std_net::Transport, mut me: crate::std_net::NodeEndpoint, mut on: usize) -> bool {
     if crate::std_net::connected() {
         return false;
     };
@@ -618,6 +660,23 @@ impl crate::wire::__Wire_ for Node {
             at: crate::wire::__Wire_::__dec_(r)?,
         })
     }
+}
+
+pub fn Node_hash(value: &crate::std_net::Node) -> i64 {
+    let mut h: i64 = 17i64;
+    h = crate::std_core_compare::mix_hash(h, crate::std_net::NodeId_hash(&value.id));
+    h = crate::std_core_compare::mix_hash(h, crate::std_net::NodeEndpoint_hash(&value.at));
+    return h;
+}
+
+pub fn Node_eq(a: &crate::std_net::Node, b: &crate::std_net::Node) -> bool {
+    if !(crate::std_net::NodeId_eq(&a.id, &b.id)) {
+        return false;
+    };
+    if !(crate::std_net::NodeEndpoint_eq(&a.at, &b.at)) {
+        return false;
+    };
+    return true;
 }
 
 pub trait __Stateless_NodeGroup_: Send + Sync {
@@ -995,7 +1054,7 @@ pub fn handshake(transport_: &crate::std_net::Transport, group: &str, mut from: 
     } else if msg.is_none() {
         return None;
     } else {
-        panic!("salvo: unhandled union arm at std.net:765:5");
+        panic!("salvo: unhandled union arm at std/net:765:5");
     };
 }
 
@@ -1007,7 +1066,7 @@ pub fn introduce(node: &crate::std_net::NodeId, peers: &Vec<crate::std_net::Node
 pub fn leave_group(known: &crate::std_core_map::Map<crate::std_net::NodeId, crate::std_net::Node>) {
     let mut __pass__1_: crate::std_core_map::MapKeyIter<crate::std_net::NodeId> = crate::std_core_map::keys::<crate::std_net::NodeId, crate::std_net::Node>(known);
     loop {
-        let mut __step__2_: Option<crate::std_net::NodeId> = crate::std_core_map::next__MapKeyIter_(&mut __pass__1_);
+        let mut __step__2_: Option<crate::std_net::NodeId> = crate::std_core_map::MapKeyIter_next(&mut __pass__1_);
         if __step__2_.is_some() {
             let mut __emitted__3_ = __step__2_.unwrap();
             let mut id: crate::std_net::NodeId = __emitted__3_;
@@ -1037,7 +1096,7 @@ impl StaticNodeGroup {
             name: name.clone(),
             all: all.clone(),
             __dep0_,
-            known: crate::std_core_map::Mut_Map_platform_::<crate::std_net::NodeId, crate::std_net::Node>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)),
+            known: crate::std_core_map::Map_Mut_new_platform_::<crate::std_net::NodeId, crate::std_net::Node>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::std_net::NodeId| crate::std_net::NodeId_hash(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::NodeId_eq(__a0_, __a1_)),
             watchers: vec![],
             __mailbox_capacity_: 64i32,
             __addr_: None,
@@ -1046,10 +1105,10 @@ impl StaticNodeGroup {
     }
     fn init(&mut self) {
         let mut me: crate::std_net::NodeEndpoint = self.__dep0_.local_endpoint();
-        let mut _connected: bool = crate::std_net::connect__NodeEndpoint_(&self.__dep0_, (me).clone());
+        let mut _connected: bool = crate::std_net::NodeEndpoint_connect(&self.__dep0_, (me).clone());
         crate::scheduler::salvo_watch_control((String::from("")).clone(), (self.__addr_.expect("an actor's own addr")).clone(), |__n_, __d_| std::boxed::Box::new(crate::std_net::__Priv_StaticNodeGroup_::Control(crate::std_net::NodeId { value: __n_ as i64 }, __d_)));
         for mut e in self.all.iter() {
-            if !(crate::std_net::eq__NodeEndpoint_NodeEndpoint_(e, &me)) {
+            if !(crate::std_net::NodeEndpoint_eq(e, &me)) {
                 let mut _sent: crate::std_core_result::Result<(), crate::std_net::NetError> = self.__dep0_.deliver(&(e).clone(), crate::std_net::hello_frame(&self.__dep0_, &self.name));
             };
         }
@@ -1058,17 +1117,17 @@ impl StaticNodeGroup {
         let mut event: Option<crate::std_net::HandshakeReply> = crate::std_net::handshake(&self.__dep0_, &self.name, from, data);
         if matches!(event, Some(crate::std_net::HandshakeReply::PeerHello(_))) {
             let mut event_peerhello = match &event { Some(crate::std_net::HandshakeReply::PeerHello(__v_)) => __v_, _ => unreachable!() };
-            if crate::std_core_map::contains_key_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&self.known, &event_peerhello.node, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)) {
+            if crate::std_core_map::contains_key_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&self.known, &event_peerhello.node, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::NodeId_hash(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::NodeId_eq(__a0_, __a1_)) {
                 return;
             };
             let mut n: crate::std_net::Node = crate::std_net::Node { id: (event_peerhello.node).clone(), at: (event_peerhello.at).clone() };
-            crate::std_core_map::put_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&mut self.known, (event_peerhello.node).clone(), (n).clone(), &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_));
+            crate::std_core_map::put_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&mut self.known, (event_peerhello.node).clone(), (n).clone(), &mut |__a0_: &crate::std_net::NodeId| crate::std_net::NodeId_hash(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::NodeId_eq(__a0_, __a1_));
             for mut w in self.watchers.iter().copied() {
                 crate::scheduler::salvo_send_wire(w, crate::std_net::__Msg_NodeGroupWatcher_::Joined((n).clone()), crate::std_net::__PROTO_NodeGroupWatcher_);
             }
         } else if matches!(event, Some(crate::std_net::HandshakeReply::PeerGone(_))) {
             let mut event_peergone = match &event { Some(crate::std_net::HandshakeReply::PeerGone(__v_)) => __v_, _ => unreachable!() };
-            let mut n: Option<crate::std_net::Node> = crate::std_core_map::remove_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&mut self.known, &event_peergone.node, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_));
+            let mut n: Option<crate::std_net::Node> = crate::std_core_map::remove_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&mut self.known, &event_peergone.node, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::NodeId_hash(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::NodeId_eq(__a0_, __a1_));
             if n.is_none() {
                 return;
             };
@@ -1080,7 +1139,7 @@ impl StaticNodeGroup {
             let mut event__1_ = match &event { Some(crate::std_net::HandshakeReply::PeerIntro(__v_)) => __v_, _ => unreachable!() };
         } else if event.is_none() {
         } else {
-            panic!("salvo: unhandled union arm at std.net:893:9");
+            panic!("salvo: unhandled union arm at std/net:893:9");
         };
     }
 }
@@ -1092,11 +1151,11 @@ impl crate::std_net::__Stateful_NodeGroup_ for StaticNodeGroup {
     fn subscribe(&mut self, w: usize) {
         let mut __pass__1_: crate::std_core_map::MapKeyIter<crate::std_net::NodeId> = crate::std_core_map::keys::<crate::std_net::NodeId, crate::std_net::Node>(&self.known);
         loop {
-            let mut __step__2_: Option<crate::std_net::NodeId> = crate::std_core_map::next__MapKeyIter_(&mut __pass__1_);
+            let mut __step__2_: Option<crate::std_net::NodeId> = crate::std_core_map::MapKeyIter_next(&mut __pass__1_);
             if __step__2_.is_some() {
                 let mut __emitted__3_ = __step__2_.unwrap();
                 let mut id: crate::std_net::NodeId = __emitted__3_;
-                let mut n: Option<&crate::std_net::Node> = { match crate::std_core_map::get_platform_(&self.known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)) { Some(__l1__) => Some(&self.known[__l1__]), None => None } };
+                let mut n: Option<&crate::std_net::Node> = { match crate::std_core_map::Map_get_platform_(&self.known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::NodeId_hash(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::NodeId_eq(__a0_, __a1_)) { Some(__l1__) => Some(&self.known[__l1__]), None => None } };
                 if !(n.is_none()) {
                     let mut n_some = n.unwrap();
                     crate::scheduler::salvo_send_wire(w, crate::std_net::__Msg_NodeGroupWatcher_::Joined((n_some).clone()), crate::std_net::__PROTO_NodeGroupWatcher_);
@@ -1170,11 +1229,11 @@ pub fn known_nodes(known: &crate::std_core_map::Map<crate::std_net::NodeId, crat
     let mut all_known: Vec<crate::std_net::Node> = vec![];
     let mut __pass__1_: crate::std_core_map::MapKeyIter<crate::std_net::NodeId> = crate::std_core_map::keys::<crate::std_net::NodeId, crate::std_net::Node>(known);
     loop {
-        let mut __step__2_: Option<crate::std_net::NodeId> = crate::std_core_map::next__MapKeyIter_(&mut __pass__1_);
+        let mut __step__2_: Option<crate::std_net::NodeId> = crate::std_core_map::MapKeyIter_next(&mut __pass__1_);
         if __step__2_.is_some() {
             let mut __emitted__3_ = __step__2_.unwrap();
             let mut id: crate::std_net::NodeId = __emitted__3_;
-            let mut n: Option<&crate::std_net::Node> = { match crate::std_core_map::get_platform_(known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)) { Some(__l1__) => Some(&known[__l1__]), None => None } };
+            let mut n: Option<&crate::std_net::Node> = { match crate::std_core_map::Map_get_platform_(known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::NodeId_hash(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::NodeId_eq(__a0_, __a1_)) { Some(__l1__) => Some(&known[__l1__]), None => None } };
             if !(n.is_none()) {
                 let mut n_some3 = n.unwrap();
                 crate::std_core_list::add_platform_::<crate::std_net::Node>(&mut all_known, (n_some3).clone());
@@ -1205,8 +1264,8 @@ impl GossipNodeGroup {
             name: name.clone(),
             seeds: seeds.clone(),
             __dep0_,
-            known: crate::std_core_map::Mut_Map_platform_::<crate::std_net::NodeId, crate::std_net::Node>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)),
-            dialed: crate::std_core_set::Mut_Set_platform_::<String>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])),
+            known: crate::std_core_map::Map_Mut_new_platform_::<crate::std_net::NodeId, crate::std_net::Node>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::std_net::NodeId| crate::std_net::NodeId_hash(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::NodeId_eq(__a0_, __a1_)),
+            dialed: crate::std_core_set::Set_Mut_new_platform_::<String>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])),
             watchers: vec![],
             __mailbox_capacity_: 64i32,
             __addr_: None,
@@ -1215,7 +1274,7 @@ impl GossipNodeGroup {
     }
     fn init(&mut self) {
         let mut me: crate::std_net::NodeEndpoint = self.__dep0_.local_endpoint();
-        let mut _connected: bool = crate::std_net::connect__NodeEndpoint_(&self.__dep0_, (me).clone());
+        let mut _connected: bool = crate::std_net::NodeEndpoint_connect(&self.__dep0_, (me).clone());
         crate::scheduler::salvo_watch_control((String::from("")).clone(), (self.__addr_.expect("an actor's own addr")).clone(), |__n_, __d_| std::boxed::Box::new(crate::std_net::__Priv_GossipNodeGroup_::Control(crate::std_net::NodeId { value: __n_ as i64 }, __d_)));
         for mut e in self.seeds.iter() {
             crate::std_net::dial(&self.__dep0_, &mut self.dialed, &self.name, (e).clone());
@@ -1225,36 +1284,36 @@ impl GossipNodeGroup {
         let mut event: Option<crate::std_net::HandshakeReply> = crate::std_net::handshake(&self.__dep0_, &self.name, from, data);
         if matches!(event, Some(crate::std_net::HandshakeReply::PeerHello(_))) {
             let mut event_peerhello2 = match &event { Some(crate::std_net::HandshakeReply::PeerHello(__v_)) => __v_, _ => unreachable!() };
-            if crate::std_core_map::contains_key_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&self.known, &event_peerhello2.node, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)) {
+            if crate::std_core_map::contains_key_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&self.known, &event_peerhello2.node, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::NodeId_hash(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::NodeId_eq(__a0_, __a1_)) {
                 return;
             };
             let mut others: Vec<crate::std_net::NodeEndpoint> = vec![];
             let mut __pass__1_: crate::std_core_map::MapKeyIter<crate::std_net::NodeId> = crate::std_core_map::keys::<crate::std_net::NodeId, crate::std_net::Node>(&self.known);
             loop {
-                let mut __step__2_: Option<crate::std_net::NodeId> = crate::std_core_map::next__MapKeyIter_(&mut __pass__1_);
+                let mut __step__2_: Option<crate::std_net::NodeId> = crate::std_core_map::MapKeyIter_next(&mut __pass__1_);
                 if __step__2_.is_some() {
                     let mut __emitted__3_ = __step__2_.unwrap();
                     let mut id: crate::std_net::NodeId = __emitted__3_;
-                    let mut n: Option<&crate::std_net::Node> = { match crate::std_core_map::get_platform_(&self.known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)) { Some(__l1__) => Some(&self.known[__l1__]), None => None } };
+                    let mut n: Option<&crate::std_net::Node> = { match crate::std_core_map::Map_get_platform_(&self.known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::NodeId_hash(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::NodeId_eq(__a0_, __a1_)) { Some(__l1__) => Some(&self.known[__l1__]), None => None } };
                     if !(n.is_none()) {
                         let mut n_some5 = n.unwrap();
                         crate::std_core_list::add_platform_::<crate::std_net::NodeEndpoint>(&mut others, (n_some5.at).clone());
                     };
-                    crate::std_net::introduce(&(id).clone(), &crate::std_core_list::List__T_TArray_::<crate::std_net::NodeEndpoint>((event_peerhello2.at).clone(), crate::lent::SalvoArray(vec![])));
+                    crate::std_net::introduce(&(id).clone(), &crate::std_core_list::List_new::<crate::std_net::NodeEndpoint>((event_peerhello2.at).clone(), crate::lent::SalvoArray(vec![])));
                 } else {
                     break;
                 };
             }
             crate::std_net::introduce(&(event_peerhello2.node).clone(), &others);
-            crate::std_core_set::add_platform_::<String>(&mut self.dialed, crate::std_net::to_str__NodeEndpoint_(&event_peerhello2.at), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
+            crate::std_core_set::add_platform_::<String>(&mut self.dialed, crate::std_net::NodeEndpoint_to_str(&event_peerhello2.at), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
             let mut n: crate::std_net::Node = crate::std_net::Node { id: (event_peerhello2.node).clone(), at: (event_peerhello2.at).clone() };
-            crate::std_core_map::put_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&mut self.known, (event_peerhello2.node).clone(), (n).clone(), &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_));
+            crate::std_core_map::put_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&mut self.known, (event_peerhello2.node).clone(), (n).clone(), &mut |__a0_: &crate::std_net::NodeId| crate::std_net::NodeId_hash(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::NodeId_eq(__a0_, __a1_));
             for mut w in self.watchers.iter().copied() {
                 crate::scheduler::salvo_send_wire(w, crate::std_net::__Msg_NodeGroupWatcher_::Joined((n).clone()), crate::std_net::__PROTO_NodeGroupWatcher_);
             }
         } else if matches!(event, Some(crate::std_net::HandshakeReply::PeerGone(_))) {
             let mut event_peergone2 = match &event { Some(crate::std_net::HandshakeReply::PeerGone(__v_)) => __v_, _ => unreachable!() };
-            let mut n: Option<crate::std_net::Node> = crate::std_core_map::remove_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&mut self.known, &event_peergone2.node, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_));
+            let mut n: Option<crate::std_net::Node> = crate::std_core_map::remove_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&mut self.known, &event_peergone2.node, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::NodeId_hash(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::NodeId_eq(__a0_, __a1_));
             if n.is_none() {
                 return;
             };
@@ -1269,7 +1328,7 @@ impl GossipNodeGroup {
             }
         } else if event.is_none() {
         } else {
-            panic!("salvo: unhandled union arm at std.net:1006:9");
+            panic!("salvo: unhandled union arm at std/net:1006:9");
         };
     }
 }
@@ -1281,11 +1340,11 @@ impl crate::std_net::__Stateful_NodeGroup_ for GossipNodeGroup {
     fn subscribe(&mut self, w: usize) {
         let mut __pass__1_: crate::std_core_map::MapKeyIter<crate::std_net::NodeId> = crate::std_core_map::keys::<crate::std_net::NodeId, crate::std_net::Node>(&self.known);
         loop {
-            let mut __step__2_: Option<crate::std_net::NodeId> = crate::std_core_map::next__MapKeyIter_(&mut __pass__1_);
+            let mut __step__2_: Option<crate::std_net::NodeId> = crate::std_core_map::MapKeyIter_next(&mut __pass__1_);
             if __step__2_.is_some() {
                 let mut __emitted__3_ = __step__2_.unwrap();
                 let mut id: crate::std_net::NodeId = __emitted__3_;
-                let mut n: Option<&crate::std_net::Node> = { match crate::std_core_map::get_platform_(&self.known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)) { Some(__l1__) => Some(&self.known[__l1__]), None => None } };
+                let mut n: Option<&crate::std_net::Node> = { match crate::std_core_map::Map_get_platform_(&self.known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::NodeId_hash(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::NodeId_eq(__a0_, __a1_)) { Some(__l1__) => Some(&self.known[__l1__]), None => None } };
                 if !(n.is_none()) {
                     let mut n_some4 = n.unwrap();
                     crate::scheduler::salvo_send_wire(w, crate::std_net::__Msg_NodeGroupWatcher_::Joined((n_some4).clone()), crate::std_net::__PROTO_NodeGroupWatcher_);
@@ -1356,14 +1415,14 @@ fn __decode_msg_GossipNodeGroup_(proto: &str, payload: &[u8]) -> Option<crate::s
 }
 
 pub fn dial(transport_: &crate::std_net::Transport, dialed: &mut crate::std_core_set::Set<String>, group: &str, mut e: crate::std_net::NodeEndpoint) {
-    if (crate::std_net::eq__NodeEndpoint_NodeEndpoint_(&e, &transport_.local_endpoint()) || crate::std_core_set::contains_platform_::<String>(&*dialed, &crate::std_net::to_str__NodeEndpoint_(&e), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))) {
+    if (crate::std_net::NodeEndpoint_eq(&e, &transport_.local_endpoint()) || crate::std_core_set::contains_platform_::<String>(&*dialed, &crate::std_net::NodeEndpoint_to_str(&e), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))) {
         return;
     };
-    crate::std_core_set::add_platform_::<String>(&mut *dialed, crate::std_net::to_str__NodeEndpoint_(&e), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
+    crate::std_core_set::add_platform_::<String>(&mut *dialed, crate::std_net::NodeEndpoint_to_str(&e), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
     let mut sent: crate::std_core_result::Result<(), crate::std_net::NetError> = transport_.deliver(&(e).clone(), crate::std_net::hello_frame(transport_, group));
     if matches!(sent, crate::std_core_result::Result::Err(_)) {
         let mut sent__1_ = match &sent { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-        let mut _forgot: bool = crate::std_core_set::remove_platform_::<String>(&mut *dialed, &crate::std_net::to_str__NodeEndpoint_(&e), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
+        let mut _forgot: bool = crate::std_core_set::remove_platform_::<String>(&mut *dialed, &crate::std_net::NodeEndpoint_to_str(&e), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
     };
 }
 
@@ -1534,13 +1593,13 @@ pub fn pending(mut a: usize) -> i32 {
     return crate::std_runtime_routing::pending((((a).clone()) as i32));
 }
 
-pub fn actor_group__Eff_(mut nodes: usize, protocol: &mut dyn FnMut() -> crate::std_net::Protocol) -> usize {
+pub fn actor_group(mut nodes: usize, protocol: &mut dyn FnMut() -> crate::std_net::Protocol) -> usize {
     let mut proto: crate::std_net::Protocol = protocol();
     let mut name: String = (proto.name).to_string();
-    return crate::std_net::actor_group__Str_Eff_(name, nodes, &mut *protocol);
+    return crate::std_net::Str_actor_group(name, nodes, &mut *protocol);
 }
 
-pub fn actor_group__Str_Eff_(mut name: String, mut nodes: usize, protocol: &mut dyn FnMut() -> crate::std_net::Protocol) -> usize {
+pub fn Str_actor_group(mut name: String, mut nodes: usize, protocol: &mut dyn FnMut() -> crate::std_net::Protocol) -> usize {
     let mut __destructured__1_: (usize, usize) = ({ let __h_ = crate::std_net::ActorGrouping::new(name, protocol()); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(crate::std_core_actor::pool(1i32), __cap_ as usize, std::boxed::Box::new(crate::std_net::__Actor_ActorGrouping_::new(__h_)), crate::std_net::__DECODE_ActorGrouping_); crate::scheduler::salvo_send(__a_, std::boxed::Box::new(crate::std_net::__Priv_ActorGrouping_::Init)); (__a_, __a_) });
     let mut group: usize = __destructured__1_.0;
     let mut watcher: usize = __destructured__1_.1;
@@ -1618,7 +1677,7 @@ impl crate::std_net::__Stateful_ActorGroup_ for ActorGrouping {
             crate::scheduler::salvo_send_wire(w, crate::std_net::__Msg_ActorGroupWatcher_::Joined(member), crate::std_net::__PROTO_ActorGroupWatcher_);
         }
         for mut p in self.peers.iter() {
-            crate::std_net::share_members(&self.name, &self.proto.hash, &(p).clone(), &crate::std_core_list::List__T_TArray_::<usize>(member, crate::lent::SalvoArray(vec![])));
+            crate::std_net::share_members(&self.name, &self.proto.hash, &(p).clone(), &crate::std_core_list::List_new::<usize>(member, crate::lent::SalvoArray(vec![])));
         }
     }
     fn leave(&mut self, member: usize) {
@@ -1648,7 +1707,7 @@ impl crate::std_net::__Stateful_NodeGroupWatcher_ for ActorGrouping {
     fn left(&mut self, n: crate::std_net::Node, why: String) {
         let mut gone: Vec<usize> = vec![];
         for mut m in self.all.iter().copied() {
-            if crate::std_net::eq__NodeId_NodeId_(&crate::std_net::node_of(m), &n.id) {
+            if crate::std_net::NodeId_eq(&crate::std_net::node_of(m), &n.id) {
                 crate::std_core_list::add_platform_::<usize>(&mut gone, m);
             };
         }
@@ -1750,7 +1809,7 @@ pub fn admit(list: &mut Vec<usize>, mut a: usize) -> bool {
 
 pub fn contains_node(list: &Vec<crate::std_net::NodeId>, n: &crate::std_net::NodeId) -> bool {
     for mut x in list.iter() {
-        if crate::std_net::eq__NodeId_NodeId_(x, n) {
+        if crate::std_net::NodeId_eq(x, n) {
             return true;
         };
     }
@@ -1859,7 +1918,7 @@ pub fn route_view(mut group: usize) -> crate::std_net::RouteView {
     let mut version: i64 = crate::std_net::view_version(group);
     let mut members: Vec<crate::std_net::RouteMember> = vec![];
     for mut m in crate::std_net::view_members(group).iter().copied() {
-        crate::std_core_list::add_platform_::<crate::std_net::RouteMember>(&mut members, crate::std_net::RouteMember { addr: m, local: crate::std_net::eq__NodeId_NodeId_(&crate::std_net::node_of(m), &crate::std_net::this_node()) });
+        crate::std_core_list::add_platform_::<crate::std_net::RouteMember>(&mut members, crate::std_net::RouteMember { addr: m, local: crate::std_net::NodeId_eq(&crate::std_net::node_of(m), &crate::std_net::this_node()) });
     }
     return crate::std_net::RouteView { members: (members).clone(), version: version };
 }
@@ -2012,7 +2071,7 @@ pub fn on_leader(leader_: &crate::std_net::Leader, view: &crate::std_net::RouteV
         }
     };
     for mut a in view.members.iter() {
-        if crate::std_net::eq__NodeId_NodeId_(&crate::std_net::node_of(a.addr), &l) {
+        if crate::std_net::NodeId_eq(&crate::std_net::node_of(a.addr), &l) {
             return Some(a.addr);
         };
     }
@@ -2137,9 +2196,9 @@ crate::lent::lent_by_ref!([] MemNetwork);
 impl MemNetwork {
     pub fn new() -> Self {
         Self {
-            listeners: crate::std_core_map::Mut_Map_platform_::<crate::std_net::NodeEndpoint, usize>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_)),
-            cuts: crate::std_core_set::Mut_Set_platform_::<String>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])),
-            dead: crate::std_core_set::Mut_Set_platform_::<crate::std_net::NodeEndpoint>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_)),
+            listeners: crate::std_core_map::Map_Mut_new_platform_::<crate::std_net::NodeEndpoint, usize>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::NodeEndpoint_hash(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::NodeEndpoint_eq(__a0_, __a1_)),
+            cuts: crate::std_core_set::Set_Mut_new_platform_::<String>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])),
+            dead: crate::std_core_set::Set_Mut_new_platform_::<crate::std_net::NodeEndpoint>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::NodeEndpoint_hash(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::NodeEndpoint_eq(__a0_, __a1_)),
             count: 0i32,
             __mailbox_capacity_: 64i32,
             __addr_: None,
@@ -2150,18 +2209,18 @@ impl MemNetwork {
 
 impl crate::std_net::__Stateful_MemNet_ for MemNetwork {
     fn attach(&mut self, at: crate::std_net::NodeEndpoint, sink: usize) {
-        crate::std_core_set::remove_platform_::<crate::std_net::NodeEndpoint>(&mut self.dead, &at, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_));
-        crate::std_core_map::put_platform_::<crate::std_net::NodeEndpoint, usize>(&mut self.listeners, at, sink, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_));
+        crate::std_core_set::remove_platform_::<crate::std_net::NodeEndpoint>(&mut self.dead, &at, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::NodeEndpoint_hash(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::NodeEndpoint_eq(__a0_, __a1_));
+        crate::std_core_map::put_platform_::<crate::std_net::NodeEndpoint, usize>(&mut self.listeners, at, sink, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::NodeEndpoint_hash(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::NodeEndpoint_eq(__a0_, __a1_));
     }
     fn detach(&mut self, at: crate::std_net::NodeEndpoint) {
-        crate::std_core_map::remove_platform_::<crate::std_net::NodeEndpoint, usize>(&mut self.listeners, &at, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_));
+        crate::std_core_map::remove_platform_::<crate::std_net::NodeEndpoint, usize>(&mut self.listeners, &at, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::NodeEndpoint_hash(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::NodeEndpoint_eq(__a0_, __a1_));
     }
     fn route(&mut self, from: crate::std_net::NodeEndpoint, to: crate::std_net::NodeEndpoint, out: crate::scheduler::SalvoReply) {
-        if (crate::std_core_set::contains_platform_::<crate::std_net::NodeEndpoint>(&self.dead, &to, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_)) || crate::std_core_set::contains_platform_::<String>(&self.cuts, &crate::std_net::cut_key(&from, &to), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))) {
+        if (crate::std_core_set::contains_platform_::<crate::std_net::NodeEndpoint>(&self.dead, &to, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::NodeEndpoint_hash(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::NodeEndpoint_eq(__a0_, __a1_)) || crate::std_core_set::contains_platform_::<String>(&self.cuts, &crate::std_net::cut_key(&from, &to), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))) {
             crate::scheduler::salvo_reply_wire::<Option<usize>>(out, None);
             return;
         };
-        let mut sink: Option<usize> = { match crate::std_core_map::get_platform_(&self.listeners, &to, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_)) { Some(__l1__) => Some(self.listeners[__l1__]), None => None } };
+        let mut sink: Option<usize> = { match crate::std_core_map::Map_get_platform_(&self.listeners, &to, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::NodeEndpoint_hash(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::NodeEndpoint_eq(__a0_, __a1_)) { Some(__l1__) => Some(self.listeners[__l1__]), None => None } };
         if sink.is_none() {
             crate::scheduler::salvo_reply_wire::<Option<usize>>(out, None);
             return;
@@ -2179,8 +2238,8 @@ impl crate::std_net::__Stateful_MemNet_ for MemNetwork {
         crate::std_core_set::remove_platform_::<String>(&mut self.cuts, &crate::std_net::cut_key(&b, &a), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
     }
     fn kill(&mut self, node: crate::std_net::NodeEndpoint) {
-        crate::std_core_map::remove_platform_::<crate::std_net::NodeEndpoint, usize>(&mut self.listeners, &node, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_));
-        crate::std_core_set::add_platform_::<crate::std_net::NodeEndpoint>(&mut self.dead, node, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_));
+        crate::std_core_map::remove_platform_::<crate::std_net::NodeEndpoint, usize>(&mut self.listeners, &node, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::NodeEndpoint_hash(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::NodeEndpoint_eq(__a0_, __a1_));
+        crate::std_core_set::add_platform_::<crate::std_net::NodeEndpoint>(&mut self.dead, node, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::NodeEndpoint_hash(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::NodeEndpoint_eq(__a0_, __a1_));
     }
     fn delivered(&mut self, out: crate::scheduler::SalvoReply) {
         crate::scheduler::salvo_reply_wire::<i32>(out, self.count);
@@ -2285,7 +2344,7 @@ impl crate::std_net::__Stateless_Transport_ for MemTransport {
 }
 
 pub fn cut_key(a: &crate::std_net::NodeEndpoint, b: &crate::std_net::NodeEndpoint) -> String {
-    return format!("{}>{}", crate::std_net::to_str__NodeEndpoint_(a), crate::std_net::to_str__NodeEndpoint_(b));
+    return format!("{}>{}", crate::std_net::NodeEndpoint_to_str(a), crate::std_net::NodeEndpoint_to_str(b));
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -2334,13 +2393,13 @@ impl crate::wire::__Wire_ for HandshakeReply {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct InboundReceiveFrame {
+pub struct Inbound_ReceiveFrame {
     pub from: crate::std_net::NodeEndpoint,
     pub frame: crate::std_core_bytes::Bytes,
 }
-crate::lent::lent_by_clone!([] InboundReceiveFrame);
+crate::lent::lent_by_clone!([] Inbound_ReceiveFrame);
 
-impl crate::wire::__Wire_ for InboundReceiveFrame {
+impl crate::wire::__Wire_ for Inbound_ReceiveFrame {
     fn __name_() -> String {
         "Inbound.ReceiveFrame".to_string()
     }
@@ -2357,13 +2416,13 @@ impl crate::wire::__Wire_ for InboundReceiveFrame {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct OutboundSendFrame {
+pub struct Outbound_SendFrame {
     pub to: crate::std_net::NodeEndpoint,
     pub frame: crate::std_core_bytes::Bytes,
 }
-crate::lent::lent_by_clone!([] OutboundSendFrame);
+crate::lent::lent_by_clone!([] Outbound_SendFrame);
 
-impl crate::wire::__Wire_ for OutboundSendFrame {
+impl crate::wire::__Wire_ for Outbound_SendFrame {
     fn __name_() -> String {
         "Outbound.SendFrame".to_string()
     }
@@ -2379,12 +2438,12 @@ impl crate::wire::__Wire_ for OutboundSendFrame {
     }
 }
 
-pub struct NodeGroupMembers {
+pub struct NodeGroup_Members {
     pub out: crate::scheduler::SalvoReply,
 }
-crate::lent::lent_by_ref!([] NodeGroupMembers);
+crate::lent::lent_by_ref!([] NodeGroup_Members);
 
-impl std::fmt::Debug for NodeGroupMembers {
+impl std::fmt::Debug for NodeGroup_Members {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("NodeGroup.Members")
             .field("out", &"<opaque>")
@@ -2392,7 +2451,7 @@ impl std::fmt::Debug for NodeGroupMembers {
     }
 }
 
-impl crate::wire::__Wire_ for NodeGroupMembers {
+impl crate::wire::__Wire_ for NodeGroup_Members {
     fn __name_() -> String {
         "NodeGroup.Members".to_string()
     }
@@ -2407,12 +2466,12 @@ impl crate::wire::__Wire_ for NodeGroupMembers {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct NodeGroupSubscribe {
+pub struct NodeGroup_Subscribe {
     pub w: usize,
 }
-crate::lent::lent_by_clone!([] NodeGroupSubscribe);
+crate::lent::lent_by_clone!([] NodeGroup_Subscribe);
 
-impl crate::wire::__Wire_ for NodeGroupSubscribe {
+impl crate::wire::__Wire_ for NodeGroup_Subscribe {
     fn __name_() -> String {
         "NodeGroup.Subscribe".to_string()
     }
@@ -2427,11 +2486,11 @@ impl crate::wire::__Wire_ for NodeGroupSubscribe {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct NodeGroupLeave {
+pub struct NodeGroup_Leave {
 }
-crate::lent::lent_by_clone!([] NodeGroupLeave);
+crate::lent::lent_by_clone!([] NodeGroup_Leave);
 
-impl crate::wire::__Wire_ for NodeGroupLeave {
+impl crate::wire::__Wire_ for NodeGroup_Leave {
     fn __name_() -> String {
         "NodeGroup.Leave".to_string()
     }
@@ -2444,12 +2503,12 @@ impl crate::wire::__Wire_ for NodeGroupLeave {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct NodeGroupWatcherJoined {
+pub struct NodeGroupWatcher_Joined {
     pub n: crate::std_net::Node,
 }
-crate::lent::lent_by_clone!([] NodeGroupWatcherJoined);
+crate::lent::lent_by_clone!([] NodeGroupWatcher_Joined);
 
-impl crate::wire::__Wire_ for NodeGroupWatcherJoined {
+impl crate::wire::__Wire_ for NodeGroupWatcher_Joined {
     fn __name_() -> String {
         "NodeGroupWatcher.Joined".to_string()
     }
@@ -2464,13 +2523,13 @@ impl crate::wire::__Wire_ for NodeGroupWatcherJoined {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct NodeGroupWatcherLeft {
+pub struct NodeGroupWatcher_Left {
     pub n: crate::std_net::Node,
     pub why: String,
 }
-crate::lent::lent_by_clone!([] NodeGroupWatcherLeft);
+crate::lent::lent_by_clone!([] NodeGroupWatcher_Left);
 
-impl crate::wire::__Wire_ for NodeGroupWatcherLeft {
+impl crate::wire::__Wire_ for NodeGroupWatcher_Left {
     fn __name_() -> String {
         "NodeGroupWatcher.Left".to_string()
     }
@@ -2487,13 +2546,13 @@ impl crate::wire::__Wire_ for NodeGroupWatcherLeft {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct MemNetAttach {
+pub struct MemNet_Attach {
     pub at: crate::std_net::NodeEndpoint,
     pub sink: usize,
 }
-crate::lent::lent_by_clone!([] MemNetAttach);
+crate::lent::lent_by_clone!([] MemNet_Attach);
 
-impl crate::wire::__Wire_ for MemNetAttach {
+impl crate::wire::__Wire_ for MemNet_Attach {
     fn __name_() -> String {
         "MemNet.Attach".to_string()
     }
@@ -2510,12 +2569,12 @@ impl crate::wire::__Wire_ for MemNetAttach {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct MemNetDetach {
+pub struct MemNet_Detach {
     pub at: crate::std_net::NodeEndpoint,
 }
-crate::lent::lent_by_clone!([] MemNetDetach);
+crate::lent::lent_by_clone!([] MemNet_Detach);
 
-impl crate::wire::__Wire_ for MemNetDetach {
+impl crate::wire::__Wire_ for MemNet_Detach {
     fn __name_() -> String {
         "MemNet.Detach".to_string()
     }
@@ -2529,14 +2588,14 @@ impl crate::wire::__Wire_ for MemNetDetach {
     }
 }
 
-pub struct MemNetRoute {
+pub struct MemNet_Route {
     pub from: crate::std_net::NodeEndpoint,
     pub to: crate::std_net::NodeEndpoint,
     pub out: crate::scheduler::SalvoReply,
 }
-crate::lent::lent_by_ref!([] MemNetRoute);
+crate::lent::lent_by_ref!([] MemNet_Route);
 
-impl std::fmt::Debug for MemNetRoute {
+impl std::fmt::Debug for MemNet_Route {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("MemNet.Route")
             .field("from", &self.from)
@@ -2546,7 +2605,7 @@ impl std::fmt::Debug for MemNetRoute {
     }
 }
 
-impl crate::wire::__Wire_ for MemNetRoute {
+impl crate::wire::__Wire_ for MemNet_Route {
     fn __name_() -> String {
         "MemNet.Route".to_string()
     }
@@ -2565,13 +2624,13 @@ impl crate::wire::__Wire_ for MemNetRoute {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct MemNetPartition {
+pub struct MemNet_Partition {
     pub a: crate::std_net::NodeEndpoint,
     pub b: crate::std_net::NodeEndpoint,
 }
-crate::lent::lent_by_clone!([] MemNetPartition);
+crate::lent::lent_by_clone!([] MemNet_Partition);
 
-impl crate::wire::__Wire_ for MemNetPartition {
+impl crate::wire::__Wire_ for MemNet_Partition {
     fn __name_() -> String {
         "MemNet.Partition".to_string()
     }
@@ -2588,13 +2647,13 @@ impl crate::wire::__Wire_ for MemNetPartition {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct MemNetHeal {
+pub struct MemNet_Heal {
     pub a: crate::std_net::NodeEndpoint,
     pub b: crate::std_net::NodeEndpoint,
 }
-crate::lent::lent_by_clone!([] MemNetHeal);
+crate::lent::lent_by_clone!([] MemNet_Heal);
 
-impl crate::wire::__Wire_ for MemNetHeal {
+impl crate::wire::__Wire_ for MemNet_Heal {
     fn __name_() -> String {
         "MemNet.Heal".to_string()
     }
@@ -2611,12 +2670,12 @@ impl crate::wire::__Wire_ for MemNetHeal {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct MemNetKill {
+pub struct MemNet_Kill {
     pub node: crate::std_net::NodeEndpoint,
 }
-crate::lent::lent_by_clone!([] MemNetKill);
+crate::lent::lent_by_clone!([] MemNet_Kill);
 
-impl crate::wire::__Wire_ for MemNetKill {
+impl crate::wire::__Wire_ for MemNet_Kill {
     fn __name_() -> String {
         "MemNet.Kill".to_string()
     }
@@ -2630,12 +2689,12 @@ impl crate::wire::__Wire_ for MemNetKill {
     }
 }
 
-pub struct MemNetDelivered {
+pub struct MemNet_Delivered {
     pub out: crate::scheduler::SalvoReply,
 }
-crate::lent::lent_by_ref!([] MemNetDelivered);
+crate::lent::lent_by_ref!([] MemNet_Delivered);
 
-impl std::fmt::Debug for MemNetDelivered {
+impl std::fmt::Debug for MemNet_Delivered {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("MemNet.Delivered")
             .field("out", &"<opaque>")
@@ -2643,7 +2702,7 @@ impl std::fmt::Debug for MemNetDelivered {
     }
 }
 
-impl crate::wire::__Wire_ for MemNetDelivered {
+impl crate::wire::__Wire_ for MemNet_Delivered {
     fn __name_() -> String {
         "MemNet.Delivered".to_string()
     }
@@ -2655,65 +2714,6 @@ impl crate::wire::__Wire_ for MemNetDelivered {
             out: crate::wire::__Wire_::__dec_(r)?,
         })
     }
-}
-
-pub fn cmp(a: &crate::std_net::NodeEndpoint, b: &crate::std_net::NodeEndpoint) -> i32 {
-    let mut c: i32 = (Ord::cmp(&a.host[..], &b.host[..]) as i32);
-    if (c != 0i32) {
-        return c;
-    };
-    let mut c__1_: i32 = (Ord::cmp(&(a.port), &(b.port)) as i32);
-    if (c__1_ != 0i32) {
-        return c__1_;
-    };
-    return 0i32;
-}
-
-pub fn hash__NodeEndpoint_(value: &crate::std_net::NodeEndpoint) -> i64 {
-    let mut h: i64 = 17i64;
-    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&value.host[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
-    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.port), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
-    return h;
-}
-
-pub fn eq__NodeEndpoint_NodeEndpoint_(a: &crate::std_net::NodeEndpoint, b: &crate::std_net::NodeEndpoint) -> bool {
-    if !((&a.host[..] == &b.host[..])) {
-        return false;
-    };
-    if !(((a.port) == (b.port))) {
-        return false;
-    };
-    return true;
-}
-
-pub fn hash__NodeId_(value: &crate::std_net::NodeId) -> i64 {
-    let mut h: i64 = 17i64;
-    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.value), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
-    return h;
-}
-
-pub fn eq__NodeId_NodeId_(a: &crate::std_net::NodeId, b: &crate::std_net::NodeId) -> bool {
-    if !(((a.value) == (b.value))) {
-        return false;
-    };
-    return true;
-}
-
-pub fn hash__Node_(value: &crate::std_net::Node) -> i64 {
-    let mut h: i64 = 17i64;
-    h = crate::std_core_compare::mix_hash(h, crate::std_net::hash__NodeId_(&value.id));
-    h = crate::std_core_compare::mix_hash(h, crate::std_net::hash__NodeEndpoint_(&value.at));
-    return h;
-}
-
-pub fn eq__Node_Node_(a: &crate::std_net::Node, b: &crate::std_net::Node) -> bool {
-    if !(crate::std_net::eq__NodeId_NodeId_(&a.id, &b.id)) {
-        return false;
-    };
-    if !(crate::std_net::eq__NodeEndpoint_NodeEndpoint_(&a.at, &b.at)) {
-        return false;
-    };
-    return true;
 }
 
 pub enum __Msg_Inbound_ {

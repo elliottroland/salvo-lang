@@ -4,7 +4,7 @@
 // FILE: derive.sv
 export comptime fn cmp<T is Struct>(a: T, b: T) [] -> Int => a, b {
     [for field in T.fields] {
-        let c = cmp@[site](a.[field], b.[field])
+        let c = [site]/cmp(a.[field], b.[field])
         if c != 0 {
             return c
         }
@@ -13,9 +13,9 @@ export comptime fn cmp<T is Struct>(a: T, b: T) [] -> Int => a, b {
 }
 
 // FILE: main.sv
-import derive
+import derive/
 
-struct W<T> : Ordered<self> by derive { item: T, n: Int }
+struct W<T> : Ordered<self> by derive/ { item: T, n: Int }
 
 fn probe() [] -> Int {
     return cmp(W { item: "a", n: 1 }, W { item: "b", n: 1 })

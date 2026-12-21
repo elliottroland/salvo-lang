@@ -57,7 +57,7 @@ export fn heap_push<T>(heap: Heap<T>(?cmp) Mut List<T>, elem: T) [] -> None
     }
 }
 
-export fn heap_pop<T>(heap: Heap<T>(?cmp) Mut List<T>) [] -> T?
+export fn Heap.heap_pop<T>(heap: Heap<T>(?cmp) Mut List<T>) [] -> T?
 => heap: +Heap<T>(?cmp) Mut {
     if heap !is NonEmpty {
         return None
@@ -65,7 +65,7 @@ export fn heap_pop<T>(heap: Heap<T>(?cmp) Mut List<T>) [] -> T?
     return heap_pop(heap)
 }
 
-export fn heap_pop<T>(heap: NonEmpty Heap<T>(?cmp) Mut List<T>) [] -> T
+export fn NonEmpty.heap_pop<T>(heap: NonEmpty Heap<T>(?cmp) Mut List<T>) [] -> T
 => heap: +Heap<T>(?cmp) Mut {
     let last = size(heap) - 1
     ignore(heap.swap(0, last))

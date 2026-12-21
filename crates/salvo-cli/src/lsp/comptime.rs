@@ -163,14 +163,15 @@ fn init_type(init: &str) -> Option<String> {
 }
 
 /// The keys a call written at `[start, end)` could be declared under: a
-/// type-named constructor is declared under its qualifiers and base joined
-/// (`Mut Str(…)` is `Mut_Str`), a plain fn under its name.
+/// type-named call `Q1 … Qn T(…)` is a call of a constructor in the namespace
+/// `T.Q1….Qn` (`Mut Str(…)` is `Str.Mut.*`, the qualifiers in either order), a
+/// plain fn under its name. A key ending in `.*` is a namespace's constructors.
 pub(super) fn call_keys(content: &str, start: usize, end: usize) -> Vec<String> {
     let word = &content[start..end];
     let mut keys = Vec::new();
     // Qualifiers written before a capitalised base: `Mut NonEmpty List(`.
     if word.starts_with(|c: char| c.is_uppercase()) {
-        let mut parts = vec![word.to_string()];
+        let mut quals: Vec<String> = Vec::new();
         let mut at = start;
         loop {
             let before = content[..at].trim_end_matches([' ', '\t']);
@@ -182,35 +183,49 @@ pub(super) fn call_keys(content: &str, start: usize, end: usize) -> Vec<String> 
             if w.is_empty() || !w.starts_with(|c: char| c.is_uppercase()) {
                 break;
             }
-            parts.insert(0, w.to_string());
+            quals.insert(0, w.to_string());
             at = wstart;
         }
-        for i in 0..parts.len() {
-            keys.push(parts[i..].join("_"));
+        let join = |qs: &[String]| std::iter::once(word.to_string()).chain(qs.iter().cloned()).collect::<Vec<_>>().join(".");
+        keys.push(format!("{}.*", join(&quals)));
+        quals.reverse();
+        let reversed = format!("{}.*", join(&quals));
+        if !keys.contains(&reversed) {
+            keys.push(reversed);
         }
-        // The longest first; the bare name is the last.
+        keys.push(word.to_string());
     } else {
         keys.push(word.to_string());
     }
     keys
 }
 
-/// The text after a call's name up to its `(`: an optional `@module` or
-/// `@[site]` selector. `Some(selector)` when a call follows.
-pub(super) fn call_selector(content: &str, end: usize) -> Option<Option<String>> {
+/// What surrounds a call's name `[start, end)`: `Some(selector)` when a call
+/// follows (`(`, `<`, or the `)` of the parenthesized `x.(m/f)(…)` form), the
+/// selector being the module path written before the name (`string/append`,
+/// as `string`) or the `[site]` mark before it (`[site]/f`, as `[site]`).
+pub(super) fn call_selector(content: &str, start: usize, end: usize) -> Option<Option<String>> {
     let rest = content[end..].trim_start_matches([' ', '\t']);
-    if rest.starts_with('(') || rest.starts_with('<') {
-        return Some(None);
+    let rest = rest.strip_prefix(')').map(|r| r.trim_start_matches([' ', '\t'])).unwrap_or(rest);
+    if !(rest.starts_with('(') || rest.starts_with('<')) {
+        return None;
     }
-    let rest = rest.strip_prefix('@')?;
-    let sel_len = if let Some(inner) = rest.strip_prefix('[') {
-        1 + inner.find(']')? + 1
-    } else {
-        rest.find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.')).unwrap_or(rest.len())
-    };
-    let sel = &rest[..sel_len];
-    let after = rest[sel_len..].trim_start_matches([' ', '\t']);
-    after.starts_with('(').then(|| Some(sel.to_string()))
+    let before = &content[..start];
+    let Some(path) = before.strip_suffix('/') else { return Some(None) };
+    if let Some(site) = path.strip_suffix(']') {
+        let open = site.rfind('[')?;
+        return Some(Some(format!("[{}]", &site[open + 1..])));
+    }
+    let from = path.rfind(|c: char| !(c.is_alphanumeric() || c == '_' || c == '/')).map_or(0, |i| i + 1);
+    let module = &path[from..];
+    Some((!module.is_empty()).then(|| module.to_string()))
+}
+
+/// [mod-suffix] Whether the module `module` (`std.core.string`) is named by the written path
+/// `written` (`string`, `core/string`): the path or a suffix of it.
+pub(super) fn module_named(module: &salvo_core::ModulePath, written: &str) -> bool {
+    let full = module.slashed();
+    full == written || full.ends_with(&format!("/{written}"))
 }
 
 impl Server<'_> {
@@ -431,7 +446,7 @@ impl Server<'_> {
     }
 
     /// Go-to-definition for a call in a comptime body: the fns of that name
-    /// in scope (`@module` narrowing them), a type-named constructor included.
+    /// in scope (a `module/` path narrowing them), a type-named constructor included.
     pub(super) fn comptime_definition(
         &self,
         analysis: &Analysis,
@@ -479,7 +494,7 @@ impl Server<'_> {
             }
         }
         let _ = f;
-        let Some(selector) = call_selector(text, end) else { return Vec::new() };
+        let Some(selector) = call_selector(text, start, end) else { return Vec::new() };
         let Some(by_name) = analysis.overloads.get(view.file) else { return Vec::new() };
         let sites_for = |keys: &[String]| -> Vec<salvo_core::DefSite> { sites_by_keys(analysis, view.file, keys) };
         let _ = by_name;
@@ -492,7 +507,7 @@ impl Server<'_> {
                         .program
                         .files
                         .get(s.file)
-                        .is_some_and(|f| f.module.0.join(".").ends_with(&sel))
+                        .is_some_and(|f| module_named(&f.module, &sel))
                 })
                 .cloned()
                 .collect();
@@ -510,7 +525,7 @@ impl Server<'_> {
 
 /// The declarations a call's candidate keys name: those in scope in `file`,
 /// else any exported one in the program (a std module not imported, whose
-/// functions a template reaches by `@module` or by constructor).
+/// functions a template reaches by `module/` path or by constructor).
 pub(super) fn sites_by_keys(analysis: &Analysis, file: usize, keys: &[String]) -> Vec<salvo_core::DefSite> {
     if let Some(by_name) = analysis.overloads.get(file) {
         for key in keys {
@@ -524,7 +539,15 @@ pub(super) fn sites_by_keys(analysis: &Analysis, file: usize, keys: &[String]) -
         for (idx, module) in analysis.program.modules.iter().enumerate() {
             for item in &module.items {
                 if let Item::Fn(f) = item {
-                    if f.exported && f.name.name == *key {
+                    if !f.exported {
+                        continue;
+                    }
+                    // A namespace's constructors: `Str.Mut.*` is `Str.Mut.new`, `Str.Mut.new_empty`.
+                    let hit = match key.strip_suffix('*') {
+                        Some(prefix) => f.is_constructor && f.name.name.strip_prefix(prefix).is_some_and(|rest| !rest.contains('.')),
+                        None => f.name.name == *key || f.name.name.ends_with(&format!(".{key}")),
+                    };
+                    if hit {
                         found.push(salvo_core::DefSite { file: idx, span: f.name.span });
                     }
                 }

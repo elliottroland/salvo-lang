@@ -67,33 +67,43 @@ export qualifier Idx<C canbe linear>(c: C) for Int {
     fn qualifies(index: Int, c: C, ?size: (c: C) -> Int) -> Bool {
         return index >= 0 && index < size(c)
     }
-
-    // The changes that keep every `Idx` claim on the container, because they
-    // cannot move the boundary: growth keeps every existing index valid, and
-    // an exchange or a write in place moves nothing. Every other change to
-    // the container strips the claims. Each container's refinements live
-    // here, with the claim, since only the claim's owner may say that a call
-    // keeps it.
-    // @compilerrules [qual-preserve, qual-refn-scope]
-    refn add<T>(list: Mut List<T>, elem: T) => list: preserve Idx
-    refn append<T>(list: Mut List<T>, items: Array<T>) => list: preserve Idx
-    refn swap<T>(list: Mut List<T>, i: Int, j: Int) => list: preserve Idx
-    // The total write keeps them too.
-    // @compilerrules [col-replace]
-    refn replace<T>(list: Mut List<T>, index: Idx(list) Int, value: T) => list: preserve Idx
-    // Growth at either end of a deque keeps every index in range: at the
-    // front it is the *element* an index names that moves, not the bound.
-    // @compilerrules [col-deque]
-    refn add_last<T>(d: Mut Deque<T>, elem: T) => d: preserve Idx
-    refn add_first<T>(d: Mut Deque<T>, elem: T) => d: preserve Idx
-    refn replace<T>(d: Mut Deque<T>, index: Idx(d) Int, value: T) => d: preserve Idx
-    // A buffer's length never changes.
-    // @compilerrules [col-buffer]
-    refn replace(buf: Mut IntBuffer, index: Idx(buf) Int, value: Int) => buf: preserve Idx
-    refn clear(buf: Mut IntBuffer, fill: Int) => buf: preserve Idx
-    refn replace(buf: Mut LongBuffer, index: Idx(buf) Int, value: Long) => buf: preserve Idx
-    refn clear(buf: Mut LongBuffer, fill: Long) => buf: preserve Idx
 }
+
+// The changes that keep every `Idx` claim on the container, because they
+// cannot move the boundary: growth keeps every existing index valid, and
+// an exchange or a write in place moves nothing. Every other change to
+// the container strips the claims. Each container's refinements live
+// here, with the claim, since only the claim's owner may say that a call
+// keeps it.
+// @compilerrules [qual-preserve, qual-refn-scope]
+refn add<T>(list: Mut List<T>, elem: T) => list: preserve Idx
+
+refn append<T>(list: Mut List<T>, items: Array<T>) => list: preserve Idx
+
+refn swap<T>(list: Mut List<T>, i: Int, j: Int) => list: preserve Idx
+
+// The total write keeps them too.
+// @compilerrules [col-replace]
+refn replace<T>(list: Mut List<T>, index: Idx(list) Int, value: T) => list: preserve Idx
+
+// Growth at either end of a deque keeps every index in range: at the
+// front it is the *element* an index names that moves, not the bound.
+// @compilerrules [col-deque]
+refn add_last<T>(d: Mut Deque<T>, elem: T) => d: preserve Idx
+
+refn add_first<T>(d: Mut Deque<T>, elem: T) => d: preserve Idx
+
+refn replace<T>(d: Mut Deque<T>, index: Idx(d) Int, value: T) => d: preserve Idx
+
+// A buffer's length never changes.
+// @compilerrules [col-buffer]
+refn replace(buf: Mut IntBuffer, index: Idx(buf) Int, value: Int) => buf: preserve Idx
+
+refn clear(buf: Mut IntBuffer, fill: Int) => buf: preserve Idx
+
+refn replace(buf: Mut LongBuffer, index: Idx(buf) Int, value: Long) => buf: preserve Idx
+
+refn clear(buf: Mut LongBuffer, fill: Long) => buf: preserve Idx
 
 // Every index of a list, front to back, each carrying the claim that it is
 // in range: `for i in indices(xs)` makes `get(xs, i)` answer the element.

@@ -1,10 +1,10 @@
 // [test-file] The tests of module `stream`.
 
-import std.codec.decode
-import std.codec.encode
-import std.fs
-import std.fs.mem
-import std.fs.path
+import std/codec/decode
+import std/codec/encode
+import std/fs/
+import std/fs/mem/
+import std/fs/path/
 
 test "fresh handles never repeat" {
     let a = fresh_handle()
@@ -87,13 +87,13 @@ test "pipe copies a stream into a file" {
 
 // ===== [stream-values] =====
 
-struct Rec : Hashed<self> by auto {
+struct Rec : Hashed<self> by auto/ {
     id: Str
     n: Long
 }
 
 // The number, or a marker: `End` is -1000, an error -2000.
-fn num(r: Read<Long, Checked<StreamError>>) [] -> Long => !r {
+fn num_long(r: Read<Long, Checked<StreamError>>) [] -> Long => !r {
     when r {
         is Ok r_ok {
             return r_ok
@@ -108,7 +108,7 @@ fn num(r: Read<Long, Checked<StreamError>>) [] -> Long => !r {
     }
 }
 
-fn num(r: Read<Int, Checked<StreamError>>) [] -> Long => !r {
+fn num_int(r: Read<Int, Checked<StreamError>>) [] -> Long => !r {
     when r {
         is Ok r_ok2 {
             return to_long(r_ok2)
@@ -157,7 +157,7 @@ test "numbers and values round-trip through a file" {
             let _a = write_int(out, -2)
             let _b = write_long(out, 1099511627776L)
             let _c = write_value(out, Rec { id: "x", n: -7L })
-            done(close(out))
+            done(out_close(out))
             let reading = open_read(path("/recs"))
             when reading {
                 is Err reading_err {
@@ -166,11 +166,11 @@ test "numbers and values round-trip through a file" {
                 }
                 is Ok reading_ok {
                     let s: InStream = reading_ok
-                    let i = num(read_int(s))
-                    let l = num(read_long(s))
+                    let i = num_int(read_int(s))
+                    let l = num_long(read_long(s))
                     let r = rec(read_value<Rec>(s))
-                    let end = num(read_int(s))
-                    done(close(s))
+                    let end = num_int(read_int(s))
+                    done(in_close(s))
                     expect_eq(i, -2L)
                     expect_eq(l, 1099511627776L)
                     expect_eq(r.id, "x")

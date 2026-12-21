@@ -33,7 +33,7 @@ Conventions:
 ## Output layout
 
 * [kt-package] Each module emits into its own Kotlin package
-  `salvo.<module.path>` (`std.core.console` → `package salvo.std.core.console`),
+  `salvo.<module.path>` (`std/core/console` → `package salvo.std.core.console`),
   as `<module/path>.kt`. Cross-module name collisions are gone; the
   generated `unions.kt` lives in the root package `salvo`.
   * [mod-used-only] Only reachable modules that produce code are emitted;
@@ -43,7 +43,7 @@ Conventions:
     is accepted and then unreachable — `import salvo.`throw`.*` is
     "unresolved reference" — so escaping would ship code that does not
     compile [backend-never-wrong]. std's own `throw` module is the customer,
-    found the day it left `std.core` (2026-09-26). Identifiers keep the backquote
+    found the day it left `std/core` (2026-09-26). Identifiers keep the backquote
     form; only path segments mangle, because a package is not an identifier
     position.
 * [kt-ir] **The Kotlin emitter reads the IR** (IR record; the AST emitter it
@@ -68,7 +68,7 @@ Conventions:
   of the enclosing class, before the package's fun, so a bare name could
   call something other than the declaration the checker chose: a `for` over
   a concrete pass inside a fn holding an implicit `?next` drove the
-  implicit; `5.show()` and `show@main(5)` beside a local `show` called the
+  implicit; `5.show()` and `main/show(5)` beside a local `show` called the
   local; a handler member calling the top-level fn of its own name recursed
   into itself — each where Rust, whose calls are `crate::` paths
   [rs-shadowed-call], called the declaration [backend-never-wrong]. A fn
@@ -374,12 +374,10 @@ Conventions:
   Everything else is a **pass**, driven by the `next` the checker resolved
   [kt-pass-loop]: there is no iterator type to map, since R5 deleted
   `Iter<T>`.
-* [fn-overload-at] [fn-rename] Both ways a caller can override overload
-  resolution are **erased**: the checker records which declaration a call
-  means, and mangling already keeps Kotlin from re-resolving it
-  [kt-fn-mangling]. A call written with a renamed name emits the
-  declaration's own (mangled) name — `renamed_calls` is what distinguishes
-  that from an *import alias*, which the emitter keeps [kt-imports].
+* [fn-overload-at] The caller-side override of overload resolution is
+  **erased**: the checker records which declaration a call means, and
+  mangling already keeps Kotlin from re-resolving it [kt-fn-mangling]. An
+  *import alias* is kept by the emitter [kt-imports].
   * A call reaching past a **local** of the same name is the declaration's
     package-qualified name, as every declared call is
     [kt-decl-call-qualified]. (Until 2026-10-27 this said Kotlin needed
@@ -462,15 +460,15 @@ Conventions:
   `NaN` and signed zeros agreed with Rust's IEEE derive. Equality on a struct
   is its Salvo `eq` and no code consults the host's, so the override is gone.
 * [kt-ordered] **A struct's `cmp` is a Salvo fn** — stamped by `: Ordered<self>
-  by auto` [obligation-by] or written by hand — emitted as an ordinary Kotlin
+  by auto/` [obligation-by] or written by hand — emitted as an ordinary Kotlin
   fn over its fields, so a data class no longer gains a generated
   `Comparable`/`compareTo` (comptime rounds, 2026-09-28; the `auto`-driven
   `compareTo` is deleted). What is left of the host's ordering is the runtime
   comparator, `salvo.__salvoCompare_` (runtime file `compare.kt`, emitted only
   when something needs it): `cmp(Str, Str)` reaches it, since `String.compareTo`
   is the wrong order (UTF-16 code units; Salvo's is code points). A `List`'s and
-  a tuple's `cmp` are Salvo (2026-10-06; beside their types, `std.core.list` and
-  `std.core.basic`, since 2026-10-27 [op-unique-shape]), and the generated
+  a tuple's `cmp` are Salvo (2026-10-06; beside their types, `std/core/list` and
+  `std/core/basic`, since 2026-10-27 [op-unique-shape]), and the generated
   `TupleN` classes carry nothing for ordering.
   * [op-order] [op-equality] A comparison operator is Kotlin's own (`a < b`,
     `a == b`) exactly when the checker resolved it to std's intrinsic
@@ -555,7 +553,7 @@ Conventions:
     named by the path joined with `_` (`salvo_main_Shapes_ShapeCodec`), and the factory object a host
     builds it with is named by the same joined path (`Shapes_Shapes`). A namespaced union is emitted by
     `emit_struct_namespace` with the namespace's structs, so a namespace holding only a union is an
-    `object` too. (A union named like a namespace is the checker's [union-decl-namespace-name].)
+    `object` too. (A union named like a namespace is refused, `name-kind:block` [name-kind].)
   * A subset is its ceiling's interface; a `when` over it ends in an `else`
     that throws. `Shape?` is `Shape?`. An arm's position in the type is
     turned into the declared arm by its tag, or by payload type in order. A
@@ -904,7 +902,7 @@ Conventions:
   * Inside a lambda body an effect resolves to the lambda's own parameter
     (innermost-first lookup), not to the enclosing fn's.
   * [effect-member-overload] **An effect's member as a value** (an implicit
-    it fills, or `m@E` written at a fn-typed position, R10 D3) is the one
+    it fills, or `E.m` written at a fn-typed position, R10 D3) is the one
     closure that *does* capture a handler: the value carries its handler, so
     its type has no effect parameter, and the IR hands the emitter an
     ordinary `Lambda` calling the member through the captured instance —
@@ -923,7 +921,7 @@ Conventions:
     union wrappers.
   * A file that throws therefore **imports `salvo.*`**, the same way a file
     using a union wrapper does. Nothing exercised this
-    until `std.test`'s assertions (2026-09-23): every throwing module before
+    until `std/test`'s assertions (2026-09-23): every throwing module before
     them also used a union, which supplied the import by accident, so a
     module that only throws emitted an unresolved `ThrowSignal`.
   * `try { ... }` is Kotlin's own `try`/`catch`, which is an **expression**,
@@ -1022,32 +1020,32 @@ Conventions:
 * [kt-nested-dot-name] A namespaced struct [name-dot] emits as a Kotlin
   **nested** class inside its namespace's class or object — never `inner`, which
   would capture an outer instance and could not be constructed on its
-  own. The namespace class grows a body holding its members; the member
+  own. The namespace is an `object` holding its members; the member
   is declared under its own segment (`data class Id(...)`) while every
   *reference* keeps the dotted spelling (`Environment.Id`), which is
   valid Kotlin nested access and needs no import beyond the module
   wildcard [kt-imports].
-  * Because the member is a plain nested class, it never uses the outer
-    class's type parameters, so a struct sharing its name with the
-    namespace may be generic (`data class Pair<S, T>(…) { data class Label
-    … }`, referenced `Pair.Label`).
   * **Any depth** [mod-namespace]: `Outer.Inner.Thing` nests an `object`/class
     tree (`object Outer { object Inner { data class Thing … } }`), and the
     reference keeps the full dotted spelling. A `namespace X { … }` block is
-    an `object X`; a struct that is itself a namespace reopens its `data
-    class` with the nested members. The recursive emitter (`emit_struct_namespace`)
+    an `object X` (a struct and a block of one name are refused [name-kind], so no
+    struct's class is reopened). The recursive emitter (`emit_struct_namespace`)
     reads the authoritative namespace set from `ir::Module.namespaces` — a
     flattened dotted name alone cannot say whether a prefix is a namespace
-    alone or also a struct (they may share a name [mod-namespace]).
+    alone or also a struct.
   * A **namespaced free fn** does *not* nest: unlike a type, a function has no
     dotted-path requirement, so its name is **flattened** to underscores
     (`Outer.Inner.make` → `fun Outer_Inner_make`, and every call the same) —
     mirroring the Rust backend. The namespace still keeps the name unique, and
-    no `object` has to hold the fn [mod-namespace].
+    no `object` has to hold the fn [mod-namespace]. A `platform fn` of a namespace is called under the same
+    flat name (`platform fn List.get` is `fun List_get` in the host file), so one host name serves both backends.
   * Namespaced *qualifiers* emit nothing (qualifiers erase
     [qual-erasure]); they only reach output through mangling, where the
     dot canonicalizes to the flat spelling
     (`label__EnvironmentTag_`) [fn-emit-name].
+* [kt-intrinsic-key] An `intrinsic fn` is lowered by the arm of `intrinsics::fn_call` that names its **full flat
+  name** and the base type of its first parameter (`("Int.plus", Some("Int"))`, `("List.Mut.new_empty", None)`), as on
+  Rust [rs-intrinsic-key]; the same two tests pin it.
 * [is-qualifies] Each predicate qualifier's `qualifies` fn emits as a
   top-level `fun Q_qualifies(...)`; a predicate `is` check becomes a call
   (multiple qualifiers `&&`-chain).
@@ -1389,12 +1387,13 @@ nothing but the monitor.
   `__Priv_H_.Init`, dispatched by `__dispatch_priv_H_`. A spawn sends it right after
   `SalvoSched.spawn`; a `use` appends `.also { it.init() }` to the
   construction — dependent handlers included, since their dependencies are
-  constructor arguments. `self@Face` lowers to `__addr_!!`.
+  constructor arguments. `self` lowers to `__addr_!!` under each face it is
+  read as (a tuple of them when several are kept).
 * [kt-actor] [actor-private-send] A private send member is a plain `fun` on
   the handler class (no interface declares it). `sealed class __Priv_H_`
   holds its messages; `handle`'s `when` gains `is __Priv_H_ -> __dispatch_priv_H_(handler, msg)`,
   which calls the method; `resume` and `decodeReply` cover `ContTarget::
-  Private` subclasses of `__Cont_H`. `k@self(…)` builds `__Priv_H.K(payload)`
+  Private` subclasses of `__Cont_H`. `self.k(…)` builds `__Priv_H.K(payload)`
   when `__addr_` is set, the method call otherwise.
 * [kt-host-abi] [platform-abi] **What host code may rely on**, in one place
   (the rules it summarizes are the ones cited):
@@ -1779,11 +1778,11 @@ nothing but the monitor.
   * **`__Fac_H_(private val __addr_: Int, ctor params) : E`** with the sync
     member bodies; a façade send lowers to
     `salvo.SalvoSched.send(__addr_, __Msg_H_.Variant(args))`.
-  * **A servant send** [actor-self-send] — a bare sibling call or `k@self(…)`
+  * **A servant send** [actor-self-send] — a bare sibling call or `self.k(…)`
     in a send member — lowers to
     `salvo.SalvoSched.send(__addr_!!, __Msg_H_.Variant(args))`, unconditional:
     a mixed handler is spawn-only, so `__addr_` is always written. A façade
-    `k@self(…)` lowers exactly as the bare façade send does.
+    `self.k(…)` lowers exactly as the bare façade send does.
   * **`eff[E]` for a plain `E` lowers to the interface `E` itself** —
     Kotlin needs no clone-box machinery: `__Mon_E_` and `__Fac_H_` both
     implement the interface, and JVM references make the handle freely
@@ -1894,6 +1893,18 @@ nothing but the monitor.
       construction hoisted into a `val`, and a monitor per face over it
       [kt-handle] (pushing the constructor call per face would build one
       handler per face, each with its own state).
+  * [kt-handler-faces] **A handler with a method in an effect's namespace wears each face as an object.**
+    [handler-member-ns] Two effects may share a member name *and* its parameters (`A.close(Int): Int`, `B.close(Int):
+    String`), which one class implementing both interfaces cannot hold. So a handler with any method written `fn A.close`
+    declares no supertypes; each face is a property `__face_A_: A = object : A { override fun close… }` holding the
+    methods that serve that effect's members (`handler_method_serves`, then the parameter match), their bodies
+    reading and writing the class's state and constructor parameters as the enclosing class's members. A handler value
+    becomes a face only in `Handle` and in a plain-effect `spawn`, which take the property (`as_face`). A generic face and
+    a handler with `send fn` members is split as any other: an actor's face object holds the `send fn` methods that serve its
+    effect's members, and the dispatcher, `resume` and a self-send call them through `__face_E_`
+    (`face_field_of`); a private `send fn` stays a member of the class, and a self-send reaches it as `this@H` from
+    inside a face object. The handler's own continuation and private classes name a member by `handler_member_key` of its
+    written name, as the Rust backend does. A generic face is refused (`kt-handler-faces:generic-face`).
   * **The continuation class**, `sealed class __Cont_H_` (an IR enum), emitted beside the
     **handler** whose members it names — the handler, not the effect, because a
     mint is lexical ([effect-handler-multi]): one subclass per send member with
@@ -1952,13 +1963,12 @@ nothing but the monitor.
     the lambda *is* the continuation. The captures are bound to `val`s
     **outside** the lambda so they are the values as they were at the mint.
     A free `send fn` itself is an ordinary top-level function returning `Unit`.
-  * **[actor-pool-fault-sink] `pool(n, sink)`** → `SalvoSched.poolWithSink(n, sink,
+  * **[actor-pool-fault-sink] `pool_with_sink(n, sink)`** → `SalvoSched.poolWithSink(n, sink,
     { __reason -> __Msg_Faults.Faulted(Fault(__reason)) })`. The runtime
     holds a `String` and cannot construct the `Faults` *message* (a generated
     class no Salvo fn can name), so the *pool creation site* hands over the
     constructor; `Faulted` is named unqualified, safely, since a file reaching
-    `pool(n, sink)` star-imports `std.core.actor`. Dispatched on **arity**, since
-    both `pool` overloads take an `Int` first.
+    `pool_with_sink(n, sink)` star-imports `std/core/actor`.
   * **[actor-watch] [actor-on-idle] `Exit` and `Idle` are the scheduler's
     own**: it is Salvo and builds both, so `watch`/`on_idle` hand it only the
     core's token. What the runtime adds for
@@ -1986,7 +1996,7 @@ nothing but the monitor.
     `SalvoSched.mint`/`mintGated` answer a `Pair` of the token and its slot —
     changed with this slice, mirroring the Rust runtime and `waiter()`, because
     generated code keys `__parked_` by the slot.
-  * **`k@self(args)`** → `kotlin.run { val __a = __addr; if (__a != null)
+  * **`self.k(args)`** → `kotlin.run { val __a = __addr; if (__a != null)
     SalvoSched.send(__a, __Msg_E.K(args)) else this.k(args) }`.
   * **The forwarding stub**, `class __Stub_E_(private val addr: Int) : E`, a
     generated IR handler (`stub`, constructor parameter `addr`) rendered by the
@@ -2020,7 +2030,7 @@ Reported as codegen errors, never silent wrong code:
 * `copy` of a type with nested mutability or an unknown/generic type
   [kt-copy].
 
-* [proj-disjoint] `Disjoint`'s test for an element, `std.core.ref`'s
+* [proj-disjoint] `Disjoint`'s test for an element, `std/core/ref`'s
   intrinsic `disjoint(a, b)`, is reference identity: `(a !== b)`. Exact for a handle:
   its element is a `canbe Mut` object, never a boxed scalar, and ownership
   means two slots never hold one object.

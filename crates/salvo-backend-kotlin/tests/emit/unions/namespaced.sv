@@ -1,7 +1,7 @@
 // [kt-union-class] A union declared in a namespace is a `sealed interface` nested in the
 // namespace's `object`, to any depth, its arm classes nested in it and distinct from the
-// namespace's structs of the same names. (A union named like a namespace is the checker's
-// `union-decl:namespace-name`.)
+// namespace's structs of the same names. (A union named like a namespace is refused by
+// `name-kind:block`.)
 
 //--- a_union_declared_in_a_namespace
 namespace Shapes {
@@ -64,7 +64,7 @@ namespace Shapes {
     type Shape = Shapes.Sq | Shapes.Ci
 }
 
-import std.codec
+import std/codec/
 
 fn main() [use] -> None {
     use StdConsole()
@@ -72,24 +72,4 @@ fn main() [use] -> None {
     //~ emits(unions/salvo_main_Shapes_ShapeCodec.kt): class salvo_main_Shapes_ShapeCodec(
     //~ emits(unions/salvo_main_Shapes_ShapeCodec.kt): is salvo.main.Shapes.Shape.Ci ->
     println(to_hex(encode(s)))
-}
-
-//--- a_union_two_namespaces_below_an_effects_namespace_is_refused
-//~ refused[kt-ir:unrenderable-type]
-actor effect Inv {
-    send fn put(n: Int)
-}
-
-namespace Inv {
-    namespace Sub {
-        struct A { n: Int }
-        struct B { n: Int }
-        type U = Inv.Sub.A | Inv.Sub.B
-    }
-}
-
-fn main() [use] -> None {
-    use StdConsole()
-    let u: Inv.Sub.U = Inv.Sub.A { n: 1 }
-    println(when u { is .A { "a" } is .B { "b" } })
 }

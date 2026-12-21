@@ -11,7 +11,7 @@
 // than the wrapper it came out of. Without it the inner match reads the
 // outer arm and the second branch is dead code — which is what this program
 // caught while the `^` lift this replaced was being built.
-import std.throw
+import std/throw/
 
 fn wrapped(n: Int) [Throw<Str>] -> Result<Int, Str> {
     if n < 0 {

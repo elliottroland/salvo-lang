@@ -9,10 +9,10 @@ qualifier Filled<T> for List<T> {
     fn qualifies(list: List<T>) -> Bool {
         return list.size() > 0
     }
-
-    // Adding an element makes the list non-empty.
-    refn add(list: Mut List<T>, elem: T) => list: +Filled
 }
+
+// Adding an element makes the list non-empty.
+refn add<T>(list: Mut List<T>, elem: T) => list: +Filled
 
 fn count<T canbe linear>(list: Filled List<T>) -> Int => list {
     return size(list)

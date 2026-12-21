@@ -213,7 +213,7 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
             }
             Item::Fn(_) => {}
             Item::Qualifier(q) => {
-                for (i, f) in q.fns.iter().enumerate() {
+                for (i, f) in q.qualifies.iter().enumerate() {
                     if f.body.is_none() {
                         continue;
                     }
@@ -221,7 +221,7 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
                     out.push(Decl::Fn(fn_decl(ctx, file_idx, qid, None, f, FnKind::Qualifies, Some(q), statics, errors)));
                 }
             }
-            Item::Import(_) | Item::Fns(_) | Item::Refn(_) | Item::Rename(_) | Item::Test(_) => {}
+            Item::Import(_) | Item::Fns(_) | Item::Refn(_) | Item::Test(_) => {}
             // [mod-namespace] Flattened away before the IR is built.
             Item::Namespace(_) => {}
             // [effect-alias] Expanded away before the IR is built.
@@ -520,9 +520,15 @@ fn impl_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, h: &ast::HandlerDecl, s
         .of
         .iter()
         .filter_map(|t| match t {
-            ast::Type::Named { base, .. } => ctx.symbols.effects.get(ctx.checked.written_key(base)).copied(),
+            ast::Type::Named { base, .. } => Some(base),
+            // As the checker's `handler_faces` reads a face.
+            ast::Type::QualifiedGroup { base, .. } => match base.as_ref() {
+                ast::Type::Named { base, .. } => Some(base),
+                _ => None,
+            },
             _ => None,
         })
+        .filter_map(|base| ctx.symbols.effects.get(ctx.checked.written_key(base)).copied())
         .collect();
     // [linear-state] The state fields that hold obligations: a member must
     // leave each whole (`ir::flow`).
@@ -538,6 +544,9 @@ fn impl_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, h: &ast::HandlerDecl, s
         let faces_n = crate::effects::handler_member_faces(&face_decls, f).len();
         let member = ctx.checked.decls.member(file_idx, item, sub).unwrap_or(id);
         let mut d = fn_decl(ctx, file_idx, member, None, f, FnKind::Member { faces: faces_n }, None, &[], errors);
+        // [handler-member-ns] A flat send method one face's member is its by
+        // name goes by that member's qualified name, as a method written so does.
+        d.name = crate::effects::handler_method_key(&h.fns, &face_decls, f);
         // A member's tables are not keyed by its DeclId (it has no fn
         // entry): build the body with the handler's scope.
         let mut fate = FateFacts::default();

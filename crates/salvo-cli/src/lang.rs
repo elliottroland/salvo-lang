@@ -25,7 +25,7 @@ const CONTROL_KEYWORDS: &[&str] = &[
 ];
 const DECLARATION_KEYWORDS: &[&str] = &[
     "fn", "let", "struct", "qualifier", "effect", "handler", "fns", "type", "intrinsic",
-    "platform", "import", "provenance", "refn", "rename", "state",
+    "platform", "import", "provenance", "refn", "state",
     // [let-const] A constant binding, `const x = …`; also [proj-root-const]
     // the constant root, `Str in const`.
     "const",
@@ -59,7 +59,7 @@ const CONTEXTUAL_PATTERNS: &[(&str, &str, &str)] = &[
     // first of all the modifiers, so the lookahead is every word that can
     // start a declaration (including the other contextual ones).
     (
-        "\\\\bexport(?=\\\\s+(fn|struct|effect|effects|handler|qualifier|type|fns|intrinsic|linear|platform|provenance|actor|iter|send|comptime|noremote|threadsafe|iterable|namespace|over)\\\\b)",
+        "\\\\bexport(?=\\\\s+(fn|struct|effect|effects|handler|qualifier|type|fns|intrinsic|linear|platform|provenance|actor|iter|send|constructor|comptime|noremote|threadsafe|iterable|namespace|over)\\\\b)",
         "keyword.declaration.salvo",
         "the export modifier",
     ),
@@ -158,6 +158,12 @@ const CONTEXTUAL_PATTERNS: &[(&str, &str, &str)] = &[
         "\\\\bthreadsafe(?=\\\\s+platform\\\\b)",
         "keyword.declaration.salvo",
         "the threadsafe-platform modifier",
+    ),
+    // [ctor-fn] `constructor fn List.new(…)`: a modifier before `fn`.
+    (
+        "\\\\bconstructor(?=\\\\s+fn\\\\b)",
+        "keyword.declaration.salvo",
+        "the constructor modifier",
     ),
     // [platform-iterable] `iterable platform type List<T> : Iter<self, It, T>`:
     // only `platform` may follow it.
@@ -276,7 +282,7 @@ const CONTEXTUAL_PATTERNS: &[(&str, &str, &str)] = &[
         "keyword.other.salvo",
         "the placement clause",
     ),
-    // `k@self(…)`: the selector naming the enclosing handler, and special only
+    // `self.k(…)`: the selector naming the enclosing handler, and special only
     // immediately after `@`.
     (
         "(?<=@)self\\\\b",
@@ -360,6 +366,7 @@ pub fn tm_grammar() -> String {
     {{ "include": "#strings" }},
     {{ "include": "#chars" }},
     {{ "include": "#numbers" }},
+    {{ "include": "#module-paths" }},
     {{ "include": "#declarations" }},
     {{ "include": "#keywords" }},
     {{ "include": "#types" }},
@@ -449,12 +456,32 @@ pub fn tm_grammar() -> String {
           }},
           "patterns": [
             {{ "include": "#numbers" }},
+            {{ "include": "#module-paths" }},
             {{ "include": "#keywords" }},
             {{ "include": "#types" }},
             {{ "include": "#functions" }},
             {{ "include": "#operators" }},
             {{ "include": "#identifiers" }}
           ]
+        }}
+      ]
+    }},
+    "module-paths": {{
+      "patterns": [
+        {{
+          "comment": "[path-slash] a module before a `/`: `seq` in `seq/map`, `std`, `core` and `list` in `std/core/list/size`",
+          "name": "entity.name.namespace.salvo",
+          "match": "\\b[a-z_][A-Za-z0-9_]*(?=/(?:[A-Za-z_]|[\\s)\\],}}]|$))"
+        }},
+        {{
+          "comment": "[path-slash] the `/` between a module and what follows it, touching both",
+          "name": "punctuation.separator.namespace.salvo",
+          "match": "(?<=[A-Za-z0-9_])/(?=[A-Za-z_]|[\\s)\\],}}]|$)"
+        }},
+        {{
+          "comment": "[path-slash] a leading `/`: this module's own top level, `/cmp`, `/Person.cmp`",
+          "name": "keyword.operator.own-module.salvo",
+          "match": "(?<![A-Za-z0-9_)\\]\"'}}])/(?=[A-Za-z_])"
         }}
       ]
     }},
@@ -516,6 +543,15 @@ pub fn tm_grammar() -> String {
     }},
     "declarations": {{
       "patterns": [
+        {{
+          "comment": "[fn-dotted-head] fn Idx.get — the namespaces of a dotted head, then the declared function name",
+          "match": "\\b(fn)\\s+((?:[A-Z][A-Za-z0-9_]*\\.)+)([a-z_][A-Za-z0-9_]*)",
+          "captures": {{
+            "1": {{ "name": "keyword.declaration.function.salvo" }},
+            "2": {{ "name": "entity.name.type.salvo" }},
+            "3": {{ "name": "entity.name.function.salvo" }}
+          }}
+        }},
         {{
           "comment": "fn name — the declared function name",
           "match": "\\b(fn)\\s+([a-z_][A-Za-z0-9_]*)",
@@ -717,6 +753,7 @@ mod tests {
             salvo_syntax::parser::REFUSE_FORM,
             salvo_syntax::parser::ALIAS_WORD,
             salvo_syntax::parser::OVER_WORD,
+            salvo_syntax::parser::CONSTRUCTOR_MODIFIER,
         ] {
             assert!(
                 CONTEXTUAL_PATTERNS.iter().any(|(regex, _, _)| regex.contains(word)),
@@ -744,7 +781,7 @@ mod tests {
         // refuses the middle three outright, and the other two are not items).
         for word in [
             "fn", "struct", "effect", "effects", "handler", "qualifier", "type", "fns", "intrinsic",
-            "linear", "platform", "provenance", "actor", "iter", "send", "comptime",
+            "linear", "platform", "provenance", "actor", "iter", "send", "constructor", "comptime",
             "noremote", "threadsafe", "iterable", "over",
         ] {
             assert!(
@@ -822,6 +859,17 @@ mod tests {
         assert_eq!(ops[marked]["name"], "keyword.operator.union.salvo");
         assert!(marked < at("\\?").expect("the optional rule"), "`?|` before `?`");
         assert!(!KEYWORDS.iter().any(|(w, _)| *w == "tag"));
+    }
+
+    // [path-slash] A module path highlights as modules and a separator, and a
+    // leading `/` as its own scope; the rules are reachable from the top.
+    #[test]
+    fn grammar_has_module_path_rules() {
+        let value: serde_json::Value = serde_json::from_str(&tm_grammar()).unwrap();
+        assert!(value["patterns"].as_array().unwrap().iter().any(|p| p["include"] == "#module-paths"));
+        let rules = value["repository"]["module-paths"]["patterns"].as_array().expect("module path rules");
+        let scopes: Vec<&str> = rules.iter().filter_map(|r| r["name"].as_str()).collect();
+        assert_eq!(scopes, ["entity.name.namespace.salvo", "punctuation.separator.namespace.salvo", "keyword.operator.own-module.salvo"]);
     }
 
     // [cli-lang] The checked-in VS Code extension grammar matches the

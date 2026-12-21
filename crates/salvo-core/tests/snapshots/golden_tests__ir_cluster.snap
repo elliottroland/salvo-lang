@@ -12,8 +12,8 @@ actor interface Inventory {
   send fn reserve(moved sku: Str, lent qty: Int, moved out: Reply<Str>) -> None
 }
 
-fn key@main(lent m: Inventory.Reserve@main) -> Long? {
-  return present(call key_hash@std.net<Str>(read m.sku))
+fn main/key(lent m: main/Inventory.Reserve) -> Long? {
+  return present(call std/net/key_hash<Str>(read m.sku))
 }
 
 actor interface Search {
@@ -24,104 +24,104 @@ actor interface Lookup {
   send fn lookup(moved key: Str, moved out: Reply<Str>) -> None
 }
 
-impl Sequencing(lent who: Str) for Sequencer@main stateful {
+impl Sequencing(lent who: Str) for main/Sequencer stateful {
   mailbox construct Mailbox { capacity: 16 }
   state n: Int = 0
   fn next(moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     assign n = (read n + 1)
     obligation release [out]
-    call send(Reply<T>, T)@std.core.actor<Str>(!read out, concat(read who, "#", call to_str(Int)@std.core.basic(read n)))
+    call std/core/actor/Reply.send<Str>(!read out, concat(read who, "#", call std/core/basic/Int.to_str(read n)))
   }
 }
 
-impl Stocking(lent shard: Str) for Inventory@main stateful {
+impl Stocking(lent shard: Str) for main/Inventory stateful {
   mailbox construct Mailbox { capacity: 32 }
   state served: Int = 0
   fn reserve(moved sku: Str, lent qty: Int, moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     assign served = (read served + read qty)
     obligation release [out]
-    call send(Reply<T>, T)@std.core.actor<Str>(!read out, concat(read shard, ":", call to_str(Int)@std.core.basic(read served)))
+    call std/core/actor/Reply.send<Str>(!read out, concat(read shard, ":", call std/core/basic/Int.to_str(read served)))
   }
 }
 
-impl Indexing(lent words: List<Str>) for Search@main {
+impl Indexing(lent words: List<Str>) for main/Search {
   mailbox construct Mailbox { capacity: 16 }
   fn query(moved word: Str, moved out: Reply<Int>) -> None {
     obligation gain-params [out]
     bind#1 let n: Int = 0
     foreach#2 w: (Str in words) in read words {
-      branch#3 cond#0 call eq@std.core.string(borrow_as[Str in words -> Str](read w), read word) {
+      branch#3 cond#0 call std/core/string/eq(borrow_as[Str in words -> Str](read w), read word) {
         assign n = (read n + 1)
       }
     }
     obligation release [out]
-    call send(Reply<T>, T)@std.core.actor<Int>(!read out, !read n)
+    call std/core/actor/Reply.send<Int>(!read out, !read n)
   }
 }
 
-impl Looking(lent who: Str) for Lookup@main {
+impl Looking(lent who: Str) for main/Lookup {
   mailbox construct Mailbox { capacity: 16 }
   fn lookup(moved key: Str, moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    call send(Reply<T>, T)@std.core.actor<Str>(!read out, concat(read key, " from ", read who))
+    call std/core/actor/Reply.send<Str>(!read out, concat(read key, " from ", read who))
   }
 }
 
-impl SlowLooking(lent who: Str, lent timer: eff[Timer]) for Lookup@main stateful {
+impl SlowLooking(lent who: Str, lent timer: eff[Timer]) for main/Lookup stateful {
   mailbox construct Mailbox { capacity: 16 }
   fn lookup(moved key: Str, moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send after@Timer(read timer, call millis@std.time(150L), replyto answer(!read key, !read out))
+    send Timer.after(read timer, call std/time/millis(150L), replyto answer(!read key, !read out))
   }
   fn answer(moved key: Str, moved out: Reply<Str>, moved fired: Fired) -> None {
     obligation gain-params [out]
     obligation release [out]
-    call send(Reply<T>, T)@std.core.actor<Str>(!read out, concat(read key, " from ", read who))
+    call std/core/actor/Reply.send<Str>(!read out, concat(read key, " from ", read who))
   }
 }
 
-impl Scattering(lent group: eff[ActorGroup<Search@main>], lent gather: eff[Gather@main]) for Search@main {
+impl Scattering(lent group: eff[ActorGroup<main/Search>], lent gather: eff[main/Gather]) for main/Search {
   mailbox construct Mailbox { capacity: 16 }
   fn query(moved word: Str, moved out: Reply<Int>) -> None {
     obligation gain-params [out]
-    bind#1 let members: List<eff[Search@main]> = waitfor ms: Reply<List<eff[Search@main]>> {
+    bind#1 let members: List<eff[main/Search]> = waitfor ms: Reply<List<eff[main/Search]>> {
       obligation gain [ms]
       obligation release [ms]
-      send members@ActorGroup(read group, !read ms)
+      send ActorGroup.members(read group, !read ms)
     }
     obligation release [out]
-    send scatter@Gather(read gather, !read word, !read members, !read out)
+    send Gather.scatter(read gather, !read word, !read members, !read out)
   }
 }
 
 actor interface Gather {
-  send fn scatter(moved word: Str, moved members: List<eff[Search@main]>, moved out: Reply<Int>) -> None
+  send fn scatter(moved word: Str, moved members: List<eff[main/Search]>, moved out: Reply<Int>) -> None
 }
 
-impl Gathering() for Gather@main stateful {
+impl Gathering() for main/Gather stateful {
   mailbox construct Mailbox { capacity: 16 }
-  state pending: Mut Deque<Reply<Int>> = call mut_deque_of()@std.core.deque<Reply<Int>>()
+  state pending: Mut Deque<Reply<Int>> = call std/core/deque/Deque.Mut.new_empty<Reply<Int>>()
   state left: Int = 0
   state total: Int = 0
-  fn scatter(moved word: Str, moved members: List<eff[Search@main]>, moved out: Reply<Int>) -> None {
+  fn scatter(moved word: Str, moved members: List<eff[main/Search]>, moved out: Reply<Int>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    call add_last@std.core.deque<Reply<Int>>(read pending, !read out)
-    assign left = call size@std.core.list<eff[Search@main]>(read members)
+    call std/core/deque/add_last<Reply<Int>>(read pending, !read out)
+    assign left = call std/core/list/size<eff[main/Search]>(read members)
     assign total = 0
-    foreach#1 m: (eff[in members Search@main]) in read members {
-      send query@Search(read m, call copy@std.core.basic<Str>(read word), replyto partial())
+    foreach#1 m: (eff[in members main/Search]) in read members {
+      send Search.query(read m, call std/core/basic/copy<Str>(read word), replyto partial())
     }
   }
   fn partial(lent n: Int) -> None {
     assign total = (read total + read n)
     assign left = (read left - 1)
     branch#1 cond#0 (read left == 0) {
-      bind#2 let out: Reply<Int>? = call remove_first@std.core.deque<Reply<Int>>(read pending)
+      bind#2 let out: Reply<Int>? = call std/core/deque/remove_first<Reply<Int>>(read pending)
       obligation gain [out.arms{0}]
       switch#3 read out {
         arm#0 (arm 0) {
@@ -129,7 +129,7 @@ impl Gathering() for Gather@main stateful {
           obligation discharge [out.arms{0}]
           obligation gain [out_reply]
           obligation release [out_reply]
-          call send(Reply<T>, T)@std.core.actor<Int>(!read out_reply, call copy@std.core.basic<Int>(read total))
+          call std/core/actor/Reply.send<Int>(!read out_reply, call std/core/basic/copy<Int>(read total))
         }
         arm#1 (none) {
         }
@@ -141,37 +141,37 @@ impl Gathering() for Gather@main stateful {
   }
 }
 
-impl Hedging(lent group: eff[ActorGroup<Lookup@main>], lent racer: eff[Race@main]) for Lookup@main {
+impl Hedging(lent group: eff[ActorGroup<main/Lookup>], lent racer: eff[main/Race]) for main/Lookup {
   mailbox construct Mailbox { capacity: 16 }
   fn lookup(moved key: Str, moved out: Reply<Str>) -> None {
     obligation gain-params [out]
-    bind#1 let members: List<eff[Lookup@main]> = waitfor ms: Reply<List<eff[Lookup@main]>> {
+    bind#1 let members: List<eff[main/Lookup]> = waitfor ms: Reply<List<eff[main/Lookup]>> {
       obligation gain [ms]
       obligation release [ms]
-      send members@ActorGroup(read group, !read ms)
+      send ActorGroup.members(read group, !read ms)
     }
     obligation release [out]
-    send race@Race(read racer, !read key, !read members, !read out)
+    send Race.race(read racer, !read key, !read members, !read out)
   }
 }
 
 actor interface Race {
-  send fn race(moved key: Str, moved members: List<eff[Lookup@main]>, moved out: Reply<Str>) -> None
+  send fn race(moved key: Str, moved members: List<eff[main/Lookup]>, moved out: Reply<Str>) -> None
 }
 
-impl Racing() for Race@main stateful {
+impl Racing() for main/Race stateful {
   mailbox construct Mailbox { capacity: 16 }
-  state pending: Mut Deque<Reply<Str>> = call mut_deque_of()@std.core.deque<Reply<Str>>()
-  fn race(moved key: Str, moved members: List<eff[Lookup@main]>, moved out: Reply<Str>) -> None {
+  state pending: Mut Deque<Reply<Str>> = call std/core/deque/Deque.Mut.new_empty<Reply<Str>>()
+  fn race(moved key: Str, moved members: List<eff[main/Lookup]>, moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    call add_last@std.core.deque<Reply<Str>>(read pending, !read out)
-    foreach#1 m: (eff[in members Lookup@main]) in read members {
-      send lookup@Lookup(read m, call copy@std.core.basic<Str>(read key), replyto first())
+    call std/core/deque/add_last<Reply<Str>>(read pending, !read out)
+    foreach#1 m: (eff[in members main/Lookup]) in read members {
+      send Lookup.lookup(read m, call std/core/basic/copy<Str>(read key), replyto first())
     }
   }
   fn first(moved answer: Str) -> None {
-    bind#1 let out: Reply<Str>? = call remove_first@std.core.deque<Reply<Str>>(read pending)
+    bind#1 let out: Reply<Str>? = call std/core/deque/remove_first<Reply<Str>>(read pending)
     obligation gain [out.arms{0}]
     switch#2 read out {
       arm#0 (arm 0) {
@@ -179,7 +179,7 @@ impl Racing() for Race@main stateful {
         obligation discharge [out.arms{0}]
         obligation gain [out_reply2]
         obligation release [out_reply2]
-        call send(Reply<T>, T)@std.core.actor<Str>(!read out_reply2, !read answer)
+        call std/core/actor/Reply.send<Str>(!read out_reply2, !read answer)
       }
       arm#1 (none) {
       }
@@ -195,39 +195,39 @@ impl LastHost(lent nodes: eff[NodeGroup], lent me: NodeEndpoint) for Leader {
     bind#1 let peers: List<Node> = waitfor out: Reply<List<Node>> {
       obligation gain [out]
       obligation release [out]
-      send members@NodeGroup(read nodes, !read out)
+      send NodeGroup.members(read nodes, !read out)
     }
-    bind#2 let best_host: Str = call copy@std.core.basic<Str>(read me.host)
-    bind#3 let best: NodeId = call this_node@std.net()
+    bind#2 let best_host: Str = call std/core/basic/copy<Str>(read me.host)
+    bind#3 let best: NodeId = call std/net/this_node()
     foreach#4 n: (Node in peers) in read peers {
-      branch#5 cond#0 (call cmp@std.core.string(read n.at.host, read best_host) > 0) {
-        assign best_host = call copy@std.core.basic<Str>(read n.at.host)
-        assign best = call copy@std.core.basic<NodeId>(read n.id)
+      branch#5 cond#0 (call std/core/string/cmp(read n.at.host, read best_host) > 0) {
+        assign best_host = call std/core/basic/copy<Str>(read n.at.host)
+        assign best = call std/core/basic/copy<NodeId>(read n.id)
       }
     }
     return present(!read best)
   }
 }
 
-fn fresh_id@main(lent sequencer_: Sequencer@main) -> Str {
+fn main/fresh_id(lent sequencer_: main/Sequencer) -> Str {
   return waitfor out: Reply<Str> {
     obligation gain [out]
     obligation release [out]
-    member next@Sequencer(read sequencer_, !read out)
+    member Sequencer.next(read sequencer_, !read out)
   }
 }
 
-fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent skus: List<Str>) -> None {
-  bind#1 let shards: Mut List<Str> = call Mut_List()@std.core.list<Str>()
+fn main/checkout(lent inventory_: main/Inventory, lent console_: Console; lent skus: List<Str>) -> None {
+  bind#1 let shards: Mut List<Str> = call std/core/list/List.Mut.new_empty<Str>()
   foreach#2 sku: (Str in skus) in read skus {
     bind#3 let answer: Str = waitfor out: Reply<Str> {
       obligation gain [out]
       obligation release [out]
-      member reserve@Inventory(read inventory_, call copy@std.core.basic<Str>(read sku), 1, !read out)
+      member Inventory.reserve(read inventory_, call std/core/basic/copy<Str>(read sku), 1, !read out)
     }
-    bind#4 let parts: Mut List<Str> = call split@std.core.string(read answer, ":")
-    call add@std.core.list<Str>(read shards, call copy@std.core.basic<Str>(branch#8 cond#0 true {
-      bind#6 let __pick1_: (Str in parts)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read parts), 0)
+    bind#4 let parts: Mut List<Str> = call std/core/string/split(read answer, ":")
+    call std/core/list/add<Str>(read shards, call std/core/basic/copy<Str>(branch#8 cond#0 true {
+      bind#6 let __pick1_: (Str in parts)? = call std/core/list/List.get<Str>(drop_mut(read parts), 0)
       value switch#5 read __pick1_ {
         arm#0 (arm 0) {
           narrow#7[switch#5.arm#0] __kept1_: Str in parts = __pick1_
@@ -238,8 +238,8 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
         }
       }
     }))
-    call println(Str)@std.core.console(read console_, concat("  ", read sku, ": ", branch#12 cond#0 true {
-      bind#10 let __pick2_: (Str in parts)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read parts), 1)
+    call std/core/console/Str.println(read console_, concat("  ", read sku, ": ", branch#12 cond#0 true {
+      bind#10 let __pick2_: (Str in parts)? = call std/core/list/List.get<Str>(drop_mut(read parts), 1)
       value switch#9 read __pick2_ {
         arm#0 (arm 0) {
           narrow#11[switch#9.arm#0] __kept2_: Str in parts = __pick2_
@@ -251,8 +251,8 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
       }
     }, " reserved on its shard so far"))
   }
-  call println(Str)@std.core.console(read console_, concat("  apple and apple on one shard: ", call to_str(Bool)@std.core.basic(call eq@std.core.string(borrow_as[Str in shards -> Str](branch#16 cond#0 true {
-    bind#14 let __pick3_: (Str in shards)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 0)
+  call std/core/console/Str.println(read console_, concat("  apple and apple on one shard: ", call std/core/basic/Bool.to_str(call std/core/string/eq(borrow_as[Str in shards -> Str](branch#16 cond#0 true {
+    bind#14 let __pick3_: (Str in shards)? = call std/core/list/List.get<Str>(drop_mut(read shards), 0)
     value switch#13 read __pick3_ {
       arm#0 (arm 0) {
         narrow#15[switch#13.arm#0] __kept3_: Str in shards = __pick3_
@@ -263,7 +263,7 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
       }
     }
   }), borrow_as[Str in shards -> Str](branch#20 cond#0 true {
-    bind#18 let __pick4_: (Str in shards)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 2)
+    bind#18 let __pick4_: (Str in shards)? = call std/core/list/List.get<Str>(drop_mut(read shards), 2)
     value switch#17 read __pick4_ {
       arm#0 (arm 0) {
         narrow#19[switch#17.arm#0] __kept4_: Str in shards = __pick4_
@@ -274,8 +274,8 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
       }
     }
   })))))
-  call println(Str)@std.core.console(read console_, concat("  apple and fig on one shard: ", call to_str(Bool)@std.core.basic(call eq@std.core.string(borrow_as[Str in shards -> Str](branch#24 cond#0 true {
-    bind#22 let __pick5_: (Str in shards)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 0)
+  call std/core/console/Str.println(read console_, concat("  apple and fig on one shard: ", call std/core/basic/Bool.to_str(call std/core/string/eq(borrow_as[Str in shards -> Str](branch#24 cond#0 true {
+    bind#22 let __pick5_: (Str in shards)? = call std/core/list/List.get<Str>(drop_mut(read shards), 0)
     value switch#21 read __pick5_ {
       arm#0 (arm 0) {
         narrow#23[switch#21.arm#0] __kept5_: Str in shards = __pick5_
@@ -286,7 +286,7 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
       }
     }
   }), borrow_as[Str in shards -> Str](branch#28 cond#0 true {
-    bind#26 let __pick6_: (Str in shards)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 3)
+    bind#26 let __pick6_: (Str in shards)? = call std/core/list/List.get<Str>(drop_mut(read shards), 3)
     value switch#25 read __pick6_ {
       arm#0 (arm 0) {
         narrow#27[switch#25.arm#0] __kept6_: Str in shards = __pick6_
@@ -297,8 +297,8 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
       }
     }
   })))))
-  call println(Str)@std.core.console(read console_, concat("  apple and pear on one shard: ", call to_str(Bool)@std.core.basic(call eq@std.core.string(borrow_as[Str in shards -> Str](branch#32 cond#0 true {
-    bind#30 let __pick7_: (Str in shards)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 0)
+  call std/core/console/Str.println(read console_, concat("  apple and pear on one shard: ", call std/core/basic/Bool.to_str(call std/core/string/eq(borrow_as[Str in shards -> Str](branch#32 cond#0 true {
+    bind#30 let __pick7_: (Str in shards)? = call std/core/list/List.get<Str>(drop_mut(read shards), 0)
     value switch#29 read __pick7_ {
       arm#0 (arm 0) {
         narrow#31[switch#29.arm#0] __kept7_: Str in shards = __pick7_
@@ -309,7 +309,7 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
       }
     }
   }), borrow_as[Str in shards -> Str](branch#36 cond#0 true {
-    bind#34 let __pick8_: (Str in shards)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 1)
+    bind#34 let __pick8_: (Str in shards)? = call std/core/list/List.get<Str>(drop_mut(read shards), 1)
     value switch#33 read __pick8_ {
       arm#0 (arm 0) {
         narrow#35[switch#33.arm#0] __kept8_: Str in shards = __pick8_
@@ -322,140 +322,140 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
   })))))
 }
 
-fn count@main(lent search_: Search@main; moved word: Str) -> Int {
+fn main/count(lent search_: main/Search; moved word: Str) -> Int {
   return waitfor out: Reply<Int> {
     obligation gain [out]
     obligation release [out]
-    member query@Search(read search_, !read word, !read out)
+    member Search.query(read search_, !read word, !read out)
   }
 }
 
-fn find@main(lent lookup_: Lookup@main; moved key: Str) -> Str {
+fn main/find(lent lookup_: main/Lookup; moved key: Str) -> Str {
   return waitfor out: Reply<Str> {
     obligation gain [out]
     obligation release [out]
-    member lookup@Lookup(read lookup_, !read key, !read out)
+    member Lookup.lookup(read lookup_, !read key, !read out)
   }
 }
 
-fn two_ids@main(lent leader_: Leader, lent console_: Console; moved seq: eff[ActorGroup<Sequencer@main>]) -> None {
-  bind#1 let __use~1: Elected<Sequencer@main> = construct Elected<Sequencer@main> { group: !read seq, config: call default_route_config@std.net(), __dep0_: read leader_ }
-  bind#2 let __handle~2: Sequencer@main = handle[Sequencer@main](read __use~1)
-  call println(Str)@std.core.console(read console_, concat("  ", call fresh_id@main(read __handle~2), " ", call fresh_id@main(read __handle~2)))
+fn main/two_ids(lent leader_: Leader, lent console_: Console; moved seq: eff[ActorGroup<main/Sequencer>]) -> None {
+  bind#1 let __use~1: Elected<main/Sequencer> = construct Elected<main/Sequencer> { group: !read seq, config: call std/net/default_route_config(), __dep0_: read leader_ }
+  bind#2 let __handle~2: main/Sequencer = handle[main/Sequencer](read __use~1)
+  call std/core/console/Str.println(read console_, concat("  ", call main/fresh_id(read __handle~2), " ", call main/fresh_id(read __handle~2)))
 }
 
-fn shop@main(lent console_: Console; moved stock: eff[ActorGroup<Inventory@main>]) -> None {
-  bind#1 let __use~1: Sharded<Inventory@main> = construct Sharded<Inventory@main> { group: !read stock, config: call default_route_config@std.net(), key: fn key@main }
-  bind#2 let __handle~2: Inventory@main = handle[Inventory@main](read __use~1)
-  call checkout@main(read __handle~2, read console_, call List(T, Array<T>)@std.core.list<Str>("apple", array[Array<Str>]("pear", "apple", "fig", "pear")))
+fn main/shop(lent console_: Console; moved stock: eff[ActorGroup<main/Inventory>]) -> None {
+  bind#1 let __use~1: Sharded<main/Inventory> = construct Sharded<main/Inventory> { group: !read stock, config: call std/net/default_route_config(), key: fn main/key }
+  bind#2 let __handle~2: main/Inventory = handle[main/Inventory](read __use~1)
+  call main/checkout(read __handle~2, read console_, call std/core/list/List.new<Str>("apple", array[Array<Str>]("pear", "apple", "fig", "pear")))
 }
 
 actor interface Boot {
-  send fn boot(moved done: Reply<eff[Sequencer@main]>) -> None
+  send fn boot(moved done: Reply<eff[main/Sequencer]>) -> None
   send fn stop(moved done: Reply<Bool>) -> None
 }
 
-impl Booting(lent at: NodeEndpoint, lent all: List<NodeEndpoint>, lent net: eff[MemNet]) for Boot@main deps [Transport] stateful {
+impl Booting(lent at: NodeEndpoint, lent all: List<NodeEndpoint>, lent net: eff[MemNet]) for main/Boot deps [Transport] stateful {
   mailbox construct Mailbox { capacity: 2 }
   state nodes: eff[NodeGroup]? = none[None]
-  fn boot(moved done: Reply<eff[Sequencer@main]>) -> None {
+  fn boot(moved done: Reply<eff[main/Sequencer]>) -> None {
     obligation gain-params [done]
-    bind#1 let p: Pool = call pool(Int)@std.core.actor(1)
-    bind#2 let group: eff[NodeGroup] = spawn[eff[NodeGroup]](construct StaticNodeGroup { name: "cluster", all: call copy@std.core.basic<List<NodeEndpoint>>(read all), __dep0_: read __dep0_ }, on: read p) serves [NodeGroup]
-    assign nodes = present(call copy@std.core.basic<eff[NodeGroup]>(read group))
-    bind#3 let seq: eff[ActorGroup<Sequencer@main>] = call actor_group(eff[NodeGroup])@std.net<Sequencer@main>(call copy@std.core.basic<eff[NodeGroup]>(read group), fn protocol@std.net)
-    bind#4 let mine: eff[Sequencer@main] = spawn[eff[Sequencer@main]](construct Sequencing@main { who: "b" }, on: read p, in: read seq) serves [Sequencer@main]
-    bind#5 let stock: eff[ActorGroup<Inventory@main>] = call actor_group(eff[NodeGroup])@std.net<Inventory@main>(call copy@std.core.basic<eff[NodeGroup]>(read group), fn protocol@std.net)
-    spawn[eff[Inventory@main]](construct Stocking@main { shard: "shard-b" }, on: read p, in: read stock) serves [Inventory@main]
-    bind#6 let index: eff[ActorGroup<Search@main>] = call actor_group(eff[NodeGroup])@std.net<Search@main>(call copy@std.core.basic<eff[NodeGroup]>(read group), fn protocol@std.net)
-    spawn[eff[Search@main]](construct Indexing@main { words: call List(T, Array<T>)@std.core.list<Str>("salvo", array[Array<Str>]("actors", "salvo", "nodes")) }, on: read p, in: read index) serves [Search@main]
-    bind#7 let looks: eff[ActorGroup<Lookup@main>] = call actor_group(eff[NodeGroup])@std.net<Lookup@main>(!read group, fn protocol@std.net)
+    bind#1 let p: Pool = call std/core/actor/pool(1)
+    bind#2 let group: eff[NodeGroup] = spawn[eff[NodeGroup]](construct StaticNodeGroup { name: "cluster", all: call std/core/basic/copy<List<NodeEndpoint>>(read all), __dep0_: read __dep0_ }, on: read p) serves [NodeGroup]
+    assign nodes = present(call std/core/basic/copy<eff[NodeGroup]>(read group))
+    bind#3 let seq: eff[ActorGroup<main/Sequencer>] = call std/net/actor_group<main/Sequencer>(call std/core/basic/copy<eff[NodeGroup]>(read group), fn std/net/protocol)
+    bind#4 let mine: eff[main/Sequencer] = spawn[eff[main/Sequencer]](construct main/Sequencing { who: "b" }, on: read p, in: read seq) serves [main/Sequencer]
+    bind#5 let stock: eff[ActorGroup<main/Inventory>] = call std/net/actor_group<main/Inventory>(call std/core/basic/copy<eff[NodeGroup]>(read group), fn std/net/protocol)
+    spawn[eff[main/Inventory]](construct main/Stocking { shard: "shard-b" }, on: read p, in: read stock) serves [main/Inventory]
+    bind#6 let index: eff[ActorGroup<main/Search>] = call std/net/actor_group<main/Search>(call std/core/basic/copy<eff[NodeGroup]>(read group), fn std/net/protocol)
+    spawn[eff[main/Search]](construct main/Indexing { words: call std/core/list/List.new<Str>("salvo", array[Array<Str>]("actors", "salvo", "nodes")) }, on: read p, in: read index) serves [main/Search]
+    bind#7 let looks: eff[ActorGroup<main/Lookup>] = call std/net/actor_group<main/Lookup>(!read group, fn std/net/protocol)
     bind#8 let timer: eff[Timer] = spawn[eff[Timer]](construct DefaultTimer { }, on: read p) serves [Timer]
-    spawn[eff[Lookup@main]](construct SlowLooking@main { who: "b (slow)", timer: !read timer }, on: read p, in: read looks) serves [Lookup@main]
+    spawn[eff[main/Lookup]](construct main/SlowLooking { who: "b (slow)", timer: !read timer }, on: read p, in: read looks) serves [main/Lookup]
     obligation release [done]
-    call send(Reply<T>, T)@std.core.actor<eff[Sequencer@main]>(!read done, !read mine)
+    call std/core/actor/Reply.send<eff[main/Sequencer]>(!read done, !read mine)
   }
   fn stop(moved done: Reply<Bool>) -> None {
     obligation gain-params [done]
     bind#1 let group: eff[NodeGroup]? = read nodes
     branch#2 cond#0 !(check#3 (read group is none)) {
       narrow#4[held arm 0] group_some: eff[in group NodeGroup] = group
-      send leave@NodeGroup(read group_some)
+      send NodeGroup.leave(read group_some)
     }
     obligation release [done]
-    call send(Reply<T>, T)@std.core.actor<Bool>(!read done, true)
+    call std/core/actor/Reply.send<Bool>(!read done, true)
   }
 }
 
-fn settle@main(lent timer: eff[Timer]) -> None {
+fn main/settle(lent timer: eff[Timer]) -> None {
   bind#1 let _f: Fired = waitfor f: Reply<Fired> {
     obligation gain [f]
     obligation release [f]
-    send after@Timer(read timer, call millis@std.time(400L), !read f)
+    send Timer.after(read timer, call std/time/millis(400L), !read f)
   }
 }
 
-fn main@main() -> None {
+fn main/main() -> None {
   bind#1 let __use~1: StdConsole = construct StdConsole { }
   bind#2 let __handle~2: Console = read __use~1
   bind#3 let a: NodeEndpoint = construct NodeEndpoint { host: "a", port: 1 }
   bind#4 let b: NodeEndpoint = construct NodeEndpoint { host: "b", port: 1 }
-  bind#5 let all: List<NodeEndpoint> = call List(T, Array<T>)@std.core.list<NodeEndpoint>(call copy@std.core.basic<NodeEndpoint>(read a), array[Array<NodeEndpoint>](call copy@std.core.basic<NodeEndpoint>(read b)))
-  bind#6 let network: eff[MemNet] = spawn[eff[MemNet]](construct MemNetwork { }, on: call pool(Int)@std.core.actor(1)) serves [MemNet]
-  bind#7 let __use~3: MemTransport = construct MemTransport { me: call copy@std.core.basic<NodeEndpoint>(read a), net: call copy@std.core.basic<eff[MemNet]>(read network) }
+  bind#5 let all: List<NodeEndpoint> = call std/core/list/List.new<NodeEndpoint>(call std/core/basic/copy<NodeEndpoint>(read a), array[Array<NodeEndpoint>](call std/core/basic/copy<NodeEndpoint>(read b)))
+  bind#6 let network: eff[MemNet] = spawn[eff[MemNet]](construct MemNetwork { }, on: call std/core/actor/pool(1)) serves [MemNet]
+  bind#7 let __use~3: MemTransport = construct MemTransport { me: call std/core/basic/copy<NodeEndpoint>(read a), net: call std/core/basic/copy<eff[MemNet]>(read network) }
   bind#8 let __handle~4: Transport = handle[Transport](read __use~3)
-  bind#9 let p: Pool = call pool(Int)@std.core.actor(2)
-  bind#10 let nodes: eff[NodeGroup] = spawn[eff[NodeGroup]](construct StaticNodeGroup { name: "cluster", all: call copy@std.core.basic<List<NodeEndpoint>>(read all), __dep0_: read __handle~4 }, on: read p) serves [NodeGroup]
-  bind#11 let seq: eff[ActorGroup<Sequencer@main>] = call actor_group(eff[NodeGroup])@std.net<Sequencer@main>(call copy@std.core.basic<eff[NodeGroup]>(read nodes), fn protocol@std.net)
-  spawn[eff[Sequencer@main]](construct Sequencing@main { who: "a" }, on: read p, in: read seq) serves [Sequencer@main]
-  bind#12 let stock: eff[ActorGroup<Inventory@main>] = call actor_group(eff[NodeGroup])@std.net<Inventory@main>(call copy@std.core.basic<eff[NodeGroup]>(read nodes), fn protocol@std.net)
-  spawn[eff[Inventory@main]](construct Stocking@main { shard: "shard-a" }, on: read p, in: read stock) serves [Inventory@main]
-  bind#13 let index: eff[ActorGroup<Search@main>] = call actor_group(eff[NodeGroup])@std.net<Search@main>(call copy@std.core.basic<eff[NodeGroup]>(read nodes), fn protocol@std.net)
-  spawn[eff[Search@main]](construct Indexing@main { words: call List(T, Array<T>)@std.core.list<Str>("salvo", array[Array<Str>]("is", "salvo")) }, on: read p, in: read index) serves [Search@main]
-  bind#14 let looks: eff[ActorGroup<Lookup@main>] = call actor_group(eff[NodeGroup])@std.net<Lookup@main>(call copy@std.core.basic<eff[NodeGroup]>(read nodes), fn protocol@std.net)
-  spawn[eff[Lookup@main]](construct Looking@main { who: "a" }, on: read p, in: read looks) serves [Lookup@main]
-  bind#15 let pb: Pool = call pool_at@std.net(call new_node@std.net(), 1)
-  bind#16 let booter: eff[Boot@main] = spawn[eff[Boot@main]](construct Booting@main { at: call copy@std.core.basic<NodeEndpoint>(read b), all: call copy@std.core.basic<List<NodeEndpoint>>(read all), net: call copy@std.core.basic<eff[MemNet]>(read network), __dep0_: handle[Transport](construct MemTransport { me: call copy@std.core.basic<NodeEndpoint>(read b), net: call copy@std.core.basic<eff[MemNet]>(read network) }) }, on: read pb) serves [Boot@main]
-  bind#17 let remote_seq: eff[Sequencer@main] = waitfor done: Reply<eff[Sequencer@main]> {
+  bind#9 let p: Pool = call std/core/actor/pool(2)
+  bind#10 let nodes: eff[NodeGroup] = spawn[eff[NodeGroup]](construct StaticNodeGroup { name: "cluster", all: call std/core/basic/copy<List<NodeEndpoint>>(read all), __dep0_: read __handle~4 }, on: read p) serves [NodeGroup]
+  bind#11 let seq: eff[ActorGroup<main/Sequencer>] = call std/net/actor_group<main/Sequencer>(call std/core/basic/copy<eff[NodeGroup]>(read nodes), fn std/net/protocol)
+  spawn[eff[main/Sequencer]](construct main/Sequencing { who: "a" }, on: read p, in: read seq) serves [main/Sequencer]
+  bind#12 let stock: eff[ActorGroup<main/Inventory>] = call std/net/actor_group<main/Inventory>(call std/core/basic/copy<eff[NodeGroup]>(read nodes), fn std/net/protocol)
+  spawn[eff[main/Inventory]](construct main/Stocking { shard: "shard-a" }, on: read p, in: read stock) serves [main/Inventory]
+  bind#13 let index: eff[ActorGroup<main/Search>] = call std/net/actor_group<main/Search>(call std/core/basic/copy<eff[NodeGroup]>(read nodes), fn std/net/protocol)
+  spawn[eff[main/Search]](construct main/Indexing { words: call std/core/list/List.new<Str>("salvo", array[Array<Str>]("is", "salvo")) }, on: read p, in: read index) serves [main/Search]
+  bind#14 let looks: eff[ActorGroup<main/Lookup>] = call std/net/actor_group<main/Lookup>(call std/core/basic/copy<eff[NodeGroup]>(read nodes), fn std/net/protocol)
+  spawn[eff[main/Lookup]](construct main/Looking { who: "a" }, on: read p, in: read looks) serves [main/Lookup]
+  bind#15 let pb: Pool = call std/net/pool_at(call std/net/new_node(), 1)
+  bind#16 let booter: eff[main/Boot] = spawn[eff[main/Boot]](construct main/Booting { at: call std/core/basic/copy<NodeEndpoint>(read b), all: call std/core/basic/copy<List<NodeEndpoint>>(read all), net: call std/core/basic/copy<eff[MemNet]>(read network), __dep0_: handle[Transport](construct MemTransport { me: call std/core/basic/copy<NodeEndpoint>(read b), net: call std/core/basic/copy<eff[MemNet]>(read network) }) }, on: read pb) serves [main/Boot]
+  bind#17 let remote_seq: eff[main/Sequencer] = waitfor done: Reply<eff[main/Sequencer]> {
     obligation gain [done]
     obligation release [done]
-    send boot@Boot(read booter, !read done)
+    send Boot.boot(read booter, !read done)
   }
-  bind#18 let timer: eff[Timer] = spawn[eff[Timer]](construct DefaultTimer { }, on: call pool(Int)@std.core.actor(1)) serves [Timer]
-  call settle@main(call copy@std.core.basic<eff[Timer]>(read timer))
+  bind#18 let timer: eff[Timer] = spawn[eff[Timer]](construct DefaultTimer { }, on: call std/core/actor/pool(1)) serves [Timer]
+  call main/settle(call std/core/basic/copy<eff[Timer]>(read timer))
   bind#19 let members: List<Node> = waitfor out: Reply<List<Node>> {
     obligation gain [out]
     obligation release [out]
-    send members@NodeGroup(read nodes, !read out)
+    send NodeGroup.members(read nodes, !read out)
   }
-  call println(Str)@std.core.console(read __handle~2, concat("nodes: ", call to_str(Int)@std.core.basic((call size@std.core.list<Node>(read members) + 1)), ", sequencers: ", call to_str(Int)@std.core.basic(call size@std.core.list<eff[Sequencer@main]>(waitfor out: Reply<List<eff[Sequencer@main]>> {
-    send members@ActorGroup(read seq, !read out)
+  call std/core/console/Str.println(read __handle~2, concat("nodes: ", call std/core/basic/Int.to_str((call std/core/list/size<Node>(read members) + 1)), ", sequencers: ", call std/core/basic/Int.to_str(call std/core/list/size<eff[main/Sequencer]>(waitfor out: Reply<List<eff[main/Sequencer]>> {
+    send ActorGroup.members(read seq, !read out)
   }))))
-  call println(Str)@std.core.console(read __handle~2, concat("singleton (b's sequencer is remote: ", call to_str(Bool)@std.core.basic(!(call eq(NodeId, NodeId)@std.net(call node_of@std.net<Sequencer@main>(read remote_seq), call this_node@std.net()))), "):"))
-  bind#20 let __use~5: LastHost@main = construct LastHost@main { nodes: call copy@std.core.basic<eff[NodeGroup]>(read nodes), me: call copy@std.core.basic<NodeEndpoint>(read a) }
+  call std/core/console/Str.println(read __handle~2, concat("singleton (b's sequencer is remote: ", call std/core/basic/Bool.to_str(!(call std/net/NodeId.eq(call std/net/node_of<main/Sequencer>(read remote_seq), call std/net/this_node()))), "):"))
+  bind#20 let __use~5: main/LastHost = construct main/LastHost { nodes: call std/core/basic/copy<eff[NodeGroup]>(read nodes), me: call std/core/basic/copy<NodeEndpoint>(read a) }
   bind#21 let __handle~6: Leader = handle[Leader](read __use~5)
-  call two_ids@main(read __handle~6, read __handle~2, call copy@std.core.basic<eff[ActorGroup<Sequencer@main>]>(read seq))
-  call println(Str)@std.core.console(read __handle~2, "sharded:")
-  call shop@main(read __handle~2, !read stock)
-  call println(Str)@std.core.console(read __handle~2, "scatter:")
-  bind#22 let __use~7: Scattering@main = construct Scattering@main { group: call copy@std.core.basic<eff[ActorGroup<Search@main>]>(read index), gather: spawn[eff[Gather@main]](construct Gathering@main { }, on: read p) serves [Gather@main] }
-  bind#23 let __handle~8: Search@main = handle[Search@main](read __use~7)
-  call println(Str)@std.core.console(read __handle~2, concat("  salvo: ", call to_str(Int)@std.core.basic(call count@main(read __handle~8, "salvo")), ", actors: ", call to_str(Int)@std.core.basic(call count@main(read __handle~8, "actors")), ", none: ", call to_str(Int)@std.core.basic(call count@main(read __handle~8, "none"))))
-  call println(Str)@std.core.console(read __handle~2, "hedge:")
-  bind#24 let __use~9: Hedging@main = construct Hedging@main { group: call copy@std.core.basic<eff[ActorGroup<Lookup@main>]>(read looks), racer: spawn[eff[Race@main]](construct Racing@main { }, on: read p) serves [Race@main] }
-  bind#25 let __handle~10: Lookup@main = handle[Lookup@main](read __use~9)
-  call println(Str)@std.core.console(read __handle~2, concat("  ", call find@main(read __handle~10, "k1")))
+  call main/two_ids(read __handle~6, read __handle~2, call std/core/basic/copy<eff[ActorGroup<main/Sequencer>]>(read seq))
+  call std/core/console/Str.println(read __handle~2, "sharded:")
+  call main/shop(read __handle~2, !read stock)
+  call std/core/console/Str.println(read __handle~2, "scatter:")
+  bind#22 let __use~7: main/Scattering = construct main/Scattering { group: call std/core/basic/copy<eff[ActorGroup<main/Search>]>(read index), gather: spawn[eff[main/Gather]](construct main/Gathering { }, on: read p) serves [main/Gather] }
+  bind#23 let __handle~8: main/Search = handle[main/Search](read __use~7)
+  call std/core/console/Str.println(read __handle~2, concat("  salvo: ", call std/core/basic/Int.to_str(call main/count(read __handle~8, "salvo")), ", actors: ", call std/core/basic/Int.to_str(call main/count(read __handle~8, "actors")), ", none: ", call std/core/basic/Int.to_str(call main/count(read __handle~8, "none"))))
+  call std/core/console/Str.println(read __handle~2, "hedge:")
+  bind#24 let __use~9: main/Hedging = construct main/Hedging { group: call std/core/basic/copy<eff[ActorGroup<main/Lookup>]>(read looks), racer: spawn[eff[main/Race]](construct main/Racing { }, on: read p) serves [main/Race] }
+  bind#25 let __handle~10: main/Lookup = handle[main/Lookup](read __use~9)
+  call std/core/console/Str.println(read __handle~2, concat("  ", call main/find(read __handle~10, "k1")))
   bind#26 let _stopped: Bool = waitfor done: Reply<Bool> {
     obligation gain [done]
     obligation release [done]
-    send stop@Boot(read booter, !read done)
+    send Boot.stop(read booter, !read done)
   }
-  call settle@main(call copy@std.core.basic<eff[Timer]>(read timer))
-  call println(Str)@std.core.console(read __handle~2, "after b left:")
-  call println(Str)@std.core.console(read __handle~2, concat("  sequencers: ", call to_str(Int)@std.core.basic(call size@std.core.list<eff[Sequencer@main]>(waitfor out: Reply<List<eff[Sequencer@main]>> {
-    send members@ActorGroup(read seq, !read out)
+  call main/settle(call std/core/basic/copy<eff[Timer]>(read timer))
+  call std/core/console/Str.println(read __handle~2, "after b left:")
+  call std/core/console/Str.println(read __handle~2, concat("  sequencers: ", call std/core/basic/Int.to_str(call std/core/list/size<eff[main/Sequencer]>(waitfor out: Reply<List<eff[main/Sequencer]>> {
+    send ActorGroup.members(read seq, !read out)
   }))))
-  call two_ids@main(read __handle~6, read __handle~2, !read seq)
+  call main/two_ids(read __handle~6, read __handle~2, !read seq)
 }
 
 linear struct Sequencer.Next wire {
@@ -480,18 +480,18 @@ linear struct Lookup.Lookup wire {
 
 linear struct Gather.Scatter wire {
   word: Str
-  members: List<eff[Search@main]>
+  members: List<eff[main/Search]>
   out: Reply<Int>
 }
 
 linear struct Race.Race wire {
   key: Str
-  members: List<eff[Lookup@main]>
+  members: List<eff[main/Lookup]>
   out: Reply<Str>
 }
 
 linear struct Boot.Boot wire {
-  done: Reply<eff[Sequencer@main]>
+  done: Reply<eff[main/Sequencer]>
 }
 
 linear struct Boot.Stop wire {
@@ -515,15 +515,15 @@ enum __Msg_Lookup_ [proto 7c0f441570dc9a6f] {
 }
 
 enum __Msg_Gather_ [proto 0291bc402e333bd0] {
-  Scatter(word: Str, members: List<eff[Search@main]>, out: Reply<Int>)
+  Scatter(word: Str, members: List<eff[main/Search]>, out: Reply<Int>)
 }
 
 enum __Msg_Race_ [proto fb655970ed453877] {
-  Race(key: Str, members: List<eff[Lookup@main]>, out: Reply<Str>)
+  Race(key: Str, members: List<eff[main/Lookup]>, out: Reply<Str>)
 }
 
 enum __Msg_Boot_ [proto a5a2c563761bc205] {
-  Boot(done: Reply<eff[Sequencer@main]>)
+  Boot(done: Reply<eff[main/Sequencer]>)
   Stop(done: Reply<Bool>)
 }
 
@@ -557,7 +557,7 @@ enum __Cont_Scattering_ {
 }
 
 enum __Cont_Gathering_ {
-  Scatter(word: Str, members: List<eff[Search@main]>)
+  Scatter(word: Str, members: List<eff[main/Search]>)
   Partial()
 }
 
@@ -570,7 +570,7 @@ enum __Cont_Hedging_ {
 }
 
 enum __Cont_Racing_ {
-  Race(key: Str, members: List<eff[Lookup@main]>)
+  Race(key: Str, members: List<eff[main/Lookup]>)
   First()
 }
 
@@ -583,123 +583,123 @@ enum __Cont_Booting_ {
   Stop()
 }
 
-impl __Stub_Sequencer_(moved addr_: eff[Sequencer@main]) for Sequencer@main {
+impl __Stub_Sequencer_(moved addr_: eff[main/Sequencer]) for main/Sequencer {
   fn next(moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send next@Sequencer(read addr_, !read out)
+    send Sequencer.next(read addr_, !read out)
   }
 }
 
-impl __Stub_Inventory_(moved addr_: eff[Inventory@main]) for Inventory@main {
+impl __Stub_Inventory_(moved addr_: eff[main/Inventory]) for main/Inventory {
   fn reserve(moved sku: Str, lent qty: Int, moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send reserve@Inventory(read addr_, !read sku, !read qty, !read out)
+    send Inventory.reserve(read addr_, !read sku, !read qty, !read out)
   }
 }
 
-impl __Stub_Search_(moved addr_: eff[Search@main]) for Search@main {
+impl __Stub_Search_(moved addr_: eff[main/Search]) for main/Search {
   fn query(moved word: Str, moved out: Reply<Int>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send query@Search(read addr_, !read word, !read out)
+    send Search.query(read addr_, !read word, !read out)
   }
 }
 
-impl __Stub_Lookup_(moved addr_: eff[Lookup@main]) for Lookup@main {
+impl __Stub_Lookup_(moved addr_: eff[main/Lookup]) for main/Lookup {
   fn lookup(moved key: Str, moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send lookup@Lookup(read addr_, !read key, !read out)
+    send Lookup.lookup(read addr_, !read key, !read out)
   }
 }
 
-impl __Stub_Gather_(moved addr_: eff[Gather@main]) for Gather@main {
-  fn scatter(moved word: Str, moved members: List<eff[Search@main]>, moved out: Reply<Int>) -> None {
+impl __Stub_Gather_(moved addr_: eff[main/Gather]) for main/Gather {
+  fn scatter(moved word: Str, moved members: List<eff[main/Search]>, moved out: Reply<Int>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send scatter@Gather(read addr_, !read word, !read members, !read out)
+    send Gather.scatter(read addr_, !read word, !read members, !read out)
   }
 }
 
-impl __Stub_Race_(moved addr_: eff[Race@main]) for Race@main {
-  fn race(moved key: Str, moved members: List<eff[Lookup@main]>, moved out: Reply<Str>) -> None {
+impl __Stub_Race_(moved addr_: eff[main/Race]) for main/Race {
+  fn race(moved key: Str, moved members: List<eff[main/Lookup]>, moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send race@Race(read addr_, !read key, !read members, !read out)
+    send Race.race(read addr_, !read key, !read members, !read out)
   }
 }
 
-impl __Stub_Boot_(moved addr_: eff[Boot@main]) for Boot@main {
-  fn boot(moved done: Reply<eff[Sequencer@main]>) -> None {
+impl __Stub_Boot_(moved addr_: eff[main/Boot]) for main/Boot {
+  fn boot(moved done: Reply<eff[main/Sequencer]>) -> None {
     obligation gain-params [done]
     obligation release [done]
-    send boot@Boot(read addr_, !read done)
+    send Boot.boot(read addr_, !read done)
   }
   fn stop(moved done: Reply<Bool>) -> None {
     obligation gain-params [done]
     obligation release [done]
-    send stop@Boot(read addr_, !read done)
+    send Boot.stop(read addr_, !read done)
   }
 }
 
-fn __dispatch_Sequencing_Sequencer_(lent_mut __handler_: Sequencing@main, moved __msg_: __Msg_Sequencer_@main) -> None {
+fn __dispatch_Sequencing_Sequencer_(lent_mut __handler_: main/Sequencing, moved __msg_: main/__Msg_Sequencer_) -> None {
   switch#1 read __msg_ {
     arm#0 (arm 0) {
       unpack#2 (out: Reply<Str>) = __msg_ as variant 0
       obligation gain [out]
       obligation release [out]
-      handler_call next@Sequencer(read __handler_, !read out)
+      handler_call Sequencer.next(read __handler_, !read out)
     }
   }
 }
 
-fn __dispatch_Stocking_Inventory_(lent_mut __handler_: Stocking@main, moved __msg_: __Msg_Inventory_@main) -> None {
+fn __dispatch_Stocking_Inventory_(lent_mut __handler_: main/Stocking, moved __msg_: main/__Msg_Inventory_) -> None {
   switch#1 read __msg_ {
     arm#0 (arm 0) {
       unpack#2 (sku: Str, qty: Int, out: Reply<Str>) = __msg_ as variant 0
       obligation gain [out]
       obligation release [out]
-      handler_call reserve@Inventory(read __handler_, !read sku, !read qty, !read out)
+      handler_call Inventory.reserve(read __handler_, !read sku, !read qty, !read out)
     }
   }
 }
 
-fn __dispatch_Indexing_Search_(lent_mut __handler_: Indexing@main, moved __msg_: __Msg_Search_@main) -> None {
+fn __dispatch_Indexing_Search_(lent_mut __handler_: main/Indexing, moved __msg_: main/__Msg_Search_) -> None {
   switch#1 read __msg_ {
     arm#0 (arm 0) {
       unpack#2 (word: Str, out: Reply<Int>) = __msg_ as variant 0
       obligation gain [out]
       obligation release [out]
-      handler_call query@Search(read __handler_, !read word, !read out)
+      handler_call Search.query(read __handler_, !read word, !read out)
     }
   }
 }
 
-fn __dispatch_Looking_Lookup_(lent_mut __handler_: Looking@main, moved __msg_: __Msg_Lookup_@main) -> None {
+fn __dispatch_Looking_Lookup_(lent_mut __handler_: main/Looking, moved __msg_: main/__Msg_Lookup_) -> None {
   switch#1 read __msg_ {
     arm#0 (arm 0) {
       unpack#2 (key: Str, out: Reply<Str>) = __msg_ as variant 0
       obligation gain [out]
       obligation release [out]
-      handler_call lookup@Lookup(read __handler_, !read key, !read out)
+      handler_call Lookup.lookup(read __handler_, !read key, !read out)
     }
   }
 }
 
-fn __dispatch_SlowLooking_Lookup_(lent_mut __handler_: SlowLooking@main, moved __msg_: __Msg_Lookup_@main) -> None {
+fn __dispatch_SlowLooking_Lookup_(lent_mut __handler_: main/SlowLooking, moved __msg_: main/__Msg_Lookup_) -> None {
   switch#1 read __msg_ {
     arm#0 (arm 0) {
       unpack#2 (key: Str, out: Reply<Str>) = __msg_ as variant 0
       obligation gain [out]
       obligation release [out]
-      handler_call lookup@Lookup(read __handler_, !read key, !read out)
+      handler_call Lookup.lookup(read __handler_, !read key, !read out)
     }
   }
 }
 
-fn __dispatch_priv_SlowLooking_(lent_mut __handler_: SlowLooking@main, moved __msg_: __Priv_SlowLooking_@main) -> None {
+fn __dispatch_priv_SlowLooking_(lent_mut __handler_: main/SlowLooking, moved __msg_: main/__Priv_SlowLooking_) -> None {
   switch#1 read __msg_ {
     arm#0 (arm 0) {
       unpack#2 (key: Str, out: Reply<Str>, fired: Fired) = __msg_ as variant 0
@@ -710,29 +710,29 @@ fn __dispatch_priv_SlowLooking_(lent_mut __handler_: SlowLooking@main, moved __m
   }
 }
 
-fn __dispatch_Scattering_Search_(lent_mut __handler_: Scattering@main, moved __msg_: __Msg_Search_@main) -> None {
+fn __dispatch_Scattering_Search_(lent_mut __handler_: main/Scattering, moved __msg_: main/__Msg_Search_) -> None {
   switch#1 read __msg_ {
     arm#0 (arm 0) {
       unpack#2 (word: Str, out: Reply<Int>) = __msg_ as variant 0
       obligation gain [out]
       obligation release [out]
-      handler_call query@Search(read __handler_, !read word, !read out)
+      handler_call Search.query(read __handler_, !read word, !read out)
     }
   }
 }
 
-fn __dispatch_Gathering_Gather_(lent_mut __handler_: Gathering@main, moved __msg_: __Msg_Gather_@main) -> None {
+fn __dispatch_Gathering_Gather_(lent_mut __handler_: main/Gathering, moved __msg_: main/__Msg_Gather_) -> None {
   switch#1 read __msg_ {
     arm#0 (arm 0) {
-      unpack#2 (word: Str, members: List<eff[Search@main]>, out: Reply<Int>) = __msg_ as variant 0
+      unpack#2 (word: Str, members: List<eff[main/Search]>, out: Reply<Int>) = __msg_ as variant 0
       obligation gain [out]
       obligation release [out]
-      handler_call scatter@Gather(read __handler_, !read word, !read members, !read out)
+      handler_call Gather.scatter(read __handler_, !read word, !read members, !read out)
     }
   }
 }
 
-fn __dispatch_priv_Gathering_(lent_mut __handler_: Gathering@main, moved __msg_: __Priv_Gathering_@main) -> None {
+fn __dispatch_priv_Gathering_(lent_mut __handler_: main/Gathering, moved __msg_: main/__Priv_Gathering_) -> None {
   switch#1 read __msg_ {
     arm#0 (arm 0) {
       unpack#2 (n: Int) = __msg_ as variant 0
@@ -741,29 +741,29 @@ fn __dispatch_priv_Gathering_(lent_mut __handler_: Gathering@main, moved __msg_:
   }
 }
 
-fn __dispatch_Hedging_Lookup_(lent_mut __handler_: Hedging@main, moved __msg_: __Msg_Lookup_@main) -> None {
+fn __dispatch_Hedging_Lookup_(lent_mut __handler_: main/Hedging, moved __msg_: main/__Msg_Lookup_) -> None {
   switch#1 read __msg_ {
     arm#0 (arm 0) {
       unpack#2 (key: Str, out: Reply<Str>) = __msg_ as variant 0
       obligation gain [out]
       obligation release [out]
-      handler_call lookup@Lookup(read __handler_, !read key, !read out)
+      handler_call Lookup.lookup(read __handler_, !read key, !read out)
     }
   }
 }
 
-fn __dispatch_Racing_Race_(lent_mut __handler_: Racing@main, moved __msg_: __Msg_Race_@main) -> None {
+fn __dispatch_Racing_Race_(lent_mut __handler_: main/Racing, moved __msg_: main/__Msg_Race_) -> None {
   switch#1 read __msg_ {
     arm#0 (arm 0) {
-      unpack#2 (key: Str, members: List<eff[Lookup@main]>, out: Reply<Str>) = __msg_ as variant 0
+      unpack#2 (key: Str, members: List<eff[main/Lookup]>, out: Reply<Str>) = __msg_ as variant 0
       obligation gain [out]
       obligation release [out]
-      handler_call race@Race(read __handler_, !read key, !read members, !read out)
+      handler_call Race.race(read __handler_, !read key, !read members, !read out)
     }
   }
 }
 
-fn __dispatch_priv_Racing_(lent_mut __handler_: Racing@main, moved __msg_: __Priv_Racing_@main) -> None {
+fn __dispatch_priv_Racing_(lent_mut __handler_: main/Racing, moved __msg_: main/__Priv_Racing_) -> None {
   switch#1 read __msg_ {
     arm#0 (arm 0) {
       unpack#2 (answer: Str) = __msg_ as variant 0
@@ -772,19 +772,19 @@ fn __dispatch_priv_Racing_(lent_mut __handler_: Racing@main, moved __msg_: __Pri
   }
 }
 
-fn __dispatch_Booting_Boot_(lent_mut __handler_: Booting@main, moved __msg_: __Msg_Boot_@main) -> None {
+fn __dispatch_Booting_Boot_(lent_mut __handler_: main/Booting, moved __msg_: main/__Msg_Boot_) -> None {
   switch#1 read __msg_ {
     arm#0 (arm 0) {
-      unpack#2 (done: Reply<eff[Sequencer@main]>) = __msg_ as variant 0
+      unpack#2 (done: Reply<eff[main/Sequencer]>) = __msg_ as variant 0
       obligation gain [done]
       obligation release [done]
-      handler_call boot@Boot(read __handler_, !read done)
+      handler_call Boot.boot(read __handler_, !read done)
     }
     arm#1 (arm 1) {
       unpack#3 (done: Reply<Bool>) = __msg_ as variant 1
       obligation gain [done]
       obligation release [done]
-      handler_call stop@Boot(read __handler_, !read done)
+      handler_call Boot.stop(read __handler_, !read done)
     }
   }
 }

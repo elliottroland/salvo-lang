@@ -1188,7 +1188,7 @@ the bundle pattern of [Implicit parameters](Implicit-Parameters.md), applied
 to positions.
 
 ```salvo
-// std.core.list
+// std/core/list
 fns Get<C, L, T> {
     fn get(c: C, l: L) -> (T in c)?
 }
@@ -2081,7 +2081,7 @@ element, and the rules on this page carry over unchanged:
 ### Algorithms over slices
 
 Because a slice is an array, a function written over `Array<T>` serves a
-whole array, a slice of one, a list (through `slice(xs)`, which costs
+whole array, a slice of one, a list (through `slice_all(xs)`, which costs
 nothing) and a slice of a list alike. A plain `Mut Array<T>` parameter
 borrows any of them for the call. That is the shape to write a sequence
 algorithm in, and the standard library's own
@@ -2111,7 +2111,7 @@ if b is Disjoint(a) {          // false here: they share xs[2]
 A function that builds two slices it *knows* are disjoint does not make
 the caller test it. [`split_at`](../../lib/std/core/array.sv#fn-split_at)
 answers a struct whose type **states** the claim, and the function proves
-it before building the value. This is how `std.core.array` declares them:
+it before building the value. This is how `std/core/array` declares them:
 
 ```salvo
 struct Split<T>(a) {
@@ -2148,7 +2148,7 @@ fn merge_sort(xs: Mut Array<Int>) -> None {
     merge(xs, mid)
 }
 
-merge_sort(slice(scores))                               // the whole list, as a slice
+merge_sort(slice_all(scores))                             // the whole list, as a slice
 ```
 
 ### Your own slices

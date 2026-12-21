@@ -29,11 +29,11 @@ type Grouped = Good AnyABC | Bad Str
 type GoodBad = Good Int | Bad Str
 fn grouped(v: Grouped) [] -> Int { return 3 }
 fn pick(v: A | B | C) [] -> Int { return 4 }
-fn pick(v: Str) [] -> Int { return 5 }
+fn Str.pick(v: Str) [] -> Int { return 5 }
 // Per-arm candidates do not make the widening a dispatch.
 fn spread(v: A | B | C) [] -> Int { return 6 }
-fn spread(v: A) [] -> Int { return 7 }
-fn spread(v: B) [] -> Int { return 8 }
+fn A.spread(v: A) [] -> Int { return 7 }
+fn B.spread(v: B) [] -> Int { return 8 }
 
 fn calls(u: A | B, o: Calls) [] -> Int => !o {
     // Inside the one ceiling, `A | B` is `A | B | C` already: no `::`, which is a legal no-op.
@@ -116,8 +116,8 @@ handler Sinking() for Sink {
         // [union-nominal] `AB` is a union of its own, which a send takes only
         // rebuilt as `AnyABC`.
         //~ error[call-resolve:no-overload]
-        take@self(v)
-        take@self(w ::)
+        self.take(v)
+        self.take(w ::)
     }
 }
 

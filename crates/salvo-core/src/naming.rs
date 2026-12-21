@@ -336,6 +336,14 @@ pub fn each_suffix(program: &Program, module: &ModulePath, type_name: &str) -> S
     out
 }
 
+/// [handler-member-ns] The identifier a handler member's written name makes
+/// in a generated enum or field: a flat `bump` stays `bump`, a method in an
+/// effect's namespace (`Counter.bump`) becomes `Counter_bump`, so two effects'
+/// members of one base name are two keys.
+pub fn handler_member_key(name: &str) -> String {
+    name.replace('.', "_")
+}
+
 /// [actor-types] A message variant's name, after the member: upper-camel,
 /// which both hosts accept without a warning.
 pub fn msg_variant_name(member: &str) -> String {

@@ -53,7 +53,7 @@ fn main() [use] {
     let doubled = map(xs, (n) -> n * 2)
     //~ emits: return (a + b)
     let sum = reduce(xs, 0, (a, b) -> a + b)
-    //~ emits: filter__List_Fn_(Unit, xs, fun(__leff0_: Unit, n: Int): Boolean {
+    //~ emits: salvo.std.core.seq.List_filter(Unit, xs, fun(__leff0_: Unit, n: Int): Boolean {
     let big = filter(xs, (n) -> n > 2)
     println("list: ${size(doubled)} ${sum} ${size(big)}")
     let named = map(xs, double)
@@ -63,7 +63,7 @@ fn main() [use] {
     // The generic overload for a pass subject gets the resolved `next` as
     // its implicit argument, adapted to take the call's pack first: the
     // spread is `?Next<It, T, [E]>` [effect-var].
-    //~ emits: salvo.std.core.seq.map__It_Fn_(Unit, salvo.std.core.array.iter(arr), fun(__leff0_: Unit, n: Int): Int {
+    //~ emits: salvo.std.core.seq.map(Unit, salvo.std.core.array.iter(arr), fun(__leff0_: Unit, n: Int): Int {
     //~ emits: fun(__fx0_: Unit, __a0_: salvo.std.core.array.ArrayIter<Int>): Int? {
     //~|         return salvo.std.core.array.next(__a0_)
     let arr_mapped = map(iter(arr), (n) -> n + 1)

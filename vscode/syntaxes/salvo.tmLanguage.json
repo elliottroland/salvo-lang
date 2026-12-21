@@ -8,6 +8,7 @@
     { "include": "#strings" },
     { "include": "#chars" },
     { "include": "#numbers" },
+    { "include": "#module-paths" },
     { "include": "#declarations" },
     { "include": "#keywords" },
     { "include": "#types" },
@@ -97,12 +98,32 @@
           },
           "patterns": [
             { "include": "#numbers" },
+            { "include": "#module-paths" },
             { "include": "#keywords" },
             { "include": "#types" },
             { "include": "#functions" },
             { "include": "#operators" },
             { "include": "#identifiers" }
           ]
+        }
+      ]
+    },
+    "module-paths": {
+      "patterns": [
+        {
+          "comment": "[path-slash] a module before a `/`: `seq` in `seq/map`, `std`, `core` and `list` in `std/core/list/size`",
+          "name": "entity.name.namespace.salvo",
+          "match": "\\b[a-z_][A-Za-z0-9_]*(?=/(?:[A-Za-z_]|[\\s)\\],}]|$))"
+        },
+        {
+          "comment": "[path-slash] the `/` between a module and what follows it, touching both",
+          "name": "punctuation.separator.namespace.salvo",
+          "match": "(?<=[A-Za-z0-9_])/(?=[A-Za-z_]|[\\s)\\],}]|$)"
+        },
+        {
+          "comment": "[path-slash] a leading `/`: this module's own top level, `/cmp`, `/Person.cmp`",
+          "name": "keyword.operator.own-module.salvo",
+          "match": "(?<![A-Za-z0-9_)\\]\"'}])/(?=[A-Za-z_])"
         }
       ]
     },
@@ -145,7 +166,7 @@
         {
           "comment": "[comptime-fields] `type:` is a field name (`Field.type` in std.core.comptime), not the keyword; [type-query] [type-assert] `type?(` and `type!(` are the compiler forms",
           "name": "keyword.declaration.salvo",
-          "match": "\\b(fn|let|struct|qualifier|effect|handler|fns|type|intrinsic|platform|import|provenance|refn|rename|state|const)\\b(?!\\s*:|[?!]\\()"
+          "match": "\\b(fn|let|struct|qualifier|effect|handler|fns|type|intrinsic|platform|import|provenance|refn|state|const)\\b(?!\\s*:|[?!]\\()"
         },
         {
           "name": "keyword.other.salvo",
@@ -154,7 +175,7 @@
         {
           "comment": "the export modifier — a keyword by position, not a reserved word",
           "name": "keyword.declaration.salvo",
-          "match": "\\bexport(?=\\s+(fn|struct|effect|effects|handler|qualifier|type|fns|intrinsic|linear|platform|provenance|actor|iter|send|comptime|noremote|threadsafe|iterable|namespace|over)\\b)"
+          "match": "\\bexport(?=\\s+(fn|struct|effect|effects|handler|qualifier|type|fns|intrinsic|linear|platform|provenance|actor|iter|send|constructor|comptime|noremote|threadsafe|iterable|namespace|over)\\b)"
         },
         {
           "comment": "the actor-effect modifier — a keyword by position, not a reserved word",
@@ -220,6 +241,11 @@
           "comment": "the threadsafe-platform modifier — a keyword by position, not a reserved word",
           "name": "keyword.declaration.salvo",
           "match": "\\bthreadsafe(?=\\s+platform\\b)"
+        },
+        {
+          "comment": "the constructor modifier — a keyword by position, not a reserved word",
+          "name": "keyword.declaration.salvo",
+          "match": "\\bconstructor(?=\\s+fn\\b)"
         },
         {
           "comment": "the iterable-platform modifier — a keyword by position, not a reserved word",
@@ -333,6 +359,15 @@
     },
     "declarations": {
       "patterns": [
+        {
+          "comment": "[fn-dotted-head] fn Idx.get — the namespaces of a dotted head, then the declared function name",
+          "match": "\\b(fn)\\s+((?:[A-Z][A-Za-z0-9_]*\\.)+)([a-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.function.salvo" },
+            "2": { "name": "entity.name.type.salvo" },
+            "3": { "name": "entity.name.function.salvo" }
+          }
+        },
         {
           "comment": "fn name — the declared function name",
           "match": "\\b(fn)\\s+([a-z_][A-Za-z0-9_]*)",

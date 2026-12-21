@@ -386,10 +386,6 @@ impl<'p> Symbols<'p> {
                 match item {
                     Item::Fn(f) if f.intrinsic => symbols.intrinsic_fns.entry(&f.name.name).or_default().push(f),
                     Item::Fn(_) => {}
-                    // [fn-rename] A rename introduces no declaration: it is a
-                    // scope-local name for one that already exists, and it is
-                    // erased before emission.
-                    Item::Rename(_) => {}
                     // [mod-namespace] Flattened away before symbol collection.
                     Item::Namespace(_) => {}
                     Item::Struct(s) => {
@@ -496,8 +492,6 @@ fn unit_struct(name: &salvo_syntax::ast::Ident, exported: bool, span: salvo_synt
         obligations: Vec::new(),
         auto_qualifiers: Vec::new(),
         fields: Vec::new(),
-        fns: Vec::new(),
-        refns: Vec::new(),
         linear: false,
         opaque: false,
         noremote: false,

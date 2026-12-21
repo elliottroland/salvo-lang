@@ -313,9 +313,9 @@ handler Formal for Greeter {
     fn greet(name: Str) -> Str => name { return "formal" }
 }
 
-handler Loud [Greeter] for Greeter {
+handler Loud [inner: Greeter] for Greeter {
     fn greet(name: Str) -> Str => name {
-        return greet(name)
+        return inner.greet(name)
     }
 }
 
@@ -329,8 +329,8 @@ fn a_with_clause_may_override_the_self_dep() [use] {
 // [effect-with-clause] An item the handler does not depend on is a mistake,
 // and a clause item with dependencies *of its own* has no scope to resolve
 // them: both named where they are written.
-handler Watching [Beacon] for Beacon {
-    fn shine() -> Int { return shine() }
+handler Watching [inner: Beacon] for Beacon {
+    fn shine() -> Int { return inner.shine() }
 }
 
 fn a_with_clause_refuses_a_useless_or_dependent_item() [use] {

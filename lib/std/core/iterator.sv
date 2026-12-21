@@ -65,7 +65,7 @@
 // **Advanced in place.** An iterator held in a variable keeps the position a
 // loop reached, so a function can read part of it and leave the rest for
 // someone else. The functions that take iterators, such as `map`, `filter`
-// and the lazy `mapping` and `taking`, are in [std.core.seq].
+// and the lazy `mapping` and `taking`, are in [std/core/seq/].
 // @compilerrules [iter-protocol, iter-fn, mod-used-only]
 
 // What an iterator is: a type `It` with a `next` that advances it and

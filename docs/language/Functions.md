@@ -38,8 +38,10 @@ Three things will look new to a Rust, Kotlin or Java programmer:
   [Deductions and ownership](Deductions-and-Ownership.md).
 * **`xs.size()` is a function call**, not a method call: the value before
   the dot is the first argument ([Dot calls](#dot-calls)).
-* **A name may mean several functions.** Functions overload by argument
-  type, and a call picks the most specific one by a rule that reports an
+* **A written name may reach several functions.** Every function has one full
+  name (its module, its namespace and its own name), and functions in
+  different namespaces or modules share a base name freely. A call that writes
+  the bare name picks the most specific of them by a rule that reports an
   error instead of guessing ([Overload resolution](#overload-resolution)).
 
 A function can also have [default parameter values](#default-parameter-values)
@@ -61,6 +63,17 @@ fn function_name<generic_param1, generic_param2, ...>(arg1: type1, arg2: type2, 
 The `generic_param`s declare generics, which can be used throughout the rest
 of the signature. The effect list and the deduction clause are both
 optional.
+
+The name may carry a namespace: `fn List.get(list: List<T>, i: Int) …` is the
+function `get` in the namespace `List`, and `fn IntBuffer.Idx.get(…)` the one in
+`Idx` inside `IntBuffer` ([Names and modules](Names-and-Modules.md#namespaces)).
+The first segment is a type, a qualifier or an effect: a function about a type
+is written at the top of the module with the type's name as its head
+(`fn Json.to_str(json: Json) -> Str`), never inside the type's body, which holds
+a struct's fields, a named union's arms and obligations, and a qualifier's
+`qualifies`. It is an ordinary function, called bare, by dot notation
+(`json.to_str()`) or by its full name, and it travels with the type when the
+type is imported.
 
 The parameter list touches the function's name (or its generics' `>`), and
 a call's arguments touch what is called, as in most languages: `fn
@@ -147,11 +160,11 @@ fn h(x: Int) -> Int {        // warns: every path calls `h` before it can return
   a `Never` first silences it, and a loop may not run.
 - **What is not counted**: a call the compiler already knows is unreachable
   (after a `return` or a loop that never ends), a call inside a lambda, a
-  send (`tick@self(n)` is a message for later), and an `iter fn` calling
+  send (`self.tick(n)` is a message for later), and an `iter fn` calling
   itself, which only builds an iterator.
 
-A template that calls itself with `name@[site canbe self]` reaches the stamp
-the same way, and gets the same warning; a plain `name@[site]` call never
+A template that calls itself with `[site canbe self]/name` reaches the stamp
+the same way, and gets the same warning; a plain `[site]/name` call never
 reaches the function being stamped
 ([Compile-time functions](Compile-Time-Functions.md#by-stamping)).
 
@@ -312,20 +325,23 @@ system, and they reach into type declarations and qualifiers too:
 
 ## Overload resolution
 
-Salvo overloads by argument type, so a name may mean several functions.
-Which one a call means is decided by one rule in three steps. The rule is
-designed to be *predictable*: where it cannot decide, it reports an error
-instead of guessing, and you always have a way to say what you meant.
+A function's full name is unique ([One function per full name](#one-function-per-full-name)),
+but a call writes only as much of it as it likes, so a written name such as
+`area` or `size` may reach several functions: `Circle.area` and `Square.area`,
+std's `List.size` and a `size` of your own. Which one a call means is decided
+by one rule in three steps. The rule is designed to be *predictable*: where it
+cannot decide, it reports an error instead of guessing, and you always have a
+way to say what you meant.
 
 **1. The most specific *scope* wins.** Functions reach a call site from ever
 more specific places:
 
 ```text
 core                    // implicitly visible, least specific
-explicit imports        // `import lib.describe`
+explicit imports        // `import lib/describe`
 this module's own declarations
 the function's own scope    // fn-typed parameters, locals, implicit parameters, effect members
-inner scopes                // a `rename` in a block, a local in a block
+inner scopes                // a local in a block
 ```
 
 Scope decides what is *visible*, not what a call means. Every overload that
@@ -339,15 +355,15 @@ fn size<T>(list: List<T>) -> Int => list {
 }
 
 size(List(1, 2, 3))          // error: ambiguous, two `size`s fit
-size@main(List(1, 2, 3))     // 99: yours
-size@core.list(List(1, 2))   // 2: std's
+main/size(List(1, 2, 3))     // 99: yours
+core/list/size(List(1, 2))   // 2: std's
 size("abcd")                 // 4: core's, the only one that fits
 ```
 
 If you mean to work with your own overload throughout a module, take it out
-of the shared name: `rename fn size2 = size(list: List<T>)`, or `import …
-as` for an imported one. Both leave the calls selector-free, which is the
-point.
+of the shared name: declare it under a name of its own or in a namespace
+(`fn Lists.size`), or `import … as` for an imported one. Both leave the
+calls free of a module path, which is the point.
 
 A local variable is different: it is not an overload but a value, so it
 hides every function of that name outright, and `@` is how you reach one
@@ -380,93 +396,114 @@ A candidate wins only by being at least as specific in *every* argument and
 more specific in at least one. Nothing else takes part (not effects, not
 deductions, not implicit parameters), except the return type among
 overloads whose parameters are identical
-([Overloading by return type](#overloading-by-return-type)).
+([Return types across namespaces](#return-types-across-namespaces)).
 
 **3. No single winner is an error.** Two candidates that each win one
 argument, such as `mix<T>(a: T, b: Int)` against `mix<T>(a: Int, b: T)`
 called as `mix(1, 2)`, rank neither way, and neither do two that differ only
 in *which* qualifier they demand. The call is an error naming both
-candidates, never a coin flip. Two declarations with the same parameter
-*types* and the same return type are a duplicate rather than an overload
-set, reported where the second one is written.
+candidates by full name, never a coin flip. A free type variable is no
+exception: when two functions fit it equally well, the use is ambiguous and the
+error says to write the full name or annotate. 
 
-**One overload per union instance.** A subset of a named union's arms is
-that union at run time, so parameters that are the same union instance, or
-subsets of its arms, are the same parameter for overloading: of `f(n:
-Number)`, `f(n: Number.(Int | Long))` and `f(n: Number.Int)`, one may be
-declared in a module, and a second is the error `fn-overload:same-union`
-whatever it returns. With several parameters, a second declaration is
-refused when every position agrees, each being the same type or the same
-union instance. A payload is not its arm, so `f(n: Int)` beside `f(n:
-Number.Int)` is an overload set (a plain `Int` takes the first, a written
-`Number.Int` the second); so are a literal union beside its base (`f(s:
-"a" | "b")` and `f(s: Str)`) and two instances of one generic union
-(`f(b: Box<Int>)` and `f(b: Box<Str>)`). Optionals follow the same rule:
-`f(n: Int?)` beside `f(n: Option.Some Int)` is refused, `f(n: Int?)` beside
-`f(s: Str?)` is not. See [Unions](Unions.md#overloads-over-one-union).
+### One function per full name
+
+Two functions with one module, one namespace and one base name are an error,
+reported at the second and naming both, whatever their parameters and return
+types:
+
+```salvo
+fn describe(n: Int) -> Str { … }
+fn describe(s: Str) -> Str { … }     // error: two functions named `describe` in this module
+
+fn Int.describe(n: Int) -> Str { … }
+fn Str.describe(s: Str) -> Str { … } // fine: two namespaces, two full names
+```
+
+A declaration with the same parameter *types* and the same return type is the
+same function written twice, and is reported as a duplicate. The functions of
+an effect are in the effect's namespace, so an effect declares each member name
+once as well. A function that tests a claim lives in the claim's namespace, as
+the checked and the precise version of one operation do
+([Names and modules](Names-and-Modules.md#claim-namespaces)): `Even.label` beside
+`Small.label`, and a bare `label(n)` ranks them by the claims `n` carries.
+
+What the rule leaves alone is every name across namespaces and modules: the call
+is the ranked choice described above. Constructors and the functions a `by`
+clause stamps have rules of their own and are not reported twice.
 
 ### Saying which one you meant
 
-There are two ways, both compile-time only and both erased from the output.
+**Write more of the name.** A written name is a filter over the full names in
+scope ([Names and modules](Names-and-Modules.md#reaching-a-function)), and each
+segment written narrows it:
 
-**`@module` names the module whose overload you mean.** It overrides scope
+```salvo
+size(xs)                 // every visible function ending in `size`
+List.size(xs)            // only those in a namespace ending in `List`
+```
+
+Beside that there are two ways, both compile-time only and both erased from the
+output.
+
+**A module before the name says whose overload you mean.** It overrides scope
 precedence and reaches past a local of the same name:
 
 ```salvo
-size@core.list(xs)      // std's, though this module declares its own
-size@list(xs)           // the same: a module is named by any unambiguous suffix of its path
-size@main(xs)           // this module's, said explicitly (and no warning)
-xs.size@core.list()     // dot notation, since `@` attaches to the name
+core/list/size(xs)      // std's, though this module declares its own
+list/size(xs)           // the same: a module is named by any unambiguous suffix of its path
+main/size(xs)           // this module's, said explicitly (and no warning)
+/size(xs)               // this module's own top-level `size`, by a leading `/`
+xs.(core/list/size)()   // after a receiver, in parentheses
 ```
 
-The suffix rule holds for every module *selector* (`@module` and `by`), and
-a suffix that fits two modules (`@list` with a `std.core.list` and a
-`shop.list` in play) is refused, naming both; write more of the path. An
-`import` is not a selector: it says where a name comes from, and writes the
-whole path.
+The suffix rule holds wherever a module is named (`module/name` and `by`), and
+a suffix that fits two modules (`list/` with a `std/core/list` and a
+`shop/list` in play) is refused, naming both; write more of the path. An
+`import` writes the whole path: it says where a name comes from. See
+[Writing a name](Names-and-Modules.md#writing-a-name).
 
-**`rename` gives one overload a name of its own**, which is how an
+**A namespace gives one function a name of its own**, which is how an
 ambiguity is settled:
 
 ```salvo
-fn label(n: Even Int) -> Str => n { return "even" }
-fn label(n: Small Int) -> Str => n { return "small" }
+qualifier Even for Int {
+    fn qualifies(n: Int) -> Bool { return n % 2 == 0 }
+}
 
-rename fn label_small = label(n: Small Int)
+qualifier Small for Int {
+    fn qualifies(n: Int) -> Bool { return n < 10 }
+}
 
-label(n)         // the `Even` overload: the only one still called `label`
-label_small(n)   // the other one
+fn Even.label(n: Even Int) -> Str => n { return "even" }
+fn Small.label(n: Small Int) -> Str => n { return "small" }
+
+Even.label(n)    // the `Even` function
+Small.label(n)   // the other one
 ```
 
-A rename is not an alias: from that point on the renamed overload answers
-*only* to the new name. The parameter list repeats one overload's parameters
-exactly (same names, same types, type parameters positional) and may not
-mention effects, deductions or a return type, so a rename cannot single out
-one of a set of overloads that differ only in their return type. A rename at
-module level applies to the whole module; written inside a function or a
-block it applies from that line to the end of that scope, loops and lambdas
-included. It is not importable: taking an overload out of a shared name is
-the consumer's decision to make.
+A function declared in a namespace is called by its full name, which names it
+alone, whatever else is called `label`. A namespace is importable, so a consumer
+takes in the functions it wants ([Names and modules](Names-and-Modules.md#namespaces)).
 
-### Overloading by return type
+### Return types across namespaces
 
-Two overloads may also take the same parameters and differ only in what they
-return. The call is then chosen by where its result goes:
+Two functions in different namespaces may take the same parameters and differ
+only in what they return. The call is then chosen by where its result goes:
 
 ```salvo
-fn from_str(s: Str) -> Int? { … }
-fn from_str(s: Str) -> Bool? { … }
+fn Int.from_str(s: Str) -> Int? { … }
+fn Bool.from_str(s: Str) -> Bool? { … }
 
 let port: Int? = from_str("8080")       // the annotation chooses
 let on: Bool = from_str(text) ?: false  // so does the type the `?:` must produce
 ```
 
-Only overloads with identical parameters are chosen this way: a call its
-arguments already decide is never moved to another overload by its
+Only functions with identical parameters are chosen this way: a call its
+arguments already decide is never moved to another function by its
 annotation. Where nothing says which result is wanted (`let x =
-from_str(text)`), the call is an error asking for an annotation. Two such
-overloads may not return types one of which contains the other, such as
-`Int` and `Int?`.
+from_str(text)`), the call is an error asking for an annotation or a full name
+(`Int.from_str(text)`).
 
 ### Two places the same rule applies
 
@@ -475,19 +512,34 @@ position expects, by the call's rule: every visible overload that fits
 competes, wherever it came from, and the most specific signature wins.
 
 ```salvo
-fn tag(v: Int) -> Str => v { return "int" }
-fn tag(v: Str) -> Str => v { return "str" }
+fn Int.tag(v: Int) -> Str => v { return "int" }
+fn Str.tag(v: Str) -> Str => v { return "str" }
 
 fn apply(f: (Str) -> Str, s: Str) -> Str => f, s { return f(s) }
 
-apply(tag, "x")      // the `Str` overload: it is what `(Str) -> Str` needs
-let f = tag          // ERROR: nothing here says which `tag`; annotate, or rename
+apply(tag, "x")      // `Str.tag`: it is what `(Str) -> Str` needs
+let f = tag          // ERROR: nothing here says which `tag`; annotate, or write `Str.tag`
 ```
+
+Functions in namespaces compete the same way, under their base name, and a full
+name written as a value is one function:
+
+```salvo
+fn Int.kind(v: Int) -> Str => v { return "int" }
+fn Str.kind(v: Str) -> Str => v { return "str" }
+
+apply(kind, "x")     // `Str.kind`: it is what `(Str) -> Str` needs
+let g = kind         // ERROR: `Int.kind` and `Str.kind` both fit; write one, or annotate
+let h = Str.kind     // fine: one function, so no annotation
+```
+
+Where the position leaves a type variable free (`fn apply_any<T>(f: (T) -> Str)`
+called as `apply_any(kind)`), the same two fit and the use is the same error.
 
 So an imported `tag(v: Int)` beside a `tag<T>(v: T)` of your own wins by
 name exactly as `tag(1)` picks it, and a `tag(v: Int)` of your own beside
 the imported one is ambiguous by name as it is at a call: write
-`apply(tag@main, 1)` or `apply(tag@lib, 1)`, or rename one.
+`apply(main/tag, 1)` or `apply(lib/tag, 1)`, or give one a namespace.
 
 `f over P` at a call argument is not passing `f` by name: it stands
 for a lambda whose body is the call `f(…) over P`, so each part chooses its
@@ -497,7 +549,7 @@ function](Unions.md#passing-a-carved-function-f-over-p)).
 **Filling an implicit parameter** is the same query against a type rather
 than an argument list, so it follows the same rule: every visible overload
 that fits competes, the most specific signature wins, and no single winner
-is an error. A renamed overload no longer fills an implicit of its old name.
+is an error.
 
 ```salvo
 struct Foo { n: Int }

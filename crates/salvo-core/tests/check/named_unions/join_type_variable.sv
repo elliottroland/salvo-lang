@@ -168,7 +168,7 @@ fn main() -> None {
 //--- a_join_ranks_below_a_fit_without_one
 type IntOrStr = Int | Str
 
-fn which<T>(a: T, b: T) -> Int {
+fn IntOrStr.which<T>(a: T, b: T) -> Int {
     return 1
 }
 
@@ -184,7 +184,7 @@ fn main() -> None {
 //--- a_concrete_overload_beside_a_generic_one
 type IntOrStr = Int | Str
 
-fn both(a: IntOrStr, b: IntOrStr) -> Str {
+fn IntOrStr.both(a: IntOrStr, b: IntOrStr) -> Str {
     return "union"
 }
 
@@ -221,7 +221,7 @@ export fn theirs(c: Bool) -> Int {
 }
 
 // FILE: main.sv
-import lib
+import lib/
 
 type Mine = Int | Str
 
@@ -254,7 +254,7 @@ export fn inside(c: Bool) -> Int {
 }
 
 // FILE: main.sv
-import lib
+import lib/
 
 fn main() -> None {
     let c = true
@@ -280,16 +280,16 @@ export fn pick<T>(a: T, b: T, first: Bool) -> T {
 
 export comptime fn tag<T is Struct>(value: T) [] -> Int => value {
     let c = true
-    let _call = pick@deriv(1, "s", c)
+    let _call = deriv/pick(1, "s", c)
     type!(_call: Inner)
     let _if = if c { 1 } else { "s" }
     type!(_if: Inner)
     return 1
 }
 // FILE: main.sv
-import deriv
+import deriv/
 
-struct Point : Tagged<self> by deriv {
+struct Point : Tagged<self> by deriv/ {
     n: Int
 }
 
@@ -309,16 +309,16 @@ export fn pick<T>(a: T, b: T, first: Bool) -> T {
 
 export comptime fn tag<T is Struct>(value: T) [] -> Int => value {
     let c = true
-    let _call = pick@deriv(1, "s", c)
+    let _call = deriv/pick(1, "s", c)
     return 1
 }
 // FILE: main.sv
-import deriv
+import deriv/
 
 type Site = Int | Str
 
 //~ error[call-resolve:no-overload]
-struct Point : Tagged<self> by deriv {
+struct Point : Tagged<self> by deriv/ {
     n: Int
 }
 
@@ -377,7 +377,7 @@ fn main() -> None {
     let _gen2: G<Result<Int, A | B>> = G { v: r }
     //~ error[var-let-infer:annotation-mismatch]
     let _fail: Result<Int, A | B> = fail(c)
-    //~ error[call-resolve:no-overload]
+    //~ error[ctor-sugar:no-fit]
     let _list: List<Result<Int, A | B>> = List(ab(flag), r)
     //~ error[var-let-infer:annotation-mismatch]
     let _elvis: Result<Int, A | B> = ab(flag) ?: r

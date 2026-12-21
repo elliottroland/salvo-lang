@@ -3,7 +3,7 @@
 // Compile-and-run data ([test-run-data]), moved from the codegen tests.
 
 //--- a_hand_written_router
-import std.time
+import std/time/
 
 actor effect Resizer {
     send fn resize(name: Str, w: Int, out: Reply<Str>) => !name, !out
@@ -136,8 +136,8 @@ handler Registering() for Ordered Registry {
     send fn count(out: Reply<Int>) => !out { out.send(n) }
 }
 
-// Registers itself as it starts: `init` runs first, and `self@Worker` is
-// this actor's own address as its Worker face.
+// Registers itself as it starts: `init` runs first, and `self` is this
+// actor's own address.
 handler Working(registry: eff[Registry], who: Str) for Ordered Worker {
     mailbox { capacity: 8 }
     state {
@@ -145,7 +145,7 @@ handler Working(registry: eff[Registry], who: Str) for Ordered Worker {
     }
     init {
         started = 1
-        registry.register(self@Worker)
+        registry.register(self)
     }
     send fn work(out: Reply<Str>) => !out { out.send("${who} (started ${started})") }
 }
@@ -193,8 +193,8 @@ fn main() [use, spawn] {
 //= hello x since 42
 
 //--- an_actor_group_across_nodes
-import std.net
-import std.time
+import std/net/
+import std/time/
 
 actor effect Ping {
     send fn ping(out: Reply<Str>) => !out
@@ -235,7 +235,7 @@ fn main() [use, spawn] {
 
     use MemTransport(copy(a), copy(net))
     let pa = pool(1)
-    let _connected = connect(copy(a), copy(pa))
+    let _connected = connect_on(copy(a), copy(pa))
     let nodes_a = spawn StaticNodeGroup("demo", copy(all)) on pa
     let pings_a = actor_group<Ping>(nodes_a)
     pings_a.subscribe(spawn Noticing("a") on pa)
@@ -289,7 +289,7 @@ handler Reporting(counter: eff[Counter]) for Ordered Report {
         asked: Int = 0
     }
     send fn report(label: Str, out: Reply<Str>) {
-        twice@self(1)
+        self.twice(1)
         counter.total(replyto reported(label, out))
     }
     send fn twice(n: Int) => !n {
@@ -305,7 +305,7 @@ handler Reporting(counter: eff[Counter]) for Ordered Report {
 handler LoudReporting(counter: eff[Counter]) [Console] for Ordered Report {
     mailbox { capacity: 8 }
     send fn report(label: Str, out: Reply<Str>) {
-        note@self(copy(label))
+        self.note(copy(label))
         counter.total(replyto reported(label, out))
     }
     send fn note(label: Str) => !label {
@@ -335,8 +335,8 @@ fn main() [use, spawn] {
 //= third: 7
 
 //--- least_loaded_and_elected_routers
-import std.net
-import std.time
+import std/net/
+import std/time/
 
 actor effect Sequencer {
     send fn next(out: Reply<Str>) => !out
@@ -380,7 +380,7 @@ fn main() [use, spawn] {
     let net = spawn MemNetwork() on pool(1)
     use MemTransport(copy(a), copy(net))
     let pa = pool(1)
-    let _connected = connect(copy(a), copy(pa))
+    let _connected = connect_on(copy(a), copy(pa))
     let nodes = spawn StaticNodeGroup("ids", copy(all)) on pa
     let seq = actor_group<Sequencer>(nodes)
     spawn Sequencing("a") on pa in seq
@@ -408,15 +408,15 @@ fn main() [use, spawn] {
 //= b#1 b#2
 
 //--- a_sharded_router
-import std.net
-import std.net.shard
-import std.time
+import std/net/
+import std/net/shard/
+import std/time/
 
 actor effect Inventory {
     send fn reserve(ShardKey sku: Str, qty: Int, out: Reply<Str>) => !sku, !qty, !out
 }
 
-fn key(m: message[Inventory]) [] -> Long? => m by shard
+fn key(m: message[Inventory]) [] -> Long? => m by shard/
 
 handler Stocking(shard: Str) for Ordered Inventory {
     mailbox { capacity: 32 }
@@ -442,7 +442,7 @@ fn main() [use, spawn] {
     let net = spawn MemNetwork() on pool(1)
     use MemTransport(copy(a), copy(net))
     let p = pool(1)
-    let _connected = connect(copy(a), copy(p))
+    let _connected = connect_on(copy(a), copy(p))
     let nodes = spawn StaticNodeGroup("shop", List(copy(a))) on p
     let stock = actor_group<Inventory>(nodes)
     spawn Stocking("s1") on p in stock
@@ -459,8 +459,8 @@ fn main() [use, spawn] {
 //= s2 took pear (2 so far)
 
 //--- spawn_in_group
-import std.net
-import std.time
+import std/net/
+import std/time/
 
 actor effect Ping { send fn ping(out: Reply<Str>) => !out }
 actor effect Admin { send fn stop() }
@@ -481,7 +481,7 @@ fn main() [use, spawn] {
     let net = spawn MemNetwork() on pool(1)
     use MemTransport(copy(a), copy(net))
     let p = pool(1)
-    let _c = connect(copy(a), copy(p))
+    let _c = connect_on(copy(a), copy(p))
     let nodes = spawn StaticNodeGroup("demo", List(copy(a))) on p
     let pings = actor_group<Ping>(nodes)
     let one = spawn Pinging("one") on p in pings
@@ -503,7 +503,7 @@ fn main() [use, spawn] {
 // both the deadline and the reading.
 //--- the_coupling_postures
 
-import std.time
+import std/time/
 
 // Time as data: no effect, so nothing to fake.
 fn verdict(started: Tick, at: Tick, budget: Duration) [] -> Str {
@@ -581,7 +581,7 @@ fn main() [use, spawn] -> None {
 // [time-manual] Virtual time, in pure Salvo, through a two-face handler.
 //--- manual_time
 
-import std.time
+import std/time/
 
 actor effect Sleeper {
     send fn nap(wait: Duration, done: Reply<Str>) => !wait, !done

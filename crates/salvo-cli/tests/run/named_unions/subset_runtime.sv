@@ -97,7 +97,7 @@ fn main() [use] -> None {
 //--- a_subset_that_is_not_a_prefix_keeps_the_ceilings_positions
 // `Long | Double` sits at positions 1 and 2 of `Number`: into the ceiling and
 // back, through a join, a tuple, a list, the `else` of a test, and text.
-type Number = Int | Long | Double : ToStr<self> by auto
+type Number = Int | Long | Double : ToStr<self> by auto/
 
 fn describe(n: Number) -> Str {
     return when n {

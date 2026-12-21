@@ -38,8 +38,8 @@ fn unwrapped(n: Int) [] -> Int {
 // both arms hold a `Lines`.
 linear struct Lines { name: Str }
 
-fn spend<E canbe linear>(l: Result<Lines, E>.Ok Lines) [] -> Int => !l { return 1 }
-fn spend<T canbe linear>(l: Result<T, Lines>.Err Lines) [] -> Int => !l { return 2 }
+fn Result.spend<E canbe linear>(l: Result<Lines, E>.Ok Lines) [] -> Int => !l { return 1 }
+fn Lines.spend<T canbe linear>(l: Result<T, Lines>.Err Lines) [] -> Int => !l { return 2 }
 
 fn pick(r: Result<Lines, Lines>) [] -> Int => !r {
     if r is Ok {

@@ -25,7 +25,7 @@ impl crate::wire::__Wire_ for RangeIter {
     }
 }
 
-pub fn range__Int_Int_Int_(mut start: i32, mut end: i32, mut step: i32) -> crate::std_core_range::RangeIter {
+pub fn range(mut start: i32, mut end: i32, mut step: i32) -> crate::std_core_range::RangeIter {
     return crate::std_core_range::RangeIter { end: end, step: step, i: start };
 }
 
@@ -36,21 +36,6 @@ pub fn next(p: &mut crate::std_core_range::RangeIter) -> Option<i32> {
     };
     p.i = i32::wrapping_add(p.i, p.step);
     return Some(value);
-}
-
-pub fn range__Int_Int_(mut start: i32, mut end: i32) -> crate::std_core_range::RangeIter {
-    let mut step: i32 = if (start < end) {
-        1i32
-    } else if (start > end) {
-        i32::wrapping_neg(1i32)
-    } else {
-        0i32
-    };
-    return crate::std_core_range::range__Int_Int_Int_(start, end, step);
-}
-
-pub fn range__Int_(mut end: i32) -> crate::std_core_range::RangeIter {
-    return crate::std_core_range::range__Int_Int_(0i32, end);
 }
 
 pub fn InRange__Int_qualifies_(mut n: i32, mut lo: i32, mut hi: i32) -> bool {

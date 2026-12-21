@@ -9,8 +9,8 @@
 // not the package the emitted code qualifies through.
 
 //--- program_types_named_like_runtime_types
-import std.codec
-import std.throw
+import std/codec/
+import std/throw/
 
 struct Union2 { a: Int, b: Int }
 struct Union2Codec { name: Str }

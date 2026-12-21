@@ -16,12 +16,9 @@ export fn to_str(p: Pt) [] -> Str => p { return "pt" }
 export fn iter(p: Pt) [] -> Mut PtNext => p { return Mut PtNext { at: 0 } }
 export fn next(p: Mut PtNext) [] -> Int? => p: Mut { return None }
 
-// [op-unique-shape] Several overloads of one shape in the type's own file stay legal:
-// uniqueness is across files, and inside the file the author controls the
-// set.
+// [op-unique-shape] A generic type's rows, with their implicit parameters, in
+// the type's own file: accepted.
 // FILE: boxes.sv
 export struct Box<T> { value: T }
 export fn eq<T>(a: Box<T>, b: Box<T>, ?eq: (x: T, y: T) -> Bool) [] -> Bool => a, b { return eq(a.value, b.value) }
-export fn eq(a: Box<Int>, b: Box<Int>) [] -> Bool => a, b { return a.value == b.value }
 export fn to_str<T>(b: Box<T>, ?to_str: (x: T) -> Str) [] -> Str => b { return to_str(b.value) }
-export fn to_str(b: Box<Str>) [] -> Str => b { return b.value }

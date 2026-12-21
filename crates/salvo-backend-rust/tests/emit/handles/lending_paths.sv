@@ -134,7 +134,7 @@ fn main() [use] {
     use StdConsole()
     let es: List<Mut Entity> = List(Mut Entity { hp: 5 }, Mut Entity { hp: 7 })
     //~ emits: &mut |mut c, mut k| -> Option<usize> {
-    //~|         crate::std_core_list::get_platform_::<_, crate::seq::Owned>(c, k)
+    //~|         crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(c, k)
     //~|
     bump_at(es, 1, (c: List<Mut Entity>, k: Int) -> get(c, k))
     println("${(get(es, 0) ?: unreachable!()).hp} ${(get(es, 1) ?: unreachable!()).hp}")
@@ -160,7 +160,7 @@ fn heal_at<L>(c: List<Mut Entity>, l: L, ?Get<List<Mut Entity>, L, Mut Entity>) 
 fn main() [use] {
     use StdConsole()
     let es: List<Mut Entity> = List(Mut Entity { hp: 5 }, Mut Entity { hp: 7 })
-    //~ emits: crate::std_core_list::get_platform_::<_, crate::seq::Owned>(__a0_, *__a1_)
+    //~ emits: crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(__a0_, *__a1_)
     heal_at(es, 1)
     println("${(get(es, 0) ?: unreachable!()).hp} ${(get(es, 1) ?: unreachable!()).hp}")
 }
@@ -391,12 +391,12 @@ export fn main() [use] -> None {
     // Each write through an element strips the indices' `Idx(xs)`, so each
     // step proves them again; `update` preserves them.
     if i is Idx(xs) {
-        //~ emits: let __h1__: usize = crate::std_core_list::get::<_, crate::seq::Owned>(&xs, i);
+        //~ emits: let __h1__: usize = crate::std_core_list::Idx_get::<_, crate::seq::Owned>(&xs, i);
         let a = get(xs, i)
         a.hp = a.hp + 5
     }
     if j is Idx(xs) {
-        //~ emits: crate::bump({ let __l2__ = crate::std_core_list::get::<_, crate::seq::Owned>(&xs, j); &mut xs[__l2__] });
+        //~ emits: crate::bump({ let __l2__ = crate::std_core_list::Idx_get::<_, crate::seq::Owned>(&xs, j); &mut xs[__l2__] });
         bump(get(xs, j))
     }
     if i is Idx(xs) {
@@ -405,10 +405,10 @@ export fn main() [use] -> None {
     if i is Idx(xs) {
         if j is Idx(xs) {
             // `update` materializes the total handle with no `Option` match.
-            //~ emits(std/core/list.rs): f(e_, crate::lent::LentMutAt::lend_mut(&mut *{ let __l1__ = crate::std_core_list::get::<_, crate::seq::Owned>(&*list, index); &mut list[__l1__] }));
+            //~ emits(std/core/list.rs): f(e_, crate::lent::LentMutAt::lend_mut(&mut *{ let __l1__ = crate::std_core_list::Idx_get::<_, crate::seq::Owned>(&*list, index); &mut list[__l1__] }));
             update(xs, i, (e: Mut E) -> { e.hp = e.hp * 2 })
             let p = get(xs, i)
-            //~ emits: let __h8__: usize = crate::std_core_list::get::<_, crate::seq::Owned>(&xs, j);
+            //~ emits: let __h8__: usize = crate::std_core_list::Idx_get::<_, crate::seq::Owned>(&xs, j);
             let q = get(xs, j)
             if q is Disjoint(p) {
                 //~ emits: crate::seq::salvo_pair_mut(&mut xs[..], __h7__, __h8__)
@@ -438,7 +438,7 @@ struct League canbe Mut {
 
 // A custom container's own accessor: the handle's path runs through a map
 // slot, or through a field.
-fn get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
+fn League.get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
     if n < 0 {
         return get(l.bench, -n - 1)
     }
@@ -474,7 +474,7 @@ struct Cell canbe Mut { v: Int }
 struct Inner canbe Mut { c: List<Mut Cell> }
 struct Outer canbe Mut { tag: Str, b: Inner }
 
-fn get(a: Outer, index: Int) [] -> (Mut Cell in a)? => a, index {
+fn Outer.get(a: Outer, index: Int) [] -> (Mut Cell in a)? => a, index {
     return get(a.b.c, index)
 }
 

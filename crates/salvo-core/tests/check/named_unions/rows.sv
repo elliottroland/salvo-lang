@@ -251,7 +251,7 @@ fn zero(b: Box<>) [] -> Int => b {
 
 //--- an_empty_throw_is_an_error
 // A function that throws nothing declares no `Throw`.
-import std.throw.Throw
+import std/throw/Throw
 
 //~ error[throw-row:empty]
 fn quiet() [Throw<>] -> Int {

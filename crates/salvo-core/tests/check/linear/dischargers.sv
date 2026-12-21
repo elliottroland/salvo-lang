@@ -110,9 +110,8 @@ fn a_leak_names_the_member_as_the_discharge() [Sink] -> Int {
     return peek(t)
 }
 
-// [linear-group] An **overloaded** consuming member gives each of its bodies
-// its *own* contract: `close(InStream)` ends an `InStream`, not an
-// `OutStream` — the fs shape exactly [effect-member-overload].
+// [linear-group] Each consuming member gives its body its *own* contract:
+// `close_in(InStream)` ends an `InStream`, not an `OutStream` — the fs shape.
 linear struct InStream {
     handle: Int
 }
@@ -122,17 +121,17 @@ linear struct OutStream {
 }
 
 effect Fs {
-    fn close(s: InStream) -> Str => !s
-    fn close(s: OutStream) -> Str => !s
+    fn close_in(s: InStream) -> Str => !s
+    fn close_out(s: OutStream) -> Str => !s
 }
 
 handler MemFs for Fs {
-    fn close(s: InStream) -> Str => !s {
+    fn close_in(s: InStream) -> Str => !s {
         //~ error[ir-linear-check:leak-at-exit]
         let _other = OutStream { handle: 9 }
         return "in"
     }
-    fn close(s: OutStream) -> Str => !s {
+    fn close_out(s: OutStream) -> Str => !s {
         return "out"
     }
 }
@@ -140,8 +139,8 @@ handler MemFs for Fs {
 // FILE: fake.sv
 // [linear-group] The handler may live anywhere — a test double in another
 // module discharges too, because discharger status is the *member's*.
-import main.Sink
-import main.Token
+import main/Sink
+import main/Token
 
 handler Fake for Sink {
     fn close(t: Token) -> Str => !t {
@@ -164,7 +163,7 @@ export fn close(t: Ticket) -> None => !t {
 }
 
 // FILE: office.sv
-import ticket.Ticket
+import ticket/Ticket
 
 effect Desk {
     fn take(t: Ticket) -> None => !t

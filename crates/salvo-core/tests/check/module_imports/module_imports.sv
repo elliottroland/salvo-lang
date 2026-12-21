@@ -29,7 +29,7 @@ export fn millis(n: Long) [] -> Interval {
 }
 
 // FILE: main.sv
-import chrono
+import chrono/
 
 fn use_it() [Ticking] -> Interval {
     let now = tick()
@@ -54,7 +54,7 @@ export fn seconds(n: Int) [] -> Int {
 
 // FILE: main.sv
 //~ error[mod-import-module:path-prefix]
-import chrono
+import chrono/
 
 fn f() [] -> Int {
     //~ error[call-resolve:unknown-fn]
@@ -76,8 +76,8 @@ export fn seconds(n: Int) [] -> Int {
 }
 
 // FILE: main.sv
-import chrono.types
-import chrono.clock
+import chrono/types/
+import chrono/clock/
 
 fn f() [] -> Interval {
     return Interval {nanos: seconds(2)}
@@ -94,7 +94,7 @@ export struct Interval {
 }
 
 // FILE: main.sv
-import chrono
+import chrono/
 
 struct Interval {
     label: Str
@@ -120,8 +120,8 @@ export struct Interval {
 }
 
 // FILE: main.sv
-import chrono
-import other.Interval
+import chrono/
+import other/Interval
 
 fn f() [] -> Interval {
     return Interval {label: "b"}
@@ -143,9 +143,9 @@ export struct Interval {
 }
 
 // FILE: main.sv
-import chrono
+import chrono/
 //~ warning[mod-import-module:two-bulk-imports]
-import other
+import other/
 
 fn f() [] -> Long {
     return 1
@@ -163,7 +163,7 @@ export fn label(n: Int) [] -> Str {
 }
 
 // FILE: main.sv
-import chrono
+import chrono/
 
 fn label(n: Int) [] -> Str {
     return "mine"
@@ -175,11 +175,11 @@ fn pick() [] -> Str {
 }
 
 fn pick_mine() [] -> Str {
-    return label@main(1)
+    return main/label(1)
 }
 
 fn pick_theirs() [] -> Str {
-    return label@chrono(1)
+    return chrono/label(1)
 }
 
 //--- a module import has no alias
@@ -193,7 +193,7 @@ export struct Interval {
 
 // FILE: main.sv
 //~ error[mod-import-module:alias]
-import chrono as t
+import chrono/ as t
 
 fn f() [] -> Long {
     return 1
@@ -204,7 +204,7 @@ fn f() [] -> Long {
 // saying so is better than adding every core name at a second rung (which
 // would double every core overload).
 //~ warning[mod-visibility:redundant-import]
-import std.core
+import std/core/
 
 fn f() [] -> Long {
     return 1
@@ -222,7 +222,7 @@ export struct Interval {
 
 // FILE: main.sv
 //~ error[mod-import-module:unknown-module]
-import chrnoo
+import chrnoo/
 
 fn f() [] -> Long {
     return 1
@@ -230,7 +230,7 @@ fn f() [] -> Long {
 
 //--- the name form is unaffected
 // [mod-import-module] The name form still works, and still takes precedence
-// as a *reading*: `import chrono.Interval` is one name, not the module —
+// as a *reading*: `import chrono/Interval` is one name, not the module —
 // and it brings *only* that name: `Hidden` stays invisible (std.core has
 // a qualifier `Other`, the old tests' name).
 
@@ -244,7 +244,7 @@ export struct Hidden {
 }
 
 // FILE: main.sv
-import chrono.Interval
+import chrono/Interval
 
 fn f() [] -> Interval {
     return Interval {nanos: 1}

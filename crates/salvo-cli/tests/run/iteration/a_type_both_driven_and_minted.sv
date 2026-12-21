@@ -14,7 +14,7 @@ struct Count canbe Mut {
     left: Int
 }
 
-fn next(l: Mut Letters) -> Str? => l: Mut {
+fn Letters.next(l: Mut Letters) -> Str? => l: Mut {
     if l.at >= 2 {
         return None
     }
@@ -26,7 +26,7 @@ fn iter(l: Letters) -> Mut Count => l {
     return Mut Count { left: 3 }
 }
 
-fn next(c: Mut Count) -> Int? => c: Mut {
+fn Count.next(c: Mut Count) -> Int? => c: Mut {
     if c.left == 0 {
         return None
     }

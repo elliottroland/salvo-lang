@@ -141,11 +141,9 @@ pub fn lower(module: &mut Module) -> Vec<Diagnostic> {
 fn fns_mut(item: &mut Item) -> Vec<&mut FnDecl> {
     match item {
         Item::Fn(f) => vec![f],
-        Item::Struct(s) => s.fns.iter_mut().collect(),
-        Item::Type(t) => t.fns.iter_mut().collect(),
         Item::Effect(e) => e.fns.iter_mut().collect(),
         Item::Handler(h) => h.fns.iter_mut().chain(h.init.iter_mut()).collect(),
-        Item::Qualifier(q) => q.fns.iter_mut().collect(),
+        Item::Qualifier(q) => q.qualifies.iter_mut().collect(),
         Item::Fns(g) => g.fns.iter_mut().collect(),
         _ => Vec::new(),
     }

@@ -2,11 +2,11 @@
 // What the stamped copies print is the run data's
 // (crates/salvo-cli/tests/run/comptime/tuples.sv).
 
-fn show(s: Str) [] -> Str {
+fn Str.show(s: Str) [] -> Str {
     return "'${s}'"
 }
 
-fn show(n: Int) [] -> Str {
+fn Int.show(n: Int) [] -> Str {
     return "${n}"
 }
 
@@ -17,21 +17,21 @@ comptime fn show<T is Tuple>(t: T) [] -> Str => t {
     let out: Mut Str = Mut Str("(")
     [for index in T.indices] {
         [if !index.first] {
-            append@string(out, ", ")
+            string/append(out, ", ")
         }
         let x: [index.type] = t.[index]
         [when index.type.kind] {
-            is Struct { append@string(out, "?") }
-            is Union { append@string(out, "?") }
-            is Tuple { append@string(out, show@[site](x)) }
-            is FnType { append@string(out, "?") }
-            is Opaque { append@string(out, show@[site](x)) }
+            is Struct { string/append(out, "?") }
+            is Union { string/append(out, "?") }
+            is Tuple { string/append(out, [site]/show(x)) }
+            is FnType { string/append(out, "?") }
+            is Opaque { string/append(out, [site]/show(x)) }
         }
         [if index.index == 1 && index.type is Int] {
-            append@string(out, "!")
+            string/append(out, "!")
         }
     }
-    append@string(out, ")")
+    string/append(out, ")")
     return out
 }
 
@@ -206,7 +206,7 @@ comptime fn show<T is Tuple>(t: T) [] -> Str => t {
     let out: Mut Str = Mut Str("")
     [for index in T.indices] {
         [when index.type.kind] {
-            is Opaque { append@string(out, show@[site](t.[index])) }
+            is Opaque { string/append(out, [site]/show(t.[index])) }
             is Struct {}
             is Union {}
             is Tuple {}
@@ -236,7 +236,7 @@ fn uses() [] -> Str {
 comptime fn show<T is Tuple>(t: T) [] -> Str => t {
     let out: Mut Str = Mut Str("")
     [for index in T.indices] {
-        append@string(out, show@[site](t.[index]))
+        string/append(out, [site]/show(t.[index]))
     }
     return out
 }

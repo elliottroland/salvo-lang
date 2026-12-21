@@ -129,8 +129,8 @@ Two companions have different jobs:
 * **The standard library's own documentation**, a page per module, written
   from the doc comments in `lib/std`: what each type and function does, with
   examples. The pages below link into it, for example
-  [`std.core.list`](../../lib/std/core/list.sv) or
-  [`std.core.actor`](../../lib/std/core/actor.sv).
+  [`std/core/list`](../../lib/std/core/list.sv) or
+  [`std/core/actor`](../../lib/std/core/actor.sv).
 * **`LANGUAGE_SPEC.md`**, at the repository's root: the same features as
   short *labeled rules* (`[qual-erasure]`, `[deduce-syntax]`), plus the
   compiler decisions under each. It is written for whoever changes the
@@ -165,7 +165,7 @@ Start at the top; each page stands on its own, so jumping in is fine too.
 | [Lambdas and Variadics](Lambdas-and-Variadics.md) | function values, effect variables and variadic arguments |
 | [Iteration](Iteration.md) | using `for` and the sequence functions: eager `map`/`filter`/`reduce`, lazy adaptors, combinators over `Next` |
 | [Iterators](Iterators.md) | how `for` really works: the protocol, writing an iterator struct or an `iter fn`, sources |
-| [Comparison and Hashing](Comparison-and-Hashing.md) | equality, ordering and hashing as declared capabilities, and `by auto` |
+| [Comparison and Hashing](Comparison-and-Hashing.md) | equality, ordering and hashing as declared capabilities, and `by auto/` |
 | [Compile-Time Functions](Compile-Time-Functions.md) | `comptime fn` and `by`: the structural implementations written once, over the fields of any struct or the arms of any union |
 
 ### Guarantees
@@ -177,7 +177,7 @@ Start at the top; each page stands on its own, so jumping in is fine too.
 | [Linear Types](Linear-Types.md) | values that must be used |
 | [Throwing](Throwing.md) | leaving early with a message, and `try` |
 | [Effects and Handlers](Effects-and-Handlers.md) | capabilities, `use`, dependencies, interception, monitors, mixed handlers |
-| [Command-line tools](Command-Line.md) | a struct as a command line (`FromArgs<self> by args`), and the raw arguments, exit status and environment |
+| [Command-line tools](Command-Line.md) | a struct as a command line (`FromArgs<self> by args/`), and the raw arguments, exit status and environment |
 | [Concurrency](Concurrency.md) | actors, tasks, pools and waiting, on one machine and across several |
 
 ### The surrounding world
@@ -185,6 +185,7 @@ Start at the top; each page stands on its own, so jumping in is fine too.
 | Page | What it covers |
 |---|---|
 | [Modules](Modules.md) | files as modules, `export`, `import`, namespaces, and documentation comments |
+| [Names and modules](Names-and-Modules.md) | full names (`shop.Person.cmp`), namespaces, reaching a function by any trailing part of its name, claim namespaces |
 | [The Manifest](Manifest.md) | `salvo.toml`: projects, build settings, dependencies, host libraries, and every valid option |
 | [Formatting](Formatting.md) | `salvo fmt` and the editor's formatting: the layout, what is kept as written, and the import order |
 | [Testing](Testing.md) | `test` declarations, where they live, assertions, actor tests, and checking a type when compiling with `type!` |

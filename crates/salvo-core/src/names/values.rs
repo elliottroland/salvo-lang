@@ -91,11 +91,11 @@ pub(super) struct Binder<'b, 'p> {
     template: Option<(std::collections::HashSet<u32>, u32)>,
     site_names: Vec<String>,
     /// [comptime-hygiene] The stamped fn's declared parameters, which a
-    /// `name@[site]` does not see (P23 item 6).
+    /// `[site]/name` does not see (P23 item 6).
     site_hidden: Vec<String>,
     /// [comptime-scope] The scopes the fn's expansion spliced flat.
     splice: crate::origin::SpliceScopes,
-    /// [comptime-hygiene] The name being recorded is selected `@[site]`.
+    /// [comptime-hygiene] The name being recorded is selected `[site]/`.
     at_site: bool,
     /// Per scope, the bindings by spelling.
     frames: Vec<HashMap<u32, Span>>,
@@ -143,7 +143,7 @@ impl<'b, 'p> Binder<'b, 'p> {
 
     /// [comptime-hygiene] Where a value name resolves: its file's scope —
     /// except a name of a template's own text, stamped here, which is the
-    /// template file's unless it was selected `@[site]`, the template writes
+    /// template file's unless it was selected `[site]/`, the template writes
     /// it bare without seeing it, or (a name the stamp made, such as an
     /// arm's constructor) that file does not see it: then the stamping
     /// site's (user decision 2026-10-30).
@@ -283,15 +283,8 @@ impl<'b, 'p> Binder<'b, 'p> {
                 for field in &s.fields {
                     self.field_default(field, &[]);
                 }
-                for f in &s.fns {
-                    self.func(f, &[], &[], &[]);
-                }
             }
-            Item::Type(t) => {
-                for f in &t.fns {
-                    self.func(f, &[], &[], &[]);
-                }
-            }
+            Item::Type(_) => {}
             Item::Effect(e) => {
                 for f in &e.fns {
                     self.func(f, &[], &[], &[]);
@@ -302,7 +295,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                 for field in &q.field_overrides {
                     self.field_default(field, &[]);
                 }
-                for f in &q.fns {
+                if let Some(f) = &q.qualifies {
                     self.func(f, &[], &[], &[]);
                 }
             }
@@ -321,7 +314,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                 self.block(&t.body);
                 self.pop();
             }
-            Item::Import(_) | Item::Refn(_) | Item::Rename(_) | Item::EffectAlias(_) | Item::OverParts(_) => {}
+            Item::Import(_) | Item::Refn(_) | Item::EffectAlias(_) | Item::OverParts(_) => {}
         }
     }
 
@@ -690,8 +683,6 @@ impl<'b, 'p> Binder<'b, 'p> {
                 }
                 self.use_avail(handler);
             }
-            // [fn-rename] A callable's new name, not a binding.
-            Stmt::Rename(_) => {}
             // [alias] Its places, which the checker types where they are
             // named; the names themselves are read nowhere (every use holds
             // its place).
@@ -821,20 +812,13 @@ impl<'b, 'p> Binder<'b, 'p> {
                 if let Some(b) = base {
                     self.expr(b);
                 }
-                // [comptime-hygiene] `name@[site]` is the bare name at the
+                // [comptime-hygiene] `[site]/name` is the bare name at the
                 // stamping site: a binding of the stamped fn answers it.
                 // A declared parameter's name is the user's, not the site's.
                 self.at_site = matches!(module.as_slice(), [m] if salvo_syntax::parser::is_site_selector(&m.name));
                 let bare = self.at_site && !self.site_hidden.contains(&name.name);
                 self.name(name, if bare { ValueRole::Bare } else { ValueRole::Selected });
                 self.at_site = false;
-            }
-            Expr::EffectScoped { base, name, effect, .. } => {
-                if let Some(b) = base {
-                    self.expr(b);
-                }
-                self.name(name, ValueRole::Selected);
-                self.name(effect, ValueRole::Selector);
             }
             Expr::Call { callee, args, named, .. } => {
                 self.expr(callee);

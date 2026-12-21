@@ -32,7 +32,7 @@ note to self. A project of its own would keep a `salvo_modules/` beside its
 manifest; this example points at the repository's shared copy so the module
 is written once.
 
-**A dependency's modules are ordinary modules.** `import aws.ProfileCredentials`
+**A dependency's modules are ordinary modules.** `import aws/ProfileCredentials`
 reads like any import, the struct is private unless `aws.sv` says `export`,
 and the module path comes from the dependency's own layout — `salvo/aws.sv`
 is module `aws`, with no prefix from the dependency's name. Its `main`, if it

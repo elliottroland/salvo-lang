@@ -93,7 +93,8 @@ impl<'p> Meaning<'p> {
             effect_alias: scope.effect_aliases.get(name).copied(),
             over_parts: scope.over_parts.get(name).copied(),
             def: scope.def_sites.get(name).copied(),
-            fns: scope.fns.get(name).cloned().unwrap_or_default(),
+            // [fn-reach] A bare name reaches the namespaced fns it ends: `get` is `List.get` and `Idx.get`.
+            fns: scope.reach(name),
             members: scope.effect_members.get(name).cloned().unwrap_or_default(),
         }
     }

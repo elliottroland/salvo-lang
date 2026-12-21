@@ -3,7 +3,7 @@
 // test, a lift, a throw and the wire tell them apart on both backends.
 
 //--- a_thrown_member_is_caught_as_itself
-import std.throw.Throw
+import std/throw/Throw
 
 struct Timeout { ms: Int }
 type W = Wr Timeout
@@ -102,7 +102,7 @@ fn main() [use] -> None {
 //= w
 
 //--- each_member_crosses_the_wire_by_name
-import std.codec
+import std/codec/
 
 type Outcome<T, ...E> = Done T ?| Fail ...E
 struct Timeout { ms: Int }
@@ -140,7 +140,7 @@ fn main() [use] {
 //= w
 
 //--- a_narrower_row_widens_and_tests_in_either_order
-import std.throw.Throw
+import std/throw/Throw
 
 type Outcome<T, ...E> = Done T ?| Fail ...E
 struct Timeout { ms: Int }

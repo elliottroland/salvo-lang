@@ -26,15 +26,15 @@
 // The filesystem and the streams are `std`'s, imported: the surfaces, the
 // host's implementations, and the two doubles. A whole-module import names one
 // module, so each is its own line [mod-import-module].
-import std.fs
-import std.fs.host
-import std.fs.mem
-import std.fs.path
-import std.fs.restricted
-import std.stream
-import std.stream.host
+import std/fs/
+import std/fs/host/
+import std/fs/mem/
+import std/fs/path/
+import std/fs/restricted/
+import std/stream/
+import std/stream/host/
 
-fn kind_name(kind: FsError) [] -> Str => kind {
+fn FsError.kind_name(kind: FsError) [] -> Str => kind {
     if kind is NotFound {
         return "not found"
     }
@@ -53,7 +53,7 @@ fn kind_name(kind: FsError) [] -> Str => kind {
 }
 
 // The same, for a failure reading or writing a stream.
-fn kind_name(kind: StreamError) [] -> Str => kind {
+fn StreamError.kind_name(kind: StreamError) [] -> Str => kind {
     if kind is InvalidUtf8 {
         return "not valid UTF-8"
     }
@@ -112,13 +112,13 @@ fn workflow() [Fs, Console] -> None {
     when out {
         is Ok out_ok {
             let w: OutStream = out_ok
-            let at = position(w)
+            let at = out_position(w)
             let n = write_line(w, "delta")
             println("appended ${n} bytes at offset ${at}")
             // `close` flushes, and reports a write that failed earlier: write
             // errors are recorded rather than returned, so the loop above
             // never had to narrow a result per line.
-            let shut = close(w)
+            let shut = out_close(w)
             if shut is Err shut_err {
                 println("close failed: ${kind_name(detach(shut_err))}")
             }
@@ -138,7 +138,7 @@ fn workflow() [Fs, Console] -> None {
                             println("at ${at}: end of file")
                         }
                     }
-                    let done = close(s)
+                    let done = in_close(s)
                     if done is Err done_err {
                         println("close failed: ${kind_name(detach(done_err))}")
                     }
@@ -167,7 +167,7 @@ fn workflow() [Fs, Console] -> None {
             // "hé" is two characters and three bytes.
             let m = write(w, "hé")
             println("wrote ${n} raw bytes and ${m} encoded")
-            let shut = close(w)
+            let shut = out_close(w)
             if shut is Err shut_err2 {
                 println("close failed: ${kind_name(detach(shut_err2))}")
             }
@@ -200,7 +200,7 @@ fn workflow() [Fs, Console] -> None {
                     println("decode failed: ${kind_name(detach(tail_err))}")
                 }
             }
-            let done = close(s)
+            let done = in_close(s)
             if done is Err done_err2 {
                 println("close failed: ${kind_name(detach(done_err2))}")
             }
@@ -226,7 +226,7 @@ fn workflow() [Fs, Console] -> None {
                     println("mid-character: ${kind_name(detach(broken_err))}")
                 }
             }
-            let done = close(s)
+            let done = in_close(s)
             when done {
                 is Ok {
                     println("unexpected: the failure was not recorded")
@@ -255,7 +255,7 @@ fn workflow() [Fs, Console] -> None {
             let reading = true
             while reading {
                 clear(buf)
-                let got = read_to(s, buf, 4)
+                let got = read_to_bytes(s, buf, 4)
                 when got {
                     is Ok got_ok {
                         let n: Int = got_ok
@@ -273,7 +273,7 @@ fn workflow() [Fs, Console] -> None {
                 }
             }
             println("filled ${moved} bytes in ${steps} reads, one buffer")
-            let done = close(s)
+            let done = in_close(s)
             if done is Err done_err4 {
                 println("close failed: ${kind_name(detach(done_err4))}")
             }
@@ -302,7 +302,7 @@ fn workflow() [Fs, Console] -> None {
                 }
             }
             println("longest line: ${longest} characters")
-            let done = close(s)
+            let done = in_close(s)
             if done is Err done_err5 {
                 println("close failed: ${kind_name(detach(done_err5))}")
             }

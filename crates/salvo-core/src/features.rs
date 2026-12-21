@@ -107,7 +107,7 @@ pub fn module_features(
             break;
         }
     }
-    if addr_of_actor || named("Pool") || named("Reply") || refs.contains(known::POOL_FN) || refs.contains("thread") {
+    if addr_of_actor || named("Pool") || named("Reply") || refs.contains(known::POOL_FN) || refs.contains(known::POOL_WITH_SINK_FN) || refs.contains("thread") {
         f.scheduler = true;
     }
     if named("Reply") {

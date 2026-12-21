@@ -871,7 +871,7 @@ pub(crate) fn walk_expr<'b>(e: &'b Expr, fs: &mut impl FnMut(&'b Stmt), fe: &mut
                 }
             }
         }
-        ExprKind::Call { args, .. } | ExprKind::Op { args, .. } | ExprKind::Tuple(args) | ExprKind::List(args) | ExprKind::Array(args) | ExprKind::Concat(args) | ExprKind::SelfSend { args, .. } => {
+        ExprKind::Call { args, .. } | ExprKind::Op { args, .. } | ExprKind::Tuple(args) | ExprKind::List(args) | ExprKind::Array(args) | ExprKind::Concat(args) | ExprKind::SelfSend { args, .. } | ExprKind::OwnCall { args, .. } => {
             args.iter().for_each(&mut sub)
         }
         ExprKind::MemberCall { instance, args, .. } => {
@@ -4172,6 +4172,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::WaitFor { local, token_ty, body } => self.waitfor(local, token_ty, body, indent),
             ExprKind::SelfAddr => "self.__addr_.expect(\"an actor's own addr\")".to_string(),
             ExprKind::SelfSend { member, args } => self.self_send(member, args, indent),
+            ExprKind::OwnCall { member, args } => self.own_call(member, args, indent),
             ExprKind::AddrInstance { addr } => self.addr_instance(e, addr, indent),
             ExprKind::Throw { message } => {
                 let mt = message.ty.clone();
@@ -4311,7 +4312,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn scalar_to_str_arg<'e>(&self, e: &'e Expr) -> Option<&'e Expr> {
         let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &e.kind else { return None };
         let [arg] = args.as_slice() else { return None };
-        let is_to_str = self.s.ast_fn(id).is_some_and(|f| f.intrinsic && f.name.name == "to_str");
+        let is_to_str = self.s.ast_fn(id).is_some_and(|f| f.intrinsic && (f.name.name == "to_str" || f.name.name.ends_with(".to_str")));
         let scalar = matches!(arg.ty.strip_quals(), Ty::Named { name, .. } if matches!(name.as_str(), "Int" | "Long" | "Byte" | "Char" | "Bool" | "Str"));
         (is_to_str && scalar).then_some(arg)
     }
@@ -6438,7 +6439,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             } else {
                 let mut effects = false;
                 walk_expr(a, &mut |_| {}, &mut |e| {
-                    if matches!(e.kind, ExprKind::Call { .. } | ExprKind::MemberCall { .. } | ExprKind::Send { .. } | ExprKind::SelfSend { .. }) {
+                    if matches!(e.kind, ExprKind::Call { .. } | ExprKind::MemberCall { .. } | ExprKind::Send { .. } | ExprKind::SelfSend { .. } | ExprKind::OwnCall { .. }) {
                         effects = true;
                     }
                 });
@@ -8734,7 +8735,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // otherwise, a platform fn's as a Salvo fn's.
                 let mut flagged: Vec<(String, Ty)> = Vec::new();
                 if let Some(f) = self.s.fn_decl(id) {
-                    let send = id.name() == "send" && self.s.ast_fn(id).is_some_and(|af| af.intrinsic);
+                    let send = matches!(id.name(), "send" | "Reply.send") && self.s.ast_fn(id).is_some_and(|af| af.intrinsic);
                     let sig = super::generic_proj::CalleeSig { type_params: &f.type_params, params: &f.params[f.effect_params.min(f.params.len())..], implicit_params: f.implicit_params, ret: &f.ret, slotted: self.s.slotted.of_fn(f), handed: self.s.slotted.handed_vars(f) };
                     let vars = if send { Vec::new() } else { self.s.generic_proj_vars(&sig, type_args, &self.f.own_proj) };
                     let intrinsic = self.s.ast_fn(id).is_some_and(|af| af.intrinsic);
@@ -9503,11 +9504,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn intrinsic_call(&mut self, e: &Expr, id: &salvo_core::ir::DeclId, af: &salvo_syntax::ast::FnDecl, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
         let name = af.name.name.as_str();
         let recv = af.params.first().and_then(|p| salvo_backend::emit_util::type_base_name(&p.ty));
-        // [op-pow] Two `pow` overloads share a `Double` base: the key is
-        // `base^exponent`.
-        let pow_key = (af.name.name == "pow")
-            .then(|| format!("{}^{}", recv.unwrap_or("?"), af.params.get(1).and_then(|p| salvo_backend::emit_util::type_base_name(&p.ty)).unwrap_or("?")));
-        let recv = pow_key.as_deref().or(recv);
         let _ = type_args;
         if name == "copy" {
             // [rs-loop-temp] `copy` of a block-valued expression — an `?:`,
@@ -9614,7 +9610,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if let Some(code) = self.actor_intrinsic(e, name, recv, type_args, args, indent) {
             return code;
         }
-        if name == "to_str" && matches!(recv, Some("Double" | "Float")) {
+        if matches!(name, "Double.to_str" | "Float.to_str") {
             self.s.needs_str = true;
         }
         let params: Vec<Param> = self.s.fn_decl(id).map(|f| f.params.clone()).unwrap_or_default();

@@ -172,9 +172,9 @@ fun <T> canonicalSet(elems: Iterable<T>): SalvoSet<T> {
 // [platform-iterable] The host's loop over a set: its elements, in insertion order.
 fun <T> each(set: Set<T>): Iterable<T> = set
 
-inline fun <T> Set(elems: List<T>, hash: (T) -> Long, eq: (T, T) -> Boolean): Set<T> = Mut_Set(elems, hash, eq)
+inline fun <T> Set_new(elems: List<T>, hash: (T) -> Long, eq: (T, T) -> Boolean): Set<T> = Set_Mut_new(elems, hash, eq)
 
-inline fun <T> Mut_Set(elems: List<T>, hash: (T) -> Long, eq: (T, T) -> Boolean): MutSet<T> {
+inline fun <T> Set_Mut_new(elems: List<T>, hash: (T) -> Long, eq: (T, T) -> Boolean): MutSet<T> {
     val s = SalvoSet<T>()
     for (e in elems) put(s, e, hash, eq)
     return s

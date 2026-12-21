@@ -110,14 +110,6 @@ pub fn module_clashes(module: &salvo_syntax::ast::Module) -> Vec<(salvo_syntax::
             Item::Struct(s) => {
                 let fields: Vec<&Ident> = s.fields.iter().map(|f| &f.name).collect();
                 report(&format!("struct `{}`", s.name.name), &fields);
-                for f in &s.fns {
-                    fn_scope(f, &[], &mut report);
-                }
-            }
-            Item::Type(t) => {
-                for f in &t.fns {
-                    fn_scope(f, &[], &mut report);
-                }
             }
             Item::Effect(e) => {
                 // [actor-message] Two send members of an actor effect that
@@ -152,7 +144,7 @@ pub fn module_clashes(module: &salvo_syntax::ast::Module) -> Vec<(salvo_syntax::
                 }
             }
             Item::Qualifier(q) => {
-                for f in &q.fns {
+                if let Some(f) = &q.qualifies {
                     fn_scope(f, &[], &mut report);
                 }
             }

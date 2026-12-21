@@ -3,7 +3,7 @@
 //
 // A `comptime fn` is code that runs over the *shape* of a type while the
 // program is compiled, and is stamped out once per type that asks for it,
-// as `by auto` does for `cmp` and `hash` ([std.core.auto]). Inside one, the
+// as `by auto` does for `cmp` and `hash` ([std/core/auto/]). Inside one, the
 // bound type parameter `T` is described by the structs declared here: `T` is
 // a [Struct], a [Union] or a [Tuple], `T.fields` is a list of [Field]s, and
 // `[for field in T.fields]` unrolls its body once per field:
@@ -13,9 +13,9 @@
 //     let out: Mut Str = Mut Str("")
 //     [for field in T.fields] {
 //         [if !field.first] {
-//             append@string(out, ", ")
+//             string/append(out, ", ")
 //         }
-//         append@string(out, field.name)
+//         string/append(out, field.name)
 //     }
 //     return out
 // }
@@ -66,7 +66,7 @@ export comptime struct Struct {
 
 // A union type: a named one (`type Source = A | B`), or one written
 // out where a function is stamped (`fn key_eq(a: Json | Str, b: Json | Str)
-// -> Bool by eq@auto`). Its arms are as spelled there, a named union among
+// -> Bool by auto/eq`). Its arms are as spelled there, a named union among
 // them one arm (spelled out in place, in its own order, only where the set
 // has a `None` arm or is an optional), `None` included.
 // @compilerrules [type-union-arm-identity, comptime-union-flat, comptime-union-anonymous]
@@ -94,11 +94,11 @@ export comptime struct Union {
 //     let out: Mut Str = Mut Str("(")
 //     [for index in T.indices] {
 //         [if !index.first] {
-//             append@string(out, ", ")
+//             string/append(out, ", ")
 //         }
-//         append@string(out, to_str@[site](t.[index]))
+//         string/append(out, [site]/to_str(t.[index]))
 //     }
-//     append@string(out, ")")
+//     string/append(out, ")")
 //     return out
 // }
 //
@@ -153,11 +153,11 @@ export comptime type Opaque = Basic | Generic
 //     let out: Mut Str = Mut Str("")
 //     [for field in T.fields] {
 //         [when field.type.kind] {
-//             is Struct { append@string(out, "s") }
-//             is Union { append@string(out, "u") }
-//             is Tuple { append@string(out, "t") }
-//             is FnType { append@string(out, "f") }
-//             is Opaque { append@string(out, "o") }
+//             is Struct { string/append(out, "s") }
+//             is Union { string/append(out, "u") }
+//             is Tuple { string/append(out, "t") }
+//             is FnType { string/append(out, "f") }
+//             is Opaque { string/append(out, "o") }
 //         }
 //     }
 //     return out

@@ -17,7 +17,7 @@
 // ```
 //
 // **How a failure shrinks.** A run's randomness is a list of draws, and a
-// generator maps smaller draws to simpler values ([std.test.random]). Once a
+// generator maps smaller draws to simpler values ([std/test/random/]). Once a
 // run fails, the driver replays the property over smaller lists of draws —
 // shorter, with chunks removed or zeroed, with single draws halved — and
 // keeps each that still fails, until nothing smaller does or 1,000 replays
@@ -30,11 +30,11 @@
 // its draws.
 // @compilerrules [test-property, prop-rng]
 
-import std.runtime
-import std.runtime.timers
-import std.test
-import std.test.random
-import std.throw
+import std/runtime/
+import std/runtime/timers/
+import std/test/
+import std/test/random/
+import std/throw/
 
 // The state of one property test's runs: the live runs, then the shrinking
 // of the first failure, then the final replay.

@@ -9,19 +9,19 @@ struct A { x: Int }
 struct B { x: Int }
 struct C { x: Int }
 
-fn f(a: A) [] -> Int {
+fn A.f(a: A) [] -> Int {
     return a.x
 }
 
-fn f(b: B) [] -> Int {
+fn B.f(b: B) [] -> Int {
     return b.x
 }
 
-fn f(a: A, w: A) [] -> Int {
+fn A.f_with(a: A, w: A) [] -> Int {
     return a.x + w.x
 }
 
-fn f(b: B, w: A) [] -> Int {
+fn B.f_with(b: B, w: A) [] -> Int {
     return b.x + w.x
 }
 
@@ -54,7 +54,7 @@ fn links(u: A | B | None, w: A | B) [] -> None {
     let _b = u ?> f(_)
     // A second union operand is not carved either.
     //~ error[call-resolve:no-overload]
-    let _c = u?.f(w)
+    let _c = u?.f_with(w)
     //~ error[struct-field-resolve:not-a-struct]
     let _d = u?.x
 }

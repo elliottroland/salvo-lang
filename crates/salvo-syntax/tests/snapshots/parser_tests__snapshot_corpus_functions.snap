@@ -15,12 +15,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "max",
                     span: 3..6,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -269,12 +269,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "max",
                     span: 176..179,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -413,6 +413,7 @@ Module {
                                             span: 247..250,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Ident(
@@ -536,12 +537,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "transform",
                     span: 355..364,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -780,8 +781,25 @@ Module {
                                 value: Call {
                                     callee: Ident(
                                         Ident {
-                                            name: "Mut_List",
+                                            name: "Mut List",
                                             span: 447..455,
+                                        },
+                                    ),
+                                    type_callee: Some(
+                                        TypeCallee {
+                                            qualifiers: [
+                                                Ident {
+                                                    name: "Mut",
+                                                    span: 447..450,
+                                                },
+                                            ],
+                                            owner: [
+                                                Ident {
+                                                    name: "List",
+                                                    span: 451..455,
+                                                },
+                                            ],
+                                            dot: false,
                                         },
                                     ),
                                     type_args: [],
@@ -815,6 +833,7 @@ Module {
                                                             span: 486..489,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Ident(
@@ -830,6 +849,7 @@ Module {
                                                                     span: 498..504,
                                                                 },
                                                             ),
+                                                            type_callee: None,
                                                             type_args: [],
                                                             args: [
                                                                 Ident(
@@ -886,12 +906,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "to_string",
                     span: 539..548,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -998,12 +1018,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "do_something",
                     span: 594..606,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -1077,6 +1097,18 @@ Module {
                                             span: 637..641,
                                         },
                                     ),
+                                    type_callee: Some(
+                                        TypeCallee {
+                                            qualifiers: [],
+                                            owner: [
+                                                Ident {
+                                                    name: "List",
+                                                    span: 637..641,
+                                                },
+                                            ],
+                                            dot: false,
+                                        },
+                                    ),
                                     type_args: [],
                                     args: [
                                         Int {
@@ -1111,6 +1143,7 @@ Module {
                                             span: 655..664,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Ident(
@@ -1138,6 +1171,7 @@ Module {
                                             span: 686..695,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Ident(
@@ -1190,6 +1224,7 @@ Module {
                                             span: 721..730,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Ident(
@@ -1313,12 +1348,12 @@ Module {
                     },
                 ),
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "range",
                     span: 987..992,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -1477,6 +1512,7 @@ Module {
                                             span: 1129..1133,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Ident(
@@ -1660,8 +1696,6 @@ Module {
                         span: 1292..1299,
                     },
                 ],
-                fns: [],
-                refns: [],
                 linear: false,
                 opaque: false,
                 noremote: false,
@@ -1681,12 +1715,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "countdown",
                     span: 1306..1315,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -1852,12 +1886,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "next",
                     span: 1388..1392,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -2047,6 +2081,7 @@ Module {
                                             span: 1490..1494,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Field {
@@ -2141,12 +2176,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "arrays",
                     span: 1542..1548,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -2204,6 +2239,7 @@ Module {
                                             span: 1583..1591,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Int {
@@ -2268,6 +2304,7 @@ Module {
                                             span: 1633..1641,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Int {
@@ -2330,6 +2367,7 @@ Module {
                                         span: 1670..1682,
                                         grouped: false,
                                     },
+                                    type_callee: None,
                                     type_args: [],
                                     args: [],
                                     named: [],
@@ -2382,12 +2420,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "remove_first",
                     span: 1718..1730,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -2563,6 +2601,7 @@ Module {
                                                     span: 1793..1801,
                                                     grouped: false,
                                                 },
+                                                type_callee: None,
                                                 type_args: [],
                                                 args: [
                                                     Int {
@@ -2603,12 +2642,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "consume",
                     span: 1829..1836,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -2718,12 +2757,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "maybe_remove_first",
                     span: 1871..1889,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -2902,6 +2941,7 @@ Module {
                                                             span: 1950..1961,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [],
                                                     named: [],
@@ -2927,6 +2967,7 @@ Module {
                                                                             span: 1985..1997,
                                                                         },
                                                                     ),
+                                                                    type_callee: None,
                                                                     type_args: [],
                                                                     args: [
                                                                         Ident(
@@ -2984,12 +3025,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "generic_calls",
                     span: 2032..2045,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -3138,6 +3179,7 @@ Module {
                                             span: 2107..2118,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [],
                                     named: [],
@@ -3180,6 +3222,7 @@ Module {
                                             span: 2146..2157,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [],
                                     named: [],
@@ -3203,6 +3246,7 @@ Module {
                                             span: 2177..2188,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [
                                         Named {
                                             qualifiers: [],
@@ -3250,12 +3294,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "run_it",
                     span: 2323..2329,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -3444,6 +3488,7 @@ Module {
                                                     span: 2409..2410,
                                                 },
                                             ),
+                                            type_callee: None,
                                             type_args: [],
                                             args: [
                                                 Ident(
@@ -3478,12 +3523,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "use_it",
                     span: 2424..2430,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -3558,6 +3603,7 @@ Module {
                                             span: 2471..2477,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Lambda {
@@ -3585,6 +3631,7 @@ Module {
                                                                         span: 2495..2502,
                                                                     },
                                                                 ),
+                                                                type_callee: None,
                                                                 type_args: [],
                                                                 args: [
                                                                     Str {
@@ -3663,6 +3710,7 @@ Module {
                                             span: 2563..2570,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Ident(
@@ -3711,12 +3759,12 @@ Module {
                         iter_state: [],
                         iter_state_name: None,
                         is_send: false,
+                        is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "add",
                             span: 2681..2684,
                         },
-                        type_name: None,
-                        scoped_to: None,
                         compfn: None,
                         by: None,
                         stamped: None,
@@ -3823,12 +3871,12 @@ Module {
                         iter_state: [],
                         iter_state_name: None,
                         is_send: false,
+                        is_constructor: false,
+                        block: "",
                         name: Ident {
                             name: "zero",
                             span: 2709..2713,
                         },
-                        type_name: None,
-                        scoped_to: None,
                         compfn: None,
                         by: None,
                         stamped: None,
@@ -3887,12 +3935,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "total",
                     span: 2986..2991,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -4050,6 +4098,7 @@ Module {
                                             span: 3046..3050,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [],
                                     named: [],
@@ -4087,6 +4136,7 @@ Module {
                                                             span: 3085..3088,
                                                         },
                                                     ),
+                                                    type_callee: None,
                                                     type_args: [],
                                                     args: [
                                                         Ident(
@@ -4146,12 +4196,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "ordered",
                     span: 3124..3131,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -4387,12 +4437,12 @@ Module {
                 iter_state: [],
                 iter_state_name: None,
                 is_send: false,
+                is_constructor: false,
+                block: "",
                 name: Ident {
                     name: "totals",
                     span: 3306..3312,
                 },
-                type_name: None,
-                scoped_to: None,
                 compfn: None,
                 by: None,
                 stamped: None,
@@ -4459,6 +4509,7 @@ Module {
                                             span: 3339..3346,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Str {
@@ -4471,6 +4522,7 @@ Module {
                                                                 span: 3350..3355,
                                                             },
                                                         ),
+                                                        type_callee: None,
                                                         type_args: [],
                                                         args: [
                                                             Call {
@@ -4478,6 +4530,18 @@ Module {
                                                                     Ident {
                                                                         name: "List",
                                                                         span: 3356..3360,
+                                                                    },
+                                                                ),
+                                                                type_callee: Some(
+                                                                    TypeCallee {
+                                                                        qualifiers: [],
+                                                                        owner: [
+                                                                            Ident {
+                                                                                name: "List",
+                                                                                span: 3356..3360,
+                                                                            },
+                                                                        ],
+                                                                        dot: false,
                                                                     },
                                                                 ),
                                                                 type_args: [],
@@ -4525,6 +4589,7 @@ Module {
                                             span: 3378..3385,
                                         },
                                     ),
+                                    type_callee: None,
                                     type_args: [],
                                     args: [
                                         Str {
@@ -4537,6 +4602,7 @@ Module {
                                                                 span: 3389..3394,
                                                             },
                                                         ),
+                                                        type_callee: None,
                                                         type_args: [],
                                                         args: [
                                                             Call {
@@ -4544,6 +4610,18 @@ Module {
                                                                     Ident {
                                                                         name: "List",
                                                                         span: 3395..3399,
+                                                                    },
+                                                                ),
+                                                                type_callee: Some(
+                                                                    TypeCallee {
+                                                                        qualifiers: [],
+                                                                        owner: [
+                                                                            Ident {
+                                                                                name: "List",
+                                                                                span: 3395..3399,
+                                                                            },
+                                                                        ],
+                                                                        dot: false,
                                                                     },
                                                                 ),
                                                                 type_args: [],

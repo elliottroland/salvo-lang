@@ -13,14 +13,14 @@ fun fsResolve(root: String, path: String): String? {
             break
         }
         val seg: String = kotlin.run {
-            val __pick1_: String? = salvo.std.core.list.getPlatform_(segs, i)
+            val __pick1_: String? = salvo.std.core.list.List_get_platform_(segs, i)
             when {
                 (__pick1_ != null) -> {
                     val __kept1_: String = __pick1_!!
                     __kept1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.fs.restricted:78:35")
+                    throw AssertionError("salvo: unreachable at std/fs/restricted:78:35")
                 }
             }
         }
@@ -48,14 +48,14 @@ fun fsResolve(root: String, path: String): String? {
             break
         }
         salvo.std.core.list.addPlatform_(parts, kotlin.run {
-            val __pick2_: String? = salvo.std.core.list.getPlatform_(kept, j)
+            val __pick2_: String? = salvo.std.core.list.List_get_platform_(kept, j)
             when {
                 (__pick2_ != null) -> {
                     val __kept2_: String = __pick2_!!
                     __kept2_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.fs.restricted:101:40")
+                    throw AssertionError("salvo: unreachable at std/fs/restricted:101:40")
                 }
             }
         })

@@ -83,9 +83,9 @@ project's root or a directory with no manifest above it.
 A `--src` inside the found project's root (`--src lib/std`, or `--src src/app`
 under `[build] src = "src"`) is refused with one error naming the root to
 pass, because the modules under it would take new paths: `src/app/util.sv`
-would become `util`, and the project's own `import app.util` would break. So
+would become `util`, and the project's own `import app/util/` would break. So
 is a `--src` around the root: the manifest's own directory, when `[build] src`
-names a subdirectory, would make `salvo/main.sv` the module `salvo.main`.
+names a subdirectory, would make `salvo/main.sv` the module `salvo/main`.
 
 To look at one module, `salvo dump` takes `--module`, and `salvo test` takes a
 filter.
@@ -97,7 +97,7 @@ std to the checker and replace the copy built into the compiler. Only such a
 tree declares modules under the reserved `std` root
 ([Modules](Modules.md#the-std-root)): the library's own manifest is
 `lib/salvo.toml`, whose source root is `lib/`, so `lib/std/time.sv` is
-`std.time` and its host files are under `lib/platform/std/`.
+`std/time` and its host files are under `lib/platform/std/`.
 
 ## Output: `compile` versus `build`
 
@@ -159,7 +159,7 @@ declarations need them as much as yours do.
 
 **No standard-library modules.** A dependency may not declare a
 standard-library module (a library must not be able to redefine
-`std.core.list` on the programs that use it) unless its own manifest says
+`std/core/list` on the programs that use it) unless its own manifest says
 `[project] std = true`, in which case it *is* a standard library and replaces
 the embedded modules it declares, exactly as a source tree may.
 

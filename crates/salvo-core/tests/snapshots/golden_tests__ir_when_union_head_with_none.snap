@@ -6,7 +6,7 @@ module main
 
 union StrOrInt = Str | Int
 
-fn kind@main(lent x: (Str | Int)?) -> Str {
+fn main/kind(lent x: (Str | Int)?) -> Str {
   return switch#1 read x {
     arm#0 (none or arm 0) {
       narrow#2[switch#1.arm#0] x~1: (Str | Int)? = x
@@ -24,7 +24,7 @@ fn kind@main(lent x: (Str | Int)?) -> Str {
 
 union Level = Str | Int
 
-fn level@main(lent x: (Str | Int)?) -> Str {
+fn main/level(lent x: (Str | Int)?) -> Str {
   return switch#1 read x {
     arm#0 (none or lit 0 [Str("debug")]) {
       narrow#2[switch#1.arm#0] x~1: Str? = x

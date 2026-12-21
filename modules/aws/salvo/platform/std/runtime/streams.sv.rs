@@ -3,12 +3,14 @@
 // by every build — do not edit; the build never reads this file.
 // salvo-abi 2 f0f88936e05f558d
 use crate::std_core_bytes::Bytes;
+use crate::std_core_list::List_get_platform_;
 use crate::std_runtime::Parker;
 use crate::std_core_list::add_platform_;
 use crate::std_core_bytes::append_platform_;
 use crate::std_core_bytes::bytes_of;
 use crate::std_runtime::external_begin;
 use crate::std_runtime::external_end;
+use crate::std_core_bytes::get_platform_;
 use crate::std_core_bytes::index_of_platform_;
 use crate::std_core_bytes::mut_bytes;
 use crate::std_runtime::park_platform_;
@@ -402,7 +404,7 @@ impl crate::std_runtime_streams::__Stateful_StreamTable_ for Streams {
                     let mut __kept1_ = __pick1_.unwrap();
                     __kept1_
                 } else {
-                    panic!("salvo: unreachable at std.runtime.streams:231:42")
+                    panic!("salvo: unreachable at std/runtime/streams:231:42")
                 }
             });
         };
@@ -423,7 +425,7 @@ impl crate::std_runtime_streams::__Stateful_StreamTable_ for Streams {
                     let mut __kept2_ = __pick2_.unwrap();
                     __kept2_
                 } else {
-                    panic!("salvo: unreachable at std.runtime.streams:245:43")
+                    panic!("salvo: unreachable at std/runtime/streams:245:43")
                 }
             });
         };
@@ -447,12 +449,12 @@ impl crate::std_runtime_streams::__Stateful_StreamTable_ for Streams {
             };
             if ({
                 let mut __proj__1_: &crate::std_runtime_streams::Pending = {
-                    let mut __pick3_: Option<&crate::std_runtime_streams::Pending> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.pending, i) { Some(__l1__) => Some(&self.pending[__l1__]), None => None } };
+                    let mut __pick3_: Option<&crate::std_runtime_streams::Pending> = { match crate::std_core_list::List_get_platform_::<_, crate::seq::Owned>(&self.pending, i) { Some(__l1__) => Some(&self.pending[__l1__]), None => None } };
                     if __pick3_.is_some() {
                         let mut __kept3_ = __pick3_.unwrap();
                         __kept3_
                     } else {
-                        panic!("salvo: unreachable at std.runtime.streams:265:36")
+                        panic!("salvo: unreachable at std/runtime/streams:265:36")
                     }
                 };
                 __proj__1_.handle
@@ -472,12 +474,12 @@ pub fn index_in(keys: &Vec<i64>, mut handle: i64) -> i32 {
             break;
         };
         if ({
-            let mut __pick4_: Option<i64> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(keys, i);
+            let mut __pick4_: Option<i64> = crate::std_core_list::List_get_platform_::<_, crate::seq::Stored>(keys, i);
             if __pick4_.is_some() {
                 let mut __kept4_ = __pick4_.unwrap();
                 __kept4_
             } else {
-                panic!("salvo: unreachable at std.runtime.streams:279:29")
+                panic!("salvo: unreachable at std/runtime/streams:279:29")
             }
         } == handle) {
             return i;
@@ -502,7 +504,7 @@ pub fn unbusy(busy: &mut Vec<i64>, waiting: &mut Vec<crate::std_runtime::Parker>
                 let mut __kept5_ = __pick5_.unwrap();
                 __kept5_
             } else {
-                panic!("salvo: unreachable at std.runtime.streams:296:41")
+                panic!("salvo: unreachable at std/runtime/streams:296:41")
             }
         }; crate::std_runtime::unpark_platform_(&__arg1__) };
     }
@@ -541,7 +543,7 @@ pub fn checkout_in(mut handle: i64) -> crate::std_runtime_streams::InEntry {
         };
         crate::std_runtime::park_platform_(&crate::std_runtime::this_parker_platform_());
     }
-    panic!("salvo: unreachable at std.runtime.streams:357:5");
+    panic!("salvo: unreachable at std/runtime/streams:357:5");
     return crate::std_runtime_streams::checkout_in(handle);
 }
 
@@ -558,7 +560,7 @@ pub fn checkout_out(mut handle: i64) -> crate::std_runtime_streams::OutEntry {
         };
         crate::std_runtime::park_platform_(&crate::std_runtime::this_parker_platform_());
     }
-    panic!("salvo: unreachable at std.runtime.streams:373:5");
+    panic!("salvo: unreachable at std/runtime/streams:373:5");
     return crate::std_runtime_streams::checkout_out(handle);
 }
 
@@ -680,7 +682,7 @@ pub fn read_line(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runt
                     let mut __kept8_ = __pick8_.unwrap();
                     __kept8_
                 } else {
-                    panic!("salvo: unreachable at std.runtime.streams:477:52")
+                    panic!("salvo: unreachable at std/runtime/streams:477:52")
                 }
             }) as i32) == 13i32)) {
                 n = i32::wrapping_sub(n, 1i32);
@@ -709,7 +711,7 @@ pub fn read_line(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runt
         };
         crate::std_core_bytes::append_platform_(&mut e.ahead, &got.data);
     }
-    panic!("salvo: unreachable at std.runtime.streams:472:5");
+    panic!("salvo: unreachable at std/runtime/streams:472:5");
     return crate::std_runtime_streams::read_line(&mut *e);
 }
 
@@ -731,7 +733,7 @@ pub fn read_all(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runti
         e.position = i64::wrapping_add(e.position, ((crate::std_core_bytes::size_platform_(&got.data)) as i64));
         crate::std_core_bytes::append_platform_(&mut out, &got.data);
     }
-    panic!("salvo: unreachable at std.runtime.streams:506:5");
+    panic!("salvo: unreachable at std/runtime/streams:506:5");
     return crate::std_runtime_streams::read_all(&mut *e);
 }
 

@@ -23,7 +23,7 @@ fn main() [use] {
         second.hp = second.hp * 2
     }
     println("${hp(squad, 0)} ${hp(squad, 1)}")
-    let d: Mut Deque<Mut Player> = mut_deque_of()
+    let d: Mut Deque<Mut Player> = Mut Deque()
     add_last(d, Mut Player { name: "Cy", hp: 5 })
     let g = get(d, 0) ?: unreachable!()
     g.hp = 50

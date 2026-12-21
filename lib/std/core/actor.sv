@@ -65,7 +65,7 @@
 // ```
 //
 // The Concurrency topic tells the same story at more length, and
-// [std.runtime] describes the scheduler underneath.
+// [std/runtime/] describes the scheduler underneath.
 //
 // **What is guaranteed.**
 //
@@ -153,7 +153,7 @@
 //
 //     state {
 //         child: eff[Doubler]? = None
-//         pending: Mut Deque<Reply<Int>> = mut_deque_of()
+//         pending: Mut Deque<Reply<Int>> = Mut Deque()
 //     }
 //
 //     send fn run(n: Int, out: Reply<Int>) {
@@ -182,7 +182,7 @@
 //
 //     send fn died(exit: Exit) => !exit {
 //         drain(pending, (out) -> send(out, -1))
-//         pending = mut_deque_of()
+//         pending = Mut Deque()
 //         child = None
 //     }
 // }
@@ -214,15 +214,15 @@
 // depth.
 // @compilerrules [actor-kind, actor-types, actor-spawn-expr, actor-replyto, actor-waitfor, waitfor-pump, task-mint, actor-watch]
 
-import std.runtime
-import std.runtime.Token
-import std.runtime.addr_index
-import std.runtime.new_pool_of
-import std.runtime.pool_index
-import std.runtime.pool_of
-import std.runtime.reply_token
-import std.runtime.routing.adopt
-import std.runtime.routing.same_actor
+import std/runtime/
+import std/runtime/Token
+import std/runtime/addr_index
+import std/runtime/new_pool_of
+import std/runtime/pool_index
+import std/runtime/pool_of
+import std/runtime/reply_token
+import std/runtime/routing/adopt
+import std/runtime/routing/same_actor
 
 // Each type here is a handle into the scheduler (`std.runtime`): an addr
 // and a pool are indices into its tables, a reply wraps its token, and
@@ -242,7 +242,7 @@ import std.runtime.routing.same_actor
 // An address is a plain value: copy it, store it, send it in a message.
 // It is never linear and never goes stale in a harmful way, because a send
 // to an actor that has died does nothing. Sent to another node, it arrives
-// as a proxy with the same type and the same sends (see [std.net]).
+// as a proxy with the same type and the same sends (see [std/net/]).
 //
 // ```
 // actor effect Log {
@@ -312,7 +312,7 @@ export fn eq<E>(a: eff[E], b: eff[E]) [] -> Bool => a, b {
 //     mailbox { capacity: 8 }
 //
 //     state {
-//         waiting: Mut Deque<Reply<Str>> = mut_deque_of()
+//         waiting: Mut Deque<Reply<Str>> = Mut Deque()
 //     }
 //
 //     send fn ticket(out: Reply<Str>) {
@@ -355,7 +355,7 @@ export linear intrinsic type Reply<T canbe linear>
 // ```
 // @compilerrules [actor-replyto]
 // @compilerknown
-export intrinsic fn send<T canbe linear>(reply: Reply<T>, value: T) [] -> None => !reply, !value
+export intrinsic fn Reply.send<T canbe linear>(reply: Reply<T>, value: T) [] -> None => !reply, !value
 
 // One message of the actor effect [E], as a value, written `message[E]`: a
 // union with one arm per `send fn` of `E`, each arm a struct of the member's
@@ -553,7 +553,7 @@ export struct Fault {
 }
 
 // The protocol a pool's fault sink serves: spawn a handler of it and pass
-// its address to [pool], and every uncaught fault on that pool arrives as a
+// its address to [pool_with_sink], and every uncaught fault on that pool arrives as a
 // `faulted` message.
 //
 // It catches what [watch] cannot. A watch is per actor and fires once; a
@@ -587,7 +587,7 @@ export struct Fault {
 // fn main() [use, spawn] {
 //     use StdConsole()
 //     let sink = spawn Reporting() on pool(1)
-//     let workers = pool(2, sink)
+//     let workers = pool_with_sink(2, sink)
 //     let parser = spawn Parsing() on workers
 //     parser.parse("12")                              // parsed 12
 //     parser.parse("twelve")                          // a parser died: …
@@ -606,7 +606,7 @@ export actor effect Faults {
 // [sink] instead of printed. See [Faults] for an example.
 // @compilerrules [actor-pool-fault-sink]
 // @compilerknown
-export intrinsic fn pool(size: Int, sink: eff[Faults]) [spawn] -> Pool => size, sink
+export intrinsic fn pool_with_sink(size: Int, sink: eff[Faults]) [spawn] -> Pool => size, sink
 
 // One fresh thread, as a pool for a single spawn: `spawn H() on thread()`.
 //

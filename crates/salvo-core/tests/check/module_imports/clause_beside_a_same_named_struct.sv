@@ -13,11 +13,11 @@ export struct Token {
     a: Int
 }
 // FILE: beta.sv
-import alpha
+import alpha/
 
-export struct Word : ToStr<self> by auto { text: Str }
-export struct Count : ToStr<self> by auto { n: Int }
-export type Token = Word | Count : ToStr<self> by auto
+export struct Word : ToStr<self> by auto/ { text: Str }
+export struct Count : ToStr<self> by auto/ { n: Int }
+export type Token = Word | Count : ToStr<self> by auto/
 
 export fn show(t: Token) -> Str {
     return to_str(t)

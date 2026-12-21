@@ -199,7 +199,7 @@ fn the_old_spellings_are_parse_errors() {
 #[test]
 fn deduction_clauses_and_refinements_keep_their_colon() {
     let source = "fn f(p: Mut P, xs: List<Int>) -> None => p: -Mut, xs: +NonEmpty {}\n\
-                  platform type D<T> canbe Mut {\n    refn add_last(d: Mut D<T>, elem: T) => d: +NonEmpty\n}\n";
+                  platform type D<T> canbe Mut\n\nrefn add_last<T>(d: Mut D<T>, elem: T) => d: +NonEmpty\n";
     let (_, diagnostics) = salvo_syntax::parse_module(source);
     assert!(diagnostics.iter().all(|d| !d.is_error()), "{diagnostics:?}");
 }

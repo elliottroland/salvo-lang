@@ -104,11 +104,11 @@ export platform type Map<K !canbe Mut, V canbe linear>(?hash: (K) -> Long, ?eq: 
     self,
     MapEntriesIter<K, V>,
     MapEntry<K, V>
-> {
-    // `put` is the operation that makes a map non-empty, and it cannot say
-    // so itself.
-    refn put(map: Mut Map<K, V>, key: K, value: V) => map: +NonEmpty
-}
+>
+
+// `put` is the operation that makes a map non-empty, and it cannot say
+// so itself.
+refn put<K, V>(map: Mut Map<K, V>, key: K, value: V) => map: +NonEmpty
 
 // Builds a map from entries written as pairs, in order; with none, an
 // empty map.
@@ -124,23 +124,21 @@ export platform type Map<K !canbe Mut, V canbe linear>(?hash: (K) -> Long, ?eq: 
 // let ages = Map("ada": 36, "grace": 45)
 // let twice = Map("a": 1, "b": 2, "a": 3)  // {a: 3, b: 2}
 // ```
-// @compilerrules [deduce-syntax, fn-type-named, col-duplicate-keys]
-export platform fn Map<K !canbe Mut, V canbe linear>(
+// `Map.new(...)` is the constructor by its full name.
+// @compilerrules [deduce-syntax, ctor-fn, ctor-names, ctor-sugar, col-duplicate-keys]
+export platform constructor fn Map.new<K !canbe Mut, V canbe linear>(
     ...entries: Array<(K, V)>,
     ?Hashed<K>
 ) [] -> Map<K, V>(?hash, ?eq) => !entries
 
-// The constructor **is** the type-named function: `Map(...)` resolves to
-// this declaration (canonical key `Map`; `Mut_Map` for the mutable pair),
-// the key carried verbatim to the platform shim's `<Key>_platform` wrapper.
-
-// [Map], answering a mutable map: `Mut Map()` is an empty map to fill.
+// [Map.new], answering a mutable map: `Mut Map()` is an empty map to fill.
 //
 // ```
 // let seen: Mut Map<Str, Int> = Mut Map()
 // put(seen, "a", 1)
 // ```
-export platform fn Mut Map<K !canbe Mut, V canbe linear>(
+// @compilerrules [ctor-fn, ctor-names, ctor-sugar]
+export platform constructor fn Map.Mut.new<K !canbe Mut, V canbe linear>(
     ...entries: Array<(K, V)>,
     ?Hashed<K>
 ) [] -> Mut Map<K, V>(?hash, ?eq) => !entries
@@ -179,7 +177,7 @@ export platform fn mut_map_by<K !canbe Mut, V canbe linear, [E]>(
 // let m = to_map(pairs)                    // {a: 1, b: 2}
 // ```
 // @compilerrules [col-convert]
-export platform fn to_map<K !canbe Mut, V>(pairs: List<(K, V)>, ?Hashed<K>) [] -> Map<K, V>(?hash, ?eq)
+export platform fn List.to_map<K !canbe Mut, V>(pairs: List<(K, V)>, ?Hashed<K>) [] -> Map<K, V>(?hash, ?eq)
 => pairs
 
 // [to_map] from a list of anything, with a function saying what key and
@@ -187,10 +185,10 @@ export platform fn to_map<K !canbe Mut, V>(pairs: List<(K, V)>, ?Hashed<K>) [] -
 //
 // ```
 // let words = List("pear", "fig")
-// let lengths = to_map(words, (w) -> (w, size(w)))   // {pear: 4, fig: 3}
+// let lengths = to_map_by(words, (w) -> (w, size(w)))   // {pear: 4, fig: 3}
 // ```
 // @compilerrules [col-convert]
-export fn to_map<T, K !canbe Mut, V, [E]>(items: List<T>, entry: (T) [E] -> (K, V), ?Hashed<K>) -> Map<K, V>(?hash, ?eq)
+export fn List.to_map_by<T, K !canbe Mut, V, [E]>(items: List<T>, entry: (T) [E] -> (K, V), ?Hashed<K>) -> Map<K, V>(?hash, ?eq)
 => items, entry {
     // The two forms are the same function spelled for the two sources people
     // actually have: a list of pairs, or a list plus a rule.
@@ -228,7 +226,7 @@ export fn to_map<T, K !canbe Mut, V, [E]>(items: List<T>, entry: (T) [E] -> (K, 
 // }
 // ```
 // @compilerrules [copy-opt-in, col-locate, proj-handle, fate-poison]
-export platform fn get<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> (V in map)? => map, key
+export platform fn Map.get<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> (V in map)? => map, key
 
 // Stores a value under a key, replacing any value already there.
 //
@@ -307,13 +305,13 @@ export qualifier KeyOf<K !canbe Mut, V>(map: Map<K, V>) for K {
     fn qualifies(key: K, map: Map<K, V>(?hash, ?eq)) -> Bool {
         return contains_key(map, key)
     }
-
-    // Writing under a key never removes one, so every existing `KeyOf` claim
-    // survives a [put]: the opt-back from the conservative rule that any
-    // mutation of the map strips them.
-    // @compilerrules [qual-preserve]
-    refn put(map: Mut Map<K, V>, key: K, value: V) => map: preserve KeyOf
 }
+
+// Writing under a key never removes one, so every existing `KeyOf` claim
+// survives a [put]: the opt-back from the conservative rule that any
+// mutation of the map strips them.
+// @compilerrules [qual-preserve]
+refn put<K, V>(map: Mut Map<K, V>, key: K, value: V) => map: preserve KeyOf
 
 // The locator behind the total [get]: a presence the claim already proved.
 // Private — the claim is the only door.
@@ -322,7 +320,7 @@ platform fn get_present<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), key: K) [] 
 // [get] at a key proven present: answers the value itself, with no `None` to
 // handle.
 // @compilerrules [qual-depend, fn-overload-rank]
-export fn get<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), key: KeyOf(map) K) [] -> V in map => map, key {
+export fn KeyOf.get<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), key: KeyOf(map) K) [] -> V in map => map, key {
     return get_present(map, key)
 }
 
@@ -471,7 +469,7 @@ export struct MapKeyIter<K> : Next<self, K> canbe Mut {
 
 // Answers the key at the iterator's position and moves past it, or the end
 // once every key has been emitted.
-export fn next<K>(p: Mut MapKeyIter<K>) [] -> K? => p: Mut {
+export fn MapKeyIter.next<K>(p: Mut MapKeyIter<K>) [] -> K? => p: Mut {
     let key = snapshot_at(p.items, p.at)
     if key is None {
         return None
@@ -541,7 +539,7 @@ export struct MapEntriesIter<K !canbe Mut, V>(l) : Next<self, MapEntry<K, V>(l)>
 // Answers the next entry and moves past it, or the end once every entry has
 // been emitted.
 // @compilerrules [col-map-entries]
-export fn next<K !canbe Mut, V>(p: Mut MapEntriesIter<K, V>(?l)) [] -> MapEntry<K, V>(?l)?
+export fn MapEntriesIter.next<K !canbe Mut, V>(p: Mut MapEntriesIter<K, V>(?l)) [] -> MapEntry<K, V>(?l)?
 => p: Mut {
     // Removed slots are skipped.
     while p.at < slot_count(p.map) {
@@ -584,7 +582,7 @@ export struct MapValuesIter<K !canbe Mut, V>(l) : Next<self, V in l> canbe Mut {
 // Answers the next value and moves past it, or the end once every value has
 // been emitted.
 // @compilerrules [col-map-entries]
-export fn next<K !canbe Mut, V>(p: Mut MapValuesIter<K, V>(?l)) [] -> (V in ?l)? => p: Mut {
+export fn MapValuesIter.next<K !canbe Mut, V>(p: Mut MapValuesIter<K, V>(?l)) [] -> (V in ?l)? => p: Mut {
     // Removed slots are skipped.
     while p.at < slot_count(p.map) {
         let here = p.at.copy()
