@@ -32,7 +32,7 @@ pub fn fn_label(module: &crate::ModulePath, siblings: &[salvo_syntax::ast::Item]
 }
 
 /// The key of the union a type is an instance of, when it is std's `Result`.
-fn result_key(ty: &Ty) -> Option<String> {
+pub(crate) fn result_key(ty: &Ty) -> Option<String> {
     match ty.strip_quals() {
         Ty::Subset { ceiling, .. } if crate::typekey::plain(&ceiling.info.key) == salvo_syntax::known::RESULT_TYPE => Some(ceiling.info.key.clone()),
         Ty::Inst { key, .. } if crate::typekey::plain(key) == salvo_syntax::known::RESULT_TYPE => Some(key.clone()),
@@ -242,6 +242,25 @@ fn cond_tests(c: &Expr, out: &mut Vec<NodeId>) {
 }
 
 fn pass_expr(e: &mut Expr, st: &mut State) {
+    // [error-trace-store] A `Result` rebuilt from a narrowed `Err` carries the trace the narrowing
+    // bound; with no `Err` narrowing behind it, the rebuild is a plain value.
+    if matches!(e.kind, ExprKind::CarryTrace { .. }) {
+        let ExprKind::CarryTrace { mut value, source } = std::mem::replace(&mut e.kind, ExprKind::Unit) else { unreachable!("matched above") };
+        pass_expr(&mut value, st);
+        let bound = match &source {
+            TraceSource::Local(l) => first_err_narrow(st, l).map(|(at, n)| {
+                let t = trace_local(&n, &mut st.wanted);
+                st.captured(at, &t);
+                t
+            }),
+            TraceSource::Place(_) => None,
+        };
+        match bound {
+            Some(t) => e.kind = ExprKind::CarryTrace { value, source: TraceSource::Local(t) },
+            None => *e = *value,
+        }
+        return;
+    }
     match &mut e.kind {
         ExprKind::Throw { origin, cause, site, message } => {
             pass_expr(message, st);
@@ -332,6 +351,7 @@ fn pass_expr(e: &mut Expr, st: &mut State) {
         | ExprKind::WrapArm { value, .. }
         | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
+        | ExprKind::CarryTrace { value, .. }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
         | ExprKind::Spread { value }

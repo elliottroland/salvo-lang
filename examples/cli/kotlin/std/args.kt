@@ -1189,8 +1189,9 @@ fun<T, V> parseValid(args: List<String>, validate: (T) -> salvo.Try<V, ArgError>
     val parsed: salvo.std.core.result.Result<T, List<ArgError>> = salvo.std.args.parseArgs(args, argSpec, fromFound)
     return when {
         (parsed is salvo.std.core.result.Result.Err<*, *>) -> {
+            val __trace3_: salvo.Trace? = salvo.traceOf(parsed)
             val parsed__1_: List<ArgError> = ((parsed as salvo.std.core.result.Result.Err<*, *>).value as List<ArgError>)
-            return salvo.std.core.result.Result.Err<V, List<ArgError>>(parsed__1_)
+            return salvo.carriedTrace(salvo.std.core.result.Result.Err<V, List<ArgError>>(parsed__1_), __trace3_)
         }
         (parsed is salvo.std.core.result.Result.Ok<*, *>) -> {
             val parsedOk2: T = ((parsed as salvo.std.core.result.Result.Ok<*, *>).value as T)

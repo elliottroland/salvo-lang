@@ -997,7 +997,9 @@ Conventions:
   * **Set** by `salvo.withTrace(Err(m), trace)` where a `try` builds its `Err`, once, before the
     value is visible to anything else. **Carried** where an arm is rebuilt into another `Result`
     (a widening or conversion, a copy, a borrowed-form read): `salvo.carryTrace(it, <rebuilt
-    arm>)`, which shares the source's trace. **Dropped** where the target is no `Result`
+    arm>)`, which shares the source's trace. A narrowed `Err` used whole as its `Result` is rebuilt
+    from the payload and then given the trace the narrowing bound: `salvo.carriedTrace(<rebuilt>,
+    <trace local>)` (the IR's `CarryTrace`). **Dropped** where the target is no `Result`
     (the free union `Ok T | Err E`).
   * **A narrowing that binds a trace** reads `salvo.traceOf(r)` into its local before the narrowing;
     Kotlin moves nothing, so a `cause = r` read later reads the same trace.

@@ -109,10 +109,11 @@ impl TraceSource {
 }
 
 impl ExprKind {
-    /// [error-trace-cause] The trace sources a `Throw` reads: its continued origin, then its
-    /// `cause`; none for any other node.
+    /// [error-trace-cause] The trace sources a node reads: a `Throw`'s continued origin, then its
+    /// `cause`; a `CarryTrace`'s; none for any other node.
     pub fn trace_sources(&self) -> Vec<&TraceSource> {
         match self {
+            ExprKind::CarryTrace { source, .. } => vec![source],
             ExprKind::Throw { origin, cause, .. } => {
                 let mut out = Vec::new();
                 if let ThrowOrigin::Continue(s) = origin {
@@ -128,6 +129,7 @@ impl ExprKind {
     /// [`ExprKind::trace_sources`], to rewrite.
     pub fn trace_sources_mut(&mut self) -> Vec<&mut TraceSource> {
         match self {
+            ExprKind::CarryTrace { source, .. } => vec![source],
             ExprKind::Throw { origin, cause, .. } => {
                 let mut out = Vec::new();
                 if let ThrowOrigin::Continue(s) = origin {
@@ -1013,6 +1015,13 @@ pub enum ExprKind {
     /// [union-arm-reading] a payload placed into a slot typed as a one-arm subset (`ty`): the
     /// reverse of `UnwrapArm`.
     WrapArm { value: Box<Expr>, arm: usize, union: Option<super::unions::ArmRef> },
+    /// [error-trace-store] A `Result` rebuilt from a narrowed `Err` that is used whole (`if r is Err
+    /// { return r }`): `value` is the rebuilt `Err`, and the result carries the trace `source`
+    /// holds, the one the narrowing of the original bound, as the original does. The builder
+    /// writes the narrowing's own local as the source; `bind_traces` replaces it with the
+    /// narrowing's trace, or removes the node when no narrowing of an `Err` arm explains it.
+    /// `ty` is `value`'s.
+    CarryTrace { value: Box<Expr>, source: TraceSource },
     /// [ir-coerce] a value placed into an optional's present arm (`ty` is
     /// the optional): Rust's `Some`, nothing on Kotlin.
     Present { value: Box<Expr> },

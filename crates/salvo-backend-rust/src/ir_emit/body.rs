@@ -819,7 +819,7 @@ fn names_in<'b>(walk: impl FnOnce(&mut dyn FnMut(&'b Stmt), &mut dyn FnMut(&'b E
         }
         ExprKind::Lambda { captures, .. } => out.extend(captures.iter().map(|c| c.local.0.clone())),
         // [error-trace-cause] The locals a throw reads the traces of are named, though no trace is emitted yet.
-        ExprKind::Throw { .. } => out.extend(e.kind.trace_sources().into_iter().map(|s| s.root().0.clone())),
+        ExprKind::Throw { .. } | ExprKind::CarryTrace { .. } => out.extend(e.kind.trace_sources().into_iter().map(|s| s.root().0.clone())),
         _ => {}
     });
     out.extend(fs_names);
@@ -885,7 +885,7 @@ pub(crate) fn walk_expr<'b>(e: &'b Expr, fs: &mut impl FnMut(&'b Stmt), fe: &mut
             args.iter().for_each(&mut sub);
         }
         ExprKind::Construct { fields } => fields.iter().for_each(|(_, v)| sub(v)),
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Spread { value } => sub(value),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::CarryTrace { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Spread { value } => sub(value),
         ExprKind::Handle { instance } => sub(instance),
         ExprKind::AddrInstance { addr } => sub(addr),
         // [error-trace-cause] The sources are places of locals, read through the `Throw` node `fe`
@@ -3811,6 +3811,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// `value` without the [rs-never-call] wrapping.
     fn value_of(&mut self, e: &Expr, indent: usize) -> String {
         match &e.kind {
+            // [error-trace-store] [rs-trace-hidden-field] A rebuilt `Err` holds the trace of the `Result` it was cut from.
+            ExprKind::CarryTrace { value, source } => {
+                let built = self.value(value, indent);
+                let trace = self.trace_of(source, indent);
+                format!("({built}).with_trace_({trace})")
+            }
             ExprKind::Int(v) => match e.ty.strip_quals() {
                 Ty::Named { name, .. } if name == "Long" => format!("{v}i64"),
                 Ty::Named { name, .. } if name == "Byte" => format!("{v}u8"),

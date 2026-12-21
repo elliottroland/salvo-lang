@@ -438,8 +438,9 @@ crate::lent::lent_by_clone!([] Fs);
 pub fn open_lines(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<crate::std_stream::Lines, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
     let mut opened: crate::std_core_result::Result<crate::std_stream::InStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> = fs_.open_read(path);
     return if matches!(opened, crate::std_core_result::Result::Err(_, ..)) {
+        let __trace3_: crate::trace::Trace = (opened).__trace_();
         let mut opened__1_ = match opened { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-        return crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none());
+        return (crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
     } else if matches!(opened, crate::std_core_result::Result::Ok(_)) {
         let mut opened_ok = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         return crate::std_core_result::Result::Ok(crate::std_stream::lines(opened_ok));
@@ -451,8 +452,9 @@ pub fn open_lines(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams
 pub fn open_chunks(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams, path: &crate::std_fs_path::Path, mut size: i32) -> crate::std_core_result::Result<crate::std_stream::Chunks, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
     let mut opened: crate::std_core_result::Result<crate::std_stream::InStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> = fs_.open_read(path);
     return if matches!(opened, crate::std_core_result::Result::Err(_, ..)) {
+        let __trace3_: crate::trace::Trace = (opened).__trace_();
         let mut opened__1_ = match opened { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-        return crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none());
+        return (crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
     } else if matches!(opened, crate::std_core_result::Result::Ok(_)) {
         let mut opened_ok2 = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         return crate::std_core_result::Result::Ok(crate::std_stream::chunks(opened_ok2, size));
@@ -464,8 +466,9 @@ pub fn open_chunks(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Stream
 pub fn read_to_str(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<String, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
     let mut opened: crate::std_core_result::Result<crate::std_stream::InStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> = fs_.open_read(path);
     return if matches!(opened, crate::std_core_result::Result::Err(_, ..)) {
+        let __trace3_: crate::trace::Trace = (opened).__trace_();
         let mut opened__1_ = match opened { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-        return crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none());
+        return (crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
     } else if matches!(opened, crate::std_core_result::Result::Ok(_)) {
         let mut opened_ok3 = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut s: crate::std_stream::InStream = opened_ok3;
@@ -497,8 +500,9 @@ pub fn read_to_str(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Stream
 pub fn read_lines(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<Vec<String>, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
     let mut opened: crate::std_core_result::Result<crate::std_stream::InStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> = fs_.open_read(path);
     return if matches!(opened, crate::std_core_result::Result::Err(_, ..)) {
+        let __trace3_: crate::trace::Trace = (opened).__trace_();
         let mut opened__1_ = match opened { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-        return crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none());
+        return (crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
     } else if matches!(opened, crate::std_core_result::Result::Ok(_)) {
         let mut opened_ok4 = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut p: crate::std_stream::Lines = crate::std_stream::lines(opened_ok4);
@@ -528,8 +532,9 @@ pub fn read_lines(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams
 pub fn write_str(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams, path: &crate::std_fs_path::Path, content: &str) -> crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
     let mut opened: crate::std_core_result::Result<crate::std_stream::OutStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> = fs_.open_write(path);
     return if matches!(opened, crate::std_core_result::Result::Err(_, ..)) {
+        let __trace3_: crate::trace::Trace = (opened).__trace_();
         let mut opened__1_ = match opened { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-        return crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none());
+        return (crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
     } else if matches!(opened, crate::std_core_result::Result::Ok(_)) {
         let mut opened_ok5 = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut s: crate::std_stream::OutStream = opened_ok5;
@@ -548,8 +553,9 @@ pub fn write_str(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams,
 pub fn read_to_bytes(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams, path: &crate::std_fs_path::Path) -> crate::std_core_result::Result<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
     let mut opened: crate::std_core_result::Result<crate::std_stream::InStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> = fs_.open_read(path);
     return if matches!(opened, crate::std_core_result::Result::Err(_, ..)) {
+        let __trace3_: crate::trace::Trace = (opened).__trace_();
         let mut opened__1_ = match opened { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-        return crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none());
+        return (crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
     } else if matches!(opened, crate::std_core_result::Result::Ok(_)) {
         let mut opened_ok6 = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut s: crate::std_stream::InStream = opened_ok6;
@@ -579,8 +585,9 @@ pub fn read_to_bytes(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Stre
 pub fn write_bytes_to(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams, path: &crate::std_fs_path::Path, data: &crate::std_core_bytes::Bytes) -> crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
     let mut opened: crate::std_core_result::Result<crate::std_stream::OutStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> = fs_.open_write(path);
     return if matches!(opened, crate::std_core_result::Result::Err(_, ..)) {
+        let __trace3_: crate::trace::Trace = (opened).__trace_();
         let mut opened__1_ = match opened { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-        return crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none());
+        return (crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
     } else if matches!(opened, crate::std_core_result::Result::Ok(_)) {
         let mut opened_ok7 = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut s: crate::std_stream::OutStream = opened_ok7;
@@ -599,20 +606,22 @@ pub fn write_bytes_to(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Str
 pub fn copy_file(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams, from: &crate::std_fs_path::Path, to: &crate::std_fs_path::Path) -> crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_fs::FsError>> {
     let mut opened: crate::std_core_result::Result<crate::std_stream::InStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> = fs_.open_read(from);
     return if matches!(opened, crate::std_core_result::Result::Err(_, ..)) {
+        let __trace3_: crate::trace::Trace = (opened).__trace_();
         let mut opened__1_ = match opened { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-        return crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none());
+        return (crate::std_core_result::Result::Err(opened__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
     } else if matches!(opened, crate::std_core_result::Result::Ok(_)) {
         let mut opened_ok8 = match opened { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut s: crate::std_stream::InStream = opened_ok8;
         let mut created: crate::std_core_result::Result<crate::std_stream::OutStream, crate::std_core_checked::Checked<crate::std_fs::FsError>> = fs_.open_write(to);
         if matches!(created, crate::std_core_result::Result::Err(_, ..)) {
+            let __trace8_: crate::trace::Trace = (created).__trace_();
             let mut created__2_ = match created { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
             let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = streams_.in_close(s);
             if matches!(closed, crate::std_core_result::Result::Err(_, ..)) {
                 let mut closed_err8 = match closed { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
                 crate::std_core_checked::ignore::<crate::std_stream::StreamError>(closed_err8);
             };
-            return crate::std_core_result::Result::Err(created__2_, crate::trace::Trace::none());
+            return (crate::std_core_result::Result::Err(created__2_, crate::trace::Trace::none())).with_trace_(__trace8_.clone());
         } else if matches!(created, crate::std_core_result::Result::Ok(_)) {
             let mut created_ok = match created { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             let mut w: crate::std_stream::OutStream = created_ok;

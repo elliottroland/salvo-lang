@@ -269,8 +269,9 @@ impl crate::std_stream::__Stateful_Streams_ for MemFs {
     fn read_to_bytes(&mut self, s: &crate::std_stream::InStream, buf: &mut crate::std_core_bytes::Bytes, max: i32) -> crate::std_core_result::Result<i32, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
         let mut got: crate::std_core_result::Result<crate::std_core_bytes::Bytes, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = crate::std_fs_mem::mem_read_bytes(&mut self.reads, s.handle, max);
         return if matches!(got, crate::std_core_result::Result::Err(_, ..)) {
+            let __trace3_: crate::trace::Trace = (got).__trace_();
             let mut got__1_ = match got { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(got__1_, crate::trace::Trace::none());
+            return (crate::std_core_result::Result::Err(got__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
         } else if matches!(got, crate::std_core_result::Result::Ok(_)) {
             let mut got_ok = match &got { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             let mut data = got_ok;
@@ -283,8 +284,9 @@ impl crate::std_stream::__Stateful_Streams_ for MemFs {
     fn read_to_str(&mut self, s: &crate::std_stream::InStream, buf: &mut String) -> crate::std_core_result::Result<i64, crate::std_core_checked::Checked<crate::std_stream::StreamError>> {
         let mut got: crate::std_core_result::Result<String, crate::std_core_checked::Checked<crate::std_stream::StreamError>> = crate::std_fs_mem::mem_read_all(&mut self.reads, s.handle);
         return if matches!(got, crate::std_core_result::Result::Err(_, ..)) {
+            let __trace3_: crate::trace::Trace = (got).__trace_();
             let mut got__1_ = match got { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(got__1_, crate::trace::Trace::none());
+            return (crate::std_core_result::Result::Err(got__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
         } else if matches!(got, crate::std_core_result::Result::Ok(_)) {
             let mut got_ok2 = match &got { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             let mut text = got_ok2;

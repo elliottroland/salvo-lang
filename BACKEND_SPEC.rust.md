@@ -3947,7 +3947,9 @@ the blanket rule:
     decoded one are built with `Trace::none()`.
   * **Carried** where an arm is rebuilt into another `Result` (a widening, a lent form, a copy, a
     generic instance's conversion): the source pattern binds `__tr_` and the target arm is built
-    with `__tr_.clone()`. **Dropped** where the target is no `Result` (the free union `Ok T | Err E`).
+    with `__tr_.clone()`. A narrowed `Err` used whole as its `Result` is rebuilt from the payload and
+    given the trace the narrowing bound: `(<rebuilt>).with_trace_(<trace local>.clone())` (the IR's
+    `CarryTrace`; `with_trace_` is generated beside `__trace_`). **Dropped** where the target is no `Result` (the free union `Ok T | Err E`).
   * **A narrowing that binds a trace** [error-trace-store] reads `(r).__trace_()` into its local on the
     line before the narrowing, which may move the payload out of `r`.
   * [error-trace-wire] The generated wire impl encodes the payload only and decodes an `Err` with no

@@ -116,6 +116,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         if !matches!(e, AExpr::Ident(_)) && self.ctx.checked.move_at(self.key(e.span())).takes_root {
             mark_root_move(e, &mut raw);
         }
+        let carries = self.narrowed_err_read(e, &raw);
         let raw = match self.ctx.checked.converts.get(&self.key(e.span())) {
             Some(c) => {
                 // [union-convert] A value rebuilt as another named union is consumed.
@@ -136,6 +137,12 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
             None => raw,
         };
+        // [error-trace-store] A narrowed `Err` used whole as a `Result` is rebuilt from its payload;
+        // the rebuild carries the trace of the `Result` it was cut from.
+        let raw = match carries {
+            Some(local) if crate::ir::trace::result_key(&raw.ty).is_some() => Expr { ty: raw.ty.clone(), span: e.span(), kind: ExprKind::CarryTrace { value: Box::new(raw), source: TraceSource::Local(local) } },
+            _ => raw,
+        };
         // [effect-var] A fn value the callee calls with an effect variable's
         // pack, which it does not take as it is: adapted. A lambda takes the
         // slots itself.
@@ -146,6 +153,22 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
         }
         raw
+    }
+
+    /// [error-trace-store] The narrowing local an identifier reads whole when the checker typed it
+    /// as a `Result` narrowed to its `Err` arm: the local `bind_traces` finds the narrowing by.
+    fn narrowed_err_read(&self, e: &AExpr, raw: &Expr) -> Option<Local> {
+        if !matches!(e, AExpr::Ident(_)) {
+            return None;
+        }
+        let is_err = match self.ctx.checked.ty_of(self.file_idx, e.span())?.strip_quals() {
+            Ty::Subset { arms, ceiling, .. } => crate::typekey::plain(&ceiling.info.key) == salvo_syntax::known::RESULT_TYPE && arms.iter().collect::<Vec<usize>>() == [1],
+            _ => false,
+        };
+        match &raw.through_arm().kind {
+            ExprKind::Read { place, .. } if is_err && place.steps.is_empty() => Some(place.root.clone()),
+            _ => None,
+        }
     }
 
     /// [effect-var] The effect parameters of a fn value called with `slots`,
@@ -5204,8 +5227,8 @@ fn visit_reads(e: &Expr, f: &mut dyn FnMut(&Local)) {
         ExprKind::Test { subject, .. } => visit_reads(subject, f),
         ExprKind::Lambda { body, .. } | ExprKind::Try { body, .. } => block(body, f),
         // [error-trace-cause] The message, then the locals the throw reads the traces of.
-        ExprKind::Throw { message, .. } => {
-            visit_reads(message, f);
+        ExprKind::Throw { message: value, .. } | ExprKind::CarryTrace { value, .. } => {
+            visit_reads(value, f);
             for s in e.kind.trace_sources() {
                 f(s.root());
             }
@@ -5283,7 +5306,7 @@ fn loop_body_value(v: &Expr) -> bool {
 /// is the expression's own, so the read is never a borrow being returned.
 fn consume_under_coercions(e: &mut Expr) {
     match &mut e.kind {
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::Widen { value } => consume_under_coercions(value),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::Widen { value } | ExprKind::CarryTrace { value, .. } => consume_under_coercions(value),
         ExprKind::Read { place, consume, .. } if place.steps.is_empty() => *consume = true,
         _ => {}
     }

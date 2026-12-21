@@ -2172,6 +2172,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 format!("*({v})")
             }
             // [kt-option-box] `Some v` is `v`, unless the optional may hold a box.
+            // [error-trace-store] [kt-trace-hidden-field] A rebuilt `Err` holds the trace of the `Result` it was cut from.
+            ExprKind::CarryTrace { value, source } => {
+                let built = self.expr(value, indent);
+                let trace = self.trace_of(source, indent);
+                format!("salvo.carriedTrace({built}, {trace})")
+            }
             ExprKind::Present { value } if boxes(&e.ty) => {
                 let v = self.expr(value, indent);
                 let t = self.ty(&e.ty);
@@ -4101,7 +4107,7 @@ fn assigned_locals(b: &Block) -> HashSet<Local> {
                     expr(v, out);
                 }
             }
-            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => expr(value, out),
+            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::CarryTrace { value, .. } | ExprKind::Spread { value } => expr(value, out),
             _ => {}
         }
     }

@@ -224,8 +224,9 @@ fun pipeStep(streams_: Streams, to: OutStream, done: salvo.SalvoReply, moved: Lo
                     salvo.SalvoSched.replyWire(done, salvo.std.core.result.Result.Ok<Long, salvo.std.core.checked.Checked<StreamError>>(moved), salvo.unions.salvo_std_core_result_ResultCodec(salvo.LongCodec, salvo.std.core.checked.__Codec_Checked_(salvo.unions.salvo_std_stream_StreamErrorCodec())))
                 }
                 (closed is salvo.std.core.result.Result.Err<*, *>) -> {
+                    val __trace11_: salvo.Trace? = salvo.traceOf(closed)
                     val closed__4_: salvo.std.core.checked.Checked<StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
-                    salvo.SalvoSched.replyWire(done, salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<StreamError>>(closed__4_), salvo.unions.salvo_std_core_result_ResultCodec(salvo.LongCodec, salvo.std.core.checked.__Codec_Checked_(salvo.unions.salvo_std_stream_StreamErrorCodec())))
+                    salvo.SalvoSched.replyWire(done, salvo.carriedTrace(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<StreamError>>(closed__4_), __trace11_), salvo.unions.salvo_std_core_result_ResultCodec(salvo.LongCodec, salvo.std.core.checked.__Codec_Checked_(salvo.unions.salvo_std_stream_StreamErrorCodec())))
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std/stream:386:13"))
@@ -334,8 +335,9 @@ fun fillFrom(streams_: Streams, s: InStream, buf: salvo.platform.std.core.bytes.
         val got: salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<StreamError>> = streams_.readToBytes(s, buf, salvo.std.stream.streamChunkSize())
         when {
             (got is salvo.std.core.result.Result.Err<*, *>) -> {
+                val __trace7_: salvo.Trace? = salvo.traceOf(got)
                 val got__1_: salvo.std.core.checked.Checked<StreamError> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
-                return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<StreamError>>(got__1_)
+                return salvo.carriedTrace(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<StreamError>>(got__1_), __trace7_)
             }
             (got is salvo.std.core.result.Result.Ok<*, *>) -> {
                 val gotOk2: Int = ((got as salvo.std.core.result.Result.Ok<*, *>).value as Int)
@@ -366,8 +368,9 @@ fun copyStream(streams_: Streams, s: InStream, w: OutStream): salvo.std.core.res
         val got: salvo.std.core.result.Result<Int, salvo.std.core.checked.Checked<StreamError>> = streams_.readToBytes(s, buf, salvo.std.stream.streamChunkSize())
         when {
             (got is salvo.std.core.result.Result.Err<*, *>) -> {
+                val __trace8_: salvo.Trace? = salvo.traceOf(got)
                 val got__1_: salvo.std.core.checked.Checked<StreamError> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<StreamError>)
-                return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<StreamError>>(got__1_)
+                return salvo.carriedTrace(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<StreamError>>(got__1_), __trace8_)
             }
             (got is salvo.std.core.result.Result.Ok<*, *>) -> {
                 val gotOk3: Int = ((got as salvo.std.core.result.Result.Ok<*, *>).value as Int)

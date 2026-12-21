@@ -230,8 +230,9 @@ fun openLines(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
     val opened: salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<FsError>> = fs_.openRead(path)
     return when {
         (opened is salvo.std.core.result.Result.Err<*, *>) -> {
+            val __trace3_: salvo.Trace? = salvo.traceOf(opened)
             val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-            return salvo.std.core.result.Result.Err<salvo.std.stream.Lines, salvo.std.core.checked.Checked<FsError>>(opened__1_)
+            return salvo.carriedTrace(salvo.std.core.result.Result.Err<salvo.std.stream.Lines, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_)
         }
         (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
             val openedOk: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
@@ -248,8 +249,9 @@ fun openChunks(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.p
     val opened: salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<FsError>> = fs_.openRead(path)
     return when {
         (opened is salvo.std.core.result.Result.Err<*, *>) -> {
+            val __trace3_: salvo.Trace? = salvo.traceOf(opened)
             val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-            return salvo.std.core.result.Result.Err<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<FsError>>(opened__1_)
+            return salvo.carriedTrace(salvo.std.core.result.Result.Err<salvo.std.stream.Chunks, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_)
         }
         (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
             val openedOk2: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
@@ -266,8 +268,9 @@ fun readToStr(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
     val opened: salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<FsError>> = fs_.openRead(path)
     return when {
         (opened is salvo.std.core.result.Result.Err<*, *>) -> {
+            val __trace3_: salvo.Trace? = salvo.traceOf(opened)
             val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-            return salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<FsError>>(opened__1_)
+            return salvo.carriedTrace(salvo.std.core.result.Result.Err<String, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_)
         }
         (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
             val openedOk3: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
@@ -308,8 +311,9 @@ fun readLines(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pa
     val opened: salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<FsError>> = fs_.openRead(path)
     return when {
         (opened is salvo.std.core.result.Result.Err<*, *>) -> {
+            val __trace3_: salvo.Trace? = salvo.traceOf(opened)
             val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-            return salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<FsError>>(opened__1_)
+            return salvo.carriedTrace(salvo.std.core.result.Result.Err<List<String>, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_)
         }
         (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
             val openedOk4: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
@@ -347,8 +351,9 @@ fun writeStr(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.pat
     val opened: salvo.std.core.result.Result<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<FsError>> = fs_.openWrite(path)
     return when {
         (opened is salvo.std.core.result.Result.Err<*, *>) -> {
+            val __trace3_: salvo.Trace? = salvo.traceOf(opened)
             val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-            return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(opened__1_)
+            return salvo.carriedTrace(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_)
         }
         (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
             val openedOk5: salvo.std.stream.OutStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.OutStream)
@@ -372,8 +377,9 @@ fun readToBytes(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs.
     val opened: salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<FsError>> = fs_.openRead(path)
     return when {
         (opened is salvo.std.core.result.Result.Err<*, *>) -> {
+            val __trace3_: salvo.Trace? = salvo.traceOf(opened)
             val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-            return salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(opened__1_)
+            return salvo.carriedTrace(salvo.std.core.result.Result.Err<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_)
         }
         (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
             val openedOk6: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
@@ -408,8 +414,9 @@ fun writeBytesTo(fs_: Fs, streams_: salvo.std.stream.Streams, path: salvo.std.fs
     val opened: salvo.std.core.result.Result<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<FsError>> = fs_.openWrite(path)
     return when {
         (opened is salvo.std.core.result.Result.Err<*, *>) -> {
+            val __trace3_: salvo.Trace? = salvo.traceOf(opened)
             val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-            return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(opened__1_)
+            return salvo.carriedTrace(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_)
         }
         (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
             val openedOk7: salvo.std.stream.OutStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.OutStream)
@@ -433,8 +440,9 @@ fun copyFile(fs_: Fs, streams_: salvo.std.stream.Streams, from: salvo.std.fs.pat
     val opened: salvo.std.core.result.Result<salvo.std.stream.InStream, salvo.std.core.checked.Checked<FsError>> = fs_.openRead(from)
     return when {
         (opened is salvo.std.core.result.Result.Err<*, *>) -> {
+            val __trace3_: salvo.Trace? = salvo.traceOf(opened)
             val opened__1_: salvo.std.core.checked.Checked<FsError> = ((opened as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
-            return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(opened__1_)
+            return salvo.carriedTrace(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(opened__1_), __trace3_)
         }
         (opened is salvo.std.core.result.Result.Ok<*, *>) -> {
             val openedOk8: salvo.std.stream.InStream = ((opened as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.InStream)
@@ -442,13 +450,14 @@ fun copyFile(fs_: Fs, streams_: salvo.std.stream.Streams, from: salvo.std.fs.pat
             val created: salvo.std.core.result.Result<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<FsError>> = fs_.openWrite(to)
             when {
                 (created is salvo.std.core.result.Result.Err<*, *>) -> {
+                    val __trace8_: salvo.Trace? = salvo.traceOf(created)
                     val created__2_: salvo.std.core.checked.Checked<FsError> = ((created as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<FsError>)
                     val closed: salvo.std.core.result.Result<Unit, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = streams_.inClose(s)
                     if ((closed is salvo.std.core.result.Result.Err<*, *>)) {
                         val closedErr8: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((closed as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
                         salvo.std.core.checked.ignore(closedErr8)
                     }
-                    return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(created__2_)
+                    return salvo.carriedTrace(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<FsError>>(created__2_), __trace8_)
                 }
                 (created is salvo.std.core.result.Result.Ok<*, *>) -> {
                     val createdOk: salvo.std.stream.OutStream = ((created as salvo.std.core.result.Result.Ok<*, *>).value as salvo.std.stream.OutStream)

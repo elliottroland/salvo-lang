@@ -170,6 +170,21 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-22 — Error traces T3b: a narrowed `Err` returned whole keeps its trace ([error-trace-store] [kt-trace-hidden-field] [rs-trace-hidden-field])
+
+- **Scope (user, 2026-12-22):** the plan's second item, naming the callee in a `call` element, was dropped: each call line's callee is the
+  `in` function of the line above, so it only repeats. The element text stays `kind US at US in`.
+- **The defect:** `if r is Err { return r }` (and `let x = r`, a nested narrow, a `when` arm widened into `Result<T, A | B>`) read the
+  narrowed name whole by rebuilding an `Err` from the payload, which had no trace. A `when` arm returning `r` unmoved already read the
+  storage (`reread_wrapped_arms`) and kept it.
+- **The fix, an IR fact:** `ExprKind::CarryTrace { value, source }`. The builder wraps the conversion of an identifier the checker typed as a
+  `Result` narrowed to `Err`, when the converted type is still a `Result` (not the free union), with the narrowing's own local as the
+  provisional source. `bind_traces` resolves it as it does a continuation: the narrowing selecting `Err` binds its trace (`Narrow.trace`) and the
+  node reads that local; with no such narrowing the node is removed. A user-written `Err(e)` is no read of a narrowed name, so it stays
+  trace-less. `trace_sources` lists the node's source, so flow, the IR check and the lambda captures treat it as a throw's.
+- **Backends:** Kotlin `salvo.carriedTrace(built, trace)` (runtime `try.kt`); Rust `(built).with_trace_(trace.clone())`, `with_trace_` generated
+  beside `__trace_`. Run data `error_trace/narrowed_err.sv` (if, nested, stored, `when` arm, widened arm and if, by hand: none), on both backends.
+
 ### 2026-12-22 — Error traces T3: Kotlin records the same trace as Rust ([kt-trace] [kt-trace-hidden-field] [error-trace-read] [error-trace-wire])
 
 Fourth built package of the error-traces plan (ERROR_TRACES_PLAN.md, T3). Both backends now record the path a failure travels and print the

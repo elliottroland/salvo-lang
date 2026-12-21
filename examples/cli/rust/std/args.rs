@@ -1474,8 +1474,9 @@ pub fn args_or_exit<T: crate::lent::Own>(console_: &crate::std_core_console::Con
 pub fn parse_valid<T: crate::lent::Own, V: crate::lent::Own>(args: &Vec<String>, validate: &mut dyn FnMut(T) -> std::ops::ControlFlow<crate::trace::Thrown<crate::std_args::ArgError>, V>, arg_spec: &mut dyn FnMut() -> crate::std_args::Spec, from_found: &mut dyn FnMut(&crate::std_args::Found) -> crate::std_core_result::Result<T, Vec<crate::std_args::ArgError>>) -> crate::std_core_result::Result<V, Vec<crate::std_args::ArgError>> {
     let mut parsed: crate::std_core_result::Result<T, Vec<crate::std_args::ArgError>> = crate::std_args::parse_args::<T>(args, &mut *arg_spec, &mut *from_found);
     return if matches!(parsed, crate::std_core_result::Result::Err(_, ..)) {
+        let __trace3_: crate::trace::Trace = (parsed).__trace_();
         let mut parsed__1_ = match parsed { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
-        return crate::std_core_result::Result::Err(parsed__1_, crate::trace::Trace::none());
+        return (crate::std_core_result::Result::Err(parsed__1_, crate::trace::Trace::none())).with_trace_(__trace3_.clone());
     } else if matches!(parsed, crate::std_core_result::Result::Ok(_)) {
         let mut parsed_ok2 = match parsed { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut checked: crate::std_core_result::Result<V, crate::std_args::ArgError> = ('try1_: {

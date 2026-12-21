@@ -533,6 +533,15 @@ fn walk_expr(e: &Expr, owed: &mut Owed, ctx: &Ctx, out: &mut Vec<IrDiagnostic>) 
             // propagate out of it: control never continues, there is no "after"
             // to leak into, so they end the path without a discharge
             // requirement.
+            if let ExprKind::CarryTrace { .. } = &e.kind {
+                for s in e.kind.trace_sources() {
+                    if let TraceSource::Local(l) = s {
+                        if !ctx.shared.borrow().trace_locals.contains(&l.0) {
+                            out.push(IrDiagnostic::flow_rule(e.span, messages::error_trace_cause_source_undeclared(&l.0)));
+                        }
+                    }
+                }
+            }
             if matches!(e.kind, ExprKind::Throw { .. }) {
                 // [error-trace-cause] A trace is read from a local something before the throw
                 // bound, or from a place with no index in it.
@@ -606,6 +615,7 @@ fn each_operand(e: &Expr, f: &mut impl FnMut(&Expr)) {
         | ExprKind::DropMut { value }
         | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
+        | ExprKind::CarryTrace { value, .. }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
         | ExprKind::Spread { value }

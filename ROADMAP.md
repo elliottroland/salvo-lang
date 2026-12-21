@@ -855,13 +855,6 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 
 ### 0de — Left by N10a and error traces K1, `Throw` on both backends (2026-12-21, 2027-03)
 
-- **A narrowed `Err` returned as its `Result` loses its trace, on both backends** (found by error traces T3): `fn same(r: Result<Int, A>) [] -> Result<Int, A> => !r {
-  if r is Err { return r }; return r }` called with a caught `Result` answers an `Err` whose `ErrorTrace.from` is `None`. The narrowing's local is the
-  payload, and returning it as the union builds a fresh `Err` (`MakeUnion`), which has no trace; the same for `is Err e { r }` in a `when` and for a
-  widening return (`Result<Int, A | B>`). `copy(r)` and a whole-`Result` widening carry it. The fix needs an IR fact (a narrowing that is returned
-  or stored as the `Result` it was cut from carries `Narrow.trace` into the rebuilt arm), so it is T1-shaped work on the builder plus both emitters;
-  the rule [error-trace-store] ("a std function that forwards an `Err` it received") says it should be carried.
-
 - **Rust: a `break` or `continue` inside a `try` body does not compile** (found by K1, 2027-03): the `try` is a labelled block and rustc
   refuses an unlabelled `break` or `continue` through one (E0695). Repro: `for i in List(0, 1, 2) { let r = try { if i == 1 { continue }; check(i) }; … }`,
   pinned for Kotlin by `run/throwing/kotlin_returns.sv#break_and_continue_inside_a_try` (`BACKENDS: kotlin`); the fix is to label the loop and emit

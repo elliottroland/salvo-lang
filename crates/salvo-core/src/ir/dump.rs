@@ -819,6 +819,13 @@ impl<'a> Dumper<'a> {
                 self.out.push_str("...");
                 self.expr(value, indent);
             }
+            ExprKind::CarryTrace { value, source } => {
+                self.out.push_str("carry_trace(");
+                self.expr(value, indent);
+                self.out.push_str(", ");
+                self.source(source);
+                self.out.push(')');
+            }
             ExprKind::Present { value } => {
                 self.out.push_str("present(");
                 self.expr(value, indent);

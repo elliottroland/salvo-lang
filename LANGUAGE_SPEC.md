@@ -13366,8 +13366,9 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
     two throws that continue copies of one `Result` start separate traces over
     the same shared tail.
   * **Carried**: by `copy`, by a lent form of the `Result`, by a widening of
-    `Result<T, A>` to `Result<T, A | B>`, and by a std function that forwards an
-    `Err` it received. **Dropped**: by a `Result` built by hand (`Err(x)` has
+    `Result<T, A>` to `Result<T, A | B>`, by a narrowed `Err` used whole as its
+    `Result` (`if r is Err { return r }`, `is Err e { r }`, also widened, stored
+    or nested), and by a std function that forwards an `Err` it received. **Dropped**: by a `Result` built by hand (`Err(x)` has
     none), by a conversion into the free union `Ok T | Err E` (a type of its
     own with no field; the way back builds a trace-less `Err`) and by an
     encoding [error-trace-wire].

@@ -159,6 +159,7 @@ fn expr(e: &mut Expr, f: &mut impl FnMut(&mut Expr)) {
         | ExprKind::DropMut { value }
         | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
+        | ExprKind::CarryTrace { value, .. }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
         | ExprKind::Spread { value } => expr(value, f),
@@ -538,6 +539,7 @@ fn expr_tys(e: &mut Expr, f: &mut impl FnMut(&mut Ty)) {
         | ExprKind::DropMut { value }
         | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
+        | ExprKind::CarryTrace { value, .. }
         | ExprKind::Widen { value }
         | ExprKind::Spread { value } => expr_tys(value, f),
         ExprKind::Tuple(xs) | ExprKind::List(xs) | ExprKind::Array(xs) | ExprKind::Concat(xs) => exprs_tys(xs, f),

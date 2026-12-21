@@ -1554,6 +1554,12 @@ fun <R : Traced> withTrace(r: R, t: Trace?): R {
     return r
 }
 
+/** `r`, a `Result` rebuilt from the payload of an `Err` that held `t` as its trace, holding it too. */
+fun <R> carriedTrace(r: R, t: Trace?): R {
+    (r as? Traced)?.trace = t
+    return r
+}
+
 /** [kt-trace-hidden-field] `to` (an `Err` just built) carrying the trace of `from`, an `Err` it replaces. */
 fun <R : Traced> carryTrace(from: Any?, to: R): R {
     to.trace = (from as? Traced)?.trace

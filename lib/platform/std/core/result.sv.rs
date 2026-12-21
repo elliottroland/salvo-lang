@@ -21,6 +21,14 @@ impl<T, E> Result<T, E> {
     pub fn err(e: E) -> Self {
         Result::Err(e, crate::trace::Trace::none())
     }
+
+    pub fn with_trace_(self, t: crate::trace::Trace) -> Self {
+        match self {
+            Result::Err(e, _) => Result::Err(e, t),
+            #[allow(unreachable_patterns)]
+            other => other,
+        }
+    }
 }
 crate::lent::lent_by_clone!([T, E] Result<T, E>);
 

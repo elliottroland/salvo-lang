@@ -186,8 +186,9 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
         val got: salvo.std.core.result.Result<salvo.platform.std.core.bytes.Bytes, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.fs.mem.memReadBytes(reads, s.handle, max)
         return when {
             (got is salvo.std.core.result.Result.Err<*, *>) -> {
+                val __trace3_: salvo.Trace? = salvo.traceOf(got)
                 val got__1_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                return salvo.std.core.result.Result.Err<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(got__1_)
+                return salvo.carriedTrace(salvo.std.core.result.Result.Err<Int, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(got__1_), __trace3_)
             }
             (got is salvo.std.core.result.Result.Ok<*, *>) -> {
                 val gotOk: salvo.platform.std.core.bytes.Bytes = ((got as salvo.std.core.result.Result.Ok<*, *>).value as salvo.platform.std.core.bytes.Bytes)
@@ -205,8 +206,9 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
         val got: salvo.std.core.result.Result<String, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>> = salvo.std.fs.mem.memReadAll(reads, s.handle)
         return when {
             (got is salvo.std.core.result.Result.Err<*, *>) -> {
+                val __trace3_: salvo.Trace? = salvo.traceOf(got)
                 val got__1_: salvo.std.core.checked.Checked<salvo.std.stream.StreamError> = ((got as salvo.std.core.result.Result.Err<*, *>).value as salvo.std.core.checked.Checked<salvo.std.stream.StreamError>)
-                return salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(got__1_)
+                return salvo.carriedTrace(salvo.std.core.result.Result.Err<Long, salvo.std.core.checked.Checked<salvo.std.stream.StreamError>>(got__1_), __trace3_)
             }
             (got is salvo.std.core.result.Result.Ok<*, *>) -> {
                 val gotOk2: String = ((got as salvo.std.core.result.Result.Ok<*, *>).value as String)
