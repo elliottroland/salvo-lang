@@ -1,6 +1,6 @@
 # Error traces: build plan
 
-The plan for building the decisions of ERROR_TRACES.md section 0 (user, 2026-12-17). It follows AGENTS.md, "Large changes: plan, review, then build". Written 2026-12-20 against main at da4962c85, with the naming build at P8c landed and P9, P10 not yet done. **Status: revised after review rounds 1 and 2 (see notes/ERROR_TRACES-plan-review.md), not approved.** Nothing in this file changes the compiler. **The build starts after the naming merge** (NAMING_PLAN.md P9 and P10 done, `main` clean); every Salvo example below is written in the naming build's syntax (`import std/throw/`, `Type.fn`, `self.k`, module paths with `/`, unique full names).
+The plan for building the decisions of ERROR_TRACES.md section 0 (user, 2026-12-17). It follows AGENTS.md, "Large changes: plan, review, then build". Written 2026-12-20 against main at da4962c85, with the naming build at P8c landed and P9, P10 not yet done. **Status: revised after review rounds 1 and 2 (see notes/ERROR_TRACES-plan-review.md), not approved.** Nothing in this file changes the compiler. **The build starts after the naming merge** (the naming build done and retired, COMPLETED.md "The naming rework"; `main` clean); every Salvo example below is written in the naming build's syntax (`import std/throw/`, `Type.fn`, `self.k`, module paths with `/`, unique full names).
 
 Evidence marks: **run** (a scratch program with `target/debug/salvo` on 2026-12-20, deleted afterwards), **grep** (read in the tree today), **spec** (read in docs or specs), **unverified**. The binary in `target/` may predate the naming syntax, so scratch programs were written in the syntax it accepts; they check lowering, not spelling.
 
@@ -227,7 +227,7 @@ Anything language-surface found mid-package stops the package, writes `notes/ET-
 
 ## 1. Starting state and preconditions
 
-- `main` after the naming merge (NAMING_PLAN.md P9 and P10 done: the `Names-and-Modules` docs, `salvo fmt`, dumps in the `/` spelling). Today (**grep**) the tree has uncommitted naming-era edits and untracked `demo/`, `.vscode/`, `SLICES.md`, `DATA_STACKS.md`, `PROJ_TODO.md`, `tmp-clean.log`, which this build never touches; any uncommitted work is moved to a local `wip/<name>` branch, never stashed.
+- `main` after the naming merge (the naming build done and retired: the `Names-and-Modules` docs, `salvo fmt`, dumps in the `/` spelling). Today (**grep**) the tree has uncommitted naming-era edits and untracked `demo/`, `.vscode/`, `SLICES.md`, `DATA_STACKS.md`, `PROJ_TODO.md`, `tmp-clean.log`, which this build never touches; any uncommitted work is moved to a local `wip/<name>` branch, never stashed.
 - A branch `error-traces` from that `main`; each package commits green (or marked) states with explicit paths; nothing is pushed. `tmp/` is emptied after each commit except `tmp/timelog.txt`; resumable notes go in `notes/ET-<package>.md` (gitignored). Lane worktrees under `target/wt-<lane>` for K1 and T1.
 - kotlinc 2.4.0 on JRE 26 is installed (**run**), so the Kotlin toolchain tests run.
 - The user's `demo/json.sv` is read only. Its two `parse_json` functions need distinct full names after the naming build ([fn-unique]); the examples here call the inner one `ParsingJson.parse`.

@@ -6096,7 +6096,6 @@ Conventions:
     at the **declaration** (user decision 2026-10-12), replacing the old
     call-site conflict suppression. Two refinements establishing *different*
     qualifiers simply both apply.
-<!-- naming P4: refinement targets by suffix of a full name -->
 * [qual-refn-match] A refinement **names** a function and refines **every
   in-scope overload of that name** whose parameters its gate accepts
   (one-to-many, user decision 2026-10-12). The gate is **positional base
@@ -6197,7 +6196,7 @@ Conventions:
   that qualifier is in scope and nowhere else: the user opts into the
   refinements by opting into the qualifier (user decision 2026-09-06).
   * A **top-level** `refn` is legal in the file that declares what it states
-    (naming P4f): the type of a parameter it states something about
+    (naming decision 14): the type of a parameter it states something about
     [qual-refn-type] or the qualifier whose claim it names. No owner is
     written; it is read from the file's declarations. Each type or qualifier
     the file declares is tried in turn through the predicates a refinement in
@@ -7867,13 +7866,12 @@ Conventions:
     none, so it reaches neither). An enclosing `?iter`/`?next` or a member that
     takes it is called instead.
 
-## Names (the naming build)
+## Names
 
-<!-- naming: each rule in this section lands with the package that builds it (NAMING_PLAN.md); the rest of the section arrives with its package -->
+A "naming decision N" cited in these rules is a numbered decision of COMPLETED.md's "Design record: naming".
 
-<!-- naming P3 -->
 * [path-slash] **A module path is written with `/`, everything inside a module with `.`** (user decision
-  2026-12-17, NAMING.md decision 1, design D). A **qualified name** is a lowercase identifier, `/`, an identifier,
+  2026-12-17, naming decision 1, design D). A **qualified name** is a lowercase identifier, `/`, an identifier,
   with no space anywhere in the run (`a/b`, `std/core/seq/map`, `shop/Person.cmp`, `errors/Cancelled`); after the
   last `/` the `.` continues inside the module, in the order namespace, then name. The lexer reads the run as one
   token (`TokenKind::Path`).
@@ -7918,7 +7916,6 @@ Conventions:
     `parse_refn`, `parse_replyto`, `parse_comptime_call` and `parse_type_ref_opts` read the token. The `/` forms
     parse to `Expr::Scoped`, `TypeRef::at` and `ByAt`, and the printer writes the `/` spelling.
 
-<!-- naming P3 (parser, receiver form), P2 (resolution) -->
 * [name-recv-qual] **After a receiver dot, a qualified function is parenthesized** (user decision 2026-12-17):
   `h.(Net.close)()` is `Net.close(h)`, `xs.(List.get)(i)` is `List.get(xs, i)`, and a module path works inside
   (`xs.(core/list/size)()`). The parenthesized form is the only one: `h.Net.close()` and `xs.core/list/size()` are
@@ -7979,10 +7976,9 @@ Conventions:
     the full name is what a use matches, by its trailing segments.
   * A qualifier is the namespace of its name (`Idx`, `NonEmpty`); position tells them apart (`Idx(xs) Int`
     is the qualifier, `Idx.get` the namespace). A `namespace Idx { … }` block beside the qualifier of the same module is
-    `name-kind:block` [name-kind]. Verified (NAMING_PLAN.md V1 to V6) and pinned by
+    `name-kind:block` [name-kind]. Pinned by
     `check/names/claim_namespaces.sv`.
 
-<!-- naming P4 -->
 * [fn-dotted-head] **A function in a namespace is declared with a dotted head** (Q-A (b), user decision
   2026-12-17): `fn Idx.get(...)`, `fn IntBuffer.Idx.get(...)`, with any of `export`, `platform`, `intrinsic`, `iter` and
   `constructor` before `fn` [ctor-fn]. Every segment before the last is a capitalized namespace and the last is the lowercase function name,
@@ -8020,9 +8016,8 @@ Conventions:
 
 ## Functions
 
-<!-- naming P4c -->
 * [ctor-fn] **A constructor is a function in the namespace of the type it constructs** (user decision 2026-12-17,
-  NAMING.md decision 11): `constructor fn Bag.new<T>(first: T, ...rest: Array<T>) [] -> NonEmpty Bag<T>`,
+  naming decision 11): `constructor fn Bag.new<T>(first: T, ...rest: Array<T>) [] -> NonEmpty Bag<T>`,
   `constructor fn Bag.Mut.new_empty<T>() [] -> Mut Bag<T>`, and for a qualifier `constructor fn Good.new<T>(t: T) [] ->
   +Good T` or `constructor fn Heap.new<T>(first: T, ...rest: Array<T>, ?Ordered<T>) [] -> +Heap<T>(?cmp) NonEmpty Mut
   List<T>` (a qualifier `Heap` the program declares). `constructor` is a contextual word directly before `fn` (after `export`, `platform`, `intrinsic`); the
@@ -8060,14 +8055,14 @@ Conventions:
     `from_array` is the more specific. The check reads parameter types and arities only (not `canbe` bounds or named
     arguments), so it may refuse a pair no program calls.
 * [ctor-sugar] **`Q1 … Qn T(args)` calls a constructor of the namespace `T.Q1…Qn`** (user decision 2026-12-17,
-  NAMING.md decision 11). Where a function goes, a type or a qualifier `T` after qualifiers is a call: `Pool(1, 2)` is
+  naming decision 11). Where a function goes, a type or a qualifier `T` after qualifiers is a call: `Pool(1, 2)` is
   a call of the constructors of `Pool`, `Mut Pool<Int>()` of those of `Pool.Mut`, and `Good(t)` of those of `Good`. The qualifiers are read as a set, so `Mut Sealed Pool(…)` and `Sealed Mut
   Pool(…)` are one call. The candidates are the constructors of exactly that path; the arguments choose one with the
   ranking of function overloads, type arguments (`Pool<Int>()`) and the expected type being the called function's own.
   * **No fit** is `ctor-sugar:no-fit`, listing the forms of the path. **A path the type has no constructors in**
     (`Mut Good(3)` with no `Good.Mut`, `Sealed Pool(1)` with no `Pool.Sealed`) is `ctor-sugar:no-path`, listing
     the paths it has.
-  * **The call's callee is a structure** (user decision 2026-12-17, NAMING.md decision 13): the qualifiers in
+  * **The call's callee is a structure** (user decision 2026-12-17, naming decision 13): the qualifiers in
     written order, then the owner as a dotted path (`Mut Shapes.Pool(1)` is `{Mut}` and `Shapes.Pool`), kept on the
     call (`TypeCallee`). Nothing is read out of a joined string: `Foo_Bar(1)` calls the type `Foo_Bar`, `Foo Bar(1)` the
     type `Bar` with the path `{Foo}`, and there is no ambiguity between them. A reading counts when every qualifier is
@@ -8078,9 +8073,8 @@ Conventions:
     constructors until heads are removed.
   * Parsing is unchanged: a capitalized run before `(` or `<` is the call, and `Heap<Person>(Person.cmp)` in a type
     position (a slot's fn identity [cmp-carry]) is a different node from the same text where an expression goes.
-<!-- naming P6a -->
 * [ctor-names] **std's constructors are named `new` and `new_empty`, one `constructor fn` per head** (user decisions
-  2026-12-17, NAMING.md decisions 11 and 13). Each std type that takes the sugar has its constructors in its own
+  2026-12-17, naming decisions 11 and 13). Each std type that takes the sugar has its constructors in its own
   namespace, a path for the mutable ones: `List.new`, `List.new_empty`, `List.Mut.new` (which returns `NonEmpty Mut
   List<T>`, so no caller loses the claim) and `List.Mut.new_empty`; `Deque` the same four; `Heap.new` (non-empty) and
   `Heap.new_empty` in the namespace of the qualifier, which return a `Mut List`; and, for a type whose one
@@ -8410,7 +8404,6 @@ Conventions:
   whose implicit asks a *different* type (`hash<T>(List<T>)` at
   `List<List<Int>>`) is untouched: that is recursion, not a cycle, and the
   depth cap and cycle report of [implicit-recursive] still guard it.
-<!-- naming P2: ambiguity by full name; also fixes G5 (a free type variable no longer picks silently) -->
 * [fn-overload-ambiguous] **No single most specific candidate is an error**,
   never a pick. The diagnostic names the candidates, each by **full name**
   (`Int.tag`, `Str.tag`), and the remedies: narrowing an argument, writing the
@@ -8455,7 +8448,7 @@ Conventions:
     it names a fn declared on it (`Person.cmp`) [fn-attached]. Effects and types share the
     capitalized namespace [name-casing] and one name cannot be both in scope,
     so the reading is decided by what the name declares — not by new grammar.
-* [fn-unique] **A full name is one function** (user decision 2026-12-17, NAMING.md
+* [fn-unique] **A full name is one function** (user decision 2026-12-17, naming
   decision 0): two functions with one module, one namespace and one base name are
   `fn-unique:duplicate-name`, reported at the later one and naming both, whatever
   their parameters and return types. A flat `f` beside `Int.f` is two full names, and
@@ -10587,7 +10580,6 @@ Conventions:
   * **One mailbox serves every face** [actor-mailbox], so arrival order across
     faces is arrival order — the same rule that already holds across a single
     protocol's members.
-<!-- naming P4b -->
 * [handler-member-ns] **A handler's method may be written in its effect's namespace** (decision 10 Q-J (b), decision 12):
   `handler H for A, B { fn A.close(s: Int) -> Int {…} fn B.close(s: Int) -> Str {…} }`. An effect is the namespace of its
   members, so the head `A.close` is the method for the member `close` of `A` and for no other effect's.
@@ -11066,7 +11058,7 @@ Conventions:
     a silent divergence rather than a diagnostic (found exactly that way in
     the Kotlin emitter, 2026-09-14).
 * [handler-own-call] **A bare call inside a handler reaches the handler's own
-  member first** (user decision 2026-12-17, the naming build's decision 18):
+  member first** (user decision 2026-12-17, naming decision 18):
   `k(args)` with a member `k` calls it inline, in the current activation, on
   the same instance and state; a name the handler has no member for
   resolves as it does elsewhere (effects in scope, then functions). A local
@@ -11085,7 +11077,7 @@ Conventions:
     fn's are; a type mismatch is the call's error, never a fall-through to
     a function of the name.
   * **A bare call of an own `send fn` is `self.k(…)`** (user decision
-    2026-12-17, the naming build's decision 19) [actor-self-send]: an enqueue
+    2026-12-17, naming decision 19) [actor-self-send]: an enqueue
     on the actor's mailbox when the handler is spawned, the inline call when it
     is `use`-bound, the same as a free `send fn` called by name
     [actor-free-send-fn]. In a mixed handler it is the servant send
@@ -14148,7 +14140,7 @@ docs/language/ remains the source of truth for everything that does.
     against its parameters and *consumed* — the message outlives this
     activation even though it never leaves the actor.
   * **A receiver form on the word `self`** (user decision 2026-12-17, the
-    naming build's decision 18, replacing the `k@self(…)` selector): `self`
+    naming decision 18, replacing the `k@self(…)` selector): `self`
     is the enclosing handler, so `self.k(args)` reads as the handler's own
     member reached through its address. Where two methods of the handler
     share a base name the effect is written in parentheses,
@@ -19763,7 +19755,6 @@ between endpoints and delivers what arrives into the scheduler.
     internal helpers (`earliest_due`, `mem_*`, `fs_resolve`,
     `MemRead`/`MemWrite`) are now genuinely unreachable instead of merely
     undocumented.
-<!-- naming P2: base-name import; P3: the `/` spelling -->
 * [mod-import] `import path/Name` / `import path/Name as Alias`, written with `/` [path-slash]; aliasing
   resolves ambiguity. Unresolved/ambiguous imports are errors. A lowercase last
   segment that no function of the module is declared under names every function
@@ -19781,7 +19772,6 @@ between endpoints and delivers what arrives into the scheduler.
   [ctor-import].
   * Import prefixes match module paths exactly or as a leading path
     (`import std/core/Str` finds `std/core/string`).
-<!-- naming P2 (module suffix, namespace, base name), P3 (the `/` spelling) -->
 * [mod-suffix] **A module selector names a module by any unambiguous suffix of its path; the name it selects is
   filtered by trailing parts** (user decision 2026-09-29 and 2026-12-17). `m/f(x)` looks in the modules whose path
   ends in `m`, then in any namespace of them, then by base name [fn-reach]: `core/list/size(xs)` finds `List.size` as
@@ -20262,7 +20252,6 @@ between endpoints and delivers what arrives into the scheduler.
     (`Outer.Inner.make(x)`): a `Field` chain of uppercase namespace segments
     ending in a lowercase fn name resolves to the flat key `Outer.Inner.make`,
     a direct call with no receiver (not dot-notation).
-<!-- naming P4: a namespace member by its full name, a namespace of any depth -->
 * [name-dot-import] `import path/Ns.Name` imports a namespace member; the
   path splits by casing — the item starts at the first capitalized segment
   and runs to the end (a type or a nested namespace through namespaces of any
@@ -23729,13 +23718,13 @@ replaced the working document TESTING.md).
     `TextEdit` list per `Url`), reusing [lsp-definition]'s `site_location`
     for the URI and range of each occurrence, including into a std-shadow
     copy on disk.
-* [lsp-rename-module] **A module is renamed from any segment of a path that writes it**
-  (naming P9): the segment under the cursor, in an `import` path or a `/` path (which may write
+* [lsp-rename-module] **A module is renamed from any segment of a path that writes it**:
+  the segment under the cursor, in an `import` path or a `/` path (which may write
   only a suffix of the module's path, so its segments are aligned to the end), renames that
   segment of every path under the same prefix, the module's files (`shapes.sv`, its annex and
   backend companions) and, when the segment is a directory, the directory. A module of the
   embedded standard library is refused.
-* [lsp-namespace] **A namespace is an editor target** (naming P9): the checker sees only the
+* [lsp-namespace] **A namespace is an editor target**: the checker sees only the
   flattened dotted names, so the headers (`namespace Json {`) are read from the files' text. From
   a header, or from a non-final segment of a full name through it (`Json.Deep.Leaf`), hover shows
   `namespace Json.Deep` with its docs and module, go-to-definition goes to the header, references

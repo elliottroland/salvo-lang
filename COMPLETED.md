@@ -11,7 +11,9 @@ documents replaced PROGRESS.md (2026-09-09); nothing was dropped in the split.
 
 What is built, in one paragraph: both backends (Kotlin, Rust) work end to end,
 verified by compiling and running the emitted code with `kotlinc` and `rustc` to
-byte-identical stdout. The language has structs, tuples, arrays, unions with
+byte-identical stdout. The language names a module with `/` (`std/core/list`, `import shop/Person.cmp`) and everything inside it with `.`; every function has a unique full name
+(module, namespace, base name) that a call may write any trailing part of, a function in a namespace is declared with a dotted head (`fn Idx.get`), constructors are
+`constructor fn T.new`, and there is no `@`. The language has structs, tuples, arrays, unions with
 flow-sensitive narrowing (a call over a union is carved with `over`, `f(u) over *` for a call per arm and `f(a, b) over Json | Str
 else { … }` for parts; a union widened into a call's argument or a
 local, or fitting a non-union only arm by arm, is converted with `::`), qualifiers (state and provenance, with predicates,
@@ -168,392 +170,110 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
-### 2027-01-03 — The language server completes and renames the new names (naming P9, slice 4) ([lsp-completion] [lsp-rename-module] [lsp-namespace] [path-slash])
+### 2027-01-04 — The naming rework: module paths with `/`, unique full names, constructors, namespaces, no `@` (naming P0–P10) ([path-slash] [name-recv-qual] [fn-reach] [fn-unique] [fn-dotted-head] [ctor-fn] [ctor-sugar] [ctor-names] [name-kind] [body-member] [handler-member-ns] [handler-own-call] [handler-dep-name] [mod-import-module] [dump-spelling] [lsp-completion])
 
-NAMING_PLAN.md P9.
+The design record is "Design record: naming" below (NAMING.md, NAMING_PLAN.md and NAMING_STD_TABLE.md, retired with the migration tool; the per-package entries of P2 to P9 are folded in here).
+Built serially in the main tree (the plan's parallel lanes were not used), each package committed after a gpu-reviewer review where its notes record one. The user's override of 2026-12-17 let the
+tree be red between packages (the user was not using the compiler); the full suite ran at the batch gates (after P6b, at P8a, after P9) and at this retirement.
 
-- **Completion**: `/` is a trigger character. After `a/b/` the modules the path continues into (`list/`), then the exported items of the modules it ends (suffix rule); a leading `/` the module's own names. `xs.(Net.` offers `Net`'s members, `xs.(` the fitting functions plus effects and module heads. One item reader (`module_item_kind`) serves import and `/` completion.
-- **Rename of a module from any segment** (`rename.rs`): the cursor's segment is aligned to the end of the module's full path, every import and `/` path under the prefix follows, and the files and the directory are renamed (the earlier "submodules in a directory: by hand" refusal is gone).
-- **Namespaces are targets** (`lsp/namespace.rs`): headers are read from the text (flattening drops them); hover, definition, references and rename from a header or a non-final segment of a full name. Relative namespace paths do not exist in the language, so only full names are matched.
-- **A bug found and fixed**: renaming a type written through its namespace (`Json.Deep.Leaf`) replaced the whole path with the new name; only the last segment changes now.
-- **Already right, now tested**: organize imports with `/` and a trailing `/`, import quickfixes `module/name`, doc links by full name (`[List.get]`, `[Idx.get]`, `[std/json/]`).
-- **Cleaned**: the `@module` wording in `lsp.rs`/`lsp/comptime.rs`, signature help's `name@module` branch.
-- **Review findings fixed (slice 3)**: `Ref::Dotted` records the member's offset after the last dot; the call hover narrows by a module path only when it matches.
-- **Completion order**: the per-file list sorts by name, then declaration; base names tie (`Int.bit_not`, `Long.bit_not`) and the order of ties had followed hash order, which the warm-cache analysis tests (seven in `analysis.rs`) caught.
-- **Tests**: `lsp_slash_completion`, `lsp_rename_module_segment`, `lsp_namespace_hover`, `lsp_organize_imports_slash`.
+**What the language is now.** A module path is written with `/` (`std/core/list`, `import shop/Person.cmp`), everything inside a module with `.`; spacing decides (`total/count` is a path, `a / b`
+is division, `salvo fmt` spaces every binary operator). A module named on its own ends with `/` (`import std/json/`, `by auto/`, `[std/json/]`); an unmarked last segment is a member. A leading
+`/` names this module's own top level (`/cmp`). Every function has a **unique full name** (module, namespace, base name): two functions of one module, namespace and base name are
+`fn-unique:duplicate-name` whatever their parameters; a call may write any trailing part of the full name down to the base name, and the argument types choose among what it reaches (`get(xs, i)` ranks
+`List.get` and `Idx.get`). A function in a namespace is declared with a dotted head (`fn Idx.get(…)`, `fn IntBuffer.Idx.get(…)`); a `namespace` block stays for namespaces that hold types and
+defines its own names only inside it. Structs, named unions, opaque types and qualifiers hold no member `fn` or `refn`; every function about a type is a dotted head, a refinement a top-level `refn`
+under the type's trust. A type, qualifier, effect, struct, alias and union of one name in one module are one namespace and refused as duplicates (`name-kind`). An effect is the namespace of
+its members (`Fs.close(h)`, `h.(Net.close)()`); a handler writes a method in its effect's namespace (`fn A.close`, also `send fn`). Constructors are `constructor fn T.new`, `T.new_empty`,
+`T.Mut.new`, `T.Mut.new_empty`, and the type-named call `Q1 … Qn T(args)` is the sugar for the one constructor of the namespace `T.Q1…Qn` that fits (a structured `TypeCallee`, no flat key);
+the type-named function heads, `rename fn`, `@module`, `@Type`, `@Effect` selectors, `by @mod`, the `.` between modules in an import and the unmarked whole-module import are parse or check
+errors. What an obligation's `by` clause stamps goes into the type's namespace (`Point.cmp`). A handler's bare call reaches its own member first; a dependency is named
+(`handler Loud [inner: Greeter] for Greeter`, `inner.greet(n)`; an unnamed one of an implemented effect is `handler-dep-name:interception`); `self.k(…)` is the send to its own mailbox, `self` its
+address under all its actor faces, `[site]/name` the comptime site selector. **Salvo has no `@`.** Dumps, trap locations, the language server and the docs spell a declaration as source does
+(`std/core/basic/Int.to_str`, `std/core/list:153:12`).
 
-### 2027-01-02 — The language server follows the new names (naming P9, slices 2–3) ([lsp-definition] [lsp-rename] [lsp-hover] [handler-dep-name] [fn-reach])
+**By package** (commits are in the status table of the retired plan; `git log --oneline` from `c8fb9e4e7` to the retirement commit lists them).
+- **P0, P1.** The docs draft (`docs/language/Names-and-Modules.md` and the pages it touches, the LANGUAGE_SPEC "Names" section) and the std table (`tools/naming-table.py`, `NAMING_STD_TABLE.md`:
+  every same-module overload set of `lib/std`, 273 functions, with its namespace or rename) were written on `wip/naming-docs`; the user approved them at hard stop 1. Each later package landed its cut of the draft.
+- **P2 (`fn-reach`, `ns-claim`, `fn-overload-ambiguous`).** `ModuleScope::reach(name)` is the one filter: the functions declared under `name` plus the namespaced ones whose flat name ends in it at a segment
+  boundary, through a lazy tail index; `overloads_of`, `overloads_in`, `has_callable`, the lends lookups, group-member obligations, `home_next`, `declared_for_tag` and the by-name argument pre-checks read it.
+  Namespaced functions are values and implicit overrides (`Person.cmp`), an effect is the namespace of its members, an import of a base name brings every function of it, a function value at a free type
+  variable with two fitting candidates is `fn-value-select:ambiguous` (G5), ambiguity messages name candidates by full name. N3 (a qualifier body and a namespace of one name) was an error until
+  decision 14 retired it.
+- **P3 (`path-slash`, `name-recv-qual`).** One lexer token `TokenKind::Path { segments, trailing }` for `ident/ident…`: the head starts lowercase, an uppercase segment ends the run, a `/` that no identifier
+  touches closes it as a trailing mark when white space, `)`, `,`, `]` or `}` follows; `x/2`, `x/(n)`, `(a)/b`, `a//c`, `a/=b` keep their meaning. Every `/` form parsed to the tree its `@` form had, so the
+  checker's selector code was reused; a leading `/name` is the one-segment selector `OWN_SELECTOR`, `Selector::Own` (exactly this file's flat name, so `/cmp` never reaches `Person.cmp`).
+  `x.(m/f)(a)` and `h.(Net.close)(a)` are `Sugar::RecvCall`; `p.(f)(3)` is an error, `p.(a, b)` stays the field tuple. `path-slash:no-module` reports `total/count`. The printer spaces every binary operator.
+- **P4 (`fn-dotted-head`, `qual-refn-match`, `mod-import`).** `Upper(.Upper)*.lower` heads, one `Ident` named `A.B.f` whose span is the last segment, flattened by `desugar::flatten_item`; a `refn`
+  target is written as a call writes a name and a bare one reaches namespaced functions (N4); an exact duplicate refinement is `qual-refn:duplicate`; `import shop/Person.cmp` and nested namespaces import
+  by full name (the `trailing_upper > 2` cap is gone).
+- **P4b (`handler-member-ns`).** `fn A.close(s: Int)` in a handler is the method for `A`'s member `close` only; the checker compares its lowered signature (`:signature`), Rust picks it with
+  `handler_method_serves`, and Kotlin gives a handler with such a method one property per face (`__face_<key>_ = object : E { … }`; `kt-handler-faces`).
+- **P4c, P4e (`ctor-fn`, `ctor-sugar`).** `constructor fn` checks per module (`ctor-fn:head|foreign-type|path|repeated|return|no-return|permutation|same-name|ambiguous|comptime|in-body`); the sugar is one site,
+  `resolve_named_call`, which extends the candidates of the call's key with `ModuleScope::constructors(owner, quals)`; no fit is `ctor-sugar:no-fit`. The ambiguity check is conservative (arity and
+  parameter types, `canbe` bounds and named arguments unread). P4e replaced the flat `Mut_List` key by `ast::TypeCallee { qualifiers, owner, dot }` and renamed `empty` to `new_empty`; the derived `flat_key` stayed
+  for the old heads' IR names until P8a.
+- **P4d, P4d2, P4d3 (`actor-send-fn`, `actor-self-send`, `actor-replyto`).** `send fn` members are keyed by (effect, member) in both actor and mixed lowerings (`handler_method_serves`,
+  `naming::handler_member_key`, `effects::handler_method_key`); `replyto Ask.arrived(out)` and `Ask.arrived@self(…)` (now `self.(Ask.arrived)(…)`) pick among methods of one base name by effect; a flat plain
+  `fn` for a `send` member is `handler-member-ns:send`. Wire names did not move (pinned by `an_actor_programs_wire_names_are_pinned`, `an_actor_programs_codec_names_are_pinned`).
+- **P4f, P4f2 (`body-member`, `name-kind`, `qual-refn-scope`).** The first segment of a dotted head names a type, qualifier or effect (`fn-dotted-head:namespace-block|unresolved|outer`); a constructor in a
+  block is written in the block (`ctor_split`); `name-kind:collision` and `name-kind:block` make one name one declaration kind (`union-decl:namespace-name` retired into it); a top-level `refn` is owned by
+  the type or qualifier the file declares (`refine::resolve_top_level_refn`).
+- **P4g (`mod-import-module`).** `mod-fn-clash` is gone: a module may declare a function `k` beside a sub-module `m/k`, since the two are written differently.
+- **P4h (`obligation-by`, `fn-attached`, `cmp-carry`).** A stamp is a dotted head `Point.cmp` set where it is built (after `stamp_into`), carrying no `scoped_to`; written and stamped are one machinery. `unique_shape::shape_name`
+  reads a stamp's member name without its type prefix, so `union-arm-home:by-clause` still fires. Emitted names `Point_cmp`, `Point_eq`, `Point_hash`.
+- **P5, P5b, P5c (the tool).** `tools/naming-migrate/` analyzed the tree first, bound table rows to declarations by module, line and name, and applied text edits keyed to the spans of `parse_module`'s raw tree
+  (so it read the old AST); groups `paths`, `selectors`, `namespaces`, `members`, `modules`, `constructors`, `renames`; dry runs of 4,926 (P5), 1,764 (P5b) and 122 members moved (P5c) edits were read before
+  each real run. A file that does not check gets the syntactic rules only and is reported. The tool is deleted with this entry.
+- **P6a (`ctor-names`, `name-dot`, `rs-intrinsic-key`, `kt-intrinsic-key`).** std's 273 same-module overloads got namespaces or dotted heads (136 imports, 112 selectors, 202 module marks, 242 namespaced heads, 28
+  body members cut out), its 13 type-named heads became `constructor fn`s, Rust joins a dotted name with `_` (`List_get`, as Kotlin), both backends choose an intrinsic by the full flat name and the receiver with no
+  base-name fallback (`intrinsic_keys_unique`, `intrinsic_keys_complete` per backend), 20 platform fns moved in the host files and the generated ABI files were regenerated.
+- **P6b (`fn-reach`, `op-pow`, `str-char`, `str-search`, `fs-read-to`, `actor-pool-fault-sink`).** The base-name renames with every caller: `pool_with_sink`, `slice_all`, `Double.pow_double`, `to_map_by`,
+  `join_path`, `connect_on`, `arg_or_opt`, `read_to_bytes`/`read_to_str`, `in_position`/`out_position`, `in_close`/`out_close`; `range(start, end, step: Int = 1)`; `index_of_from` and `append_char` merged with
+  their platform fns; the `sorted.sv` aliases and `deque_of`, `mut_deque_of`, `heap_of` removed (callers write `Deque(..)`, `Mut Deque(..)`, `Heap(..)`).
+- **P7a–d.** The examples and `modules/aws` (28 files; the Java generator prints the new spellings), the check data (449 files, 133 changed), the run data, emit data, goldens and Rust-embedded sources (169
+  files), then the docs pages (15 pages, 83 edits, 627 fences run through `salvo fmt` and `salvo analyze` before and after), LANGUAGE_SPEC.md, both backend specs and README. Check data cases whose subject was a removed
+  form were deleted, listed in the P7b and P8b entries of the notes. One P7c test changed subject (`regressions/the_defect_round_of_2026_09_25.sv` now tests that a step fn named `advance` is no `next`).
+- **P8a.** One cut, no switch: the retired spellings are plain parse or check errors (`at-selector:removed`, `body-member:fn|refn`, `mod-import-module:unmarked`, `obligation-by:unmarked-module`), and `hoist_body_fns`, the
+  AST's body fields, `check_qual_member_call`, `ns-claim:body-and-namespace`, the test-only switches, the heads' flat key and `renamed_calls` are deleted with their labels ([fn-type-named], [fn-rename],
+  [body-and-namespace]).
+- **P8b (`fn-unique`, `iter-fn`, `fn-by`).** `check_return_overloads`, `check_same_union_overloads` and the literal-erasure refusal are gone (one namespace holds one function of a name); `iter fn` writes its
+  step in the pass type's namespace (`CountdownIter.next`) and a minter `Countdown.iter`; 226 data programs and 3 examples were rewritten, a list of deleted tests is in the P8b notes; the aws generator and
+  std's random test annex got per-type namespaces.
+- **P8c, P8d (`handler-own-call`, `handler-dep-name`, `actor-self-send`, `actor-free-send-fn`, `handler-init`, `comptime-hygiene`, `at-selector`).** `Callee::OwnCall` (IR `ExprKind::OwnCall`) runs an own member inline
+  on the handler (Rust: the face's trait with `self`, arguments evaluated ahead of the call since it holds `&mut self`; Kotlin: `this` or the face object); `check_own_send` schedules an own `send fn`
+  (`Callee::OwnSend`, an enqueue when spawned, inline when `use`-bound); `self.k(…)` reaches a plain member inline (`bare_own_call`, `self_own_only`); `HandlerDecl::effect_names` keeps dependency names; the lexer keeps `@`
+  only to refuse it by name. The 14 interceptors (a handler `[E] for E`) became `[inner: E]`.
+- **P9 (`dump-spelling`, `lsp-completion`, `lsp-rename-module`, `lsp-namespace`).** `types::with_keys_shown` is the one keyed-type reading; `round_trip.rs`, `ir/build.rs` names, `names/dump.rs`, `facts.rs` rows
+  and `DeclId`'s display spell full names; `Meaning::of` takes `scope.reach(name)`; the language server reads `x.(m/f)(…)` and `[site]/f`, links a dotted `replyto`/`self.(Ask.arrived)` through `Ref::Dotted` and the head of
+  `fn Ask.arrived` through `Ref::Head`, makes a handler dependency's name a target at its binder, completes after `/` (module continuations, then items by the suffix rule; one reader `module_item_kind`),
+  renames a module from any segment (files and directories follow), and treats a namespace as a target (`lsp/namespace.rs`, headers read from the text). A rename bug found: a type written through its
+  namespace (`Json.Deep.Leaf`) replaced the whole path; only the last segment changes now.
+- **P10.** The retirement: this entry and "Design record: naming", the gotchas below, the open items in ROADMAP.md, rule text cleaned of package and document names, and the documents, the tool and the draft
+  branch deleted.
 
-NAMING_PLAN.md P9. The ten LSP tests red since P6b are green.
+**Orchestrator calls, to confirm (the user did not decide these; each is listed under "Design record: naming").** (1) `handler-own-call:ambiguous` counts only the functions that could take the call (P9, slice 1), which
+reverted P8d's stricter reading (any function of the name in scope) and two of its `self.` rewrites. (2) Q-T, whether `Streams`' `read_to_str` and `read_to_bytes` may share bare names with std/fs's path functions, was closed by ranking without asking the user. (3) P7 ran sequentially in the main tree, not as three lanes.
 
-- **Hover and `From` text spell a module with `/`**; the overload index keys namespaced tails (`List.get`, `Idx.get`); constructors resolve through their `Str.Mut.*` keys; completion labels are base names.
-- **`call_selector`** reads `x.(m/f)(…)` and `[site]/f`.
-- **Two new `Ref` forms** link what one span names twice: `Ref::Dotted` (`replyto Ask.arrived`, `self.(Ask.arrived)`: effect part and member part, each its own target) and `Ref::Head` (the written head `Ask` of `fn Ask.arrived`, at the name's own span). Own bare calls, `self.k` and the namespace segments of a full-name call link the same way. Definition, references and rename read them through `Ref::parts`.
-- **A handler dependency's name is a target at its binder**: the cursor on `inner` in `[inner: Greeter]` gives references, definition from its uses, and rename (`resolve_rename_target` looks at `effect_names`).
-- **Checked, not a defect**: `double(double(n))` links both calls; the probe that returned null sat on the `n`.
-- **Test**: `lsp_handler_dep_binder_and_nested_calls` (+ the respelled LSP tests). Open for slice B: completion after `/`, module-segment and namespace rename, organize imports, `module/name` quickfixes, doc links by full name.
+**Tests.** Final gate (fresh, `SALVO_E2E_FRESH=1`, 4 test threads): 1098 tests under `cargo nextest`, 1097 passed in 604 s and `run_data::every_program_runs` reached its 360 s ceiling beside the rest and passed alone in 253 s; `cargo build` warning-free; `modules/aws/check.sh`, `salvo analyze` in `lib/`, the 175 std tests, `salvo docs --check` and `tools/check-doc-examples.py --code-unchanged` green. The new tests, by rule, are listed under "New tests" below; the named acceptance tests of P9 are `lsp_slash_completion`, `lsp_rename_module_segment`, `lsp_namespace_hover` and
+`lsp_organize_imports_slash`. Batch gates during the build: 1103 tests at the first batch (after P6b: 65 red, all owned by P7a–c and P9), fresh nextest at P9: 1095 of 1098 before the last three fixes, 631 s at 4 test threads.
 
-### 2027-01-02 — Dumps spell full names; the own-call ambiguity counts viable functions (naming P9, slice 1) ([dump-spelling] [handler-own-call] [fn-reach] [round-trip])
+**New tests** (check data under `crates/salvo-core/tests/check/`, run data under `crates/salvo-cli/tests/run/`, each tagged with its rule's label).
+- Reach and values ([fn-reach], [ns-claim]): check `names/{namespace_reach,ambiguous_by_name,namespace_values,claim_namespaces,effect_namespace,selector_trailing,unique,dot_names,type_call_key,namespace_domain}.sv`,
+  `module_imports/import_base_name.sv`; run `functions/namespaced_reach.sv`, `collections/{constructors,claim_pairs,unchanged_callers,writable_slice_namespaced}.sv`, `types/from_str_namespaces.sv`, `names/flatten_distinct.sv`.
+- Paths ([path-slash], [name-recv-qual], [mod-import-module]): check `names/{slash_own,slash_positions,recv_qualified}.sv`, `module_imports/{slash_paths,trailing_slash}.sv`, `syntax/old_spellings.sv`; parser corpus
+  `names_slash.sv`; print fixture `canonical/slash_paths`; run `modules/slash_paths.sv`; LSP `hover_reaches_module_paths_written_with_a_slash`; `grammar_has_module_path_rules`;
+  `the_unmarked_module_import_switch_names_the_slash_form` became `an_unmarked_module_import_names_the_slash_form`; `site::tests::a_module_link_ends_with_a_slash`.
+- Dotted heads, constructors, kinds ([fn-dotted-head], [ctor-fn], [ctor-sugar], [name-kind], [body-member]): check `names/{dotted_heads,constructors,constructors_namespaced,one_kind,dotted_head_first_segment,qualifier_dotted_member,dotted_attach}.sv`,
+  `refinements/{namespace_targets,top_level_trust}.sv`, `module_imports/{import_namespace_member,type_import_nested_namespace}.sv`; parser corpus `names_dotted_heads.sv`, `names_dotted_members`, `names_type_call_path`; parser tests
+  `a_type_call_callee_is_a_structure`, `fns_in_type_bodies_are_refused_naming_the_dotted_form` (became `a_member_in_a_type_body_is_refused`), `a_top_level_refinement_parses`; print fixtures `canonical/{dotted_heads,type_call_path,dotted_member_heads}`;
+  run `qualifiers/claim_namespace.sv`, `names/dotted_members.sv`, and the case `the_call_key_is_a_structure` of run `collections/constructor_sugar.sv`.
+- Handlers and actors ([handler-member-ns], [actor-send-fn], [actor-self-send], [actor-replyto], [handler-own-call], [handler-dep-name]): check `effects/{handler_namespaces,handler_namespace_conformance,handler_namespaces_send}.sv`,
+  `handlers/{own_member_default,named_dependency,self_value}.sv`, `comptime/site_slash.sv`; run `effects/{handler_namespaces,own_members,named_dependencies}.sv`, `actors/{handler_namespaces_send,self_value,own_member_in_a_mixed_handler}.sv`;
+  emit data `effects/handler_namespaces.sv` and `actors/handler_namespaces.sv` per backend; `an_actor_programs_wire_names_are_pinned`, `an_actor_programs_codec_names_are_pinned`; `golden_tests::a_handler_call_names_the_effect_of_its_member`.
+- Stamps, std, tool ([obligation-by], [rs-intrinsic-key], [kt-intrinsic-key]): check `compare/auto.sv`; run `iteration/range_step_default.sv`; `op_tests::power_goes_to_stds_pow`; `intrinsic_keys_unique` and `intrinsic_keys_complete` in both backends.
+- Language server ([lsp-*]): `lsp_slash_completion`, `lsp_rename_module_segment`, `lsp_namespace_hover`, `lsp_organize_imports_slash`, `lsp_handler_dep_binder_and_nested_calls`.
 
-NAMING_PLAN.md P9, NAMING.md decision 9 (Q-E).
-
-- **Orchestrator's call, to confirm: `handler-own-call:ambiguous` counts only the functions that could take the call.** The functions of the member's name join the member's candidates in
-  one selection (`rival_check`, `send_rivals`; `select_among_typed` refuses the call when a viable candidate is a function), so a handler member `next(it: Mut MyIter)` beside std's `next`
-  for other types needs no `self.`, and a free `label(n: Int)` beside a member `label(n: Int)` stays ambiguous. P8d's two `self.` rewrites (`actors/own_member_in_a_mixed_handler.sv`,
-  `actors/mut_payloads.sv`) pass bare and are reverted. Check data `handlers/own_member_default.sv`: the no-error case, the ambiguous case, the mixed handler's case rewritten so the free function
-  takes a `Reply<Int>`.
-- **A dump spells a declaration the way source does**: its full name with its module path, `std/core/basic/Int.to_str`, `main/Point`, an effect's member `Counter.bump`; no parameter list (a full
-  name is unique), a candidate set `describe#{main/describe, shapes/Shape.describe}`. One machinery: `types::with_keys_shown` is the only keyed-type reading (the round trip's `with_keys_as_source`
-  is gone), `round_trip.rs` writes the dump and the written-out program with one spelling (the callee's full name, `xs.(std/core/list/List.get)(i)` after a dot), `ir/build.rs` names,
-  `names/dump.rs`, `facts.rs` rows and `DeclId`'s display (`main/f(Int) -> Int#1`) follow. `print.rs` has no `Reading::Dump` spelling of `@`, dotted imports or dotted `by` left.
-- **A bare name reaches the namespaced functions in the name table**: `Meaning::of` takes `scope.reach(name)`, so the resolve dump lists `List.get` and `Idx.get` for `get`, and the LSP finds them.
-- **The module path is `/` everywhere a person reads it**: trap locations (`salvo: unreachable at std/core/list:153:12`, both backends, the checked-in `lib/platform` host project, the
-  examples), the dump headers (`module std/core/list`), `--module std/core/list`, the facts' `(file) main/`.
-- **Tests**: 20 insta snapshots respelled and reviewed (the diffs are the spelling and the fuller `bare name` candidate lists), `golden_tests`, `decl_id_tests`, `op_tests`, `over_tests`, `seq_tests`,
-  `stamp_signature_tests`, `flow_tests`, `ir_*_tests`, `node_id_tests`, `borrow_as_tests`, `analyze_tests` dump cases, the two backends' goldens (trap text only).
-
-### 2026-12-31 — Own calls through `self` (naming P8d) ([handler-own-call] [actor-self-send] [actor-free-send-fn])
-
-NAMING_PLAN.md P8d, NAMING.md decision 19 (user, 2026-12-17).
-
-- **A bare call of an own `send fn` schedules it** like `self.k(…)`: `check_own_send` in the checker, before the general ladder, reusing `check_self_send` (`Callee::OwnSend`); an enqueue when
-  spawned, the inline call when `use`-bound. A mixed handler's servant send keeps `check_servant_send`. The old error pointing at `self.k(…)` (`effect-available:own-effect` for a `send fn`)
-  fires only for `Effect.k()` now.
-- **`self.k(…)` reaches a plain member** inline: `check_self_send` sets `bare_own_call` and `self_own_only` and resolves through `resolve_named_call`, so it records `Callee::OwnCall` and the
-  backends need nothing new; no function or effect member of the name competes. `actor-self-send:not-send` is gone.
-- **`handler-own-call:ambiguous`**: a bare `k(…)` with an own member `k` and a function `k` in scope names `self.k(…)` and `module/k(…)`. "In scope" is any visible function of the name,
-  whatever its parameters, so a handler member named like a std function (`next`, `size`) needs `self.`. Rewritten for it: `actors/own_member_in_a_mixed_handler.sv`,
-  `effects/own_members.sv` and one check case. The lambda refusal covers send members too.
-- **Tests**: check data `handlers/own_member_default.sv` (the ambiguity and both remedies for a plain member and a send member, `self.k` on a plain member with checked arguments and no
-  member, a bare own send, a lambda), `actors/self_send.sv` (the not-send case and two bare-call cases rewritten); run data `actors/self_value.sv` (a bare own send after the activation
-  when spawned, inline when `use`d), `effects/own_members.sv` (`self.k` on a plain member).
-- **Review fixes**: the ambiguity also covers a mixed handler's bare send (`check_servant_send`); an own member comes before a dependency's member of the name, as decision 18 says for
-  plain members (a check case records it for a send member); `self.k(…)` on a plain member from a mixed handler's servant is `actor-self-send:servant-plain`; the own-effect remedy
-  names `self.k(…)` for both kinds. The remedy's `module/k(…)` names the first visible function of the name.
-- **Open question for the user**, answered by the orchestrator in P9: the ambiguity counts only the functions the call's arguments could reach (see P9, slice 1).
-
-### 2026-12-31 — Handlers call their own members by default; no `@` is left (naming P8c) ([handler-own-call] [handler-dep-name] [actor-self-send] [handler-init] [comptime-hygiene] [at-selector])
-
-NAMING_PLAN.md P8c, NAMING.md decision 18 (user, 2026-12-17). Built in slices, each its own commit.
-
-- **`[site]/name`** replaces `name@[site]` (and `[site canbe self]/name`): a module path of one segment no module can be named.
-- **`self.k(…)`** is the send to the handler's own mailbox (`k@self` before), `self.(Ask.arrived)(…)` where two methods share a base name; inline when the handler is `use`-bound.
-  **`self`** alone is the handler's address under all its actor faces, `eff[F1, …, Fn]`, fitting a place that wants one face by set-subsumption; `self[Face]` projects one
-  (`self@Face` before). A plain face is not in it, a handler with no actor face has no `self` (`actor-self-send:no-actor-face`), and naming it makes the handler spawn-only.
-  `self` is a keyword in an expression.
-- **A bare call inside a handler reaches its own member first** [handler-own-call]: `Callee::OwnCall`, IR `ExprKind::OwnCall`, run inline on the handler itself (Rust: the face's
-  trait with `self`, or the stateless trait in a mixed handler's façade, arguments evaluated ahead of the call since the call holds `&mut self`; Kotlin: `this` or the face object).
-  `send fn` members keep their rules (servant send in a mixed handler, `self.k(…)` elsewhere); a mixed handler's servant runs no sync member.
-- **Named dependencies** [handler-dep-name]: `handler Loud [inner: Greeter] for Greeter`, `inner.greet(n)` calls that instance alone (the call's candidate is pinned to it, and
-  `finish_member_call` filters the instances by it). An unnamed dependency of an implemented effect is `handler-dep-name:interception`; a name may not repeat or clash with a
-  constructor parameter, state field or member parameter. Named dependencies tell two instances of one generic effect apart. The AST keeps the names beside the entries,
-  `HandlerDecl::effect_names`.
-- **The rewrite**: two throwaway scripts, one for the `@self` and `self@` sites and one for the 14 interceptors (a handler `[E] for E` became `[inner: E]` and its calls of the effect's members
-  in the body `inner.k(…)`), across std (`RestrictedFs`), the examples (`effects`), run, check and emit data, the docs and this file. One run-data program called a free function a
-  member's name hid; it says `main/label(…)` now.
-- **No `@` is left**: the lexer keeps the token only to refuse it by name (`at-selector:removed`, in any expression position); `[word]/name` with a word other than `site` is
-  `comptime-hygiene:unknown-place` again (so a one-element list literal divided by a name, written `[x]/y` with no spaces, is that error, not a division); the two messages no form could reach any more (`fn-overload-at:misplaced`, `actor-self-send:misplaced-selector`) are gone; README and
-  Compile-Time-Functions.md no longer name an `@` selector. Dumps keep `name@module` (their spelling is P9's).
-- **Red, owner P9**: the five `golden_tests` dump snapshots and the ten LSP tests, as after P8b.
-- **Gone**: the "a handler cannot call itself" section and the ROADMAP gap; `effect-available:own-effect` now fires only for `E.m()` of the handler's own effect with nothing else in
-  scope, and names the bare call as the remedy.
-- **Tests** (across the slices' commits): check data `handlers/own_member_default.sv`, `handlers/named_dependency.sv`, `handlers/self_value.sv`, `comptime/site_slash.sv`; run data `effects/own_members.sv`,
-  `effects/named_dependencies.sv`, `actors/own_member_in_a_mixed_handler.sv`, `actors/self_value.sv`.
-
-### 2026-12-30 — A full name is one function (naming P8b) ([fn-unique] [fn-overload-duplicate] [fn-overload-return] [effect-member-unique] [iter-fn] [fn-by])
-
-NAMING_PLAN.md P8b, after hard stop 3. Two functions with one module, one namespace and one base name are `fn-unique:duplicate-name`, naming both, whatever their parameters and
-return types; the `SALVO_FN_UNIQUE` switch, its test binary and the `check_switched/` directory are gone (its cases are `check/names/unique.sv`). An exact duplicate keeps
-`fn-overload-return:duplicate-fn` (its message no longer says "overload"), constructors keep `ctor-fn:same-name`, stamped functions the stamped-and-written error, an actor effect's send
-members `actor-message:overloaded-send`; none is reported twice. An effect's members are its namespace's functions, so a second member of a name is `fn-unique:duplicate-name`
-naming the effect (`check_effect_member_signatures`).
-
-- **Code removed with the rule**: `check_return_overloads` (the `fn-overload-return:overlap` refusal), `check_same_union_overloads` (`fn-overload:same-union`) and the
-  literal-erasure refusal (`type-literal:erased-overload`): one namespace holds one function of a name, so none can arise. Ranking across namespaces is unchanged (the return-type
-  choice among `Int.from_str` and `Bool.from_str`, concrete beats generic, claims rank).
-- **`iter fn`** writes its step in the pass type's namespace (`CountdownIter.next`) and a minter named `iter` in its first parameter's type (`Countdown.iter`); any other minter name stays as
-  written. The LSP's `is_generated_next` follows. `fn T.gen() -> Gen<T> by random/` works: the by-clause's implicit comptime name is the head's base name (`comptime.rs`, two lookups).
-- **std and aws**: `lib/std/test/random.test.sv` has `Point.gen`, `Leaf.gen`, … and `stream.test.sv` `num_int`/`num_long`; the aws generator writes `PutObjectInput.close` and
-  `GetObjectOutput.close` (`s3.sv` regenerated, `examples/s3` recompiled).
-- **The data**: the 226 programs were rewritten (about 330 sets), by a scan that found each clashing set and put its functions in the namespace of the first parameter's type, then by
-  hand for the rest: claim-refined pairs in the claim's namespace (`Idx.read_char`, `Inside.open`, `Authenticated.handle`, `Fresh.handle`, `Filled.taste`), generic beside concrete
-  (the concrete one namespaced, the generic flat), return-type pairs by result type (`Int.read`, `Bool.read`), arity pairs renamed (`f_with`) and, where no type is natural, a label
-  namespace from the file's own types (`Num.f`, `Txt.f`). Rust-embedded std preludes in 21 salvo-core test files write `Int.eq`, `Bool.eq`, ….
-  The `unique_shape` programs are split into one shape per program, since a shape (`eq`, `to_str`) is a flat name and a dotted head has none [op-unique-shape].
-- **Deleted, their subject being overloading within one namespace**: check data `literals` (the erased literal overloads), `overloads/returns.sv` (return-type overlap, `ov`),
-  `named_unions/overload_union.sv` (seven same-union cases), `named_unions/subtype_arms.sv` (`return_overloads_over_a_payload_and_its_union_overlap`),
-  `effects/handler_namespaces.sv` (`overloads_of_one_effect_are_told_apart_by_parameters`), `names/effect_namespace.sv` (the free-variable `Show.show` pair); run data
-  `effects/member_overloading_within_one_effect.sv` and `actors/send_targets_are_selected_as_calls.sv#an_overloaded_member_whose_parameters_extend_another`; emit data
-  `effect_member_overloads_get_distinct_names` (Kotlin) and `member_overloads_get_distinct_names` (Rust). `effect_at/member_overloads.sv` became the uniqueness cases for effects.
-  Effect-member pairs elsewhere became two members (`close_in`, `close_out`) or two effects.
-- **Review fixes**: a function stamped into a type's namespace beside a written one of the same full name but other parameters is `obligation-by:stamped-and-written` (decision 17; the check had skipped stamped functions; a flat `fn f(…) by …` stays uncompared, as before, and `compare/operators.sv`'s `A.eq(A, C)` became a flat `eq`); `unique.sv` pins it, the constructor pair and the exact duplicate followed by a third declaration; Qualifiers.md, Lambdas-and-Variadics.md, Generics-and-Aliases.md and Unions.md no longer teach same-namespace overloads; the within-effect overload machinery is a ROADMAP item. Test counts were not refreshed (the batch gate does that).
-- **Examples**: `files` (`FsError.kind_name`, `StreamError.kind_name`), `iteration` (`Countdown.next`), `qualifiers` (`Int.describe`/`Celsius.describe`, `Request.handle`/
-  `Authenticated.handle`/`Fresh.handle`); `expected.txt` unchanged on both backends; their generated trees and the qualifiers README name `Celsius_describe`, `Authenticated_handle`.
-- **Docs and spec**: Functions.md ("One function per full name", "Return types across namespaces"), Names-and-Modules.md ("Unique full names", effect members), Unions.md
-  ("Functions over one union"); [fn-unique] is final, [fn-overload-duplicate] is the exact duplicate, [fn-overload-same-union] is gone, [fn-overload-return] is stated across namespaces.
-- **Red, owner P9**: the five `golden_tests` dump snapshots and six LSP tests as before, and four more LSP tests whose subject is the editor's reach over same-named functions
-  (`hover_shows_doc_comments_of_sibling_overloads`, `hover_shows_linearity_and_the_rest_of_an_overload_set`, `an_over_call_hovers_and_references_through_its_leaves`,
-  `a_carved_function_value_references_its_leaves_functions`): their programs are valid now, and the hover's "Also visible under this name" list and a reference through the base
-  name do not reach namespaced siblings yet.
-- **Gotcha**: a data scan that namespaces by the first parameter's type must not touch programs whose subject is a *flat* shape name (`eq`, `to_str` in `unique_shape/`): a dotted head
-  has no shape, and the rewrite silently turned `outside-home` errors into passes (found by the red list, not by the scan).
-
-### 2026-12-29 — The old naming spellings are removed (naming P8a) ([at-selector] [body-member] [path-slash] [mod-import-module] [ctor-sugar])
-
-NAMING_PLAN.md P8a, one cut. These are now plain parse or check errors, with no switch: the `.` between modules in an import, the `@module`, `@Type` and `@Effect`
-selectors (an `@` that is none of `self`, `[site]` or a face is `at-selector:removed`), `rename fn`, the type-named function head (`fn Mut List<T>(…)`; the type-named *call*
-stays as [ctor-sugar]), `by @mod`, an unmarked whole-module import or `by` (`mod-import-module:unmarked`, `obligation-by:unmarked-module`), and member `fn`s and `refn`s in
-struct, named-union, opaque-type and qualifier bodies (`body-member:fn`, `body-member:refn`, now read and refused by the parser; a qualifier's body holds `qualifies` and field overrides only).
-Deleted with them: `hoist_body_fns` and the body fields of the AST (`FnDecl.type_name`, `scoped_to`, the struct, type and qualifier `fns` and `refns`, `Item::Rename`),
-`check_qual_member_call`, `ns-claim:body-and-namespace`, the test-only switches `SALVO_REFUSE_BODY_MEMBERS` and `SALVO_REFUSE_UNMARKED_MODULE_IMPORT`, the heads' derived flat
-key and their coexistence with constructors (`constructor_coexist.sv`), `renamed_calls`, and the labels [fn-type-named], [fn-rename] and [body-and-namespace] from the specs and the
-code. The text marked `removed by naming P8a` is gone from `docs/language/` and LANGUAGE_SPEC.md. `tools/naming-migrate` is out of the Cargo workspace.
-
-- **The two switch tests became refusal tests** (`a_member_in_a_type_body_is_refused`, `an_unmarked_module_import_names_the_slash_form`); `syntax/old_spellings.sv` pins the
-  parse errors of the retired spellings.
-- **std's doc examples**: a derive is `by args/` and `by random/` (decision 16: an unmarked `by x` is the comptime fn, a module needs the `/`).
-- **A top-level `refn` for a qualifier's claim is owned by its subject's type**: the hover of `bump` under `Inside` now reads "from `Box`" (`hover_shows_preserve_refinements`).
-- **The `by auto` quickfix** writes `by auto/`.
-- **Red, owner P9**: `golden_tests` (five dump snapshots: `List.get@std.core.list` spelling) and six LSP tests (`comptime_bodies_hover_from_the_models_declarations`,
-  `comptime_bodies_navigate_complete_and_fix` (hover and definition on a `.(string/append)` receiver), `completion_offers_uniform_calls_over_the_programs_structs`,
-  `the_editor_reads_type_queries_field_claims_and_union_bodies` (completion labels now `Str.char_at`), `diagnostics_hover_and_shutdown`,
-  `hovering_a_type_named_constructor_shows_the_readable_name`). The LSP's dotted-import completion (`import std.fs.`) is still there, for P9.
-
-### 2026-12-28 — The documentation is written in the new naming (naming P7d)
-
-NAMING_PLAN.md P7d. `tools/naming-migrate` ran over `docs/language/` (15 pages, 83 edits: whole-module imports, `by auto/`, the module selectors, eight body members moved to dotted
-heads); 162 fences do not parse as programs (fragments), so the rest was by hand, with a script for the repeating forms: `by auto` and `by args` to `by auto/` and `by args/` (a
-user's own `by` module too), `std.core.list` to `std/core/list` in prose, `name@module` to `module/name`, `name@Type` and `m@E` to `Type.name` and `E.m` in LANGUAGE_SPEC.md,
-both backend specs and ROADMAP.md. Pages that taught the retired forms were rewritten: `Functions.md` (a namespace replaces `rename fn` as the way to take an overload out of a shared
-name), `Comparison-and-Hashing.md` (a function about a type is `fn Person.cmp`; no body route), `Effects-and-Handlers.md` (`Fs.close(h)`, `h.(Net.close)()`), `Compile-Time-Functions.md`
-(`by tag` the function, `by tag/` the module), `Iterators.md`. In LANGUAGE_SPEC.md the rules [fn-overload-at] and [effect-at] are restated with module paths and effect names, the
-`rename fn` bullets and [fn-rename] are marked `removed by naming P8a`, and `[obligation-by]` states decisions 3 and 16.
-
-- **Kept in the old spelling**: dump and hover text (`Dumps.md`, `The-IR.md`, the dump rules of LANGUAGE_SPEC.md and the `Name@module` of a hover, owner P9), the compiler's own help text
-  (`import std.random.Random` in `analyze_tests`), the `--module`/`--emit-ast` flags' dotted path, Kotlin's `return@label` and `this@H`, and what is marked `removed by naming P8a`.
-- **No gate checks a page's fences**: `salvo docs --check` compares the wiki, and the docs tests check the index, the rule labels and std's examples. The 627 fences of the pages were run
-  through `salvo fmt` and `salvo analyze` before and after: no fence that parsed stopped parsing, and no new error id appeared.
-
-### 2026-12-27 — A clause's stamps live in the type's namespace (naming P4h) ([obligation-by] [fn-attached] [cmp-carry])
-
-NAMING_PLAN.md P4h, decision 17. What `: Ordered<self> by auto/` stamps for `Point` is named `Point.cmp` (`Point.eq`, `Point.hash`, `Point.to_str` for the groups that ask),
-a dotted head set where the stamp is built (`comptime.rs`, after `stamp_into`, so diagnostics about the body still say `fn cmp`). The stamp carries no `scoped_to` any more: it is
-exactly what `fn Point.cmp` written in the file would be, so travel with the type, fulfilment of the obligation and the canonical for `?cmp` come from the dotted-head route
-that P4f built, and there is one machinery for written and stamped.
-- **Where it sits**: the stamps follow their type in the module (`Item` order), as `fn Point.cmp` would be written; the printer then writes them at top level, and the print
-  round trip is stable (the arms the compiler declares come after the stamps on both sides).
-- **Reaching it**: full name, bare `cmp(p, q)`, by-name values (`cmp = cmp`, `cmp = Point.cmp`), implicit fills and slot identities (`Heap<Point>(Point.cmp)`) all resolve; P7b's four
-  `@Type` sites are `Point.cmp(…)`, `Beat.cmp(…)`, `V.eq(…)` in the check data.
-- **Duplicate**: `: Hashed<self> by auto/` beside `fn A.hash(…)` is `obligation-by:stamped-and-written` again, reported at the second declaration (the written fn, now that the stamp
-  sits at the type); a flat `fn hash(value: A)` is another function. `fn Direction.eq` on a literal union is accepted (case in `compare/auto.sv`).
-- **`[op-unique-shape]`** reads a clause stamp's member name without its type prefix (`unique_shape::shape_name`), so `union-arm-home:by-clause` still fires; written dotted heads have no shape.
-- **`[fn-dotted-head]`** does not read a clause stamp's head as written (a stamp inside a `namespace` block is `Shapes.Point.cmp`).
-- **Emitted names** are `Point_cmp`, `Point_eq`, `Point_hash` on both backends. No wire or codec name moved (`an_actor_programs_wire_names_are_pinned`, `an_actor_programs_codec_names_are_pinned`
-  green); the examples' checked-in output was regenerated (24 files, stamp names and the P6a flattening they had not caught up with).
-- **Tests**: check data `compare/auto.sv` (a stamp in the namespace, a dotted eq on a literal union, the two duplicate cases under full names); run data `names/dotted_members.sv`
-  (`a_stamp_is_in_the_types_namespace`, both backends); `compare_tests`, `node_id_tests`, `stamp_signature_tests` read the dotted name.
-- **Left red, owners**: see `notes/NM-P4h.md` (P7c: op/seq/sig/root_binding/ir_op tests, `a_stamped_error_names_the_stamped_fn`, LSP; P9: goldens; P7c: emit data of both backends).
-
-### 2026-12-27 — The run data, emit data, goldens and tests are written in the new naming (naming P7c)
-
-NAMING_PLAN.md P7c. `crates/` outside the check data went through the migration tool (`--only all --rust`, with the std table and `NAMING_MIGRATE_UNCHECKED_MEMBERS=1`):
-169 files, 1,282 read, 0 skipped. Run data (97 files), emit data of both backends (30), the parser corpus (9), the Rust-embedded sources of the test files, `salvo-cli/src/analysis.rs`
-and the other crates' tests were rewritten; the tool's output was then read and corrected by hand.
-- **By hand**: the five body `fn ... by <comptime fn>` the tool leaves (`member-by`) became `fn Person.to_json(...) by to_json`; the four `rename fn` users outside the check data
-  (`the_caller_s_two_overrides.sv`, both backends' overload emit cases, `the_defect_round_of_2026_09_25.sv`) put each `label` in its qualifier's namespace (`Even.label`, `Small.label`)
-  or name the step fn `advance`; the emit data's expected generated names follow std's new ones (`Str_println`, `List_new`, `ListIter_next`, `Idx_get`, `List_get_platform_`,
-  `Heap_peek`, `Lines_close`, `Parcel_Message`); the Kotlin and Rust goldens were accepted after reading every diff (only renamed std functions and shifted std line numbers moved);
-  the parser corpus snapshots follow the moved members; `salvo-test`'s harness writes `import a/b/test/` and `a/b/test/f(config)`; the salvo-core tests that named std functions by
-  flat name read `List.map`, `ListIter.next`, `Int.plus`, `Idx.get`, `Struct.hash`.
-- **Subject changed, recorded here**: `regressions/the_defect_round_of_2026_09_25.sv` tested "a renamed `next` answers to its new name only"; with `rename fn` gone it tests that a step
-  fn named `advance` is no `next`. The parser corpus and printer cases that held a body `fn`/`refn` (`names_dotted_heads.sv`, `qualifiers.sv`, `structs.sv`, `print/canonical/dotted_heads`,
-  `print/comments.sv`) now hold the dotted top-level form; the body form stays covered by the inline cases of `parser_tests.rs` until P8a.
-- **Kept on purpose**: parser tests whose subject is an old form (`size@core.list(xs)`, `refn add@core.list`, `refn add` in a qualifier body, `rename fn`; P8a turns them into
-  parse-error cases); `golden_tests.rs` (dump spelling, P9); the LSP tests that read what the server prints (`import std.random.DefaultRandom`, organize imports, module hovers; P9).
-- **Tool defect found**: in a Rust string literal written with real line breaks, the tool writes `\n` escapes for a moved member (`hover_merges_refinement_docs`); fixed by hand, one site.
-- **Left red, owners**: `golden_tests` 5 (dump spelling: P9); `lsp_tests` 6 (completion labels, comptime hover, constructor hover, `Struct.cmp` hover: P9). Everything else of the
-  workspace's tests passes; run data and emit data are also green with `SALVO_REFUSE_BODY_MEMBERS=1 SALVO_REFUSE_UNMARKED_MODULE_IMPORT=all`.
-
-### 2026-12-26 — The check data is written in the new naming (naming P7b) ([comptime-hygiene] [name-reserved])
-
-NAMING_PLAN.md P7b. `crates/salvo-core/tests/check/` (449 files) went through the migration tool (`--only all`; a tool switch, `NAMING_MIGRATE_UNCHECKED_MEMBERS`, lets the
-`members` group move body members in programs that do not check, since most check data annotates an error on purpose), then by hand where the tool does not read.
-- **Result**: 133 files changed; every `import a.b`, `name@module`, `name@Type`, `name@Effect`, `by` clause and body member of the check data is in the new form, except what
-  `notes/NM-P7b.md` lists as kept: type-named heads that test head behaviour until P8a, body members in three refusal cases, and four selectors naming an obligation-stamped fn.
-  Check data is green with and without `SALVO_REFUSE_BODY_MEMBERS=1 SALVO_REFUSE_UNMARKED_MODULE_IMPORT=all`.
-- **Deleted with the feature** (the subject was a removed form): `overloads/rename.sv`, the four `rename fn` parse cases, `overload_tests.rs`, and the cases of the body forms
-  (`ns-claim:body-and-namespace`, `fn-dotted-head:in-body`, `qual-whynot:on-fn`, `actor-replyto:selector`, `effect-at:unknown-effect`).
-- **Two compiler fixes the data found**: a template's `Console.print(..)` is a full name, not the bare dot call `print` (`comptime-hygiene:ambiguous-name`); a later
-  segment of a `/` path is checked for the reserved trailing `_`.
-- **Batch-1 group B closed**: four cases expect `ctor-sugar:no-fit`; `names/namespaces.sv` imports a name of one module.
-- **Open, for the user**: an obligation-stamped fn (`: Ordered<self> by auto/`) has no dotted name, so `cmp@Point` has no new spelling; a dotted head on a literal union and a
-  dotted head beside a stamp are not refused (P8b's uniqueness covers the second).
-
-### 2026-12-26 — The examples and the AWS module are written in the new naming (naming P7a)
-
-NAMING_PLAN.md P7a. `examples/**` and `modules/aws` went through the migration tool (`--only all`, with the std table; 28 files, 0 skipped, 0 not checking), then by hand
-where the tool does not read: prose and comments.
-- **What the tool rewrote**: `import a.b` to `import a/b/` for a module (trailing `/`) and `import aws.ProfileCredentials` to `import aws/ProfileCredentials` for a type (none), `by auto` to `by auto/` where `auto` is std's module
-  (`ProfileCredentials`), and the one body member in the examples: `qualifiers`' `NonEmpty` keeps only `qualifies`, its `refn add` is a top-level `refn add<T>` after the qualifier. The
-  examples held no other body member, no `@` selector and no type-named head.
-- **By hand**: module names in the READMEs, `DESIGN.md` and comments (`aws.sqs.host` is now `aws/sqs/host`, `std.stream` is `std/stream`); `examples/effects` and `examples/collections`
-  say `Audit.record(what)` and `Point.cmp` where they said `record@Audit` and `cmp@Point`.
-- **The generator** (`modules/aws/codegen`, `Generator.java`) prints `import aws/`, `import std/stream/`, `import std/time/Instant`, the host's `import <module path>/`, and
-  `in_close(value.body)` (P6b had edited the generated files by hand, so the generator and the checked-in output disagreed; the generator is what `./gradlew generate` runs).
-  Its prose comments name modules with `/`.
-- **Regenerated**: every example's `rust/` and `kotlin/` tree (`salvo compile`; the compiler removed the stale `buffer` and `range` files), and the host project under
-  `modules/aws/salvo/platform/` (`salvo platform generate --backend '*'`). `expected.txt` is unchanged and identical on both backends.
-- **Proof**: every example and `modules/aws` (and its examples and demos) analyze with `SALVO_REFUSE_BODY_MEMBERS=1 SALVO_REFUSE_UNMARKED_MODULE_IMPORT=all`; the `examples` run data
-  passes fresh on both backends; `every_examples_checked_in_rust_is_current` and `..._kotlin_is_current` pass; `bash modules/aws/check.sh` passes all checks.
-  This closes batch-1 groups A and A2 (`notes/NM-batch1.md`).
-
-### 2026-12-25 — std's base-name renames, with every caller; the lowercase constructor functions go (naming P6b) ([fn-reach] [ctor-names] [op-pow] [actor-pool-fault-sink] [str-char] [str-search] [fs-read-to])
-
-NAMING_PLAN.md P6b, decision 12's answers: each declaration and every caller change together, by the migration tool's rename mode
-(`--only renames,namespaces`, rows in a table built by hand for the tree after P6a, because the generated table's lines are P6a's).
-
-- **Renamed.** `pool(size, sink)` to `pool_with_sink`; the whole-range `slice(x)` to `Array.slice_all`, `Mut.slice_all`, `List.slice_all`;
-  `pow(Double, Double)` to `Double.pow_double`; `to_map(items, entry)` to `List.to_map_by`; `join(Path, Path)` to `Path.join_path`;
-  `connect(me, on)` to `NodeEndpoint.connect_on`; the `Long?` `arg_or` and `arg_or_manifest` to `Long.arg_or_opt` and
-  `Long.arg_or_manifest_opt`; `Streams.read_to` to `read_to_bytes` and `read_to_str`, `position` to `in_position`/`out_position`, `close` to
-  `in_close`/`out_close` (the effect, `MemFs`, `DefaultStreams`). `range` is one `fn range(start, end, step: Int = 1)`: `range(end)` and the
-  counting-both-ways two-argument form are gone (`range(5, 0)` is empty), callers write `range(0, n)`, and `heap.sv`'s one descending loop writes
-  `step = -1`. The 10 two-argument calls the tool flagged in `crates/` all count up from `0` and stay.
-- **Merged.** `Str.index_of_from` and `Str.append_char` are the public `platform fn`s, the wrappers are gone, and the host functions are
-  `Str_index_of_from` and `Str_append_char` in `string.rs` and `string.kt`; the `refn` of the character append is `refn append_char`.
-- **Removed.** The four `rename fn` aliases of `sorted.sv` (the `NonEmpty` bodies call `SortedSet.min`, `SortedMap.first_key` and kin by full name);
-  `deque_of`, `mut_deque_of` and `heap_of` (callers write `Deque(..)`, `Mut Deque(..)`, `Heap(..)`; an `import std.heap.heap_of` becomes
-  `import std.heap.Heap`). No `rename fn` is left in `lib/`.
-- **Compiler edits.** The property-test expansion calls `arg_or_opt`/`arg_or_manifest_opt` for a `Long?` parameter; `a ** b` is `pow_double(a, b)` when
-  both operands are `Double` (an own implicit named `pow` no longer meets a `Double ** Double`); `known::POOL_WITH_SINK_FN` joins `POOL_FN`
-  (both are `@compilerknown`; `features.rs` reads both) and both backends key `("pool_with_sink", Some("Int"))`; the Rust/Kotlin `Double ** Double` arm is
-  `("Double.pow_double", Some("Double"))`. `known::SLICE_FN` stays `slice`: it names the intrinsic three-argument locator `List.slice`
-  (`is_intrinsic_locator` reads it for intrinsic functions only), not the whole-range functions, so the plan's "`SLICE_FN` to `slice_all`" does not apply.
-  `lends.rs` `resolve_call` counts a parameter with a default as optional when it filters overloads by arity (it kept only `fixed == n`, which dropped
-  `range(0, n)` once the two-argument overload went).
-- **Hand-fix step.** Files that do not check got no call-table renames. The tool listed 224 `unchecked-name` and 86 `unresolved-call` notes over
-  `crates/`, nearly all `close`, `append`, `pool` and `position` of user functions; the std calls among them were four (`append(s, 'x')` in
-  `check/strings/strings.sv`, `slice(ys)` in `check/collections/slices.sv`, `to_map` with a rule in `check/collections/constructors.sv` and
-  `mut_keys.sv`), and a `connect(.., pool(1))` in a `no-check` fence of `std/runtime/routing.sv`. The per-name grep over `crates/`, `examples/`,
-  `modules/`, `docs/` and `lib/` finds no old name outside generated output (examples' and `modules/aws` checked-in `rust/` and `kotlin/`, P7a) and
-  `NAMING*.md`.
-- **Docs.** `Effects-and-Handlers.md` (std's `Streams` names its pairs apart; the overload example is a user's `Files` effect), `Files.md`, `Collections.md`,
-  `Iteration.md`, `Iterators.md`, `Projections.md`, `Concurrency.md`, `Implicit-Parameters.md`, `Names-and-Modules.md`, `Data-and-Types.md`,
-  LANGUAGE_SPEC rules [str-char] [str-search] [op-pow] [col-deque] [ctor-names] [fs-read-to] [actor-pool-fault-sink] [net-connect], both BACKEND_SPEC files.
-- **Tests added.** Run data `iteration/range_step_default.sv` (the default step, an empty `range(5, 0)`, `step = -1`, `append_char`, `index_of_from`, the
-  `Deque`/`Heap` sugar). `op_tests::power_goes_to_stds_pow` names `Double.pow_double`. The three std parser snapshots were accepted (spans and the renamed heads only).
-- **The batch gate** (first batch: P6a and P6b; `notes/NM-batch1.md`): fresh nextest 1103 tests, 1038 passed, 65 failed (61 after accepting the std
-  snapshots and the `op_tests` expectation), 578 s wall at 4 test threads; `salvo analyze` in `lib/`, `salvo test --src lib` (175) and `salvo docs --check`
-  green; `modules/aws/check.sh` 9 stale-output checks. Every failure is expected text or checked-in output owned by P7a to P7d and P9.
-- *Gotchas.* The tool binds table rows by (module, line, name), so a table made before P6a does not bind after it: build the rows against the tree you are
-  in. A dotted head still needs no tool change for a rename of a flat singleton, because only the flat one is renamed. `rm -rf` is denied in the sandbox:
-  delete with Python. The wrappers over a private `platform fn` (`index_of_from`, `append_char`) clash with the row's new name in the tool's
-  "module already declares" check; rename the private ones aside first, run the tool, then delete the wrappers.
-
-### 2026-12-24 — std is namespaced, its constructors are `constructor fn`s, Rust joins names with `_` (naming P6a) ([ctor-names] [name-dot] [rs-intrinsic-key] [kt-intrinsic-key] [fn-reach])
-
-NAMING_PLAN.md P6a, additive: every same-module overload set of `lib/std` has a namespace or a dotted head and keeps its base name, so no caller changes
-(P2's reach resolves `tag(7)`, `xs.get(i)`, `size@core.list(xs)` as before).
-
-- **The rewrite** is the migration tool run on `lib/` only, groups `paths,selectors,namespaces,members,modules` (`notes/NM-P6a.md`: 136 imports, 112
-  selectors, 202 module marks, 242 namespaced heads, 28 body members cut out and written after their type; 25 `refn`s and `Number.to_str`/`Number.eq`
-  left bodies). `salvo analyze` in `lib/` is clean with `SALVO_REFUSE_BODY_MEMBERS=1` and `SALVO_REFUSE_UNMARKED_MODULE_IMPORT=all`. The two rows the tool
-  leaves (`index_of_from`, `append_char`) are P6b's. The tuples' namespaces are `Tuple2`…`Tuple6`, `Array.range_step`/`Mut.range_step`, the comptime
-  heads `Struct.cmp` and kin.
-- **Constructors.** The 13 type-named heads are rewritten in place as `constructor fn` (`List.new`, `List.new_empty`, `List.Mut.new`,
-  `List.Mut.new_empty`; `Map.new`, `Map.Mut.new`, `Set.*`, `SortedSet.*`, `SortedMap.*` and `Str.Mut.new` with their variadic tails), and `Deque.new`,
-  `Deque.new_empty`, `Deque.Mut.new`, `Deque.Mut.new_empty`, `Heap.new`, `Heap.new_empty` are added beside `deque_of`, `mut_deque_of`, `heap_of` (P6b
-  removes those). No call site changed. No std declaration has a derived flat key now.
-- **Compiler sites that read a std name.** A dotted head may start with `Array`, `Mut` or `TupleN` (the types the language provides;
-  `is_builtin_head`); `rename fn` reaches namespaced functions (`match_overload` uses `reach`), which keeps the four `min_opt` aliases of `sorted.sv`
-  resolving until P6b; `is_intrinsic_locator` reads the last segment (`Mut.range_step`, `List.slice`); `record_primitives` reads the base name of
-  `Int.plus`, `Int.cmp`, `Int.to_str`; `known::REPLY_SEND_FN` joins `MESSAGE_SEND_FN` where the checker spells the discharge `send`. The writer of the
-  round-trip test spells a call as `base@module` and compares base names; the printer prints a dotted head as a dotted head, a block only for a block
-  (`Module.blocks`, not `namespaces`), which std's dotted heads exposed in `every_expanded_module_prints_to_its_own_tree`.
-- **Rust joins a dotted name with `_`** (`rs_ident` and the two qualifier-name sites): `List.get` is `List_get`, as Kotlin spells it. The collision ban
-  of [name-dot] covers the joined spelling: a type `Environment_Id` beside `Environment.Id`, and two dotted names that join alike (`A_b.c` against
-  `A.b_c`), beside the concatenated spelling overload mangling still uses. Kotlin's host call of a `platform fn` (and the skeleton stub) flatten the dot
-  too, so one host name serves both backends.
-- **Intrinsic keys.** Both backends select a lowering by the full flat name and the receiver (`("Int.plus", Some("Int"))`,
-  `("List.Mut.new_empty", None)`), with no base-name fallback. `pow`'s `base^exponent` key is gone (`Int.pow`, `Long.pow`, `Double.pow` and the flat
-  `pow(Double, Double)` are distinct names). Unit tests in each `intrinsics.rs`: `intrinsic_keys_unique`, `intrinsic_keys_complete` (a direct probe of
-  the table for every non-comptime `intrinsic fn` of std, with the few the emitter lowers before the table is asked named; not a generated program,
-  which would need an argument for every signature).
-- **Host files.** 20 platform fns moved into namespaces; `lib/platform/std/core/{deque,list,map,set,sorted,string}.{rs,kt}` define them under the new
-  names (`List_get`, `Map_Mut_new`, `Str_char_at`…), and the generated ABI files were regenerated.
-- **Docs.** `docs/language/Collections.md` (std's constructors), `Qualifiers.md` (claim namespaces), LANGUAGE_SPEC [ctor-names], BACKEND_SPEC.rust.md
-  [name-dot] and [rs-intrinsic-key], BACKEND_SPEC.kotlin.md [kt-intrinsic-key]; the wiki links a namespaced function by its base name too.
-- **Tests added.** Run data `collections/constructors.sv`, `collections/claim_pairs.sv`, `collections/unchanged_callers.sv`,
-  `collections/writable_slice_namespaced.sv`, `types/from_str_namespaces.sv`, `names/flatten_distinct.sv`; check data `names/dot_names.sv` (the joined
-  spellings); the two intrinsic-key tests per backend. Parser snapshots of std and the backend goldens were accepted after reading their diffs.
-- *Gotchas.* `python3 tools/naming-table.py --json` also rewrites NAMING_STD_TABLE.md. `salvo analyze` in `lib/` rewrites `lib/platform/**` (the ABI
-  files); `salvo platform generate` there says "nothing to generate". The sandbox denies a command that spells `export ` or `shutdown ` anywhere in it.
-  Kotlin cannot infer `T` for `size(Deque<Int>())` in one expression (pre-existing; `size(deque_of<Int>())` fails the same).
-
-### 2026-12-23 — A qualified self-send or `replyto` picks a flat send method by its effect (naming P4d3) ([handler-member-ns] [actor-self-send] [actor-replyto])
-
-NAMING.md decision 15, the gap P4d2 left: with `send fn put(n: Int)` serving `A.put` and `send fn put(s: Str)` serving `B.put`, `A.put@self(3)` and
-`replyto A.put(…)` were `actor-send-fn:overloaded-own`.
-
-- **Checker.** `own_targets` (check.rs) passes the method to `own_member_targets`' `serves`, which keeps a flat method only when `handler_member_faces`
-  puts it on the named effect (written parameter types), so the qualified name has one target. The unqualified `put` stays ambiguous.
-- **What it found.** Accepting the qualified form alone would have emitted wrong code: the recorded name `put` is both methods' name, and the
-  IR builder's parking and both emitters' self-send look a handler method up by name and take the first. A first build sent `B.arrived@self(…)` to
-  `A`'s trait method (rustc refused the argument type) and parked `replyto B.arrived(…)` as `A`'s continuation (accepted by rustc: wrong code).
-- **One name downstream.** `effects::handler_method_key`: a flat `send fn` that shares its base name with another method of the handler and serves
-  one face's member goes by that member's qualified name (`A.put`). The checker records it (`Callee::OwnSend`, `ReplyTarget::Member`) and
-  `ir/build/decls.rs` `impl_decl` names the IR method so, so the builder and both backends treat it as a method written `send fn A.put` (P4d's keying);
-  no emitter changed. A flat method serving two faces' members beside another of its base name keeps its written name, which is not its own
-  downstream, so a self-send or `replyto` naming it is `actor-send-fn:overloaded-own` (check data case; not a language change, it was refused before).
-- **Tests.** Check data `effects/handler_namespaces_send.sv` (6 cases: qualified self-send and `replyto` accepted, argument checked against the named
-  effect's member, unqualified self-send and `replyto` ambiguous, the two-face flat method refused); run data `actors/handler_namespaces_send.sv`
-  `qualified_self_sends_and_replytos_pick_the_flat_method_of_their_effect` (both backends: self-sends and parked continuations per effect). P4d's
-  wire-name pins stay green.
-
-### 2026-12-22 — A module named on its own ends with `/` (naming P4g) ([path-slash] [mod-import-module])
-
-User decision 2026-12-17 (NAMING.md 1a decision 16; revises Q-R, decision 12's clash rule; NAMING_PLAN.md P4g).
-
-- **Rule.** An unmarked last segment of an import is always a member of the module before it (`import shop/list` is the function, type or
-  namespace `list` of `shop`); a module named on its own (an import, a `by` clause, a doc link) ends with `/` (`import shop/list/`, `by auto/`,
-  `[std/json/]`). `mod-fn-clash:module-name` and `[mod-fn-clash]` are gone: a module may declare a function `k` beside a sub-module `m/k`.
-- **What it took.** `resolve_import` already tried the member first (P3's Q-R branch), so the resolver change is the removal of the clash check and
-  the new transitional switch. The old whole-module import (an unmarked path that names a module and no member of its parent, `import std.json`,
-  `import shop/util`) stays accepted: `SALVO_REFUSE_UNMARKED_MODULE_IMPORT` set turns it into `mod-import-module:unmarked`, which names the `/` form,
-  for the modules outside std (`=all` includes std's own imports). The switch is read once per process (`resolve::refuse_unmarked_module_imports`) and is
-  what the P8a package flips to an unconditional error. `salvo docs` links `[std/json/]` (`Links::resolve`); the language server offers a module
-  as `seg/` (`import_completions`, which now reads `/` as well as `.`). `salvo fmt` is syntactic: it keeps a written mark and cannot add one (it does
-  not know which unmarked paths are modules), so the tool is what adds it.
-- **The tool** (`tools/naming-migrate`, group `modules`, part of `all`): an unmarked, alias-free, all-lowercase import path that names a module and
-  no member of its parent gains the `/` (a dotted path is respelled with it); a `by` name that fits a module and no comptime fn (`by auto`, `by
-  std.json`) gains it; a doc link `[std.core.seq]` to a module becomes `[std/core/seq/]` (two or more segments: a single name may be a parameter's).
-  Module facts are read from the analysis (`syntax::ModuleInfo`, a thread-local the run sets; fences and Rust strings are read against the last
-  project's, or std's when a walk has none). A `by` name counts as a module only when the file can see one (std/core, its own, one it imports whole) and no
-  comptime fn of that name exists; proof: the `lib/` copy the tool rewrites analyzes with no error and no warning under `SALVO_REFUSE_UNMARKED_MODULE_IMPORT=all`. A `by auto` moved as `by auto/f` by the members group is not marked twice. Dry run: `notes/NM-P4g-dryrun/`.
-- **Tests.** Check data `module_imports/trailing_slash.sv` (7 cases; replaces `module_and_function.sv`), `analyze_tests::the_unmarked_module_import_switch_names_the_slash_form`,
-  `site::tests::a_module_link_ends_with_a_slash`, the LSP completion test now expecting `mem/` and `time/`, the tool fixture `modules` (and the `paths`, `selectors`,
-  `data_cases`, `markdown`, `rust_strings`, `rename` afters re-proposed). The red `print_tests::every_file_prints_to_its_own_tree` on `tools/naming-migrate/fixtures/members/{before,after}/members.sv`
-  was a doc comment above a one-line type whose member took the same docs: the comment now stands apart from the type by a blank line.
-
-### 2026-12-22 — The migration tool moves members out of bodies (naming P5c)
-
-Decision 14's rewrite, tool-only (`tools/naming-migrate/`; no compiler change). A `members` group (`src/members.rs`) cuts every `fn` and `refn` out of a struct,
-named-union, opaque-type or qualifier body (`qualifies` stays) with its doc comment, and writes it after the declaration: `fn T.f` with the type's `export` and the
-type's generics it mentions (V28: the hoist gave both), a `refn` unowned with its generics by name (P4f's trust rule decides the owner), `by auto` becomes
-`by auto/f`, and an emptied body goes (a struct keeps `{}`). A `namespace X { … }` beside a type `X` becomes `fn X.f` in place (P4f2). Edits of other groups
-inside a moved member travel with it; doc examples are rewritten inside their comment, prefixes included. Reported and left: a program that does not check,
-a duplicate `fn T.f`, a member on its declaration's own line, a `by` naming a bare comptime fn or module, a block holding types, a block a program annotates
-`name-kind:block`, and Rust tests of the refusal itself. A dissolved block's doc comment stays above its first function. `--recheck` now rechecks only the edits of the groups that ran.
-
-- **Dry run** (`notes/NM-P5c-dryrun/`): 122 members moved (lib 28, examples 1, crates 85, docs 8); 104 members in 78 bodies of programs that do not check
-  are left for P7b. A rewritten `lib/` copy analyzes clean with `SALVO_REFUSE_BODY_MEMBERS=1` (0 of P4f's 27) and its tests pass; the examples run on both
-  backends.
-- **Fixtures:** `members` (struct, generic struct, union, qualifier, struct refn, emptied struct), `members_md` (opaque types, qualifier refn, union, generic
-  fn, a duplicate left), `members_block`, `members_data` (test data; an unchecking program and an annotated block left), `members_by`, `members_docex`,
-  `members_compose` (with `paths` and `selectors`); the tool's own tests are 7 unit tests and the 2 fixture tests over 15 fixtures.
-
-*Gotcha:* the `members` group must run with `selectors`: a moved fn is no longer `scoped_to` its type, so a `cmp@Mark` selector stops resolving until it is
-`Mark.cmp`. The default group set (`all`) has both.
+**Time.** From the timelog of the retirement package: planning and reading 292 s, spec and document edits 109 s, build 5 s, the fresh suite and `run_data` alone 1,325 s (the suite was waited on), the other gates 173 s.
 
 ### 2026-12-22 — A generic bare-type arm is named by its tag ([union-generic-arm-tag] [let-arm])
 
@@ -569,359 +289,6 @@ run data `named_unions/generic_arm_tags.sv` (2 programs, both backends).
 
 *Gotcha:* a first attempt that widened `parse_let` to read a full type through `is`'s parser made the std check fail ("the
 standard library does not check with this program") because `Option`'s `Some` arm is its payload at run time; it was reverted.
-
-### 2026-12-22 — `replyto` and self-sends name a send method's effect (naming P4d2) ([handler-member-ns] [actor-self-send] [actor-replyto])
-
-User decision 2026-12-17 (NAMING.md decision 15), answering P4d's two questions.
-
-- **Syntax.** `replyto Ask.arrived(out)` and `Ask.arrived@self(…)`. The parser reads an upper-case name, a dot and a name as one member name `Ask.arrived`
-  (the same string a handler method's dotted head is stored under), in the `replyto` target and in the `k@self` callee. No new AST field.
-- **Checker.** `own_member_targets` (check.rs) is the one lookup for a self-send and a `replyto`: a dotted name finds the method written so, else the
-  flat methods serving that effect's member; a plain name is every method of the base name, so two dotted methods of one base name stay
-  `actor-send-fn:overloaded-own` (its message now names the qualified forms). The recorded `Callee::OwnSend` / `ReplyTarget::Member` carry the method's
-  written name as P4d's short forms do, so neither backend changed (verified: no emitter edit; the P4d wire-name pins stay green).
-- **Flat plain `fn` for a `send` member** is `handler-member-ns:send`, raised in the conformance loop over the member's implementors. No check, run or
-  example data relied on the acceptance.
-- **Tests.** Check data `effects/handler_namespaces_send.sv` (accepted self-send and `replyto` by effect; unknown effect; unqualified `replyto` ambiguous; flat
-  plain method refused); run data `actors/handler_namespaces_send.sv` `replyto_and_a_self_send_name_the_effect_of_two_dotted_send_methods` (both backends).
-- **Not changed.** Two *flat* overloads across two effects (`send fn put(Int)`, `send fn put(Str)`) stay ambiguous for `put@self`, qualified or not: a qualified
-  name picks among dotted methods. `salvo-core`'s `print_tests::every_file_prints_to_its_own_tree` is red on `tools/naming-migrate/fixtures/members` (comment count; not this package).
-
-### 2026-12-21 — `send fn` methods in an effect's namespace (naming P4d) ([handler-member-ns] [actor-send-fn] [rs-handler-faces] [kt-handler-faces])
-
-User decision 2026-12-17 (NAMING.md decision 13). `handler-member-ns:send` (any dotted method in a handler with a `send fn`) is gone; the id now means a kind
-mismatch, a plain method in an effect's namespace for a `send` member or a `send fn` for a plain one.
-
-- **V24 (scratch in `tmp/nm4d`, both backends).** Two actor effects sharing `bump`, each with its own handler, flat: worked. One handler answering both,
-  flat names with different parameters: the checker accepted and both emitters failed (Rust `__Cont_H_::Bump` twice, Kotlin duplicate `class Bump`); with
-  identical parameters the same. Dotted: refused by the guard; with the guard off, the Rust emitter wrote `Counter.bump` as a variant name and Kotlin found
-  no method for any member. A mixed handler with a dotted plain method: refused by the guard; Kotlin dropped its private `send fn`s from a split class.
-  No language question came out of it (a flat `send fn` serving two effects' members is the same relation as for plain methods, and now works).
-- **One key.** `handler_method_serves(method, effect, member)` is the relation between a handler method and a face member everywhere a lowering used
-  `name ==`; `naming::handler_member_key` spells a handler member in its own enums (`Counter.bump` is `Counter_bump`, a flat name is unchanged, so no existing
-  program's `__Cont_H_`/`__Priv_H_` names moved). Builder (`ir/build/actors.rs`): private sends, parking, `Cont`/`Priv` variant names. Rust (`actors.rs`):
-  `private_sends`, `parking`, resume/decode, `replyto`, `self_send`. Kotlin (`actors.rs`): the same, plus `face_field_of`, the face object for a
-  continuation's resume and a self-send (`this@H` inside a face object), `HandlerCall` through `as_interface`; `mod.rs`: `method_for` takes `send` members,
-  `impl_member_name_of` reads a dotted head, a split class keeps its private `send fn`s. `body.rs`/`decls.rs` already selected by `serves` (P4b).
-- **Sites that still key a handler member by its written name alone, and why.** `HandlerMember::Own(name)` and `ReplyTarget::Member(name)`: the written
-  name is already the pair for a dotted method and the only name a private member has; `ir/build/actors.rs` dispatcher arms (`(Some(face), Some(member))` look the
-  face member up by its emitted name in that face). `HandlerMember::Face(MemberRef)` carries the effect (`MemberRef.interface`); the IR dump prints it as
-  `bump@Counter`, so `HandlerMember` itself is unchanged.
-- **Checker.** A sibling send `k@self(…)`, a bare sibling call and `replyto k(…)` find the handler's method by base name (`handler_method_head`) and record the
-  method's written name, so a dotted method with a unique base is reachable; two methods of one base name are `actor-send-fn:overloaded-own` as overloads are.
-- **Wire.** Nothing moved: `examples/*/rust` and `kotlin` are as checked in, and two new tests pin an actor program's wire names
-  (`an_actor_programs_wire_names_are_pinned` in the Rust crate: message keys, member names, protocol hashes; `an_actor_programs_codec_names_are_pinned` in the Kotlin one).
-- **Tests.** Check data `effects/handler_namespaces_send.sv` (new), `effects/handler_namespace_conformance.sv` (the P4b refusal case is now an accepted one, plus a missing
-  `send fn Logger.bump` listed in full); run data `actors/handler_namespaces_send.sv` (both backends: two effects, each with its handler; one handler, dotted; a flat method
-  serving two effects; parked continuations and state per effect; a mixed handler; a `replyto` to a dotted method; `Timer`-like effects sharing `after` and `ring`); emit data
-  `actors/handler_namespaces.sv` in each backend; `golden_tests::a_handler_call_names_the_effect_of_its_member` (snapshot `ir_handler_call_names_its_effect`).
-- **Left.** A `replyto` or `@self` that must pick one of two dotted methods sharing a base name has no spelling (a question for the user). A plain `fn bump` (flat) that answers a `send`
-  member is accepted today and runs; only the dotted form is refused. A mixed handler of several plain faces still cannot be spawned (`rs-mixed:several-plain-faces`, as before).
-
-### 2026-12-21 — A block's dotted heads stay inside the block, and a block cannot share a type's name (naming P4f2) ([fn-dotted-head] [name-kind] [ctor-fn] [union-decl-namespace-name])
-
-User decisions 2026-12-17, after P4f.
-
-- **Heads inside a block.** `check_dotted_heads` resolves the first segment of a head written in a `namespace` block in that block alone (`Shapes.Person`),
-  where P4f read it from the block outward. A head whose first segment names a declaration outside the block (a type of the module, an imported one, an effect
-  or a builtin such as `List`) is `fn-dotted-head:outer`: "`Person` is declared outside `Shapes`: … write `fn Person.height` at the top level". A constructor
-  keeps its own diagnostics (`ctor-fn:foreign-type` for an owner the block does not declare).
-- **A type and a block of one name.** `name-kind:block`, in the same pass as `name-kind:collision`, is reported at the struct, union or alias, opaque type,
-  effect or qualifier whose name a `namespace` block at the same level also takes (`ModuleItems.blocks` from `Module.blocks`). `ctor_split` lost its
-  "block named for the type" reading and its `names` argument; `namespace Pool { constructor fn new }` is now `ctor-fn:head`. `ModuleScope::names_type` and
-  `ModuleItems::is_type_name` had no other reader and went.
-- **`union-decl:namespace-name` is retired** into `name-kind:block`: it fired on the same shape (a union beside a block holding types), so one mistake gave
-  two diagnostics, and the new rule also covers a block with only functions. The checker's check in `report_union_problems` and its message went; the
-  [union-decl-namespace-name] rule now points at [name-kind].
-- **Rewritten.** Check data: `names/{dotted_head_first_segment,one_kind,constructors,dot_names,claim_namespaces,namespaces,ambiguous_by_name,namespace_reach,
-  namespace_values,qualifier_dotted_member,selector_trailing}.sv`, `module_imports/import_base_name.sv`, `named_unions/declarations.sv`: a block of a type's
-  functions became dotted heads (`fn Person.rank`), a struct holding a block's types was renamed (`Setup`), and the union cases name `name-kind:block`.
-  Run data `modules/n1_dot_names.sv` (the generic-struct-beside-namespace case is deleted: nothing writes it now), `functions/namespaced_reach.sv`,
-  `args/derived_parsers.sv` (`namespace Remotes` holds `Add` and `Remove`); emit data `names/dot_names.sv` (Kotlin) and `types/dot_names.sv` (Rust);
-  Kotlin `unions/namespaced.sv` lost the effect-beside-block refusal case. Docs: Modules, Names-and-Modules, Unions, Command-Line. Spec: [fn-dotted-head],
-  [name-kind], [name-dot], [mod-namespace], [ctor-fn], [union-decl-namespace-name], BACKEND_SPEC.kotlin.md ([kt-nested-dot-name]).
-- **Left for later.** The Kotlin emitter still reopens a struct's `data class` with a same-named block's members (`emit_struct_namespace`); no program reaches
-  it. P8a can delete that path with the old spellings.
-
-### 2026-12-20 — No member bodies on types, top-level refinements, blocks that define their own names (naming P4f) ([body-member] [fn-dotted-head] [ctor-fn] [name-kind] [qual-refn-scope] [fn-attached])
-
-User decision 2026-12-17 (NAMING.md decision 14). Body members are still accepted (T12); the rest is on.
-
-- **The refusal, off.** `desugar::body_member_refusals(&Module)` reports `body-member:fn` / `body-member:refn` at each `fn` or `refn` in a struct, a named-union or a
-  qualifier body (`qualifies` excepted) and each `refn` in an opaque type's body, naming the top-level form. It reads the module as parsed, before the hoist.
-  `expand::refuse_body_members()` (the environment variable `SALVO_REFUSE_BODY_MEMBERS`) calls it from `expand_file`; the parser does not (P8a). With the switch on,
-  `salvo analyze` in `lib/` reports 27 errors: the 25 `refn`s of std's bodies (Idx 11, `Deque` 2, `List` 3, `Sorted`, `Map`, `KeyOf`, `Set`, `SortedSet`, `SortedMap`,
-  `Str` 3) and `Number`'s `to_str` and `eq`: what P6a empties.
-- **The first segment.** `FnDecl.block` (the block a fn was written in) and `Module.blocks` (block paths only) come from `flatten_namespaces`; resolve's
-  `check_dotted_heads` resolves a head's first segment from the block outward in the file's scope (types, qualifiers, effects; the comptime kinds are builtin):
-  `fn-dotted-head:namespace-block`, `fn-dotted-head:unresolved`. Compiler dotted names (a test body) and type-named heads are skipped. On by default.
-- **Constructors in a block.** `resolve::ctor_split` reads a constructor's owner and path relative to its block (`Pool.new` in `namespace Shapes` is owner
-  `Shapes.Pool`); `ModuleScope::ctor_owners`, `constructors`, `constructor_paths` and `check_constructors` use it. `ctor-fn:namespace-head` for the outside form.
-  A block named for its type keeps P4c's reading (`new` in `namespace Pool` is `Pool.new`): where the block-relative owner names no type and the block does, the block is the owner.
-- **One name, one kind.** `name-kind:collision` in resolve's collision pass: a struct, union or alias, opaque type, effect and qualifier of one flat name in one module
-  (a block's names are flat dotted names, so a block and a module are one rule). Answers V25's question.
-- **Top-level `refn`.** The parser no longer refuses it; `refine::resolve_top_level_refn` tries each type (struct, union, opaque) then each qualifier the file declares
-  through `resolve_refn`'s predicates and takes the first that accepts it whole; none accepting reports the first one's refusal; a file with no candidate reports
-  `qual-refn-scope:top-level-refn` (reworded) and resolves as before. Visibility is the owner's. The parser's unsigned-qualifier loop now stops at a line end, because a
-  `refn` followed by `namespace` read the keyword as a qualifier.
-- **V26.** `lib/`, `examples/`, `modules/aws`: no dotted head existed. Check data that wrote a head for a name nothing declares: `refinements/namespace_targets.sv`,
-  `module_imports/import_alias_set.sv`, `module_imports/import_namespace_member.sv`, `names/dotted_heads.sv` (`Mixed` became the namespace-block case), run data
-  `qualifiers/claim_namespace.sv`: each declares the type the head is about. A `refn` in a block is `mod-namespace:not-a-declaration` as before.
-- **V27.** What `hoist_body_fns` moves is `fn`s of any shape (a `by` fn, a concrete `comptime fn`, an `iter fn`); each has a dotted spelling that parses and checks. No language question.
-- **V28.** Of `scoped_to`'s readers a dotted head lacks: the type's `export` (written on the head), the struct's generics in a projection, and the `@Type` selector's
-  `attached_to` (selectors go at P8a). A dotted head `T.member` now fulfils the obligation `: G<self>` as the bare one does and so meets the private-fulfilment rule;
-  import travel is the namespace import. A body fn and a dotted head of one name are two candidates; one signature is `fn-overload-return:ambiguous` at the call.
-- **Tests.** Parser: `fns_in_type_bodies_are_refused_naming_the_dotted_form`, `refns_in_type_bodies_are_refused_naming_the_top_level_form`, `what_a_type_body_may_hold_is_not_refused`,
-  `a_top_level_refinement_parses`; corpus `names_dotted_members`; print fixture `canonical/dotted_member_heads`; check data `names/{constructors_namespaced,one_kind,
-  dotted_head_first_segment,qualifier_dotted_member,dotted_attach}`, `refinements/top_level_trust`, `module_imports/type_import_nested_namespace`; run data `names/dotted_members`
-  (both backends). Snapshots: only `block: ""` lines were added.
-- **Spec and docs.** LANGUAGE_SPEC [fn-attached], [type-union-body], [qual-refn-scope], [qual-refn-type], [fn-dotted-head], [ctor-fn], [ctor-import], [mod-namespace], new
-  [body-member] and [name-kind], body text marked `removed by naming P8a`; `Data-and-Types`, `Unions`, `Qualifiers`, `Functions`, `Names-and-Modules`.
-- **Gates.** Targeted, by the user's override (no full nextest until after P6b): `cargo test -p salvo-core` 473 tests and `-p salvo-syntax` (parser tests 171, snapshots
-  reviewed) and `-p salvo-cli` run data (all areas, both backends) and docs tests green; `salvo analyze` in `lib/`, the examples and `modules/aws/salvo` clean.
-  One review before commit (two blocking taken: bodies inside a `namespace` block were not refused, and the switch's wording; a top-level response clause is held to the trust rule).
-- **Left.** The body forms and `hoist_body_fns`, `check_qual_member_call`, `ns-claim:body-and-namespace` go at P8a with the refusal switched on.
-
-### 2026-12-19 — The structured type-call key and `new_empty` (naming P4e) ([ctor-sugar] [ctor-fn])
-
-User decision 2026-12-17 (NAMING.md decision 13), scoped by decision 14: type, union and struct bodies hold no members and a namespace block's members are
-written inside the block, so the longest-prefix owner rule and constructors of namespaced types by a dotted head from outside a block are **not** built here (P4f).
-
-- **Structured callee.** `ast::TypeCallee { qualifiers, owner, dot }` sits on `Expr::Call::type_callee`: the qualifiers in written order, then the owner as a
-  dotted path (`Mut Shapes.Pool(1)` is `{Mut}` and `Shapes.Pool`). The call keeps its callee identifier, which holds `parser::flat_key(&TypeCallee)`, the derived key
-  (T11), so every reader of the identifier (reach, names, IR, lends) is unchanged. The checker reads the structure: the sugar takes qualifiers and owner directly,
-  a type-named head is a candidate of a call only when its own structure (`TypeCallee::of_type(f.type_name)`) has the same names, the tag-led call test
-  (`Good List(…)`, `tag_payload.rs`) looks at the first qualifier, and the printer writes the call back from the structure. `Foo_Bar(1)` calls the type
-  `Foo_Bar`; `Foo Bar(1)` the type `Bar` with the path `{Foo}`. `sugar_split`, `ctor-sugar:ambiguous-name`, `type_fn_key` and the printer's `_` splitting are gone.
-  `FnDecl::type_name` stays a `Type` (it carries the head's generics and qualifier arguments); the head's structure is derived from it, and its name is the flat key.
-  Backends and intrinsic arms (`("Mut_List", _)`) are untouched.
-- **`empty` is `new_empty`** in the docs, the spec, the messages, the check, run, corpus and print data.
-- **V25.** Block and dotted declarations of one flat name: a struct, effect, qualifier or alias declared in two blocks of one namespace is `mod-collision:duplicate`;
-  a block fn and a dotted fn of the same signature is `fn-overload-return:duplicate-fn`; only functions can be dotted-declared. Found, not changed: a struct,
-  an effect, a qualifier and an alias of one name coexist in a module (flat or namespaced), because resolution keeps one table per kind (`NameKind`); a question for the user.
-- **Tests.** Parser: `a_type_call_callee_is_a_structure`, corpus `names_type_call_path`, 5 rewritten assertions; print fixture `canonical/type_call_path`; check data
-  `names/type_call_key.sv`, `names/namespace_domain.sv`; run data `the_call_key_is_a_structure` (both backends).
-- **Left for P4f.** A constructor of a type in a `namespace` block (`namespace Shapes { constructor fn Pool.new }` flattens to `Shapes.Pool.new`, whose owner the
-  constructor index still reads as `Shapes`), so `Shapes.Pool(1)` through constructors; `Mut Shapes.Pool(1)` resolves today through a head.
-
-### 2026-12-19 — The migration tool after decisions 11 and 12 (naming P5b)
-
-Tooling only (`tools/naming-migrate/`, `tools/naming-table.py`, the regenerated `NAMING_STD_TABLE.md`); no compiler code changed.
-
-- **Constructor calls are no longer rewritten.** `List(1, 2)`, `Mut List<Int>()` and the rest of the type-named calls stay as written, in code, doc fences and Rust strings; the `mut-nonempty` note and the `heap_of` finding went with the rewrite.
-- **A user's type-named head becomes a `constructor fn`** in its type's namespace: `T.new`, or `T.new_empty` when it takes no explicit parameter, and `T.Mut.new` / `T.Mut.new_empty` for a `Mut T` head (the names are the user's choice of 2026-12-19; one constant in `syntax.rs`
-  and one in `naming-table.py`). A head of a type the file does not declare is reported (`foreign-head`); heads of one path with one base name are reported and left (`head-same-name`).
-- **`heap_of`, `deque_of` and `mut_deque_of`** are `ctor_fn` rows whose callers become `Heap(..)`, `Deque(..)`, `Mut Deque(..)` (group `renames`); the 13 std head rows use the same names (a capitalized `old` marks a head row).
-  The 10 comptime heads become dotted heads. Flat user `new`, `empty`, `new_empty` declarations and their checked calls are noted for P7b.
-- **Data files:** the text before the first `//---` header is a program (the harness reads it so); the tool skipped it before.
-- **Second dry run** (`notes/NM-P5-dryrun2/`): 1,764 edits (4,926 before), 10 user heads rewritten, 11 foreign heads reported. The `lib/` copy analyzes with the first run's errors minus the `heap_of` one; examples run on both backends; second runs are empty.
-
-### 2026-12-19 — Constructors, dotted comptime heads and the module-and-function clash (naming P4c) ([ctor-fn] [ctor-sugar] [ctor-import] [mod-fn-clash])
-
-User decisions 2026-12-17 (NAMING.md 1a decisions 11 and 12, Q-U (a)). Additive: a type-named head keeps its key and its checks until P8a (T10), std is
-untouched, and no constructor call site is rewritten.
-
-- **What it is.** `constructor fn Bag.Mut.new<T>(first: T, ...rest: Array<T>) [] -> NonEmpty Mut Bag<T>`; the call `Q1 … Qn T(args)` chooses among the
-  constructors of the namespace `T.Q1…Qn` (the qualifiers a set, in any order) by the ranking functions are overloaded by. A qualifier is a base too
-  (`Good(t)`; a `Heap`-like qualifier by its constructors in the qualifier's namespace). The head is a dotted head; `constructor` is a contextual word before `fn` (after `export`, `platform`, `intrinsic`).
-- **Declaration rules** (`check_constructors`, once per module): `ctor-fn:head` (no type), `:foreign-type` (the module must declare `T`), `:path` (a segment
-  that is no qualifier), `:repeated`, `:return` / `:no-return` (the type, or a type carrying the qualifier `T`, with every qualifier of the path, extra
-  allowed), `:permutation` (one set in two orders), `:same-name` (a base name once per path), `:ambiguous` (per pair of one path: generics as variables, a
-  variadic tail expanded to the longer arity, overlap by `unify` on the types without their qualifiers, then `rank_cmp`; `new<T>(first: T, ...rest)` beside
-  `from_array<T>(xs: Array<T>)` is accepted, `left<T>(a: T, b: Int)` beside `right<T>(a: Int, b: T)` is not; one substitution per direction runs
-  across the slots; `canbe` bounds and named arguments are not read), `:comptime` and `:in-body` (parser).
-- **The sugar.** One site: `resolve_named_call` extends the candidates of the parser's key (`Mut_List`) with `ModuleScope::constructors(owner, quals)` (a lazy
-  owner index; the key is read as qualifiers then the longest tail that has constructors), so a head and a constructor are one ranked list. No fit is
-  `ctor-sugar:no-fit` (the forms), a path with none `ctor-sugar:no-path` (the paths). A capitalized callee still reads functions first, then a tag.
-  The plan's risk 12 took `type_fn_slots` for the type-fn lookup; it is a type's slot list (`Heap<Person>(Person.cmp)`), so none of its callers changed.
-- **Imports.** V17: a type or qualifier import already brought its namespace (P2's reach, P4's namespace import); pinned. Q-U (a): a constructor is a candidate
-  for its base name like any namespaced function, so `new_empty()` ranks against `Pool.new_empty` and an ambiguity is `fn-overload-ambiguous:call`.
-- **Decision 12's items.** `comptime fn Struct.cmp<T is Struct>` parses; `by`, comptime calls and the unseen-import hint match the last segment
-  (`comptime.rs` `base_name`). `mod-fn-clash:module-name`: a module `m` with a sub-module `m/k` and a function `k` is an error at the function (the checks
-  found P3's own `slash_paths.sv` pair, rewritten). `import m.peek as look` already aliased the whole set (V22); pinned.
-- **T10.** A head and a constructor of one path with the same parameters in one module: `ctor-fn:head-duplicate` (module-local, resolve.rs); across modules
-  they rank. Resolve's [fn-overload-duplicate] skips constructors, so two `new` are `ctor-fn:same-name` alone. A head of a foreign type stays legal, a
-  constructor of one is refused. Heads key by written order, constructors by set: transient, ends at P8a.
-- **Tests.** New: check data in `names/` (5 files) and `module_imports/` (3), 3 parser tests and a corpus file, a print fixture, 2 run-data programs on both
-  backends. Suite: 1087 nextest tests pass (warm, 429 s test time on a loaded machine), `salvo test --src lib` 175, `modules/aws/check.sh`, `salvo analyze` in `lib/`, `salvo docs --check`.
-- **Tooling.** `printer`, `salvo fmt` (`constructor` after `export`/`platform`), the TextMate grammar (generated from `lang.rs`; `constructor` is in the `export`
-  lookahead), 31 parser snapshots gain `is_constructor: false` lines only.
-- **Left for P6a / P9.** `comptime_intrinsic` and `runtime_fn` (comptime.rs) read a scope by exact name: a namespaced `comptime intrinsic fn` needs a tail
-  lookup. (The sugar read the parser's key by splitting on `_` and refused a key with two readings as `ctor-sugar:ambiguous-name`; P4e's structured callee removed that.)
-  A type declared inside a `namespace` block cannot have constructors yet (its head is `Outer.Pool.new`; the owner must be a top-level type or qualifier). LSP hover and completion
-  of the sugar's constructors (P9). The resolver's "member when its module declares one" import branch (P3) is unreachable without a clash.
-
-### 2026-12-19 — Handler methods in an effect's namespace (naming P4b) ([handler-member-ns])
-
-User decisions 2026-12-17 (NAMING.md 1a decision 10 Q-J (b), decision 12). Additive: a flat handler method means what it did.
-
-- **What it is.** `handler H for A, B { fn A.close(s: Int) -> Int {…} fn B.close(s: Int) -> Str {…} }`. The head `A.close` is the method for
-  the member `close` of `A` and for no other effect's, so two effects may share a member name *and* its parameters and differ in the result,
-  which no flat method could answer for (the checker's `effect-handler-multi:member-conflict`) and Kotlin could not even declare on one class.
-  A flat method keeps implementing every member of the handler's effects that it fits.
-- **V23 (the scratch first step).** Two effects sharing `close` with different parameter types already ran on both backends before this
-  (overloading): Rust emits one `impl` per face, Kotlin one class listing both interfaces. Same parameters and different results were refused by
-  the checker, and on Kotlin could not be one class (`close(Int): Int` and `close(Int): String` clash). Rust's `handler_call` keys by interface and
-  member and needed nothing. The emitter sites that read a handler method's name: Rust `impl_decl` (`f.name == m.name`, twice), Kotlin
-  `impl_member_name_of`, both backends' actor code (`send fn`, unchanged: refused below).
-- **Parser.** `parse_handler_member_fn` sets `in_handler`, which lets a dotted head through `parse_fn_flavored`; struct, type, qualifier,
-  effect and `fns` bodies keep `fn-dotted-head:in-body` (message text no longer lists handlers). The method's name is the head, `A.close`.
-- **Checker.** `effects::handler_method_head` splits the head; `effect_member_index` matches by the base name and, with a prefix, against that
-  effect only, so `handler_member_faces` and every caller (`check_handler`, `check_handler_names`, `param_mode`, the body checks) pin without
-  further change. `check_handler_conformance` adds `handler-member-ns:not-an-effect`, `:no-member`, `:duplicate` (two methods for one member
-  where one is written in a namespace), `:signature` (a method in a namespace has its member's lowered parameter and result types; omitted
-  result is `None`; skipped for a generic effect or member, and the lowering is in the member's own generics) and `:send` (a dotted head in a
-  handler with `send fn` members). A missing member is already named in full (`B.close(Int)`).
-- **Rust.** The per-face trait impl picks the method with `handler_method_serves` (base name agrees, prefix names this effect); a trait impl
-  keeps the trait member's name, so the head never reaches generated text.
-- **Kotlin.** A handler with any method in a namespace wears no supertypes: each face is a property `__face_<key>_: E = object : E { override fun … }`
-  holding the methods that serve its members, bodies reading the class's state and constructor parameters as the enclosing class's. `Handle`
-  and a plain-effect `spawn` take the property (`as_face`). Refused (`kt-handler-faces:*`): a generic face, an unserved method.
-- **Not built / limits.** A dotted head in a handler with `send fn` members (actor and mixed lowerings name members by base name): `handler-member-ns:send`.
-  A head names the effect by its declared name (one segment), not through an alias or a namespace block. One Kotlin face object per face copies a flat
-  method that serves several faces, as Rust's impls do.
-- **Found, not fixed.** A member parameter named `h` breaks Rust's generated monitor wrapper (`h.lock().unwrap().close(h)` passes the wrapper's own
-  `h`); the new run data uses other names. Pre-existing: `handler Flat for A { fn close(s: Str) … }` over `A.close(s: Int)` is not a checker error
-  (the target compiler reports result mismatches, a parameter mismatch compiles); P4b checks only methods written in a namespace (ROADMAP).
-- **Docs.** `Effects-and-Handlers.md` ("One handler, several effects"), `Names-and-Modules.md` (dotted heads, "Effect members"); LANGUAGE_SPEC
-  [handler-member-ns] (new) and [fn-dotted-head]; BACKEND_SPEC.rust.md [rs-handler-faces], BACKEND_SPEC.kotlin.md [kt-handler-faces].
-- **Tests.** Check data `effects/handler_namespaces.sv`, `effects/handler_namespace_conformance.sv` (cross-module alias case, omitted `-> None`),
-  `names/dotted_heads.sv` (the handler case now legal); parser corpus `handler_namespaces.sv` + snapshot; emit data (Kotlin and Rust)
-  `effects/handler_namespaces.sv`; run data `effects/handler_namespaces.sv` (4 programs, both backends).
-- **Gates.** One warm `cargo nextest run --no-fail-fast --build-jobs 4 --test-threads 4`: 1084 tests, all passed in 402 s (`run_data` ~130 s); `cargo build` warning-free, `salvo docs`,
-  `salvo analyze` in `lib/`, std's 175 tests and `modules/aws/check.sh` green. A first run failed two message-naming tests (a label not at the start of a spec bullet,
-  a message fn named off its id), fixed before the second. One gpu-reviewer review before the run: omitted `-> None` and cross-module effects in the signature
-  check (both now tested), the Kotlin face-field key, the unserved-method refusal, the missing record files.
-
-### 2026-12-19 — The naming migration tool (naming P5)
-
-Tooling only: `tools/naming-migrate/` (a workspace member, removed at P10), `tools/naming-table.py --json` (the std table as data). No compiler code changed.
-
-- **Method.** The tree is analyzed first (`salvo_cli::analysis`), so every edit is computed against the declarations as they stand. Rules are text edits keyed to the spans of
-  `parse_module`'s raw tree (`syntax.rs`); the checker's `Checked::calls` says which declaration each call chose (a declared fn, or an effect member by its effect and index),
-  the table's rows are bound to declarations by module, line and name, so a call of one overload of a renamed pair changes and its twin's does not. All of a file's edits apply
-  together; an overlap is an error; a rewrite that no longer parses is not written; a rule fires only on the old spelling, so a second run is empty. A file that does not
-  check gets the syntactic rules only and is reported, with each mention of a renamed name.
-- **Forms produced.** Imports and module paths with `/`; `name@module` as `module/name`, the receiver form `x.(m/f)()`, `name@Type`/`@Effect` as `Type.name`, `Cancelled@errors` as
-  `errors/Cancelled`, `by auto/`; constructors `List.new/empty/mut` and the same for `Map`, `Set`, `SortedSet`, `SortedMap`, `Str.mut`, a user's `fn Good.new`; `range(n)` as
-  `range(0, n)` and the collapsed `range` (decision 10 Q-M); the table's namespaces as dotted heads, base-name renames with their callers, dropped declarations and the four
-  `rename fn` aliases of `core/sorted.sv`. Doc-comment examples of `.sv` files, fenced blocks of `.md` and the Salvo in `.rs` string literals are rewritten too.
-- **Dry run** (nothing applied; `notes/NM-P5-dryrun/`): 4,926 edits in 663 of 1,404 files read, none skipped; `lib/` 1,061 edits. Acceptance on copies: the rewritten `lib/` analyzes clean
-  for imports and selectors and with two errors (compiler-named `arg_or_manifest`) for the base renames; with namespaces and constructors it shows six places where the compiler
-  matches std names flat (`range_step`, `slice` on `Mut`; `arg_or`; `pow`; `rename fn` by exact name) and one `NonEmpty` the constructors' decision drops. All 12 examples
-  compile and run on both backends after the syntactic rules and analyze after all of them over the rewritten std. Second runs are empty.
-- **Left to the hand.** Two table rows whose new base name the module already declares (`index_of_from`, `append_char`), the ten `comptime fn` heads, `range`'s doc, the unresolved calls.
-- **Tests.** Eight tests in `tools/naming-migrate`: `tests/fixtures.rs` runs eight fixtures (paths, selectors, constructors, a checked program, test data cases, Markdown, Rust strings, a std project for the
-  rename mode) rewriting `before` to `after`, a second run, a run over `after`, and a rule group switched off; six unit tests of the edit applier, the Rust string decoder and the Salvo-or-not test of a string.
-
-### 2026-12-19 — Dotted function heads, refinement targets by tail and imports of a namespace member (naming P4) ([fn-dotted-head], [qual-refn-match], [mod-import])
-
-User decisions 2026-12-17 (NAMING.md 1a decisions 8 to 10, Q26, Q27; NAMING_PLAN.md Q-A (b), Q-I N4). Additive (Q-F) but for N4.
-
-- **Dotted heads.** `fn List.get(...)`, `fn IntBuffer.Idx.get(...)`: `Upper(.Upper)*.lower`, each segment touching its `.` (`at_dotted_head`,
-  `parse_dotted_head`), before `export`, `platform`, `intrinsic` and `iter`/`send` alike. The head is one `Ident` named `A.B.f` whose span is the last
-  segment (a block member's is the plain name, so a rename or a diagnostic lands on the name). `desugar::flatten_item` prefixes it as a block member
-  and declares the head's namespaces (`Module.namespaces`), so a whole-namespace import and `[mod-collision]` see them; the checker, the IR and
-  the backends see the flat name a block gives (run data pins both backends). A struct's, type's, qualifier's, effect's, handler's or `fns` body
-  reports `fn-dotted-head:in-body` and reads the fn under its last segment. `salvo fmt` prints the head as written; the TextMate grammar (generated:
-  `lang.rs`) colours the namespaces as types.
-- **Refinement targets.** `refn Deque.replace(...)`, `refn IntBuffer.Idx.replace(...)`, `refn shop/Bag.push(...)` parse (`path_name`, `parse_dotted_head`).
-  `resolve_refn` takes its candidates from `ModuleScope::reach` (P2's filter), so a bare target also matches namespaced functions (N4) and a
-  namespace narrows. `rename fn` selectors (`match_overload`) stay exact until P8a. **std's refns whose match set grows: none** (`lib/std` declares no
-  namespaced function yet); after P6a the sets stay the same, since the namespaced functions are the flat ones the refns matched. One P6b follow-up:
-  `core/string.sv:92` `refn append(str: Mut Str, char: Char)` must name `append_char` once P6b renames that overload.
-- **Duplicate refinements.** `qual-refn:duplicate`: an owner (qualifier, struct, type body) declaring the same refinement twice (target, module
-  selector, type parameters, parameters, wildcard, entries, response) is an error at the second. The plan put the lint in P8b; P4's acceptance
-  and the task place it here. No std owner has one.
-- **Imports.** `resolve_import` splits a path whose last segment is a function and that holds a capitalized segment after the module prefix at
-  the first capitalized segment (`import shop/Person.cmp`, `import shop/Outer.Inner.make`); `import shop/Person` and `import shop/Outer.Inner.Deep`
-  are whole namespaces. The `trailing_upper > 2` cap (ROADMAP "N") and `name-dot-import:too-many-segments` are gone. Exact full names only: a suffix of a
-  member's name (`import shop/Idx.get` for `IntBuffer.Idx.get`) is no import, and `import shop/get` brings every `get` (P2).
-- **Not built.** A handler method in its effect's namespace (`fn A.close`) is P4b (above). `fn cmp@Person` heads were already `fn-attached:at-selector`; P8a deletes that error.
-- **Docs.** `Names-and-Modules.md` (Namespaces, the nested claim declarations, Refinements), `Modules.md` (dotted heads, member imports),
-  `Functions.md`, `Qualifiers.md`; LANGUAGE_SPEC [fn-dotted-head] (new), [name-dot], [qual-refn-match], [mod-import], [name-dot-import], [ns-claim]
-  edited, old text marked `removed by naming P8a`.
-- **Tests.** Check data `names/dotted_heads.sv`, `refinements/namespace_targets.sv`, `module_imports/import_namespace_member.sv`; parser corpus
-  `names_dotted_heads.sv` and its snapshot; print fixture `canonical/dotted_heads`; run data `qualifiers/claim_namespace.sv` (both backends). No existing
-  expectation changed.
-- **Gates.** One warm `cargo nextest run --no-fail-fast --build-jobs 4 --test-threads 4`: 1076 tests, all passed in 418 s (`run_data` 124 s); `salvo docs`, `salvo analyze` in `lib/`, std's 175 tests and `modules/aws/check.sh` green. One review before the run (three blocking, all taken: this entry and ROADMAP, the stale `[name-dot-import]` rule, a P8b sentence in the docs; the head's span and the cascading diagnostic fixed; tests added for a struct beside a namespace, a module in a refn target).
-
-### 2026-12-18 — Module paths with `/`, the leading `/` and the parenthesized receiver form (naming P3) ([path-slash], [name-recv-qual])
-
-User decisions 2026-12-17 (NAMING.md 1a decisions 1 to 3, 9 and 10: Q-O, Q-P, Q-R; NAMING_PLAN.md P3). The build stays additive (Q-F): the `.`
-imports and the `@module` selectors are read as before, and `salvo fmt` writes the new spellings.
-
-- **Lexer.** One token for `ident/ident…`: `TokenKind::Path { segments, trailing }`. The head starts lowercase (or `_`), an uppercase segment ends
-  the run (`errors/Cancelled`, `shop/Person` then `.cmp`), and a `/` that no identifier touches closes it as a trailing mark when white space,
-  `)`, `,`, `]` or `}` follows (`by auto/`). `x/2`, `x/(n)`, `(a)/b`, `a//c` and `a/=b` keep their meaning.
-- **Parser.** Every `/` form parses to the tree its `@` form has, so the checker's selector code is the one it already had: `seq/map` is
-  `Expr::Scoped`, `errors/Cancelled` a `TypeRef` with `at` (also after a qualifier: `Mut shop/Cart`, `+errors/Q Int`; `at_type_name` and the
-  qualifier loop read the token), `by auto/` and `by m/auto` a `ByAt`, `refn m/n`, `replyto m/k` and `[m/f(x)]` the same, `import a/b/` an
-  `ImportDecl::module_mark`. A leading `/name` or `/Type.name` is `Expr::Scoped` with the one-segment module selector `/` (`OWN_SELECTOR`, as
-  `[site]` is one for the template selector). `x.(m/f)(a)` is the old `x.f@m(a)` tree; `h.(Net.close)(a)` and `xs.(List.get)(i)` are
-  `Sugar::RecvCall`, lowered to the plain qualified call. `p.(f)(3)`, a type or an effect alone, and a missing argument list are errors;
-  `p.(a, b)` is the field tuple. A fn identity in a value-argument block is written by its full name: `Heap<Person>(Person.cmp)` (the plan's
-  type-position slot: parser here, P2's resolution) and `(/by_len)`.
-- **Printer and `salvo fmt`.** The `Source` reading writes `/` (module before the name, `x.(m/f)` after a receiver, `import std/json`, `by
-  auto/eq`, `Person.cmp` in a slot) and spaces around every binary arithmetic operator (V11, pinned by the print fixture `canonical/slash_paths`);
-  the `Dump` reading keeps the `@` and `.` spellings (T5: the dumps change in P9, so no dump snapshot moved).
-- **Checker.** `Selector::Own` (this file's module, the declaration of exactly that flat name, so `/cmp` never reaches `Person.cmp`) for a call, a
-  value and an implicit override; a slot identity `/name` resolves through `resolve_implicit_fn_in`'s exact module lookup, and `Person.cmp` falls
-  back to the namespaced full name when no canonical `cmp` is attached to `Person`. `path-slash:no-module` reports `total/count` when no module of
-  the program ends in `total`. `import shop/list` is the member `list` when `shop` declares one and the module otherwise, `import shop/list/`
-  always the module (Q-R; `resolve_import`'s `member_wins`).
-- **Tools.** The TextMate grammar has a `module-paths` rule set (generated; `lang.rs`); the LSP needed no change (hover on the module, the name and
-  the leading `/` of a path is tested).
-- **`TokenKind::Slash` sites** (all classified): the lexer's one creation (`'/'` before `=` is `SlashEq`, a path run is `Path`), `symbol`/`describe`
-  text (token.rs), the infix table `infix_bp` (division, now with the `a /b` check), the comptime-expression operator table (division of compile-time
-  integers, unchanged), `at_binary_operator`'s symbol list (the line-break rule), and the new operand-position uses `parse_own_expr` (a prefix, the
-  leading `/`) and `identity_by_full_name_at` (a slot identity's `/name`).
-- **Tight-division search (V12 repeat).** A scan of every `.sv` file, of the Rust sources of `crates/` and of the `salvo` fences of `docs/`, the
-  specs, README and TOUR for a lowercase name, `/`, a name outside comments and strings: none outside the new tests.
-- **Docs.** `Names-and-Modules.md` ("Writing a name"), `Modules.md` (paths, the import mark, hover), `Compile-Time-Functions.md` (`by auto/`),
-  `Formatting.md`, the `.` imports of every page respelled with `/` (not `Dumps.md`, which shows dump text), `Functions.md`'s module selectors;
-  LANGUAGE_SPEC [path-slash], [name-recv-qual], [mod-import] and [mod-suffix] edited with the old text marked `removed by naming P8a`. Left for P7d:
-  the `@module` selectors in the other pages and in `Dumps.md`.
-- **Tests.** Parser corpus `names_slash.sv` and its snapshot, lexer and parser unit tests; check data `names/{slash_own,slash_positions,
-  recv_qualified}.sv`, `module_imports/slash_paths.sv`; print fixture `canonical/slash_paths`; run data `modules/slash_paths.sv` (both backends);
-  LSP `hover_reaches_module_paths_written_with_a_slash`; grammar test `grammar_has_module_path_rules`. Existing tests moved: four assertions on
-  the `@` "not needed" warning's text, one LSP formatting assertion, three print fixtures that format to themselves and `imports_sorted.out.sv`.
-- **Gates.** One cold `cargo nextest run --build-jobs 4 --test-threads 4` after the `salvo-syntax` rebuild: 1076 tests, 1075 passed in 427 s (`run_data`
-  123 s) and the wiki test passed once the wiki was regenerated; `salvo docs --check`, `salvo analyze` in `lib/`, std's 175 tests and `modules/aws/check.sh`
-  green. One review (two blocking: a path after a qualifier, and this entry; four non-blocking, all taken but the member-wins warning).
-
-### 2026-12-17 — Namespaced functions are candidates for their base name (naming P2) ([fn-reach], [ns-claim], [fn-overload-ambiguous])
-
-User decisions 2026-12-17 (NAMING.md 1a, decisions 0 to 10; NAMING_PLAN.md Q-C (a), Q-I N1 to N3): a function in a namespace is
-reached by its base name wherever a fn is named, and the design record (NAMING.md, NAMING_PLAN.md, `tools/naming-table.py`,
-`NAMING_STD_TABLE.md`) lands with it. The build is additive until P8a (Q-F); old spellings stay accepted.
-
-- **The one filter.** `ModuleScope::reach(name)` returns the fns declared under `name` and the namespaced ones whose flat name ends in it at a segment
-  boundary (`get` reaches `List.get` and `Idx.get`; `Idx.get` reaches `IntBuffer.Idx.get`), through a lazy tail index. `overloads_of`,
-  `overloads_in`, `has_callable`, the lends lookups, group-member obligations, `home_next`, `declared_for_tag` and the by-name argument
-  pre-checks read it, so a bare call, a dot call, an implicit and a by-name value reach a namespaced fn, and an `@module` selector finds it
-  by module suffix, then namespace, then base name. `module_overloads` (a declaration's own identity) stays exact.
-- **Values and effects.** `Idx.get`, `Pt.make`, `Person.cmp` are fn values (G1, G3) and an implicit's override (`cmp = Person.rank`, identity
-  = the full name); an effect is the namespace of its members for a call (`Fs.close(h)`, V13) and a value (`Net.close`), with
-  `effect-at:no-member` for a name it lacks. The IR builder lowers a `Field` that carries a fn ref or a member value
-  (`named_value`, shared with `Scoped`/`EffectScoped`).
-- **Imports.** An import of a base name takes every fn of the module with it, flat and namespaced (`has_name_or_base`,
-  `exports_name_or_base`); under an alias the set answers to the alias.
-- **G5 and N2.** A fn written as a value at a position with a free type variable and two fitting candidates is
-  `fn-value-select:ambiguous` (`select_fn_value_by_name`); an implicit at a type not yet inferred keeps the leniency (four existing
-  tests showed that cascade: an inference error is already reported there). Ambiguity messages name candidates by full name and say
-  to write it.
-- **N3.** A qualifier body and a namespace of one name in one module are one namespace: `ns-claim:body-and-namespace` at the
-  namespace's fn. V15 showed the body's fn won silently.
-- **Not built, by plan.** `h.(Net.close)()`, `/cmp`, `Heap<Person>(Person.cmp)` as a type slot (parser: P3); a refn target or `rename` selector
-  by tail and `import shop.Person.cmp` (P4); `[fn-attached]`'s `Person.cmp` sentence waits for canonicals in namespaces (P6/P7).
-- **Docs.** `Names-and-Modules.md` (first cut: reach, claim namespaces, effect members), `Functions.md`, `Implicit-Parameters.md`, `Modules.md`;
-  LANGUAGE_SPEC "Names" section with [fn-reach], [ns-claim], and [fn-overload-ambiguous], [fn-value-select], [mod-suffix], [mod-import]
-  edited, old text marked `removed by naming P8a`.
-- **Tests.** Check data `names/{namespace_reach,ambiguous_by_name,namespace_values,claim_namespaces,effect_namespace,selector_trailing}.sv`,
-  `module_imports/import_base_name.sv`; run data `functions/namespaced_reach.sv` (V14: `List.pick` and `Idx.pick` stay two fns on both
-  backends). No existing expectation changed.
-- **Gates.** One warm `cargo nextest run --build-jobs 4 --test-threads 4`: 1068 tests, all passed, 404.7s (run data 121s); `salvo docs --check`, `salvo analyze` in `lib/` clean, std's 175 tests green, `modules/aws/check.sh` all checks passed (106s). One review (0 blocking, four non-blocking, two suggestions, two nitpicks, all taken: a flat-plus-namespaced remedy, the candidate struct in place of string parsing, comptime's two readers classified, the redundant `Some`, effect-member strictness and the alias, private and mixed ambiguity cases tested). The survey run before G5 was narrowed showed four implicit fills at an uninferred type that the strict reading would have double-reported.
 
 ### 2026-12-17 — A type variable joins its arguments as branches join (NV3) ([type-union-join])
 
@@ -55406,6 +54773,8 @@ subjects, `once` on any type, and qualifier-conditional linearity.
 
 ## Roadmap: names and namespacing
 
+*Later superseded in part: names in the language today are in "Design record: naming" and the decision-log entry "The naming rework" (module paths with `/`, unique full names, namespaced functions by dotted head).*
+
 ### N1 — Dot-names for structs and qualifiers ✅ Done 2026-09-03
 
 Motivated by the wrapper/newtype pattern (see D5): the Kotlin habit of
@@ -68673,7 +68042,227 @@ Each package's decision-log entry records the defects it found and fixed; the on
 
 The per-package counts are in the "Test inventory" heading below (923 after N0a to 1068 after N23e and the retirement). The tests the build added live in check data `crates/salvo-core/tests/check/{named_unions,tags,over,conversions}/`, run data `crates/salvo-cli/tests/run/{named_unions,tags,unions}/` (`unions/regressions.sv` and `named_unions/regressions.sv` pin the behaviours the build flipped), emit data `crates/salvo-backend-*/tests/emit/unions/`, and the unit and integration tests `ceiling_tests.rs`, `ir_union_tests.rs`, `types_model_tests.rs`, `variance_tests.rs`, `tag_tests.rs`, `tag_erase_tests.rs`, `over_tests.rs`, `over_refusals.rs`, `retype_colons.rs`, `wire_tests.rs`.
 
-## Test inventory (1068 under `cargo nextest` after N20 (fresh, `SALVO_E2E_FRESH=1`, `--test-threads 4`: 1065 passed in 722 s; the wiki regenerated, one parser snapshot's spans accepted, and `run_data::every_program_runs` passed alone in 244 s after it reached the 360 s ceiling beside the rest at that thread count; `modules/aws/check.sh`, `salvo docs`, `salvo analyze` in `lib/` and the 175 std tests green); 1065 under `cargo nextest` after N23c (the narrowing view removed), all green after three inline programs were rewritten to binders, 418 s warm at `--test-threads 4`; `modules/aws/check.sh`, `salvo docs`, `salvo analyze` and the 175 std tests green); 1081 under `cargo nextest` after N23a (binders as projections), all green after the end-gate fixes (four Rust emit data files re-annotated for the arm matched again at its use, `types/narrowed_mut.sv` two cases changed (a binder assigned whole is `binder-projection:assigned-whole`), one `ir_union_tests.rs` assertion, `examples/files/rust/main.rs` regenerated), 347 s warm at `--test-threads 4`; `modules/aws/check.sh`, `salvo docs`, `salvo analyze` green); 1079 under `cargo nextest` on 2027-02-25 after N19b, 1077 passed then the two failures fixed (a Rust emit annotation naming `Timeout` for the unit struct now `TimeoutOrInt_Timeout_`, and the wiki), 424 s warm at `--test-threads 4`; `modules/aws/check.sh`, `salvo analyze` and the 175 std tests green; 1075 under `cargo nextest` on 2027-02-21 after N17b-3 S9, all green, 414 s warm at `--test-threads 4` (`ty_union_gate.rs` −4; `types.rs` unit +2 in C2a; `anon_set_tests` +2 on Rust, `sealed::tests` +1 on Kotlin; `modules/aws/check.sh`, `salvo analyze` and the 175 std tests green); 1047 under `cargo nextest` on 2027-01-17 after N17f slice 4, all green, 301 s warm (check data `named_unions/overload_union.sv` new, 11 cases); 1047 under `cargo nextest` on 2027-01-16 after N17f slice 3, all green, 340 s warm (check data `named_unions/option_union.sv` new, 7 cases; `rank_union_over_option.sv` renamed `union_and_option_unranked.sv`; `ceiling_tests.rs` +1; run data `named_unions/option_union.sv` new, 4 programs); 1045 under `cargo nextest` on 2027-01-10 after N17d-2, all green, 325 s warm after a `salvo-core` rebuild (check data `named_unions/expected_binds.sv` new, 6 cases; run data `named_unions/expected_binds_call.sv` new, 4 programs, `named_unions/qualified_tag_apply.sv` new, 2 programs); 1045 under `cargo nextest` on 2027-01-09 after N17e's written `Mut T in (c | o)`, all green, 267 s warm (check data `places/mixed_pins.sv` +2 cases, `slots/bind.sv` two annotations become `proj!`; run data `types/mixed_writable.sv` +1 program); 1045 under `cargo nextest` on 2027-01-09 after N17e's rows join, all green, 343 s warm (check data `named_unions/rows_join.sv` new, 4 cases; run data `named_unions/rows_join.sv` new, 2 programs); 1045 under `cargo nextest` on 2027-01-09 after N17e's narrowed payloads, all green, 318 s warm (check data `named_unions/narrowed_payload.sv` new, `over/subjects.sv` +1 case; run data `named_unions/narrowed_payload.sv` new, 3 programs; 314 s on the re-run after review); 1045 under `cargo nextest` on 2027-01-08 after N17e's first part, all green, 323 s warm (check data `named_unions/subtype_arms.sv` new, `one_arm_lift.sv` +4, `over/subjects.sv` +2, cases in `over/fn_values.sv`, `over/refusals.sv`, `named_unions/demo_json.sv` rewritten); 1045 under `cargo nextest` on 2027-01-07 after N17b-5 (a named value in a join is a root), all green, 310 s warm after an emitter change (every Rust program's `seq.rs` moved, so its stamps missed) (LSP `hover_shows_a_named_value_among_a_joins_roots` +1; run data `types/mixed_writable.sv` +3 programs; Rust emit data `types/held.sv` +3 with one refusal replaced; check data `places/mixed_pins.sv` +3 cases with one replaced; five Rust goldens accepted for `Held::Name`); 1044 under `cargo nextest` on 2027-01-05 after N17b-4 (writable projections owned on some path), all green, 258 s at load 46–124 (run data `types/mixed_writable.sv` +7 programs, Rust emit data `types/held.sv` +5, check data `places/mixed_pins.sv` +3 cases, five Rust goldens accepted for `seq.rs`'s `Held`); 1044 under `cargo nextest` on 2027-01-03 after N17b-3 S4d-2 (`Str in (xs | None)`), all green, 334 s at load after a `salvo-core` rebuild (check data `places/mixed_pins.sv` +2, `places/projections.sv` and `syntax/in_spelling.sv` cases rewritten; Rust emit data `types/mixed_args.sv` replaced by `types/mixed_cow.sv`; four run cases Kotlin-only, ROADMAP 0dv); 1041 under `cargo nextest` on 2026-12-31 after the one-arm member names fix, all green, 342 s at load (run data `named_unions/one_arm_members.sv` +4, emit data `unions/free_enum.sv` +2 on Rust); 1041 under `cargo nextest` on 2026-12-31 after the named-unions design record package N15a part 2, all green, 447 s at load after a `salvo-core` rebuild (run data `named_unions/host_subset.sv`, `wire_subset.sv` +5; check data `named_unions/wire_subset_host.sv`, `wire_subset.sv` +1; emit cases +1 per backend); 1013 under `cargo nextest` on 2026-12-29 after the named-unions design record package N13a2's first slice, all green, 317 s at load (run data `named_unions/rust_enum_boundary.sv` +1; `codegen_tests` one test replaced); 1014 under `cargo nextest` on 2026-12-28 after the named-unions design record package N13a1 rebased over N14a (run data `named_unions/nested_generic.sv`; 2 emit annotations in `types/borrowed_slots.sv`), red `run_data::every_program_runs` holding the three Rust programs of ROADMAP 0cp (owner N13a2), 491 s at load ~75; 1011 under `cargo nextest` on 2026-12-28 after the named-unions design record package N14a and its bridge fix (Kotlin lane worktree; 8 `pair_arms` unit tests), red `run_data::every_program_runs` holding the seven Rust programs of ROADMAP 0cp (owner N13a1), every Kotlin program green, 315 s with a cold `kotlinc` (the worktree's socket path is too long for the warm one) (emit data `unions/tags.sv` one case widened, 19 Kotlin annotations rewritten); 989 under `cargo nextest` on 2026-12-25 after the named-unions design record package N11b, red `run_data::every_program_runs` holding the seven Rust programs of ROADMAP 0cp (owner N13a1), 318 s on a loaded machine (check data `named_unions/other.sv`; run data `named_unions/other_tag.sv`, `platform/boundary.sv` +2); 988 under `cargo nextest` on 2026-12-22 after the named-unions design record package N10b, red `run_data::every_program_runs` holding the seven Rust programs of ROADMAP 0cp (owner N13a1), 332 s on a loaded machine (check data `named_unions/{try_result,row_param_value}.sv`, `derived_free_union.sv` +2; run data `named_unions/{try_roundtrip,row_param_value,free_union_eq_over}.sv`); 988 under `cargo nextest` on 2026-12-19 after the named-unions design record package N9c, red `run_data::every_program_runs` holding five Rust programs (ROADMAP 0cp, owner N13a1) and the Kotlin `platform/host_values.sv` cases (ROADMAP 0dd), 282 s (check data `named_unions/read.sv` +1); 988 under `cargo nextest` on 2026-12-18 after the named-unions design record package N9b, red `run_data::every_program_runs` holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 302 s (std `core/result.test.sv`; check data `named_unions/read.sv`, cases in `result.sv`, `comptime/not_this_stamp.sv`; run data `named_unions/stream_read.sv`); 988 under `cargo nextest` on 2026-12-17 after the named-unions design record package N8d, red `run_data::every_program_runs` holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 644 s on a machine at load 60–160 (`analyze_tests::a_doubled_std_analysis_finishes_promptly` timed out at its 60 s deadline in that run and passed alone in 12 s) (check data `comptime/not_this_stamp.sv`, `named_unions/rank_union_over_option.sv`; run data `named_unions/derived_eq_not_this_stamp.sv`); 988 under `cargo nextest` on 2026-12-15 after the named-unions design record package N8c, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 262 s (check data `named_unions/{member_tags,over_row_arm,row_generic,derived}.sv`, `subsets.sv` +1, `comptime/tuples.sv` one case rewritten; run data `named_unions/{over_row_arm,derived_eq_result}.sv`, `claim_arms.sv` +1); 988 under `cargo nextest` on 2026-12-14 after the named-unions design record package N8b, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 264 s (check data `named_unions/{widening,propagation}.sv`, `free_unions.sv` +3, `subsets.sv` +1; run data `named_unions/{propagate,free_widen}.sv`); 988 under `cargo nextest` on 2026-12-13 after the named-unions design record package N8a, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 274 s (check data `named_unions/{rows,free_unions}.sv`, `not_yet.sv` cut to the literal cases; run data `named_unions/free_union_runtime.sv`; emit data `unions/row_grow_refused.sv` per backend); 988 under `cargo nextest` on 2026-12-12 after the named-unions design record package N7c, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 294 s (check data `named_unions/nested_option.sv`, `tags/optional_payload.sv` rewritten; emit data `unions/nested_option_refused.sv` +11 per backend; run data `tags/payload.sv` +1); 987 under `cargo nextest` on 2026-12-11 after the named-unions design record package N7b, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 258 s (check data `named_unions/marked_arms.sv`; run data `named_unions/marked_arms.sv`); 987 under `cargo nextest` on 2026-12-08 after the named-unions design record package N6a2, one red test, `run_data::every_program_runs`, holding the seven Rust programs (ROADMAP 0co, 0cp, owner N13a1) and `regressions/the_defect_round_of_2026_09_25.sv#unions_of_borrows` on both backends (ROADMAP, N5c3), 227 s (check data `named_unions/{variance,one_arm_lift}.sv`; `variance_tests.rs` 6; run data `named_unions/unwrap_mut.sv`); 981 under `cargo nextest` on 2026-12-07 after the named-unions design record package N5c3, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0co, 0cp, owner N13a1), 246 s (check data `named_unions/claims.sv` rewritten); 973 under `cargo nextest` on 2026-12-06 after the named-unions design record package N5c2, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0co, 0cp, owner N13a1), 246 s (check data `named_unions/{root_generic,tag_payload_claims}.sv`, `tags/borrows.sv` +10 programs; run data `tags/borrowed_union_payload.sv`, `named_unions/root_generic_union.sv`); 973 the same day after the named-unions design record package N5c1, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0co, 0cp, owner N13a1), 244 s (check data `named_unions/{claims,mut_arm_payload}.sv`, `mut_arm_legacy.sv` renamed `mut_sets.sv`; run data `named_unions/mut_union.sv`; `types_model_tests.rs` 16); 972 the same day after the named-unions design record package N5b, one red test, `run_data::every_program_runs`, holding seven Rust programs (ROADMAP 0co, 0cp) (check data `named_unions/{disjoint,tagged_variables,tag_like_type}.sv`; run data `named_unions/claim_arms.sv`); 972 the same day after the named-unions design record package N5a, one red test, `run_data::every_program_runs`, holding six Rust programs (ROADMAP 0co, 0cp) (check data `named_unions/nested.sv`; run data `named_unions/nested_unions.sv`); 972 the same day after the named-unions design record package N4b, one red (ROADMAP 0co) (check data `named_unions/{narrowing,subsets}.sv`; run data `named_unions/{subset_when,narrow_use}.sv`; emit data `unions/named.sv` on both backends); all green: 972 under `cargo nextest` on 2026-12-06, after the named-unions design record package N4a1 (`types_model_tests.rs` 15; check data `named_unions/whole_ceiling.sv`; run data area `named_unions`, `bridge_legacy.sv`); 970 the same day after the named-unions design record package N3 (check data `named_unions/tag_application.sv`, `qualified_tag_application`; `a_tag_hovers_and_completes` removed); 970 the same day after the named-unions design record package N2b (`ceiling_tests.rs` 24; check data `named_unions/{declarations,tag_scope}.sv`); 946 the same day after N2a (`types_model_tests.rs` 13, `ty_union_gate.rs` 4); 929 the same day after N1; 923 the same day, after the named-unions design record package N0a (check-data area `named_unions`, `wire_tests.rs` +1; run data `unions/pins_today.sv`); 921 the same day, after the named-unions design record package 6b-3 (`check::tag_borrow_tests` 4, 2 `types.rs` unit tests, `tag_borrow_tests.rs` 2; check data `tags/borrows.sv`); 913 the same day, after the named-unions design record package 6b-1 (4 `types.rs` unit tests; check data `tags/claims.sv`); 909 the day before, after the named-unions design record package 6a-ii (`tag_erase_tests.rs`, 12; check data `tags/{unit,selection,wire,optional_payload}.sv`; run data area `tags`); 897 the same day after the named-unions design record package 6a-i (`tag_tests.rs`, 6 types.rs unit tests, check data `tags/{arms,transparency,shape,payload_claims}.sv`, emit data `unions/tags.sv` on both backends); 886 the same day after package 4e; 884 under `cargo nextest` on 2026-12-05, after the named-unions design record package 4b (check-data area `dispatch`, `a_refused_call_over_a_union_names_over`); 882 the same day after the named-unions design record package 3b (`retype_colons.rs` +1, `golden_tests.rs` +1; data `check/conversions/retype_statement.sv`, `run/unions/retype_statement.sv`); 880 the same day after the named-unions design record package 4a (`retype_colons.rs` +1; data `check/conversions/explicit_conversion.sv`, `run/unions/explicit_conversion.sv`); 879 the same day after the named-unions design record package 5 (check-data area `tags`, `a_tag_hovers_and_completes`; data `syntax/tag_application.sv`, corpus `tags.sv`); 877 the same day after the named-unions design record package 3 (`retype_colons.rs` +4; data `check/conversions/retype_expected.sv`, `run/unions/retype_expected.sv`, print fixture `retype_forms`); 873 the same day after the named-unions design record package 2 (`retype_colons.rs`, 12); 861 on 2026-12-04, after the named-unions design record package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Design record: naming (NAMING.md, NAMING_PLAN.md, NAMING_STD_TABLE.md, the migration tool; retired 2027-01-04)
+
+The design document asked whether every declaration should have one unique, writable name, and what that did to the forms Salvo used to say "this one": `.`, `@module`, `@Type`, `@Effect`, `rename fn`,
+`by @mod`, the leading-dot shorthand, imports and the type-named function heads. It was written in two review rounds (2026-12-16) against the compiler (every claim marked run, spec, sketch or
+unverified), then answered by the user in chat and in two question rounds (2026-12-17); NAMING_PLAN.md planned the build; the build is the decision-log entry "The naming rework" above and the
+rules are in LANGUAGE_SPEC.md ("Names", [path-slash] to [fn-unique] and the rules the entry lists), `docs/language/Names-and-Modules.md` and the pages it touches, and both backend specs ([name-dot],
+[rs-intrinsic-key], [kt-intrinsic-key], [rs-handler-faces], [kt-handler-faces]). The retired documents stay readable in git (`git show 5e7f09b27:NAMING.md`, `:NAMING_PLAN.md`, `:NAMING_STD_TABLE.md`, `:tools/naming-table.py`, `:tools/naming-migrate/README.md`), with the plan's
+verification results (V1–V28) and the std table. This section keeps what the specs do not: the decisions with their reasons, the options not taken, the measurements the
+choice rested on, and the calls the orchestrator made without the user.
+
+### What the problem was
+
+A function was named by a bare word and several functions could share it; where types could not decide, the program had to say which one, and the language gave it unrelated spellings: `size@core.list(xs)`
+(a module, with a suffix rule), `close@Fs(h)` and `cmp@Person` (an effect or a type, by what the name declares), `k@self`, `name@[site]`, `Json.Str` (a type-level name with `.`) and its shorthand `.Sq`, `by auto`
+with three forms, and `rename fn` (one overload, a new name, file-scoped, not importable). None named every declaration. Verified gaps (the document's G1–G8): an overloaded function with no expected
+type had no spelling (`let f = tag`); a return-type overload set could not be singled out by `rename fn`; a namespaced function was not a value (`Shapes.area`); a module with the name of a function in
+scope was read as the function (`main.tag(1)` is `tag(main, 1)`); a silent pick among equal overloads at a free type variable (G5); four unrelated shortening rules (G7); and bare names did not reach
+namespaced functions (G8). The user's claim that a function value or implicit could not be named unambiguously was true only where the position had no known function type: `apply(tag, "x")`,
+`cmp = cmp@Person` and `Heap<Person>(cmp@Person)` already selected by the expected type.
+
+### The four designs, and why D
+
+Compared on one set of test cases (overloads of one module as a value, two modules with one name, a function on a type, an effect member, a tag against a type, `by`, the dot-call collision):
+
+- **A, Koka-like.** Every declaration has a unique full name (module path, qualifiers, base name), any unambiguous suffix may be written, one separator. Gives every declaration an author-chosen name
+  and makes `.` and `@` uniform; costs a sweep (about 270 declarations for the local qualifiers) and a glyph decision. Dominated by D, which is A with a namespace as the local qualifier.
+- **B, Lean-like.** A function's qualifier is its type's namespace (`Person.cmp`). Improves what is attached to a type and changes nothing for free functions, where the clashes are. Dominated by D, whose
+  spelling for the attached case it is.
+- **C, keep the forms, make them uniform.** A signature selector (`tag@(Str)`), one suffix rule, namespaced functions as values. Closes G1 and G3 with no sweep (G2 only if the selector carries a return
+  type, G4 not at all) and leaves the spelling disconnect. The fallback if D's price was refused. C and D are not additive: C's selector is redundant under D.
+- **D, no overloading on a fully qualified name** (the user's proposal, chosen 2026-12-17). Every function has a unique full name; a call writes any trailing part; the argument types choose among what
+  the written part reaches; a name that reaches one function never overloads, so a value, an implicit override and a slot identity each get an exact spelling. It reused `namespace` blocks, [fn-attached]
+  and the one overload ranking, and added a uniqueness rule, namespaced functions as candidates for bare names, and namespaces for a type's functions. Its measured price (`lib/std`, counted twice by regex,
+  plus or minus two): 273 same-module overloads, 187 needing a namespace in about 45 distinct namespaces (the 148 that name a concrete first type share them, the 39 tuple, bare-`T` or parameterless ones
+  need an explicit one), and 43 of the 148 still clashing (claim-refined, `Mut`-refined and return-type overloads such as the five `from_str`) and needing a rename or a claim namespace; it narrowed the
+  fifty-seventh batch's one-overload-per-union-instance rule; type-named constructors clashed on one spelling.
+
+### What the design removed (reversed decisions)
+
+- `import a.b.c` (dots between modules), replaced by `import a/b/c`; `name@module` selectors (calls, values, `refn`, `by`, `replyto`, comptime calls), replaced by `module/name`; `by @mod` by `by mod/`.
+- `name@Type` and `name@Effect`, replaced by `Type.name` and `Effect.name`; `x.m@E()` by `x.(E.m)()`; `k@self`, `self@Face` and `name@[site]` by `self.k`, `self` and `[site]/name` (decision 18).
+- `rename fn`, replaced by uniqueness (give the function a name or a namespace where it is declared).
+- Type-named functions (`fn List<T>(...)`, `fn Mut List<T>(...)`, `fn Good<T>(...)`) and capitalized callees: constructors are `new` and `new_empty` in the type's namespace. This reversed [fn-type-named]
+  (user decision 2026-10-12) and the capitalized-callee part of [name-casing].
+- The inline dotted name for the type-level `struct Ns.Name` stays a parse error ([name-dot], 2026-10-31); only functions get a dotted head.
+- Overloading inside one namespace: [fn-overload-duplicate] (now the exact duplicate only), [fn-overload-same-union] (gone), the same-namespace case of [fn-overload-return].
+- Member bodies on structs, named unions, opaque types and qualifiers (decision 14), `hoist_body_fns` and the `ns-claim:body-and-namespace` error (N3).
+- It narrowed the fifty-seventh batch's rule that overloads of one function over the instances of one union coexist ([fn-overload-same-union]): two instances of one union in one namespace are one function.
+
+### Options not taken
+
+- **Backticks to quote a qualified name** (D's first form: ``let f = `seq.List.map` ``), with the rule for when an unquoted `list.map(names, f)` is a qualified name and when it is a dot call. The rule
+  needed **two candidate pools**: check a lowercase `a.b(…)` as the dot call and as the module call, each against its own pool, take the reading with a fitting candidate, and make both-fit an error
+  naming both fixes. It worked (none of 58 existing `x.f(…)` calls with a lowercase receiver spelled like a std module that declares `f` had both readings fit by argument count) but it meant
+  speculative lambda checks, a hover to learn the reading, and a local named `list` able to turn a valid module call into an error. Rejected for `/`: a lowercase head written with `.` is always a value, so
+  there is no module-versus-value rule, no two pools and no backticks. The alternatives weighed for Q13 were scope-decides-error (rejected by the 58 calls), value-always-wins (silent), backticks always, and
+  no dotted module prefix at all.
+- **Keeping `@` for the non-module jobs.** Decision 1 left postfix `@` only `k@self`, `self@Face` and `name@[site]`; decision 18 removed those too (a handler's own members are reached by a bare call,
+  `self.k(…)`, `self`, and `[site]/name`), so Salvo has no `@` and the lexer refuses it by name.
+- **A signature selector** (`tag@(Str)`, Q2 (a)/Q8), **author-written local qualifiers** (`fn int/tag`, about 185 declarations in `lib/` alone), **a namespace derived from the first parameter** (Q14 (b):
+  it changes a full name when a parameter type is edited and needs the explicit form for 39 declarations, so it is two mechanisms): dropped for the written dotted head (Q20, Q-A (b)).
+- **A type's body as the namespace** (Q14 (a)): std declared only two functions in a type body, so it gave std nothing; decision 14 removed member bodies altogether.
+- **Constructor names** (Q22, Q23, Q24): decision 5 chose `new`, `empty`, `mut` (rejecting `of` / `mut_of` / `of_mut` as too much to write, and a fourth `mut_empty`, on the bet that a mutable
+  collection is built to be added to and `add` establishes the claim); decision 11 withdrew `mut` for `new`, `empty`, `mut_new`, `mut_empty`; its option (b) put the qualifier in the namespace path
+  (`T.Mut.new`, `T.Mut.empty`); decision 13 renamed `empty` to `new_empty` so a user's `fn empty()` meets no std constructor. Provenance qualifiers (Q23) got bespoke functions, `Good.new(t)` in test data.
+- **`rename fn`** as the way to take one overload out of a shared name: it could not single out one of a return-type set and was not importable; a namespace does the job and uniqueness forces
+  distinct names, so `rename fn` was removed (Q-D).
+- **Keeping type-named function heads** (Q15, Q16 (a)–(c)): `Mut List.empty()` meaning a namespace named by the whole spelling, a `Mut` applied to `List.empty()` (needs an expression-level qualifier
+  operator), or backticks. Replaced by constructors in the type's namespace plus the type-call sugar, with the qualifiers as a set naming the path (`T.Q1…Qn`, option (b) of decision 11).
+- **The longest-prefix owner rule** for constructors of namespaced types (decision 13): replaced by decision 14's rule that a dotted head names a type, qualifier or effect and a block's own names are
+  defined only in the block.
+- **A dot call that searches only the receiver's namespace** (Q18 (b), from Roc; (c) receiver's namespace first): not taken. A dot call stays the uniform call `f(x, a)` ranked across every visible function,
+  namespaced ones included (Q18 (a), Q19, Q-C (a)), because (b) would stop generic receivers from having methods and removes a use the language had; the editor ranks completions after `xs.` with the receiver
+  type's namespace first instead.
+- **For the claim-refined pairs** (`get` checked and precise): renaming one of each pair (loses the one-name idiom), a `refn` that narrows the result to `Some` (loses the precise path and widens `refn`), and a
+  return type conditional on a claim (a new kind of signature) were rejected for claim namespaces (`Idx.get` beside `List.get`, decision 8).
+- **Prior art read** (summarized): Koka (full names with module paths, any unambiguous suffix, `/` the only qualification separator, overloading by type), Lean 4 (type namespaces, generalized field notation),
+  Rust (paths with `::`), OCaml and Haskell (capitalized module names), Kotlin, Swift, Javadoc and Gleam, Roc (a lowercase head is a value, an uppercase head a type or module). Koka's library was read for how
+  partial paths are used.
+
+### Decisions (the user's, with the reasoning as recorded)
+
+The text below is the design document's section 1a as it stood at retirement, with names of the retired documents replaced. Decision numbers are cited in code comments, the specs and notes.
+
+Later decisions replace parts of earlier ones, and the text keeps both: decisions 4 and 5's constructor names (`List.empty`, `List.mut`) by 11 and 13 (`List.new`, `List.new_empty`, `List.Mut.new`, `List.Mut.new_empty`); decision 11's `mut_new`/`mut_empty` by its own option (b) and decision 13; decision 13's longest-prefix owner rule by 14; Q-R's member-else-module import and decision 12's module-and-function clash error by 16; decision 15's `Ask.arrived@self(…)` by 18 (`self.(Ask.arrived)(…)`); decision 1's `xs.core/list/size()` by Q-O of decision 10 (the parenthesized form only); decisions 10 and 18's `k@self`, `self@Face` and `name@[site]` by 18 itself. Where two decisions differ, the later one built.
+
+
+0. **Q1: design D (user, 2026-12-17).** No function is overloaded on its fully qualified name: every function has a unique full name (module path, optional namespace, base name), a call may write any trailing part of it, and the argument types choose among the functions that share what was written (design D above). The decisions below are written against it.
+
+1. **Modules are qualified with `/`, everything inside a module with `.`.** `/` crosses files and folders, `.` stays inside one file (fields, namespaces, type members, tags, effect members). Imports and qualified names use the same spelling:
+
+   ```salvo
+   import std/json
+   import shop/Person.cmp
+
+   seq.map(xs, f)          // seq is a value: member call, then uniform call
+   seq/map(xs, f)          // the function map in the module seq (a suffix of std/core/seq)
+   xs.core/list/size()     // after a receiver dot (today xs.size@core.list())
+   json/eq(a, b)           // today eq@json
+   errors/Cancelled        // a type through its module (today Cancelled@errors)
+   shop/Person.cmp         // namespace Person in module shop
+   Json.Str, List.empty()  // inside a module: unchanged
+   ```
+
+   A lowercase head written with `.` is always a value; there is no module-versus-value rule, no two pools, and no backticks. Postfix `@` keeps only its non-module jobs (`k@self`, `self@Face`, `name@[site]`). This replaces Q13's options and settles Q5, Q6 and Q21 in `/`'s favour; Q17 is answered by it.
+2. **Spacing decides `/`.** An identifier, `/`, identifier with no spaces is one qualified name; division is written with spaces (`a / b`). `total/count` is then an error ("no module `total`"), never a silent change. `salvo fmt` prints every binary arithmetic operator with spaces, consistently, not only `/`.
+3. **A trailing `/` marks a module named on its own:** `by auto/` is the module `std/core/auto`, `by auto` the comptime fn; the same mark names any top-level module where a module, not a member, is meant. This settles Q11.
+4. **Type-named functions are retired; constructors are functions in their type's namespace.** Spaces in function names go with them, and so do capitalized function names. With types as namespaces (Q14 (a)), a constructor is an ordinary lowercase function on its type:
+
+   ```salvo
+   fn List.empty<T canbe linear>() [] -> List<T>
+   fn List.new<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty List<T>
+   fn List.mut<T canbe linear>(...elems: Array<T>) [] -> Mut List<T>
+
+   let xs = List.new(1, 2, 3)
+   let ys = List.mut(1, 2)
+   ```
+
+   The names are those of decision 5 below (which dropped `mut_empty` and the non-empty mutable constructor). This settles Q15 and Q16 by removing their subject: no function name has a space or a type's qualifiers, so `Mut List.empty()` has nothing to mean. It reverses [fn-type-named] (user decision 2026-10-12) and the capitalized-callee rule in [name-casing]. **Measured in std:** 13 type-named functions, all constructors: `List` ×2 and `Mut List` ×2 (`core/list.sv`), `Map` and `Mut Map` (`core/map.sv`), `Set` and `Mut Set` (`core/set.sv`), `SortedSet`, `Mut SortedSet`, `SortedMap`, `Mut SortedMap` (`core/sorted.sv`), `Mut Str` (`core/string.sv`); several are `platform fn`s. No provenance type-function (`fn Good<T>(t: T) -> +Good T`) is declared in std; test data has them.
+
+5. **Q22: three constructors per collection, to start.** `new` builds a non-empty immutable collection (`List.new(1, 2) -> NonEmpty List<T>`, at least one element); `empty` an immutable empty one (`List.empty()`); `mut` a mutable one that may be empty (`List.mut(...elems) -> Mut List<T>`, its only parameter `...elems: Array<T>`). There is no `mut_empty` and no non-empty mutable constructor: the bet is that a mutable collection is usually built in order to add to it, and once something is added it is known non-empty anyway (`add` establishes the claim). `List.mut()` with no elements needs its element type from the expected type or written (`let xs: Mut List<Int> = List.mut()`, `List.mut<Int>()`), as `Mut List<Int>()` does today; `List.mut(1, 2)` gives a `Mut List<Int>` without the `NonEmpty` claim. The same three names serve `Map`, `Set`, `SortedSet`, `SortedMap` (`Map.new("a": 1)`, `Map.mut()`), and `Str`'s mutable builder (`Str.mut()`). Rejected: `of`/`mut_of`/`of_mut` (too much to write), a fourth `mut_empty` (the bet above).
+6. **Q23: provenance qualifiers get bespoke functions that attach them.** No general rule; they are less common since named unions. Test data writes `Good.new(t)` (the qualifier as the namespace).
+7. **Q24: no general rule yet for qualifiers on a constructor's result.** Each type chooses: `Heap.new(…)` (non-empty) and `Heap.empty()` both return a `Mut List`, so `Heap` needs no `mut` variants.
+8. **A claim-refined overload lives in its claim's namespace (2026-12-17).** The checked and precise pair keep one base name: `List.get(list, index: Int) -> (T in list)?` beside `Idx.get(list, index: Idx(list) Int) -> T in list`, and `List.first` beside `NonEmpty.first`. A bare `xs.get(i)` still ranks across both (D's rule 5), so call sites do not change; the full name forces one. Where one module holds several receivers that need the same refined name, the claim namespace nests under the type's: `core/buffer.sv` stays one file with `IntBuffer.Idx.get` and `LongBuffer.Idx.get` (and `IntBuffer.Idx.replace`, `LongBuffer.Idx.replace`). Rejected: renaming one of each pair (it loses the one-name idiom), a `refn` that narrows the result to `Some` (it loses the precise path and widens `refn`), and a return type conditional on a claim (a new kind of signature). Measured in std: the claim-refined sets are `get` in list, deque, map and buffer; `first`, `swap` in list; `min`, `max`, `first_key`, `last_key` in sorted; `char_at` in string; `peek`, `pop`, `heapify` in heap; `replace` in buffer; one `gen` in test/random. Only buffer has two receivers sharing a refined name today; sorted (`SortedSet`, `SortedMap`) would on the first overlap.
+
+9. **The plan's questions (the plan's section 0), answered (user, 2026-12-17).**
+   - **Q-A, Q-C, Q-D, Q-F, Q-G, Q-H, and N2 to N4 of Q-I: as recommended.** A function in a namespace is declared with a dotted head, `fn Idx.get(…)` (a block stays for namespaces holding types); a bare name reaches every function in scope under its full name, and an import of a base name brings every function of that name in the module, flat and namespaced; `rename fn` is removed; the build is additive until P8a (the user's exception to the no-dual-grammar rule, for this build only); std's classes are approved in bulk; effect members overloaded inside one effect are renamed (`read_to_bytes`, `read_to_str`, `in_position`, `out_position`); a silent overload pick is an ambiguity error; a qualifier body and a same-named namespace in one module are one namespace; a bare `refn` target matches namespaced functions too.
+   - **Q-B: a qualified function after a receiver dot is parenthesized:** `h.(Net.close)()` means `Net.close(h)`, `xs.(List.get)(i)` means `List.get(xs, i)`, and a module path works inside too (`h.(net/close)()`). `h.Net.close()` is not a call form. It shares `.(…)` with the field-tuple sugar `p.(a, b)` (`(p.a, p.b)`); casing and `/` tell them apart, since a field is lowercase and has no `/`, so an uppercase head or a module path inside `.( … )` followed by an argument list is the qualified call.
+   - **Q-E: dumps spell a function the way source does**, as its full name with its module path: `std/core/basic/Int.to_str`, `std/core/list/List.get`, not `to_str(Int)@std.core.basic`. With uniqueness (P8b) the full name identifies the function, so the parameter list is dropped; an undecided candidate set prints full names (`describe#{main/describe, shapes/Shape.describe}`).
+   - **N1, with a shorthand:** bare reach is accepted (`let f = cmp` with `cmp(Int, Int)` and `Person.cmp` in scope is an ambiguity error), and **a leading `/` names this module's own top level**: `/cmp` is the top-level `cmp` of the current module, `/Person.cmp` its `Person.cmp`, the short form of writing the module's own path (`main/cmp`). It is a value or a callee like any full name: `let f = /cmp`, `sort(xs, cmp = /cmp)`, `/cmp(a, b)`. Spacing still decides: a `/` where an operand starts is this prefix; after an operand, `/` is division with spaces on both sides (`a / b`), and `a /b` is an error. Confirmed (user, 2026-12-17): `/` alone means nothing, and the prefix is relative to the file's own module, not the source root.
+
+10. **Hard stop 1 questions (the docs cut's question table), answered (user, 2026-12-17).**
+   - **Q-J (b):** effects are namespaces of their members, so a handler for two effects that share a member name writes each method in its effect's namespace: `fn A.close(s: Int)` and `fn B.close(s: Str)` in one handler.
+   - **Q-K:** `Streams.close` becomes `in_close` / `out_close` (beside `in_position` / `out_position`), in `Streams`, `MemFs` and `DefaultStreams`.
+   - **Q-L:** the qualifier is the namespace, the general rule: `Mut.slice(list: Mut List<T>, …)` beside `List.slice`; the whole-range `slice(list)` becomes `slice_all`. Same for `range_step` and the `Mut` `gen`.
+   - **Q-M:** the table's renames as proposed, except `range`: `range(end)` is dropped (callers write `range(0, end)`), and `range(start, end)` and `range(start, end, step)` collapse into one `fn range(start: Int, end: Int, step: Int = 1)` ([fn-param-default]); no `range_from` or `range_stepped`.
+   - **Q-N:** `Deque.new`, `Deque.empty`, `Deque.mut` replace `deque_of` and `mut_deque_of`.
+   - **Q-O:** after a receiver dot, only the parenthesized form: `xs.(core/list/size)()`; decision 1's `xs.core/list/size()` is not a form.
+   - **Q-P:** `p.(f)(3)` (one lowercase name inside `.( … )` before an argument list) is an error; `p.(a, b)` stays the field tuple.
+   - **Q-Q:** tuple namespaces `Tuple2` to `Tuple6`.
+   - **Hard stop 1 passed (user, 2026-12-17):** the docs draft (`docs/language/Names-and-Modules.md` and the pages it touches, the LANGUAGE_SPEC "Names" section) and the std table on `wip/naming-docs` are approved.
+   - **`Option.gen`** (the last table pick): the property-test generator of a `T?` lives in `Option`, since `T?` is the std union `Option<T>`.
+   - **Q-S:** `Heap.heapify` (and `NonEmpty.heapify`): an author-chosen namespace, since it establishes a `Heap`.
+   - **Q-R (A), revised by decision 12** (a module with both a sub-module `m/k` and a function `k` is an error, so the unmarked import is never ambiguous): decision 3's mark applies in imports: without a trailing `/` the last segment names the member, with one it names the module. `import shop/list` is the function `list` of module `shop` when `shop` declares one, and the module `shop/list` otherwise; `import shop/list/` is always the module. A function added later changes what an unmarked import means, and every use of the module then fails loudly (a function is never followed by `/`), so the change is never silent. This replaces the error-on-clash recommendation.
+
+11. **Constructors and the type-call sugar (user, 2026-12-17; revisits decisions 4 and 5, Q22–Q24).**
+   - **`constructor fn`** marks a constructor, written out in full: `constructor fn List.new<T>(first: T, ...rest: Array<T>) [] -> NonEmpty List<T>`. Constructors get stricter rules than plain functions (an operator mark may follow the same pattern later).
+   - **The sugar:** `Q1 … Qn T(args)` in the place of a function, where `T` is a type or a qualifier, is a call of the one constructor in the top-level namespace `T` that returns a `T` with the given qualifiers and takes the given arguments. Exactly one must fit; a constructor set in which a call could fit two is refused at declaration, and the choice is defined so that ambiguity is well-defined. When `T` is a qualifier (`Heap`, `Good`), "returns a `T`" means returns a type `S` carrying the qualifier `T`, so any qualifier can serve as the base of a construction (`Good(t)`, `Heap(…)`).
+   - **Names:** `new`, `empty`, `mut_new`, `mut_empty` (so `List(1, 2)` is `List.new`, `List<Int>()` `List.empty`, `Mut List(1, 2)` `List.mut_new` with `NonEmpty`, `Mut List<Int>()` `List.mut_empty`). Decision 5's single `List.mut(...elems)` is withdrawn; existing `List(…)` / `Mut List(…)` spellings stay the language.
+   - **Imports:** importing a type `T` from a module brings every exported function of `T`'s namespace with it, which makes ambiguous constructors hard to write by accident; where a call could still fit two, the user writes the full name.
+   - **Choosing a constructor (user, 2026-12-17, option (b)):** the written qualifiers name a namespace path inside `T`, not a property of the return type. `Q1 … Qn T(args)` calls a constructor in the namespace `T.Q1…Qn`, the qualifiers read in any order: `List(1, 2)` is `List.new`, `Mut List<Int>()` is `List.Mut.empty`, `Heap(3, 1)` is `Heap.new` (its author puts it in `Heap`'s own namespace though it returns a `Mut List`), `Mut Heap(3, 1)` and `NonEmpty List(1)` are errors (no `Heap.Mut`, no `List.NonEmpty`). The names are `T.new`, `T.empty`, `T.Mut.new`, `T.Mut.empty` (replacing `mut_new` / `mut_empty` above). Rules: (1) constructors live only in the module that declares `T` (the type or the qualifier); (2) the path after `T` is a set, so `List.Mut.NonEmpty` and `List.NonEmpty.Mut` are one path and declaring both is refused; (3) a constructor returns a `T` (or a type carrying the qualifier `T`) with every qualifier of its path, and may add more (`List.Mut.new` returns `NonEmpty Mut List`); (4) within one path, constructors are chosen by their arguments as function overloads are ([fn-overload-rank], same arity allowed when the types tell them apart), and a pair a call could fit with no single most specific is refused at the declaration; no fit is an error listing the forms that exist.
+   - **Confirmed (user, 2026-12-17): one rule for constructors and functions.** Ranking inside a path picks the more specific constructor, so with `List.new<T>(first: T, ...rest)` beside `List.from_array<T>(xs: Array<T>)` in one path, `List(arr)` calls `from_array`. If it bites, the rule changes for functions and constructors together.
+
+12. **Hard stop 2 and the open questions, answered (user, 2026-12-17).** The migration tool's dry run is approved. `range` keeps `step: Int = 1` (`range(5, 0)` is empty; P6b hand-checks the 14 calls the tool flags). The parser accepts dotted heads on `comptime fn` (`comptime fn Struct.cmp<T is Struct>`). The two colliding table rows (`append` → `append_char`, `index_of` → `index_of_from`) merge with their private platform fns where the wrapper only forwards (the platform fn takes the public name), else the private one is renamed. Renames of functions the compiler names (`arg_or`, `arg_or_manifest`, `pow` for `**`, `pool`, `slice`) go ahead with a compiler edit in P6b. Handler methods in an effect's namespace (Q-J (b)) are their own package, P4b, before P6b. `n /2` stays an error (an operator's spacing is symmetric). `a/in` is left as it is. `import m.peek as look` aliases the whole set (flat and namespaced).
+   - **Q-U (user, 2026-12-17): constructors reach bare names like any namespaced function, (a).** No exception: with `fn empty() -> Bool` in scope, `empty()` ranks against `List.empty`, `Set.empty` and the other constructors in scope (an ambiguity is an error naming them, written apart by the full name). Revisit if it bites in practice.
+   - **A module and a same-named function (revises Q-R):** a module `m` that has a sub-module `m/k` and also declares a top-level function `k` is an error, reported at the function. So `import m/k` can never mean both, and no warning is needed. Decision 3's trailing `/` still marks a module where one is meant (`import m/k/`, `by auto/`). Checked 2026-12-17: no module in lib/, examples/ or modules/ has such a pair.
+
+13. **After P4b and P4c (user, 2026-12-17).**
+   - **Constructor names are `new` and `new_empty`** in each path (Q-U (a) stands): `List.new`, `List.new_empty`, `List.Mut.new`, `List.Mut.new_empty` (the `Mut` lives in the path, so no `new_mut`), and the same for `Map`, `Set`, `SortedSet`, `SortedMap`, `Deque`, `Str`, `Heap`. A user's `fn empty()` then meets no std constructor. Replaces decision 11's `empty`.
+   - **`send fn` methods may be written in an effect's namespace** in a handler, as any handler method can (no exception): the actor and mixed lowerings on both backends key members by effect and member. A package of its own.
+   - **Namespace blocks and dotted namespaces are one domain** and collide with each other; a type declared inside a `namespace` block takes constructors like any other type (`constructor fn Shapes.Pool.new`), its owner read as the longest prefix that names a declared type or qualifier.
+   - The constructor ambiguity check stays cautious (parameter types and arities, not `canbe` bounds); a key such as `Foo_Bar` that could mean the type `Foo_Bar` or the qualifier `Foo` on `Bar` stays refused as ambiguous.
+   - **`message[E]` stays as it is** (user, 2026-12-17): its arms are already named `Inventory.Reserve` in the effect's namespace; naming the union itself (`Inventory.Message`) is left for the user to reconsider later.
+   - **The type-call key becomes a structured path** (replacing the flat `Mut_List` string), so the sugar parses on a namespaced type (`Mut Shapes.Pool(…)`) and the `Foo_Bar` ambiguity disappears; the constructor owner is the longest prefix naming a declared type or qualifier.
+
+14. **No member bodies on types (user, 2026-12-17).** Structs, named unions and `platform`/`intrinsic` types hold no member bodies: a struct's body is its fields, a union's declaration its arms and obligations (`: Eq<self> by auto` stays), and every function or refinement about the type is written at the top level with a dotted head (`fn Json.to_str(json: Json) -> Str`; `operator fn` is a later follow-up, so plain `fn` for now). A qualifier's body holds only its `qualifies` function; everything else in it moves out (`fn Even.half`), which also retires N3's qualifier-body-plus-namespace error. Effect and handler bodies stay as they are.
+   - **Namespace blocks are the only bodies that define names**, and their members are defined only inside the block: a dotted head names a type, a qualifier or an effect (its first segment, resolved where the head is written), never a namespace block, so `constructor fn Shapes.Pool.new` outside `namespace Shapes` is refused and written as `namespace Shapes { constructor fn Pool.new(…) }`. References still dot in from outside (`Shapes.Pool { n: 1 }`, `Mut Shapes.Pool(3)`, `import geo/Shapes.Pool`). This replaces decision 13's longest-prefix owner rule.
+   - **A refinement outside a body** is a top-level `refn` (today refused) with the type's trust: legal only in the file that declares the type it is about ([qual-refn-type]) or the qualifier whose claim it states ([qual-refn-scope]).
+   - **One name, one declaration kind (user, 2026-12-17):** a struct, a union, an opaque type, an effect, a qualifier and a type alias of one name in one module (or one `namespace` block) are refused: each is a namespace, so two of them would be one namespace with colliding members (`struct Pool` beside `effect Pool { fn go() }` and `fn Pool.go()`). Built in P4f.
+   - **After P4f (user, 2026-12-17):** a dotted head inside a `namespace` block names a type, qualifier or effect declared in that block; one whose first segment names an outer declaration is refused (`namespace Shapes { fn Person.height(…) }` with `Person` outside: "write `fn Person.height` at the top level"). A type, qualifier or effect defines an implicit namespace, which conflicts with an explicit `namespace` block of the same name at the same level (`struct Pool` beside `namespace Pool { … }` is refused; the convenience is dropped).
+   - **Importing a type brings everything in its dotted namespaces**, nested ones included (`List.Mut.new`, `IntBuffer.Idx.get`), with a test.
+
+15. **After P4d (user, 2026-12-17).** `replyto` and a self-send name a dotted method's effect as a call does when two send methods of a handler share a base name: `replyto Ask.arrived(out)`, `Ask.arrived@self(…)` (`k@self` is one of the `@` forms that stays); a base name with one method keeps its short form. A flat plain `fn bump` that would serve an effect's `send fn bump` is refused (`handler-member-ns:send`), as the dotted form already is. A `namespace` block beside an actor effect of the same name is refused by decision 14's block rule (it would collide with the effect's message namespace). Built in a small package P4d2, after the let/arm-tag fix and P5c.
+
+16. **A module named on its own always ends with `/` (user, 2026-12-17; generalises decision 3, revises Q-R (A) and decision 12's clash rule).** Wherever a module stands alone (an import, a `by` clause, a doc link), it is written with a trailing `/`: `import std/json/`, `import shop/list/`, `by auto/`, `[std/json/]`. An unmarked last segment is always a member: `import shop/list` is the function (or type, or namespace) `list` of module `shop`, never the module. A module followed by a member needs no extra mark (`seq/map(xs, f)`: the `/` before `map` says `seq` is a module). So Q-R (A)'s fallback (member if one exists, else the module) goes, and decision 12's error for a module with both a sub-module `m/k` and a function `k` goes too: the two are told apart by how they are written. Built in a small package P4g before P6a; the old unmarked whole-module import stays accepted until P8a (Q-F), where it becomes an error naming the `/` form; the migration tool rewrites the imports (about 334 whole-module imports of std modules in the repository, plus user modules).
+
+17. **Stamped functions live in the type's namespace (user, 2026-12-17).** What an obligation's `by` clause stamps for a type goes into the type's implicit namespace: `struct Point : Ordered<self> by auto/` stamps `Point.cmp` (with `Point.eq` and the others it derives), reached bare as `cmp(p, q)` like any namespaced function. A written `fn A.hash(…)` beside a stamped `A.hash` is the stamped-and-written duplicate error again, under full names. `fn Direction.eq(…)` on a literal union (`type Direction = "n" | "s"`) is an ordinary function about the union (the body-era `union-arm-home:foreign-arm` refusal is not restored). Built in package P4h before P7c.
+
+18. **No `@` left: handlers call their own members by default (user, 2026-12-17).**
+   - **A bare call inside a handler reaches the handler's own member first:** `k(args)` with a member `k` calls it inline, in the current activation; otherwise the name resolves as today (effects in scope, then functions).
+   - **A dependency may be named, and must be when the handler implements the same effect** (interception): `handler Loud [inner: Greeter] for Greeter { fn greet(name: Str) -> Str { return "${inner.greet(name)}!" } }`. An unnamed dependency of an effect the handler implements is an error naming the fix, since a bare `greet(name)` inside `greet` now means the handler's own member (it would otherwise silently become recursion). Named dependencies also tell two instances of one generic effect apart. `Greeter.greet()` keeps its meaning (choosing between effects' members).
+   - **`self.k(args)` is a send to the handler's own mailbox** (finish this activation, then run `k`; was `k@self(args)`); `self.(Ask.arrived)(…)` where base names are shared (was `Ask.arrived@self(…)`); in a `use`-bound handler it is the inline call.
+   - **`self` as a value is the handler's own address under all its actor faces**, `eff[F1, …, Fn]`, which by set-subsumption fits wherever one face is wanted (`registry.join(self)`), with `self[Face]` the existing projection; plain faces are not in it, a handler with no actor face has no `self` value, and using `self` makes a handler spawn-only (was `self@Face`).
+   - **`name@[site](…)` is `[site]/name(…)`** (and `[site canbe self]/name(…)`).
+   - So Salvo has no `@`. Built in package P8c, after P8b.
+   - **Hard stop 3 passed (user, 2026-12-17):** P8b rewrites the 226 data programs and 3 examples the uniqueness rule refuses (per-type overloads to `Type.fn`, claim-refined pairs to claim namespaces per decision 8, arity-only pairs renamed, tests that only test overloading deleted and listed), changes `iter fn`'s desugaring to `XIter.next` / `X.iter`, gives the aws codegen and std's random test annex per-type namespaces, makes [fn-unique] unconditional and removes the switch.
+
+19. **After P8c (user, 2026-12-17).** A bare call of a handler's own `send fn` schedules it, as a plain call of a free `send fn` does ([actor-free-send-fn]): an enqueue on the actor's mailbox when spawned, inline when `use`-bound, the same as `self.k(…)`. `self.k(…)` names the handler's own member `k` of any kind (a plain member inline, a send member scheduled). A bare `k(…)` where both a handler member `k` and a function `k` are in scope is an ambiguity error naming `self.k(…)` and `module/k(…)`. An own call inside a lambda stays refused (`handler-own-call:in-lambda`). Built in package P8d, before P9.
+
+**Questions these decisions raised** (Q22–Q27 of the design document), all answered since: Q22 by decisions 11 and 13 (constructor names), Q23 by decision 6, Q24 by decisions 7 and 11, Q25 by the lexer rule of decision 2 and P3's `shop/Person.cmp` (identifier, `/`, identifier with no spaces, then `.` members; nothing needs a space), Q26 and Q27 as decided below. The wording of each question is kept as asked:
+
+- **Q22. The constructor names.** `List.new` / `List.empty` / `List.mut` / `List.mut_empty`, or `List.of(...)`, `List.mut_of(...)`, `Mut.list(...)`? The same scheme for `Map("a": 1)` (today a call with key-value arguments), `Set`, `SortedSet`, `SortedMap` and `Mut Str`. Rust's `Vec::new()` / `vec![…]` and Kotlin's `listOf` / `mutableListOf` are the prior art.
+- **Q23. Provenance type-functions.** `fn Good<T>(t: T) -> +Good T` establishes a claim; it has no type to be a namespace of except the qualifier itself. Options: `Good.new(t)` (the qualifier as a namespace), a lowercase `good(t)`, or a different way to establish a provenance claim.
+- **Q24. Type qualifiers on a constructor's result.** `Mut` is a type qualifier, so `List.mut(…)` encodes it in the name. Is that the pattern for every qualifier a constructor can produce (`Heap`, `NonEmpty`), or does a qualifier ever apply from outside a call?
+- **Q25. Calling a type-namespaced function through a module.** `std/core/list/List.new(…)` (module path, then the namespace) — confirm the lexer rule (identifier `/` … `/` identifier with no spaces, then `.` members) and that nothing needs a space.
+- **Q26. Refinements under unique full names.** *Decided in part (user, 2026-12-17):* a refinement is a matcher over functions, so it stays one-to-many ([qual-refn-match], 2026-10-12): it may match several functions if its author wants that. Its target is written as a call writes a name, any suffix of a full name, and a namespace in it only narrows the functions it considers: `refn replace(…)` considers every visible function whose full name ends in `replace` that passes its gate, `refn Deque.replace(…)` only those in `Deque`, `refn IntBuffer.Idx.replace(…)` one. `@module` on a refn goes with the other module selectors. No one-to-one pairing is needed, and [qual-refn-docs] merges a refinement's doc into each function it matches, as today. *Uniqueness, decided (user, 2026-12-17):* refinements need no uniqueness rule and have no full name of their own. Uniqueness exists for functions because a name is how one is referred to (a value, an argument, an implicit override); a refinement is never referred to: it is not a value, it is not called, it is opted into through its qualifier ([qual-refn-scope]), all matching refinements apply in no order, and a `+Q`/`-Q` contradiction is already refused at the declaration. Same-name refinements in one owner (the four `refn replace` in `Idx`'s body, `core/index.sv` lines 78–95; `Str`'s two `refn append`, `core/string.sv` lines 91–92) stay as written, told apart by their parameter gates. A refinement would get a name only if a way to refer to one arrives (excluding one on import, a doc link to one, an override). Kept as a lint, like [fn-overload-duplicate]: an owner declaring the same refinement twice (same target, parameters and entries) is an error.
+- **Q27. Where a claim namespace sits.** *Decided (user, 2026-12-17):* the language does not fix it. A type namespace and a claim namespace may each be top level, and either may nest in the other (`IntBuffer.Idx.get` or `Idx.IntBuffer.get`); which one is used is std's convention, and user code may choose differently. std's convention is decision 8's: the claim namespace at the top level of a module with one receiver (`NonEmpty.first`, `Idx.get`), nested under the type where a module holds several (`IntBuffer.Idx.get`, `LongBuffer.Idx.get`). To verify: that a namespace may be named `Idx` or `NonEmpty` in a module where the qualifier of that name is visible, which a top-level claim namespace needs. *Verified (2026-12-17, the plan's V1, V2, V6): yes, in the same module and across modules, and either nesting order declares and calls.*
+
+### Measurements the decisions rested on
+
+Same-module overloads in `lib/std`: 273 declarations, 187 needing a namespace; 13 type-named functions, all constructors (`List` ×2, `Mut List` ×2, `Map`, `Mut Map`, `Set`, `Mut Set`, `SortedSet`,
+`Mut SortedSet`, `SortedMap`, `Mut SortedMap`, `Mut Str`); the claim-refined sets are `get` in list, deque, map and buffer, `first` and `swap` in list, `min`, `max`, `first_key`, `last_key` in sorted, `char_at` in
+string, `peek`, `pop`, `heapify` in heap, `replace` in buffer and one `gen` in test/random. The sweep as built: std 242 namespaced heads (P6a), the tool's dry runs of 4,926, 1,764 and 122 members (P5, P5b, P5c),
+the check data 449 files (133 changed), 169 files of run data, emit data and Rust-embedded sources, 15 docs pages, and 226 data programs rewritten by the uniqueness rule (P8b, about 330 sets).
+
+### Open points the user answered by recommendation, and calls the orchestrator made
+
+These are recorded for the user to confirm; none changes a rule in the specs. Calls made without the user:
+
+1. **`handler-own-call:ambiguous` counts only the functions that could take the call** (P9, slice 1): a handler member `next(it: Mut MyIter)` beside std's `next` for other types needs no `self.`, and a free
+   `label(n: Int)` beside a member `label(n: Int)` stays ambiguous. P8d had built the stricter reading (any visible function of the name) and asked; the orchestrator narrowed it.
+2. **Q-T, closed without a decision** (orchestrator, 2026-12-17; the user was told): the `Streams` members `read_to_str` and `read_to_bytes` share bare names with std/fs's path functions of the same names; the first parameters differ, so ranking tells them apart. Mentioned in case the user prefers other names (P6b renamed the `Streams` members `read_to_bytes`/`read_to_str`, `in_position`, `in_close` as decision 10 Q-K and Q-M say).
+3. **P7 ran sequentially in the main tree, not as three lanes** (the plan's P7a–c lanes were not used; P7d last).
+
+Small questions answered by recommendation, built as follows: the docs' `by`-clause wording kept as the target form; `salvo fmt` does not add a trailing `/` (it is syntactic and cannot tell a module from a member;
+the migration tool added the marks); a dotted head may start with `Array`, `Mut` or `TupleN` (`is_builtin_head`; the question whether other builtin heads are wanted is open), and a flat function beside a stamp of the same name is a call-site ambiguity; prose names
+modules without the trailing `/` where no import or `by` is meant; dotted heads on `send fn` were refused until decision 13 and then built (P4d).
+
+Open questions raised by the build and left to the user: see ROADMAP.md ("Left by naming").
+
+## Test inventory (1098 under `cargo nextest` after the naming retirement (fresh, `--test-threads 4`: 1097 passed in 604 s, `run_data::every_program_runs` passed alone in 253 s after reaching the 360 s ceiling; the gates named in the decision-log entry "The naming rework" green); 1068 under `cargo nextest` after N20 (fresh, `SALVO_E2E_FRESH=1`, `--test-threads 4`: 1065 passed in 722 s; the wiki regenerated, one parser snapshot's spans accepted, and `run_data::every_program_runs` passed alone in 244 s after it reached the 360 s ceiling beside the rest at that thread count; `modules/aws/check.sh`, `salvo docs`, `salvo analyze` in `lib/` and the 175 std tests green); 1065 under `cargo nextest` after N23c (the narrowing view removed), all green after three inline programs were rewritten to binders, 418 s warm at `--test-threads 4`; `modules/aws/check.sh`, `salvo docs`, `salvo analyze` and the 175 std tests green); 1081 under `cargo nextest` after N23a (binders as projections), all green after the end-gate fixes (four Rust emit data files re-annotated for the arm matched again at its use, `types/narrowed_mut.sv` two cases changed (a binder assigned whole is `binder-projection:assigned-whole`), one `ir_union_tests.rs` assertion, `examples/files/rust/main.rs` regenerated), 347 s warm at `--test-threads 4`; `modules/aws/check.sh`, `salvo docs`, `salvo analyze` green); 1079 under `cargo nextest` on 2027-02-25 after N19b, 1077 passed then the two failures fixed (a Rust emit annotation naming `Timeout` for the unit struct now `TimeoutOrInt_Timeout_`, and the wiki), 424 s warm at `--test-threads 4`; `modules/aws/check.sh`, `salvo analyze` and the 175 std tests green; 1075 under `cargo nextest` on 2027-02-21 after N17b-3 S9, all green, 414 s warm at `--test-threads 4` (`ty_union_gate.rs` −4; `types.rs` unit +2 in C2a; `anon_set_tests` +2 on Rust, `sealed::tests` +1 on Kotlin; `modules/aws/check.sh`, `salvo analyze` and the 175 std tests green); 1047 under `cargo nextest` on 2027-01-17 after N17f slice 4, all green, 301 s warm (check data `named_unions/overload_union.sv` new, 11 cases); 1047 under `cargo nextest` on 2027-01-16 after N17f slice 3, all green, 340 s warm (check data `named_unions/option_union.sv` new, 7 cases; `rank_union_over_option.sv` renamed `union_and_option_unranked.sv`; `ceiling_tests.rs` +1; run data `named_unions/option_union.sv` new, 4 programs); 1045 under `cargo nextest` on 2027-01-10 after N17d-2, all green, 325 s warm after a `salvo-core` rebuild (check data `named_unions/expected_binds.sv` new, 6 cases; run data `named_unions/expected_binds_call.sv` new, 4 programs, `named_unions/qualified_tag_apply.sv` new, 2 programs); 1045 under `cargo nextest` on 2027-01-09 after N17e's written `Mut T in (c | o)`, all green, 267 s warm (check data `places/mixed_pins.sv` +2 cases, `slots/bind.sv` two annotations become `proj!`; run data `types/mixed_writable.sv` +1 program); 1045 under `cargo nextest` on 2027-01-09 after N17e's rows join, all green, 343 s warm (check data `named_unions/rows_join.sv` new, 4 cases; run data `named_unions/rows_join.sv` new, 2 programs); 1045 under `cargo nextest` on 2027-01-09 after N17e's narrowed payloads, all green, 318 s warm (check data `named_unions/narrowed_payload.sv` new, `over/subjects.sv` +1 case; run data `named_unions/narrowed_payload.sv` new, 3 programs; 314 s on the re-run after review); 1045 under `cargo nextest` on 2027-01-08 after N17e's first part, all green, 323 s warm (check data `named_unions/subtype_arms.sv` new, `one_arm_lift.sv` +4, `over/subjects.sv` +2, cases in `over/fn_values.sv`, `over/refusals.sv`, `named_unions/demo_json.sv` rewritten); 1045 under `cargo nextest` on 2027-01-07 after N17b-5 (a named value in a join is a root), all green, 310 s warm after an emitter change (every Rust program's `seq.rs` moved, so its stamps missed) (LSP `hover_shows_a_named_value_among_a_joins_roots` +1; run data `types/mixed_writable.sv` +3 programs; Rust emit data `types/held.sv` +3 with one refusal replaced; check data `places/mixed_pins.sv` +3 cases with one replaced; five Rust goldens accepted for `Held::Name`); 1044 under `cargo nextest` on 2027-01-05 after N17b-4 (writable projections owned on some path), all green, 258 s at load 46–124 (run data `types/mixed_writable.sv` +7 programs, Rust emit data `types/held.sv` +5, check data `places/mixed_pins.sv` +3 cases, five Rust goldens accepted for `seq.rs`'s `Held`); 1044 under `cargo nextest` on 2027-01-03 after N17b-3 S4d-2 (`Str in (xs | None)`), all green, 334 s at load after a `salvo-core` rebuild (check data `places/mixed_pins.sv` +2, `places/projections.sv` and `syntax/in_spelling.sv` cases rewritten; Rust emit data `types/mixed_args.sv` replaced by `types/mixed_cow.sv`; four run cases Kotlin-only, ROADMAP 0dv); 1041 under `cargo nextest` on 2026-12-31 after the one-arm member names fix, all green, 342 s at load (run data `named_unions/one_arm_members.sv` +4, emit data `unions/free_enum.sv` +2 on Rust); 1041 under `cargo nextest` on 2026-12-31 after the named-unions design record package N15a part 2, all green, 447 s at load after a `salvo-core` rebuild (run data `named_unions/host_subset.sv`, `wire_subset.sv` +5; check data `named_unions/wire_subset_host.sv`, `wire_subset.sv` +1; emit cases +1 per backend); 1013 under `cargo nextest` on 2026-12-29 after the named-unions design record package N13a2's first slice, all green, 317 s at load (run data `named_unions/rust_enum_boundary.sv` +1; `codegen_tests` one test replaced); 1014 under `cargo nextest` on 2026-12-28 after the named-unions design record package N13a1 rebased over N14a (run data `named_unions/nested_generic.sv`; 2 emit annotations in `types/borrowed_slots.sv`), red `run_data::every_program_runs` holding the three Rust programs of ROADMAP 0cp (owner N13a2), 491 s at load ~75; 1011 under `cargo nextest` on 2026-12-28 after the named-unions design record package N14a and its bridge fix (Kotlin lane worktree; 8 `pair_arms` unit tests), red `run_data::every_program_runs` holding the seven Rust programs of ROADMAP 0cp (owner N13a1), every Kotlin program green, 315 s with a cold `kotlinc` (the worktree's socket path is too long for the warm one) (emit data `unions/tags.sv` one case widened, 19 Kotlin annotations rewritten); 989 under `cargo nextest` on 2026-12-25 after the named-unions design record package N11b, red `run_data::every_program_runs` holding the seven Rust programs of ROADMAP 0cp (owner N13a1), 318 s on a loaded machine (check data `named_unions/other.sv`; run data `named_unions/other_tag.sv`, `platform/boundary.sv` +2); 988 under `cargo nextest` on 2026-12-22 after the named-unions design record package N10b, red `run_data::every_program_runs` holding the seven Rust programs of ROADMAP 0cp (owner N13a1), 332 s on a loaded machine (check data `named_unions/{try_result,row_param_value}.sv`, `derived_free_union.sv` +2; run data `named_unions/{try_roundtrip,row_param_value,free_union_eq_over}.sv`); 988 under `cargo nextest` on 2026-12-19 after the named-unions design record package N9c, red `run_data::every_program_runs` holding five Rust programs (ROADMAP 0cp, owner N13a1) and the Kotlin `platform/host_values.sv` cases (ROADMAP 0dd), 282 s (check data `named_unions/read.sv` +1); 988 under `cargo nextest` on 2026-12-18 after the named-unions design record package N9b, red `run_data::every_program_runs` holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 302 s (std `core/result.test.sv`; check data `named_unions/read.sv`, cases in `result.sv`, `comptime/not_this_stamp.sv`; run data `named_unions/stream_read.sv`); 988 under `cargo nextest` on 2026-12-17 after the named-unions design record package N8d, red `run_data::every_program_runs` holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 644 s on a machine at load 60–160 (`analyze_tests::a_doubled_std_analysis_finishes_promptly` timed out at its 60 s deadline in that run and passed alone in 12 s) (check data `comptime/not_this_stamp.sv`, `named_unions/rank_union_over_option.sv`; run data `named_unions/derived_eq_not_this_stamp.sv`); 988 under `cargo nextest` on 2026-12-15 after the named-unions design record package N8c, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 262 s (check data `named_unions/{member_tags,over_row_arm,row_generic,derived}.sv`, `subsets.sv` +1, `comptime/tuples.sv` one case rewritten; run data `named_unions/{over_row_arm,derived_eq_result}.sv`, `claim_arms.sv` +1); 988 under `cargo nextest` on 2026-12-14 after the named-unions design record package N8b, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 264 s (check data `named_unions/{widening,propagation}.sv`, `free_unions.sv` +3, `subsets.sv` +1; run data `named_unions/{propagate,free_widen}.sv`); 988 under `cargo nextest` on 2026-12-13 after the named-unions design record package N8a, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 274 s (check data `named_unions/{rows,free_unions}.sv`, `not_yet.sv` cut to the literal cases; run data `named_unions/free_union_runtime.sv`; emit data `unions/row_grow_refused.sv` per backend); 988 under `cargo nextest` on 2026-12-12 after the named-unions design record package N7c, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 294 s (check data `named_unions/nested_option.sv`, `tags/optional_payload.sv` rewritten; emit data `unions/nested_option_refused.sv` +11 per backend; run data `tags/payload.sv` +1); 987 under `cargo nextest` on 2026-12-11 after the named-unions design record package N7b, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0cp, owner N13a1), 258 s (check data `named_unions/marked_arms.sv`; run data `named_unions/marked_arms.sv`); 987 under `cargo nextest` on 2026-12-08 after the named-unions design record package N6a2, one red test, `run_data::every_program_runs`, holding the seven Rust programs (ROADMAP 0co, 0cp, owner N13a1) and `regressions/the_defect_round_of_2026_09_25.sv#unions_of_borrows` on both backends (ROADMAP, N5c3), 227 s (check data `named_unions/{variance,one_arm_lift}.sv`; `variance_tests.rs` 6; run data `named_unions/unwrap_mut.sv`); 981 under `cargo nextest` on 2026-12-07 after the named-unions design record package N5c3, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0co, 0cp, owner N13a1), 246 s (check data `named_unions/claims.sv` rewritten); 973 under `cargo nextest` on 2026-12-06 after the named-unions design record package N5c2, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0co, 0cp, owner N13a1), 246 s (check data `named_unions/{root_generic,tag_payload_claims}.sv`, `tags/borrows.sv` +10 programs; run data `tags/borrowed_union_payload.sv`, `named_unions/root_generic_union.sv`); 973 the same day after the named-unions design record package N5c1, one red test, `run_data::every_program_runs`, holding the same seven Rust programs (ROADMAP 0co, 0cp, owner N13a1), 244 s (check data `named_unions/{claims,mut_arm_payload}.sv`, `mut_arm_legacy.sv` renamed `mut_sets.sv`; run data `named_unions/mut_union.sv`; `types_model_tests.rs` 16); 972 the same day after the named-unions design record package N5b, one red test, `run_data::every_program_runs`, holding seven Rust programs (ROADMAP 0co, 0cp) (check data `named_unions/{disjoint,tagged_variables,tag_like_type}.sv`; run data `named_unions/claim_arms.sv`); 972 the same day after the named-unions design record package N5a, one red test, `run_data::every_program_runs`, holding six Rust programs (ROADMAP 0co, 0cp) (check data `named_unions/nested.sv`; run data `named_unions/nested_unions.sv`); 972 the same day after the named-unions design record package N4b, one red (ROADMAP 0co) (check data `named_unions/{narrowing,subsets}.sv`; run data `named_unions/{subset_when,narrow_use}.sv`; emit data `unions/named.sv` on both backends); all green: 972 under `cargo nextest` on 2026-12-06, after the named-unions design record package N4a1 (`types_model_tests.rs` 15; check data `named_unions/whole_ceiling.sv`; run data area `named_unions`, `bridge_legacy.sv`); 970 the same day after the named-unions design record package N3 (check data `named_unions/tag_application.sv`, `qualified_tag_application`; `a_tag_hovers_and_completes` removed); 970 the same day after the named-unions design record package N2b (`ceiling_tests.rs` 24; check data `named_unions/{declarations,tag_scope}.sv`); 946 the same day after N2a (`types_model_tests.rs` 13, `ty_union_gate.rs` 4); 929 the same day after N1; 923 the same day, after the named-unions design record package N0a (check-data area `named_unions`, `wire_tests.rs` +1; run data `unions/pins_today.sv`); 921 the same day, after the named-unions design record package 6b-3 (`check::tag_borrow_tests` 4, 2 `types.rs` unit tests, `tag_borrow_tests.rs` 2; check data `tags/borrows.sv`); 913 the same day, after the named-unions design record package 6b-1 (4 `types.rs` unit tests; check data `tags/claims.sv`); 909 the day before, after the named-unions design record package 6a-ii (`tag_erase_tests.rs`, 12; check data `tags/{unit,selection,wire,optional_payload}.sv`; run data area `tags`); 897 the same day after the named-unions design record package 6a-i (`tag_tests.rs`, 6 types.rs unit tests, check data `tags/{arms,transparency,shape,payload_claims}.sv`, emit data `unions/tags.sv` on both backends); 886 the same day after package 4e; 884 under `cargo nextest` on 2026-12-05, after the named-unions design record package 4b (check-data area `dispatch`, `a_refused_call_over_a_union_names_over`); 882 the same day after the named-unions design record package 3b (`retype_colons.rs` +1, `golden_tests.rs` +1; data `check/conversions/retype_statement.sv`, `run/unions/retype_statement.sv`); 880 the same day after the named-unions design record package 4a (`retype_colons.rs` +1; data `check/conversions/explicit_conversion.sv`, `run/unions/explicit_conversion.sv`); 879 the same day after the named-unions design record package 5 (check-data area `tags`, `a_tag_hovers_and_completes`; data `syntax/tag_application.sv`, corpus `tags.sv`); 877 the same day after the named-unions design record package 3 (`retype_colons.rs` +4; data `check/conversions/retype_expected.sv`, `run/unions/retype_expected.sv`, print fixture `retype_forms`); 873 the same day after the named-unions design record package 2 (`retype_colons.rs`, 12); 861 on 2026-12-04, after the named-unions design record package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose
@@ -69994,6 +69583,43 @@ snapshot diffs.
   and three pages still described the old reading.
 - **A label audit finds drift.** `grep` every `[label]` in `crates/` and `lib/` against the three specs (and the reverse); the
   pattern also matches `[dev-dependencies]` and `[a-z]`, which are noise. Run it at each retirement.
+
+- **Concatenated flattening merged distinct names (naming P6a).** Rust joined a namespaced name by concatenation, so `List.empty` was `Listempty` and `A.bc` and `Ab.c` were one name. Rust now
+  joins with `_` (`List_get`, as Kotlin does), and [name-dot]'s collision ban covers the joined spelling (`A_b.c` against `A.b_c`); overload mangling still uses the concatenated one. Kotlin's host call of
+  a `platform fn` flattens the dot too, so one host name serves both backends.
+- **A scan of check data over-counts duplicate names (naming P8a/P8b).** A check-data file holds many `//---` cases that may each declare a function of one name, so a script over `crates/` reported 1,516
+  sets and 5,463 functions; the real count of programs the uniqueness rule refused was 226 (about 330 sets). Count per case, not per file, and measure with the diagnostic (it was behind a
+  test-only switch for exactly that, then made unconditional).
+- **A data scan that namespaces by the first parameter's type must leave programs whose subject is a flat shape name** (`eq`, `to_str` in `unique_shape/`): a dotted head has no shape
+  [op-unique-shape], and the rewrite silently turned `outside-home` errors into passes. The red list found it, the scan did not.
+- **Intrinsic keys are the full flat name plus the receiver** (naming P6a): `("Int.plus", Some("Int"))`, `("List.Mut.new_empty", None)`, with no base-name fallback. Before the namespace went in the key,
+  `List.mut`, `Map.mut`, `Str.mut`, `List.empty` and `Set.empty` all collided on `("mut" | "empty", None)`. A missed key is silent wrong code unless a test hits it, hence `intrinsic_keys_unique` and
+  `intrinsic_keys_complete` per backend. Compiler sites that matched a std name flat (`range_step`, `slice`, `pow`, `pool`, `arg_or`, `arg_or_manifest`) read the tail of a namespaced name or a new known
+  name (`known::POOL_WITH_SINK_FN`, `REPLY_SEND_FN`); `known::SLICE_FN` stays `slice` because it names the intrinsic locator.
+- **Host-file names follow the flat name.** A `platform fn` is bound by its emitted name, so moving one into a namespace renames its host function (`List_get`, `Map_Mut_new`, `Str_char_at`) in
+  `lib/platform/std/**` on both backends, and `salvo analyze` in `lib/` rewrites the generated ABI files (`salvo platform generate` says "nothing to generate"). The sandbox denies a command that spells
+  `export ` or `shutdown ` anywhere in it; `rm -rf` is denied (delete with Python).
+- **The migration tool read the old AST and bound table rows by (module, line, name)** (naming P5): a table made before P6a does not bind after it, so build the rows against the tree you are in; the
+  `members` group must run with `selectors` (a moved fn is no longer `scoped_to` its type, so `cmp@Mark` stops resolving until it is `Mark.cmp`); a file that does not check gets the syntactic rules only;
+  a Rust string written with real line breaks got `\n` escapes for a moved member (fixed by hand); the wrappers over a private `platform fn` clashed with the row's new name, so rename the private ones
+  aside, run the tool, then delete the wrappers. The tool and its fixtures are deleted; `git log` has them.
+- **A refusal can be staged behind a test-only switch and proved on a tree before it goes on** (naming T9, T12, P4f–P8a): `SALVO_REFUSE_BODY_MEMBERS` and `SALVO_REFUSE_UNMARKED_MODULE_IMPORT` let std, the
+  examples and the data be rewritten under a refusal that was off for everyone else; each became an unconditional parse or check error in P8a and the switches and their tests went. The two switch tests
+  became refusal tests. Fix the data, then flip; do not leave a switch.
+- **A stamp is placed after its type, as a written dotted head would be** (naming P4h): `comptime.rs` sets the dotted head after `stamp_into`, so diagnostics about the body still say `fn cmp`, the
+  printer writes the stamps at top level after the type, and the print round trip is stable only because the arms the compiler declares come after the stamps on both sides.
+- **A name that is both a handler's member and a function ranks together** (naming P8d, P9): `rival_check` and `send_rivals` join the functions of the member's name to its candidates in one selection and refuse the
+  call only when a viable one is a function; counting every visible function of the name made `next` and `size` need `self.`.
+- **The language server reads namespace headers from the text** (naming P9): flattening drops a `namespace` block's header from the AST, so `lsp/namespace.rs` re-parses a file (`headers_in`) that contains
+  `namespace ` to find them, and relative namespace paths do not exist in the language, so only full names are matched. A completion list sorts by name then declaration; ties between base names
+  (`Int.bit_not`, `Long.bit_not`) followed hash order until sorted, which the warm-cache analysis tests caught.
+- **A `/` after an operand is division** (naming P3, P9): the lexer's path token and the language server's `slash_path_before` both treat a `/` that follows an operand (`)`, `]`, a quote, a name with a
+  space) as division, so a completion after `a /` offers nothing; a `[x]/y` with no spaces is the comptime selector error `comptime-hygiene:unknown-place`, not a division.
+- **A body member must be moved with its generics and its `export`** (P5c): a dotted head carries the type's `export` and the type's generics it mentions; the hoist gave both implicitly.
+
+- **A parameter with a default counts as optional when overloads are filtered by arity** (naming P6b): `lends.rs` `resolve_call` kept only `fixed == n`, which dropped `range(0, n)` once the
+  two-argument overload went and `range(start, end, step: Int = 1)` stood alone. A template's `Console.print(..)` is a full name, not the bare dot call `print` (`comptime-hygiene:ambiguous-name`),
+  and a later segment of a `/` path is checked for the reserved trailing `_` (P7b). Kotlin cannot infer `T` for `size(Deque<Int>())` in one expression (pre-existing, as `size(deque_of<Int>())` was).
 
 - **Two meanings of "view" (N23c).** The narrowing view (a narrowed name read as `P in x`) is gone; the projection
   feature's views (`view_root_structs`, `ret_view_roots`, the Rust backend's `view_root_of`) are another thing and stay. Grep

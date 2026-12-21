@@ -57,24 +57,14 @@ roots-in-types build, 2026-11-25; what it left is §0ce). 816 tests green
 
 ## The sequence
 
-### Next: naming (NAMING.md)
+### Done: naming
 
-Decided in part (NAMING.md §1a): `/` separates module paths and `.` reaches within a module, constructors are `List.new`, `empty` and
-`mut`, and the type-named functions are retired. Plan and build next: NAMING.md is the design document, and the first step is its
-plan (AGENTS.md "Large changes: plan, review, then build"), with the user's DECISIONs in it answered before code.
-
-**Progress** (NAMING_PLAN.md is the plan; hard stop 1 passed 2026-12-17): P0 and P1 (the docs draft and the std table) are on the local branch
-`wip/naming-docs`; P1's script and table landed with P2. **P2 landed** (checker: a namespaced function is a candidate for its base name in a
-call, a dot call, an implicit, a by-name value, an `@module` selector and an import of a base name; `Fs.close(h)`; G5 and N3 made errors).
-**P3 landed** (`/` module paths in every position, the leading `/`, `h.(Net.close)()` and `xs.(core/list/size)()`, a slot's `Heap<Person>(Person.cmp)` and `(/by_len)`, the
-import mark `import shop/list/`; `salvo fmt`, the TextMate grammar and the hover). **P4 landed** (dotted heads `fn Idx.get`, `fn IntBuffer.Idx.get`; a `refn`
-target as a call writes a name, a bare one reaching namespaced functions too (N4), an exact duplicate refinement an error; `import shop/Person.cmp`; the
-import splitter's `trailing_upper > 2` cap gone). **P4b landed** (handler methods in an effect's namespace). **P4c landed** (`constructor fn` with a dotted head, the sugar `Mut List(…)` resolved through the constructors of `List.Mut` beside the type-named heads, `comptime fn` with a dotted head). **P4e landed** (the structured type-call key `TypeCallee`, `ctor-sugar:ambiguous-name` gone, `empty` renamed `new_empty`; constructors of namespaced types are P4f). **P4f landed** (the dotted head's first segment names a type, qualifier or effect; constructors of a type in a block are written in the block; one name one declaration kind; top-level `refn` under the trust rule; the `body-member` refusal). **P4d and P4d2 landed** (`send fn` methods in an effect's namespace; `replyto Ask.arrived(out)` and `self.(Ask.arrived)(…)` name the effect when two methods share a base name; a flat plain `fn` for a `send` member is `handler-member-ns:send`); its leftover, the LSP links for dotted `replyto`/`self.k(…)`, is NAMING_PLAN.md's P9). **P4d3 landed** (a qualified self-send or `replyto` picks the flat send method that serves its effect's member). **P4g landed** (a module named on its own ends with `/`; an unmarked last segment is a member; the old whole-module import is `mod-import-module:unmarked`; the tool's group `modules`). **P5 built** (`tools/naming-migrate/`; hard stop 2 passed).
-**P6a landed** (std's same-module overload sets have namespaces or dotted heads, its 13 type-named heads are `constructor fn`s, Rust joins dotted names with `_`, intrinsic keys are full flat names, 20 platform fns renamed in the host files). **P6b landed** (std's base-name renames with every caller, `range` with a default step, `Streams` members renamed, the `sorted.sv` aliases and `deque_of`/`mut_deque_of`/`heap_of` gone, `index_of_from` and `append_char` merged with their platform fns; the first batch's red list is in `notes/NM-batch1.md`). **P7a landed** (examples and `modules/aws` in the new naming, their checked-in output regenerated). **P7c landed** (run data, emit data and goldens of both backends, the parser corpus, the Rust-embedded sources and the salvo-core tests in the new naming; `golden_tests` and six LSP tests stay red for P9). **P7d landed** (the docs pages, LANGUAGE_SPEC.md, both backend specs, README.md and ROADMAP.md written in the new naming; what the spec keeps in the old spelling is dump and hover text for P9, and the text marked `removed by naming P8a`). **P8a landed** (the old spellings are parse errors and the transitional code and text are deleted: the `.` between modules in an import, `@module`/`@Type`/`@Effect` selectors (`at-selector:removed`), `rename fn`, type-named heads, `by @mod`, and member `fn`s and `refn`s in type bodies (`body-member:fn`/`refn`, read by the parser). **P8b landed** (a full name is one function: `fn-unique:duplicate-name` for functions and effect members, `iter fn` writes `Pass.next` and `Type.iter`, the 226 data programs and three examples rewritten, the overload rules of one namespace gone); **P8c landed** (no `@` is left: `[site]/name`, `self.k(…)`, `self` and `self[Face]`, a handler's bare call of its own member, named dependencies and `[inner: E]` interception); **P9 landed** (dumps spell full names, `module/Full.name`; the language server navigates, completes and renames the new names: completion after `/`, after an effect's dot and inside `x.( … )`, rename of a module from any segment of its path, namespaces as hover, definition, references and rename targets, links for dotted `replyto`/`self.(…)` and own calls). **Left red until their packages, expected text only:** check data annotations that expect `call-resolve:no-overload` where `ctor-sugar:no-fit` now answers (4 files), `op_tests`/`seq_tests`/`sig_tests`/`root_binding_tests`/`ir_op_tests`/`compare_tests` and the golden dump snapshots (they name std functions by flat name; P7c), the emit data of both backends (56 Rust cases and the Kotlin ones, generated names; P7c).
+Built and retired (2027-01-04): module paths with `/`, unique full names, constructors, namespaces, no `@`. The record is COMPLETED.md (the decision-log entry "The naming rework" and "Design record: naming");
+what it left is §0ek.
 
 ### Then: error traces (ERROR_TRACES.md)
 
-Decided (ERROR_TRACES.md section 0, user 2026-12-17): the error path is recorded in every program and carried with the failure (C2), `throw(m, cause = r)` chains a caught failure, `error_trace(r)` returns an `ErrorTrace` with a readable `to_str`, generated Kotlin propagates throws through a sealed `ControlFlow` as Rust does, `salvo test` prints the trace. The build plan is ERROR_TRACES_PLAN.md (in review); it starts after the naming merge.
+Decided (ERROR_TRACES.md section 0, user 2026-12-17): the error path is recorded in every program and carried with the failure (C2), `throw(m, cause = r)` chains a caught failure, `error_trace(r)` returns an `ErrorTrace` with a readable `to_str`, generated Kotlin propagates throws through a sealed `ControlFlow` as Rust does, `salvo test` prints the trace. The build plan is ERROR_TRACES_PLAN.md (in review); it starts after the naming merge, which landed.
 
 ### Then: call ambiguity, call-argument lifting and `over` as sugar
 
@@ -91,6 +81,36 @@ After naming and error traces; the user wants the three designed together (2026-
 ### Then: actor faults name their actor and member (ERROR_TRACES.md Q6)
 
 After the call-ambiguity item (user, 2026-12-17). Today an actor that traps with nobody watching prints `salvo: an uncaught fault on pool 1: salvo: negative at main:7:9`, naming the trap but not which actor or member ran, nor who sent the message. Add the actor's name and the member to the fault line (`… on pool 1 in Worker.double: …`), perhaps the sender.
+
+### 0ek — Left by the naming rework (2027-01)
+
+Each item has its repro or the place to look. None is a regression; the build's own gates are green.
+
+- **The language server re-parses every namespace file on each request** (`lsp/namespace.rs` `headers` / `headers_in`). Flattening drops a `namespace` block's header from the AST, so the server re-runs
+  `salvo_syntax::parse_module` over every file whose text contains `namespace ` (std's included) per hover, definition, reference or rename of a namespace. Repro: hover or rename on a namespace segment of a full name in a project of many files and read the
+  time in the server's request log; cost grows with the files that contain the word. Fix: keep the headers beside the analysis (keyed by the file's content, as the
+  `CheckCache` keys a file), or extend `Module.blocks` (block paths only today, no header spans) with the header's span.
+- **Completion after a `/` that follows an operand offers nothing** (`slash_path_before` in `lsp.rs`: a `/` after `)`, `]`, a quote, or a name and a space is division by the spacing rule). Repro: in
+  `fn f(xs: List<Int>) -> Int { return size(xs) /` ask for completion at the end of the line. By design, since `a / b` is division, but a module path started after such a token (`... + std/`) works only
+  when the `/` touches its first segment. Revisit if users hit it; the lexer's rule is not the thing to change.
+- **A parenthesised face does not take sends** (found by naming P4d3; the entry is further down, under "Left by the message-set build").
+- **The unnamed bare own call inside a lambda is refused** (`handler-own-call:in-lambda`, decision 19), for a plain and a `send fn` member alike. A user question: allow it for a plain member
+  (`() -> label(n)` inside a handler) by capturing the handler, or keep refusing.
+- **`message[E]` has no name for its union** (decision 13): its arms are `Inventory.Reserve`, the set itself is not nameable as `Inventory.Message`. Left for the user to reconsider.
+- **Which builtin heads may start a dotted head** is open: `is_builtin_head` accepts `Array`, `Mut` and `TupleN` (std writes `fn Array.range_step`, `fn Mut.range_step`, and the tuples' `Tuple2` to `Tuple6`); a user's `fn Map.f` on std's
+  type is a foreign head. Whether other provided types (`Int`, `Str`) should be heads outside std is the user's.
+- **Constructors reach bare names like any namespaced function** (Q-U (a)): with `fn empty() -> Bool` in scope, `empty()` ranks against every constructor in scope and an ambiguity is an error naming them. The
+  user asked to revisit if it bites in practice. The declaration-time ambiguity check of `[ctor-fn]` is conservative (parameter types and arities; `canbe` bounds and named arguments are not read), so it may refuse a
+  pair no program calls.
+- **LSP hover and completion of the type-call sugar's constructors**: P4c listed them for P9; hover resolves them through their keys (`Str.Mut.*`, P9 slice 2), and completion of `List(`'s constructor forms was not probed. Check before closing.
+- **`salvo fmt` cannot add a trailing `/`** to a module named on its own (it is syntactic and does not know a module from a member); it keeps a written mark. The migration tool did the one-time rewrite.
+- **Kotlin**: `kt-handler-faces` refuses a generic face and a method that serves no face; one face object per face copies a flat method that serves several faces (as Rust's impls do). The emitter's
+  `emit_struct_namespace` (struct-reopening with a same-named block's members) has had no program since P4f2 (a block cannot share a type's name); delete it once a grep and the Kotlin goldens confirm it.
+- **A namespaced `comptime intrinsic fn`** is not found by `comptime_intrinsic` / `runtime_fn` in `comptime.rs`, which look a scope up by exact name (they were not given the tail lookup the other comptime
+  readers have, `base_name`). No std function is declared so (checked by reading, not by a probe); `fn Struct.cmp<T is Struct>` (a comptime head) works. Fix when one is declared.
+- **`salvo-core`'s lowering error for `**` names the member `"pow"`** (`ir/build/body/exprs.rs`, message only) while the function is `Double.pow_double`.
+- **A flat handler method's signature is not compared with its member's** is §0ea ("Handler method signatures are checked only in a namespace"). **A member parameter named `h` breaks Rust's generated effect wrapper** is in the same §0ea entry.
+
 ### 0ea — Handler method signatures are checked only in a namespace (found by naming P4b, 2026-12-19)
 
 A flat handler method is matched to an effect's member by name (and, among overloads, by written parameter types), and its own signature is not

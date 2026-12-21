@@ -1,7 +1,0 @@
-[project]
-name = "shopper"
-version = "0.1.0"
-
-[build]
-src = "salvo"
-backend = "*"

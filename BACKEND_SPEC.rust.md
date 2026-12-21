@@ -619,7 +619,7 @@ Conventions:
 * [type-str] Strings are `String` (owned). Plain string literals emit
   `String::from("...")`; interpolation emits `format!("{}...", args)`, and a
   string of literal parts only folds to one `String::from`.
-* [name-dot] Namespaced names *flatten*, their segments joined with `_` (naming P6a): `Environment.Id` emits as
+* [name-dot] Namespaced names *flatten*, their segments joined with `_`: `Environment.Id` emits as
   `Environment_Id`, in declarations, references and mangled overload names alike (`rs_ident` is the single funnel,
   and a dot cannot reach it from any other kind of Salvo name — dots are invalid in Rust identifiers). Kotlin spells
   a namespaced fn the same way (`List_get`), so a `platform fn` has one host name on both backends.
