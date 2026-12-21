@@ -266,7 +266,7 @@ impl Annotator<'_, '_> {
                 }
             }
             ExprKind::Test { subject, .. } => self.recurse_expr(subject),
-            ExprKind::Try { body } => self.block(body),
+            ExprKind::Try { body, .. } => self.block(body),
             ExprKind::Lambda { body, .. } => self.block(body),
             // [actor-waitfor] A `waitfor` mints a linear reply token the body
             // must send to; it is gained at the body's start and must be

@@ -244,7 +244,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             ps.push(Param { local: l.clone(), ty: t.clone(), mode, variadic: false, check: None, span });
             args.push(Expr { ty: t.clone(), span, kind: ExprKind::Read { place: Place { root: l, steps: Vec::new() }, consume: mode == PassMode::Moved, moved: false } });
         }
-        let call = Expr { ty: (*ret).clone(), span, kind: ExprKind::Call { target, type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
+        let call = Expr { ty: (*ret).clone(), span, kind: ExprKind::Call { site: self.call_site(span), target, type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
         let flat: Vec<Ty> = slots.iter().flat_map(|s| s.effects().to_vec()).collect();
         let ty = Ty::Fn { params, ret: ret.clone(), contract, effects: self.ctx.ir_tys(&flat) };
         let lambda = Expr { ty, span, kind: ExprKind::Lambda { params: ps, ret: *ret, body: Block { stmts, value: Some(Box::new(call)), span }, captures } };
@@ -724,7 +724,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             AExpr::Lambda { params, body, .. } => self.lambda(params, body, span),
             AExpr::Try { body, .. } => {
                 let b = self.block(body, true);
-                Expr { ty: self.ty_of(span), span, kind: ExprKind::Try { body: b } }
+                Expr { ty: self.ty_of(span), span, kind: ExprKind::Try { site: self.site(HopKind::Caught, span), body: b } }
             }
             AExpr::Block { body, .. } => self.block_of(body, span, true),
             // [when-lowered] Lowered to a `when` before checking.
@@ -885,7 +885,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             Some((own, _)) => self.ctx.ir_ty(own),
             None => ret.clone(),
         };
-        let call = Expr { ty: answers, span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
+        let call = Expr { ty: answers, span, kind: ExprKind::Call { site: self.call_site(span), target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
         let (call, ret, ty) = match &ret_convert {
             Some((_, c)) => {
                 let wrapped = apply_convert(c, call, span);
@@ -1098,7 +1098,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         if let (AExpr::Field { .. }, Some((stored, NarrowBy::Claim))) = (e, &narrowed) {
             let local = self.fresh("__claimed");
             let id = self.id();
-            self.pending.push(Stmt::Narrow { id, local: local.clone(), ty: ty.clone(), from: place, from_ty: stored.clone(), because: Justification::Claim });
+            self.pending.push(Stmt::Narrow { trace: None, id, local: local.clone(), ty: ty.clone(), from: place, from_ty: stored.clone(), because: Justification::Claim });
             return Expr { ty, span, kind: ExprKind::Read { place: Place { root: local, steps: Vec::new() }, consume, moved } };
         }
         let repr = narrowed.filter(|(_, by)| *by == NarrowBy::Flow).map(|(t, _)| t);
@@ -1132,7 +1132,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                         (None, None) => Justification::After { branch: NodeId(0), arm: 0 },
                     };
                     let id = self.id();
-                    self.pending.push(Stmt::Narrow { id, local: local.clone(), ty: ty.clone(), from: place, from_ty: declared, because });
+                    self.pending.push(Stmt::Narrow { trace: None, id, local: local.clone(), ty: ty.clone(), from: place, from_ty: declared, because });
                     return Expr { ty, span, kind: ExprKind::Read { place: Place { root: local, steps: Vec::new() }, consume, moved } };
                 }
             }
@@ -1198,7 +1198,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             .collect();
         let narrowed = self.fresh("__loop_value");
         let id = self.id();
-        stmts.push(Stmt::Narrow { id, local: narrowed.clone(), ty: ty.clone(), from: Place { root: result, steps: Vec::new() }, from_ty: opt, because: Justification::LoopValue { loop_: loop_id } });
+        stmts.push(Stmt::Narrow { trace: None, id, local: narrowed.clone(), ty: ty.clone(), from: Place { root: result, steps: Vec::new() }, from_ty: opt, because: Justification::LoopValue { loop_: loop_id } });
         self.block_value(stmts, narrowed, ty, span)
     }
 
@@ -1303,7 +1303,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             return Some(value);
         }
         let id = self.native_to_str(&value.ty)?;
-        Some(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args: vec![value], moved: false } })
+        Some(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Call { site: self.call_site(span), target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args: vec![value], moved: false } })
     }
 
     /// [interp-union] `value`, a union, handed to the fill of the arm it
@@ -1359,7 +1359,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             let local = self.fresh("__arm");
             let nid = self.id();
             let k = out.len();
-            let mut stmts = vec![Stmt::Narrow { id: nid, local: local.clone(), ty: arm_ty.clone(), from: place.clone(), from_ty: uty.clone(), because: Justification::Arm { switch: sid, arm: k } }];
+            let mut stmts = vec![Stmt::Narrow { trace: None, id: nid, local: local.clone(), ty: arm_ty.clone(), from: place.clone(), from_ty: uty.clone(), because: Justification::Arm { switch: sid, arm: k } }];
             let arg = read(&Place { root: local, steps: Vec::new() }, arm_ty);
             let v = answer(self, fills[fill], arg, &mut stmts);
             out.push(SwitchArm { test: ArmTest::Arm(i), body: Block { stmts, value: Some(Box::new(v)), span } });
@@ -1396,14 +1396,17 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         let result = self.fresh("__outcome");
         let let_id = self.id();
-        let attempt = Expr { ty: outcome.clone(), span, kind: ExprKind::Try { body: inner } };
+        let attempt = Expr { ty: outcome.clone(), span, kind: ExprKind::Try { site: None, body: inner } };
         let read = |local: &Local, ty: &Ty| Expr { ty: ty.clone(), span, kind: ExprKind::Read { place: Place { root: local.clone(), steps: Vec::new() }, consume: false, moved: false } };
         let sid = self.id();
         let runtime: Vec<Ty> = outcome.strip_quals().value_arms().into_iter().cloned().collect();
         let err_ty = runtime.get(1).cloned().unwrap_or_else(|| row.clone());
         let err = self.fresh("__escaped");
+        // [error-trace-continue] The compiler's own rethrow: whatever text it gives, the trace of
+        // the outcome's failure goes on, and the harness adds no element of its own.
+        let escaped_trace = Local::generated("__escaped_trace");
         let nid = self.id();
-        let mut err_stmts = vec![Stmt::Narrow { id: nid, local: err.clone(), ty: err_ty.clone(), from: Place { root: result.clone(), steps: Vec::new() }, from_ty: outcome.clone(), because: Justification::Arm { switch: sid, arm: 1 } }];
+        let mut err_stmts = vec![Stmt::Narrow { trace: Some(escaped_trace.clone()), id: nid, local: err.clone(), ty: err_ty.clone(), from: Place { root: result.clone(), steps: Vec::new() }, from_ty: outcome.clone(), because: Justification::Arm { switch: sid, arm: 1 } }];
         let arms: Vec<(Ty, EscapeText)> = escape.arms.clone();
         let tys: Vec<Ty> = arms.iter().map(|(t, _)| t.clone()).collect();
         let mut answer = |me: &mut Self, j: usize, arg: Expr, stmts: &mut Vec<Stmt>| -> Expr {
@@ -1418,7 +1421,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     Expr { ty: failure.clone(), span, kind: ExprKind::Construct { fields: vec![("message".to_string(), text)] } }
                 }
             };
-            Expr { ty: Ty::Never, span, kind: ExprKind::Throw { message: Box::new(message) } }
+            Expr { ty: Ty::Never, span, kind: ExprKind::Throw { cause: None, origin: crate::ir::ThrowOrigin::Continue(crate::ir::TraceSource::Local(escaped_trace.clone())), site: None, message: Box::new(message) } }
         };
         let thrown = if tys.len() > 1 {
             let value = read(&err, &err_ty);
@@ -1456,7 +1459,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 FnRef::Local(local)
             }
         };
-        Expr { ty: ret.clone(), span, kind: ExprKind::Call { target, type_args: Vec::new(), root_bindings: Vec::new(), args: vec![arg], moved: false } }
+        Expr { ty: ret.clone(), span, kind: ExprKind::Call { site: self.call_site(span), target, type_args: Vec::new(), root_bindings: Vec::new(), args: vec![arg], moved: false } }
     }
 
     /// [iter-for] The call a `for` names (`next(it)`, `iter(c)`), lowered from
@@ -1484,7 +1487,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 lowered.extend(self.implicit_list(&implicits, &[], span));
                 let type_args = self.call_type_args(&type_args);
                 let root_bindings = self.root_bindings_at(key);
-                return Expr { ty, span, kind: ExprKind::MemberCall { instance: Box::new(instance), member: MemberRef { interface, index }, type_args, root_bindings, args: lowered } };
+                return Expr { ty, span, kind: ExprKind::MemberCall { site: self.call_site_key(key, span), instance: Box::new(instance), member: MemberRef { interface, index }, type_args, root_bindings, args: lowered } };
             }
             // [implicit-resolve-body] Through the fn's own implicit.
             Some(CalleeKind::Local { local, .. }) => {
@@ -1496,7 +1499,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     None => Vec::new(),
                 };
                 a.extend(args);
-                return Expr { ty, span, kind: ExprKind::Call { target: FnRef::Local(local), type_args: Vec::new(), root_bindings: Vec::new(), args: a, moved: false } };
+                return Expr { ty, span, kind: ExprKind::Call { site: self.call_site_key(key, span), target: FnRef::Local(local), type_args: Vec::new(), root_bindings: Vec::new(), args: a, moved: false } };
             }
             Some(CalleeKind::Fn { decl, .. }) => decl,
             _ => {
@@ -1519,7 +1522,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         lowered.extend(args);
         lowered.extend(self.implicit_list(&implicits, &[], span));
         let root_bindings = self.root_bindings_at(key);
-        Expr { ty, span, kind: ExprKind::Call { target: FnRef::Decl(k), type_args: Vec::new(), root_bindings, args: lowered, moved: false } }
+        Expr { ty, span, kind: ExprKind::Call { site: self.call_site_key(key, span), target: FnRef::Decl(k), type_args: Vec::new(), root_bindings, args: lowered, moved: false } }
     }
 
     /// [interp-to-str] std's native `to_str` of a value of type `ty`, as the
@@ -1767,7 +1770,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         // value by the host's `==` (the arm is a basic type).
         let nar = self.fresh("__arm");
         let nid = self.id();
-        let narrow = Stmt::Narrow {
+        let narrow = Stmt::Narrow { trace: None,
             id: nid,
             local: nar.clone(),
             ty: arm_ty.clone(),
@@ -1973,7 +1976,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                             })
                             .collect();
                         args.extend(self.implicit_list(nested, &[], at));
-                        let call = Expr { ty: ret.clone(), span: at, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
+                        let call = Expr { ty: ret.clone(), span: at, kind: ExprKind::Call { site: self.call_site(at), target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
                         out.push(Expr { ty: want, span: at, kind: ExprKind::Lambda { params: ps, ret, body: Block { stmts: Vec::new(), value: Some(Box::new(call)), span: at }, captures: Vec::new() } });
                         continue;
                     }
@@ -1997,7 +2000,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                         let mut args: Vec<Expr> = (0..packs).map(|_| Expr { ty: Ty::Tuple(Vec::new()), span: at, kind: ExprKind::Tuple(Vec::new()) }).collect();
                         args.extend(ps.iter().map(|p| Expr { ty: p.ty.clone(), span: at, kind: ExprKind::Read { place: Place { root: p.local.clone(), steps: Vec::new() }, consume: false, moved: false } }));
                         args.extend(self.implicit_list(nested, &[], at));
-                        let call = Expr { ty: ret.clone(), span: at, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
+                        let call = Expr { ty: ret.clone(), span: at, kind: ExprKind::Call { site: self.call_site(at), target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
                         out.push(Expr { ty: want, span: at, kind: ExprKind::Lambda { params: ps, ret, body: Block { stmts: Vec::new(), value: Some(Box::new(call)), span: at }, captures: Vec::new() } });
                     }
                 }
@@ -2072,7 +2075,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             args.push(Expr { ty: t.clone(), span, kind: ExprKind::Read { place: Place { root: l, steps: Vec::new() }, consume: mode == PassMode::Moved, moved: false } });
         }
         args.extend(self.implicit_list(nested, &[], span));
-        let call = Expr { ty: (*ret).clone(), span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
+        let call = Expr { ty: (*ret).clone(), span, kind: ExprKind::Call { site: self.call_site(span), target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
         let flat: Vec<Ty> = adapt.slots.iter().flat_map(|s| s.effects().to_vec()).collect();
         let ty = Ty::Fn { params, ret: ret.clone(), contract, effects: self.ctx.ir_tys(&flat) };
         Expr { ty, span, kind: ExprKind::Lambda { params: ps, ret: *ret, body: Block { stmts, value: Some(Box::new(call)), span }, captures: Vec::new() } }
@@ -2112,7 +2115,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             .map(|p| Expr { ty: p.ty.clone(), span: at, kind: ExprKind::Read { place: Place { root: p.local.clone(), steps: Vec::new() }, consume: matches!(p.mode, PassMode::Moved), moved: false } })
             .collect();
         args.extend(self.implicit_list(nested, &[], at));
-        let call = Expr { ty: ret.clone(), span: at, kind: ExprKind::MemberCall { instance: Box::new(instance), member: MemberRef { interface, index }, type_args: Vec::new(), root_bindings: Vec::new(), args } };
+        let call = Expr { ty: ret.clone(), span: at, kind: ExprKind::MemberCall { site: self.call_site(at), instance: Box::new(instance), member: MemberRef { interface, index }, type_args: Vec::new(), root_bindings: Vec::new(), args } };
         Expr { ty: want, span: at, kind: ExprKind::Lambda { params: ps, ret, body: Block { stmts: Vec::new(), value: Some(Box::new(call)), span: at }, captures } }
     }
 
@@ -2181,7 +2184,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         };
         let m = self.expr(m);
         if crate::ir::build::actors::addr_effect_key(&to.ty).is_none() {
-            return Expr { ty, span, kind: ExprKind::Call { target: FnRef::Decl(decl), type_args, root_bindings: Vec::new(), args: vec![to, m], moved: false } };
+            return Expr { ty, span, kind: ExprKind::Call { site: self.call_site(span), target: FnRef::Decl(decl), type_args, root_bindings: Vec::new(), args: vec![to, m], moved: false } };
         }
         // Named after the call's own position, so two sends in one body bind
         // locals of their own (Kotlin refuses a redeclared `val`).
@@ -2202,6 +2205,84 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
             Err(what) => unsupported(ty, span, what),
         }
+    }
+
+    /// [throw] `throw(m)` and `throw(m, cause = r)`.
+    ///
+    /// [error-trace-continue] A message that is exactly the removed arm of a pick (`r ?: throw(_)`)
+    /// continues the trace of that arm's `Result`; any other message starts one. The arm's
+    /// local is named here and resolved to the trace its narrowing binds by `ir::trace::bind_traces`.
+    ///
+    /// [error-trace-cause] A `cause` that is a place of locals and fields is read where it is; any
+    /// other (a call, a `try`, an indexed element) is evaluated once into a compiler local, after
+    /// the message, and that local is read.
+    fn throw_call(&mut self, args: &[AExpr], named: &[ast::NamedArg], span: Span) -> Expr {
+        let ty = self.ty_of(span);
+        let Some(a) = args.first() else {
+            return unsupported(ty, span, "throw without a message");
+        };
+        let mut m = self.expr(a);
+        // [throw-row] A whole union of one arm is thrown as that member, marked as a row's member is
+        // (`erase_message`), though its value is its payload.
+        if let Some(t) = self.ctx.checked.ty_of(self.file_idx, a.span()) {
+            let marked = crate::ir::build::erased::erase_message(t);
+            if marked != m.ty && crate::types::same_repr(marked.strip_quals(), m.ty.strip_quals()) {
+                m.ty = marked.qualify(m.ty.quals().to_vec());
+            }
+        }
+        let origin = match (a, &m.through_arm().kind) {
+            (AExpr::Ident(id), ExprKind::Read { place, .. }) if salvo_syntax::desugar::is_pick_rest(&id.name) && place.steps.is_empty() => {
+                crate::ir::ThrowOrigin::Continue(crate::ir::TraceSource::Local(place.root.clone()))
+            }
+            _ => crate::ir::ThrowOrigin::Fresh,
+        };
+        let mut prelude: Vec<Stmt> = Vec::new();
+        let cause = named.iter().find(|n| n.name.name == "cause").map(|n| match self.index_free_place(&n.value) {
+            Some(p) => crate::ir::TraceSource::Place(p),
+            None => {
+                // The message first, then the cause, as written: both bound before the throw reads them.
+                let held = self.fresh("__thrown");
+                let hid = self.id();
+                let mty = m.ty.clone();
+                let read = Expr { ty: mty.clone(), span, kind: ExprKind::Read { place: Place { root: held.clone(), steps: Vec::new() }, consume: false, moved: false } };
+                let moved = std::mem::replace(&mut m, read);
+                prelude.push(Stmt::Let { id: hid, local: held, ty: mty, value: moved });
+                self.consume_if_owned(&mut m);
+                let value = self.expr(&n.value);
+                let local = self.fresh("__cause");
+                let cid = self.id();
+                prelude.push(Stmt::Let { id: cid, local: local.clone(), ty: value.ty.clone(), value });
+                crate::ir::TraceSource::Local(local)
+            }
+        });
+        let site = self.site(if matches!(origin, crate::ir::ThrowOrigin::Fresh) { HopKind::Throw } else { HopKind::Rethrow }, span);
+        let throw = Expr { ty: Ty::Never, span, kind: ExprKind::Throw { message: Box::new(m), origin, cause, site } };
+        if prelude.is_empty() {
+            throw
+        } else {
+            self.block_expr(prelude, throw, span)
+        }
+    }
+
+    /// [error-trace-cause] The place `e` names when it is one of locals and fields only, read as
+    /// stored: `r`, `a.r`. An indexed element and any computed value name none.
+    fn index_free_place(&mut self, e: &AExpr) -> Option<Place> {
+        fn plain(e: &AExpr) -> bool {
+            match e {
+                AExpr::Ident(_) => true,
+                AExpr::Field { base, .. } | AExpr::TupleIndex { base, .. } => plain(base),
+                _ => false,
+            }
+        }
+        if !plain(e) {
+            return None;
+        }
+        let mut p = self.stored_place_of(e)?;
+        // A narrowing alias reads its storage: the place a narrowing was made from.
+        if let Some((root, _)) = self.storage.get(&p.root) {
+            p.root = root.clone();
+        }
+        Some(p)
     }
 
     fn call(&mut self, callee: &AExpr, args: &[AExpr], named: &[ast::NamedArg], span: Span) -> Expr {
@@ -2226,7 +2307,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             };
             a.extend(args.iter().map(|x| self.expr(x)));
             return match self.qual_fn_ref(&q, &subject, &member) {
-                Some(target) => Expr { ty, span, kind: ExprKind::Call { target: FnRef::Decl(target), type_args: Vec::new(), root_bindings: Vec::new(), args: a, moved: false } },
+                Some(target) => Expr { ty, span, kind: ExprKind::Call { site: self.call_site(span), target: FnRef::Decl(target), type_args: Vec::new(), root_bindings: Vec::new(), args: a, moved: false } },
                 None => unsupported(ty, span, format!("`{q}.{member}`")),
             };
         }
@@ -2240,22 +2321,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         // [throw] `throw(m)`.
         if let Some(CalleeKind::Throw) = callee_kind {
-            let m = args.first().map(|a| {
-                let mut m = self.expr(a);
-                // [throw-row] A whole union of one arm is thrown as that member, marked as a row's member is
-                // (`erase_message`), though its value is its payload.
-                if let Some(t) = self.ctx.checked.ty_of(self.file_idx, a.span()) {
-                    let marked = crate::ir::build::erased::erase_message(t);
-                    if marked != m.ty && crate::types::same_repr(marked.strip_quals(), m.ty.strip_quals()) {
-                        m.ty = marked.qualify(m.ty.quals().to_vec());
-                    }
-                }
-                m
-            });
-            return match m {
-                Some(m) => Expr { ty: Ty::Never, span, kind: ExprKind::Throw { message: Box::new(m) } },
-                None => unsupported(ty, span, "throw without a message"),
-            };
+            return self.throw_call(args, named, span);
         }
         // [actor-use-addr] a send to an actor through an addr.
         if let Some(CalleeKind::Fn { decl, type_args }) = &callee_kind {
@@ -2278,7 +2344,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             let own = self.ctx.fn_by_key(decl);
             let (mut lowered, prelude) = self.args_for(own.map(|d| Callee::Fn(decl, d)), &all_args, named, span);
             lowered.extend(self.implicit_list(&checked.implicit_args.get(&key).cloned().unwrap_or_default(), named, span));
-            let call = Expr { ty, span, kind: ExprKind::OwnCall { member, args: lowered } };
+            let call = Expr { ty, span, kind: ExprKind::OwnCall { site: self.call_site(span), member, args: lowered } };
             return if prelude.is_empty() { call } else { self.block_expr(prelude, call, span) };
         }
         if let Some(CalleeKind::OwnSend { member }) = callee_kind.clone() {
@@ -2346,7 +2412,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         // [fn-contract] The checker applied the value's contract here too
         // (B1 census D19): a consumed position consumes its place.
         a.extend(self.mark_consumed_by_contract(rest, &key));
-        let call = Expr { ty: ty.clone(), span, kind: ExprKind::Call { target: FnRef::Local(tmp.clone()), type_args: Vec::new(), root_bindings: Vec::new(), args: a, moved: false } };
+        let call = Expr { ty: ty.clone(), span, kind: ExprKind::Call { site: self.call_site(span), target: FnRef::Local(tmp.clone()), type_args: Vec::new(), root_bindings: Vec::new(), args: a, moved: false } };
         self.block_expr(vec![Stmt::Let { id, local: tmp, ty: tt, value: target }], call, span)
     }
 
@@ -2377,7 +2443,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             lowered.extend(self.implicit_list(&implicits, named, span));
             let type_args = self.call_type_args(type_args);
             let root_bindings = self.root_bindings_at(key);
-            let call = Expr { ty: ty.clone(), span, kind: ExprKind::MemberCall { instance: Box::new(instance), member: MemberRef { interface, index: *index }, type_args, root_bindings, args: lowered } };
+            let call = Expr { ty: ty.clone(), span, kind: ExprKind::MemberCall { site: self.call_site(span), instance: Box::new(instance), member: MemberRef { interface, index: *index }, type_args, root_bindings, args: lowered } };
             return Some(if prelude.is_empty() { call } else { self.block_expr(prelude, call, span) });
         }
         // A fn-typed local, or the fn's own implicit [call-resolve].
@@ -2397,7 +2463,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             a.extend(rest);
             // [fn-once] [flow-use-after-move] A `once` local's call is its move.
             let moved = self.ctx.checked.move_at(key).takes_root;
-            return Some(Expr { ty, span, kind: ExprKind::Call { target: FnRef::Local(local), type_args: Vec::new(), root_bindings: Vec::new(), args: a, moved } });
+            return Some(Expr { ty, span, kind: ExprKind::Call { site: self.call_site(span), target: FnRef::Local(local), type_args: Vec::new(), root_bindings: Vec::new(), args: a, moved } });
         }
         if let Some(CalleeKind::Fn { decl: k, .. }) = callee {
             let decl = self.ctx.fn_by_key(k);
@@ -2432,7 +2498,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 }
                 table.insert(at, allow.clone());
             }
-            let call = Expr { ty: ty.clone(), span, kind: ExprKind::Call { target: FnRef::Decl(k), type_args, root_bindings, args: lowered, moved: false } };
+            let call = Expr { ty: ty.clone(), span, kind: ExprKind::Call { site: self.call_site(span), target: FnRef::Decl(k), type_args, root_bindings, args: lowered, moved: false } };
             return Some(if prelude.is_empty() { call } else { self.block_expr(prelude, call, span) });
         }
         None
@@ -2787,6 +2853,9 @@ impl<'a, 'p> Lower<'a, 'p> {
         self.push_scope();
         let saved_loops = std::mem::take(&mut self.loop_results);
         let saved_env_len = self.effect_env.len();
+        // [error-trace-element] A failure through the body is in the lambda, `<function>.<lambda>`.
+        let saved_label = self.fn_label.clone();
+        self.fn_label.push_str(".<lambda>");
         let mut ps = Vec::new();
         // [unify-checker] One lookup for the lambda's facts, owned before the
         // walk borrows `self` mutably.
@@ -2853,6 +2922,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             Block { stmts: pack_stmts, ..block }
         };
         self.effect_env.truncate(saved_env_len);
+        self.fn_label = saved_label;
         self.loop_results = saved_loops;
         self.pop_scope();
         let captures = lambda_captures
@@ -2989,7 +3059,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             let nid = self.id();
             self.note_narrow_bind(nid, b);
             let from_ty = s.ty.clone();
-            self.pending_after_test.push(Stmt::Narrow { id: nid, local, ty, from, from_ty, because: Justification::Test { test: id } });
+            self.pending_after_test.push(Stmt::Narrow { trace: None, id: nid, local, ty, from, from_ty, because: Justification::Test { test: id } });
         } else if let (Some(place), AExpr::Ident(name)) = (place, subject) {
             // A narrowing to `None` binds nothing worth reading.
             if let Some(t) = arm_ty.filter(|t| !t.is_none_ty()) {
@@ -3028,7 +3098,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     let local = self.fresh("__reach");
                     let id = self.id();
                     let level_ty = self.ctx.ir_ty(&level);
-                    out.push(Stmt::Narrow { id, local: local.clone(), ty: level_ty.clone(), from: place, from_ty, because: Justification::Held { arm: k, bound: true } });
+                    out.push(Stmt::Narrow { trace: None, id, local: local.clone(), ty: level_ty.clone(), from: place, from_ty, because: Justification::Held { arm: k, bound: true } });
                     place = Place { root: local, steps: Vec::new() };
                     from_ty = level_ty;
                 }
@@ -3036,7 +3106,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             let local = self.binding_local(&b.name, ty.clone());
             let id = self.id();
             self.note_narrow_bind(id, b);
-            out.push(Stmt::Narrow { id, local, ty, from: place, from_ty, because: Justification::Held { arm, bound: true } });
+            out.push(Stmt::Narrow { trace: None, id, local, ty, from: place, from_ty, because: Justification::Held { arm, bound: true } });
             return out;
         }
         // [option-arms] A name the flow narrowed to `Option`'s `Some` is stored as the optional: the
@@ -3063,7 +3133,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let local = self.binding_local(&b.name, ty.clone());
                 let id = self.id();
                 self.note_narrow_bind(id, b);
-                return vec![Stmt::Narrow { id, local, ty, from: place, from_ty, because }];
+                return vec![Stmt::Narrow { trace: None, id, local, ty, from: place, from_ty, because }];
             }
         }
         let local = self.bind(&b.name, ty.clone());
@@ -3133,7 +3203,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             let (from, from_ty) = if k == 0 { (place.clone(), tys[0].clone()) } else { (Place { root: held[k - 1].clone(), steps: Vec::new() }, tys[k].clone()) };
             let subject_k = if k == 0 { s.clone() } else { read(&held[k - 1], &tys[k]) };
             let nid = self.id();
-            let read_arm = Stmt::Narrow { id: nid, local: held[k].clone(), ty: tys[k + 1].clone(), from, from_ty, because: Justification::Test { test: ids[k] } };
+            let read_arm = Stmt::Narrow { trace: None, id: nid, local: held[k].clone(), ty: tys[k + 1].clone(), from, from_ty, because: Justification::Test { test: ids[k] } };
             let test_k = Expr { ty: bool_ty.clone(), span, kind: ExprKind::Test { id: ids[k], subject: Box::new(subject_k), test: arm_test(&tests[k]) } };
             let bid = self.id();
             value = Expr {
@@ -3435,7 +3505,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         } else {
             Vec::new()
         };
-        Expr { ty: bool_ty, span, kind: ExprKind::Call { target: FnRef::Decl(target), type_args, root_bindings: Vec::new(), args, moved: false } }
+        Expr { ty: bool_ty, span, kind: ExprKind::Call { site: self.call_site(span), target: FnRef::Decl(target), type_args, root_bindings: Vec::new(), args, moved: false } }
     }
 
     /// [qual-depend] A predicate check's slot value: the place it names,
@@ -4103,10 +4173,10 @@ impl<'a, 'p> Lower<'a, 'p> {
                             if let Some(held) = self.held_optional_payload(subject, &arm_ty).filter(|_| !crate::types::same_repr(&bty, &arm_ty)) {
                                 let step = self.fresh("__arm");
                                 let nid = self.id();
-                                stmts.push(Stmt::Narrow { id: nid, local: step.clone(), ty: arm_ty.clone(), from: place, from_ty: subj_ty.clone(), because });
+                                stmts.push(Stmt::Narrow { trace: None, id: nid, local: step.clone(), ty: arm_ty.clone(), from: place, from_ty: subj_ty.clone(), because });
                                 let bid = self.id();
                                 self.note_narrow_bind(bid, b);
-                                stmts.push(Stmt::Narrow { id: bid, local: local.clone(), ty: bty, from: Place { root: step.clone(), steps: Vec::new() }, from_ty: arm_ty.clone(), because: Justification::Held { arm: held, bound: true } });
+                                stmts.push(Stmt::Narrow { trace: None, id: bid, local: local.clone(), ty: bty, from: Place { root: step.clone(), steps: Vec::new() }, from_ty: arm_ty.clone(), because: Justification::Held { arm: held, bound: true } });
                                 self.held_union.insert(local, (step, arm_ty.clone()));
                             } else {
                                 stmts.extend(self.bind_arm(local, bty, place, subj_ty.clone(), Some(arm_ty.clone()), because, b));
@@ -4199,7 +4269,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         } else {
             Justification::Held { arm: 0, bound: true }
         };
-        Some((Stmt::Narrow { id, local: local.clone(), ty: ty.clone(), from: at, from_ty, because }, ty, local))
+        Some((Stmt::Narrow { trace: None, id, local: local.clone(), ty: ty.clone(), from: at, from_ty, because }, ty, local))
     }
 
     /// [pick-kept-binder] Binds a branch's binder that no arm narrowing bound (a head the checker
@@ -4513,7 +4583,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let swid = self.id();
                 let nar = self.fresh("__emitted");
                 let nid = self.id();
-                let narrow = Stmt::Narrow { id: nid, local: nar.clone(), ty: elem_ty.clone(), from: Place { root: step.clone(), steps: Vec::new() }, from_ty: step_ty.clone(), because: Justification::Arm { switch: swid, arm: 0 } };
+                let narrow = Stmt::Narrow { trace: None, id: nid, local: nar.clone(), ty: elem_ty.clone(), from: Place { root: step.clone(), steps: Vec::new() }, from_ty: step_ty.clone(), because: Justification::Arm { switch: swid, arm: 0 } };
                 let mut arm_stmts = vec![narrow];
                 bind_pattern(self, Expr { ty: elem_ty.clone(), span, kind: ExprKind::Read { place: Place { root: nar, steps: Vec::new() }, consume: true, moved: false } }, &mut arm_stmts);
                 if let Some(r) = &ran {
@@ -5132,8 +5202,14 @@ fn visit_reads(e: &Expr, f: &mut dyn FnMut(&Local)) {
             }
         }
         ExprKind::Test { subject, .. } => visit_reads(subject, f),
-        ExprKind::Lambda { body, .. } | ExprKind::Try { body } => block(body, f),
-        ExprKind::Throw { message } => visit_reads(message, f),
+        ExprKind::Lambda { body, .. } | ExprKind::Try { body, .. } => block(body, f),
+        // [error-trace-cause] The message, then the locals the throw reads the traces of.
+        ExprKind::Throw { message, .. } => {
+            visit_reads(message, f);
+            for s in e.kind.trace_sources() {
+                f(s.root());
+            }
+        }
         ExprKind::Assert { cond, message, .. } => {
             visit_reads(cond, f);
             if let Some(m) = message {

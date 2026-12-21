@@ -285,6 +285,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 None => v.clone(),
             },
             Ty::Never => "()".to_string(),
+            // [error-trace-store] No backend records a trace yet: the local a narrowing binds for one
+            // is never read.
+            Ty::Trace => "()".to_string(),
             // [proj-type] A rooted variable renders as its variable.
             Ty::RootedVar { name, .. } => self.ty(&Ty::Var(name.clone())),
             // [proj-type] Root references live in links and struct roots,

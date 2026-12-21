@@ -2214,6 +2214,12 @@ fn lower_as_qual(lhs: Expr, check: Vec<TypeRef>, trap: bool, as_span: Span, mark
     Expr::If { branches: vec![(test, then)], else_block: Some(none), span }
 }
 
+/// [error-trace-continue] Whether `name` is the generated binder a pick's last branch binds the
+/// removed arm to (`__rest1_`, the `_` of `r ?: throw(_)`).
+pub fn is_pick_rest(name: &str) -> bool {
+    name.starts_with("__rest") && name.ends_with('_')
+}
+
 /// [when-lowered] [op-elvis] Lowers every `subject ?: rhs` of `module` to the
 /// `when` it is (user decisions 2026-10-30, the pipeline record D2):
 ///

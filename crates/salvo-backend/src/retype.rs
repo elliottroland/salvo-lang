@@ -23,7 +23,7 @@ pub fn spell_as_narrowings(program: &mut Program) {
         list.retain(|s| !matches!(s, Stmt::Retype { local: None, .. }));
         for s in list.iter_mut() {
             if let Stmt::Retype { id, local: Some(local), ty, from, from_ty, because, .. } = s {
-                *s = Stmt::Narrow { id: *id, local: local.clone(), ty: ty.clone(), from: from.clone(), from_ty: from_ty.clone(), because: *because };
+                *s = Stmt::Narrow { trace: None, id: *id, local: local.clone(), ty: ty.clone(), from: from.clone(), from_ty: from_ty.clone(), because: *because };
             }
         }
     });

@@ -165,6 +165,9 @@ impl<'a> Ctx<'a> {
 struct Shared {
     breaks: Vec<Vec<Owed>>,
     narrow_of: HashMap<Key, Key>,
+    /// [error-trace-cause] The locals a trace is read from that a statement before the throw
+    /// bound: a narrowing's trace, a computed cause's `Let`.
+    trace_locals: Vec<String>,
 }
 
 fn check_fn(f: &FnDecl, throws: &HashMap<DeclId, bool>, leaks: bool, out: &mut Vec<IrDiagnostic>) {
@@ -193,6 +196,14 @@ enum Flow {
 /// Walk a block's statements, updating `owed` for the fall-through path and
 /// returning whether the block falls through or leaves.
 fn walk_block(block: &Block, owed: &mut Owed, ctx: &Ctx, out: &mut Vec<IrDiagnostic>) -> Flow {
+    // [error-trace-cause] A trace a statement of this block binds is read only inside it.
+    let traces = ctx.shared.borrow().trace_locals.len();
+    let flow = walk_stmts(block, owed, ctx, out);
+    ctx.shared.borrow_mut().trace_locals.truncate(traces);
+    flow
+}
+
+fn walk_stmts(block: &Block, owed: &mut Owed, ctx: &Ctx, out: &mut Vec<IrDiagnostic>) -> Flow {
     for s in &block.stmts {
         match s {
             Stmt::Obligation(o) => apply(o, owed),
@@ -266,6 +277,12 @@ fn walk_block(block: &Block, owed: &mut Owed, ctx: &Ctx, out: &mut Vec<IrDiagnos
                 if walk_expr(value, owed, ctx, out) == Flow::Leaves {
                     return Flow::Leaves;
                 }
+                // The `Let` the builder makes for a cause it evaluates (`__cause~n`).
+                if let Stmt::Let { local, .. } = s {
+                    if local.0.starts_with("__cause") {
+                        ctx.shared.borrow_mut().trace_locals.push(local.0.clone());
+                    }
+                }
             }
             Stmt::Assign { place, value } => {
                 if walk_expr(value, owed, ctx, out) == Flow::Leaves {
@@ -288,6 +305,9 @@ fn walk_block(block: &Block, owed: &mut Owed, ctx: &Ctx, out: &mut Vec<IrDiagnos
             }
             Stmt::Narrow { local, from, .. } | Stmt::Retype { local: Some(local), from, .. } => {
                 ctx.shared.borrow_mut().narrow_of.insert(local.0.clone(), place_key(from));
+                if let Stmt::Narrow { trace: Some(t), .. } = s {
+                    ctx.shared.borrow_mut().trace_locals.push(t.0.clone());
+                }
             }
             Stmt::Alias { .. } | Stmt::Unpack { .. } | Stmt::Retype { local: None, .. } => {}
         }
@@ -452,7 +472,7 @@ fn walk_expr(e: &Expr, owed: &mut Owed, ctx: &Ctx, out: &mut Vec<IrDiagnostic>) 
             *owed = join_paths(&before, falls, e.span, ctx, out);
             Flow::FallsThrough
         }
-        ExprKind::Try { body } => {
+        ExprKind::Try { body, .. } => {
             // A `try` catches throws: inside it, a throwing call is not a fn
             // leave. The body's own value flows out.
             let inner = ctx.with(ctx.loop_base, true);
@@ -514,6 +534,19 @@ fn walk_expr(e: &Expr, owed: &mut Owed, ctx: &Ctx, out: &mut Vec<IrDiagnostic>) 
             // to leak into, so they end the path without a discharge
             // requirement.
             if matches!(e.kind, ExprKind::Throw { .. }) {
+                // [error-trace-cause] A trace is read from a local something before the throw
+                // bound, or from a place with no index in it.
+                for s in e.kind.trace_sources() {
+                    match s {
+                        TraceSource::Local(l) if !ctx.shared.borrow().trace_locals.contains(&l.0) => {
+                            out.push(IrDiagnostic::flow_rule(e.span, messages::error_trace_cause_source_undeclared(&l.0)));
+                        }
+                        TraceSource::Place(p) if p.steps.iter().any(|st| matches!(st, Step::Index(_))) => {
+                            out.push(IrDiagnostic::flow_rule(e.span, messages::error_trace_cause_source_indexed(&place_key(p))));
+                        }
+                        _ => {}
+                    }
+                }
                 report_all(owed, out, e.span);
                 return Flow::Leaves;
             }
@@ -578,7 +611,8 @@ fn each_operand(e: &Expr, f: &mut impl FnMut(&Expr)) {
         | ExprKind::Spread { value }
         | ExprKind::AddrInstance { addr: value }
         | ExprKind::Handle { instance: value }
-        | ExprKind::Throw { message: value } => f(value),
+        // [error-trace-cause] The trace sources are no operand: `walk_expr` checks them at the throw.
+        | ExprKind::Throw { message: value, .. } => f(value),
         _ => {}
     }
 }

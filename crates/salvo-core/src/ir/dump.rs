@@ -299,6 +299,24 @@ impl<'a> Dumper<'a> {
         }
     }
 
+    /// [error-trace-element] The place a failure is recorded at, when the node records one.
+    fn site(&mut self, site: &Option<Hop>) {
+        if let Some(h) = site {
+            let _ = write!(self.out, " site[{} {} in {}]", h.kind.word(), h.at, h.function);
+        }
+    }
+
+    /// [error-trace-cause] Where a throw reads a trace from.
+    fn source(&mut self, s: &TraceSource) {
+        match s {
+            TraceSource::Local(l) => self.out.push_str(&l.0),
+            TraceSource::Place(p) => {
+                self.out.push_str("place ");
+                self.place(p, 0);
+            }
+        }
+    }
+
     fn place(&mut self, p: &Place, indent: usize) {
         self.out.push_str(&p.root.0);
         for s in &p.steps {
@@ -367,10 +385,14 @@ impl<'a> Dumper<'a> {
                     let _ = write!(self.out, " bound {}[{}]", local.0, justification(because));
                 }
             }
-            Stmt::Narrow { id, local, ty, from, from_ty: _, because } => {
+            Stmt::Narrow { id, local, ty, from, from_ty: _, because, trace } => {
                 let why = justification(because);
                 let _ = write!(self.out, "narrow#{}[{why}] {}: {ty} = ", id.0, local.0);
                 self.place(from, indent);
+                // [error-trace-store] The trace read when the `Err` arm was selected.
+                if let Some(t) = trace {
+                    let _ = write!(self.out, " trace {}: Trace", t.0);
+                }
             }
             Stmt::Assign { place, value } => {
                 self.out.push_str("assign ");
@@ -475,13 +497,14 @@ impl<'a> Dumper<'a> {
                 self.out.push_str(if *consume { "!read " } else { "read " });
                 self.place(place, indent);
             }
-            ExprKind::Call { target, type_args, args, .. } => {
+            ExprKind::Call { target, type_args, args, site, .. } => {
                 self.out.push_str("call ");
                 self.fn_ref(target);
                 self.type_args(type_args);
                 self.args(args, indent);
+                self.site(site);
             }
-            ExprKind::HandlerCall { instance, member, args } => {
+            ExprKind::HandlerCall { instance, member, args, site } => {
                 self.out.push_str("handler_call ");
                 match member {
                     HandlerMember::Face(m) => {
@@ -497,8 +520,9 @@ impl<'a> Dumper<'a> {
                     self.expr(a, indent);
                 }
                 self.out.push(')');
+                self.site(site);
             }
-            ExprKind::MemberCall { instance, member, type_args, args, .. } => {
+            ExprKind::MemberCall { instance, member, type_args, args, site, .. } => {
                 self.out.push_str("member ");
                 let n = self.program.member_name(member);
                 self.out.push_str(&n);
@@ -510,6 +534,7 @@ impl<'a> Dumper<'a> {
                     self.expr(a, indent);
                 }
                 self.out.push(')');
+                self.site(site);
             }
             // [ir-dump] Inline, as the source spells it. Every binary operation
             // is parenthesized, and a unary operand always is, so `!(read x)`
@@ -700,14 +725,25 @@ impl<'a> Dumper<'a> {
                 self.out.push_str("fn ");
                 self.fn_ref(r);
             }
-            ExprKind::Try { body } => {
-                let _ = write!(self.out, "try[{}] ", e.ty);
+            ExprKind::Try { body, site } => {
+                let _ = write!(self.out, "try[{}]", e.ty);
+                self.site(site);
+                self.out.push(' ');
                 self.block(body, indent);
             }
-            ExprKind::Throw { message } => {
+            ExprKind::Throw { message, origin, cause, site } => {
                 self.out.push_str("throw(");
                 self.expr(message, indent);
                 self.out.push(')');
+                if let ThrowOrigin::Continue(s) = origin {
+                    self.out.push_str(" continues ");
+                    self.source(s);
+                }
+                if let Some(s) = cause {
+                    self.out.push_str(" cause ");
+                    self.source(s);
+                }
+                self.site(site);
             }
             ExprKind::Assert { cond, message, at } => {
                 self.out.push_str("assert(");
@@ -808,7 +844,7 @@ impl<'a> Dumper<'a> {
                 let _ = write!(self.out, "self_send {member}");
                 self.args(args, indent);
             }
-            ExprKind::OwnCall { member, args } => {
+            ExprKind::OwnCall { member, args, .. } => {
                 let _ = write!(self.out, "own_call {member}");
                 self.args(args, indent);
             }

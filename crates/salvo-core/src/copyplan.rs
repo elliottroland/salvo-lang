@@ -172,7 +172,7 @@ pub fn immutable(env: &DeclEnv<'_, '_>, ty: &Ty, visiting: &mut Vec<String>) -> 
     match ty.walk_form() {
         // [union-model] `union_view` never returns a set; the arm keeps the match total.
         UnionForm::One(Ty::Subset { .. } | Ty::Free { .. } | Ty::Inst { .. }) => immutable(env, &ty.walk_ty(), visiting),
-        UnionForm::One(Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_)) => true,
+        UnionForm::One(Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_) | Ty::Trace) => true,
         UnionForm::One(Ty::Qualified { quals, base }) => !quals.iter().any(|q| q.name == "Mut") && immutable(env, base, visiting),
         // [union-tag-type] A tag is its payload at run time.
         UnionForm::One(Ty::Tagged { payload, .. }) => immutable(env, payload, visiting),

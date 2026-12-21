@@ -552,6 +552,7 @@ fn impl_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, h: &ast::HandlerDecl, s
         let mut fate = FateFacts::default();
         d.body = f.body.as_ref().filter(|_| bodies).map(|b| {
             let mut lower = Lower::new(ctx, file_idx, Some(member));
+            lower.fn_label = format!("{}/{}.{}", ctx.program.files[file_idx].module.slashed(), h.name.name, f.name.name);
             lower.self_fields = self_fields.clone();
             lower.effect_env = statics.to_vec();
             lower.effect_env.extend(dep_locals.clone());
@@ -634,6 +635,8 @@ fn fn_decl(
     errors: &mut Vec<String>,
 ) -> FnDecl {
     let mut lower = Lower::new(ctx, file_idx, Some(id));
+    lower.fn_label = crate::ir::trace::fn_label(&ctx.program.files[file_idx].module, &ctx.program.modules[file_idx].items, f);
+    lower.trace_off = f.stamped.as_ref().is_some_and(|s| s.is_test_run_fn());
     lower.effect_env.extend(statics.iter().cloned());
     lower.splice = crate::origin::SpliceScopes::of(f.stamped.as_ref());
     // The tables are keyed by the fn's key; a qualifier fn has one through

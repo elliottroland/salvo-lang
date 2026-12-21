@@ -92,6 +92,12 @@ pub struct Lower<'a, 'p> {
     /// sits in the same emitted block, so it is a local of its own
     /// (`c~3`), as the copies' are two bindings.
     retired: Vec<HashSet<String>>,
+    /// [error-trace-element] The full name of the function being lowered, as an element's `in`
+    /// shows it (a lambda inside it appends `.<lambda>`).
+    pub(crate) fn_label: String,
+    /// [error-trace-element] The fn is the run fn of a `test` block, the kind's own code: its
+    /// calls and `try` record no element.
+    pub(crate) trace_off: bool,
 }
 
 impl<'a, 'p> Lower<'a, 'p> {
@@ -125,7 +131,31 @@ impl<'a, 'p> Lower<'a, 'p> {
             key_hint: std::cell::Cell::new(0),
             splice: Default::default(),
             retired: Vec::new(),
+            fn_label: ctx.program.files[file_idx].module.slashed(),
+            trace_off: false,
         }
+    }
+
+    /// [error-trace-element] The element a failure that passes this place adds: `None` in the
+    /// run fn of a test block, whose own calls and `try` are the harness's.
+    pub(crate) fn site(&self, kind: HopKind, span: Span) -> Option<Hop> {
+        if self.trace_off {
+            return None;
+        }
+        Some(Hop { kind, at: self.location(span), function: self.fn_label.clone() })
+    }
+
+    /// [error-trace-element] The `Call` element of the call at `span`, when the checker found
+    /// its callee may throw (`Checked::throw_calls`).
+    pub(crate) fn call_site(&self, span: Span) -> Option<Hop> {
+        let key = self.ctx.checked.try_key_at(self.file_idx, span)?;
+        self.call_site_key(key, span)
+    }
+
+    /// [`Self::call_site`] for a call the checker keyed apart from its span (a `for`'s `next`
+    /// and `iter`, an interpolated part's `to_str`).
+    pub(crate) fn call_site_key(&self, key: crate::check::Key, span: Span) -> Option<Hop> {
+        self.ctx.checked.throw_calls.contains_key(&key).then(|| self.site(HopKind::Call, span)).flatten()
     }
 
     pub fn finish(self) -> Vec<String> {
@@ -391,6 +421,8 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         let mut body = self.block(block, value);
         self.reread_wrapped_arms(&mut body);
+        // [error-trace-store] The traces the throws read, bound where the `Err` arm was selected.
+        crate::ir::trace::bind_traces(&mut body);
         body
     }
 
@@ -924,7 +956,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let local = self.fresh("__held");
         let id = self.id();
         let from_ty = super::erased::erase(&raw);
-        self.pending.push(Stmt::Narrow { id, local: local.clone(), ty: payload, from: p, from_ty, because: Justification::Held { arm, bound: false } });
+        self.pending.push(Stmt::Narrow { trace: None, id, local: local.clone(), ty: payload, from: p, from_ty, because: Justification::Held { arm, bound: false } });
         Place { root: local, steps: Vec::new() }
     }
 
@@ -1121,9 +1153,9 @@ impl<'a, 'p> Lower<'a, 'p> {
             if !same_repr(&bound.ty, &union) && held.len() == 1 && same_repr(&held[0], &union) {
                 let step = self.fresh("__arm");
                 let id = self.id();
-                self.pending.push(Stmt::Narrow { id, local: step.clone(), ty: held[0].clone(), from, from_ty, because });
+                self.pending.push(Stmt::Narrow { trace: None, id, local: step.clone(), ty: held[0].clone(), from, from_ty, because });
                 let id = self.id();
-                self.pending.push(Stmt::Narrow { id, local: local.clone(), ty: logical.clone(), from: Place { root: step.clone(), steps: Vec::new() }, from_ty: held[0].clone(), because: Justification::Held { arm, bound: false } });
+                self.pending.push(Stmt::Narrow { trace: None, id, local: local.clone(), ty: logical.clone(), from: Place { root: step.clone(), steps: Vec::new() }, from_ty: held[0].clone(), because: Justification::Held { arm, bound: false } });
                 self.held_union.insert(local.clone(), (step, held[0].clone()));
                 self.rebind(name, local.clone(), logical);
                 return local;
@@ -1149,7 +1181,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         if let Some(arm) = tagged.filter(|a| *a != logical && needed(a)) {
             let held = self.fresh("__arm");
             let id = self.id();
-            self.pending.push(Stmt::Narrow { id, local: held.clone(), ty: arm.clone(), from, from_ty, because });
+            self.pending.push(Stmt::Narrow { trace: None, id, local: held.clone(), ty: arm.clone(), from, from_ty, because });
             from = Place { root: held, steps: Vec::new() };
             from_ty = arm;
         }
@@ -1162,7 +1194,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 if inner.has_none_arm() && logical.has_none_arm() && !same_repr(&inner, &logical) && !same_repr(&from_ty, &logical) {
                     let held = self.fresh("__reach");
                     let id = self.id();
-                    self.pending.push(Stmt::Narrow { id, local: held.clone(), ty: inner.clone(), from, from_ty, because });
+                    self.pending.push(Stmt::Narrow { trace: None, id, local: held.clone(), ty: inner.clone(), from, from_ty, because });
                     from = Place { root: held, steps: Vec::new() };
                     from_ty = inner;
                 }
@@ -1171,12 +1203,12 @@ impl<'a, 'p> Lower<'a, 'p> {
         for step in nested_arm_path(&bound.ty, &logical) {
             let held = self.fresh("__reach");
             let id = self.id();
-            self.pending.push(Stmt::Narrow { id, local: held.clone(), ty: step.clone(), from, from_ty, because });
+            self.pending.push(Stmt::Narrow { trace: None, id, local: held.clone(), ty: step.clone(), from, from_ty, because });
             from = Place { root: held, steps: Vec::new() };
             from_ty = step;
         }
         let id = self.id();
-        self.pending.push(Stmt::Narrow {
+        self.pending.push(Stmt::Narrow { trace: None,
             id,
             local: local.clone(),
             ty: logical.clone(),
@@ -1227,11 +1259,11 @@ impl<'a, 'p> Lower<'a, 'p> {
                 self.note_narrow_bind(lid, binding);
                 let read = Expr { ty: arm.clone(), span: Span::default(), kind: ExprKind::Read { place: Place { root: held.clone(), steps: Vec::new() }, consume: false, moved: false } };
                 let dropped = Expr { ty: ty.clone(), span: Span::default(), kind: ExprKind::DropMut { value: Box::new(read) } };
-                vec![Stmt::Narrow { id, local: held, ty: arm, from, from_ty, because }, Stmt::Let { id: lid, local, ty, value: dropped }]
+                vec![Stmt::Narrow { trace: None, id, local: held, ty: arm, from, from_ty, because }, Stmt::Let { id: lid, local, ty, value: dropped }]
             }
             None => {
                 self.note_narrow_bind(id, binding);
-                vec![Stmt::Narrow { id, local, ty, from, from_ty, because }]
+                vec![Stmt::Narrow { trace: None, id, local, ty, from, from_ty, because }]
             }
         }
     }
@@ -1313,7 +1345,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let local = self.fresh(name);
         self.rebind(name, local.clone(), ty.clone());
         let id = self.id();
-        Stmt::Narrow { id, local, ty, from, from_ty, because }
+        Stmt::Narrow { trace: None, id, local, ty, from, from_ty, because }
     }
 
     pub(crate) fn set_last_branch(&mut self, id: NodeId) {

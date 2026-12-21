@@ -94,7 +94,7 @@ fn collect_blocks<'b>(b: &'b Block, out: &mut Vec<&'b Block>) {
             }
         }
         ExprKind::Switch { arms, .. } => found.borrow_mut().extend(arms.iter().map(|a| &a.body)),
-        ExprKind::Lambda { body, .. } | ExprKind::Try { body } | ExprKind::WaitFor { body, .. } => found.borrow_mut().push(body),
+        ExprKind::Lambda { body, .. } | ExprKind::Try { body, .. } | ExprKind::WaitFor { body, .. } => found.borrow_mut().push(body),
         _ => {}
     });
 }

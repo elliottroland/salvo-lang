@@ -1883,6 +1883,10 @@ pub struct Checked {
     /// fn-typed, the fns involved taking no effects. At the call's key,
     /// whose `decl` is the caller.
     pub self_calls: KeyMap<SelfCall>,
+    /// [error-trace-element] The calls that may throw, by the call's key: a call of a callee
+    /// declaring `[Throw<M>]`, of a fn value that may throw, whichever way the effect was
+    /// found. Each is the place a trace records a `Call` element.
+    pub throw_calls: KeyMap<()>,
     /// [backend-core-layers] std's declarations, at their names, that *are*
     /// a primitive the backends spell natively (the pipeline record D3.3(a), (b)):
     /// recomputed every check.
@@ -24415,9 +24419,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if eff == THROW_EFFECT && !visible.iter().any(|c| c.ty == *want) {
                         let message = args.first().cloned().unwrap_or(Ty::Unknown);
                         self.record_throw(span, message, false, None);
+                        self.out.throw_calls.insert(self.key(span), ());
                         continue;
                     }
                 }
+            }
+            // [error-trace-element] The call of a fn value that may throw, found a throw in scope
+            // or not.
+            if matches!(want, Ty::Named { name: eff, .. } if eff == THROW_EFFECT) {
+                self.out.throw_calls.insert(self.key(span), ());
             }
             let found = visible.iter().find(|c| c.ty == *want).cloned();
             let found = found.or_else(|| {
@@ -24624,7 +24634,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `throw(message)` [throw]. Not an ordinary effect-member call: there
     /// is no handler to resolve — the delimiter is `try` — and the result
     /// is the bottom type, so the code after it never runs.
-    fn check_throw_call(&mut self, member: &'p FnDecl, args: &[&'p Expr], typed: Option<&[Ty]>, span: Span) -> Ty {
+    fn check_throw_call(&mut self, member: &'p FnDecl, args: &[&'p Expr], named: &'p [ast::NamedArg], typed: Option<&[Ty]>, span: Span) -> Ty {
         let mut straight: Option<(Span, Ty)> = None;
         // [union-arm-reading] An arm held as its union, passed straight on: read as its payload.
         let mut unwrap: Option<(Span, Ty)> = None;
@@ -24674,16 +24684,47 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Ty::Unknown
             }
         };
-        if typed.is_none() {
-            for extra in args.iter().skip(1) {
+        // [throw-cause] The cause is named, never a second positional argument.
+        for extra in args.iter().skip(1) {
+            if typed.is_none() {
                 self.check_expr(extra, None);
             }
+            self.error(extra.span(), messages::throw_cause_positional());
         }
+        self.check_throw_cause(named);
         self.record_throw(span, message, true, straight);
         if let Some((at, ty)) = unwrap {
             self.record_unwrap_arm(at, &ty);
         }
         Ty::Never
+    }
+
+    /// [throw-cause] [error-trace-cause] The named arguments of `throw`: `cause = r` takes any
+    /// `Result`, read where it is written and not consumed (it is only read, as any other name
+    /// is, so `r` stays usable), and nothing else is named.
+    fn check_throw_cause(&mut self, named: &'p [ast::NamedArg]) {
+        let mut seen = false;
+        for n in named {
+            let ty = self.check_expr(&n.value, None);
+            if n.name.name != "cause" {
+                self.error(n.name.span, messages::throw_cause_unknown_argument(&n.name.name));
+                continue;
+            }
+            if std::mem::replace(&mut seen, true) {
+                self.error(n.span, messages::throw_cause_twice());
+                continue;
+            }
+            if !ty.is_unknown() && !self.is_std_result(&ty) {
+                self.error(n.value.span(), messages::throw_cause_not_result(&ty));
+            }
+        }
+    }
+
+    /// [error-trace-cause] Whether `ty` is an instance of std's `Result` (any value type, any
+    /// error row, the whole union or a subset of its arms).
+    fn is_std_result(&self, ty: &Ty) -> bool {
+        let Some(declared) = self.std_result_alias().and_then(|a| self.unions.and_then(|u| u.declared(a))) else { return false };
+        matches!(ty.strip_quals(), Ty::Subset { ceiling, .. } if ceiling.info.key == declared.key)
     }
 
     /// Whether the code being checked is inside a lambda body: a function
@@ -54815,7 +54856,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             UnionForm::One(Ty::Link(_)) => link(ty, map),
             UnionForm::One(Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => ty.clone(),
-            UnionForm::One(Ty::FnName(_) | Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_) | Ty::Var(_) | Ty::Any | Ty::Never | Ty::Unknown | Ty::Subset { .. } | Ty::Free { .. }) => ty.clone(),
+            UnionForm::One(Ty::FnName(_) | Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_) | Ty::Var(_) | Ty::Any | Ty::Never | Ty::Unknown | Ty::Trace | Ty::Subset { .. } | Ty::Free { .. }) => ty.clone(),
         }
     }
 
@@ -56749,7 +56790,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             if effect.name.name == THROW_EFFECT && (effect_sel.is_some() || self.overloads_in(written, name).is_empty()) {
                 let (effect, decl) = (*effect, *decl);
                 self.record_member_call(effect, decl, span);
-                return self.check_throw_call(decl, args, pre_typed.as_deref(), span);
+                return self.check_throw_call(decl, args, named, pre_typed.as_deref(), span);
             }
         }
 
@@ -58714,6 +58755,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if eff == THROW_EFFECT {
                     let message = args.first().cloned().unwrap_or(Ty::Unknown);
                     self.record_throw(span, message, false, None);
+                    self.out.throw_calls.insert(self.key(span), ());
                     continue;
                 }
             }
@@ -58986,7 +59028,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.record_root_bindings(member, args, named, arg_tys, !typed_only || !stand_in, span);
         // [throw] The throw effect has no handler: the delimiter is `try`.
         if effect.name.name == THROW_EFFECT {
-            return self.check_throw_call(member, args, Some(arg_tys), span);
+            return self.check_throw_call(member, args, named, Some(arg_tys), span);
         }
         // The member's signature, lowered with the effect's generics as
         // `Var`s and the member's own [effect-member-generics].

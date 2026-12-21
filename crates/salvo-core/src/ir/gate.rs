@@ -552,12 +552,14 @@ fn expr(x: &Expr, e: &mut impl FnMut(&Expr), t: &mut impl FnMut(&Ty)) {
             t(ret);
             block(body, e, t);
         }
-        ExprKind::Try { body } => block(body, e, t),
+        ExprKind::Try { body, .. } => block(body, e, t),
         ExprKind::WaitFor { token_ty, body, .. } => {
             t(token_ty);
             block(body, e, t);
         }
-        ExprKind::Throw { message } => expr(message, e, t),
+        // [error-trace-cause] The trace sources hold no type the gate looks at: a place of a
+        // `Result` (typed where it is declared) or a trace local.
+        ExprKind::Throw { message, .. } => expr(message, e, t),
         ExprKind::Assert { cond, message, .. } => {
             expr(cond, e, t);
             if let Some(m) = message {

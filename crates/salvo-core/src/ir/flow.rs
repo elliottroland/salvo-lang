@@ -2231,7 +2231,7 @@ impl<'f> Walker<'f> {
                 }
                 Flow::FallsThrough
             }
-            ExprKind::Try { body } => self.walk_block(body, moved),
+            ExprKind::Try { body, .. } => self.walk_block(body, moved),
             ExprKind::WaitFor { local, token_ty, body } => {
                 self.decl_ty.insert(local.0.clone(), token_ty.clone());
                 moved.forget(&local.0);
@@ -2522,8 +2522,15 @@ fn each_operand(e: &Expr, f: &mut impl FnMut(&Expr)) {
         | ExprKind::Widen { value }
         | ExprKind::Spread { value }
         | ExprKind::AddrInstance { addr: value }
-        | ExprKind::Handle { instance: value }
-        | ExprKind::Throw { message: value } => f(value),
+        | ExprKind::Handle { instance: value } => f(value),
+        // [error-trace-cause] The message, then the traces it reads: each a read of its place,
+        // never a move.
+        ExprKind::Throw { message, .. } => {
+            f(message);
+            for s in e.kind.trace_sources() {
+                f(&s.read(Ty::Trace, e.span));
+            }
+        }
         ExprKind::Int(_)
         | ExprKind::Long(_)
         | ExprKind::Float(_)
@@ -2788,14 +2795,18 @@ impl Always<'_> {
                 }
                 out
             }),
-            ExprKind::Try { body } => {
+            ExprKind::Try { body, .. } => {
                 self.in_try += 1;
                 let inside = self.block(body);
                 self.in_try -= 1;
                 // A caught throw goes on after the `try`.
                 Ends { caught: false, falls: inside.falls || inside.caught, ..inside }
             }
-            ExprKind::Throw { message } => self.expr(message).then(|| self.exits()),
+            // [error-trace-cause] The traces a throw reads are read where it is, after its message.
+            ExprKind::Throw { message, .. } => {
+                let reads: Vec<Expr> = e.kind.trace_sources().into_iter().map(|s| s.read(Ty::Trace, e.span)).collect();
+                self.expr(message).then(|| self.all(&reads)).then(|| self.exits())
+            }
             // A failed assertion traps: that path ends the program.
             ExprKind::Assert { cond, .. } => self.expr(cond).then(|| Ends::FALLS.or(Ends::LEAVES)),
             ExprKind::Unreachable { .. } | ExprKind::Unsupported(_) => Ends::LEAVES,

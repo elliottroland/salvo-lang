@@ -103,6 +103,19 @@ fn stmt(s: &mut Stmt, f: &mut impl FnMut(&mut Expr)) {
     }
 }
 
+/// [error-trace-cause] The places a `Throw` reads a trace from, as places (a local is one with
+/// no steps and is not listed).
+fn source_places<'a>(origin: &'a mut ThrowOrigin, cause: &'a mut Option<TraceSource>) -> Vec<&'a mut Place> {
+    let mut out = Vec::new();
+    if let ThrowOrigin::Continue(TraceSource::Place(p)) = origin {
+        out.push(p);
+    }
+    if let Some(TraceSource::Place(p)) = cause {
+        out.push(p);
+    }
+    out
+}
+
 fn all(xs: &mut [Expr], f: &mut impl FnMut(&mut Expr)) {
     for x in xs {
         expr(x, f);
@@ -166,8 +179,15 @@ fn expr(e: &mut Expr, f: &mut impl FnMut(&mut Expr)) {
             }
         }
         ExprKind::Test { subject, .. } => expr(subject, f),
-        ExprKind::Lambda { body, .. } | ExprKind::Try { body } | ExprKind::WaitFor { body, .. } => block(body, f),
-        ExprKind::Throw { message } => expr(message, f),
+        ExprKind::Lambda { body, .. } | ExprKind::Try { body, .. } | ExprKind::WaitFor { body, .. } => block(body, f),
+        // [error-trace-cause] The places the throw reads the traces of: index-free, so no
+        // expression sits in one, but each is visited as every place is.
+        ExprKind::Throw { message, origin, cause, .. } => {
+            expr(message, f);
+            for s in source_places(origin, cause) {
+                place(s, f);
+            }
+        }
         ExprKind::Assert { cond, message, .. } => {
             expr(cond, f);
             if let Some(m) = message {
@@ -242,7 +262,7 @@ pub fn strip_probes(program: &mut Program) {
             otherwise.iter_mut().for_each(strip);
         }
         ExprKind::Switch { arms, .. } => arms.iter_mut().for_each(|a| strip(&mut a.body)),
-        ExprKind::Lambda { body, .. } | ExprKind::Try { body } | ExprKind::WaitFor { body, .. } => strip(body),
+        ExprKind::Lambda { body, .. } | ExprKind::Try { body, .. } | ExprKind::WaitFor { body, .. } => strip(body),
         _ => {}
     });
     exprs_mut(program, &mut |e| {
@@ -544,12 +564,17 @@ fn expr_tys(e: &mut Expr, f: &mut impl FnMut(&mut Ty)) {
             f(ret);
             block_tys(body, f);
         }
-        ExprKind::Try { body } => block_tys(body, f),
+        ExprKind::Try { body, .. } => block_tys(body, f),
         ExprKind::WaitFor { token_ty, body, .. } => {
             f(token_ty);
             block_tys(body, f);
         }
-        ExprKind::Throw { message } => expr_tys(message, f),
+        ExprKind::Throw { message, origin, cause, .. } => {
+            expr_tys(message, f);
+            for s in source_places(origin, cause) {
+                place_tys(s, f);
+            }
+        }
         ExprKind::Assert { cond, message, .. } => {
             expr_tys(cond, f);
             if let Some(m) = message {
@@ -625,7 +650,7 @@ pub fn program_stmt_lists_mut(program: &mut Program, f: &mut impl FnMut(&mut Vec
             otherwise.iter_mut().for_each(|b| block(b, f));
         }
         ExprKind::Switch { arms, .. } => arms.iter_mut().for_each(|a| block(&mut a.body, f)),
-        ExprKind::Lambda { body, .. } | ExprKind::Try { body } | ExprKind::WaitFor { body, .. } => block(body, f),
+        ExprKind::Lambda { body, .. } | ExprKind::Try { body, .. } | ExprKind::WaitFor { body, .. } => block(body, f),
         _ => {}
     });
 }
@@ -681,7 +706,7 @@ fn expr_lists(e: &mut Expr, f: &mut impl FnMut(&mut Vec<Stmt>)) {
                 block_lists(&mut a.body, f);
             }
         }
-        ExprKind::Lambda { body, .. } | ExprKind::Try { body } | ExprKind::WaitFor { body, .. } => block_lists(body, f),
+        ExprKind::Lambda { body, .. } | ExprKind::Try { body, .. } | ExprKind::WaitFor { body, .. } => block_lists(body, f),
         _ => {}
     }
 }

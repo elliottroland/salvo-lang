@@ -542,6 +542,11 @@ pub enum Ty {
     /// the checker cannot determine a type. Never an error by itself
     /// [type-unknown-lenient].
     Unknown,
+    /// [error-trace-store] IR only: the trace a `Result` carried when its `Err` arm was
+    /// selected (`Stmt::Narrow::trace`). No Salvo spelling, never in a signature and never
+    /// inferred for a user binding. An immutable shared handle: not linear, with no drop
+    /// obligation.
+    Trace,
 }
 
 impl PartialEq for Ty {
@@ -687,7 +692,7 @@ impl std::hash::Hash for Ty {
                 contract.hash(state);
                 effects.hash(state);
             }
-            Ty::Any | Ty::Never | Ty::Unknown => {}
+            Ty::Any | Ty::Never | Ty::Unknown | Ty::Trace => {}
         }
     }
 }
@@ -1289,7 +1294,7 @@ impl Ty {
                     out.push(name.clone());
                 }
             }
-            Ty::FnName(_) | Ty::Var(_) | Ty::Any | Ty::Never | Ty::Unknown => {}
+            Ty::FnName(_) | Ty::Var(_) | Ty::Any | Ty::Never | Ty::Unknown | Ty::Trace => {}
             // [proj-type] Roots name places, slots and parameters, never a binder.
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
             Ty::Named { args, .. } => args.iter().for_each(|a| a.collect_binders(out)),
@@ -3260,7 +3265,7 @@ impl Ty {
                 Ty::Link(_) => add(std::slice::from_ref(t), out),
                 Ty::RootSlot(_) | Ty::RootParam(_) => add(std::slice::from_ref(t), out),
                 Ty::RootedVar { slot, .. } => add(&[Ty::RootSlot(slot.clone())], out),
-                Ty::FnName(_) | Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_) | Ty::Var(_) | Ty::Any | Ty::Never | Ty::Unknown => {}
+                Ty::FnName(_) | Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_) | Ty::Var(_) | Ty::Any | Ty::Never | Ty::Unknown | Ty::Trace => {}
             }
         }
         let mut out = Vec::new();
@@ -3317,7 +3322,7 @@ impl Ty {
             Ty::Array(e) => e.one_proj_qual(),
             Ty::Fn { params, ret, .. } => params.iter().all(Ty::one_proj_qual) && ret.one_proj_qual(),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => true,
-            Ty::FnName(_) | Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_) | Ty::Var(_) | Ty::Any | Ty::Never | Ty::Unknown => true,
+            Ty::FnName(_) | Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_) | Ty::Var(_) | Ty::Any | Ty::Never | Ty::Unknown | Ty::Trace => true,
         }
     }
 }
@@ -5977,6 +5982,7 @@ impl fmt::Display for Ty {
             UnionForm::One(Ty::Any) => write!(f, "Any"),
             UnionForm::One(Ty::Never) => write!(f, "Never"),
             UnionForm::One(Ty::Unknown) => write!(f, "?"),
+            UnionForm::One(Ty::Trace) => write!(f, "Trace"),
         }
     }
 }

@@ -13290,6 +13290,94 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
   * The frames that die are those inside the delimiter (a throw caught by
     an enclosing `try` does not leave the fn), so the check's floor is the
     `try` body's scope, or the fn's when the throw propagates out.
+* [throw-cause] **`throw` takes one named argument, `cause`**: `throw(message, cause = r)`
+  starts a trace under the trace of `r` [error-trace-cause].
+  * `cause` is named, never a second positional argument (`throw-cause:positional`),
+    given once (`throw-cause:twice`), and the only name `throw` takes
+    (`throw-cause:unknown-argument`); outside a `throw` it is an ordinary argument name.
+  * Its value is any `Result` of std's, whatever its value type and error row, the
+    whole union or a subset of its arms; a value of another type is
+    `throw-cause:not-result`.
+  * It is **read, not consumed**: the argument is an ordinary read of its place, so
+    the `Result` stays where it was, one already moved is the use of a moved value
+    [flow-use-after-move], and one whose payload is linear is refused as any
+    linear value live across a throw [throw-linear].
+* [error-trace-element] **A trace is a list of elements, innermost first**,
+  in the order the failure travelled. An element is a kind, a place and a
+  function.
+  * **Kind**: `Throw` (a `throw` that starts a trace), `Call` (a call of a
+    function or fn value that may throw, at the call site, when the failure
+    passes through it), `Caught` (the `try` that catches it) and `Rethrow`
+    (`r ?: throw(_)` continuing the trace of `r` [error-trace-continue]).
+    Each is the arm of the named union `ErrorTraceElementKind`.
+  * **Place**: `module:line:col` of the throw, the call or the `try`, written
+    as a trap's place is [assert-trap]: a module is spelled with `/` between
+    its segments (`std/core/list:153:12`), the test annex of `config` is
+    `config/test`, and a node copied or stamped lands where a diagnostic for
+    it lands [node-origin]. A stamped test kind's own nodes land at the test
+    block's name, in the annex.
+  * **Function**: the full name [fn-unique] of the function that contains the
+    place. A lambda is `<function>.<lambda>`, and a test body is
+    `test "name"`.
+  * **A trace is bounded.** A trace of up to 64 elements is kept whole; a
+    longer one keeps the innermost 16 and the outermost 47 and counts the rest
+    in `omitted`; a chain of causes keeps the 16 newest and counts the rest in
+    `causes_omitted`.
+  * *The IR carries each site (`Hop`, on `Call`, `MemberCall`, `HandlerCall`, `OwnCall` and `Try`, and on `Throw`); no backend records an element yet.*
+* [error-trace-store] **Where the trace lives.** While a failure travels, it
+  is part of what travels (the `ControlFlow` payload on Rust, `salvo.Break` on
+  Kotlin) and nothing is cleared. After a `try` catches it, it is a hidden
+  field of the `Err` arm of std's `Result` (the compiler-known union a `try`
+  produces), and of no other type.
+  * **The field is not a value of the type.** Equality, hashing, ordering,
+    `when`, `is`, a pattern binding and interpolation do not see it:
+    `is Err e` binds the payload, and `"${r}"` prints `Err(x)`.
+  * **A trace is immutable and shared**: `copy` of a `Result` shares it, and
+    two throws that continue copies of one `Result` start separate traces over
+    the same shared tail.
+  * **Carried**: by `copy`, by a lent form of the `Result`, by a widening of
+    `Result<T, A>` to `Result<T, A | B>`, and by a std function that forwards an
+    `Err` it received. **Dropped**: by a `Result` built by hand (`Err(x)` has
+    none), by a conversion into the free union `Ok T | Err E` (a type of its
+    own with no field; the way back builds a trace-less `Err`) and by an
+    encoding [error-trace-wire].
+  * **The trace of a narrowed `Result`** is the value of its hidden field at
+    the moment its `Err` arm was selected. The narrowing binds it, and a
+    `cause = r` or a `?: throw(_)` in that arm reads that binding, never the
+    moved `r`, so the trace survives the payload being taken out of the
+    `Result`. A `Result` moved by anything else is the ordinary use of a moved
+    value.
+  * **A host function builds a `Result` with no trace**; the generated host
+    ABI carries the field.
+  * *The IR carries the narrowing's trace (`Narrow.trace`); no backend stores a trace yet.*
+* [error-trace-continue] **What is written decides which trace a `throw`
+  has.** `throw(m)` starts one, also in `is Err e { throw(e) }`, where `e` is
+  a plain payload. `r ?: throw(_)` continues the trace of `r` with a `Rethrow`
+  element: only a message that is exactly `_` continues. `r ?: throw(wrap(_))`
+  and `r ?: throw("while loading: ${_}")` start a trace, and `cause = r` keeps
+  the old path under the new message [error-trace-cause].
+  * **Without a trace to continue** (an `Err` built by hand), `r ?: throw(_)`
+    starts a trace: its first element is a `Throw` at that line.
+  * **The compiler's own rethrows always continue.** A test body's escaped
+    throw, which the harness fills in with a message [test-fail], continues the
+    outcome's trace under whatever text it gives.
+  * *The checker and the IR carry this rule (`Throw.origin`, `Throw.cause`, `Narrow.trace`); no backend records a trace yet.*
+* [error-trace-cause] **`throw(m, cause = r)` starts a trace whose cause is
+  the trace of `r`.** `cause` is a named argument of `throw` and of nothing
+  else; a positional second argument is `throw-cause:positional`.
+  * `r` is any `Result`, whatever its value type and error row, read without
+    consuming it; a value that is no `Result` is `throw-cause:not-result`. A
+    cause with no trace (an `Ok`, or an `Err` built by hand) adds no cause.
+  * A `Result` whose payload is linear is refused wherever a linear value is
+    live across a throw [throw-linear].
+  * **The cause is read where it is written.** In the `Err` arm that matched
+    `r`, `cause = r` reads the narrowing's binding [error-trace-store]. Any
+    other `cause` that names a place of locals and fields (`r`, `a.r`) reads
+    that place. A `cause` that is not such a place (a call, a `try`, an
+    indexed element `xs[i]`) is evaluated once into a compiler local, in the
+    written order of the arguments, and that local is read. Which narrowing a
+    `throw` reads is decided by place equality: `a.r` and `a.s` are two places.
+  * *The checker and the IR carry this rule (`Throw.origin`, `Throw.cause`, `Narrow.trace`); no backend records a trace yet.*
 
 ## Actors — effect handlers bound asynchronously (phase 5 — being built)
 

@@ -1972,7 +1972,7 @@ fn stamp_test<'w>(
     all.sort_by_key(|e| e.id);
     run.stamped = Some(Stamp {
         compfn: kind_name.clone(),
-        from: format!("test kind `{kind_name}`"),
+        from: Stamp::test_kind_from(&kind_name),
         at_type: t.name.clone(),
         site,
         expansions: all,

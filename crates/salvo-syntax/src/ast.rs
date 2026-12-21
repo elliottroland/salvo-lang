@@ -780,6 +780,16 @@ pub struct Stamp {
 }
 
 impl Stamp {
+    /// [test-kind] What `from` says for the run fn of a `test` block stamped from the kind `kind`.
+    pub fn test_kind_from(kind: &str) -> String {
+        format!("test kind `{kind}`")
+    }
+
+    /// [test-kind] Whether this is the stamp of a test block's run fn, the kind's own code.
+    pub fn is_test_run_fn(&self) -> bool {
+        self.from.starts_with("test kind `")
+    }
+
     /// [node-origin] The expansion `expn` (an id `Span::expn` carries).
     pub fn expansion(&self, expn: u32) -> Option<&ExpansionRecord> {
         self.expansions

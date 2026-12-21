@@ -377,7 +377,7 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                         (None, Some(name)) => HandlerMember::Own(name.clone()),
                         (_, None) => HandlerMember::Own("init".into()),
                     };
-                    let call = Expr { ty: Ty::none(), span: h.span, kind: ExprKind::HandlerCall { instance: Box::new(read(&handler_l, &handler_ty)), member: target, args } };
+                    let call = Expr { ty: Ty::none(), span: h.span, kind: ExprKind::HandlerCall { site: None, instance: Box::new(read(&handler_l, &handler_ty)), member: target, args } };
                     let unpack = Stmt::Unpack { id: NodeId(2 + vi as u32), locals, from: Place { root: msg_l.clone(), steps: Vec::new() }, from_ty: enum_ty.clone(), variant: vi };
                     arms.push(SwitchArm { test: ArmTest::Arm(vi), body: Block { stmts: vec![unpack, Stmt::Expr(call)], value: None, span: h.span } });
                 }
@@ -562,7 +562,7 @@ fn switch_over(
             continue;
         }
         let nar = fresh("__fwd_arm");
-        let narrow = Stmt::Narrow { id: id(), local: nar.clone(), ty: x.clone(), from: Place { root: subject.clone(), steps: Vec::new() }, from_ty: ty.clone(), because: Justification::Arm { switch: sw, arm: pos } };
+        let narrow = Stmt::Narrow { trace: None, id: id(), local: nar.clone(), ty: x.clone(), from: Place { root: subject.clone(), steps: Vec::new() }, from_ty: ty.clone(), because: Justification::Arm { switch: sw, arm: pos } };
         let inner = match x.strip_quals().union_form() {
             UnionForm::One(Ty::Named { name, .. }) => {
                 let k = arm_of(name).ok_or("`send` of a message that is not an arm of its union")?;

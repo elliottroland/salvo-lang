@@ -6632,7 +6632,25 @@ messages! {
     );
     /// `throw` with other than one argument.
     throw_argument_count = "throw:argument-count" (member: &dyn std::fmt::Display) => format!(
-        "`{member}` takes the throw message as its only argument"
+        "`{member}` takes the throw message, and the named argument `cause = result`"
+    );
+
+    // [throw-cause]
+    /// `throw(m, r)`: the cause is named.
+    throw_cause_positional = "throw-cause:positional" () => format!(
+        "`throw` takes the throw message as its only positional argument: name the cause, `throw(message, cause = result)`"
+    );
+    /// `cause = x` where `x` is no `Result`.
+    throw_cause_not_result = "throw-cause:not-result" (found: &dyn std::fmt::Display) => format!(
+        "`cause` takes a `Result`, whose trace the new failure keeps, and this is `{found}`"
+    );
+    /// `throw(m, other = x)`: `cause` is the only named argument.
+    throw_cause_unknown_argument = "throw-cause:unknown-argument" (name: &dyn std::fmt::Display) => format!(
+        "`throw` has no argument named `{name}`: the only named argument is `cause`"
+    );
+    /// `throw(m, cause = a, cause = b)`.
+    throw_cause_twice = "throw-cause:twice" () => format!(
+        "`cause` is given more than once"
     );
 
     // [throw-row]
@@ -7104,6 +7122,17 @@ messages! {
     /// The IR builder met an identifier the checker resolved to nothing.
     ir_build_unresolved_identifier = "ir-build:unresolved-identifier" (name: &dyn std::fmt::Display) => format!(
         "unresolved identifier `{name}`"
+    );
+
+    // [error-trace-cause]
+    /// The IR check found a throw reading the trace of a local no statement before it binds.
+    error_trace_cause_source_undeclared = "error-trace-cause:source-undeclared" (local: &dyn std::fmt::Display) => format!(
+        "the throw reads the trace of `{local}`, which nothing before it binds"
+    );
+
+    /// The IR check found a throw reading the trace of an indexed place, which names a different element at each read.
+    error_trace_cause_source_indexed = "error-trace-cause:source-indexed" (place: &dyn std::fmt::Display) => format!(
+        "the throw reads the trace of `{place}`, a place with an index in it: an indexed `cause` is bound to a local first"
     );
 
     // [ir-linear-check]

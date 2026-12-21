@@ -16,6 +16,7 @@ pub mod nodes;
 pub mod obligations;
 pub mod safe_nav;
 pub mod sig;
+pub mod trace;
 pub mod unions;
 pub mod walk;
 

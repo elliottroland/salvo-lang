@@ -249,6 +249,10 @@ fn copy_container(to: &mut Ty, from: &Ty) {
 }
 
 fn stmt(s: &mut Stmt, env: &mut HashMap<String, Ty>, lends: &Lends) {
+    // [error-trace-store] The trace a narrowing binds is a local of its own.
+    if let Stmt::Narrow { trace: Some(t), .. } = s {
+        env.insert(t.0.clone(), Ty::Trace);
+    }
     match s {
         Stmt::Loop { body, .. } => block(body, env, lends),
         Stmt::ForEach { local, ty, iterable, body, .. } => {
@@ -360,8 +364,10 @@ fn expr(e: &mut Expr, env: &mut HashMap<String, Ty>, lends: &Lends) {
             }
             block(body, env, lends);
         }
-        ExprKind::Try { body } | ExprKind::WaitFor { body, .. } => block(body, env, lends),
-        ExprKind::Throw { message } => expr(message, env, lends),
+        ExprKind::Try { body, .. } | ExprKind::WaitFor { body, .. } => block(body, env, lends),
+        // [error-trace-cause] A trace source is an index-free place (its steps hold no
+        // expression to fix), and a read of a `Result` or a trace records no borrow.
+        ExprKind::Throw { message, .. } => expr(message, env, lends),
         ExprKind::Assert { cond, message, .. } => {
             expr(cond, env, lends);
             if let Some(m) = message {

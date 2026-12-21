@@ -30,6 +30,126 @@ impl Local {
     }
 }
 
+/// [error-trace-element] The kind of one element of a trace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HopKind {
+    /// A `throw` that starts a trace.
+    Throw,
+    /// A call of a function or fn value that may throw.
+    Call,
+    /// The `try` that catches a failure.
+    Caught,
+    /// A `throw` that continues the trace of a `Result` [error-trace-continue].
+    Rethrow,
+}
+
+impl HopKind {
+    /// The word the element is printed with.
+    pub fn word(self) -> &'static str {
+        match self {
+            HopKind::Throw => "throw",
+            HopKind::Call => "call",
+            HopKind::Caught => "caught",
+            HopKind::Rethrow => "rethrow",
+        }
+    }
+}
+
+/// [error-trace-element] A place a failure is recorded at: the constant a backend
+/// emits as the element's text. `at` is `module:line:col` as a trap's place is
+/// [assert-trap]; `function` is the full name of the function holding the place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hop {
+    pub kind: HopKind,
+    pub at: String,
+    pub function: String,
+}
+
+impl Hop {
+    /// The element as one string, its three parts joined by U+001F.
+    pub fn text(&self) -> String {
+        format!("{}\u{1f}{}\u{1f}{}", self.kind.word(), self.at, self.function)
+    }
+}
+
+/// [error-trace-cause] Where a `Throw` reads the trace of a `Result` from. Never holds an
+/// expression: an indexed or computed `cause` is first bound to a compiler `Let`.
+#[derive(Clone)]
+pub enum TraceSource {
+    /// A local: the `Ty::Trace` a `Narrow` bound when the `Err` arm of the `Result` was selected
+    /// (the trace is read there, before the arm moves the payload out), or the compiler-made
+    /// local owning the `Result` a computed `cause` evaluated to.
+    Local(Local),
+    /// An index-free place of a `Result` (`r`, `a.r`), read where the throw is.
+    Place(Place),
+}
+
+impl TraceSource {
+    /// The place read: a local is the place of no steps.
+    pub fn place(&self) -> Place {
+        match self {
+            TraceSource::Local(l) => Place { root: l.clone(), steps: Vec::new() },
+            TraceSource::Place(p) => p.clone(),
+        }
+    }
+
+    /// The root local read.
+    pub fn root(&self) -> &Local {
+        match self {
+            TraceSource::Local(l) => l,
+            TraceSource::Place(p) => &p.root,
+        }
+    }
+
+    /// The source as the non-consuming read of its place a walker over reads visits (a trace
+    /// is read, never moved) [error-trace-cause].
+    pub fn read(&self, ty: Ty, span: Span) -> Expr {
+        Expr { ty, span, kind: ExprKind::Read { place: self.place(), consume: false, moved: false } }
+    }
+}
+
+impl ExprKind {
+    /// [error-trace-cause] The trace sources a `Throw` reads: its continued origin, then its
+    /// `cause`; none for any other node.
+    pub fn trace_sources(&self) -> Vec<&TraceSource> {
+        match self {
+            ExprKind::Throw { origin, cause, .. } => {
+                let mut out = Vec::new();
+                if let ThrowOrigin::Continue(s) = origin {
+                    out.push(s);
+                }
+                out.extend(cause.iter());
+                out
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// [`ExprKind::trace_sources`], to rewrite.
+    pub fn trace_sources_mut(&mut self) -> Vec<&mut TraceSource> {
+        match self {
+            ExprKind::Throw { origin, cause, .. } => {
+                let mut out = Vec::new();
+                if let ThrowOrigin::Continue(s) = origin {
+                    out.push(s);
+                }
+                out.extend(cause.iter_mut());
+                out
+            }
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// [error-trace-continue] Whose trace a `Throw` extends.
+#[derive(Clone)]
+pub enum ThrowOrigin {
+    /// A new trace: its first element is this throw.
+    Fresh,
+    /// `r ?: throw(_)`: the trace of `r`, with this throw added.
+    Continue(TraceSource),
+}
+
 /// A node id, unique within a fn body; what a `Narrow` names as its reason.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct NodeId(pub u32);
@@ -646,7 +766,11 @@ pub enum Stmt {
     /// another field of its root).
     Alias { id: NodeId, local: Local, ty: Ty, place: Place },
     /// [ir-narrow] a new local of the narrowed type, justified by a test.
-    Narrow { id: NodeId, local: Local, ty: Ty, from: Place, from_ty: Ty, because: Justification },
+    ///
+    /// [error-trace-store] `trace`: the local (of `Ty::Trace`) holding the hidden trace of the
+    /// `Result` at the moment its `Err` arm was selected, bound here ahead of the move of the
+    /// payload; set when a `Throw` in the narrowing's scope reads that trace.
+    Narrow { id: NodeId, local: Local, ty: Ty, from: Place, from_ty: Ty, because: Justification, trace: Option<Local> },
     /// [ir-retype] [qual-retype] `place ::= L` (`place = place :: L` with a
     /// drop or keep list): the place `from`, of type `from_ty`, holds a `ty`
     /// from here on (its storage view, `Mut` left on) and reads as `reads`;
@@ -682,7 +806,7 @@ impl Stmt {
     /// `Retype` that binds a new local (one that does not binds nothing).
     pub fn narrowing(&self) -> Option<(NodeId, &Local, &Ty, &Place, &Ty, &Justification)> {
         match self {
-            Stmt::Narrow { id, local, ty, from, from_ty, because } | Stmt::Retype { id, local: Some(local), ty, from, from_ty, because, .. } => Some((*id, local, ty, from, from_ty, because)),
+            Stmt::Narrow { id, local, ty, from, from_ty, because, .. } | Stmt::Retype { id, local: Some(local), ty, from, from_ty, because, .. } => Some((*id, local, ty, from, from_ty, because)),
             _ => None,
         }
     }
@@ -844,10 +968,14 @@ pub enum ExprKind {
     /// slots was bound to at the call, and from which arguments
     /// (`Checked::root_bindings`, links naming the body's locals by their IR
     /// names); empty for a callee that writes no slot.
-    Call { target: FnRef, type_args: Vec<Ty>, root_bindings: Vec<RootBinding>, args: Vec<Expr>, moved: bool },
+    ///
+    /// [error-trace-element] `site`: the place a failure the callee throws is recorded at, set
+    /// on a call of a callee that may throw (also on `MemberCall`, `OwnCall` and
+    /// `HandlerCall`), and on none else.
+    Call { target: FnRef, type_args: Vec<Ty>, root_bindings: Vec<RootBinding>, args: Vec<Expr>, moved: bool, site: Option<Hop> },
     /// A call of an interface member through an instance [effect-dispatch];
     /// `root_bindings` as for `Call`.
-    MemberCall { instance: Box<Expr>, member: MemberRef, type_args: Vec<Ty>, root_bindings: Vec<RootBinding>, args: Vec<Expr> },
+    MemberCall { instance: Box<Expr>, member: MemberRef, type_args: Vec<Ty>, root_bindings: Vec<RootBinding>, args: Vec<Expr>, site: Option<Hop> },
     /// [ir-op] the host's operator on basic types [type-basic]: arithmetic,
     /// logic, ordering and equality. An operator on any other type (`Str`
     /// included) is a `Call` of the `cmp`/`eq` it resolved to; an ordering
@@ -921,8 +1049,12 @@ pub enum ExprKind {
     Lambda { params: Vec<Param>, ret: Ty, body: Block, captures: Vec<Capture> },
     /// A fn used as a value.
     FnValue(FnRef),
-    Try { body: Block },
-    Throw { message: Box<Expr> },
+    /// [error-trace-element] `site`: where the `try` is, the `Caught` element.
+    Try { body: Block, site: Option<Hop> },
+    /// [error-trace-continue] [error-trace-cause] `origin`: whose trace this throw extends;
+    /// `cause`: the trace it starts under; `site`: the throw's own element (`Throw`, or
+    /// `Rethrow` when `origin` continues a trace).
+    Throw { message: Box<Expr>, origin: ThrowOrigin, cause: Option<TraceSource>, site: Option<Hop> },
     /// A conjunction of predicate-qualifier checks on a subject
     /// [qual-predicate]: calls to `qualifies` fns.
     /// [assert-trap] `at` is the Salvo location (`module:line:col`) the
@@ -956,11 +1088,11 @@ pub enum ExprKind {
     /// [handler-own-call] A call of one of the enclosing handler's own
     /// members, run inline in the current activation, by the name the
     /// handler's members are found by (as `SelfSend`'s).
-    OwnCall { member: String, args: Vec<Expr> },
+    OwnCall { member: String, args: Vec<Expr>, site: Option<Hop> },
     /// [actor-dispatch] A call of a member of a handler *instance* (not
     /// through a handle): a face's member, or one of the handler's own
     /// (`init`, a private `send fn`).
-    HandlerCall { instance: Box<Expr>, member: HandlerMember, args: Vec<Expr> },
+    HandlerCall { instance: Box<Expr>, member: HandlerMember, args: Vec<Expr>, site: Option<Hop> },
     /// A construct the builder does not lower yet: never emitted silently.
     Unsupported(String),
     /// [proj-query] [proj-assert] A `proj?` or `proj!`: flow-neutral (not a

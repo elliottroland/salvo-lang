@@ -45,7 +45,7 @@ pub fn arm_nodes_as_narrowings(program: &mut Program) {
             let (sid, nid) = (NodeId(fresh()), NodeId(fresh()));
             names += 1;
             let payload = Local(format!("__arm{names}"));
-            let narrow = Stmt::Narrow { id: nid, local: payload.clone(), ty: ty.clone(), from: place.clone(), from_ty: from_ty.clone(), because: Justification::Arm { switch: sid, arm: 0 } };
+            let narrow = Stmt::Narrow { trace: None, id: nid, local: payload.clone(), ty: ty.clone(), from: place.clone(), from_ty: from_ty.clone(), because: Justification::Arm { switch: sid, arm: 0 } };
             let hit = SwitchArm { test: ArmTest::Arm(arm), body: Block { stmts: vec![narrow], value: Some(Box::new(read(Place { root: payload, steps: Vec::new() }, &ty, consume, moved))), span } };
             let trap = Expr { ty: Ty::Never, span, kind: ExprKind::Unreachable { message: Some(Box::new(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Str(DEAD_ELSE.into()) })), at: String::new() } };
             let miss = SwitchArm { test: ArmTest::Else, body: Block { stmts: vec![Stmt::Expr(trap)], value: None, span } };

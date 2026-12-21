@@ -723,7 +723,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     blocks.borrow_mut().extend(otherwise.iter());
                 }
                 ExprKind::Switch { arms, .. } => blocks.borrow_mut().extend(arms.iter().map(|a| &a.body)),
-                ExprKind::Lambda { body, .. } | ExprKind::Try { body } | ExprKind::WaitFor { body, .. } => blocks.borrow_mut().push(body),
+                ExprKind::Lambda { body, .. } | ExprKind::Try { body, .. } | ExprKind::WaitFor { body, .. } => blocks.borrow_mut().push(body),
                 _ => {}
             },
         );

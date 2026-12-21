@@ -818,6 +818,8 @@ fn names_in<'b>(walk: impl FnOnce(&mut dyn FnMut(&'b Stmt), &mut dyn FnMut(&'b E
             out.insert(l.0.clone());
         }
         ExprKind::Lambda { captures, .. } => out.extend(captures.iter().map(|c| c.local.0.clone())),
+        // [error-trace-cause] The locals a throw reads the traces of are named, though no trace is emitted yet.
+        ExprKind::Throw { .. } => out.extend(e.kind.trace_sources().into_iter().map(|s| s.root().0.clone())),
         _ => {}
     });
     out.extend(fs_names);
@@ -886,7 +888,9 @@ pub(crate) fn walk_expr<'b>(e: &'b Expr, fs: &mut impl FnMut(&'b Stmt), fe: &mut
         ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::UnwrapArm { value, .. } | ExprKind::WrapArm { value, .. } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Spread { value } => sub(value),
         ExprKind::Handle { instance } => sub(instance),
         ExprKind::AddrInstance { addr } => sub(addr),
-        ExprKind::Throw { message } => sub(message),
+        // [error-trace-cause] The sources are places of locals, read through the `Throw` node `fe`
+        // is called with: they hold no expression to walk.
+        ExprKind::Throw { message, .. } => sub(message),
         ExprKind::Send { addr, args, .. } => {
             sub(addr);
             args.iter().for_each(&mut sub);
@@ -914,7 +918,7 @@ pub(crate) fn walk_expr<'b>(e: &'b Expr, fs: &mut impl FnMut(&'b Stmt), fe: &mut
                 walk_block(&a.body, fs, fe);
             }
         }
-        ExprKind::Lambda { body, .. } | ExprKind::Try { body } | ExprKind::WaitFor { body, .. } => walk_block(body, fs, fe),
+        ExprKind::Lambda { body, .. } | ExprKind::Try { body, .. } | ExprKind::WaitFor { body, .. } => walk_block(body, fs, fe),
         ExprKind::Spawn { handler, deps, pool, join, .. } => {
             sub(handler);
             deps.iter().for_each(&mut sub);
@@ -1847,7 +1851,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     tys.borrow_mut().extend(params.iter().map(|p| (p.local.0.clone(), p.ty.clone())));
                     blocks.borrow_mut().push(body);
                 }
-                ExprKind::Try { body } | ExprKind::WaitFor { body, .. } => blocks.borrow_mut().push(body),
+                ExprKind::Try { body, .. } | ExprKind::WaitFor { body, .. } => blocks.borrow_mut().push(body),
                 _ => {}
             },
         );
@@ -2888,7 +2892,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 new_args.push(a.clone());
             }
         }
-        (pre, Expr { ty: e.ty.clone(), span: e.span, kind: ExprKind::Call { target: FnRef::Decl(id.clone()), type_args: type_args.clone(), root_bindings: root_bindings.clone(), args: new_args, moved: false } })
+        (pre, Expr { ty: e.ty.clone(), span: e.span, kind: ExprKind::Call { site: None, target: FnRef::Decl(id.clone()), type_args: type_args.clone(), root_bindings: root_bindings.clone(), args: new_args, moved: false } })
     }
 
     fn annotatable(&self, t: &Ty) -> bool {
@@ -3960,7 +3964,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 format!("{inst}.{}({})", member_ident(&m.emitted_name), a.join(", "))
             }
             ExprKind::Op { op, args } => self.op(e, *op, args, indent),
-            ExprKind::HandlerCall { instance, member, args } => self.handler_call(instance, member, args, indent),
+            ExprKind::HandlerCall { instance, member, args, .. } => self.handler_call(instance, member, args, indent),
             ExprKind::Construct { fields } => self.construct(e, fields, indent),
             ExprKind::MakeUnion { arm, value, .. } => {
                 let spell = std::mem::take(&mut self.f.spell_enum_args);
@@ -4172,14 +4176,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::WaitFor { local, token_ty, body } => self.waitfor(local, token_ty, body, indent),
             ExprKind::SelfAddr => "self.__addr_.expect(\"an actor's own addr\")".to_string(),
             ExprKind::SelfSend { member, args } => self.self_send(member, args, indent),
-            ExprKind::OwnCall { member, args } => self.own_call(member, args, indent),
+            ExprKind::OwnCall { member, args, .. } => self.own_call(member, args, indent),
             ExprKind::AddrInstance { addr } => self.addr_instance(e, addr, indent),
-            ExprKind::Throw { message } => {
+            // [error-trace-element] `origin`, `cause` and `site` are the trace's: no trace is kept on
+            // this backend yet.
+            ExprKind::Throw { message, .. } => {
                 let mt = message.ty.clone();
                 let m = self.value(message, indent);
                 self.propagate(&m, &mt)
             }
-            ExprKind::Try { body } => {
+            ExprKind::Try { body, .. } => {
                 let label = format!("'try{}_", { self.f.tmp += 1; self.f.tmp });
                 self.f.tries.push((label.clone(), e.ty.clone()));
                 let arms: Vec<Ty> = e.ty.strip_quals().value_arms().into_iter().cloned().collect();
@@ -8024,7 +8030,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => (*ret).clone(),
             _ => (*ret).clone(),
         };
-        let call = Expr { ty: want, span: e.span, kind: ExprKind::Call { target: FnRef::Decl(id.clone()), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
+        let call = Expr { ty: want, span: e.span, kind: ExprKind::Call { site: None, target: FnRef::Decl(id.clone()), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
         // [rs-throw-controlflow] Into a slot that may throw, the forwarding
         // closure answers the callee's `ControlFlow`: a throw leaves the
         // closure (not the enclosing fn), and a value is `Continue`.
@@ -8579,7 +8585,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             Ty::Fn { ret, .. } => ret.as_ref().clone(),
                             _ => Ty::Unknown,
                         };
-                        let measure = Expr { ty: ret, span: e.span, kind: ExprKind::Call { target: m.clone(), type_args: Vec::new(), root_bindings: Vec::new(), args: vec![args[1].clone()], moved: false } };
+                        let measure = Expr { ty: ret, span: e.span, kind: ExprKind::Call { site: None, target: m.clone(), type_args: Vec::new(), root_bindings: Vec::new(), args: vec![args[1].clone()], moved: false } };
                         let i = self.value(&args[0], indent);
                         let n = self.call(&measure, m, &[], &[args[1].clone()], indent);
                         return format!("{{ let __ix_: i32 = {i}; __ix_ >= 0 && __ix_ < {n} }}");
@@ -8596,7 +8602,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if is_view_disjoint {
                 if let ExprKind::FnValue(t @ FnRef::Decl(d)) = &args[2].kind {
                     if self.s.fn_decl(d).is_some_and(|f| f.params.iter().any(|p| self.s.view_of(&p.ty).is_some())) {
-                        let inner = Expr { ty: e.ty.clone(), span: e.span, kind: ExprKind::Call { target: t.clone(), type_args: Vec::new(), root_bindings: Vec::new(), args: vec![args[1].clone(), args[0].clone()], moved: false } };
+                        let inner = Expr { ty: e.ty.clone(), span: e.span, kind: ExprKind::Call { site: None, target: t.clone(), type_args: Vec::new(), root_bindings: Vec::new(), args: vec![args[1].clone(), args[0].clone()], moved: false } };
                         return self.call(&inner, t, &[], &[args[1].clone(), args[0].clone()], indent);
                     }
                 }
@@ -9515,7 +9521,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // value is then wrapped into it, and a copy of the wrap alone
             // leaves rustc nothing to name the union's other arms by.
             if matches!(args[0].kind, ExprKind::Branch { .. } | ExprKind::Switch { .. }) && !matches!(args[0].ty.flat_union_form(), UnionForm::Arms(_)) {
-                let wrap = |v: Expr| Expr { ty: e.ty.clone(), span: v.span, kind: ExprKind::Call { target: FnRef::Decl(id.clone()), type_args: type_args.to_vec(), root_bindings: Vec::new(), args: vec![v], moved: false } };
+                let wrap = |v: Expr| Expr { ty: e.ty.clone(), span: v.span, kind: ExprKind::Call { site: None, target: FnRef::Decl(id.clone()), type_args: type_args.to_vec(), root_bindings: Vec::new(), args: vec![v], moved: false } };
                 if let Some(pushed) = copy_into_tails(&args[0], &wrap, &e.ty) {
                     return self.raw(&pushed, indent);
                 }

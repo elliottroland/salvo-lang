@@ -203,6 +203,39 @@ including the throw path. It was removed because linearity is what *checks*
 the obligation, so a construct that discharged it out of sight was a partial
 solution to a problem already solved.
 
+## Where a failure came from
+
+### What starts, continues and chains a trace
+
+**What is written decides.** A `throw` starts a new trace unless it is told to
+continue or chain one.
+
+- `throw(m)` starts a trace. That includes `is Err e { throw(e) }`: the
+  payload `e` is a plain value, and the `throw` does not look for where it came
+  from.
+- `r ?: throw(_)` **continues** the trace of `r`: the new trace is `r`'s with
+  a `Rethrow` element added. When `r` has no trace (a `Result` written by hand,
+  `Err "x"`), there is nothing to continue and the `throw` starts one.
+- A message that is more than `_` starts a trace, even when it mentions `_`:
+  `r ?: throw("while loading: ${_}")` and `r ?: throw(wrap(_))` are new throws.
+  To keep the old path under a new message, name `r` with `cause`.
+- `throw(m, cause = r)` starts a trace whose **cause** is the trace of `r`.
+
+`cause` is a named argument of `throw` and nothing else: `throw(m, r)` and a
+`cause` anywhere but a `throw` are errors. It takes any `Result`, whatever its
+value type and error row, and reads it without consuming it, so the same
+`Result` may be the cause of several throws and stays usable where it was. A
+value that is not a `Result` (`cause = "text"`) is an error. A `Result`
+whose payload is linear cannot be a cause while that payload is live across the `throw`, as
+no linear value can ([Linear values and throws](#linear-values-and-throws)).
+
+The compiler cannot see where `pretty_err(str, err)` came from, so a plain
+`throw` after catching a failure starts a trace of its own with one element;
+`cause = result` is how the earlier path is kept. When the throw is inside the
+`Err` arm that matched `result`, `cause = result` still reads the trace
+`result` carried: matching on `Err` binds the payload and leaves the trace
+alone.
+
 ## How the backends implement it
 
 Both backends implement throwing without colouring any function the author

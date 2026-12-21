@@ -2096,7 +2096,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             ExprKind::Call { target, type_args, args, .. } => self.call(e, target, type_args, args, indent),
             // [actor-dispatch] A member of a handler instance, called directly.
-            ExprKind::HandlerCall { instance, member, args } => {
+            ExprKind::HandlerCall { instance, member, args, .. } => {
                 let mut inst = self.expr(instance, indent);
                 let name = match member {
                     salvo_core::ir::HandlerMember::Face(m) => {
@@ -2419,7 +2419,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                                 .zip(&params)
                                 .map(|(n, t)| Expr { ty: t.clone(), span: e.span, kind: ExprKind::Read { place: Place { root: Local(n.clone()), steps: Vec::new() }, consume: false, moved: false } })
                                 .collect();
-                            let call = Expr { ty: ret, span: e.span, kind: ExprKind::Call { target: FnRef::Decl(id.clone()), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
+                            let call = Expr { ty: ret, span: e.span, kind: ExprKind::Call { site: None, target: FnRef::Decl(id.clone()), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
                             let body = self.expr(&call, indent);
                             return format!("{{ {} -> {body} }}", names.join(", "));
                         }
@@ -2447,8 +2447,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 FnRef::Local(l) => kt_local(l),
             },
-            ExprKind::Try { body } => self.try_expr(e, body, indent),
-            ExprKind::Throw { message } => {
+            ExprKind::Try { body, .. } => self.try_expr(e, body, indent),
+            // [error-trace-element] `origin`, `cause` and `site` are the trace's: no trace is kept on
+            // this backend yet.
+            ExprKind::Throw { message, .. } => {
                 // [kt-throw-return] To the innermost `try`, or out of the fn.
                 let m = self.expr(message, indent);
                 self.propagate(&m, &message.ty, None)
@@ -2521,7 +2523,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
             ExprKind::SelfSend { member, args } => self.self_send(member, args, indent),
-            ExprKind::OwnCall { member, args } => self.own_call(member, args, indent),
+            ExprKind::OwnCall { member, args, .. } => self.own_call(member, args, indent),
             ExprKind::Unsupported(what) => {
                 self.error(messages::kt_ir_unsupported_node(&what));
                 "kotlin.TODO()".to_string()
@@ -4015,7 +4017,7 @@ fn assigned_locals(b: &Block) -> HashSet<Local> {
                     block(&a.body, out);
                 }
             }
-            ExprKind::Lambda { body, .. } | ExprKind::Try { body } | ExprKind::WaitFor { body, .. } => block(body, out),
+            ExprKind::Lambda { body, .. } | ExprKind::Try { body, .. } | ExprKind::WaitFor { body, .. } => block(body, out),
             ExprKind::Call { args, .. } | ExprKind::Op { args, .. } | ExprKind::Tuple(args) | ExprKind::List(args) | ExprKind::Array(args) | ExprKind::Concat(args) => {
                 for a in args {
                     expr(a, out);
