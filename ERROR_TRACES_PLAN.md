@@ -1,10 +1,25 @@
 # Error traces: build plan
 
-The plan for building the decisions of ERROR_TRACES.md section 0 (user, 2026-12-17). It follows AGENTS.md, "Large changes: plan, review, then build". Written 2026-12-20 against main at da4962c85, with the naming build at P8c landed and P9, P10 not yet done. **Status: revised after review rounds 1 and 2 (see notes/ERROR_TRACES-plan-review.md); the user answered section 0's questions on 2026-12-20 (`notes/ET-answers.md`) and Hard stop 0 passed that day; the answers are applied below.** The work runs on `main`: no project branch, no final merge. Internal compiler names (the IR type `Hop` of a recorded site, the Rust constants `HOP`, `HOP_CALL`, `HOP_CAUGHT`, the runtime node field `hop`) keep the old word; the std type, its field and its prose say "element". Nothing in this file changes the compiler. **The build starts after the naming merge** (the naming build done and retired, COMPLETED.md "The naming rework"; `main` clean); every Salvo example below is written in the naming build's syntax (`import std/throw/`, `Type.fn`, `self.k`, module paths with `/`, unique full names).
+The plan for building the decisions of ERROR_TRACES.md section 0 (user, 2026-12-17). It follows AGENTS.md, "Large changes: plan, review, then build". Written 2026-12-20 against main at da4962c85, with the naming build at P8c landed and P9, P10 not yet done. **Status: Hard stops 0b and 1 passed (2026-12-20); the revisions they brought are in section 0a, which wins over the older text below where they differ. Revised after review rounds 1 and 2 (see notes/ERROR_TRACES-plan-review.md); the user answered section 0's questions on 2026-12-20 (`notes/ET-answers.md`) and Hard stop 0 passed that day; the answers are applied below.** The work runs on `main`: no project branch, no final merge. Internal compiler names (the IR type `Hop` of a recorded site, the Rust constants `HOP`, `HOP_CALL`, `HOP_CAUGHT`, the runtime node field `hop`) keep the old word; the std type, its field and its prose say "element". Nothing in this file changes the compiler. **The build starts after the naming merge** (the naming build done and retired, COMPLETED.md "The naming rework"; `main` clean); every Salvo example below is written in the naming build's syntax (`import std/throw/`, `Type.fn`, `self.k`, module paths with `/`, unique full names).
 
 Evidence marks: **run** (a scratch program with `target/debug/salvo` on 2026-12-20, deleted afterwards), **grep** (read in the tree today), **spec** (read in docs or specs), **unverified**. The binary in `target/` may predate the naming syntax, so scratch programs were written in the syntax it accepts; they check lowering, not spelling.
 
 ## 0. Resume here / Summary for approval
+
+### 0a. Revisions after Hard stops 0b and 1 (user, 2026-12-20; they win over the text below)
+
+**Hard stops 0b and 1 passed on 2026-12-20.** D0's docs were read (feedback applied, below) and E0's numbers were read; Q-F is answered. The text below still says `ControlFlow`, `Break`, `Continue`, `elided` and `…` in places; read them as follows.
+
+- **Q-F: the value class.** A throwing function on Kotlin returns `salvo.Try<T, M>`: an `@JvmInline value class` over one `Any?` (success holds the value itself, failure holds a `salvo.Thrown<M>` marker with the message and the trace), written in this order (success type first, as Salvo's `Result<T, E>`). The emitter has a **forwarding rule**: where a call's result is returned unchanged and the caller's `T` and `M` match, the callee's `Try` is forwarded as is (no unwrap, no rewrap). Primitive-specialised returns (`ContinueInt` style) are deferred; ROADMAP records them for a hot primitive-returning throwing loop. The no-inlining row of E0 is a worst case, not a veto. Host `.kt` files that touch throws use non-mangled helpers (an extension function on a value class gets a mangled name). Everywhere this plan says Kotlin `salvo.ControlFlow`, `Continue`, `Break` read `salvo.Try`, the success value, and `salvo.Thrown`; Rust keeps `ControlFlow<Thrown<M>, T>`.
+- **Names.** `Try` and `Thrown<M>` (a message plus its trace) are the carrier names on both backends: Kotlin's failure marker, Rust's `Break` payload.
+- **E0's findings that change the plan.**
+  1. *Harness elements land in the user's annex* (`k/test`, at the test block's name), not in `std/test/kinds`. T1 marks (`site: None`, or a marked site) the nodes copied from a stamped test kind (`origin::stamp_of` knows) so the harness's own call and `try` record no element; **T4 drops its "drop the harness's elements by module" step**, since nothing is recorded for them. T1's acceptance names it: a stamped body's sites; T4's CLI tests show no harness element.
+  2. *Trap places already print `/`* (`std/core/list:153:12`, `k/test:3:12`). T2's Q-B work is to pin it with a test, not to change `trap_location`.
+  3. *A throw inside a non-inline lambda* returns that lambda's own `Try`; kotlinc refuses `return@try`, `break` and `continue` across a non-inline lambda, which matches Salvo (the same on Rust closures). `kotlin_returns.sv` covers it.
+  4. *`Thrown<M>` on Rust:* a throwing function's `ControlFlow` grows by 8 bytes when `T` is smaller than the message and not at all when `T` is a `Result`, a list or a larger value; only an `Int` message with a small `T` grows by 16 (E0 item 6). T2 reports the largest example before and after.
+  5. *The remote-proxy wire test:* a `Result` keeps its trace through a local send even on a protocol with a wire form (both backends, E0 item 5); only encoding for a remote proxy drops it. T2's `wire_drop.sv` must use a remote proxy (the network area's memtransport cases), and `[error-trace-wire]` says so.
+  6. *Measured costs.* Std's Kotlin bytecode grows 0.06% (K1) to 0.14% (T3) (std throws in 7 places); a user throwing call site grows by about 107 bytes with the value class; the 15% veto is not approached.
+- **D0 feedback (Hard stop 0b), applied to the docs and binding on the code.** (1) A trace of up to 64 elements prints whole; a longer one keeps 16 innermost and 47 outermost and prints a line `... N elements ...` (`... 1 element ...`) where it was cut. (2) `caused by:` is flush left. (3) No user-visible word "elided" and ASCII only in every printed text: a cut cause chain ends `... N causes ...` (`... 1 cause ...`); the fields are `omitted` and `causes_omitted` (the plan's `elided`, `causes_elided`). (4) `?: throw(_)` on a hand-built `Err` starts a trace with a `Throw` element. (5) Element places: Call at the callee's start, Caught at `try`, Throw at `throw`.
 
 ### What gets built
 
@@ -153,7 +168,7 @@ send(worker, Report(r))        // worker prints ErrorTrace.from(msg.r):
 
 **Recommendation (a).** The text of `ErrorTrace.from` on a received `Result` then depends on the protocol (wire form or not): say so in Throwing.md. Whether Kotlin's in-process send moves the value is checked in E0 item 5, which needs no compiler code (a scratch actor program in `tmp/`), so it **runs before Hard stop 0b** and D0's Q-E text is written from its result (`notes/ET-E0.md`); if it copies through a codec, Q-E reopens at Hard stop 0, before D0 is read.
 
-**Answered (Q-F): (a), sealed `ControlFlow`, with the veto at more than 3× slower on the 10^8 throwing-call loop or more than 15% Kotlin bytecode growth for std (the user does not mind growth).**
+**Answered (Q-F), final at Hard stop 1 (2026-12-20): the value class `salvo.Try<T, M>` (section 0a); the sealed `ControlFlow` below was the first answer and E0 measured it past the 3× veto on the realistic row (5.4×), the value class at 2.3× (Int) and 1.0× to 1.5× (reference returns). Primitive specialisation deferred.** The text below is the question as first asked.
 
 **Q-F. The Kotlin encoding of a returned result.** For `fn load(p: Str) [Throw<Str>] -> Int`:
 
@@ -238,8 +253,8 @@ fn e() [Throw<Str>] -> Int { let r = try { b() }; return r ?: throw("ctx: ${_}",
 ### Hard stops
 
 0. **Passed 2026-12-20.** The user settled Q-A, Q-B, Q-C, Q-D, Q-E, Q-G, Q-H, Q-I, Q-J (the section 0 list above; Q-F waits for E0's numbers). Answers are recorded in `notes/ET-answers.md` and as edits to this file. Every package's entry names this stop.
-0b. After D0 (and E0 item 5, which has already answered Q-E): the user reads Throwing.md, Testing.md, the `[error-trace*]` rules and the std doc stubs as the specification the code will be built to.
-1. After E0: the numbers, Q-F settled (and Q-E if E0 refutes it).
+0b. **Passed 2026-12-20**, feedback applied (section 0a). After D0 (and E0 item 5, which has already answered Q-E): the user reads Throwing.md, Testing.md, the `[error-trace*]` rules and the std doc stubs as the specification the code will be built to.
+1. **Passed 2026-12-20.** After E0: the numbers; Q-F settled as the value class; Q-E not refuted.
 2. After T3: both backends print identical traces; the format on real failures (Q-A) re-read by the user.
 3. After T5, before the plan retires (there is no merge: the work is on `main`).
 
@@ -379,7 +394,9 @@ Entry: naming merged; Hard stop 0 settled. Parallel with D0. Code: scratch progr
 6. **`Thrown<M>` size** on `Break` (section 4): the three `size_of` numbers, with a `Trace` of one pointer.
 Entry: Hard stop 0 settled. Gate: the numbers exist. **Hard stop 1.**
 
-### K1. Kotlin returns `ControlFlow`
+### K1. Kotlin returns `Try`
+
+(Read `ControlFlow<M, T>` in this section as `salvo.Try<T, M>` with the failure marker `salvo.Thrown<M>`; section 0a.)
 
 Entry: Hard stop 0 settled; E0 and Q-F settled (Hard stop 1). Parallel with T1 (separate worktree).
 Code: `runtime/controlflow.kt` replaces `throwsignal.kt` (`generate_throw_file` renamed); `ir_emit/mod.rs`: fn and fn-type return types (781, `free.rs:40`) wrap `ControlFlow<M, T>` where `throws` is set (`ir_fn.throws`, `fn_type_throws`), `Throw` becomes `return Break(conv)` (a `return` inside `try`: `return@label`), calls, member calls, handler calls and own calls of a throwing callee get the `when` of §4, `try_expr` becomes the labelled `run`, the message is converted into the landing row with the existing union conversion (the Rust `into_union` role); `signal_of`, `signal_tag`, `arm_tags_distinct` (for throws), the re-tag wrapper and `kt-throw-generic:*` are deleted; a generic callee's row is substituted at the call as Rust does (`body.rs:9475`); fn values (`FnValue`, `::name` references) carry the wrapped return type; `[kt-exit-finally]` releases keep their `finally`. The Kotlin `Throw` arm is matched with `..` by K1 and by T1 (T1 adds fields to it; K1 does not name them), so the two lanes do not conflict. `crates/salvo-cli/tests/run/types/runtime_names.sv` declares a user `struct ThrowSignal` to check name clashes with the runtime file: K1 retargets it to the new runtime names (`ControlFlow`, `Break`, `Continue`).
@@ -484,9 +501,9 @@ D0 and E0 run in parallel. K1 and T1 are parallel lanes (different crates: the K
 
 | Package | Status | Commit | Notes |
 |---|---|---|---|
-| D0 | not started | | Hard stop 0 passed; uncommitted by design |
-| E0 | not started | | naming merged, Hard stop 0 passed |
-| K1 | not started | | |
+| D0 | done, uncommitted by design | | Hard stop 0b passed 2026-12-20 |
+| E0 | done | | Hard stop 1 passed 2026-12-20; notes/ET-E0.md |
+| K1 | in progress (2026-12-21) | | value class `Try<T, M>`, section 0a |
 | T1 | not started | | |
 | T2 | not started | | |
 | T3 | not started | | |
