@@ -3,7 +3,8 @@
 //
 // The union wrappers keep the names `Union2`, `Union3`, … so host code can
 // write them; the emitted code names them (and every other runtime type) by
-// a qualified path, so a program's type of the same name is a different one.
+// a qualified path, so a program's type of the same name is a different one
+// (`Try` and `Thrown` are what a throwing function answers).
 // `salvo_ix` is spelled `salvoIx` in Kotlin, the runtime's index check, which
 // a subscript calls as `salvo.salvoIx`; a handler's state named `salvo` is
 // not the package the emitted code qualifies through.
@@ -17,7 +18,8 @@ struct Union2Codec { name: Str }
 struct WireCodec { name: Str }
 struct SalvoBytes { size: Int }
 struct Tuple4 { first: Int }
-struct ThrowSignal { why: Str }
+struct Try { why: Str }
+struct Thrown { message: Str }
 
 struct Circle { r: Int }
 struct Square { side: Int }
@@ -79,8 +81,9 @@ fn main() [use] -> None {
     let c = Union2Codec { name: "codec" }
     let b = SalvoBytes { size: 7 }
     let t = Tuple4 { first: 4 }
-    let s = ThrowSignal { why: "own" }
-    println("${u.a + u.b} ${w.name} ${c.name} ${b.size} ${t.first} ${s.why}")
+    let s = Try { why: "own" }
+    let th = Thrown { message: "mine" }
+    println("${u.a + u.b} ${w.name} ${c.name} ${b.size} ${t.first} ${s.why} ${th.message}")
     println(describe(pick(3)))
     println(describe(pick(0)))
     let k = shape(-2)
@@ -114,7 +117,7 @@ fn main() [use] -> None {
 type IntOrStr = Int | Str
 type CircleOrSquare = Circle | Square
 //= stdout
-//= 3 mine codec 7 4 own
+//= 3 mine codec 7 4 own mine
 //= int 3
 //= str none
 //= square 2

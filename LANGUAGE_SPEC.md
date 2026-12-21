@@ -13209,8 +13209,8 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
   * **A propagated throw is a rebuild site**, like a `return` [free-widen]: a member
     thrown through a frame declaring a wider row is rebuilt into that row's member
     order at the propagation (Rust: `into_union` at `propagate`, the callee's row
-    substituted at the call's type arguments; Kotlin's signal is classified at the
-    `catch` by the member's tag, [kt-throw-tag]). A `try` collects the members of every
+    substituted at the call's type arguments; Kotlin: `into_row` at the call, the same
+    substitution, [kt-throw-return]). A `try` collects the members of every
     site's row (`check_try`); a lambda that throws several members infers their free
     union.
   * **A tag or some arms of a named union are thrown as the union** (N10b): `throw(Bad 1)`

@@ -50,7 +50,7 @@ pub fn platform_skeletons_ir(program: &Program) -> Result<Vec<EmittedFile>, Vec<
         resolver,
         used_sets: Default::default(),
         tuple_sizes: BTreeSet::new(),
-        needs_throw: false,
+        needs_throw: std::cell::Cell::new(false),
         needs_compare: false,
         needs_index: false,
         needs_bytes: false,

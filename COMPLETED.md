@@ -170,6 +170,31 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2027-03 — Error traces K1: Kotlin returns a `salvo.Try` from a throwing function ([kt-throw-return])
+
+First built package of the error-traces plan (ERROR_TRACES_PLAN.md, section 0a). No trace yet; nothing a user can observe changed except that a throw no longer unwinds the JVM stack.
+
+**What it is.** `fn f(..) [Throw<M>] -> T` is `fun f(..): salvo.Try<T, M>` on Kotlin; a fn type with `Throw<M>` answers the same. `salvo.Try<T, M>` is a `@JvmInline value class` over one `Any?` (`runtime/try.kt`, emitted as `try.kt`): the value on success, a `salvo.Thrown<M>` marker (the message) on failure. `throw(m)` is `return salvo.Try(salvo.Thrown(m))`, or `return@__tryN_ Err(m)` inside a `try`. A throwing call is `salvo.orReturn(call) { __m_ -> <propagate> }`, an inline fn whose lambda returns from the caller; the message is placed into the landing row by `into_row` (the Kotlin role of Rust's `into_union`). A `try` is `kotlin.run<Outcome> __tryN_@{ … }`; `break`, `continue` and `return` in its body leave the loop or fn around it. A call that is the whole of a `return` is forwarded (the callee's `Try` as it is) when the callee throws the caller's message type and answers the caller's result type. A throw in a non-inline lambda returns that lambda's own `Try`, and a lambda or fn value filling a throwing slot (a call argument, a `let` with a written type, a `return`) answers the slot's `Try` whether or not it throws (`slot_expr`); a fn-typed local of unrecorded type (a handler's constructor parameter and state are recorded per handler) is refused rather than called plainly.
+
+**Deleted:** `ThrowSignal` and `throwsignal.kt`, the message tags (`signal_tag`, `arm_tags_distinct`, `signal_of`), the re-tag wrapper, and the three `kt-throw-generic:*` refusals. Their run cases are in `run/throwing/kotlin_returns.sv` (`Throw<List<E>>` thrown and caught, a generic throwing fn passed as a value, a generic row at three bindings with a widening conversion); the one refusal kept in spirit, a call whose type arguments the IR does not hold, is the generic `kt-ir-unsupported-node` that Rust uses too.
+
+**Other changes.** `runtime_names.sv` declares `Try` and `Thrown` structs (name clashes with the runtime); the checked-in Kotlin of `examples/cli` and `examples/throw-and-release` regenerated; Throwing.md's "How the backends implement it" and `[kt-throw-return]` in BACKEND_SPEC.kotlin.md (replacing `[kt-throw-signal]`, `[kt-throw-tag]`, `[kt-throw-generic]`).
+
+**Found, not fixed (Rust, ROADMAP 0de):** a `break` or `continue` inside a `try` body fails rustc (E0695, the `try` is a labelled block). The case is `run/throwing/kotlin_returns.sv#break_and_continue_inside_a_try`, marked `BACKENDS: kotlin`.
+
+**Numbers (E0's loop on the real generated code, `loop -> mid -> step`, 10^8 iterations, ns per iteration, medians of three; load average 4 to 12).** The baseline is the same generated file edited back to the exception shape. Both versions build a `Result` per iteration for the `try`, so the figures are the whole program's loop, not the bare calls of E0's table.
+
+| JIT | failures | `mid` unwraps | `mid` forwards |
+|---|---|---|---|
+| on | none | 0.92 exception, 0.86 Try (0.9x) | 1.41, 1.43 (1.0x) |
+| on | 1 in 1000 | 2.85, 2.47 (0.9x) | 2.83, 2.29 (0.8x) |
+| `-XX:-Inline` | none | 11.8, 41.3 (3.5x) | 11.5, 20.2 (1.8x) |
+| `-XX:-Inline` | 1 in 1000 | 11.3, 39.9 (3.5x) | 11.7, 27.6 (2.4x) |
+
+Young collections at 64 MB young for the 1-in-1000 loop: 59 (exception) and 30 (Try). The forwarding rule halves the no-inlining cost (3.5x to 1.8x to 2.4x); with the JIT on the value class costs nothing measurable here. The no-inlining row is the worst case the user accepted at Hard stop 1.
+
+**Tests.** `cargo nextest run` warm, `--test-threads 4`: 1098 passed, 513 s at a load average of 4 to 12 (new programs are run data, so the count is unchanged: `run/throwing/kotlin_returns.sv` has 14 programs, `emit/throwing/throw.sv` 5 new cases); the 175 std tests pass on both backends; `modules/aws/check.sh`, `salvo analyze` in `lib/`, `salvo docs` and `tools/check-doc-examples.py --code-unchanged` pass.
+
 ### 2027-01-04 — The naming rework: module paths with `/`, unique full names, constructors, namespaces, no `@` (naming P0–P10) ([path-slash] [name-recv-qual] [fn-reach] [fn-unique] [fn-dotted-head] [ctor-fn] [ctor-sugar] [ctor-names] [name-kind] [body-member] [handler-member-ns] [handler-own-call] [handler-dep-name] [mod-import-module] [dump-spelling] [lsp-completion])
 
 The design record is "Design record: naming" below (NAMING.md, NAMING_PLAN.md and NAMING_STD_TABLE.md, retired with the migration tool; the per-package entries of P2 to P9 are folded in here).

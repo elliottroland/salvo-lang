@@ -432,7 +432,7 @@ Conventions:
   without the `_`, since host code may name it and it is deterministic.
 * [kt-runtime-qualified] **Emitted code names the runtime by its package**:
   every type, object and fn of the `salvo` package — the codecs, the tuple classes `salvo.Tuple4`, `salvo.WireCodec` and the
-  other codecs, `salvo.SalvoBytes`, `salvo.ThrowSignal`, `salvo.salvoIx`,
+  other codecs, `salvo.SalvoBytes`, `salvo.Try`, `salvo.Thrown`, `salvo.salvoIx`,
   the scheduler's `salvo.SalvoSched` — is written `salvo.X`, and no emitted
   file has `import salvo.*`. A declaration in the file's package beats a
   star import in Kotlin, so with the import a program's own `WireCodec`
@@ -909,85 +909,58 @@ Conventions:
     `render(p, fun(__m0_: Point): String { return fmt.toStr(__m0_) })`, the
     instance being the effect parameter or a `use`'s `__handle__N_`. Nothing
     Kotlin-specific was needed.
-* [throw] [kt-throw-signal] The JVM's unwinding *is* the propagation, so
-  throwing needs no return-shape change and no colouring: `throw(m)` throws
-  a generated `salvo.ThrowSignal`, an intermediate frame does nothing at
-  all, and `try` catches. `Throw` is never a handler parameter, and the
-  effect declaration emits no interface (it has no handlers).
-  * The signal is `class ThrowSignal(val payload: Any?, val tag: String) :
-    RuntimeException(null, null, false, false)` — no stack trace, no
-    suppression bookkeeping: it is a control transfer, not an error. It is
-    generated once per program into `throwsignal.kt` (package `salvo`), like the
-    union wrappers.
-  * A file that throws therefore **imports `salvo.*`**, the same way a file
-    using a union wrapper does. Nothing exercised this
-    until `std/test`'s assertions (2026-09-23): every throwing module before
-    them also used a union, which supplied the import by accident, so a
-    module that only throws emitted an unresolved `ThrowSignal`.
-  * `try { ... }` is Kotlin's own `try`/`catch`, which is an **expression**,
-    so the outcome falls out of it: the body's tail wrapped in the `Ok` arm,
-    or the caught payload wrapped in the `Err` arm. Catching the
-    innermost signal *is* [throw-try-innermost].
+* [throw] [kt-throw-return] A throwing fn **returns its outcome**, as Rust's does
+  [rs-throw-controlflow]: `fn f(..) [Throw<M>] -> T` is `fun f(..): salvo.Try<T, M>`, a
+  `None` result is `salvo.Try<Unit, M>`, and a fn type with `Throw<M>` answers the same
+  (`(Int) -> salvo.Try<Int, M>`). `Throw` is never a handler parameter, and the effect
+  declaration emits no interface (it has no handlers). Nothing is thrown as an exception: a
+  throw that is not caught by a `try` is a return value, and traps stay `AssertionError`s.
+  * **`salvo.Try<T, M>`** is a `@JvmInline value class` over one `Any?` (`runtime/try.kt`,
+    emitted once per program as `try.kt`, package `salvo`, with `salvo.Thrown<M>`): the value
+    itself on success, a `salvo.Thrown` marker holding the message on failure. A success
+    allocates nothing and a reference value is not boxed; a primitive `T` is boxed through
+    the `Any?` (a primitive-specialised answer is a later optimisation, ROADMAP). Neither is
+    ever a Salvo value, so `value is Thrown<*>` tells them apart. The marker carries the
+    message only; the error traces build adds the trace.
+  * `throw(m)` is `return salvo.Try(salvo.Thrown(m))`, or `return@__tryN_ <Err of m>` inside a
+    `try`. A call of a throwing callee (a named fn, a fn-typed local, a lambda parameter) is
+    `salvo.orReturn(call) { __m_ -> <propagate> }`, an inline fn whose lambda leaves the caller
+    (a non-local `return`): the value of the call on success, and on failure the message
+    placed into the landing row (`into_row`, the role of Rust's `into_union`: an arm of the
+    row's union by its member declaration or its type, a sub-union rewrapped) and returned, or
+    left to the innermost `try`. The expression keeps its place in the evaluation order, so no
+    hoist is needed.
+  * **Forwarding.** A call that is the whole of a `return` (or of a body's value), with no type
+    arguments, whose callee throws the caller's message type and answers the caller's result
+    type, is returned as it is: `return salvo.main.leaf(n)`, no unwrapping and no new `Try`.
+    Any other call unwraps and wraps again.
+  * `try { … }` is `kotlin.run<Outcome> __tryN_@{ … }`: the body's tail is the `Ok` arm, a throw
+    in it is `return@__tryN_ Err(message)`, and a throw in a nested `try` leaves that one, the
+    innermost [throw-try-innermost]. `break`, `continue` and `return` in the body leave the loop
+    or the fn around the `run`, as `finally` blocks run on all of them [kt-exit-finally] (kotlinc
+    allows non-local `break` and `continue` through an inline lambda; it refuses `return@label`,
+    `break` and `continue` across a non-inline one).
+  * **A lambda answers its own `Try`**: a throw in a non-inline lambda leaves that lambda,
+    never the `try` it is written inside, as on Rust's closures. A lambda whose slot has
+    `Throw<M>` is `fun(..): salvo.Try<R, M>` whether or not its body throws (the slot is a call's
+    parameter type at its type arguments, a `let`'s written type, or a `return`'s type), and a fn
+    value that cannot throw filling such a slot is wrapped to answer one; the `try` labels in scope
+    are those of the lambda body alone. A fn-typed local is called as a throwing callee when its
+    recorded type says so, and a local whose type is not recorded is refused.
+  * **A generic row** is spelled with the parameter (`fun <E> f(..): salvo.Try<Int, E>`) and
+    bound by the call: the callee's row is substituted at the call's type arguments and the
+    message placed into the landing row, as on Rust. A message that holds the parameter
+    (`Throw<List<E>>`) and a generic throwing fn taken as a fn value need nothing more. A call
+    whose type arguments the IR does not hold is refused as unsupported.
   * [test-body-throw] A test body that throws more than `Failure` reaches the emitter as a `try`
     whose `Err` arm is switched over the row, each member thrown as a `Failure`: the nodes above,
     with no rule of the backend's own.
-  * **The arm is chosen at the `catch`, not at the throw** — the divergence
-    from [rs-throw-controlflow], and a forced one: Rust wraps a message into
-    the delimiter's arm at the *propagation* site, which the JVM does not
-    have (the exception flies through untouched), and a throwing frame
-    cannot know which `try` will catch it. So the signal carries the Salvo
-    type of the message as a `tag`, and a union-typed `M` dispatches on it
-    (`when (__signal_.tag) { "Str" -> …; "Int" -> …; else -> throw __signal_ }`).
-  * [kt-throw-tag] A **union-typed** message (`let e: ArgError = …;
-    throw(e)`) is thrown as its arm: `throw (when (val __t = e) { is
-    Set.Invalid -> ThrowSignal(__t.value, "Invalid"); … })`, so the tag
-    is always an arm's type and a `try` whose message is the same union or a
-    wider one finds its case (2026-10-20: the signal carried the union's own
-    name, matched no case and escaped the `try` — wrong code, found building
-    `args`' validation hook). The catch keeps a case for the union's own
-    name too, for a union with literal arms, which is still thrown whole.
-    Comparing Salvo type *names* is erasure-proof, unlike `is` tests on the
-    payload; the `else` rethrow means a signal from outside this delimiter's
-    set is passed on rather than mis-wrapped [backend-never-wrong].
-    The temporary the arms are told apart through is typed with the message's
-    union, so a message built in place (`throw(_)` of a removed arm rebuilt into
-    the row, `Set.Ping(c)`) is not known to kotlinc as one arm (whose other
-    tests it refuses as always false). A union two of whose arms have one
-    payload type (`Good Int | Bad Int`, both tagged `Int`) is thrown and caught
-    whole, by the union's own tag, since an arm's type cannot tell them apart
-    (`arm_tags_distinct`; N10b: `Bad 1` was caught as `Good 1`). A member that is a whole union
-    of one arm (`type Count = Num Int`, held in its box) is tagged with its declaration's key
-    (`"Count§main"`, `signal_tag` over `ir::unions::member_decl`), never with its payload's
-    type: `Count` and `Other`, both `Num Int`, are two tags, so a narrower row's `Other`
-    rethrown through a wider row finds the `Other` case and is boxed back as `Other`. The IR marks
-    such a message even alone (a lone `Throw<Other>`, a call's type argument bound to a thrown
-    parameter), so its tag is the same wherever it is thrown or re-tagged; `call` takes the mark off a
-    type argument before it spells the call, the value being the payload. A `try` whose
-    row has a member that is itself a union lists that member's arms too, each
-    rebuilt into the member (`Throw<Code | Timeout>` catches `Code`'s arms).
-  * [kt-throw-generic] A callee whose thrown message is a **type parameter**
-    (`fn generic<...E>(r: Result<Int, ...E>) [Throw<...E>]`) is emitted once for
-    every binding, so its signal is tagged with the parameter's name in angle
-    brackets (`"<E>"`, `signal_tag`: no type's name is spelled so, so a user
-    type named `E` is never taken for it), which no `catch` lists. **The call
-    re-tags it**: a call binding the parameter to another type is wrapped in
-    `try { … } catch (__s_: salvo.ThrowSignal) { if (__s_.tag == "<E>") throw
-    <signal> else throw __s_ }`,
-    the signal built as a throw of the bound type here would be (`signal_of`:
-    the bound type's name, or arm by arm for a union), so the `try` that catches
-    it finds its case whatever its message. A call binding the parameter to
-    itself (recursion) is left alone. A message that holds the parameter
-    without being it (`Throw<List<E>>`) has no tag to replace and is refused at
-    the call (`kt-throw-generic:holds`). A call whose type arguments the IR does
-    not hold is refused (`kt-throw-generic:unbound`), and so is such a function
-    taken as a fn value (`kt-throw-generic:value`), which has no call to
-    re-tag at (the checker does not instantiate a generic fn value today). Rust
-    substitutes the callee's row at the call's type arguments and rebuilds at
-    `propagate` instead.
-  * A single message type needs no tag dispatch: the payload is cast
-    directly (user decision 2026-09-04 — wrap only when a union is present).
-  * A release a loop owes inside a `try` body runs while the signal unwinds,
-    because it is a `finally` [kt-exit-finally].
+  * A release a loop owes inside a `try` body runs when a throw leaves it, because it is a
+    `finally` [kt-exit-finally].
+  * Host `.kt` code that builds or reads a throwing answer uses `salvo.tryOk(v)` and
+    `salvo.tryThrown(m)`, which take and return no value class (an extension function on one,
+    or a function taking one, has a mangled name Kotlin callers cannot write). No host file
+    does so today (a `platform fn` may not declare `[Throw]`).
 
 ## Qualifiers
 
@@ -1057,7 +1030,7 @@ Conventions:
 ## Effects
 
 * [effect-decl] Effects emit as Kotlin `interface`s. The throw effect is the
-  exception: it emits nothing, since it has no handlers [kt-throw-signal].
+  exception: it emits nothing, since it has no handlers [kt-throw-return].
 * [effect-handler-generics] A generic handler is constructed **at** a type:
   `Plain<Int>(args)`, from the type arguments the checker resolved for the
   `use` site — written even where Kotlin could infer them from the
@@ -1169,7 +1142,7 @@ nothing but the monitor.
   [platform-threadsafe]: `threadsafe` binds the host raw, undeclared binds it
   behind `__Mon_E_`.
 * **`fx.kt` is no longer emitted**: a program's Kotlin output is its modules
-  plus the runtime files it needs (`unions.kt`, `tuples.kt`, `throwsignal.kt`,
+  plus the runtime files it needs (`unions.kt`, `tuples.kt`, `try.kt`,
   the scheduler and wire files).
 
 ## Functions
@@ -1665,7 +1638,7 @@ nothing but the monitor.
   end-to-end test, and a change to one reviews as code rather than as a diff
   of escaped text. The test's module list is what makes it complete rather
   than a sample, so a new runtime module belongs there the moment it exists.
-  They are `throwsignal.kt` ([kt-throw-signal]), `compare.kt`, `bytes.kt`
+  They are `try.kt` ([kt-throw-return]), `compare.kt`, `bytes.kt`
   ([kt-bytes]), `hosttime.kt`, `wire.kt`, and the
   runtime's two shims, `scheduler.kt` ([kt-actor]) and `hoststreams.kt`
   ([stream-table]).

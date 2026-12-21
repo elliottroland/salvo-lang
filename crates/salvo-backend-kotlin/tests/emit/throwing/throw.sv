@@ -1,18 +1,16 @@
-// Throwing [throw] [throw-try] [kt-throw-signal]: the signal class, `throw`
-// and the catching `try`.
+// Throwing [throw] [throw-try] [kt-throw-return]: the `Try` class, `throw` and the labelled
+// `try`.
 
-//--- throw_lowers_to_a_signal_and_try_to_a_catch
-// [kt-throw-signal] The JVM's unwinding *is* the propagation: `throw`
-// throws a generated stack-trace-less signal, an intermediate frame does
-// nothing at all (no `ControlFlow`, no colouring), and `try` is Kotlin's
-// own `try`/`catch` *expression*, so the outcome falls out of it. `Throw`
-// is never a handler parameter.
-// The whole of non-resumption in one program (`THROW_DEMO` in
-// codegen_tests.rs, which also keeps the plain-propagation assertion scoped to
-// `measure`).
-// The signal class is generated once for the program.
-//~ emits(throwsignal.kt): class ThrowSignal(val payload: Any?, val tag: String)
-//~ emits(throwsignal.kt): RuntimeException(null, null, false, false)
+//--- throw_returns_a_try_and_try_tests_it
+// [kt-throw-return] A throwing fn answers a `salvo.Try`, its value or a `salvo.Thrown` holding
+// the message; each call site passes a message on (no exception, no colouring), and `try` is a
+// labelled `run` whose throws are `return@label`. `Throw` is never a handler parameter.
+// The whole of non-resumption in one program (`THROW_DEMO` in codegen_tests.rs, which also keeps
+// the propagation assertion scoped to `measure`).
+// The `Try` class is generated once for the program.
+//~ emits(try.kt): value class Try<out T, out M>(val value: Any?)
+//~ emits(try.kt): class Thrown<out M>(@JvmField val message: M)
+//~ !emits(try.kt): RuntimeException
 // [throw] The effect itself emits nothing: there are no handlers to
 // implement, so an interface for it would be dead code. (The test this came
 // from looked in `std/core/throw.kt`, which is never emitted.)
@@ -39,9 +37,8 @@ fn close_file(h: FileHandle) [Console] -> None => !h {
 fn parse(line: Str) [Throw<Str>, Console] -> Int => !line {
     println("parse ${line}")
     if size(line) == 0 {
-        // `throw` throws; the message is *not* wrapped at the throw (the
-        // throwing frame cannot know which `try` will catch it).
-        //~ emits: throw salvo.ThrowSignal("empty line", "Str")
+        // `throw` returns the message out of the fn.
+        //~ emits: return salvo.Try(salvo.Thrown("empty line"))
         throw("empty line")
     }
     return size(line)
@@ -80,10 +77,10 @@ fn measure(line: Str) [Throw<Str>, Console] -> Int => !line {
 fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
     let sum = 0
     for line in lines {
-        // The delimiter picks the arm at the catch, by tag.
-        //~ emits: catch (__signal_: salvo.ThrowSignal)
-        //~ emits: when (__signal_.tag)
-        //~ emits: else -> throw __signal_
+        // A throw leaves the `run` of the `try` as its `Err`, and no signal is caught.
+        //~ emits: kotlin.run<salvo.std.core.result.Result<Int, Over>> __try1_@{
+        //~ emits: return@__try1_ salvo.std.core.result.Result.Err<Int, Over>(__m_.message)
+        //~ !emits: catch (
         let inner = try {
             limit(size(line))
         }
@@ -167,36 +164,69 @@ fn main() [use] -> None {
     println("counter ${counter}")
 }
 
-//--- a_generic_throw_is_tagged_at_the_call
-// [kt-throw-generic] A throw of a type parameter is tagged with the parameter's name in the
-// generic body; the call re-tags it as the type it binds, arm by arm for a union.
+//--- a_generic_throw_is_spelled_with_the_parameter_and_converted_at_the_call
+// [kt-throw-return] A generic callee answers `Try<Int, E>`; the call binds `E`, and the message
+// is placed into the caller's row at the call as Rust's `propagate` does.
 import std/throw/
 
 struct A { x: Int }
 struct B { y: Int }
+struct C { z: Int }
 
+//~ emits: fun<E> generic(r: salvo.std.core.result.Result<Int, E>): salvo.Try<Int, E> {
 fn generic<...E>(r: Result<Int, ...E>) [Throw<...E>] -> Int => !r {
     return r ?: throw(_)
 }
 
-fn caller(r: Result<Int, A | B>) [Throw<A | B>] -> Int => !r {
-    //~ emits:     return (try { salvo.main.generic(r) } catch (__s_: salvo.ThrowSignal) { if (__s_.tag == "<E>") throw (when (val __t_: Any = (__s_.payload as Any)) { is A -> salvo.ThrowSignal(__t_, "A"); is B -> salvo.ThrowSignal(__t_, "B"); else -> salvo.ThrowSignal(__t_, "A | B") }) else throw __s_ })
+fn caller(r: Result<Int, A | B>) [Throw<C | A | B>] -> Int => !r {
     return generic(r)
 }
 
-
-//--- a_generic_throw_that_holds_its_parameter_is_refused
-// [kt-throw-generic] A message that holds the parameter (`List<E>`) has no tag a call can
-// replace.
+//--- a_message_that_holds_a_type_parameter_is_converted_at_the_call
+// [kt-throw-return] A message that holds the parameter (`List<E>`) is spelled with it in the
+// callee's `Try` and with the binding in the caller's.
 import std/throw/
 
+//~ emits: salvo.Try<Int, List<E>>
 fn generic<E>(xs: List<E>) [Throw<List<E>>] -> Int => !xs {
     throw(xs)
 }
 
-//~ refused[kt-throw-generic:holds]
 fn caller(xs: List<Str>) [Throw<List<Str>>] -> Int => !xs {
     return generic(xs)
+}
+
+//--- a_throwing_fn_type_answers_a_try
+// [kt-throw-return] A fn type with `Throw<M>` answers a `salvo.Try`, and a fn value of it is
+// called as a throwing callee is.
+import std/throw/
+
+//~ emits: f: (Int) -> salvo.Try<Int, String>
+fn apply(n: Int, f: (n: Int) [Throw<Str>] -> Int) [Throw<Str>] -> Int => f {
+    //~ emits: salvo.orReturn(f(n)) { __m_ -> return salvo.Try(__m_) }
+    return f(n) + 1
+}
+
+//--- a_throwing_call_that_is_the_whole_answer_is_returned_as_it_is
+// [kt-throw-return] A call returned unchanged, whose callee throws what the caller does and
+// answers its type, hands the callee's `Try` on.
+import std/throw/
+
+fn leaf(n: Int) [Throw<Str>] -> Int {
+    if n == 0 {
+        throw("zero")
+    }
+    return n
+}
+
+fn forward(n: Int) [Throw<Str>] -> Int {
+    //~ emits:     return salvo.main.leaf(n)
+    return leaf(n)
+}
+
+fn not_forward(n: Int) [Throw<Str>] -> Int {
+    //~ emits:     return salvo.Try((salvo.orReturn(salvo.main.leaf(n)) { __m_ -> return salvo.Try(__m_) } + 1))
+    return leaf(n) + 1
 }
 
 //--- a_throw_row_that_grows_in_a_generic_function_is_refused

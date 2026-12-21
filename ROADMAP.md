@@ -849,13 +849,22 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
   union of one runtime arm crosses as its base. The open-arm-beside-a-tag program of `run/platform/boundary.sv` is Kotlin-only
   until the factories get a name of their own (N15a, host positions of named unions).
 
-### 0de — Left by N10a, `Throw` rows (2026-12-21)
+### 0de — Left by N10a and error traces K1, `Throw` on both backends (2026-12-21, 2027-03)
 
-- **Kotlin refuses a call to a function whose message holds a type parameter** (`Throw<List<E>>`, `kt-throw-generic:holds`):
-  the signal's tag spells the parameter inside a type, so a call cannot re-tag it. A tag computed at run time, or a re-tag that
-  rebuilds the spelling, would lift it. Loud.
-- **Kotlin refuses a function that throws a type parameter taken as a fn value** (`kt-throw-generic:value`): only a call re-tags
-  its signal. Unreachable today (a generic fn value is `call-resolve:no-overload`); a forwarding lambda would lift it.
+- **Rust: a `break` or `continue` inside a `try` body does not compile** (found by K1, 2027-03): the `try` is a labelled block and rustc
+  refuses an unlabelled `break` or `continue` through one (E0695). Repro: `for i in List(0, 1, 2) { let r = try { if i == 1 { continue }; check(i) }; … }`,
+  pinned for Kotlin by `run/throwing/kotlin_returns.sv#break_and_continue_inside_a_try` (`BACKENDS: kotlin`); the fix is to label the loop and emit
+  `continue 'loopN`. Remove the mark when it lands.
+- **Rust: a list of throwing fn values written by name does not compile** (found by K1, 2027-03): `List(ok_step, bad_step)` with
+  `fn ok_step() [Throw<Str>] -> None` and the list typed `List<() [Throw<Str>] -> None>` becomes closures answering the bare value, so rustc
+  reports E0308 (`expected Arc<dyn Fn() -> ControlFlow<String>>, found closure`). Pinned for Kotlin by
+  `run/throwing/kotlin_returns.sv#a_throwing_fn_value_called_from_a_for_variable` (`BACKENDS: kotlin`); remove the mark when it lands.
+- **Kotlin: a lambda or fn value filling a throwing slot elsewhere than a call argument, a `let` with a written type, a `return` or a body's
+  value** (a struct field, an element of a list literal, an assignment, the branch of an `if` or `when` that is itself the argument) takes its `Try` from its own type, so a value that throws nothing
+  fails kotlinc where the slot throws. Loud, never wrong code; the slot would be passed down as `slot_expr` does for the contexts above.
+- **Kotlin: a primitive-specialised answer for a throwing function** (user, Hard stop 1, 2026-12-20): `salvo.Try<Int, M>` boxes its `Int` through the
+  `Any?`; a `ContinueInt`-style specialisation would remove the box for a hot primitive-returning throwing function that the JIT does not inline
+  (E0: 7x of the exception shape without inlining, 2.3x with it; the real generated loop 3.5x without inlining, 1.0x with it). Build it only if such a loop shows up.
 
 ### 0dd — Left by N9c, the `Result` sweep outside run data (2026-12-19)
 
@@ -7039,8 +7048,8 @@ several are "revisit only if a customer appears".
   the end of the block and a hoist inside a loop changes how often it is built.
 - **A runtime file name colliding with an emitted std module** — emission
   refuses when two files claim one path [backend-companion]; the
-  workaround is still a rename each time — `hosttime.{rs,kt}`, now
-  `throwsignal.kt`. The durable fix, unscheduled: namespace the runtime under
+  workaround is still a rename each time — `hosttime.{rs,kt}`, then
+  `throwsignal.kt` (now `try.kt`). The durable fix, unscheduled: namespace the runtime under
   `salvo_rt/`, which touches every golden, every example and the documented
   `kotlinc`/`rustc` invocations, so it wants its own slice. §0j steps 5, 7 and
   9 move most runtime files into std, which may leave too little to be worth

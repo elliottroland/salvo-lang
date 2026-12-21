@@ -17,24 +17,6 @@ salvo_syntax::messages! {
         "companion file `{path}` collides with a generated file"
     );
 
-    // [kt-throw-generic]
-    /// A call to a function that throws a type parameter, whose type arguments the IR does not hold.
-    kt_throw_generic_unbound = "kt-throw-generic:unbound" (callee: &dyn std::fmt::Display) => format!(
-        "`{callee}` throws a message of a type parameter, and this call's type arguments are not \
-         known: its signal cannot be tagged with the type it throws"
-    );
-
-    /// A call to a function whose thrown message holds a type parameter without being it.
-    kt_throw_generic_holds = "kt-throw-generic:holds" (callee: &dyn std::fmt::Display, message: &dyn std::fmt::Display) => format!(
-        "`{callee}` throws `{message}`, a message that holds a type parameter: its signal cannot \
-         be tagged with the type a call binds on Kotlin yet; throw the parameter itself"
-    );
-    /// A function that throws a type parameter, taken as a fn value.
-    kt_throw_generic_value = "kt-throw-generic:value" (callee: &dyn std::fmt::Display) => format!(
-        "`{callee}` throws a message of a type parameter, so it cannot be a fn value on Kotlin yet: \
-         its signal is tagged with the parameter, which only a call re-tags; pass a lambda that calls it"
-    );
-
     // [kt-actor]
     /// The IR met an addr instance whose type is not a named one.
     kt_actor_addr_non_effect_type = "kt-actor:addr-non-effect-type" () =>

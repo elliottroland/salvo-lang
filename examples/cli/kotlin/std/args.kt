@@ -1185,7 +1185,7 @@ fun<T> argsOrExit(console_: salvo.std.core.console.Console, process_: salvo.std.
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T, V> parseValid(args: List<String>, validate: (T) -> V, argSpec: () -> Spec, fromFound: (Found) -> salvo.std.core.result.Result<T, List<ArgError>>): salvo.std.core.result.Result<V, List<ArgError>> {
+fun<T, V> parseValid(args: List<String>, validate: (T) -> salvo.Try<V, ArgError>, argSpec: () -> Spec, fromFound: (Found) -> salvo.std.core.result.Result<T, List<ArgError>>): salvo.std.core.result.Result<V, List<ArgError>> {
     val parsed: salvo.std.core.result.Result<T, List<ArgError>> = salvo.std.args.parseArgs(args, argSpec, fromFound)
     return when {
         (parsed is salvo.std.core.result.Result.Err<*, *>) -> {
@@ -1194,24 +1194,8 @@ fun<T, V> parseValid(args: List<String>, validate: (T) -> V, argSpec: () -> Spec
         }
         (parsed is salvo.std.core.result.Result.Ok<*, *>) -> {
             val parsedOk2: T = ((parsed as salvo.std.core.result.Result.Ok<*, *>).value as T)
-            val checked: salvo.std.core.result.Result<V, ArgError> = try {
-                salvo.std.core.result.Result.Ok<V, ArgError>(validate(parsedOk2))
-            } catch (__signal_: salvo.ThrowSignal) {
-                when (__signal_.tag) {
-                    "UnknownOption" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.UnknownOption(__signal_.payload as UnknownOption))
-                    "MissingValue" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.MissingValue(__signal_.payload as MissingValue))
-                    "Missing" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.Missing(__signal_.payload as Missing))
-                    "Invalid" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.Invalid(__signal_.payload as Invalid))
-                    "Unexpected" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.Unexpected(__signal_.payload as Unexpected))
-                    "Repeated" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.Repeated(__signal_.payload as Repeated))
-                    "Requires" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.Requires(__signal_.payload as Requires))
-                    "Conflict" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.Conflict(__signal_.payload as Conflict))
-                    "MissingOne" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.MissingOne(__signal_.payload as MissingOne))
-                    "UnknownCommand" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.UnknownCommand(__signal_.payload as UnknownCommand))
-                    "HelpRequested" -> salvo.std.core.result.Result.Err<V, ArgError>(ArgError.HelpRequested(__signal_.payload as HelpRequested))
-                    "UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested" -> salvo.std.core.result.Result.Err<V, ArgError>(__signal_.payload as ArgError)
-                    else -> throw __signal_
-                }
+            val checked: salvo.std.core.result.Result<V, ArgError> = kotlin.run<salvo.std.core.result.Result<V, ArgError>> __try1_@{
+                salvo.std.core.result.Result.Ok<V, ArgError>(salvo.orReturn(validate(parsedOk2)) { __m_ -> return@__try1_ salvo.std.core.result.Result.Err<V, ArgError>(__m_.message) })
             }
             when {
                 (checked is salvo.std.core.result.Result.Ok<*, *>) -> {
@@ -1235,7 +1219,7 @@ fun<T, V> parseValid(args: List<String>, validate: (T) -> V, argSpec: () -> Spec
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T, V> validArgsOrExit(console_: salvo.std.core.console.Console, process_: salvo.std.process.Process, args: List<String>, validate: (T) -> V, argSpec: () -> Spec, fromFound: (Found) -> salvo.std.core.result.Result<T, List<ArgError>>): V {
+fun<T, V> validArgsOrExit(console_: salvo.std.core.console.Console, process_: salvo.std.process.Process, args: List<String>, validate: (T) -> salvo.Try<V, ArgError>, argSpec: () -> Spec, fromFound: (Found) -> salvo.std.core.result.Result<T, List<ArgError>>): V {
     val parsed: salvo.std.core.result.Result<V, List<ArgError>> = salvo.std.args.parseValid(args, validate, argSpec, fromFound)
     return when {
         (parsed is salvo.std.core.result.Result.Ok<*, *>) -> {

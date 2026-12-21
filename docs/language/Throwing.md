@@ -206,9 +206,12 @@ solution to a problem already solved.
 ## How the backends implement it
 
 Both backends implement throwing without colouring any function the author
-did not annotate. Rust returns `ControlFlow<M, T>` from a function that
-declares `[Throw<M>]` (a throw is a plain `return`, propagation is `?`), and
-Kotlin throws a generated signal the innermost `try` catches.
+did not annotate: a function that declares `[Throw<M>]` returns its outcome, and
+a throw is a plain return. Rust returns `ControlFlow<M, T>`, and each call of such
+a function passes the message on with `?`-style propagation. Kotlin returns a
+`salvo.Try<T, M>`, which holds the value or the message, and each call site returns
+the message on to the innermost `try` or out of the function. A function value of a throwing type
+returns the same outcome, and a throw inside a lambda leaves that lambda.
 
 ## Every error, not the first
 

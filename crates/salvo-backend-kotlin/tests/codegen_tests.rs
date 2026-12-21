@@ -776,7 +776,7 @@ fn companion_collision_with_generated_file_is_an_error() {
 // alias — so these also pin that the two strategies agree on handler state,
 // dependency chains, `use` in a loop, and nested effect calls.
 
-// ===== E3 step 2: throw and `try` [throw] [throw-try] [kt-throw-signal] =====
+// ===== E3 step 2: throw and `try` [throw] [throw-try] [kt-throw-return] =====
 
 /// The whole of non-resumption in one program: propagation through a frame
 /// that declares the effect, a linear resource released *before* the call that
@@ -891,13 +891,11 @@ fn main() [use] -> None {
 }
 "#;
 
-/// [kt-throw-signal] The JVM's unwinding *is* the propagation: `throw`
-/// throws a generated stack-trace-less signal, an intermediate frame does
-/// nothing at all (no `ControlFlow`, no colouring), and `try` is Kotlin's
-/// own `try`/`catch` *expression*, so the outcome falls out of it. `Throw`
-/// is never a handler parameter.
+/// [kt-throw-return] A throwing fn answers a `salvo.Try`: `throw` returns the message, a call
+/// passes it on with `orReturn`, and `try` is a labelled `run`. `Throw` is never a handler
+/// parameter.
 #[test]
-fn throw_lowers_to_a_signal_and_try_to_a_catch() {
+fn throw_returns_a_try_and_try_tests_it() {
     let program = build_program(&[("main.sv", THROW_DEMO)]);
     let files = emit(&program).unwrap_or_else(|errors| {
         panic!("codegen errors:\n{}", errors.join("\n"));
@@ -908,7 +906,7 @@ fn throw_lowers_to_a_signal_and_try_to_a_catch() {
         .unwrap();
     // The rest is emit data (`tests/emit/throwing/throw.sv`); a check scoped
     // to one function is not.
-    // A propagating frame carries nothing: `parse` is called plainly.
+    // A propagating frame passes the message on: `parse`'s call leaves `measure`.
     let measure = main
         .content
         .split("fun measure")
@@ -916,8 +914,8 @@ fn throw_lowers_to_a_signal_and_try_to_a_catch() {
         .and_then(|s| s.split("\nfun ").next())
         .unwrap();
     assert!(
-        measure.contains("val n: Int = salvo.main.parse(console_, line)"),
-        "expected plain propagation in:\n{measure}"
+        measure.contains("val n: Int = salvo.orReturn(salvo.main.parse(console_, line)) { __m_ -> return salvo.Try(__m_) }"),
+        "expected the message passed on in:\n{measure}"
     );
 }
 

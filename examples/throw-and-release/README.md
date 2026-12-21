@@ -58,12 +58,11 @@ whole design in one file:
   `return ControlFlow::Break(…)`, and `try` is a **labelled block** —
   `break 'try1_ Result::Err(__m_)` — rather than a closure, so nothing is
   captured.
-- **Kotlin propagates by unwinding.** `throw ThrowSignal("not a number: …",
-  "Str")` — a stack-trace-less signal carrying the Salvo *type name* of the
-  message, because the arm has to be chosen at the `catch`, not at the throw:
-  the JVM has no propagation site, and a throwing frame cannot know which `try`
-  will catch it. The delimiter dispatches on that tag and rethrows anything
-  from outside its set.
+- **Kotlin propagates by value too.** `parse_port` answers a `salvo.Try<Int, String>`, the
+  value or a `salvo.Thrown` holding the message; `throw` is `return salvo.Try(salvo.Thrown("not a
+  number: …"))`, a call of a throwing function passes the message on with `salvo.orReturn(call)
+  { __m_ -> return salvo.Try(__m_) }`, and `try` is a `kotlin.run` labelled for the throws that
+  leave it, so `break`, `continue` and `return` inside it leave the loop or function around it.
 - **Propagation is the plain form now.** With nothing pending at the exit, a
   may-throw call forwards with Rust's `?`. Until `defer` was removed, a pending
   deferred block forced the long shape here — a `match` on the `ControlFlow`

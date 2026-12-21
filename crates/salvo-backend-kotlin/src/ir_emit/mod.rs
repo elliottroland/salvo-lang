@@ -81,7 +81,7 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
         resolver,
         used_sets: Default::default(),
         tuple_sizes: BTreeSet::new(),
-        needs_throw: false,
+        needs_throw: std::cell::Cell::new(false),
         needs_compare: false,
         needs_index: false,
         needs_bytes: false,
@@ -204,8 +204,8 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
             content: crate::emit::generate_tuples_file(&BTreeSet::from([n])),
         });
     }
-    if shared.needs_throw {
-        files.push(EmittedFile { rel_path: "throwsignal.kt".into(), content: crate::emit::generate_throw_file() });
+    if shared.needs_throw.get() {
+        files.push(EmittedFile { rel_path: "try.kt".into(), content: crate::emit::generate_throw_file() });
     }
     if shared.needs_index {
         files.push(EmittedFile { rel_path: "index.kt".into(), content: include_str!("../../runtime/index.kt").to_string() });
@@ -305,7 +305,7 @@ struct Shared<'p> {
     resolver: sets::Resolver,
     used_sets: std::cell::RefCell<BTreeSet<String>>,
     tuple_sizes: BTreeSet<usize>,
-    needs_throw: bool,
+    needs_throw: std::cell::Cell<bool>,
     needs_compare: bool,
     /// [kt-index-trap] An array was subscripted: `index.kt` ships.
     needs_index: bool,
@@ -390,6 +390,24 @@ struct ModuleEmitter<'a, 'p> {
     expect: Option<Ty>,
     /// The enclosing fn's result type, for a `return` that must be bridged.
     ret_ty: Option<Ty>,
+    /// [kt-throw-return] The message type the enclosing fn or lambda throws: it returns a
+    /// `salvo.Try` of its result and this.
+    throws: Option<Ty>,
+    /// [kt-throw-return] The `try`s open in the enclosing fn or lambda, innermost last: the label
+    /// of the `run` a throw leaves and the outcome's type.
+    tries: Vec<(String, Ty)>,
+    /// Numbers the labels of `try`s.
+    try_seq: usize,
+    /// [kt-throw-return] The types of the locals every member of the handler being rendered sees.
+    impl_locals: HashMap<Local, Ty>,
+    /// [kt-throw-return] The fn type of the slot a lambda about to be rendered fills, when it
+    /// throws: the lambda answers the slot's `Try`, whether or not its own body throws.
+    lambda_slot: Option<Ty>,
+    /// [kt-throw-return] The call being rendered is the whole of a `return`: a throwing callee
+    /// whose result is the caller's own is returned as it is.
+    forward_call: bool,
+    /// [kt-throw-return] `call` answered the callee's own `Try`.
+    forwarded: bool,
     /// [kt-union-class] Render every type by its full path: inside a sealed
     /// union an arm's class shadows the names its payload is written with.
     qualify: bool,
@@ -436,7 +454,7 @@ fn kt_local(l: &Local) -> String {
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn new(s: &'a mut Shared<'p>, module: &'a IrModule) -> Self {
-        ModuleEmitter { s, pending_allow: None, module, out: String::new(), aliases: HashMap::new(), in_fn_params: HashSet::new(), effect_vars: HashSet::new(), narrowing_subject: None, ret_is_unit: false, in_unsettled_call: false, current_impl: None, handle_locks: HashMap::new(), in_facade: false, test_arms: HashMap::new(), assigned: HashSet::new(), qualify: false, ret_ty: None, local_tys: HashMap::new(), expect: None }
+        ModuleEmitter { s, pending_allow: None, module, out: String::new(), aliases: HashMap::new(), in_fn_params: HashSet::new(), effect_vars: HashSet::new(), narrowing_subject: None, ret_is_unit: false, in_unsettled_call: false, current_impl: None, handle_locks: HashMap::new(), in_facade: false, test_arms: HashMap::new(), assigned: HashSet::new(), qualify: false, ret_ty: None, throws: None, tries: Vec::new(), try_seq: 0, impl_locals: HashMap::new(), lambda_slot: None, forward_call: false, forwarded: false, local_tys: HashMap::new(), expect: None }
     }
 
     fn error(&mut self, msg: Message) {
@@ -780,11 +798,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Ty::Array(e) => format!("{}<{}>", if self.qualify { "kotlin.collections.MutableList" } else { "MutableList" }, self.ty(e)),
             Ty::Fn { params, ret, effects, .. } => {
                 // [fn-effects] the effects a fn value performs are its leading
-                // parameters — a throw excepted, which is a signal to the
-                // innermost `try` [throw].
+                // parameters — a throw excepted, which is what it returns
+                // [kt-throw-return] [throw].
                 let mut ps: Vec<String> = salvo_core::threaded_effects(effects).iter().map(|p| self.ty(p)).collect();
                 ps.extend(params.iter().map(|p| self.ty(p)));
                 let r = if ret.is_none_ty() { "Unit".to_string() } else { self.ty(ret) };
+                let r = match salvo_core::fn_type_throws(t) {
+                    Some(m) => format!("{}<{r}, {}>", self.try_class(), self.ty(&m)),
+                    None => r,
+                };
                 format!("({}) -> {r}", ps.join(", "))
             }
             Ty::Var(v) | Ty::RootedVar { name: v, .. } => v.clone(),
@@ -1220,6 +1242,23 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
+    /// [kt-throw-return] The return type of a fn that throws `throws`: `salvo.Try<T, M>`.
+    fn ret_ty_throws(&mut self, ret: &Ty, throws: &Option<Ty>) -> String {
+        match throws {
+            None => self.ret_ty(ret),
+            Some(m) => {
+                let t = if ret.is_none_ty() { "Unit".to_string() } else { self.ty(ret) };
+                format!(": {}<{t}, {}>", self.try_class(), self.ty(m))
+            }
+        }
+    }
+
+    /// The runtime class of a throwing fn's answer, spelled as the rest of the runtime is.
+    fn try_class(&self) -> &'static str {
+        self.s.needs_throw.set(true);
+        "salvo.Try"
+    }
+
     fn impl_decl(&mut self, h: &ImplDecl) {
         if h.intrinsic {
             // [backend-intrinsic] [backend-never-wrong] no intrinsic handler
@@ -1281,10 +1320,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         self.current_impl = Some(h.name.clone());
         self.in_facade = false;
+        // [kt-throw-return] What a member's body may call by name beyond its own locals: the
+        // constructor's parameters and the state fields.
+        self.impl_locals = h.ctor_params.iter().map(|p| (p.local.clone(), p.ty.clone())).chain(h.state.iter().map(|f| (Local(f.name.clone()), f.ty.clone()))).collect();
+        self.local_tys = self.impl_locals.clone();
+        // [kt-throw-return] State defaults and `init` throw nothing: no fn's answer is theirs.
+        self.throws = None;
+        self.tries.clear();
+        self.ret_ty = None;
         for f in &h.state {
             let ty = self.ty(&f.ty);
             let init = match &f.default {
-                Some(e) => self.expr(e, 1),
+                Some(e) => self.slot_expr(e, Some(&f.ty), 1),
                 None => "kotlin.TODO()".to_string(),
             };
             // A state field is read in the members as a local is, so it is
@@ -1340,6 +1387,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.out.push_str("}\n");
         }
         self.current_impl = None;
+        self.impl_locals.clear();
         if is_actor || mixed {
             self.actor_body(h, &faces);
         }
@@ -1456,6 +1504,52 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         !h.faces.is_empty() && h.members.iter().any(|m| m.send) && self.actor_faces(h).is_empty()
     }
 
+    /// The value a body ends in, returned; a body that throws answers it in a `salvo.Try`, and a
+    /// `None` one that has no value answers `Unit` [kt-throw-return].
+    fn body_value(&mut self, body: &Block, indent: usize) {
+        let pad = "    ".repeat(indent);
+        match &body.value {
+            Some(v) => {
+                let code = if self.throws.is_some() {
+                    self.returned(v, indent, false)
+                } else {
+                    let slot = self.ret_ty.clone();
+                    self.slot_expr(v, slot.as_ref(), indent)
+                };
+                self.out.push_str(&format!("{pad}return {code}\n"));
+            }
+            None if self.throws.is_some() && self.ret_is_unit && !matches!(body.stmts.last(), Some(Stmt::Return(..))) => {
+                self.out.push_str(&format!("{pad}return {}(Unit)\n", self.try_class()));
+            }
+            None => {}
+        }
+    }
+
+    /// `v`, the value a throwing fn returns, as its answer: in a `salvo.Try`, or a throwing call
+    /// that is the whole answer returned as the callee's own `Try` where the two agree
+    /// [kt-throw-return]. `bridge` converts it to the fn's result type first, as a `return` does.
+    fn returned(&mut self, v: &Expr, indent: usize, bridge: bool) -> String {
+        if matches!(v.ty, Ty::Never) {
+            return self.expr(v, indent);
+        }
+        self.forward_call = self.tries.is_empty() && matches!(&v.kind, ExprKind::Call { type_args, .. } if type_args.is_empty());
+        self.forwarded = false;
+        let slot = self.ret_ty.clone();
+        let code = self.slot_expr(v, slot.as_ref(), indent);
+        self.forward_call = false;
+        if std::mem::take(&mut self.forwarded) {
+            return code;
+        }
+        let code = match self.ret_ty.clone() {
+            Some(r) if bridge => {
+                let from = self.src_ty(v);
+                self.bridge(&code, &from, &r)
+            }
+            _ => code,
+        };
+        format!("{}({code})", self.try_class())
+    }
+
     fn fn_decl(&mut self, f: &FnDecl, indent: usize, member: Option<String>, overrides: bool) {
         if f.kind == FnKind::Intrinsic {
             return;
@@ -1470,7 +1564,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let tps = if erased_fn { String::new() } else { self.type_params(&f.type_params) };
         self.effect_vars = f.type_params.iter().filter(|t| t.effect).map(|t| t.name.clone()).collect();
         let mut ps = self.params(&f.params);
-        let ret = self.ret_ty(&f.ret);
+        let ret = self.ret_ty_throws(&f.ret, &f.throws);
         let is_member = member.is_some();
         // [cli-args] The emitted entry takes the JVM argument array when the
         // program reads argv; the Salvo `main` signature is unchanged.
@@ -1484,6 +1578,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             None => self.fn_ident(&f.id),
         };
         self.in_fn_params = f.params.iter().map(|p| kt_local(&p.local)).collect();
+        self.local_tys = self.impl_locals.clone();
         for p in &f.params {
             self.local_tys.insert(p.local.clone(), p.ty.clone());
         }
@@ -1492,6 +1587,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.handle_locks.clear();
         self.ret_is_unit = f.ret.is_none_ty();
         self.ret_ty = Some(f.ret.clone());
+        self.throws = f.throws.clone();
+        self.tries.clear();
         if f.kind == FnKind::Platform {
             self.refuse_boxed_host_signature(&f.params, &f.ret, &f.name);
             // [platform-fn] the host's fn, by its package.
@@ -1549,10 +1646,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.out.push_str(&prelude);
         }
         self.block_stmts(body, indent + 1);
-        if let Some(v) = &body.value {
-            let code = self.expr(v, indent + 1);
-            self.out.push_str(&format!("{}return {code}\n", "    ".repeat(indent + 1)));
-        }
+        self.body_value(body, indent + 1);
         let body_code = std::mem::replace(&mut self.out, saved);
         // [kt-suppress-cast] A body that casts (a union payload, a `canbe
         // Mut` field) is annotated: neither the unchecked nor the useless
@@ -1616,6 +1710,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         match s {
             Stmt::Unpack { locals, from, from_ty, variant, .. } => {
                 // [actor-dispatch] The payload of the variant just tested.
+                for (l, lty) in locals {
+                    self.local_tys.insert(l.clone(), lty.clone());
+                }
                 let msg = kt_local(&from.root);
                 if let Ty::Named { name, .. } = from_ty.strip_quals() {
                     if let Some((e, _)) = self.generated_enum(name) {
@@ -1632,7 +1729,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.block_stmts(body, indent + 1);
                 self.out.push_str(&format!("{pad}}}\n"));
             }
-            Stmt::ForEach { local, iterable, body, .. } => {
+            Stmt::ForEach { local, ty, iterable, body, .. } => {
+                self.local_tys.insert(local.clone(), ty.clone());
                 let mut it = self.expr(iterable, indent);
                 // [platform-iterable] an iterable platform type loops over its
                 // host's `each`.
@@ -1660,7 +1758,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                 }
                 self.expect = if is_value_join(value) { self.sealed(ty).map(|_| ty.clone()) } else { None };
-                let code = self.expr(value, indent);
+                let code = self.slot_expr(value, Some(ty), indent);
                 self.expect = None;
                 let src = self.src_ty(value);
                 let code = self.bridge(&code, &src, ty);
@@ -1672,6 +1770,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             Stmt::Alias { local, ty, place, .. } => {
                 // [ir-alias] a reference to the place's object.
+                self.local_tys.insert(local.clone(), ty.clone());
                 let code = self.place(place, indent);
                 let t = self.ty(ty);
                 self.out.push_str(&format!("{pad}val {}: {t} = {code}\n", kt_local(local)));
@@ -1722,9 +1821,27 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let code = self.expr(e, indent);
                 self.out.push_str(&format!("{pad}{code}\n"));
             }
+            Stmt::Return(None, _) if self.throws.is_some() => self.out.push_str(&format!("{pad}return {}(Unit)\n", self.try_class())),
+            // [kt-throw-return] A fn that throws returns its value in a `salvo.Try`.
+            Stmt::Return(Some(e), _) if self.throws.is_some() => {
+                let unit = format!("return {}(Unit)", self.try_class());
+                if self.ret_is_unit && matches!(e.kind, ExprKind::Unit) {
+                    self.out.push_str(&format!("{pad}{unit}\n"));
+                } else if self.ret_is_unit && !matches!(&e.kind, ExprKind::Call { type_args, .. } if type_args.is_empty()) {
+                    let code = self.expr(e, indent);
+                    self.out.push_str(&format!("{pad}{code}\n{pad}{unit}\n"));
+                } else if !self.ret_is_unit && e.ty.is_none_ty() && !matches!(e.kind, ExprKind::MakeNone | ExprKind::Unit) && !matches!(e.ty, Ty::Never) {
+                    let code = self.expr(e, indent);
+                    self.out.push_str(&format!("{pad}{code}\n{pad}return {}(null)\n", self.try_class()));
+                } else {
+                    let code = self.returned(e, indent, true);
+                    self.out.push_str(&format!("{pad}return {code}\n"));
+                }
+            }
             Stmt::Return(None, _) => self.out.push_str(&format!("{pad}return\n")),
             Stmt::Return(Some(e), _) => {
-                let code = self.expr(e, indent);
+                let slot = self.ret_ty.clone();
+                let code = self.slot_expr(e, slot.as_ref(), indent);
                 let code = match self.ret_ty.clone() {
                     Some(r) => {
                         let from = self.src_ty(e);
@@ -1848,6 +1965,38 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     // ------------------------------------------------------- expressions --
+
+    /// [kt-throw-return] `x` where a value of the fn type `slot` is expected. A fn type that
+    /// throws answers a `salvo.Try`, so a lambda written for it answers one whether or not its
+    /// body throws, and a fn value that cannot throw is wrapped to answer one, as Rust's
+    /// closures take their throw from their slot.
+    fn slot_expr(&mut self, x: &Expr, slot: Option<&Ty>, indent: usize) -> String {
+        let Some(slot) = slot.filter(|s| salvo_core::fn_type_throws(s).is_some()) else { return self.expr(x, indent) };
+        match &x.kind {
+            ExprKind::Lambda { .. } => {
+                self.lambda_slot = Some(slot.clone());
+                let code = self.expr(x, indent);
+                self.lambda_slot = None;
+                code
+            }
+            ExprKind::FnValue(r) if salvo_core::fn_type_throws(&x.ty).is_none() => {
+                let code = self.expr(x, indent);
+                let known = match r {
+                    FnRef::Decl(id) => self.ir_fn(id).is_some_and(|f| f.throws.is_none()),
+                    FnRef::Local(l) => self.local_tys.get(l).is_some_and(|t| salvo_core::fn_type_throws(t).is_none()),
+                };
+                match (known, x.ty.strip_quals()) {
+                    (true, Ty::Fn { params, .. }) => {
+                        let names: Vec<String> = (0..params.len()).map(|i| format!("__b{i}_")).collect();
+                        let typed: Vec<String> = names.iter().zip(params).map(|(n, t)| format!("{n}: {}", self.ty(t))).collect();
+                        format!("{{ {} -> {}(({code})({})) }}", typed.join(", "), self.try_class(), names.join(", "))
+                    }
+                    _ => code,
+                }
+            }
+            _ => self.expr(x, indent),
+        }
+    }
 
     fn exprs(&mut self, es: &[Expr], indent: usize) -> Vec<String> {
         es.iter().map(|e| self.expr(e, indent)).collect()
@@ -2206,6 +2355,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             ExprKind::Lambda { params, ret, body, .. } => {
                 let ps = self.params(params);
+                for p in params {
+                    self.local_tys.insert(p.local.clone(), p.ty.clone());
+                }
                 // [call-type-args] A block lambda answers an unsettled type only as the argument of a
                 // call whose variable no result observes (`run<T>(f: (n: Int) -> T) -> Str`), which the
                 // checker leaves unsettled on purpose; anywhere else it is refused.
@@ -2213,16 +2365,28 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let r = if ret.is_unknown() && unsettled_ok { ": Any".to_string() } else { self.ret_ty(ret) };
                 let saved_unit = std::mem::replace(&mut self.ret_is_unit, ret.is_none_ty());
                 let saved_ret = std::mem::replace(&mut self.ret_ty, Some(ret.clone()));
+                // [kt-throw-return] A lambda answers its own `Try`: a throw in its body leaves it,
+                // never the `try` it sits in.
+                let lambda_throws = match self.lambda_slot.take() {
+                    Some(slot) => salvo_core::fn_type_throws(&slot),
+                    None => salvo_core::fn_type_throws(&e.ty),
+                };
+                let saved_throws = std::mem::replace(&mut self.throws, lambda_throws.clone());
+                let saved_tries = std::mem::take(&mut self.tries);
                 let saved = std::mem::take(&mut self.out);
                 self.block_stmts(body, indent + 1);
-                if let Some(v) = &body.value {
-                    let code = self.expr(v, indent + 1);
-                    self.out.push_str(&format!("{}return {code}\n", "    ".repeat(indent + 1)));
-                }
+                self.body_value(body, indent + 1);
                 let b = std::mem::replace(&mut self.out, saved);
                 self.ret_is_unit = saved_unit;
                 self.ret_ty = saved_ret;
+                self.throws = saved_throws;
+                self.tries = saved_tries;
                 self.in_unsettled_call = unsettled_ok;
+                let r = match &lambda_throws {
+                    Some(m) if ret.is_unknown() && unsettled_ok => format!(": {}<Any, {}>", self.try_class(), self.ty(m)),
+                    Some(_) => self.ret_ty_throws(ret, &lambda_throws),
+                    None => r,
+                };
                 let lambda = format!("fun({ps}){r} {{\n{b}{pad}}}");
                 // [kt-option-box] A lambda answering a nested optional is spelled `-> Any?`; the
                 // slot it fills is typed at a type variable (`(It) -> T?` at `T = Int?`, which
@@ -2245,13 +2409,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         _ => (Vec::new(), Ty::Unknown),
                     };
                     let names: Vec<String> = (0..params.len()).map(|i| format!("__a{i}_")).collect();
-                    // [kt-throw-generic] A fn value has no call whose type arguments re-tag a signal
-                    // tagged with the callee's type parameter.
-                    if let Some(f) = self.ir_fn(id) {
-                        if f.throws.as_ref().is_some_and(salvo_core::types::mentions_var) {
-                            self.error(messages::kt_throw_generic_value(&f.name));
-                        }
-                    }
                     // An intrinsic has no Kotlin fn: a lambda around its lowering.
                     let file_idx = self.s.decl_index.loc(*id).map(|l| l.file);
                     let decl = file_idx.and_then(|fi| self.s.program.modules[fi].items.get(self.s.decl_index.loc(*id).map_or(usize::MAX, |l| l.item)));
@@ -2292,11 +2449,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             },
             ExprKind::Try { body } => self.try_expr(e, body, indent),
             ExprKind::Throw { message } => {
-                // [kt-throw-signal] the tag names the message's type, which the
-                // catch matches against a union message's arms.
-                self.s.needs_throw = true;
+                // [kt-throw-return] To the innermost `try`, or out of the fn.
                 let m = self.expr(message, indent);
-                format!("throw {}", self.signal_of(&m, &message.ty))
+                self.propagate(&m, &message.ty, None)
             }
             ExprKind::Assert { cond, message, at } => {
                 // [assert-trap] [kt-assert-trap] Salvo's failure, naming the
@@ -2380,42 +2535,73 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
-    /// [kt-throw-signal] [kt-throw-tag] The signal that carries the value `m` of the Salvo type
-    /// `ty`: tagged with the type's name, or, for a union, with its arm's type and the arm's
-    /// value, so a `try` whose message is the same union or a wider one finds its case
-    /// (2026-10-20: a sub-union `A | B` thrown into `A | B | C` carried the tag `A | B`,
-    /// matched nothing and escaped the `try`).
-    fn signal_of(&mut self, m: &str, ty: &Ty) -> String {
-        let tag = signal_tag(ty, &self.s.ir.unions);
-        let arms: Vec<Ty> = ty.strip_quals().value_arms().into_iter().cloned().collect();
-        if arms.len() >= 2 && !ty.strip_quals().has_none_arm() && !salvo_core::literal::mentions_lit(ty) && arm_tags_distinct(&arms, &self.s.ir.unions) {
-            let mut cases = Vec::new();
-            for (i, a) in arms.iter().enumerate() {
-                if self.union_arm(ty, i).is_some() {
-                    let class = self.arm_star(ty, i);
-                    let sfx = self.arm_value(ty, i);
-                    cases.push(format!("is {class} -> salvo.ThrowSignal(__t_{sfx}, \"{}\")", escape_string(&signal_tag(a, &self.s.ir.unions))));
+    /// [kt-throw-return] A thrown message `m` of type `mt`: to the innermost `try`, as its
+    /// outcome's `Err`, or out of the fn in a `salvo.Try`. `thrown` names the callee's `Thrown`
+    /// marker when `m` is its message, which is returned as it is where no conversion lands it.
+    fn propagate(&mut self, m: &str, mt: &Ty, thrown: Option<&str>) -> String {
+        self.s.needs_throw.set(true);
+        if let Some((label, outcome)) = self.tries.last().cloned() {
+            let arms: Vec<Ty> = outcome.strip_quals().value_arms().into_iter().cloned().collect();
+            let msg = arms.get(1).cloned().unwrap_or(Ty::Unknown);
+            let conv = self.into_row(m, mt, &msg);
+            let err = match self.union_arm(&outcome, 1) {
+                Some((ctor, _)) => format!("{ctor}({conv})"),
+                None => conv,
+            };
+            return format!("return@{label} {err}");
+        }
+        let class = self.try_class();
+        match self.throws.clone() {
+            Some(t) => {
+                let conv = self.into_row(m, mt, &t);
+                match thrown {
+                    Some(var) if conv == m => format!("return {class}({var})"),
+                    _ => format!("return {class}(salvo.Thrown({conv}))"),
                 }
             }
-            if cases.len() == arms.len() {
-                // The temporary is typed: a message built in place (`Msg.Ping(c)`) would
-                // otherwise be known to be one arm, and the other tests refused as always false.
-                let held = self.ty(ty);
-                return format!("(when (val __t_: {held} = {m}) {{ {}; else -> salvo.ThrowSignal(__t_, \"{}\") }})", cases.join("; "), escape_string(&tag));
+            None => {
+                self.error(messages::kt_ir_unsupported_node(&"a throw outside a `try` and a fn that throws"));
+                "kotlin.TODO()".to_string()
             }
         }
-        format!("salvo.ThrowSignal({m}, \"{}\")", escape_string(&tag))
     }
 
-    /// [throw-try] `try { … }`: the body's value in the `Ok` arm of the outcome, a
-    /// thrown message in the `Err` arm; a union message is told apart by
-    /// the signal's tag.
+    /// [kt-throw-return] [throw-row] A message `code` of type `from` placed into the row `to`:
+    /// an arm of a union, or itself.
+    fn into_row(&mut self, code: &str, from: &Ty, to: &Ty) -> String {
+        let ta: Vec<Ty> = to.strip_quals().value_arms().into_iter().cloned().collect();
+        let alike = |a: &Ty, b: &Ty| erase_eq(a, b) || salvo_core::types::same_repr(a, b);
+        if ta.len() < 2 || alike(from, to) {
+            return code.to_string();
+        }
+        if from.strip_quals().value_arms().len() >= 2 {
+            return self.rewrap(code, from, to);
+        }
+        // [throw-row] A member marked with its declaration takes its own arm before an alike one.
+        let tables = &self.s.ir.unions;
+        let by_member = salvo_core::ir::unions::member_decl(from, tables).and_then(|m| ta.iter().position(|a| salvo_core::ir::unions::member_decl(a, tables) == Some(m)));
+        match by_member.or_else(|| ta.iter().position(|a| alike(a, from))).and_then(|i| self.union_arm(to, i)) {
+            Some((ctor, _)) => format!("{ctor}({code})"),
+            None => {
+                // [backend-never-wrong] A `salvo.Try` erases its message type: a message that is no
+                // member of the row would travel on and be told apart wrongly at the `try`.
+                self.error(messages::kt_ir_unsupported_node(&"a thrown message that is no member of the row it lands in"));
+                code.to_string()
+            }
+        }
+    }
+
+    /// [throw-try] [kt-throw-return] `try { … }`: a `run` labelled for the throws that leave it,
+    /// whose value is the body's, in the `Ok` arm of the outcome, or a thrown message in the
+    /// `Err` arm. `break`, `continue` and `return` in the body leave the enclosing loop or fn.
     fn try_expr(&mut self, e: &Expr, body: &Block, indent: usize) -> String {
-        self.s.needs_throw = true;
+        self.s.needs_throw.set(true);
         let pad = "    ".repeat(indent);
         let inner = "    ".repeat(indent + 1);
         let outcome = &e.ty;
-        let arms: Vec<Ty> = outcome.strip_quals().value_arms().into_iter().cloned().collect();
+        self.try_seq += 1;
+        let label = format!("__try{}_", self.try_seq);
+        self.tries.push((label.clone(), outcome.clone()));
         let saved = std::mem::take(&mut self.out);
         self.block_stmts(body, indent + 1);
         let value = match &body.value {
@@ -2433,60 +2619,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         self.out.push_str(&format!("{inner}{value}\n"));
         let body_code = std::mem::replace(&mut self.out, saved);
-        let thrown = match arms.get(1) {
-            Some(msg) if msg.strip_quals().value_arms().len() >= 2 && arm_tags_distinct(&msg.strip_quals().value_arms().into_iter().cloned().collect::<Vec<_>>(), &self.s.ir.unions) => {
-                let msg_arms: Vec<Ty> = msg.strip_quals().value_arms().into_iter().cloned().collect();
-                let mut cases = Vec::new();
-                for (i, a) in msg_arms.iter().enumerate() {
-                    let at = self.ty(a);
-                    let wrap = |c: &mut Self, code: String| -> String {
-                        let inner_wrap = match c.union_arm(msg, i) {
-                            Some((ctor, _)) => format!("{ctor}({code})"),
-                            None => format!("({code})"),
-                        };
-                        match c.union_arm(outcome, 1) {
-                            Some((ctor, _)) => format!("{ctor}({inner_wrap})"),
-                            None => inner_wrap,
-                        }
-                    };
-                    let outer = wrap(self, format!("__signal_.payload as {at}"));
-                    cases.push(format!("{inner}    \"{}\" -> {outer}", escape_string(&signal_tag(a, &self.s.ir.unions))));
-                    // [kt-throw-tag] A member that is a named union (`Code` of `Throw<Code |
-                    // Timeout>`) is thrown as one of its arms, tagged with the arm's type: each
-                    // arm finds the member it is an arm of.
-                    if a.strip_quals().value_arms().len() >= 2 && arm_tags_distinct(&a.strip_quals().value_arms().into_iter().cloned().collect::<Vec<_>>(), &self.s.ir.unions) && !a.strip_quals().has_none_arm() && !salvo_core::literal::mentions_lit(a) {
-                        let sub: Vec<Ty> = a.strip_quals().value_arms().into_iter().cloned().collect();
-                        for (j, b) in sub.iter().enumerate() {
-                            let bt = self.ty(b);
-                            let Some((ctor, _)) = self.union_arm(a, j) else { continue };
-                            let outer = wrap(self, format!("{ctor}(__signal_.payload as {bt})"));
-                            cases.push(format!("{inner}    \"{}\" -> {outer}", escape_string(&signal_tag(b, &self.s.ir.unions))));
-                        }
-                    }
-                }
-                // [kt-throw-tag] [kt-throw-signal] A message thrown as the whole union (`let e:
-                // ArgError = …; throw(e)`) is tagged with the union's own
-                // name and carries the union value itself. It fell to `else`
-                // and escaped the `try` (found 2026-10-20).
-                let whole = self.ty(msg);
-                let outer = match self.union_arm(outcome, 1) {
-                    Some((c, _)) => format!("{c}(__signal_.payload as {whole})"),
-                    None => format!("(__signal_.payload as {whole})"),
-                };
-                cases.push(format!("{inner}    \"{}\" -> {outer}", escape_string(&signal_tag(msg, &self.s.ir.unions))));
-                cases.push(format!("{inner}    else -> throw __signal_"));
-                format!("when (__signal_.tag) {{\n{}\n{inner}}}", cases.join("\n"))
-            }
-            Some(msg) => {
-                let at = self.ty(msg);
-                match self.union_arm(outcome, 1) {
-                    Some((c, _)) => format!("{c}(__signal_.payload as {at})"),
-                    None => format!("(__signal_.payload as {at})"),
-                }
-            }
-            None => "throw __signal_".to_string(),
-        };
-        format!("try {{\n{body_code}{pad}}} catch (__signal_: salvo.ThrowSignal) {{\n{inner}{thrown}\n{pad}}}")
+        self.tries.pop();
+        let ty = self.ty(outcome);
+        format!("kotlin.run<{ty}> {label}@{{\n{body_code}{pad}}}")
     }
 
     fn construct_ty(&mut self, ty: &Ty) -> String {
@@ -2571,6 +2706,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn call(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
+        let forward = std::mem::take(&mut self.forward_call);
         // [kt-host-abi] [kt-option-box] A program's generic host fn answers its `T?` raw, which is
         // right at every `T` but one that may itself be `None`: such a call is refused.
         if let FnRef::Decl(id) = target {
@@ -2584,8 +2720,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
         }
-        // [kt-throw-tag] A type argument the callee throws is marked with its member's declaration (a
-        // whole union of one arm): the mark names the signal's tag below, and the value is its payload.
+        // [throw-row] A type argument the callee throws is marked with its member's declaration (a
+        // whole union of one arm), which lands the message in the row; the call itself is
+        // written without the mark.
         let plain: Vec<Ty> = type_args
             .iter()
             .map(|t| match (salvo_core::ir::unions::member_decl(t, &self.s.ir.unions), t) {
@@ -2594,32 +2731,49 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             })
             .collect();
         let code = self.call_inner(e, target, &plain, args, indent);
-        // [kt-throw-generic] A callee whose thrown message is a type parameter is emitted once
-        // for every binding, so its signal is tagged with the parameter's name (`"E"`), which
-        // no `catch` lists: the call re-tags it as what this call binds the parameter to (an
-        // arm's type, for a union), as a throw of that type here would be tagged.
-        let FnRef::Decl(id) = target else { return code };
-        let Some(ir_fn) = self.ir_fn(id) else { return code };
-        let Some(thrown) = ir_fn.throws.clone().filter(salvo_core::types::mentions_var) else { return code };
-        // Only a message that is the parameter itself is re-tagged: one that holds it
-        // (`Throw<List<E>>`, a `Result<Int, E>`) is spelled with the parameter inside.
-        let Ty::Var(param) = thrown.strip_quals() else {
-            self.error(messages::kt_throw_generic_holds(&ir_fn.name, &thrown));
-            return code;
+        // [kt-throw-return] A callee that throws answers a `salvo.Try`: its value, or the
+        // propagation of its message to the innermost `try` or out of the fn.
+        let (thrown, callee_ret) = match target {
+            FnRef::Decl(id) => match self.ir_fn(id) {
+                Some(f) => (f.throws.clone().map(|mt| (mt, f.type_params.iter().map(|t| t.name.clone()).collect::<Vec<_>>())), Some(f.ret.clone())),
+                None => (None, None),
+            },
+            FnRef::Local(l) => {
+                let Some(ty) = self.local_tys.get(l).cloned() else {
+                    // [backend-never-wrong] Whether the call throws is the local's type's to say.
+                    self.error(messages::kt_ir_unsupported_node(&format!("a call of the fn-typed local `{}` whose type this emitter has not recorded", l.0)));
+                    return code;
+                };
+                let ret = match ty.strip_quals() {
+                    Ty::Fn { ret, .. } => Some((**ret).clone()),
+                    _ => None,
+                };
+                (salvo_core::fn_type_throws(&ty).map(|mt| (mt, Vec::new())), ret)
+            }
         };
-        let Some(at) = ir_fn.type_params.iter().position(|p| p.name == *param) else { return code };
-        let Some(bound) = type_args.get(at).filter(|_| type_args.len() == ir_fn.type_params.len()).cloned() else {
-            self.error(messages::kt_throw_generic_unbound(&ir_fn.name));
-            return code;
+        let Some((mt, tparams)) = thrown else { return code };
+        // [throw-row] The message this call throws, the callee's row at this call's type arguments.
+        let mt = if tparams.len() == type_args.len() {
+            let subst: std::collections::HashMap<String, Ty> = tparams.iter().cloned().zip(type_args.iter().cloned()).collect();
+            subst_ty_raw(&mt, &subst)
+        } else {
+            if salvo_core::types::mentions_var(&mt) {
+                self.error(messages::kt_ir_unsupported_node(&"a call to a generic function that throws, whose type arguments are not known"));
+            }
+            mt
         };
-        let own = signal_tag(&thrown, &self.s.ir.unions);
-        if signal_tag(&bound, &self.s.ir.unions) == own {
-            return code;
+        // [kt-throw-return] A call that is the whole of a `return`, whose callee answers what the
+        // caller does, hands the callee's `Try` on as it is.
+        if forward {
+            if let (Some(caller_m), Some(caller_ret), Some(callee_ret)) = (self.throws.clone(), self.ret_ty.clone(), callee_ret) {
+                if self.ty(&mt) == self.ty(&caller_m) && self.ty(&callee_ret) == self.ty(&caller_ret) && self.ty(&e.ty) == self.ty(&caller_ret) {
+                    self.forwarded = true;
+                    return code;
+                }
+            }
         }
-        self.s.needs_throw = true;
-        let held = self.ty(&bound);
-        let signal = self.signal_of(&format!("(__s_.payload as {held})"), &bound);
-        format!("(try {{ {code} }} catch (__s_: salvo.ThrowSignal) {{ if (__s_.tag == \"{}\") throw {signal} else throw __s_ }})", escape_string(&own))
+        let prop = self.propagate("__m_.message", &mt, Some("__m_"));
+        format!("salvo.orReturn({code}) {{ __m_ -> {prop} }}")
     }
 
     fn call_inner(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
@@ -2633,7 +2787,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn call_inner_at(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
         match target {
             FnRef::Local(l) => {
-                let a = self.exprs(args, indent);
+                let slots: Vec<Option<Ty>> = match self.local_tys.get(l).map(|t| t.strip_quals().clone()) {
+                    Some(Ty::Fn { params, effects, .. }) => salvo_core::threaded_effects(&effects).into_iter().chain(params).map(Some).collect(),
+                    _ => Vec::new(),
+                };
+                let a: Vec<String> = args.iter().enumerate().map(|(i, x)| self.slot_expr(x, slots.get(i).and_then(|s| s.as_ref()), indent)).collect();
                 format!("{}({})", kt_local(l), a.join(", "))
             }
             FnRef::Decl(id) => {
@@ -2671,7 +2829,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             .iter()
                             .enumerate()
                             .map(|(i, x)| {
-                                let code = self.expr(x, indent);
+                                let slot = ptys.get(i).map(|pt| subst_ty_raw(pt, &subst));
+                                let code = self.slot_expr(x, slot.as_ref(), indent);
                                 if let Some(el) = &mixed[i] {
                                     return self.mixed_value(&code, &x.ty, el);
                                 }
@@ -2700,7 +2859,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         };
                     }
                 }
-                let mut a = self.exprs(args, indent);
+                let slots: Vec<Ty> = self.ir_fn(id).map(|f| f.params.iter().map(|p| p.ty.clone()).collect()).unwrap_or_default();
+                let mut a: Vec<String> = args.iter().enumerate().map(|(i, x)| self.slot_expr(x, slots.get(i), indent)).collect();
                 for (i, el) in mixed.iter().enumerate() {
                     if let Some(el) = el {
                         a[i] = self.mixed_value(&a[i], &args[i].ty, el);
@@ -3790,28 +3950,6 @@ fn subst_ty_raw(t: &Ty, s: &std::collections::HashMap<String, Ty>) -> Ty {
         Ty::Link(roots) => Ty::Link(roots.iter().map(|x| subst_ty_raw(x, s)).collect()),
         Ty::RootSlot(_) | Ty::RootParam(_) => t.clone(),
         other => other.clone(),
-    }
-}
-
-/// [kt-throw-signal] [kt-throw-generic] The tag a signal carrying a value of `t` has: the Salvo
-/// type's name, and a type parameter's in angle brackets (`<E>`), which no type's name is, so a
-/// user type named like the parameter is never taken for it.
-/// [kt-throw-tag] Whether a union's arms have signal tags of their own: two arms of one payload
-/// type (`Good Int | Bad Int`) do not, so such a union is thrown and caught whole.
-fn arm_tags_distinct(arms: &[Ty], tables: &salvo_core::ir::unions::UnionTables) -> bool {
-    let tags: Vec<String> = arms.iter().map(|a| signal_tag(a, tables)).collect();
-    tags.iter().enumerate().all(|(i, t)| !tags[..i].contains(t))
-}
-
-fn signal_tag(t: &Ty, tables: &salvo_core::ir::unions::UnionTables) -> String {
-    // [kt-throw-tag] A whole union of one arm is a member by its declaration: two of one payload
-    // type (`Count | Other`, both `Num Int`) are two tags.
-    if let Some((key, args)) = salvo_core::ir::unions::member_decl(t, tables) {
-        return if args.is_empty() { key.to_string() } else { format!("{key}<{}>", args.iter().map(|a| signal_tag(a, tables)).collect::<Vec<_>>().join(", ")) };
-    }
-    match t.strip_quals() {
-        Ty::Var(v) => format!("<{v}>"),
-        other => other.to_string(),
     }
 }
 

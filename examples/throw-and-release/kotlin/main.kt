@@ -32,24 +32,24 @@ fun readSize(console_: salvo.std.core.console.Console, name: String, want: Int):
     return want
 }
 
-fun parsePort(text: String): Int {
+fun parsePort(text: String): salvo.Try<Int, String> {
     val n: Int? = salvo.std.core.string.parseIntPlatform_(text)
     if ((n == null)) {
-        throw salvo.ThrowSignal("not a number: ${text}", "Str")
+        return salvo.Try(salvo.Thrown("not a number: ${text}"))
     }
     val nSome: Int = n!!
     if ((nSome < 1)) {
-        throw salvo.ThrowSignal("port must be positive", "Str")
+        return salvo.Try(salvo.Thrown("port must be positive"))
     }
-    return nSome
+    return salvo.Try(nSome)
 }
 
-fun portOf(config: String): Int {
-    val port: Int = salvo.main.parsePort(config)
-    return (port * 1)
+fun portOf(config: String): salvo.Try<Int, String> {
+    val port: Int = salvo.orReturn(salvo.main.parsePort(config)) { __m_ -> return salvo.Try(__m_) }
+    return salvo.Try((port * 1))
 }
 
-fun portFromFile(console_: salvo.std.core.console.Console, name: String, text: String): Int {
+fun portFromFile(console_: salvo.std.core.console.Console, name: String, text: String): salvo.Try<Int, String> {
     val handle: FileHandle = salvo.main.openFile(console_, name)
     val from: String = handle.name
     salvo.main.close(console_, handle)
@@ -57,24 +57,22 @@ fun portFromFile(console_: salvo.std.core.console.Console, name: String, text: S
     return salvo.main.parsePort(text)
 }
 
-fun strictPort(text: String): Int {
+fun strictPort(text: String): salvo.Try<Int, StrOrInt> {
     if ((salvo.std.core.string.sizePlatform_(text) == 0)) {
-        throw salvo.ThrowSignal("empty", "Str")
+        return salvo.Try(salvo.Thrown(StrOrInt.Str("empty")))
     }
     val n: Int? = salvo.std.core.string.parseIntPlatform_(text)
     if ((n == null)) {
-        throw salvo.ThrowSignal(salvo.std.core.string.sizePlatform_(text), "Int")
+        return salvo.Try(salvo.Thrown(StrOrInt.Int(salvo.std.core.string.sizePlatform_(text))))
     }
     val nSome2: Int = n!!
-    return nSome2
+    return salvo.Try(nSome2)
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun report(console_: salvo.std.core.console.Console, label: String, config: String) {
-    val outcome: salvo.std.core.result.Result<Int, String> = try {
-        salvo.std.core.result.Result.Ok<Int, String>(salvo.main.portOf(config))
-    } catch (__signal_: salvo.ThrowSignal) {
-        salvo.std.core.result.Result.Err<Int, String>(__signal_.payload as String)
+    val outcome: salvo.std.core.result.Result<Int, String> = kotlin.run<salvo.std.core.result.Result<Int, String>> __try1_@{
+        salvo.std.core.result.Result.Ok<Int, String>(salvo.orReturn(salvo.main.portOf(config)) { __m_ -> return@__try1_ salvo.std.core.result.Result.Err<Int, String>(__m_.message) })
     }
     when {
         (outcome is salvo.std.core.result.Result.Ok<*, *>) -> {
@@ -101,10 +99,8 @@ fun main() {
     salvo.std.core.console.Str_println(__handle__2_, "1. read ${clamped}")
     salvo.main.report(__handle__2_, "good", "8080")
     salvo.main.report(__handle__2_, "bad", "http")
-    val guarded: salvo.std.core.result.Result<Int, String> = try {
-        salvo.std.core.result.Result.Ok<Int, String>(salvo.main.portFromFile(__handle__2_, "ports.txt", "-1"))
-    } catch (__signal_: salvo.ThrowSignal) {
-        salvo.std.core.result.Result.Err<Int, String>(__signal_.payload as String)
+    val guarded: salvo.std.core.result.Result<Int, String> = kotlin.run<salvo.std.core.result.Result<Int, String>> __try2_@{
+        salvo.std.core.result.Result.Ok<Int, String>(salvo.orReturn(salvo.main.portFromFile(__handle__2_, "ports.txt", "-1")) { __m_ -> return@__try2_ salvo.std.core.result.Result.Err<Int, String>(__m_.message) })
     }
     when {
         (guarded is salvo.std.core.result.Result.Ok<*, *>) -> {
@@ -119,15 +115,8 @@ fun main() {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:144:5"))
         }
     }
-    val mixed: salvo.std.core.result.Result<Int, StrOrInt> = try {
-        salvo.std.core.result.Result.Ok<Int, StrOrInt>(salvo.main.strictPort(""))
-    } catch (__signal_: salvo.ThrowSignal) {
-        when (__signal_.tag) {
-            "Str" -> salvo.std.core.result.Result.Err<Int, StrOrInt>(StrOrInt.Str(__signal_.payload as String))
-            "Int" -> salvo.std.core.result.Result.Err<Int, StrOrInt>(StrOrInt.Int(__signal_.payload as Int))
-            "Str | Int" -> salvo.std.core.result.Result.Err<Int, StrOrInt>(__signal_.payload as StrOrInt)
-            else -> throw __signal_
-        }
+    val mixed: salvo.std.core.result.Result<Int, StrOrInt> = kotlin.run<salvo.std.core.result.Result<Int, StrOrInt>> __try3_@{
+        salvo.std.core.result.Result.Ok<Int, StrOrInt>(salvo.orReturn(salvo.main.strictPort("")) { __m_ -> return@__try3_ salvo.std.core.result.Result.Err<Int, StrOrInt>(__m_.message) })
     }
     when {
         (mixed is salvo.std.core.result.Result.Ok<*, *>) -> {
@@ -155,11 +144,9 @@ fun main() {
             throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:158:5"))
         }
     }
-    val outer: salvo.std.core.result.Result<Int, String> = try {
-        val inner: salvo.std.core.result.Result<Int, String> = try {
-            salvo.std.core.result.Result.Ok<Int, String>(salvo.main.parsePort("nope"))
-        } catch (__signal_: salvo.ThrowSignal) {
-            salvo.std.core.result.Result.Err<Int, String>(__signal_.payload as String)
+    val outer: salvo.std.core.result.Result<Int, String> = kotlin.run<salvo.std.core.result.Result<Int, String>> __try4_@{
+        val inner: salvo.std.core.result.Result<Int, String> = kotlin.run<salvo.std.core.result.Result<Int, String>> __try5_@{
+            salvo.std.core.result.Result.Ok<Int, String>(salvo.orReturn(salvo.main.parsePort("nope")) { __m_ -> return@__try5_ salvo.std.core.result.Result.Err<Int, String>(__m_.message) })
         }
         salvo.std.core.result.Result.Ok<Int, String>(when {
             (inner is salvo.std.core.result.Result.Ok<*, *>) -> {
@@ -170,14 +157,12 @@ fun main() {
             (inner is salvo.std.core.result.Result.Err<*, *>) -> {
                 val innerErr: String = ((inner as salvo.std.core.result.Result.Err<*, *>).value as String)
                 salvo.std.core.console.Str_println(__handle__2_, "3. inner caught: ${innerErr}")
-                salvo.main.parsePort("also nope")
+                salvo.orReturn(salvo.main.parsePort("also nope")) { __m_ -> return@__try4_ salvo.std.core.result.Result.Err<Int, String>(__m_.message) }
             }
             else -> {
                 throw AssertionError(("salvo: " + ("unhandled union arm") + " at main:181:9"))
             }
         })
-    } catch (__signal_: salvo.ThrowSignal) {
-        salvo.std.core.result.Result.Err<Int, String>(__signal_.payload as String)
     }
     when {
         (outer is salvo.std.core.result.Result.Ok<*, *>) -> {

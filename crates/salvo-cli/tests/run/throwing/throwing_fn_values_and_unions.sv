@@ -84,9 +84,9 @@ fn main() [use] -> None {
 //= inherited 40
 //= implicit thrown: negative
 
-// [kt-throw-tag] [rs-throw-controlflow] A union-typed message is caught by
-// a `try` whose message is a wider union: on Kotlin it escaped, since the
-// signal was tagged with the sub-union's name, which matched no case.
+// [kt-throw-return] [rs-throw-controlflow] A union-typed message is caught by
+// a `try` whose message is a wider union: the message is placed into the wider
+// row where it is thrown.
 //--- a_sub_union_throw_is_caught
 import std/throw/
 

@@ -72,22 +72,12 @@ pub(crate) fn kotlin_package(module: &ModulePath) -> String {
     out
 }
 
-/// The generated throw signal [kt-throw-signal]: the JVM's unwinding *is*
-/// the propagation, so `throw` throws and the innermost `try` catches. No
-/// stack trace and no suppression bookkeeping — it is a control transfer,
-/// not an error — and it is never visible in Salvo source, so nothing can
-/// catch it by accident: `try` compiles to the only `catch` for it.
-///
-/// The `tag` is the Salvo type of the message as written at the throw site.
-/// Rust wraps a message into the delimiter's arm at the *propagation* site,
-/// which it has (`?` unwrapping a `ControlFlow`); the JVM has no such site
-/// — the exception flies through untouched — so the arm is chosen at the
-/// `catch`, and the tag is what tells it which one. Erasure-proof by
-/// construction: it compares Salvo type names, not JVM classes.
-/// Source in `runtime/throwsignal.kt`, included verbatim and compiled directly
-/// by `runtime_tests.rs`.
+/// The generated throw outcome [kt-throw-return]: a throwing function returns a `salvo.Try`, the
+/// value or a `salvo.Thrown` marker holding the message; each throwing call site propagates the
+/// marker to the innermost `try` or out of the function, as Rust's `ControlFlow::Break` is.
+/// Source in `runtime/try.kt`, included verbatim and compiled directly by `runtime_tests.rs`.
 pub(crate) fn generate_throw_file() -> String {
-    include_str!("../runtime/throwsignal.kt").to_string()
+    include_str!("../runtime/try.kt").to_string()
 }
 
 /// Source in `runtime/compare.kt`, included verbatim and compiled directly
