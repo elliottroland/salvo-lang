@@ -7,6 +7,8 @@ pub mod strings;
 pub mod seq;
 #[path = "index.rs"]
 pub mod index;
+#[path = "trace.rs"]
+pub mod trace;
 #[path = "scheduler.rs"]
 pub mod scheduler;
 #[path = "hosttime.rs"]

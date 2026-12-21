@@ -19,7 +19,7 @@ fn parse_age(input: Int) -> Result<Int, Str> {
         //~ emits: return crate::std_core_result::Result::Ok(input);
         return Ok(input)
     }
-    //~ emits: return crate::std_core_result::Result::Err(String::from("negative age"));
+    //~ emits: return crate::std_core_result::Result::Err(String::from("negative age"), crate::trace::Trace::none());
     return Err("negative age")
 }
 

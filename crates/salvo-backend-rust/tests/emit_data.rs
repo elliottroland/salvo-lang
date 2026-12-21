@@ -45,6 +45,6 @@ fn emit(program: &salvo_core::Program) -> Result<Vec<(std::path::PathBuf, String
 /// The program's own files: not std's modules, std's platform files or the
 /// runtime's (`unions/`, `wire.rs`, …).
 fn own(rel: &Path) -> bool {
-    const RUNTIME: &[&str] = &["wire.rs", "lent.rs", "strings.rs", "seq.rs", "scheduler.rs", "hoststreams.rs", "hosttime.rs"];
+    const RUNTIME: &[&str] = &["wire.rs", "lent.rs", "strings.rs", "seq.rs", "scheduler.rs", "hoststreams.rs", "hosttime.rs", "trace.rs"];
     !(rel.starts_with("std") || rel.starts_with("platform/std") || rel.starts_with("unions") || RUNTIME.iter().any(|r| rel == Path::new(r)))
 }

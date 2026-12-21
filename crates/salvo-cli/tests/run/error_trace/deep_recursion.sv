@@ -1,0 +1,111 @@
+// [error-trace] [error-trace-store] A trace past 64 elements keeps the innermost 16 and the outermost 47, and prints the split line.
+//
+// Compile-and-run data ([test-run-data]). Every case prints the full text of its traces,
+// so the two backends are compared by their output.
+
+//--- deep_recursion
+// BACKENDS: rust
+// (Kotlin records no trace yet; the Kotlin side of this case comes with Kotlin's recording.)
+import std/throw/
+
+fn down(n: Int) [Throw<Str>] -> Int {
+    if n == 0 {
+        throw("bottom")
+    }
+    return down(n - 1) + 1
+}
+
+fn main() [use] {
+    use StdConsole()
+    let r = try { down(10000) }
+    if ErrorTrace.from(r) is ErrorTrace t {
+        println("${t.elements.size()} kept, ${t.omitted} omitted")
+        println(t.to_str())
+    }
+    println("--")
+    let small = try { down(1) }
+    println(ErrorTrace.from(small)?.to_str() ?: "none")
+    println("--")
+    let edge = try { down(61) }
+    if ErrorTrace.from(edge) is ErrorTrace e {
+        println("${e.elements.size()} kept, ${e.omitted} omitted")
+    }
+    let past = try { down(62) }
+    if ErrorTrace.from(past) is ErrorTrace p {
+        println("${p.elements.size()} kept, ${p.omitted} omitted")
+    }
+}
+//= stdout
+//= 63 kept, 9940 omitted
+//= throw    main:7:9    in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= ... 9940 elements ...
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:9:12   in main/down
+//= call     main:14:19  in main/main
+//= caught   main:14:13  in main/main
+//= --
+//= throw    main:7:9    in main/down
+//= call     main:9:12   in main/down
+//= call     main:20:23  in main/main
+//= caught   main:20:17  in main/main
+//= --
+//= 64 kept, 0 omitted
+//= 63 kept, 2 omitted

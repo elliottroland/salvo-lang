@@ -473,7 +473,7 @@ fn run_limited(mut cmd: Command, stdin: Option<&str>) -> Result<Ran, String> {
 
 /// Runtime files the Rust backend writes beside std's modules: the same
 /// text in every program that has them.
-const RS_RUNTIME: &[&str] = &["wire.rs", "lent.rs", "strings.rs", "seq.rs", "index.rs", "scheduler.rs", "hoststreams.rs", "hosttime.rs"];
+const RS_RUNTIME: &[&str] = &["wire.rs", "lent.rs", "strings.rs", "seq.rs", "index.rs", "scheduler.rs", "hoststreams.rs", "hosttime.rs", "trace.rs"];
 
 /// Whether a generated file is std's or the runtime's — shared by every
 /// program of a batch — rather than the program's own.

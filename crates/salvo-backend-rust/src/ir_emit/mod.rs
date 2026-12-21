@@ -174,6 +174,7 @@ fn run(
         needs_str: false,
         needs_seq: false,
         needs_index: false,
+        needs_trace: false,
         errors: fn_names.errors.iter().map(salvo_syntax::messages::rendered).collect(),
         decls: HashMap::new(),
         platform_effects: reach.platform_effects.clone(),
@@ -354,6 +355,10 @@ fn run(
     if needs_index {
         files.push(EmittedFile { rel_path: "index.rs".into(), content: include_str!("../../runtime/index.rs").to_string() });
     }
+    let needs_trace = shared.needs_trace;
+    if needs_trace {
+        files.push(EmittedFile { rel_path: "trace.rs".into(), content: include_str!("../../runtime/trace.rs").to_string() });
+    }
     if needs_str {
         files.push(EmittedFile { rel_path: "strings.rs".into(), content: generate_strings_file() });
     }
@@ -483,6 +488,9 @@ fn run(
         if needs_index {
             mounts.push(("index".into(), runtime("index")));
         }
+        if needs_trace {
+            mounts.push(("trace".into(), runtime("trace")));
+        }
         if needs_scheduler {
             mounts.push(("scheduler".into(), runtime("scheduler")));
         }
@@ -585,6 +593,8 @@ pub(crate) struct Shared<'p> {
     pub needs_seq: bool,
     /// [rs-index-trap] An array was subscripted: `index.rs` is mounted.
     pub needs_index: bool,
+    /// [rs-trace-thrown] A failure or a `Result` is emitted: `trace.rs` is mounted.
+    pub needs_trace: bool,
     pub errors: Vec<String>,
     pub decls: HashMap<DeclId, &'p Decl>,
     pub platform_effects: BTreeMap<String, salvo_core::PlatformEffect>,
@@ -1120,7 +1130,7 @@ fn host_imports(body: &str) -> String {
             continue;
         }
         let (m, name) = (parts[0], parts[1]);
-        if name.is_empty() || name.starts_with("__") || m.starts_with("__") || m.starts_with("platform_") || matches!(m, "free_unions" | "lent" | "scheduler" | "wire" | "seq" | "strings" | "index" | "hosttime" | "hoststreams") {
+        if name.is_empty() || name.starts_with("__") || m.starts_with("__") || m.starts_with("platform_") || matches!(m, "free_unions" | "lent" | "scheduler" | "wire" | "seq" | "strings" | "index" | "trace" | "hosttime" | "hoststreams") {
             continue;
         }
         if !name.chars().next().is_some_and(|c| c.is_alphabetic()) {
@@ -1500,9 +1510,42 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     /// [rs-union-recursive] Arm `arm` of `u` built from `inner`: boxed where the enum holds it so.
+    /// [rs-trace-hidden-field] The `Err` of std's `Result` built here carries no trace.
     pub fn arm_built(&mut self, u: &Ty, n: usize, arm: usize, inner: &str) -> String {
+        self.arm_built_from(u, n, arm, inner, false)
+    }
+
+    /// [rs-trace-hidden-field] Whether arm `arm` of `u` is the `Err` of std's `Result`, which holds
+    /// the trace of a caught failure as its second field.
+    pub fn traced_arm(&self, u: &Ty, arm: usize) -> bool {
+        self.s.enums.of_ty(u).is_some_and(|(key, _, _)| key == salvo_syntax::known::RESULT_TYPE && self.s.enums.tags(key).and_then(|t| t.get(arm)).is_some_and(|t| t == "Err"))
+    }
+
+    /// [rs-trace-hidden-field] The pattern of arm `arm` of `u` over `inner`: a traced arm binds its
+    /// trace as `__tr_` (`Err(__v_, __tr_)`), which [`Self::arm_built_from`] carries.
+    pub fn arm_pat(&mut self, u: &Ty, n: usize, arm: usize, inner: &str) -> String {
+        let path = self.arm_path(u, n, arm);
+        if self.traced_arm(u, arm) { format!("{path}({inner}, __tr_)") } else { format!("{path}({inner})") }
+    }
+
+    /// [`Self::arm_pat`] with the trace not read (`Err(__v_, ..)`), for a test or a read of the payload.
+    pub fn arm_pat_skip(&mut self, u: &Ty, n: usize, arm: usize, inner: &str) -> String {
+        let path = self.arm_path(u, n, arm);
+        if self.traced_arm(u, arm) { format!("{path}({inner}, ..)") } else { format!("{path}({inner})") }
+    }
+
+    /// [rs-trace-hidden-field] Arm `arm` of `u` built from `inner`; a traced arm carries `__tr_` when
+    /// the pattern it was read with bound one (`carried`), and no trace otherwise.
+    pub fn arm_built_from(&mut self, u: &Ty, n: usize, arm: usize, inner: &str, carried: bool) -> String {
         let path = self.arm_path_raw(u, n, arm);
-        if self.s.enums.boxed(u, arm) { format!("{path}(Box::new({inner}))") } else { format!("{path}({inner})") }
+        let inner = if self.s.enums.boxed(u, arm) { format!("Box::new({inner})") } else { inner.to_string() };
+        if self.traced_arm(u, arm) {
+            self.s.needs_trace = true;
+            let trace = if carried { "__tr_.clone()" } else { "crate::trace::Trace::none()" };
+            format!("{path}({inner}, {trace})")
+        } else {
+            format!("{path}({inner})")
+        }
     }
 
     /// [rs-union-enum] The path of arm `arm` of a union that is positional by

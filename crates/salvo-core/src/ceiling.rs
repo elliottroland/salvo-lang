@@ -765,7 +765,8 @@ fn check_tag_names(arms: &[ArmSrc<'_>], scope: &ModuleScope<'_>, generics: &[Str
     names.extend(scope.structs.keys().map(|n| (*n, "type")));
     names.extend(scope.opaque_types.keys().map(|n| (*n, "type")));
     names.extend(scope.type_aliases.keys().map(|n| (*n, "type")));
-    names.extend(scope.effects.keys().map(|n| (*n, "type")));
+    // An effect is no arm a union could hold, so a tag near one (`Thrown` beside the effect
+    // `Throw`) is no misspelling of it.
     names.extend(scope.handlers.keys().map(|n| (*n, "type")));
     names.extend(BUILTIN_QUALIFIERS.iter().map(|n| (*n, "qualifier")));
     names.extend(scope.qualifiers.keys().map(|n| (*n, "qualifier")));

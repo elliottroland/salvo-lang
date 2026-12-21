@@ -45,10 +45,10 @@ fn kind_of(path: &str, e: &std::io::Error) -> Kind {
 }
 
 fn err_long(kind: Kind) -> Result<i64, Kind> {
-    Result::Err(kind)
+    Result::err(kind)
 }
 fn err_unit(kind: Kind) -> Result<(), Kind> {
-    Result::Err(kind)
+    Result::err(kind)
 }
 
 // `platform handler HostRawFs` — the compiler SERIALIZES this instance; it
@@ -126,20 +126,20 @@ impl crate::std_fs_host::RawFsPlatform for HostRawFs {
                 size: m.len() as i64,
                 is_dir: m.is_dir(),
             }),
-            Err(e) => Result::Err(kind_of(path, &e)),
+            Err(e) => Result::err(kind_of(path, &e)),
         }
     }
 
     fn raw_list_dir(&mut self, path: &str) -> Result<Vec<String>, Kind> {
         let entries = match std::fs::read_dir(path) {
             Ok(entries) => entries,
-            Err(e) => return Result::Err(kind_of(path, &e)),
+            Err(e) => return Result::err(kind_of(path, &e)),
         };
         let mut names = Vec::new();
         for entry in entries {
             match entry {
                 Ok(entry) => names.push(entry.file_name().to_string_lossy().to_string()),
-                Err(e) => return Result::Err(kind_of(path, &e)),
+                Err(e) => return Result::err(kind_of(path, &e)),
             }
         }
         // Directory order is the host's; sorting makes the two backends agree.

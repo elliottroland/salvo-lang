@@ -6,7 +6,21 @@ use crate::std_core_list::size_platform_;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Result<T, E> {
     Ok(T),
-    Err(E),
+    Err(E, crate::trace::Trace),
+}
+
+impl<T, E> Result<T, E> {
+    pub fn __trace_(&self) -> crate::trace::Trace {
+        match self {
+            Result::Err(_, __t_) => __t_.clone(),
+            #[allow(unreachable_patterns)]
+            _ => crate::trace::Trace::none(),
+        }
+    }
+
+    pub fn err(e: E) -> Self {
+        Result::Err(e, crate::trace::Trace::none())
+    }
 }
 crate::lent::lent_by_clone!([T, E] Result<T, E>);
 
@@ -14,7 +28,7 @@ impl<T: Clone + 'static + crate::wire::__Wire_, E: Clone + 'static + crate::wire
     fn __arm_(&self) -> Option<String> {
         Some(match self {
             Result::Ok(_) => "Ok",
-            Result::Err(_) => "Err",
+            Result::Err(..) => "Err",
         }.to_string())
     }
     fn __name_() -> String {
@@ -26,7 +40,7 @@ impl<T: Clone + 'static + crate::wire::__Wire_, E: Clone + 'static + crate::wire
                 crate::wire::__enc_name_("Ok", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
-            Result::Err(v) => {
+            Result::Err(v, _) => {
                 crate::wire::__enc_name_("Err", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
@@ -35,7 +49,7 @@ impl<T: Clone + 'static + crate::wire::__Wire_, E: Clone + 'static + crate::wire
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         match r.name()?.as_str() {
             "Ok" => Some(Result::Ok(crate::wire::__Wire_::__dec_(r)?)),
-            "Err" => Some(Result::Err(crate::wire::__Wire_::__dec_(r)?)),
+            "Err" => Some(Result::Err(crate::wire::__Wire_::__dec_(r)?, crate::trace::Trace::none())),
             _ => None,
         }
     }
@@ -46,9 +60,9 @@ pub fn eq<'i_, T: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(a: &crate::
         let mut a_ok3 = match &a { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut b_ok3 = match &b { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         eq(crate::lent::LentAt::lend(&*a_ok3), crate::lent::LentAt::lend(&*b_ok3))
-    } else if (matches!(a, crate::std_core_result::Result::Err(_)) && matches!(b, crate::std_core_result::Result::Err(_))) {
-        let mut a_err3 = match &a { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-        let mut b_err5 = match &b { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+    } else if (matches!(a, crate::std_core_result::Result::Err(_, ..)) && matches!(b, crate::std_core_result::Result::Err(_, ..))) {
+        let mut a_err3 = match &a { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
+        let mut b_err5 = match &b { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
         eq__1(crate::lent::LentAt::lend(&*a_err3), crate::lent::LentAt::lend(&*b_err5))
     } else {
         false
@@ -59,8 +73,8 @@ pub fn to_str<'i_, T: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(r: &cra
     return if matches!(r, crate::std_core_result::Result::Ok(_)) {
         let mut r_ok = match &r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         to_str(crate::lent::LentAt::lend(&*r_ok))
-    } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-        let mut r_err = match &r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(r, crate::std_core_result::Result::Err(_, ..)) {
+        let mut r_err = match &r { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
         to_str__1(crate::lent::LentAt::lend(&*r_err))
     } else {
         panic!("salvo: unhandled union arm at std/core/result:151:12");
@@ -75,20 +89,20 @@ pub fn both<'i_, A: crate::lent::Own, B: crate::lent::Own, E: crate::lent::Own +
             let mut x: A = a_ok;
             let mut y: B = b_ok;
             return crate::std_core_result::Result::Ok((x, y));
-        } else if matches!(b, crate::std_core_result::Result::Err(_)) {
-            let mut b_err = match b { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(b_err);
+        } else if matches!(b, crate::std_core_result::Result::Err(_, ..)) {
+            let mut b_err = match b { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(b_err, crate::trace::Trace::none());
         } else {
             panic!("salvo: unhandled union arm at std/core/result:184:13");
         }
-    } else if matches!(a, crate::std_core_result::Result::Err(_)) {
-        let mut a_err = match a { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(a, crate::std_core_result::Result::Err(_, ..)) {
+        let mut a_err = match a { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
         if matches!(b, crate::std_core_result::Result::Ok(_)) {
             let mut b__1_ = match &b { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(a_err);
-        } else if matches!(b, crate::std_core_result::Result::Err(_)) {
-            let mut b_err2 = match b { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_result::joined::<E>(a_err, b_err2, &mut *copy));
+            return crate::std_core_result::Result::Err(a_err, crate::trace::Trace::none());
+        } else if matches!(b, crate::std_core_result::Result::Err(_, ..)) {
+            let mut b_err2 = match b { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_result::joined::<E>(a_err, b_err2, &mut *copy), crate::trace::Trace::none());
         } else {
             panic!("salvo: unhandled union arm at std/core/result:196:13");
         }
@@ -105,20 +119,20 @@ pub fn map2<'i_, A: crate::lent::Own, B: crate::lent::Own, C: crate::lent::Own, 
             let mut x: A = a_ok2;
             let mut y: B = b_ok2;
             return crate::std_core_result::Result::Ok(f(fx_, x, y));
-        } else if matches!(b, crate::std_core_result::Result::Err(_)) {
-            let mut b_err3 = match b { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(b_err3);
+        } else if matches!(b, crate::std_core_result::Result::Err(_, ..)) {
+            let mut b_err3 = match b { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(b_err3, crate::trace::Trace::none());
         } else {
             panic!("salvo: unhandled union arm at std/core/result:227:13");
         }
-    } else if matches!(a, crate::std_core_result::Result::Err(_)) {
-        let mut a_err2 = match a { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(a, crate::std_core_result::Result::Err(_, ..)) {
+        let mut a_err2 = match a { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
         if matches!(b, crate::std_core_result::Result::Ok(_)) {
             let mut b__1_ = match &b { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(a_err2);
-        } else if matches!(b, crate::std_core_result::Result::Err(_)) {
-            let mut b_err4 = match b { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_result::joined::<E>(a_err2, b_err4, &mut *copy));
+            return crate::std_core_result::Result::Err(a_err2, crate::trace::Trace::none());
+        } else if matches!(b, crate::std_core_result::Result::Err(_, ..)) {
+            let mut b_err4 = match b { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_result::joined::<E>(a_err2, b_err4, &mut *copy), crate::trace::Trace::none());
         } else {
             panic!("salvo: unhandled union arm at std/core/result:239:13");
         }

@@ -7,6 +7,8 @@ pub mod strings;
 pub mod seq;
 #[path = "index.rs"]
 pub mod index;
+#[path = "trace.rs"]
+pub mod trace;
 #[path = "scheduler.rs"]
 pub mod scheduler;
 #[path = "hosttime.rs"]
@@ -228,8 +230,8 @@ pub fn round_trip(ddb_: &crate::aws_ddb::Ddb, console_: &crate::std_core_console
     if matches!(made, crate::std_core_result::Result::Ok(_)) {
         let mut made__1_ = match &made { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         crate::std_core_console::Str_println(console_, &format!("created table {}", table));
-    } else if matches!(made, crate::std_core_result::Result::Err(_)) {
-        let mut made_err = match made { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(made, crate::std_core_result::Result::Err(_, ..)) {
+        let mut made_err = match made { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
         crate::std_core_console::Str_println(console_, &format!("create_table: {}", crate::describe(&crate::std_core_checked::detach::<crate::aws_ddb::DdbFailure>(made_err))));
     } else {
         panic!("salvo: unhandled union arm at main:122:5");
@@ -244,8 +246,8 @@ pub fn round_trip(ddb_: &crate::aws_ddb::Ddb, console_: &crate::std_core_console
     };
     if matches!(put, crate::std_core_result::Result::Ok(_)) {
         let mut put__2_ = match &put { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-    } else if matches!(put, crate::std_core_result::Result::Err(_)) {
-        let mut put_err = match put { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(put, crate::std_core_result::Result::Err(_, ..)) {
+        let mut put_err = match put { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
         crate::std_core_console::Str_println(console_, &format!("put_item: {}", crate::describe(&crate::std_core_checked::detach::<crate::aws_ddb::DdbFailure>(put_err))));
     } else {
         panic!("salvo: unhandled union arm at main:143:5");
@@ -265,8 +267,8 @@ pub fn round_trip(ddb_: &crate::aws_ddb::Ddb, console_: &crate::std_core_console
             let mut found_some = found.as_ref().unwrap();
             crate::std_core_console::Str_println(console_, &format!("got {}", crate::show_item(found_some)));
         };
-    } else if matches!(got, crate::std_core_result::Result::Err(_)) {
-        let mut got_err = match got { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(got, crate::std_core_result::Result::Err(_, ..)) {
+        let mut got_err = match got { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
         crate::std_core_console::Str_println(console_, &format!("get_item: {}", crate::describe(&crate::std_core_checked::detach::<crate::aws_ddb::DdbFailure>(got_err))));
     } else {
         panic!("salvo: unhandled union arm at main:154:5");
@@ -280,8 +282,8 @@ pub fn round_trip(ddb_: &crate::aws_ddb::Ddb, console_: &crate::std_core_console
     if matches!(gone, crate::std_core_result::Result::Ok(_)) {
         let mut gone__3_ = match &gone { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         crate::std_core_console::Str_println(console_, &String::from("deleted user-42"));
-    } else if matches!(gone, crate::std_core_result::Result::Err(_)) {
-        let mut gone_err = match gone { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(gone, crate::std_core_result::Result::Err(_, ..)) {
+        let mut gone_err = match gone { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
         crate::std_core_console::Str_println(console_, &format!("delete_item: {}", crate::describe(&crate::std_core_checked::detach::<crate::aws_ddb::DdbFailure>(gone_err))));
     } else {
         panic!("salvo: unhandled union arm at main:173:5");
@@ -321,7 +323,7 @@ impl MemDdb {
 impl crate::aws_ddb::__Stateful_Ddb_ for MemDdb {
     fn get_item(&mut self, input: crate::aws_ddb::GetItemInput, reply: crate::scheduler::SalvoReply) {
         if !(crate::std_core_set::contains_platform_::<String>(&self.tables, &input.table_name, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))) {
-            (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_ddb::GetItemOutput, crate::std_core_checked::Checked<crate::aws_ddb::DdbFailure>>>::new(crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_ddb::DdbFailure>(crate::aws_ddb::DdbFailure::DdbError(crate::no_table((input.table_name).to_string()))))));
+            (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_ddb::GetItemOutput, crate::std_core_checked::Checked<crate::aws_ddb::DdbFailure>>>::new(crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_ddb::DdbFailure>(crate::aws_ddb::DdbFailure::DdbError(crate::no_table((input.table_name).to_string()))), crate::trace::Trace::none())));
             return;
         };
         let mut row_key: String = format!("{}\t{}", input.table_name, crate::key_text(&input.key, String::from("id")));
@@ -335,7 +337,7 @@ impl crate::aws_ddb::__Stateful_Ddb_ for MemDdb {
     }
     fn put_item(&mut self, input: crate::aws_ddb::PutItemInput, reply: crate::scheduler::SalvoReply) {
         if !(crate::std_core_set::contains_platform_::<String>(&self.tables, &input.table_name, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))) {
-            (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_ddb::PutItemOutput, crate::std_core_checked::Checked<crate::aws_ddb::DdbFailure>>>::new(crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_ddb::DdbFailure>(crate::aws_ddb::DdbFailure::DdbError(crate::no_table((input.table_name).to_string()))))));
+            (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_ddb::PutItemOutput, crate::std_core_checked::Checked<crate::aws_ddb::DdbFailure>>>::new(crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_ddb::DdbFailure>(crate::aws_ddb::DdbFailure::DdbError(crate::no_table((input.table_name).to_string()))), crate::trace::Trace::none())));
             return;
         };
         let mut row_key: String = format!("{}\t{}", input.table_name, crate::key_text(&input.item, String::from("id")));
@@ -344,7 +346,7 @@ impl crate::aws_ddb::__Stateful_Ddb_ for MemDdb {
     }
     fn delete_item(&mut self, input: crate::aws_ddb::DeleteItemInput, reply: crate::scheduler::SalvoReply) {
         if !(crate::std_core_set::contains_platform_::<String>(&self.tables, &input.table_name, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))) {
-            (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_ddb::DeleteItemOutput, crate::std_core_checked::Checked<crate::aws_ddb::DdbFailure>>>::new(crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_ddb::DdbFailure>(crate::aws_ddb::DdbFailure::DdbError(crate::no_table((input.table_name).to_string()))))));
+            (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_ddb::DeleteItemOutput, crate::std_core_checked::Checked<crate::aws_ddb::DdbFailure>>>::new(crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_ddb::DdbFailure>(crate::aws_ddb::DdbFailure::DdbError(crate::no_table((input.table_name).to_string()))), crate::trace::Trace::none())));
             return;
         };
         let mut row_key: String = format!("{}\t{}", input.table_name, crate::key_text(&input.key, String::from("id")));
@@ -362,7 +364,7 @@ impl crate::aws_ddb::__Stateful_Ddb_ for MemDdb {
     }
     fn delete_table(&mut self, input: crate::aws_ddb::DeleteTableInput, reply: crate::scheduler::SalvoReply) {
         if !(crate::std_core_set::contains_platform_::<String>(&self.tables, &input.table_name, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))) {
-            (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_ddb::DeleteTableOutput, crate::std_core_checked::Checked<crate::aws_ddb::DdbFailure>>>::new(crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_ddb::DdbFailure>(crate::aws_ddb::DdbFailure::DdbError(crate::no_table((input.table_name).to_string()))))));
+            (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_ddb::DeleteTableOutput, crate::std_core_checked::Checked<crate::aws_ddb::DdbFailure>>>::new(crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_ddb::DdbFailure>(crate::aws_ddb::DdbFailure::DdbError(crate::no_table((input.table_name).to_string()))), crate::trace::Trace::none())));
             return;
         };
         crate::std_core_set::remove_platform_::<String>(&mut self.tables, &input.table_name, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
@@ -438,8 +440,8 @@ pub fn main() {
         if matches!(missing, crate::std_core_result::Result::Ok(_)) {
             let mut missing__8_ = match &missing { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             crate::std_core_console::Str_println(&__handle__2_, &String::from("unexpected ok"));
-        } else if matches!(missing, crate::std_core_result::Result::Err(_)) {
-            let mut missing_err = match missing { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+        } else if matches!(missing, crate::std_core_result::Result::Err(_, ..)) {
+            let mut missing_err = match missing { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
             crate::std_core_console::Str_println(&__handle__2_, &format!("get_item: {}", crate::describe(&crate::std_core_checked::detach::<crate::aws_ddb::DdbFailure>(missing_err))));
         } else {
             panic!("salvo: unhandled union arm at main:335:9");

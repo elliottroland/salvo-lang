@@ -1046,7 +1046,21 @@ use crate::std_core_list::size_platform_;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Result<T, E> {
     Ok(T),
-    Err(E),
+    Err(E, crate::trace::Trace),
+}
+
+impl<T, E> Result<T, E> {
+    pub fn __trace_(&self) -> crate::trace::Trace {
+        match self {
+            Result::Err(_, __t_) => __t_.clone(),
+            #[allow(unreachable_patterns)]
+            _ => crate::trace::Trace::none(),
+        }
+    }
+
+    pub fn err(e: E) -> Self {
+        Result::Err(e, crate::trace::Trace::none())
+    }
 }
 crate::lent::lent_by_clone!([T, E] Result<T, E>);
 
@@ -1054,7 +1068,7 @@ impl<T: Clone + 'static + crate::wire::__Wire_, E: Clone + 'static + crate::wire
     fn __arm_(&self) -> Option<String> {
         Some(match self {
             Result::Ok(_) => "Ok",
-            Result::Err(_) => "Err",
+            Result::Err(..) => "Err",
         }.to_string())
     }
     fn __name_() -> String {
@@ -1066,7 +1080,7 @@ impl<T: Clone + 'static + crate::wire::__Wire_, E: Clone + 'static + crate::wire
                 crate::wire::__enc_name_("Ok", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
-            Result::Err(v) => {
+            Result::Err(v, _) => {
                 crate::wire::__enc_name_("Err", out);
                 crate::wire::__Wire_::__enc_(v, out);
             }
@@ -1075,7 +1089,7 @@ impl<T: Clone + 'static + crate::wire::__Wire_, E: Clone + 'static + crate::wire
     fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         match r.name()?.as_str() {
             "Ok" => Some(Result::Ok(crate::wire::__Wire_::__dec_(r)?)),
-            "Err" => Some(Result::Err(crate::wire::__Wire_::__dec_(r)?)),
+            "Err" => Some(Result::Err(crate::wire::__Wire_::__dec_(r)?, crate::trace::Trace::none())),
             _ => None,
         }
     }
@@ -1086,9 +1100,9 @@ pub fn eq<'i_, T: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(a: &crate::
         let mut a_ok3 = match &a { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         let mut b_ok3 = match &b { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         eq(crate::lent::LentAt::lend(&*a_ok3), crate::lent::LentAt::lend(&*b_ok3))
-    } else if (matches!(a, crate::std_core_result::Result::Err(_)) && matches!(b, crate::std_core_result::Result::Err(_))) {
-        let mut a_err3 = match &a { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-        let mut b_err5 = match &b { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+    } else if (matches!(a, crate::std_core_result::Result::Err(_, ..)) && matches!(b, crate::std_core_result::Result::Err(_, ..))) {
+        let mut a_err3 = match &a { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
+        let mut b_err5 = match &b { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
         eq__1(crate::lent::LentAt::lend(&*a_err3), crate::lent::LentAt::lend(&*b_err5))
     } else {
         false
@@ -1099,8 +1113,8 @@ pub fn to_str<'i_, T: crate::lent::Own + 'i_, E: crate::lent::Own + 'i_>(r: &cra
     return if matches!(r, crate::std_core_result::Result::Ok(_)) {
         let mut r_ok = match &r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
         to_str(crate::lent::LentAt::lend(&*r_ok))
-    } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-        let mut r_err = match &r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(r, crate::std_core_result::Result::Err(_, ..)) {
+        let mut r_err = match &r { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
         to_str__1(crate::lent::LentAt::lend(&*r_err))
     } else {
         panic!("salvo: unhandled union arm at std/core/result:151:12");
@@ -1115,20 +1129,20 @@ pub fn both<'i_, A: crate::lent::Own, B: crate::lent::Own, E: crate::lent::Own +
             let mut x: A = a_ok;
             let mut y: B = b_ok;
             return crate::std_core_result::Result::Ok((x, y));
-        } else if matches!(b, crate::std_core_result::Result::Err(_)) {
-            let mut b_err = match b { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(b_err);
+        } else if matches!(b, crate::std_core_result::Result::Err(_, ..)) {
+            let mut b_err = match b { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(b_err, crate::trace::Trace::none());
         } else {
             panic!("salvo: unhandled union arm at std/core/result:184:13");
         }
-    } else if matches!(a, crate::std_core_result::Result::Err(_)) {
-        let mut a_err = match a { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(a, crate::std_core_result::Result::Err(_, ..)) {
+        let mut a_err = match a { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
         if matches!(b, crate::std_core_result::Result::Ok(_)) {
             let mut b__1_ = match &b { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(a_err);
-        } else if matches!(b, crate::std_core_result::Result::Err(_)) {
-            let mut b_err2 = match b { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_result::joined::<E>(a_err, b_err2, &mut *copy));
+            return crate::std_core_result::Result::Err(a_err, crate::trace::Trace::none());
+        } else if matches!(b, crate::std_core_result::Result::Err(_, ..)) {
+            let mut b_err2 = match b { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_result::joined::<E>(a_err, b_err2, &mut *copy), crate::trace::Trace::none());
         } else {
             panic!("salvo: unhandled union arm at std/core/result:196:13");
         }
@@ -1145,20 +1159,20 @@ pub fn map2<'i_, A: crate::lent::Own, B: crate::lent::Own, C: crate::lent::Own, 
             let mut x: A = a_ok2;
             let mut y: B = b_ok2;
             return crate::std_core_result::Result::Ok(f(fx_, x, y));
-        } else if matches!(b, crate::std_core_result::Result::Err(_)) {
-            let mut b_err3 = match b { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(b_err3);
+        } else if matches!(b, crate::std_core_result::Result::Err(_, ..)) {
+            let mut b_err3 = match b { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(b_err3, crate::trace::Trace::none());
         } else {
             panic!("salvo: unhandled union arm at std/core/result:227:13");
         }
-    } else if matches!(a, crate::std_core_result::Result::Err(_)) {
-        let mut a_err2 = match a { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(a, crate::std_core_result::Result::Err(_, ..)) {
+        let mut a_err2 = match a { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
         if matches!(b, crate::std_core_result::Result::Ok(_)) {
             let mut b__1_ = match &b { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(a_err2);
-        } else if matches!(b, crate::std_core_result::Result::Err(_)) {
-            let mut b_err4 = match b { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_result::joined::<E>(a_err2, b_err4, &mut *copy));
+            return crate::std_core_result::Result::Err(a_err2, crate::trace::Trace::none());
+        } else if matches!(b, crate::std_core_result::Result::Err(_, ..)) {
+            let mut b_err4 = match b { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_result::joined::<E>(a_err2, b_err4, &mut *copy), crate::trace::Trace::none());
         } else {
             panic!("salvo: unhandled union arm at std/core/result:239:13");
         }
@@ -1501,6 +1515,8 @@ pub mod strings;
 pub mod seq;
 #[path = "index.rs"]
 pub mod index;
+#[path = "trace.rs"]
+pub mod trace;
 #[path = "hosttime.rs"]
 pub mod hosttime;
 #[path = "wire.rs"]
@@ -2090,6 +2106,269 @@ pub fn salvo_sort_by<T: Clone>(items: &mut [T], cmp: &mut dyn FnMut(&T, &T) -> i
         items[k] = Clone::clone(&right[j]);
         j += 1;
         k += 1;
+    }
+}
+
+// ===== trace.rs =====
+// Generated by the Salvo compiler: error traces.
+
+//! [rs-trace-thrown] The path a failure travelled. A throwing function's failure is a
+//! `Thrown<M>` (the message and its `Trace`), the `Break` of its `ControlFlow`; a `try` keeps the
+//! trace in the `Err` it builds [rs-trace-hidden-field]. Recording runs on the failure path only.
+//!
+//! A trace is an immutable list of nodes, newest first, shared by `Arc`: a copy of a `Result` shares
+//! it and two copies that rethrow independently do not disturb each other. An element is the
+//! compiler's constant text, `kind US module:line:col US function` (US is U+001F).
+
+use std::sync::Arc;
+
+/// A trace keeps at most this many elements whole.
+const WHOLE: u32 = 64;
+/// Beyond `WHOLE`, the innermost elements kept.
+const INNER: u32 = 16;
+/// Beyond `WHOLE`, the elements kept in all (16 innermost and 47 outermost).
+const KEPT: u32 = 63;
+/// The causes of a chain kept, newest first.
+const CAUSES: u32 = 16;
+
+struct Node {
+    element: &'static str,
+    /// The element is printed as a `throw`: a rethrow that found no trace to continue.
+    fresh: bool,
+    prev: Option<Arc<Node>>,
+    /// The nodes from this one to the oldest.
+    kept: u32,
+    /// The elements recorded but not kept, before this node is counted.
+    omitted: u64,
+    causes: Option<Arc<Cause>>,
+}
+
+/// One link of a chain of causes: a cause's own elements (its causes stripped) and the older links.
+struct Cause {
+    nodes: Option<Arc<Node>>,
+    next: Option<Arc<Cause>>,
+    len: u32,
+    omitted: u64,
+}
+
+/// [rs-trace-thrown] A trace: empty for a `Result` written by hand.
+#[derive(Clone, Default)]
+pub struct Trace(Option<Arc<Node>>);
+
+impl std::fmt::Debug for Trace {
+    fn fmt(&self, _f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        Ok(())
+    }
+}
+
+/// [rs-trace-hidden-field] Equality, hashing and ordering of a `Result` ignore its trace.
+impl PartialEq for Trace {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+impl Drop for Node {
+    fn drop(&mut self) {
+        let mut next = self.prev.take();
+        while let Some(n) = next {
+            match Arc::try_unwrap(n) {
+                Ok(mut n) => next = n.prev.take(),
+                Err(_) => break,
+            }
+        }
+    }
+}
+
+impl Drop for Cause {
+    fn drop(&mut self) {
+        let mut next = self.next.take();
+        while let Some(n) = next {
+            match Arc::try_unwrap(n) {
+                Ok(mut n) => next = n.next.take(),
+                Err(_) => break,
+            }
+        }
+    }
+}
+
+impl Trace {
+    pub fn none() -> Trace {
+        Trace(None)
+    }
+
+    fn first(element: &'static str, fresh: bool, causes: Option<Arc<Cause>>) -> Trace {
+        Trace(Some(Arc::new(Node { element, fresh, prev: None, kept: 1, omitted: 0, causes })))
+    }
+
+    /// The trace with `element` added, newest. Past `WHOLE` elements the oldest of the outer part
+    /// is dropped and counted, so a trace holds at most `WHOLE` nodes.
+    pub fn push(&self, element: &'static str) -> Trace {
+        let Some(head) = &self.0 else { return Trace::first(element, false, None) };
+        let cap = if head.omitted == 0 { WHOLE } else { KEPT };
+        if head.kept < cap {
+            return Trace(Some(Arc::new(Node { element, fresh: false, prev: Some(head.clone()), kept: head.kept + 1, omitted: head.omitted, causes: head.causes.clone() })));
+        }
+        // The newest nodes down to the first one past the inner part are rebuilt over it.
+        let drop = head.kept - KEPT + 1;
+        let mut outer: Vec<(&'static str, bool)> = Vec::new();
+        let mut at = Some(head.clone());
+        while let Some(n) = at.clone() {
+            if n.kept <= INNER + drop {
+                break;
+            }
+            outer.push((n.element, n.fresh));
+            at = n.prev.clone();
+        }
+        let mut tail = at;
+        while let Some(n) = tail.clone() {
+            if n.kept <= INNER {
+                break;
+            }
+            tail = n.prev.clone();
+        }
+        let omitted = head.omitted + drop as u64;
+        let mut chain = tail;
+        for (element, fresh) in outer.into_iter().rev().chain(std::iter::once((element, false))) {
+            let kept = chain.as_ref().map_or(0, |n| n.kept) + 1;
+            chain = Some(Arc::new(Node { element, fresh, prev: chain, kept, omitted, causes: head.causes.clone() }));
+        }
+        Trace(chain)
+    }
+
+    /// The nodes of this trace with no causes, so a chain of causes holds each cause's own
+    /// elements only and stays bounded.
+    fn stripped(&self) -> Option<Arc<Node>> {
+        let head = self.0.as_ref()?;
+        if head.causes.is_none() {
+            return Some(head.clone());
+        }
+        let mut nodes: Vec<(&'static str, bool)> = Vec::new();
+        let mut at = Some(head.clone());
+        while let Some(n) = at {
+            nodes.push((n.element, n.fresh));
+            at = n.prev.clone();
+        }
+        let mut chain: Option<Arc<Node>> = None;
+        for (element, fresh) in nodes.into_iter().rev() {
+            let kept = chain.as_ref().map_or(0, |n| n.kept) + 1;
+            chain = Some(Arc::new(Node { element, fresh, prev: chain, kept, omitted: head.omitted, causes: None }));
+        }
+        chain
+    }
+
+    /// [error-trace-cause] A trace started at `element` whose cause is `cause` (nothing when `cause`
+    /// is empty); the chain keeps the `CAUSES` newest and counts the rest.
+    pub fn start_with_cause(element: &'static str, cause: &Trace) -> Trace {
+        let Some(c) = &cause.0 else { return Trace::first(element, false, None) };
+        let older = c.causes.clone();
+        let (len, omitted) = older.as_ref().map_or((0, 0), |l| (l.len, l.omitted));
+        let link = if len + 1 <= CAUSES {
+            Cause { nodes: cause.stripped(), next: older, len: len + 1, omitted }
+        } else {
+            // Keep the newest `CAUSES - 1` older links and drop the rest.
+            let mut kept: Vec<Option<Arc<Node>>> = Vec::new();
+            let mut at = older.clone();
+            while let Some(l) = at {
+                if kept.len() as u32 == CAUSES - 1 {
+                    break;
+                }
+                kept.push(l.nodes.clone());
+                at = l.next.clone();
+            }
+            let omitted = omitted + (len + 1 - CAUSES) as u64;
+            let mut next: Option<Arc<Cause>> = None;
+            for (i, nodes) in kept.into_iter().rev().enumerate() {
+                next = Some(Arc::new(Cause { nodes, next, len: i as u32 + 1, omitted }));
+            }
+            Cause { nodes: cause.stripped(), next, len: CAUSES, omitted }
+        };
+        Trace::first(element, false, Some(Arc::new(link)))
+    }
+
+    /// [error-trace-continue] `r ?: throw(_)`: the trace of `r` with `element` added, or, for an `Err`
+    /// written by hand, a trace that starts there (printed as a `throw`).
+    pub fn continued(&self, element: &'static str) -> Trace {
+        if self.0.is_none() {
+            return Trace::first(element, true, None);
+        }
+        self.push(element)
+    }
+
+    /// [error-trace-read] The elements kept, innermost first, as `[kind, at, function]`, and the
+    /// count of those not kept.
+    fn section(nodes: &Option<Arc<Node>>) -> (Vec<[String; 3]>, u64) {
+        let mut out = Vec::new();
+        let omitted = nodes.as_ref().map_or(0, |n| n.omitted);
+        let mut at = nodes.clone();
+        while let Some(n) = at {
+            let mut parts = n.element.splitn(3, '\u{1f}');
+            let kind = parts.next().unwrap_or("");
+            let kind = if n.fresh { "throw" } else { kind };
+            out.push([kind.to_string(), parts.next().unwrap_or("").to_string(), parts.next().unwrap_or("").to_string()]);
+            at = n.prev.clone();
+        }
+        out.reverse();
+        (out, omitted)
+    }
+
+    /// [error-trace-read] The trace as a flat list, for std's reader: `$` and the count of causes not
+    /// kept, then per section (each cause, oldest first, then the trace itself) `#`, the count of
+    /// elements not kept, and three strings per element (kind, place, function). `None` for an
+    /// empty trace.
+    pub fn parts(&self) -> Option<Vec<String>> {
+        let head = self.0.as_ref()?;
+        let mut sections: Vec<&Option<Arc<Node>>> = Vec::new();
+        let mut link = head.causes.as_ref();
+        let causes_omitted = link.map_or(0, |l| l.omitted);
+        while let Some(l) = link {
+            sections.push(&l.nodes);
+            link = l.next.as_ref();
+        }
+        let mut out = vec!["$".to_string(), causes_omitted.to_string()];
+        for nodes in sections.into_iter().rev().chain(std::iter::once(&self.0)) {
+            let (elements, omitted) = Trace::section(nodes);
+            out.push("#".to_string());
+            out.push(omitted.to_string());
+            for e in elements {
+                out.extend(e);
+            }
+        }
+        Some(out)
+    }
+}
+
+/// [rs-trace-thrown] A failure: the message thrown and the path it has travelled.
+#[derive(Clone, Debug)]
+pub struct Thrown<M> {
+    pub msg: M,
+    pub trace: Trace,
+}
+
+impl<M> Thrown<M> {
+    /// `throw(m)`: a trace that starts at `element`.
+    pub fn start(msg: M, element: &'static str) -> Thrown<M> {
+        Thrown { msg, trace: Trace::first(element, false, None) }
+    }
+
+    /// `throw(m, cause = r)`: a trace that starts at `element`, chained to `cause`.
+    pub fn start_with_cause(msg: M, element: &'static str, cause: &Trace) -> Thrown<M> {
+        Thrown { msg, trace: Trace::start_with_cause(element, cause) }
+    }
+
+    /// `r ?: throw(_)`: the trace of `r`, continued at `element`.
+    pub fn continued(msg: M, trace: &Trace, element: &'static str) -> Thrown<M> {
+        Thrown { msg, trace: trace.continued(element) }
+    }
+
+    /// A call passing the failure on: its message converted into the caller's row, `element` added.
+    pub fn pass<N>(self, into: impl FnOnce(M) -> N, element: &'static str) -> Thrown<N> {
+        Thrown { msg: into(self.msg), trace: self.trace.push(element) }
+    }
+
+    /// A `try` catching the failure: the message converted into the `Err`'s, `element` added.
+    pub fn caught<N>(self, into: impl FnOnce(M) -> N, element: &'static str) -> (N, Trace) {
+        (into(self.msg), self.trace.push(element))
     }
 }
 

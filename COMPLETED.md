@@ -23,7 +23,7 @@ with total `get`/`swap`/`substr` overloads, `preserve` entries, claim-minting
 passes, and constant slots), everything-is-an-expression control
 flow (a bare `{ … }` block included, and a comptime `[when]`/`[if]` as a value; a
 `do … while` loop is the one statement-only loop), algebraic effects with handler dependencies, non-resumption
-(`throw`/`try`), implicit parameters and obligation groups (each operator's
+(`throw`/`try`, with an error trace recorded on Rust and read with `ErrorTrace.from`), implicit parameters and obligation groups (each operator's
 function on a type declared once, in the type's own file [op-unique-shape], and the
 comparison and arithmetic operators, `**` among them, the calls they name), linear types with a
 designated `close`, projections (views of a place, `T in c`, writable
@@ -169,6 +169,51 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 (`<m>.sv.<ext>`). ROADMAP §0j is shrinking what is left of that list.
 
 ## Decision log — newest first
+
+### 2026-12-21 — Error traces T2: Rust records where a failure was thrown, passed on and caught ([error-trace] [rs-trace-thrown] [rs-trace-hidden-field] [error-trace-read] [error-trace-wire])
+
+Third built package of the error-traces plan (ERROR_TRACES_PLAN.md, T2; T2a, a struct referring to itself through an optional, and the
+fix for unfolding a recursive union were committed before it). On Rust every program now records the path a failure travels and keeps
+it in the `Err` a `try` builds; std reads it with `ErrorTrace.from(r)` and prints it with `to_str`. Kotlin records nothing yet (T3): a
+Kotlin call of `ErrorTrace.from` is refused as an intrinsic with no lowering, and a program that only imports `std/throw/` emits as before.
+
+**Rust.** A throwing function returns `ControlFlow<crate::trace::Thrown<M>, T>`; `Thrown<M>` is the message and a `Trace`, an immutable
+`Option<Arc<Node>>` list of the compiler's constant element strings, newest first, in the runtime file `trace.rs`. `throw` starts a trace
+(`start`, `start_with_cause`, `continued` per the IR's `origin` and `cause`), a call's `Break` arm pushes the call's element, and a `try`
+pushes `caught` as it builds `Err(msg, trace)`; the `Continue` arm and a fn with no throwing call are unchanged. The cap is built in the
+runtime: past 64 elements a push rebuilds the outer 47 over the shared innermost 16 and counts the rest; a cause chain is stored flat
+(each cause's own elements, its causes stripped), keeps the 16 newest and counts the others; `Drop` is iterative. std's `Result` has
+`Err(E, Trace)` and no other enum has the field: patterns that read the payload skip it (`Err(v, ..)`), an `Err` written by hand, a factory's,
+a decoded one and a host file's (`Result::err(x)`, generated beside the enum) have `Trace::none()`, an arm rebuilt into another `Result`
+(widening, generic instance, copy) carries it (`__tr_`), and one rebuilt into the free union `Ok T | Err E` drops it. `Trace`'s
+`PartialEq` is always true and its `Debug` empty, so equality, hashing, ordering and printing ignore it. A narrowing that binds a trace
+reads `__trace_()` on the line before the narrowing, which may move the payload out. The wire impl writes the payload only.
+`ABI_REVISION` is 3 (the host ABI's `Result` changed); `lib/platform` was regenerated.
+
+**std.** `lib/std/throw.sv` holds D0's declarations (the stub file is deleted): `ErrorTraceElementKind`, `ErrorTraceElement`, `ErrorTrace
+{ elements, omitted, cause: ErrorTrace?, causes_omitted }`, the intrinsic `ErrorTrace.from` (Rust: `Trace::parts`, a flat list that std's
+private `error_trace_of_parts` builds into the nested structs, so the structs are built once, in Salvo) and `ErrorTrace.to_str` (the format,
+in Salvo, the same on both backends).
+
+**Decisions made inside the plan (flag).** The tags of `ErrorTraceElementKind` are written self-qualified
+(`ErrorTraceElementKind.Thrown | …`): a tag is told apart by its written name across the program, so a project `struct Thrown` took the
+name and std stopped checking for that program (run/types/runtime_names.sv declares one). The surface is unchanged. The tag-misspelling
+warning no longer compares a tag with effect names (`Thrown` beside the effect `Throw`): an effect is no arm a union could hold.
+
+**Gotchas.** A local closure whose `Break` type rustc infers only from its call fails when the call reads `__m_.msg` (E0282): a fn-value
+call's `Break` arm binds `__m_` at its type first. The import collector must treat `trace` as a runtime module, or `use crate::trace::Thrown;`
+clashes with a user type `Thrown`. A run-data case's line numbers count from the line after `//--- name`.
+
+**Tests.** Run data `run/error_trace/` (20 cases, `BACKENDS: rust` until T3: throw/call/caught order, rethrow, cause, a cause chain cut
+at 16, the moved payload, the non-place causes, field and list places, a stored and copied trace, widening, equality/hashing/ordering,
+patterns and interpolation, lambdas and fn values, generic rows, expression positions, a throwing iterator, a 10 000-deep recursion, the
+wire drop); Rust emit data `throwing/error_trace.sv` and `throwing/error_trace_moved.sv`; Kotlin emit data
+`throwing/throw.sv#error_trace_from_is_not_lowered_yet`; check data `throws/error_trace_read.sv` and
+`named_unions/tag_like_type.sv#a_tag_near_an_effect_is_quiet`; std's format golden `lib/std/throw.test.sv` (7 tests).
+**Gates.** `cargo build` warning-free; one warm `cargo nextest run --no-fail-fast --build-jobs 4 --test-threads 4`: 1114 tests, all
+passed, 459 s (7 min 47 s with the build); `modules/aws/check.sh` all checks passed after regenerating `modules/aws/salvo/platform` for
+ABI 3 (110 s); `salvo analyze` in `lib/` clean; std's 182 tests green on both backends; `salvo docs` regenerated. Two gpu-reviewer rounds:
+the first found three stale comments in body.rs and suggested an O(1) push past the cap (kept: the plan's O(64)); the second approved.
 
 ### 2026-12-21 — Collecting a subset's type variables does not unfold a recursive union ([union-subset-arguments])
 

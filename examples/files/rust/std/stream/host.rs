@@ -233,7 +233,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
         if r.fault.is_some() {
             let mut f = r.fault.as_ref().unwrap();
             crate::std_runtime_streams::checkin_in(handle, e);
-            return crate::std_core_result::Result::Err(crate::std_stream_host::kind(source, f));
+            return crate::std_core_result::Result::Err(crate::std_stream_host::kind(source, f), crate::trace::Trace::none());
         };
         let mut text: Option<String> = crate::std_runtime_streams::decode(&mut e, &r.data);
         crate::std_runtime_streams::checkin_in(handle, e);
@@ -241,7 +241,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
             let mut t = text.unwrap();
             return crate::std_core_result::Result::Ok(t);
         };
-        return crate::std_core_result::Result::Err(crate::std_stream_host::kind(source, &crate::std_runtime_streams::Fault { utf8: true, message: String::from("") }));
+        return crate::std_core_result::Result::Err(crate::std_stream_host::kind(source, &crate::std_runtime_streams::Fault { utf8: true, message: String::from("") }), crate::trace::Trace::none());
     }
     fn raw_read_bytes(&self, handle: i64, max: i32) -> crate::std_core_result::Result<crate::std_core_bytes::Bytes, crate::std_stream::StreamError> {
         let mut e: crate::std_runtime_streams::InEntry = crate::std_runtime_streams::checkout_in(handle);
@@ -250,7 +250,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
         crate::std_runtime_streams::checkin_in(handle, e);
         if r.fault.is_some() {
             let mut f = r.fault.as_ref().unwrap();
-            return crate::std_core_result::Result::Err(crate::std_stream_host::kind(source, f));
+            return crate::std_core_result::Result::Err(crate::std_stream_host::kind(source, f), crate::trace::Trace::none());
         };
         return crate::std_core_result::Result::Ok(r.data.clone());
     }
@@ -261,7 +261,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
         crate::std_runtime_streams::checkin_in(handle, e);
         if r.fault.is_some() {
             let mut f = r.fault.as_ref().unwrap();
-            return crate::std_core_result::Result::Err(crate::std_stream_host::kind(source, f));
+            return crate::std_core_result::Result::Err(crate::std_stream_host::kind(source, f), crate::trace::Trace::none());
         };
         crate::std_core_bytes::append_platform_(&mut *buf, &r.data);
         return crate::std_core_result::Result::Ok(crate::std_core_bytes::size_platform_(&r.data));
@@ -273,7 +273,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
         if r.fault.is_some() {
             let mut f = r.fault.as_ref().unwrap();
             crate::std_runtime_streams::checkin_in(handle, e);
-            return crate::std_core_result::Result::Err(crate::std_stream_host::kind(source, f));
+            return crate::std_core_result::Result::Err(crate::std_stream_host::kind(source, f), crate::trace::Trace::none());
         };
         let mut count: i64 = ((crate::std_core_bytes::size_platform_(&r.data)) as i64);
         let mut text: Option<String> = crate::std_runtime_streams::decode(&mut e, &r.data);
@@ -283,7 +283,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
             crate::std_core_string::Str_append_platform_(&mut *buf, t);
             return crate::std_core_result::Result::Ok(count);
         };
-        return crate::std_core_result::Result::Err(crate::std_stream_host::kind(source, &crate::std_runtime_streams::Fault { utf8: true, message: String::from("") }));
+        return crate::std_core_result::Result::Err(crate::std_stream_host::kind(source, &crate::std_runtime_streams::Fault { utf8: true, message: String::from("") }), crate::trace::Trace::none());
     }
     fn raw_read_line_to_str(&self, handle: i64, buf: &mut String) -> bool {
         let mut line: Option<String> = crate::std_stream_host::next_line(handle);
@@ -306,7 +306,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
         let mut failed: Option<crate::std_runtime_streams::Fault> = crate::std_runtime_streams::close_in(handle, e);
         if failed.is_some() {
             let mut f = failed.as_ref().unwrap();
-            return crate::std_core_result::Result::Err(crate::std_stream_host::kind(source, f));
+            return crate::std_core_result::Result::Err(crate::std_stream_host::kind(source, f), crate::trace::Trace::none());
         };
         return crate::std_core_result::Result::Ok(());
     }
@@ -335,7 +335,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
         crate::std_runtime_streams::checkin_out(handle, e);
         if failed.is_some() {
             let mut f = failed.as_ref().unwrap();
-            return crate::std_core_result::Result::Err(crate::std_stream_host::kind(source, f));
+            return crate::std_core_result::Result::Err(crate::std_stream_host::kind(source, f), crate::trace::Trace::none());
         };
         return crate::std_core_result::Result::Ok(());
     }
@@ -345,7 +345,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
         let mut failed: Option<crate::std_runtime_streams::Fault> = crate::std_runtime_streams::close_out(handle, e);
         if failed.is_some() {
             let mut f = failed.as_ref().unwrap();
-            return crate::std_core_result::Result::Err(crate::std_stream_host::kind(source, f));
+            return crate::std_core_result::Result::Err(crate::std_stream_host::kind(source, f), crate::trace::Trace::none());
         };
         return crate::std_core_result::Result::Ok(());
     }
@@ -409,9 +409,9 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
         return if matches!(r, crate::std_core_result::Result::Ok(_)) {
             let mut r_ok = match r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Ok(r_ok);
-        } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-            let mut r_err = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err));
+        } else if matches!(r, crate::std_core_result::Result::Err(_, ..)) {
+            let mut r_err = match r { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err), crate::trace::Trace::none());
         } else {
             panic!("salvo: unhandled union arm at std/stream/host:367:9");
         };
@@ -421,9 +421,9 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
         return if matches!(r, crate::std_core_result::Result::Ok(_)) {
             let mut r_ok2 = match r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Ok(r_ok2);
-        } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-            let mut r_err2 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err2));
+        } else if matches!(r, crate::std_core_result::Result::Err(_, ..)) {
+            let mut r_err2 = match r { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err2), crate::trace::Trace::none());
         } else {
             panic!("salvo: unhandled union arm at std/stream/host:379:9");
         };
@@ -433,9 +433,9 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
         return if matches!(r, crate::std_core_result::Result::Ok(_)) {
             let mut r_ok3 = match &r { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
             return crate::std_core_result::Result::Ok(r_ok3);
-        } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-            let mut r_err3 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err3));
+        } else if matches!(r, crate::std_core_result::Result::Err(_, ..)) {
+            let mut r_err3 = match r { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err3), crate::trace::Trace::none());
         } else {
             panic!("salvo: unhandled union arm at std/stream/host:391:9");
         };
@@ -445,9 +445,9 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
         return if matches!(r, crate::std_core_result::Result::Ok(_)) {
             let mut r_ok4 = match &r { crate::std_core_result::Result::Ok(__v_) => *__v_, _ => unreachable!() };
             return crate::std_core_result::Result::Ok(r_ok4);
-        } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-            let mut r_err4 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err4));
+        } else if matches!(r, crate::std_core_result::Result::Err(_, ..)) {
+            let mut r_err4 = match r { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err4), crate::trace::Trace::none());
         } else {
             panic!("salvo: unhandled union arm at std/stream/host:403:9");
         };
@@ -463,9 +463,9 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
         return if matches!(r, crate::std_core_result::Result::Ok(_)) {
             let mut r__1_ = match &r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Ok(());
-        } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-            let mut r_err5 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err5));
+        } else if matches!(r, crate::std_core_result::Result::Err(_, ..)) {
+            let mut r_err5 = match r { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err5), crate::trace::Trace::none());
         } else {
             panic!("salvo: unhandled union arm at std/stream/host:423:9");
         };
@@ -487,9 +487,9 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
         return if matches!(r, crate::std_core_result::Result::Ok(_)) {
             let mut r__1_ = match &r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Ok(());
-        } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-            let mut r_err6 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err6));
+        } else if matches!(r, crate::std_core_result::Result::Err(_, ..)) {
+            let mut r_err6 = match r { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err6), crate::trace::Trace::none());
         } else {
             panic!("salvo: unhandled union arm at std/stream/host:464:9");
         };
@@ -499,9 +499,9 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
         return if matches!(r, crate::std_core_result::Result::Ok(_)) {
             let mut r__1_ = match &r { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             return crate::std_core_result::Result::Ok(());
-        } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-            let mut r_err7 = match r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
-            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err7));
+        } else if matches!(r, crate::std_core_result::Result::Err(_, ..)) {
+            let mut r_err7 = match r { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
+            return crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::std_stream::StreamError>(r_err7), crate::trace::Trace::none());
         } else {
             panic!("salvo: unhandled union arm at std/stream/host:476:9");
         };

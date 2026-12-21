@@ -379,8 +379,8 @@ pub(crate) struct FnState {
     pub repoint: HashMap<usize, super::repoint::Split>,
     /// [rs-throw-controlflow] The fn's message type, when it throws.
     pub throws: Option<Ty>,
-    /// The enclosing `try`s: label and outcome type.
-    pub tries: Vec<(String, Ty)>,
+    /// The enclosing `try`s: label, outcome type, and the `caught` element literal.
+    pub tries: Vec<(String, Ty, Option<String>)>,
     /// The impl whose member is being rendered (its key).
     pub current_impl: Option<String>,
     /// The callee's type parameters as instantiated, while its arguments
@@ -1109,7 +1109,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 .enumerate()
                 .map(|(i, a)| {
                     let x = if is_proj(a) { "*__a_".to_string() } else if super::is_str(a) { "__a_.as_str()".to_string() } else { "__a_".to_string() };
-                    format!("{}(__a_) => {x}", self.arm_path(&value.ty, n, i))
+                    format!("{} => {x}", self.arm_pat_skip(&value.ty, n, i, "__a_"))
                 })
                 .collect();
             return format!("(match {code} {{ {} }})", arms.join(", "));
@@ -1164,8 +1164,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let miss_code = self.block(&miss.body, Some(ty), indent);
         let x = self.fresh("l");
         let pre: String = m.pre.iter().map(|l| format!("{l} ")).collect();
-        let arm = self.arm_path(ty, n, *k);
-        let code = format!("{{ {pre}match {} {{ Some({x}) => {arm}(crate::seq::At::Ix({x})), None => {miss_code} }} }}", m.code);
+        let arm = self.arm_built_from(ty, n, *k, &format!("crate::seq::At::Ix({x})"), false);
+        let code = format!("{{ {pre}match {} {{ Some({x}) => {arm}, None => {miss_code} }} }}", m.code);
         Some((code, *k, root))
     }
 
@@ -2097,22 +2097,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             // [ir-retype] Spelled before emission (`salvo_backend::retype`).
             Stmt::Retype { .. } => unreachable!("a re-typing is spelled before emission"),
-            Stmt::Narrow { local, ty, from, from_ty, because, .. } => {
-                self.forget_walk(&local.0);
-                if let Some(root) = self.f.pos_steps.get(&from.root.0).cloned().filter(|_| from.steps.is_empty()) {
-                    // [rs-iter-place] A step of a walk held as positions:
-                    // the position, and the element a handle at it.
-                    let code = self.narrow(local, &demote_refs(ty), from, &demote_refs(from_ty), because, indent);
-                    if !self.bind_pos_elem(&local.0, root, ty) {
-                        self.error(messages::rs_iter_place_unsupported());
+            Stmt::Narrow { local, ty, from, from_ty, because, trace, .. } => {
+                // [error-trace-store] [rs-trace-hidden-field] The trace of the `Result` is read
+                // before the narrowing, which may move the payload out.
+                let read_trace = match trace {
+                    Some(t) => {
+                        let src = self.trace_of(&salvo_core::ir::TraceSource::Place(from.clone()), indent);
+                        self.f.tys.insert(t.0.clone(), Ty::Trace);
+                        self.f.kinds.insert(t.0.clone(), Kind::Owned);
+                        format!("{}let {}: crate::trace::Trace = {src};\n", Self::pad(indent), rs_local(&t.0))
                     }
-                    return code;
-                }
-                if self.f.iter_places.contains(&from.root.0) {
-                    self.f.iter_places.insert(local.0.clone());
-                    return self.narrow(local, &demote_refs(ty), from, &demote_refs(from_ty), because, indent);
-                }
-                self.narrow(local, ty, from, from_ty, because, indent)
+                    None => String::new(),
+                };
+                let code = self.narrow_stmt(local, ty, from, from_ty, because, indent);
+                format!("{read_trace}{code}")
             }
             Stmt::Unpack { locals, from, from_ty, variant, .. } => {
                 // [actor-dispatch] The payload of the variant just tested.
@@ -3896,9 +3894,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             } else {
                                 "(*__v_).clone()".to_string()
                             };
-                            let u = self.arm_path(&st, n, i);
-                            let w = self.arm_path(&e.ty, n, i);
-                            arms.push(format!("{u}(__v_) => {w}({val})"));
+                            let u = self.arm_pat(&st, n, i, "__v_");
+                            let w = self.arm_built_from(&e.ty, n, i, &val, self.traced_arm(&st, i));
+                            arms.push(format!("{u} => {w}"));
                         }
                         return format!("match {text} {{ {} }}", arms.join(", "));
                     }
@@ -4178,16 +4176,33 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::SelfSend { member, args } => self.self_send(member, args, indent),
             ExprKind::OwnCall { member, args, .. } => self.own_call(member, args, indent),
             ExprKind::AddrInstance { addr } => self.addr_instance(e, addr, indent),
-            // [error-trace-element] `origin`, `cause` and `site` are the trace's: no trace is kept on
-            // this backend yet.
-            ExprKind::Throw { message, .. } => {
+            // [rs-trace-thrown] [error-trace-element] A throw starts a trace at its element, continues
+            // the trace of the `Result` it rethrows, or chains its `cause`'s.
+            ExprKind::Throw { message, origin, cause, site } => {
                 let mt = message.ty.clone();
                 let m = self.value(message, indent);
-                self.propagate(&m, &mt)
+                let el = site.as_ref().map(Self::element_lit);
+                let thrown = match (origin, cause, &el) {
+                    (salvo_core::ir::ThrowOrigin::Continue(src), _, Some(el)) => {
+                        let t = self.trace_of(src, indent);
+                        format!("crate::trace::Thrown::continued({m}, &{t}, {el})")
+                    }
+                    (salvo_core::ir::ThrowOrigin::Continue(src), _, None) => {
+                        let t = self.trace_of(src, indent);
+                        format!("crate::trace::Thrown {{ msg: {m}, trace: {t} }}")
+                    }
+                    (salvo_core::ir::ThrowOrigin::Fresh, Some(c), Some(el)) => {
+                        let t = self.trace_of(c, indent);
+                        format!("crate::trace::Thrown::start_with_cause({m}, {el}, &{t})")
+                    }
+                    (salvo_core::ir::ThrowOrigin::Fresh, _, Some(el)) => format!("crate::trace::Thrown::start({m}, {el})"),
+                    (salvo_core::ir::ThrowOrigin::Fresh, _, None) => format!("crate::trace::Thrown {{ msg: {m}, trace: crate::trace::Trace::none() }}"),
+                };
+                self.propagate(&thrown, &mt)
             }
-            ExprKind::Try { body, .. } => {
+            ExprKind::Try { body, site } => {
                 let label = format!("'try{}_", { self.f.tmp += 1; self.f.tmp });
-                self.f.tries.push((label.clone(), e.ty.clone()));
+                self.f.tries.push((label.clone(), e.ty.clone(), site.as_ref().map(Self::element_lit)));
                 let arms: Vec<Ty> = e.ty.strip_quals().value_arms().into_iter().cloned().collect();
                 let ok = arms.first().cloned().unwrap_or(Ty::none());
                 let n = arms.len().max(2);
@@ -4526,11 +4541,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if identity && !rebuilt && self.ty(from) == self.ty(to) && fo == to_opt && !(own && fa.iter().any(is_proj)) {
             return code.to_string();
         }
-        let pat = |s: &mut Self, u: &Ty, n: usize, i: usize, opt: bool, inner: &str| -> String {
-            let p = if n >= 2 {
-                format!("{}({inner})", s.arm_path(u, n, i))
-            } else {
-                inner.to_string()
+        // A source arm's pattern (`built: None`, binding a `Result` `Err`'s trace), or a target arm
+        // built (`Some(carried)`: the trace bound by the source arm's pattern, if it bound one)
+        // [rs-trace-hidden-field].
+        let pat = |s: &mut Self, u: &Ty, n: usize, i: usize, opt: bool, inner: &str, built: Option<bool>| -> String {
+            let p = match built {
+                _ if n < 2 => inner.to_string(),
+                None => s.arm_pat(u, n, i, inner),
+                Some(carried) => s.arm_built_from(u, n, i, inner, carried),
             };
             if opt { format!("Some({p})") } else { p }
         };
@@ -4558,7 +4576,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         let mut arms = Vec::new();
         for (i, a) in fa.iter().enumerate() {
-            let lhs = pat(self, from, fa.len(), i, fo, "__v_");
+            let lhs = pat(self, from, fa.len(), i, fo, "__v_", None);
+            let carried = fa.len() >= 2 && self.traced_arm(from, i);
             let lands = match &map {
                 Some(m) => m[i],
                 None => land(&ta, a),
@@ -4576,7 +4595,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         Some(r) => self.convert_union_inner(&payload, &r.from, &r.to, own, Some(&r.arms), Some(&r.inner)),
                         None => payload,
                     };
-                    let rhs = pat(self, to, ta.len(), j, to_opt, &payload);
+                    let rhs = pat(self, to, ta.len(), j, to_opt, &payload, Some(carried));
                     arms.push(format!("{lhs} => {rhs}"));
                 }
                 None => {
@@ -4599,7 +4618,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }) {
                         let payload = own_payload(a, "__v_");
                         let inner = self.convert_union(&payload, a, &inner_ty, own);
-                        let rhs = pat(self, to, ta.len(), oj, to_opt, &inner);
+                        let rhs = pat(self, to, ta.len(), oj, to_opt, &inner, Some(false));
                         arms.push(format!("{lhs} => {rhs}"));
                         continue;
                     }
@@ -4619,7 +4638,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 None => land(&ta, &from.strip_quals()).or_else(|| fa.first().and_then(|a| land(&ta, a))),
             }
             .unwrap_or(0);
-            return pat(self, to, ta.len(), j, to_opt, &payload);
+            return pat(self, to, ta.len(), j, to_opt, &payload, Some(false));
         }
         arms.push("#[allow(unreachable_patterns)] _ => unreachable!(\"salvo: unreachable union arm\")".to_string());
         format!("(match {code} {{ {} }})", arms.join(", "))
@@ -4671,8 +4690,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let mut arms = Vec::new();
                 for i in 0..fa.len() {
                     let payload = self.convert_growth("__v_", &fa[i], &ta[i]);
-                    let (lp, rp) = (self.arm_path(fs, fa.len(), i), self.arm_path(ts, ta.len(), i));
-                    arms.push(format!("{lp}(__v_) => {rp}({payload})"));
+                    let lp = self.arm_pat(fs, fa.len(), i, "__v_");
+                    let carried = self.traced_arm(fs, i);
+                    let rp = self.arm_built_from(ts, ta.len(), i, &payload, carried);
+                    arms.push(format!("{lp} => {rp}"));
                 }
                 arms.push("#[allow(unreachable_patterns)] _ => unreachable!(\"salvo: unreachable union arm\")".to_string());
                 return format!("(match {code} {{ {} }})", arms.join(", "));
@@ -4708,8 +4729,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             } else {
                 "(*__v_).clone()".to_string()
             };
-            let lhs = if fa.len() >= 2 { format!("{}(__v_)", self.arm_path(from, fa.len(), i)) } else { "__v_".to_string() };
-            let rhs = format!("{}({payload})", self.arm_path(to, ta.len(), j));
+            let lhs = if fa.len() >= 2 { self.arm_pat(from, fa.len(), i, "__v_") } else { "__v_".to_string() };
+            let carried = fa.len() >= 2 && self.traced_arm(from, i);
+            let rhs = self.arm_built_from(to, ta.len(), j, &payload, carried);
             arms.push(if fo { format!("Some({lhs}) => Some({rhs})") } else if topt { format!("{lhs} => Some({rhs})") } else { format!("{lhs} => {rhs}") });
         }
         if fo {
@@ -5001,7 +5023,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let pat = |s: &mut Self, i: usize, inner: &str| -> String {
             let p = if n >= 2 {
                 let path = if inner == "_" { s.arm_path_raw(st, n, i) } else { s.arm_path(st, n, i) };
-                format!("{path}({inner})")
+                // [rs-trace-hidden-field] A test never reads the trace.
+                let rest = if s.traced_arm(st, i) { ", .." } else { "" };
+                format!("{path}({inner}{rest})")
             } else {
                 inner.to_string()
             };
@@ -5135,7 +5159,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // union of borrows, positional.
         let pat = |s: &mut Self, source: bool, arms: &[Ty], i: usize, opt: bool, inner: &str| -> String {
             let p = if arms.len() >= 2 {
-                let path = if source { s.arm_path(src, arms.len(), i) } else { s.positional_arm(to, arms.len(), i) };
+                if source {
+                    let p = s.arm_pat_skip(src, arms.len(), i, inner);
+                    return if opt { format!("Some({p})") } else { p };
+                }
+                let path = s.positional_arm(to, arms.len(), i);
                 format!("{path}({inner})")
             } else {
                 inner.to_string()
@@ -5255,6 +5283,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.convert_union(src, &from, to, true)
     }
 
+    /// A `Stmt::Narrow`'s binding, by how its storage is held.
+    fn narrow_stmt(&mut self, local: &Local, ty: &Ty, from: &Place, from_ty: &Ty, because: &Justification, indent: usize) -> String {
+        self.forget_walk(&local.0);
+        if let Some(root) = self.f.pos_steps.get(&from.root.0).cloned().filter(|_| from.steps.is_empty()) {
+            // [rs-iter-place] A step of a walk held as positions:
+            // the position, and the element a handle at it.
+            let code = self.narrow(local, &demote_refs(ty), from, &demote_refs(from_ty), because, indent);
+            if !self.bind_pos_elem(&local.0, root, ty) {
+                self.error(messages::rs_iter_place_unsupported());
+            }
+            return code;
+        }
+        if self.f.iter_places.contains(&from.root.0) {
+            self.f.iter_places.insert(local.0.clone());
+            return self.narrow(local, &demote_refs(ty), from, &demote_refs(from_ty), because, indent);
+        }
+        self.narrow(local, ty, from, from_ty, because, indent)
+    }
+
     fn narrow(&mut self, local: &Local, ty: &Ty, from: &Place, from_ty: &Ty, because: &Justification, indent: usize) -> String {
         let pad = Self::pad(indent);
         let n = rs_local(&local.0);
@@ -5309,10 +5356,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     // (`proj-handle:narrowed-union-write`).
                     let mutable = false;
                     let place = self.render_path(&h.root, &h.steps, mutable);
-                    let u = self.arm_path(from_ty, arms, i);
+                    let u = self.arm_pat_skip(from_ty, arms, i, "__v_");
                     let r = if mutable { "&mut " } else { "&" };
                     self.f.kinds.insert(local.0.clone(), if mutable { Kind::RefMut } else { Kind::Ref });
-                    return format!("{pad}let mut {n} = match {r}{place} {{ {u}(__v_) => __v_, _ => unreachable!() }};\n");
+                    return format!("{pad}let mut {n} = match {r}{place} {{ {u} => __v_, _ => unreachable!() }};\n");
                 }
                 Some(b) => {
                     self.bind_handle(&local.0, b);
@@ -5577,10 +5624,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if to_arms.len() >= 2 && !to_arms.iter().any(|a| self.uncloneable(a)) {
                     let mut ms: Vec<String> = Vec::new();
                     for (k, a) in from_arms.iter().enumerate() {
-                        let inner = format!("{}(__v_)", self.arm_path(from_ty, nn, k));
+                        let inner = self.arm_pat(from_ty, nn, k, "__v_");
                         let lhs = if opt { format!("Some({inner})") } else { inner };
+                        let carried = self.traced_arm(from_ty, k);
                         match to_arms.iter().position(|b| alike(b, a)) {
-                            Some(j) => ms.push(format!("{lhs} => {}(__v_.clone())", self.arm_path(ty, to_arms.len(), j))),
+                            Some(j) => ms.push(format!("{lhs} => {}", self.arm_built_from(ty, to_arms.len(), j, "__v_.clone()", carried))),
                             None => ms.push(format!("{lhs} => unreachable!(\"salvo: unreachable union arm\")")),
                         }
                     }
@@ -5611,8 +5659,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [rs-union-recursive] A boxed arm's binding is its box: the payload is read through it.
         let boxed = nn >= 2 && self.s.enums.boxed(from_ty, i);
         let (by_ref, by_mut, moved, copied, cloned) = if boxed { ("&**__v_", "&mut **__v_", "*__v_", "**__v_", "(**__v_).clone()") } else { ("__v_", "__v_", "__v_", "*__v_", "__v_.clone()") };
+        // [rs-trace-hidden-field] The trace of a `Result`'s `Err` is not the binder's: a narrowing that
+        // needs it reads it first (the `Stmt::Narrow` arm, through [`Self::trace_of`]).
+        let rest = if nn >= 2 && self.traced_arm(from_ty, i) { ", .." } else { "" };
         let pat = |_: usize, inner: &str| -> String {
-            let p = if arm_at.is_empty() { inner.to_string() } else { format!("{arm_at}({inner})") };
+            let p = if arm_at.is_empty() { inner.to_string() } else { format!("{arm_at}({inner}{rest})") };
             if opt { format!("Some({p})") } else { p }
         };
         let copy_or_ref = is_copy_ty(ty) || is_proj(ty);
@@ -7103,7 +7154,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let to_ty = to.clone();
         let pat = |s: &mut Self, source: bool, arms: &[Ty], i: usize, opt: bool, inner: &str| -> String {
             let p = if arms.len() >= 2 {
-                let path = if source { s.arm_path(&from_ty, arms.len(), i) } else { s.positional_arm(&to_ty, arms.len(), i) };
+                if source {
+                    let p = s.arm_pat_skip(&from_ty, arms.len(), i, inner);
+                    return if opt { format!("Some({p})") } else { p };
+                }
+                let path = s.positional_arm(&to_ty, arms.len(), i);
                 format!("{path}({inner})")
             } else {
                 inner.to_string()
@@ -8204,9 +8259,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let n = da.len();
         let mut arms = Vec::new();
         for (i, (d, a)) in da.iter().zip(&ia).enumerate() {
-            let p = format!("{}(__v_)", self.arm_path(decl, n, i));
+            let p = self.arm_pat(decl, n, i, "__v_");
             let v = if flat(d, a) { "*__v_" } else if strv(d, a) { "String::as_str(__v_)" } else if is_proj(d) && !is_proj(a) { if is_copy_ty(a) { "*__v_" } else { "__v_.clone()" } } else { "__v_" };
-            let r = format!("{}({v})", self.arm_path(inst, n, i));
+            let carried = self.traced_arm(decl, i);
+            let r = self.arm_built_from(inst, n, i, v, carried);
             if opt {
                 arms.push(format!("Some({p}) => Some({r})"));
             } else {
@@ -8219,26 +8275,74 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         format!("(match {code} {{ {} }})", arms.join(", "))
     }
 
-    /// [rs-throw-controlflow] A thrown message of type `mt`: to the
-    /// innermost `try`, or out of the fn.
-    fn propagate(&mut self, m: &str, mt: &Ty) -> String {
-        if let Some((label, outcome)) = self.f.tries.last().cloned() {
+    /// [rs-trace-thrown] An element's constant text, as a Rust string literal.
+    pub(crate) fn element_lit(site: &salvo_core::ir::Hop) -> String {
+        format!("\"{}\"", escape_string(&site.text()).replace('\u{1f}', "\\u{1f}"))
+    }
+
+    /// [error-trace-store] [rs-trace-hidden-field] The trace a `TraceSource` reads, as an owned
+    /// `crate::trace::Trace`: a narrowing's trace local, or the `Result` of a compiler `Let` or a
+    /// place, read through its hidden field (never moved).
+    fn trace_of(&mut self, src: &salvo_core::ir::TraceSource, indent: usize) -> String {
+        self.s.needs_trace = true;
+        let place = src.place();
+        let is_trace = place.steps.is_empty() && matches!(self.f.tys.get(&place.root.0), Some(Ty::Trace));
+        let (text, _) = self.place_text(&place, indent);
+        if is_trace {
+            format!("{text}.clone()")
+        } else {
+            format!("({text}).__trace_()")
+        }
+    }
+
+    /// [rs-trace-thrown] The site of a call that may throw, as an element literal.
+    pub(crate) fn call_element(e: &Expr) -> Option<String> {
+        match &e.kind {
+            ExprKind::Call { site, .. } | ExprKind::MemberCall { site, .. } | ExprKind::HandlerCall { site, .. } | ExprKind::OwnCall { site, .. } => site.as_ref().map(Self::element_lit),
+            _ => None,
+        }
+    }
+
+    /// [rs-throw-controlflow] [rs-trace-thrown] A failure of message type `mt` leaving this point:
+    /// to the innermost `try`, which builds its `Err` with the trace and its `caught` element, or out
+    /// of the fn as the `Break` of its `ControlFlow`. `thrown` is a `crate::trace::Thrown<mt>`.
+    fn propagate(&mut self, thrown: &str, mt: &Ty) -> String {
+        self.s.needs_trace = true;
+        if let Some((label, outcome, site)) = self.f.tries.last().cloned() {
             let arms: Vec<Ty> = outcome.strip_quals().value_arms().into_iter().cloned().collect();
             let msg = arms.get(1).cloned().unwrap_or(Ty::Unknown);
-            let conv = self.into_union(m, mt, &msg);
+            let conv = self.into_union("__t_.msg", mt, &msg);
+            let trace = match &site {
+                Some(el) => format!("__t_.trace.push({el})"),
+                None => "__t_.trace".to_string(),
+            };
             let err = self.arm_path(&outcome, arms.len().max(2), 1);
-            return format!("break {label} {err}({conv})");
+            return format!("{{ let __t_ = {thrown}; break {label} {err}({conv}, {trace}) }}");
         }
         match self.f.throws.clone() {
             Some(t) => {
-                let conv = self.into_union(m, mt, &t);
-                format!("return std::ops::ControlFlow::Break({conv})")
+                let conv = self.into_union("__t_.msg", mt, &t);
+                if conv == "__t_.msg" {
+                    format!("return std::ops::ControlFlow::Break({thrown})")
+                } else {
+                    format!("{{ let __t_ = {thrown}; return std::ops::ControlFlow::Break(crate::trace::Thrown {{ msg: {conv}, trace: __t_.trace }}) }}")
+                }
             }
             None => {
                 self.error(messages::throw_outside_try());
                 "unreachable!()".to_string()
             }
         }
+    }
+
+    /// [rs-trace-thrown] A call's failure `__m_` passed on: its element added (none for a site the
+    /// compiler does not record, a forwarding closure's or a test harness's).
+    fn pass_call(&mut self, e: &Expr, mt: &Ty) -> String {
+        let thrown = match Self::call_element(e) {
+            Some(el) => format!("crate::trace::Thrown {{ msg: __m_.msg, trace: __m_.trace.push({el}) }}"),
+            None => "__m_".to_string(),
+        };
+        self.propagate(&thrown, mt)
     }
 
     /// A value of type `from` placed into `to`: an arm of a union, or
@@ -8728,8 +8832,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // of the fn, as a named callee's does.
                 let code = match salvo_core::fn_type_throws(&ty) {
                     Some(mt) => {
-                        let prop = self.propagate("__m_", &mt);
-                        format!("(match {code} {{ std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => {prop} }})")
+                        // [rs-trace-thrown] A local closure's `Break` type may be inferred only from
+                        // this use, which reads its fields: the binding names it.
+                        let prop = self.pass_call(e, &mt);
+                        let thrown = self.ty(&mt);
+                        format!("(match {code} {{ std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => {{ let __m_: crate::trace::Thrown<{thrown}> = __m_; {prop} }} }})")
                     }
                     None => code,
                 };
@@ -9492,7 +9599,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             }
                             mt
                         };
-                        let prop = self.propagate("__m_", &mt);
+                        let prop = self.pass_call(e, &mt);
                         format!("(match {code} {{ std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => {prop} }})")
                     }
                     None => code,
@@ -9587,12 +9694,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         lent_val.as_str()
                     } else if super::is_str(a) { "__v_.to_string()" } else if is_proj(a) { "(**__v_).clone()" } else { "(*__v_).clone()" };
                     let r = if !collapsed {
-                        format!("{}({val})", self.arm_path(&e.ty, arms.len(), i))
+                        self.arm_built_from(&e.ty, arms.len(), i, val, false)
                     } else if res.len() < 2 {
                         val.to_string()
                     } else {
                         match res.iter().position(|r| alike(r, a)) {
-                            Some(j) => format!("{}({val})", self.arm_path(&e.ty, res.len(), j)),
+                            Some(j) => self.arm_built_from(&e.ty, res.len(), j, val, false),
                             None => {
                                 self.error(messages::rs_ir_unsupported_node(&"a copy into a union whose arms do not match the copied value's"));
                                 val.to_string()

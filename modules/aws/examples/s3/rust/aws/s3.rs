@@ -492,12 +492,12 @@ impl crate::aws_s3::__Stateful_S3_ for FakeS3 {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("put_object"));
         let mut r#unsized: bool = input.content_length.is_none();
         let mut closed: crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::std_stream::StreamError>> = crate::aws_s3::PutObjectInput_close(&self.__dep0_, input);
-        if matches!(closed, crate::std_core_result::Result::Err(_)) {
-            let mut closed_err = match closed { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+        if matches!(closed, crate::std_core_result::Result::Err(_, ..)) {
+            let mut closed_err = match closed { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
             crate::std_core_checked::ignore::<crate::std_stream::StreamError>(closed_err);
         };
         if r#unsized {
-            crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::aws_s3::S3Failure>>>(reply, crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_s3::S3Failure>(crate::aws_s3::S3Failure::AwsError(crate::aws::AwsError { code: String::from("MissingContentLength"), message: String::from("S3 PutObject streams its body, so the input needs content_length: the body's length in bytes") }))));
+            crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::aws_s3::S3Failure>>>(reply, crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_s3::S3Failure>(crate::aws_s3::S3Failure::AwsError(crate::aws::AwsError { code: String::from("MissingContentLength"), message: String::from("S3 PutObject streams its body, so the input needs content_length: the body's length in bytes") })), crate::trace::Trace::none()));
             return;
         };
         crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::aws_s3::S3Failure>>>(reply, crate::std_core_result::Result::Ok(crate::aws_s3::PutObjectOutput { expiration: None, e_tag: None, checksum_crc32: None, checksum_crc32_c: None, checksum_crc64_nvme: None, checksum_sha1: None, checksum_sha256: None, checksum_sha512: None, checksum_md5: None, checksum_xxhash64: None, checksum_xxhash3: None, checksum_xxhash128: None, checksum_type: None, server_side_encryption: None, version_id: None, sse_customer_algorithm: None, sse_customer_key_md5: None, ssekms_key_id: None, ssekms_encryption_context: None, bucket_key_enabled: None, size: None, request_charged: None }));

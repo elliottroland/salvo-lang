@@ -25,6 +25,7 @@ const RUNTIME_MODULES: &[&str] = &[
     "lent.rs",
     "seq.rs",
     "index.rs",
+    "trace.rs",
     "scheduler.rs",
     "hoststreams.rs",
     "hosttime.rs",

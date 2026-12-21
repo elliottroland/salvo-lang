@@ -395,7 +395,7 @@ impl Checked {
             effects_taken, effects_passed, effect_packs, effect_slots, effect_adapted,
             handler_deps, handler_shapes, effect_prereqs,
             fn_refs, refs, fate_reads, borrows, fn_lends, boundaries, decode_allows, lambda_captures,
-            implicit_params, established_quals, carried_identities, implicit_args, fn_values, moves, copied_moves, discharges, self_calls,
+            implicit_params, established_quals, carried_identities, implicit_args, fn_values, moves, copied_moves, discharges, self_calls, throw_calls,
             local_decls,
         );
         out
@@ -414,7 +414,7 @@ impl Checked {
             effects_taken, effects_passed, effect_packs, effect_slots, effect_adapted,
             handler_deps, handler_shapes, effect_prereqs,
             fn_refs, refs, fate_reads, borrows, fn_lends, boundaries, decode_allows, lambda_captures,
-            implicit_params, established_quals, carried_identities, implicit_args, fn_values, moves, copied_moves, discharges, self_calls,
+            implicit_params, established_quals, carried_identities, implicit_args, fn_values, moves, copied_moves, discharges, self_calls, throw_calls,
             local_decls,
         );
     }

@@ -1,0 +1,62 @@
+// [error-trace] [error-trace-store] A `cause` that is a `try` or a call (no place); a cause with no trace adds none.
+//
+// Compile-and-run data ([test-run-data]). Every case prints the full text of its traces,
+// so the two backends are compared by their output.
+
+//--- cause_sources
+// BACKENDS: rust
+// (Kotlin records no trace yet; the Kotlin side of this case comes with Kotlin's recording.)
+import std/throw/
+
+fn step() [Throw<Str>] -> Int {
+    throw("step failed")
+}
+
+fn load() [] -> Result<Int, Str> {
+    return try { step() }
+}
+
+fn from_try() [Throw<Str>] -> Int {
+    throw("from a try", cause = try { step() })
+}
+
+fn from_call() [Throw<Str>] -> Int {
+    throw("from a call", cause = load())
+}
+
+fn from_ok() [Throw<Str>] -> Int {
+    let fine: Result<Int, Str> = Ok 1
+    throw("no cause", cause = fine)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let a = try { from_try() }
+    println(ErrorTrace.from(a)?.to_str() ?: "none")
+    println("--")
+    let b = try { from_call() }
+    println(ErrorTrace.from(b)?.to_str() ?: "none")
+    println("--")
+    let c = try { from_ok() }
+    println(ErrorTrace.from(c)?.to_str() ?: "none")
+}
+//= stdout
+//= throw    main:14:5   in main/from_try
+//= call     main:28:19  in main/main
+//= caught   main:28:13  in main/main
+//= caused by:
+//= throw    main:6:5    in main/step
+//= call     main:14:39  in main/from_try
+//= caught   main:14:33  in main/from_try
+//= --
+//= throw    main:18:5   in main/from_call
+//= call     main:31:19  in main/main
+//= caught   main:31:13  in main/main
+//= caused by:
+//= throw    main:6:5    in main/step
+//= call     main:10:18  in main/load
+//= caught   main:10:12  in main/load
+//= --
+//= throw    main:23:5   in main/from_ok
+//= call     main:34:19  in main/main
+//= caught   main:34:13  in main/main

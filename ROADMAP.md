@@ -64,7 +64,7 @@ what it left is §0ek.
 
 ### Then: error traces (ERROR_TRACES.md)
 
-Decided (ERROR_TRACES.md section 0, user 2026-12-17): the error path is recorded in every program and carried with the failure (C2), `throw(m, cause = r)` chains a caught failure, `error_trace(r)` returns an `ErrorTrace` with a readable `to_str`, generated Kotlin propagates throws through a sealed `ControlFlow` as Rust does, `salvo test` prints the trace. The build plan is ERROR_TRACES_PLAN.md (in review); it starts after the naming merge, which landed.
+Decided (ERROR_TRACES.md section 0, user 2026-12-17): the error path is recorded in every program and carried with the failure (C2), `throw(m, cause = r)` chains a caught failure, `ErrorTrace.from(r)` returns an `ErrorTrace` with a readable `to_str`, generated Kotlin propagates throws through a `salvo.Try` as Rust does through `ControlFlow`, `salvo test` prints the trace. The build plan is ERROR_TRACES_PLAN.md. Built: K1, T1, T2 (Rust records traces; COMPLETED.md). Next: T3 (Kotlin recording; removes the `BACKENDS: rust` marks of `run/error_trace/` and the Kotlin `intrinsic_keys_complete` exemption for `ErrorTrace.from`), T4, T5.
 
 ### Then: call ambiguity, call-argument lifting and `over` as sugar
 
@@ -862,6 +862,12 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **Kotlin: a lambda or fn value filling a throwing slot elsewhere than a call argument, a `let` with a written type, a `return` or a body's
   value** (a struct field, an element of a list literal, an assignment, the branch of an `if` or `when` that is itself the argument) takes its `Try` from its own type, so a value that throws nothing
   fails kotlinc where the slot throws. Loud, never wrong code; the slot would be passed down as `slot_expr` does for the contexts above.
+- **A row-generic function cannot pass its fn value on to another row-generic function** (found by error traces T2, 2026-12-21):
+  `fn outer<T, ...E>(f: () [Throw<...E>] -> T) [Throw<...E>] -> T => f { return inner(f) }`, with `inner` of the same signature, is
+  `call-resolve:no-overload` (`no matching overload for inner(() [Throw<E>] -> T)`); `inner(() -> f())` checks. Loud.
+- **`try` over a call answering a projection is an internal error** (found by error traces T2, 2026-12-21):
+  `fn pick(xs: List<Str>) [Throw<Str>] -> Str in xs => xs { … }` then `let r = try { pick(xs) }` reports "the type of `r`
+  (Result<Str in xs, Str>) names the root `xs`, which its fate links do not reach". Loud.
 - **Kotlin: a primitive-specialised answer for a throwing function** (user, Hard stop 1, 2026-12-20): `salvo.Try<Int, M>` boxes its `Int` through the
   `Any?`; a `ContinueInt`-style specialisation would remove the box for a hot primitive-returning throwing function that the JIT does not inline
   (E0: 7x of the exception shape without inlining, 2.3x with it; the real generated loop 3.5x without inlining, 1.0x with it). Build it only if such a loop shows up.
@@ -954,6 +960,12 @@ Owner: unassigned (Rust backend).
   Owner: the package that builds the Rust call-boundary conversion.
 - **Std names taken as tags**: `NotFound`, `Missing`, `End` are std types or claims, so a test union cannot declare them as
   tags (`union-decl:tag-taken`). (`Other` is a tag since N11b.)
+- **A project type named like one of std's payload-less tags makes std fail to check** (found by error traces T2, 2026-12-21): a tag is
+  told apart by its written name across the program, so a project `struct End` takes the name from `std/stream`'s `Read` tag `End`
+  and every program reports "the standard library does not check with this program". Loud, and against std being a fixed point.
+  std's `ErrorTraceElementKind` writes its tags self-qualified (`ErrorTraceElementKind.Thrown`), which is immune; the other std unit
+  tags (`End`, `Busy`, `Unknown`, `Retire`, …) are not. Fixed for good when tags are keyed by their union; until then, std's unit tags
+  could all be written self-qualified.
 
 ### 0do — Left by N14f-2c, a one-arm subset is its union at run time (2026-12-31)
 

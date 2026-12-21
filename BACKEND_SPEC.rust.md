@@ -3878,7 +3878,7 @@ the blanket rule:
   [linear-group]. A release the program writes is ordinary code before the
   exit it guards, and a throw re-raised after it needs nothing
   (`crate::close_file(console, h);` then
-  `let mut n: i32 = (match crate::parse(console, line) { … => return std::ops::ControlFlow::Break(__m_) });`).
+  `let mut n: i32 = (match crate::parse(console, line) { … => return std::ops::ControlFlow::Break(crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push(…) }) });`).
   Were the compiler to owe exit code again, Rust has no `finally` and a
   `Drop` guard cannot stand in (a release consumes its handle, so the guard
   would have to own it for the rest of the block): it would be emitted at
@@ -3886,17 +3886,17 @@ the blanket rule:
   for such code (accepted, user decision 2026-09-04): a panic unwinds past
   it [kt-exit-finally].
 * [throw] [rs-throw-controlflow] A fn declaring `[Throw<M>]` returns
-  `std::ops::ControlFlow<M, T>` (`T` is `()` for a `None` fn) — the message
-  type *is* `ControlFlow`'s `Break` payload, so the propagation falls out of
+  `std::ops::ControlFlow<crate::trace::Thrown<M>, T>` (`T` is `()` for a `None` fn) — the message
+  and its trace [rs-trace-thrown] are `ControlFlow`'s `Break` payload, so the propagation falls out of
   the design rather than being imposed on it. `Throw` is filtered out of the
   effect *parameters* (it is a return shape, not a capability), and the
   effect declaration itself emits no trait: it has no handlers to implement.
-  * `throw(m)` is `return std::ops::ControlFlow::Break(m);` — no handler, no
-    dispatch, no allocation. `return v` becomes
+  * `throw(m)` is `return std::ops::ControlFlow::Break(crate::trace::Thrown::start(m, ELEMENT));` — no
+    handler, no dispatch, and one allocation, the trace's first node, on the failure path. `return v` becomes
     `return std::ops::ControlFlow::Continue(v);`, and a `None`-returning fn
     ends with `return std::ops::ControlFlow::Continue(());`.
   * A call that may throw is unwrapped by an explicit `match`, always:
-    `(match crate::parse_port(config) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => return std::ops::ControlFlow::Break(__m_) })`.
+    `(match crate::parse_port(config) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => return std::ops::ControlFlow::Break(crate::trace::Thrown { msg: __m_.msg, trace: __m_.trace.push(ELEMENT) }) })`.
     That is an *expression*, so it works in argument position with no
     hoisting, and the same shape serves inside a `try` (where the break
     arm transfers to the label) and where the message must be wrapped into
@@ -3905,7 +3905,7 @@ the blanket rule:
     whose `Err` arm is switched over the row, each member thrown as a `Failure`: the nodes above,
     with no rule of the backend's own.
   * **A fn value that may throw** (its fn type declares `[Throw<M>]`,
-    2026-10-20) is a `&mut dyn FnMut(…) -> std::ops::ControlFlow<M, T>`:
+    2026-10-20) is a `&mut dyn FnMut(…) -> std::ops::ControlFlow<crate::trace::Thrown<M>, T>`:
     `Throw` is filtered out of its effect parameters as from a fn's, a call
     of it takes the `match` form above (to the innermost `try`, or out of a
     fn that declares the throw), a lambda in such a slot answers
@@ -3917,13 +3917,48 @@ the blanket rule:
     row, a smaller row is rewrapped member by member (`Free_AB<A, B>` into
     `Free_AB<A, B, C>`). A generic callee's row (`[Throw<...E>]`) is substituted at
     the call's type arguments first, so `__m_` is read as the row the call binds.
+* [error-trace] [rs-trace-thrown] **A failure is a `crate::trace::Thrown<M>`**: the message
+  (`msg`) and its `crate::trace::Trace` (`trace`), from the runtime file `trace.rs`, mounted with
+  any program that throws or holds std's `Result`.
+  * A `Trace` is `Option<Arc<Node>>`, newest element first: immutable, so `Clone` shares it and two
+    copies that rethrow independently do not disturb each other. An element is the constant
+    `&'static str` the compiler writes [error-trace-element] (`"call\u{1f}main:9:12\u{1f}main/load"`);
+    a site costs no table and no object. `Drop` walks the list iteratively, so the trace of a deep
+    recursion cannot overflow the stack.
+  * `throw(m)` is `Thrown::start(m, ELEMENT)`; `throw(m, cause = r)` is
+    `Thrown::start_with_cause(m, ELEMENT, &trace)`; `r ?: throw(_)` is
+    `Thrown::continued(m, &trace, ELEMENT)` [error-trace-continue], where `trace` is the narrowing's
+    trace local or the `Result`'s hidden field (`__trace_()`) [rs-trace-hidden-field]. A call's
+    `Break` arm adds the call's element with one `.push(`; a `try`'s adds its `caught` element as it
+    builds the `Err`. A throw or a call with no site (the test harness's own) keeps the trace as it is.
+  * **The success path gains nothing**: the `Continue` arm of a call is the value, as before.
+  * **Bounded** [error-trace-element]: a push beyond 64 elements rebuilds the outer part over the
+    shared 16 innermost nodes (O(64) per push), counting the dropped elements; a chain of causes is
+    stored flat, each cause's own elements with its causes stripped, the 16 newest kept and the rest
+    counted. `Trace::parts` flattens a trace for std's reader (`error_trace_of_parts`, which builds
+    the nested `ErrorTrace`), so the structs are built in Salvo, once for both backends
+    [error-trace-read].
+* [error-trace-store] [rs-trace-hidden-field] **The `Err` of std's `Result` holds the trace as a
+  second field**: `Err(E, crate::trace::Trace)`, and no other enum has one.
+  * `Trace`'s `PartialEq` is always true and its `Debug` prints nothing, so the derived equality,
+    hashing, ordering and printing of `Result` ignore it.
+  * A pattern that reads the payload skips it (`Err(__v_, ..)`); a test reads nothing of it. An `Err`
+    written by hand, a factory's, a host file's (`Result::err(x)`, generated beside the enum) and a
+    decoded one are built with `Trace::none()`.
+  * **Carried** where an arm is rebuilt into another `Result` (a widening, a lent form, a copy, a
+    generic instance's conversion): the source pattern binds `__tr_` and the target arm is built
+    with `__tr_.clone()`. **Dropped** where the target is no `Result` (the free union `Ok T | Err E`).
+  * **A narrowing that binds a trace** [error-trace-store] reads `(r).__trace_()` into its local on the
+    line before the narrowing, which may move the payload out of `r`.
+  * [error-trace-wire] The generated wire impl encodes the payload only and decodes an `Err` with no
+    trace, so only a remote proxy (which encodes) drops it; an in-process send moves the value.
 * [throw-try] [rs-try-label] `try { ... }` is a **labelled block**
   (`('tryN_: { ... })`), not a closure. A closure would have to capture the
   fn's effect parameters and any local the body mutates — an exclusivity
   trap; a labelled block captures nothing.
   * Every may-throw call in the body takes the `match` form above with the
     break arm leaving the label with the outcome's thrown arm
-    (`break 'try1_ crate::std_core_result::Result::Err(__m_)`, wrapped further
+    (`break 'try1_ crate::std_core_result::Result::Err(__t_.msg, __t_.trace.push(CAUGHT))`, wrapped further
     when the thrown arm is itself a union: the member's variant inside `Err`).
     The body's tail is wrapped into the `Ok` arm (`Result::Ok(…)`); a body that
     always leaves still needs a value for the block, which the checker made

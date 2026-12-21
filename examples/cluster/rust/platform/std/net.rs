@@ -61,14 +61,14 @@ impl HostTcpTransport {
     }
 
     fn unreachable(to: &NodeEndpoint) -> Result<(), NetError> {
-        Result::Err(NetError::Unreachable(Unreachable { to: to.clone() }))
+        Result::err(NetError::Unreachable(Unreachable { to: to.clone() }))
     }
 
     fn wire_failed(
         to: &NodeEndpoint,
         reason: String,
     ) -> Result<(), NetError> {
-        Result::Err(NetError::WireFailed(WireFailed { to: to.clone(), reason }))
+        Result::err(NetError::WireFailed(WireFailed { to: to.clone(), reason }))
     }
 
     /// Writes one length-prefixed frame.

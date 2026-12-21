@@ -339,7 +339,7 @@ impl Listen {
         crate::std_core_result::Result::Ok(value)
     }
     pub fn err(value: crate::std_net::NetError) -> crate::std_core_result::Result<(), crate::std_net::NetError> {
-        crate::std_core_result::Result::Err(value)
+        crate::std_core_result::Result::Err(value, crate::trace::Trace::none())
     }
 }
 
@@ -351,7 +351,7 @@ impl Deliver {
         crate::std_core_result::Result::Ok(value)
     }
     pub fn err(value: crate::std_net::NetError) -> crate::std_core_result::Result<(), crate::std_net::NetError> {
-        crate::std_core_result::Result::Err(value)
+        crate::std_core_result::Result::Err(value, crate::trace::Trace::none())
     }
 }
 
@@ -1420,8 +1420,8 @@ pub fn dial(transport_: &crate::std_net::Transport, dialed: &mut crate::std_core
     };
     crate::std_core_set::add_platform_::<String>(&mut *dialed, crate::std_net::NodeEndpoint_to_str(&e), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
     let mut sent: crate::std_core_result::Result<(), crate::std_net::NetError> = transport_.deliver(&(e).clone(), crate::std_net::hello_frame(transport_, group));
-    if matches!(sent, crate::std_core_result::Result::Err(_)) {
-        let mut sent__1_ = match &sent { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+    if matches!(sent, crate::std_core_result::Result::Err(_, ..)) {
+        let mut sent__1_ = match &sent { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
         let mut _forgot: bool = crate::std_core_set::remove_platform_::<String>(&mut *dialed, &crate::std_net::NodeEndpoint_to_str(&e), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
     };
 }
@@ -2332,7 +2332,7 @@ impl crate::std_net::__Stateless_Transport_ for MemTransport {
             *crate::scheduler::salvo_wait(__wid_).downcast::<Option<usize>>().expect("the awaited answer")
         };
         if sink.is_none() {
-            return crate::std_core_result::Result::Err(crate::std_net::NetError::Unreachable(crate::std_net::Unreachable { to: (to).clone() }));
+            return crate::std_core_result::Result::Err(crate::std_net::NetError::Unreachable(crate::std_net::Unreachable { to: (to).clone() }), crate::trace::Trace::none());
         };
         let mut sink_some2 = sink.unwrap();
         crate::scheduler::salvo_send_wire(sink_some2, crate::std_net::__Msg_Inbound_::ReceiveFrame((self.me).clone(), frame), crate::std_net::__PROTO_Inbound_);

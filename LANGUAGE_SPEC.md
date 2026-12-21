@@ -13277,8 +13277,8 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
     of its members [throw-row]. Two types that form no free union (a member
     that is no struct or named union, `Str` beside `Int`) are refused,
     `throw-try:no-free-union`, asking for a named union. A `try` catches
-    every throw that lands in it: the `Err` arm holds nothing but the
-    message, and a body that returns a `Result` gives a `Result` in the
+    every throw that lands in it: the `Err` arm holds the message and the
+    hidden trace [error-trace-store], and a body that returns a `Result` gives a `Result` in the
     `Ok` arm.
   * The authority to throw is `[Throw<M>]` availability alone; an `Err` made
     by hand is an ordinary value. `try` needs std's `Result` in the program
@@ -13314,14 +13314,32 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
     the `Result` stays where it was, one already moved is the use of a moved value
     [flow-use-after-move], and one whose payload is linear is refused as any
     linear value live across a throw [throw-linear].
+* [error-trace] **A failure carries the path it travelled** (user decisions
+  2026-12-17 and 2026-12-20). A `throw` starts a trace, every call that
+  passes the failure on adds an element, and the `try` that catches it adds
+  one [error-trace-element]. The trace is kept in the failure while it
+  travels and in the caught `Err` afterwards [error-trace-store], and a
+  program reads it with `ErrorTrace.from` [error-trace-read].
+  * **Recorded in every program**, in tests and in production, with no
+    mode or flag [error-trace-test]. Recording runs only on the failure path:
+    a call that returns normally does nothing for it.
+  * **The text is the language's.** An element is a constant the compiler
+    writes, so both backends print the same trace for the same program.
+  * **A trap has no trace** [assert-trap]: it is not a throw.
+  * **A platform function takes no part**: it may declare no effect, so it
+    returns a `Result` it builds, which has no trace. The trace of a failure
+    that came from a host function starts at the Salvo call that turns its
+    `Result` into a throw (`read(p) ?: throw(_)`).
+  * *Built on Rust; Kotlin records no trace yet.*
 * [error-trace-element] **A trace is a list of elements, innermost first**,
   in the order the failure travelled. An element is a kind, a place and a
   function.
-  * **Kind**: `Throw` (a `throw` that starts a trace), `Call` (a call of a
+  * **Kind**: `Thrown` (a `throw` that starts a trace), `Called` (a call of a
     function or fn value that may throw, at the call site, when the failure
-    passes through it), `Caught` (the `try` that catches it) and `Rethrow`
+    passes through it), `Caught` (the `try` that catches it) and `Rethrown`
     (`r ?: throw(_)` continuing the trace of `r` [error-trace-continue]).
-    Each is the arm of the named union `ErrorTraceElementKind`.
+    Each is a tag of the named union `ErrorTraceElementKind`, printed `throw`,
+    `call`, `caught` and `rethrow`.
   * **Place**: `module:line:col` of the throw, the call or the `try`, written
     as a trap's place is [assert-trap]: a module is spelled with `/` between
     its segments (`std/core/list:153:12`), the test annex of `config` is
@@ -13335,10 +13353,10 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
     longer one keeps the innermost 16 and the outermost 47 and counts the rest
     in `omitted`; a chain of causes keeps the 16 newest and counts the rest in
     `causes_omitted`.
-  * *The IR carries each site (`Hop`, on `Call`, `MemberCall`, `HandlerCall`, `OwnCall` and `Try`, and on `Throw`); no backend records an element yet.*
+  * *The IR carries each site (`Hop`, on `Call`, `MemberCall`, `HandlerCall`, `OwnCall` and `Try`, and on `Throw`); Rust records the elements, Kotlin not yet.*
 * [error-trace-store] **Where the trace lives.** While a failure travels, it
-  is part of what travels (the `ControlFlow` payload on Rust, `salvo.Break` on
-  Kotlin) and nothing is cleared. After a `try` catches it, it is a hidden
+  is part of what travels (the `Thrown<M>` of a `ControlFlow`'s `Break` on Rust,
+  the `salvo.Thrown` marker of a `salvo.Try` on Kotlin) and nothing is cleared. After a `try` catches it, it is a hidden
   field of the `Err` arm of std's `Result` (the compiler-known union a `try`
   produces), and of no other type.
   * **The field is not a value of the type.** Equality, hashing, ordering,
@@ -13361,19 +13379,19 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
     value.
   * **A host function builds a `Result` with no trace**; the generated host
     ABI carries the field.
-  * *The IR carries the narrowing's trace (`Narrow.trace`); no backend stores a trace yet.*
+  * *The IR carries the narrowing's trace (`Narrow.trace`); Rust stores the trace, Kotlin not yet.*
 * [error-trace-continue] **What is written decides which trace a `throw`
   has.** `throw(m)` starts one, also in `is Err e { throw(e) }`, where `e` is
-  a plain payload. `r ?: throw(_)` continues the trace of `r` with a `Rethrow`
+  a plain payload. `r ?: throw(_)` continues the trace of `r` with a `Rethrown`
   element: only a message that is exactly `_` continues. `r ?: throw(wrap(_))`
   and `r ?: throw("while loading: ${_}")` start a trace, and `cause = r` keeps
   the old path under the new message [error-trace-cause].
   * **Without a trace to continue** (an `Err` built by hand), `r ?: throw(_)`
-    starts a trace: its first element is a `Throw` at that line.
+    starts a trace: its first element is a `Thrown` at that line.
   * **The compiler's own rethrows always continue.** A test body's escaped
     throw, which the harness fills in with a message [test-fail], continues the
     outcome's trace under whatever text it gives.
-  * *The checker and the IR carry this rule (`Throw.origin`, `Throw.cause`, `Narrow.trace`); no backend records a trace yet.*
+  * *Built on Rust; Kotlin records no trace yet.*
 * [error-trace-cause] **`throw(m, cause = r)` starts a trace whose cause is
   the trace of `r`.** `cause` is a named argument of `throw` and of nothing
   else; a positional second argument is `throw-cause:positional`.
@@ -13389,7 +13407,43 @@ A "naming decision N" cited in these rules is a numbered decision of COMPLETED.m
     indexed element `xs[i]`) is evaluated once into a compiler local, in the
     written order of the arguments, and that local is read. Which narrowing a
     `throw` reads is decided by place equality: `a.r` and `a.s` are two places.
-  * *The checker and the IR carry this rule (`Throw.origin`, `Throw.cause`, `Narrow.trace`); no backend records a trace yet.*
+  * *Built on Rust; Kotlin records no trace yet.*
+* [error-trace-read] **`ErrorTrace.from(r)` reads the trace of a `Result`.**
+  `fn ErrorTrace.from<T, ...E>(r: Result<T, ...E>) -> ErrorTrace?` in
+  `std/throw/` is a function of `ErrorTrace`'s namespace that answers `None`
+  for an `Ok` and for an `Err` with no trace, and does not consume `r`. It is
+  not a constructor: it returns an optional.
+  * `ErrorTrace` has `elements: List<ErrorTraceElement>` (innermost first),
+    `omitted: Int`, `cause: ErrorTrace?` and `causes_omitted: Int`;
+    `ErrorTraceElement` has `kind: ErrorTraceElementKind`, `at: Str` and
+    `function: Str`.
+  * `to_str` is Salvo code in std, so its text is the same on both backends:
+    one line per element, the kind spelled in lower case (`throw`, `call`,
+    `caught`, `rethrow`) and padded to nine columns, `at` padded to the
+    longest `at` of the trace plus two, then `in <function>`; the cut of
+    [error-trace-element] is one line `... N elements ...` (`... 1 element ...`
+    for one) between the elements kept, flush left like them; a cause follows a
+    line `caused by:`, also flush left, in the same layout, and a cut chain ends
+    with the line `... N causes ...` (`... 1 cause ...` for one). The text is
+    ASCII only and has no trailing newline.
+  * *Built on Rust; on Kotlin a call of `ErrorTrace.from` is refused as an
+    intrinsic with no lowering until Kotlin records traces.*
+* [error-trace-wire] **A `Result` that is encoded loses its trace.** The
+  codec writes the payload and decodes an `Err` that has none, so a `Result`
+  that reaches an actor on another node is read as `None` by `ErrorTrace.from`.
+  A send to an actor on the same machine moves the value with its trace, on
+  both backends, and so does a send of a protocol that has a wire form when
+  its target is local: only the proxy of a remote address encodes.
+  * *Built on Rust; Kotlin records no trace yet.*
+* [error-trace-test] **A failed test reports the trace under its message.**
+  The test harness [test-kind] turns the trace of a failed test's outcome into
+  the detail lines of the report, in the layout of [error-trace-read]: the
+  elements of the failure, then its causes. The harness's own elements (the
+  call of the test body and the catch of its failure, made by the kind that
+  runs it) are dropped, a property test shows the trace of the last
+  attempt of the shrunk failure, and a trap shows its place and no trace.
+  `expect`, `expect_eq` and `expect_trap` get elements as any `throw` does.
+  * *Not yet implemented.*
 
 ## Actors — effect handlers bound asynchronously (phase 5 — being built)
 

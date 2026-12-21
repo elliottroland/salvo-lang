@@ -1536,7 +1536,7 @@ impl crate::aws_ddb::__Stateful_Ddb_ for FakeDdb {
     }
     fn query(&mut self, input: crate::aws_ddb::QueryInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("query"));
-        (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_ddb::QueryOutput, crate::std_core_checked::Checked<crate::aws_ddb::DdbFailure>>>::new(crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_ddb::DdbFailure>(crate::aws_ddb::DdbFailure::AwsError(crate::aws::AwsError { code: String::from("NotStubbed"), message: String::from("FakeDdb cannot answer query") })))));
+        (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_ddb::QueryOutput, crate::std_core_checked::Checked<crate::aws_ddb::DdbFailure>>>::new(crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_ddb::DdbFailure>(crate::aws_ddb::DdbFailure::AwsError(crate::aws::AwsError { code: String::from("NotStubbed"), message: String::from("FakeDdb cannot answer query") })), crate::trace::Trace::none())));
     }
     fn create_table(&mut self, input: crate::aws_ddb::CreateTableInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("create_table"));

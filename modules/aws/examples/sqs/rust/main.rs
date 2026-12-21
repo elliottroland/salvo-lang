@@ -7,6 +7,8 @@ pub mod strings;
 pub mod seq;
 #[path = "index.rs"]
 pub mod index;
+#[path = "trace.rs"]
+pub mod trace;
 #[path = "scheduler.rs"]
 pub mod scheduler;
 #[path = "hosttime.rs"]
@@ -121,8 +123,8 @@ pub fn round_trip(sqs_: &crate::aws_sqs::Sqs, console_: &crate::std_core_console
         sqs_.create_queue(crate::aws_sqs::CreateQueueInput { queue_name: (name).to_string(), attributes: None, tags: None }, r);
         *crate::scheduler::salvo_wait(__wid_).downcast::<crate::std_core_result::Result<crate::aws_sqs::CreateQueueOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>>>().expect("the awaited answer")
     };
-    if matches!(created, crate::std_core_result::Result::Err(_)) {
-        let mut created_err = match created { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+    if matches!(created, crate::std_core_result::Result::Err(_, ..)) {
+        let mut created_err = match created { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
         crate::std_core_console::Str_println(console_, &format!("create_queue: {}", crate::describe(&crate::std_core_checked::detach::<crate::aws_sqs::SqsFailure>(created_err))));
         return;
     } else if matches!(created, crate::std_core_result::Result::Ok(_)) {
@@ -148,8 +150,8 @@ pub fn round_trip(sqs_: &crate::aws_sqs::Sqs, console_: &crate::std_core_console
             } else {
                 String::from("?")
             }));
-        } else if matches!(sent, crate::std_core_result::Result::Err(_)) {
-            let mut sent_err = match sent { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+        } else if matches!(sent, crate::std_core_result::Result::Err(_, ..)) {
+            let mut sent_err = match sent { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
             crate::std_core_console::Str_println(console_, &format!("send_message: {}", crate::describe(&crate::std_core_checked::detach::<crate::aws_sqs::SqsFailure>(sent_err))));
         } else {
             panic!("salvo: unhandled union arm at main:53:13");
@@ -177,8 +179,8 @@ pub fn round_trip(sqs_: &crate::aws_sqs::Sqs, console_: &crate::std_core_console
                     String::from("")
                 }));
             }
-        } else if matches!(got, crate::std_core_result::Result::Err(_)) {
-            let mut got_err = match got { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+        } else if matches!(got, crate::std_core_result::Result::Err(_, ..)) {
+            let mut got_err = match got { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
             crate::std_core_console::Str_println(console_, &format!("receive_message: {}", crate::describe(&crate::std_core_checked::detach::<crate::aws_sqs::SqsFailure>(got_err))));
         } else {
             panic!("salvo: unhandled union arm at main:65:13");
@@ -192,8 +194,8 @@ pub fn round_trip(sqs_: &crate::aws_sqs::Sqs, console_: &crate::std_core_console
         if matches!(gone, crate::std_core_result::Result::Ok(_)) {
             let mut gone__1_ = match &gone { crate::std_core_result::Result::Ok(__v_) => __v_, _ => unreachable!() };
             crate::std_core_console::Str_println(console_, &String::from("deleted"));
-        } else if matches!(gone, crate::std_core_result::Result::Err(_)) {
-            let mut gone_err = match gone { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+        } else if matches!(gone, crate::std_core_result::Result::Err(_, ..)) {
+            let mut gone_err = match gone { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
             crate::std_core_console::Str_println(console_, &format!("delete_queue: {}", crate::describe(&crate::std_core_checked::detach::<crate::aws_sqs::SqsFailure>(gone_err))));
         } else {
             panic!("salvo: unhandled union arm at main:81:13");
@@ -231,7 +233,7 @@ impl crate::aws_sqs::__Stateful_Sqs_ for MemSqs {
     fn get_queue_url(&mut self, input: crate::aws_sqs::GetQueueUrlInput, reply: crate::scheduler::SalvoReply) {
         let mut url: String = format!("mem://{}", input.queue_name);
         if !(crate::std_core_map::contains_key_platform_::<String, Vec<String>>(&self.queues, &url, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))) {
-            crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<crate::aws_sqs::GetQueueUrlOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>>>(reply, crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_sqs::SqsFailure>(crate::aws_sqs::SqsFailure::SqsError(crate::no_queue(url)))));
+            crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<crate::aws_sqs::GetQueueUrlOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>>>(reply, crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_sqs::SqsFailure>(crate::aws_sqs::SqsFailure::SqsError(crate::no_queue(url))), crate::trace::Trace::none()));
             return;
         };
         crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<crate::aws_sqs::GetQueueUrlOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>>>(reply, crate::std_core_result::Result::Ok(crate::aws_sqs::GetQueueUrlOutput { queue_url: Some(url) }));
@@ -239,7 +241,7 @@ impl crate::aws_sqs::__Stateful_Sqs_ for MemSqs {
     fn send_message(&mut self, input: crate::aws_sqs::SendMessageInput, reply: crate::scheduler::SalvoReply) {
         let mut held: Option<&Vec<String>> = { match crate::std_core_map::Map_get_platform_(&self.queues, &input.queue_url, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])) { Some(__l1__) => Some(&self.queues[__l1__]), None => None } };
         if held.is_none() {
-            crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<crate::aws_sqs::SendMessageOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>>>(reply, crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_sqs::SqsFailure>(crate::aws_sqs::SqsFailure::SqsError(crate::no_queue((input.queue_url).to_string())))));
+            crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<crate::aws_sqs::SendMessageOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>>>(reply, crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_sqs::SqsFailure>(crate::aws_sqs::SqsFailure::SqsError(crate::no_queue((input.queue_url).to_string()))), crate::trace::Trace::none()));
             return;
         };
         let mut held_some = held.unwrap();
@@ -256,7 +258,7 @@ impl crate::aws_sqs::__Stateful_Sqs_ for MemSqs {
     fn receive_message(&mut self, input: crate::aws_sqs::ReceiveMessageInput, reply: crate::scheduler::SalvoReply) {
         let mut held: Option<&Vec<String>> = { match crate::std_core_map::Map_get_platform_(&self.queues, &input.queue_url, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])) { Some(__l1__) => Some(&self.queues[__l1__]), None => None } };
         if held.is_none() {
-            (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_sqs::ReceiveMessageOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>>>::new(crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_sqs::SqsFailure>(crate::aws_sqs::SqsFailure::SqsError(crate::no_queue((input.queue_url).to_string()))))));
+            (reply).send(std::boxed::Box::<crate::std_core_result::Result<crate::aws_sqs::ReceiveMessageOutput, crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>>>::new(crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_sqs::SqsFailure>(crate::aws_sqs::SqsFailure::SqsError(crate::no_queue((input.queue_url).to_string()))), crate::trace::Trace::none())));
             return;
         };
         let mut held_some = held.unwrap();
@@ -274,7 +276,7 @@ impl crate::aws_sqs::__Stateful_Sqs_ for MemSqs {
     }
     fn delete_queue(&mut self, input: crate::aws_sqs::DeleteQueueInput, reply: crate::scheduler::SalvoReply) {
         if !(crate::std_core_map::contains_key_platform_::<String, Vec<String>>(&self.queues, &input.queue_url, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))) {
-            crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>>>(reply, crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_sqs::SqsFailure>(crate::aws_sqs::SqsFailure::SqsError(crate::no_queue((input.queue_url).to_string())))));
+            crate::scheduler::salvo_reply_wire::<crate::std_core_result::Result<(), crate::std_core_checked::Checked<crate::aws_sqs::SqsFailure>>>(reply, crate::std_core_result::Result::Err(crate::std_core_checked::checked::<crate::aws_sqs::SqsFailure>(crate::aws_sqs::SqsFailure::SqsError(crate::no_queue((input.queue_url).to_string()))), crate::trace::Trace::none()));
             return;
         };
         crate::std_core_map::remove_platform_::<String, Vec<String>>(&mut self.queues, &input.queue_url, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
@@ -313,8 +315,8 @@ pub fn main() {
             } else {
                 String::from("?")
             }));
-        } else if matches!(missing, crate::std_core_result::Result::Err(_)) {
-            let mut missing_err = match missing { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+        } else if matches!(missing, crate::std_core_result::Result::Err(_, ..)) {
+            let mut missing_err = match missing { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
             crate::std_core_console::Str_println(&__handle__2_, &format!("get_queue_url: {}", crate::describe(&crate::std_core_checked::detach::<crate::aws_sqs::SqsFailure>(missing_err))));
         } else {
             panic!("salvo: unhandled union arm at main:202:9");

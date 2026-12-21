@@ -387,7 +387,7 @@ other failure, with the trap's own message:
 ```text
 test calc :: first passes ... ok (0 ms)
 test calc :: this one traps ... FAILED
-    salvo: n should exceed 100, was 6 at calc.test:7:5
+    salvo: n should exceed 100, was 6 at calc/test:7:5
 test calc :: and the run goes on ... ok (0 ms)
 
 3 tests: 2 passed, 1 failed

@@ -239,3 +239,20 @@ struct A { x: Int }
 fn generic<...E>(r: Result<Int, ...E>) [Throw<A | ...E>] -> Int => !r {
     return r ?: throw(_)
 }
+
+//--- error_trace_from_is_not_lowered_yet
+// [error-trace-read] Kotlin records no trace yet: a call of `ErrorTrace.from` is refused, never
+// answered wrongly. A program that imports `std/throw/` and throws without reading a trace
+// emits as before (the cases above).
+//~ refused[platform-intrinsic-fn:unsupported-by-kotlin]
+import std/throw/
+
+fn load() [Throw<Str>] -> Int {
+    throw("no")
+}
+
+fn main() [use] {
+    use StdConsole()
+    let r = try { load() }
+    println("${ErrorTrace.from(r) is ErrorTrace}")
+}

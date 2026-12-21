@@ -7,6 +7,8 @@ pub mod strings;
 pub mod seq;
 #[path = "index.rs"]
 pub mod index;
+#[path = "trace.rs"]
+pub mod trace;
 #[path = "hosttime.rs"]
 pub mod hosttime;
 #[path = "wire.rs"]
@@ -160,7 +162,7 @@ pub fn Tool_from_found(found: &crate::std_args::Found) -> crate::std_core_result
         crate::std_args::group_errors::<crate::Fetch>(&mut errors, r, 0i32);
     };
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::std_args::ArgError>>(&errors, &mut |__a0_: &Vec<crate::std_args::ArgError>| crate::std_core_list::size_platform_(__a0_)) {
-        return crate::std_core_result::Result::Err(errors);
+        return crate::std_core_result::Result::Err(errors, crate::trace::Trace::none());
     };
     return crate::std_core_result::Result::Ok(crate::Tool { verbose: crate::std_args::eval({ let mut found = found.clone(); move || -> bool {
         return crate::std_args::given(&found, &String::from("verbose"));
@@ -312,7 +314,7 @@ pub fn Serve_from_found(found: &crate::std_args::Found) -> crate::std_core_resul
         None
     }, &mut |__a0_: &str| crate::std_core_string::Str_from_str(__a0_));
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::std_args::ArgError>>(&errors, &mut |__a0_: &Vec<crate::std_args::ArgError>| crate::std_core_list::size_platform_(__a0_)) {
-        return crate::std_core_result::Result::Err(errors);
+        return crate::std_core_result::Result::Err(errors, crate::trace::Trace::none());
     };
     return crate::std_core_result::Result::Ok(crate::Serve { net: crate::std_args::eval({ let mut found = found.clone(); move || -> crate::Net {
         return crate::std_args::built::<crate::Net>(crate::Net_from_found(&found));
@@ -439,7 +441,7 @@ pub fn Net_from_found(found: &crate::std_args::Found) -> crate::std_core_result:
         None
     }, &mut |__a0_: &str| crate::std_core_string::Int_from_str(__a0_));
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::std_args::ArgError>>(&errors, &mut |__a0_: &Vec<crate::std_args::ArgError>| crate::std_core_list::size_platform_(__a0_)) {
-        return crate::std_core_result::Result::Err(errors);
+        return crate::std_core_result::Result::Err(errors, crate::trace::Trace::none());
     };
     return crate::std_core_result::Result::Ok(crate::Net { host: crate::std_args::eval({ let mut found = found.clone(); move || -> String {
         return crate::std_args::read_value::<String, String>(&found, &String::from("host"), Some(String::from("127.0.0.1")), &mut |mut v| -> Option<String> {
@@ -536,7 +538,7 @@ pub fn Tls_from_found(found: &crate::std_args::Found) -> crate::std_core_result:
         None
     }, &mut |__a0_: &str| crate::std_core_string::Str_from_str(__a0_));
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::std_args::ArgError>>(&errors, &mut |__a0_: &Vec<crate::std_args::ArgError>| crate::std_core_list::size_platform_(__a0_)) {
-        return crate::std_core_result::Result::Err(errors);
+        return crate::std_core_result::Result::Err(errors, crate::trace::Trace::none());
     };
     return crate::std_core_result::Result::Ok(crate::Tls { cert: crate::std_args::eval({ let mut found = found.clone(); move || -> String {
         return crate::std_args::read_value::<String, String>(&found, &String::from("cert"), None, &mut |mut v| -> Option<String> {
@@ -657,7 +659,7 @@ pub fn Fetch_from_found(found: &crate::std_args::Found) -> crate::std_core_resul
         None
     }, &mut |__a0_: &str| crate::std_core_string::Str_from_str(__a0_));
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::std_args::ArgError>>(&errors, &mut |__a0_: &Vec<crate::std_args::ArgError>| crate::std_core_list::size_platform_(__a0_)) {
-        return crate::std_core_result::Result::Err(errors);
+        return crate::std_core_result::Result::Err(errors, crate::trace::Trace::none());
     };
     return crate::std_core_result::Result::Ok(crate::Fetch { source: crate::std_args::eval({ let mut found = found.clone(); let mut s = s.clone(); move || -> crate::InputSource {
         let mut s: crate::std_args::Spec = crate::FromUrl_arg_spec();
@@ -769,7 +771,7 @@ pub fn FromUrl_from_found(found: &crate::std_args::Found) -> crate::std_core_res
         None
     }, &mut |__a0_: &str| crate::std_core_string::Int_from_str(__a0_));
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::std_args::ArgError>>(&errors, &mut |__a0_: &Vec<crate::std_args::ArgError>| crate::std_core_list::size_platform_(__a0_)) {
-        return crate::std_core_result::Result::Err(errors);
+        return crate::std_core_result::Result::Err(errors, crate::trace::Trace::none());
     };
     return crate::std_core_result::Result::Ok(crate::FromUrl { url: crate::std_args::eval({ let mut found = found.clone(); move || -> String {
         return crate::std_args::read_value::<String, String>(&found, &String::from("url"), None, &mut |mut v| -> Option<String> {
@@ -848,7 +850,7 @@ pub fn FromFile_from_found(found: &crate::std_args::Found) -> crate::std_core_re
         None
     }, &mut |__a0_: &str| crate::std_core_string::Str_from_str(__a0_));
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::std_args::ArgError>>(&errors, &mut |__a0_: &Vec<crate::std_args::ArgError>| crate::std_core_list::size_platform_(__a0_)) {
-        return crate::std_core_result::Result::Err(errors);
+        return crate::std_core_result::Result::Err(errors, crate::trace::Trace::none());
     };
     return crate::std_core_result::Result::Ok(crate::FromFile { file: crate::std_args::eval({ let mut found = found.clone(); move || -> String {
         return crate::std_args::read_value::<String, String>(&found, &String::from("file"), None, &mut |mut v| -> Option<String> {
@@ -895,7 +897,7 @@ pub fn FromStdin_from_found(found: &crate::std_args::Found) -> crate::std_core_r
         crate::std_core_list::add_platform_::<crate::std_args::ArgError>(&mut errors, (e).clone());
     }
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<crate::std_args::ArgError>>(&errors, &mut |__a0_: &Vec<crate::std_args::ArgError>| crate::std_core_list::size_platform_(__a0_)) {
-        return crate::std_core_result::Result::Err(errors);
+        return crate::std_core_result::Result::Err(errors, crate::trace::Trace::none());
     };
     return crate::std_core_result::Result::Ok(crate::FromStdin {});
 }
@@ -951,8 +953,8 @@ pub fn show(console_: &crate::std_core_console::Console, line: &Vec<String>) {
             String::from("")
         };
         crate::std_core_console::Str_println(console_, &format!("  {}{}", crate::describe(r_ok), loud));
-    } else if matches!(r, crate::std_core_result::Result::Err(_)) {
-        let mut r_err = match &r { crate::std_core_result::Result::Err(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(r, crate::std_core_result::Result::Err(_, ..)) {
+        let mut r_err = match &r { crate::std_core_result::Result::Err(__v_, ..) => __v_, _ => unreachable!() };
         for mut e in r_err.iter() {
             let mut one: crate::std_args::ArgError = (e).clone();
             if matches!(one, crate::std_args::ArgError::HelpRequested(_)) {

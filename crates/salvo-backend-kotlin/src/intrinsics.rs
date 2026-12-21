@@ -410,6 +410,11 @@ mod tests {
             if LOWERED_BY_THE_EMITTER.contains(&name.as_str()) || boxed_read(&name, recv.as_deref()) {
                 continue;
             }
+            // [error-trace-read] Not lowered on Kotlin until Kotlin records traces: a program that
+            // calls `ErrorTrace.from` gets the "no lowering" error, never a wrong answer.
+            if name == "ErrorTrace.from" {
+                continue;
+            }
             if fn_call(&name, recv.as_deref(), &args, &["T".to_string()]).is_none() {
                 missing.push(format!("{module}: {name} on {recv:?}"));
             }

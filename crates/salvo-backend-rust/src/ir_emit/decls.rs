@@ -285,9 +285,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 None => v.clone(),
             },
             Ty::Never => "()".to_string(),
-            // [error-trace-store] No backend records a trace yet: the local a narrowing binds for one
-            // is never read.
-            Ty::Trace => "()".to_string(),
+            // [error-trace-store] [rs-trace-thrown] The trace a narrowing binds.
+            Ty::Trace => {
+                self.s.needs_trace = true;
+                "crate::trace::Trace".to_string()
+            }
             // [proj-type] A rooted variable renders as its variable.
             Ty::RootedVar { name, .. } => self.ty(&Ty::Var(name.clone())),
             // [proj-type] Root references live in links and struct roots,
@@ -458,7 +460,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if ret.strip_quals().has_none_arm() { format!(" -> Option<{p}>") } else { format!(" -> {p}") }
         } else if let Some(m) = &throws {
             let v = if ret.is_none_ty() { "()".to_string() } else { self.ty(ret) };
-            format!(" -> std::ops::ControlFlow<{}, {v}>", self.ty(m))
+            self.s.needs_trace = true;
+            format!(" -> std::ops::ControlFlow<crate::trace::Thrown<{}>, {v}>", self.ty(m))
         } else if ret.is_none_ty() {
             String::new()
         } else if hrtb {
@@ -603,6 +606,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let generics = if tps.is_empty() { String::new() } else { format!("<{}>", tps.join(", ")) };
         let (mut opaque, mut no_clone) = (false, false);
         let mut variants = String::new();
+        let std_result = key == salvo_syntax::known::RESULT_TYPE;
+        let traced = |tag: &str| std_result && tag == "Err";
+        if std_result {
+            self.s.needs_trace = true;
+        }
         let arm_vars: std::collections::HashMap<String, Ty> = declared_ps.iter().filter(|p| p.starts_with('#')).map(|p| (p.clone(), Ty::Var(p.replace('#', "A_")))).collect();
         for (i, (tag, arm)) in tags.iter().zip(&arms).enumerate() {
             let renamed = subst_ty(arm, &arm_vars);
@@ -613,6 +621,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let payload = if matches!(arm.strip_quals(), Ty::Fn { .. }) { self.fn_ty(arm, FnPos::Stored) } else { self.ty(arm) };
             // [rs-union-recursive] An arm that holds the enum holds it boxed.
             let payload = if self.s.enums.boxed_key(&key, i) { format!("Box<{payload}>") } else { payload };
+            // [rs-trace-hidden-field] std's `Result` keeps a caught failure's trace beside its `Err`.
+            let payload = if traced(tag) { format!("{payload}, crate::trace::Trace") } else { payload };
             variants.push_str(&format!("    {}({payload}),\n", rs_ident(tag)));
         }
         let derives = if !opaque {
@@ -623,6 +633,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             "#[derive(Clone)]\n"
         };
         self.out.push_str(&format!("\n{derives}pub enum {name}{generics} {{\n{variants}}}\n"));
+        // [rs-trace-hidden-field] Reading the trace, and an `Err` written by hand (host files build one
+        // with `Result::err`).
+        if std_result && tags.iter().any(|t| t == "Err") {
+            let err_ty = tags.iter().position(|t| t == "Err").and_then(|i| arms.get(i)).map(|a| self.ty(&subst_ty(a, &arm_vars))).unwrap_or_default();
+            self.out.push_str(&format!(
+                "\nimpl{generics} {name}{generics} {{\n    pub fn __trace_(&self) -> crate::trace::Trace {{\n        match self {{\n            {name}::Err(_, __t_) => __t_.clone(),\n            #[allow(unreachable_patterns)]\n            _ => crate::trace::Trace::none(),\n        }}\n    }}\n\n    pub fn err(e: {err_ty}) -> Self {{\n        {name}::Err(e, crate::trace::Trace::none())\n    }}\n}}\n"
+            ));
+        }
         let by = if no_clone { "lent_by_ref" } else { "lent_by_clone" };
         self.out.push_str(&format!("crate::lent::{by}!([{}] {name}{generics});\n", tps.join(", ")));
         // A `Mut`-armed enum is lent as an enum of its arms' borrows.
@@ -641,11 +659,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let v = rs_ident(tag);
                 // [rs-union-recursive] A boxed arm encodes what its box holds.
                 let (val, built) = if self.s.enums.boxed_key(&key, i) { ("&**v", "Box::new(crate::wire::__Wire_::__dec_(r)?)") } else { ("v", "crate::wire::__Wire_::__dec_(r)?") };
-                enc.push_str(&format!("            {name}::{v}(v) => {{\n                crate::wire::__enc_name_({tag:?}, out);\n                crate::wire::__Wire_::__enc_({val}, out);\n            }}\n"));
-                dec.push_str(&format!("            {tag:?} => Some({name}::{v}({built})),\n"));
+                // [error-trace-wire] The wire form carries no trace: a decoded `Err` has none.
+                let (rest, none) = if traced(tag) { (", _", ", crate::trace::Trace::none()") } else { ("", "") };
+                enc.push_str(&format!("            {name}::{v}(v{rest}) => {{\n                crate::wire::__enc_name_({tag:?}, out);\n                crate::wire::__Wire_::__enc_({val}, out);\n            }}\n"));
+                dec.push_str(&format!("            {tag:?} => Some({name}::{v}({built}{none})),\n"));
             }
             let named = self.wire_name_expr(&key, &tps);
-            let arms: String = tags.iter().map(|t| format!("            {name}::{}(_) => {t:?},\n", rs_ident(t))).collect();
+            let arms: String = tags.iter().map(|t| format!("            {name}::{}({}) => {t:?},\n", rs_ident(t), if traced(t) { ".." } else { "_" })).collect();
             self.out.push_str(&format!(
                 "\nimpl{g} crate::wire::__Wire_ for {name}{generics} {{\n    fn __arm_(&self) -> Option<String> {{\n        Some(match self {{\n{arms}        }}.to_string())\n    }}\n    fn __name_() -> String {{\n        {named}\n    }}\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        match r.name()?.as_str() {{\n{dec}            _ => None,\n        }}\n    }}\n}}\n"
             ));
@@ -1402,7 +1422,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 // [rs-union-recursive] A boxed arm is built boxed.
                 let boxed = enum_key.is_some_and(|k| self.s.enums.boxed_key(k, f.arm)) || sig_enum.as_ref().is_some_and(|t| self.s.enums.boxed(t, f.arm));
-                let mut build = if boxed { format!("{path}(Box::new(value))") } else { format!("{path}(value)") };
+                // [rs-trace-hidden-field] A factory's `Err` is one written by hand: no trace.
+                let traced = enum_key.is_some_and(|k| k == salvo_syntax::known::RESULT_TYPE && self.s.enums.tags(k).and_then(|t| t.get(f.arm)).is_some_and(|t| t == "Err"))
+                    || (enum_key.is_none() && sig_enum.as_ref().is_some_and(|t| self.traced_arm(t, f.arm)));
+                let trace = if traced { ", crate::trace::Trace::none()" } else { "" };
+                let mut build = if boxed { format!("{path}(Box::new(value){trace})") } else { format!("{path}(value{trace})") };
                 if set.nullable {
                     build = format!("Some({build})");
                 }
@@ -2265,7 +2289,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 Some(m) => {
                     let mt = self.ty(m);
                     let vt = if f.ret.is_none_ty() { "()".to_string() } else { self.ty(&f.ret) };
-                    format!(" -> std::ops::ControlFlow<{mt}, {vt}>")
+                    self.s.needs_trace = true;
+                    format!(" -> std::ops::ControlFlow<crate::trace::Thrown<{mt}>, {vt}>")
                 }
                 None if lent_ret.is_some() => {
                     let t = self.ty(&f.ret);
@@ -2639,7 +2664,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let body = self.boundary_check(inner, &a, what, indent + 1);
                     // [rs-union-enum] The arm of the union's enum.
                     let path = self.arm_path_raw(ty, *arity, *i);
-                    out.push_str(&format!("{pad}if let {path}({a}) = {v} {{\n{body}{pad}}}\n"));
+                    let rest = if self.traced_arm(ty, *i) { ", .." } else { "" };
+                    out.push_str(&format!("{pad}if let {path}({a}{rest}) = {v} {{\n{body}{pad}}}\n"));
                 }
                 out
             }

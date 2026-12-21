@@ -44,3 +44,10 @@ type F = Lsit Int | Str
 struct GoodOf { n: Int }
 struct Index { n: Int }
 type G = Good Int | Inner Str
+
+//--- a_tag_near_an_effect_is_quiet
+// An effect is no arm a union could hold, so a tag one letter from one is no misspelling.
+effect Probe {
+    fn probe() -> Int
+}
+type H = Probed | Int

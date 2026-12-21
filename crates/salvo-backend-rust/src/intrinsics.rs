@@ -114,6 +114,10 @@ pub fn fn_call(
         // the literal a `u8` and is rejected. Naming the source type — which
         // is what the parameter declares — is what keeps `to_byte(-1)`
         // meaning 255 on both backends.
+        // std.throw ----------------------------------------------------------
+        // [error-trace-read] [rs-trace-hidden-field] The trace of a `Result`: the runtime's
+        // `Trace::parts`, built into std's structs by std's own `error_trace_of_parts`.
+        ("ErrorTrace.from", Some("Result")) => format!("crate::std_throw::error_trace_of_parts(({}).__trace_().parts())", a(0)),
         ("to_byte", Some("Int")) => format!("((({}) as i32) as u8)", a(0)),
         ("Byte.to_int", Some("Byte")) => format!("(({}) as i32)", a(0)),
         // std.core.basic and std.core.string (`cmp`, `eq`), std.core.compare
